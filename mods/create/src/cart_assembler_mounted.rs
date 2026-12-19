@@ -244,6 +244,7 @@ pub(crate) fn pending(world: World<'_>) -> bool {
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    crate::cart_assembler_movement::register()?;
     let Ok(rails) = native_minecarts::require() else {
         return Ok(());
     };

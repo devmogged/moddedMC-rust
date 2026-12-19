@@ -66,6 +66,7 @@ mod bracket;
 mod brass_diodes;
 mod brass_tunnel;
 mod cart_assembler_mounted;
+mod cart_assembler_movement;
 mod cart_assembler_rail;
 mod chain_drive;
 mod chassis;
