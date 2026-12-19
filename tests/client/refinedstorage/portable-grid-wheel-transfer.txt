@@ -19,6 +19,16 @@ cmd item replace entity TestClient hotbar.0 with refinedstorage:portable_grid[mi
 cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={Marker:206}] 3
 # An earlier hotbar stack has the same vanilla item but not the same released resource.
 cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={Marker:111}] 2
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={Marker:206}] 64
+# The real player-inventory screen never enrolls the charged device in held Grid gestures.
+client open_screen {"screen":"inventory"}
+client sneak {"phase":"hold","ticks":1}
+client scroll {"slot":38,"amount":-1}
+client-step 12 wait_ticks {"ticks":5}
+client sneak {"phase":"release","ticks":1}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:2b,count:3}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:45L}
+expect ^Test passed$
 client hotbar_select {"slot":0}
 client look_at {"pos":[0.5,156,-4.5]}
 client-step 12 use {"ticks":1}
@@ -32,6 +42,15 @@ cmd execute if data entity TestClient Inventory[{Slot:2b,count:3}] if data entit
 expect ^Test passed$
 # Shift-up over a result moves one matching diamond into real inventory, not the cursor.
 client sneak {"phase":"hold","ticks":1}
+# A full exact physical destination and mixed result modifiers are both no-pay.
+client scroll {"slot":84,"amount":1}
+client-step 12 wait_ticks {"ticks":5}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client scroll {"slot":0,"amount":1}
+client-step 12 wait_ticks {"ticks":5}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:3b,count:64}] if data entity TestClient Inventory[{Slot:2b,count:3}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:40L}
+expect ^Test passed$
 client scroll {"slot":0,"amount":1,"repeat":2}
 client-step 28 wait_ticks {"ticks":12}
 client read_screen
@@ -74,12 +93,35 @@ client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":11}
 cmd execute if data entity TestClient Inventory[{Slot:2b,count:5,components:{"minecraft:custom_data":{Marker:206}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:10L}
 expect ^Test passed$
+# Paying for the last two units merges onto the same cursor. The held screen
+# becomes inactive immediately, though its real marked disk still contains nine.
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client scroll {"slot":0,"amount":1}
+client-step 12 wait_ticks {"ticks":5}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":10}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 5 / 1000 FE"}
+client scroll {"slot":0,"amount":1}
+client-step 12 wait_ticks {"ticks":5}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 0 / 1000 FE"}
+client screenshot {"name":"held-wheel-last-fe-hides-stock"}
+client scroll {"slot":0,"amount":1}
+client-step 12 wait_ticks {"ticks":5}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":2}
+cmd execute if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:0L} if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:9L}]
+expect ^Test passed$
 client close_screen
 client disconnect
 restart
 client reconnect {"timeout_ms":60000}
 client wait_chunks
-cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{Marker:206}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:10L} if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:11L}]
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:206}}}] if data entity TestClient Inventory[{Slot:1b,count:2,components:{"minecraft:custom_data":{Marker:111}}}] if data entity TestClient Inventory[{Slot:3b,count:64,components:{"minecraft:custom_data":{Marker:206}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:0L} if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:9L}]
 expect ^Test passed$
 client assert_no_render_errors
 client disconnect
