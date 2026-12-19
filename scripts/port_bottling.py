@@ -1,5 +1,6 @@
 """Normalize and test single-item Create spout and drain recipes."""
 
+import json
 import re
 
 from port_basin import convert_fluid, convert_result, example_fluid
@@ -36,8 +37,6 @@ def normalize(value, bucket=1000):
         inputs = [source, fluid]
     else:
         fluid = next(row for row in products if "amount" in row)
-    if "components" in fluid or fluid["amount"] > (1000 if fill else 1500):
-        raise ValueError("component-bearing or oversized transfer fluid")
     return dict(value, ingredients=inputs, results=products)
 
 
@@ -54,7 +53,14 @@ def case_for(value, tags, fluids):
     else:
         stack = next(row for row in results if "amount" in row)
         fluid = stack["id"]
-    return dict(machine=recipe["type"], input=source, output=output, fluid=fluid, amount=stack["amount"])
+    if stack["amount"] > (1000 if recipe["type"] == FILL else 1500):
+        raise ValueError("transfer amount exceeds the installed test tank")
+    if "components" in stack and (recipe["type"] != FILL or stack.get("type") != "neoforge:components"):
+        raise ValueError("no player example for this transfer component schema")
+    case = dict(machine=recipe["type"], input=source, output=output, fluid=fluid, amount=stack["amount"])
+    if "components" in stack:
+        case["components"] = stack["components"]
+    return case
 
 
 def spout(case):
@@ -62,7 +68,10 @@ def spout(case):
     source, output = case["input"], case["output"]
 
     def supply(count):
-        tank = f'{{id:"{fluid}",amount:{count}}}'
+        if "components" in case:
+            tank = json.dumps({"id": fluid, "amount": count, "components": case["components"]}, separators=(",", ":"))
+        else:
+            tank = f'{{id:"{fluid}",amount:{count}}}'
         return 'cmd data merge block 4 154 4 {Tanks:[{TankContent:{Fluid:' + tank + '}}]}'
 
     yield "cmd tick freeze"

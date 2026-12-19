@@ -19,7 +19,7 @@ import port_classfile
 import port_data_maps
 from port_crafting import CRAFT_MENUS
 import port_mechanical
-from port_basin import BASIN_TYPES, normalize as normalize_basin
+from port_basin import BASIN_TYPES, convert_fluid, normalize as normalize_basin
 from port_cooking import STATIONS, station
 from port_depot import TYPES as DEPOT_TYPES, normalize as normalize_depot
 from port_processing import FAN_TYPES, GRIND_TYPES, normalize as normalize_processing
@@ -173,6 +173,13 @@ def target_recipe(value, basin_bucket=None, *, inline_bucket=1000):
         if kind == "minecraft:smithing_transform":
             value = {key: convert(v) if key in {"template", "base", "addition"} else v
                      for key, v in value.items()}
+    if kind == "createaddition:liquid_burning":
+        # The native burner selects by serializer, not path. Preserve loader
+        # conditions for reload; the virtual bucket is not the amount debited.
+        inputs = value.get("ingredients")
+        if not isinstance(inputs, list) or len(inputs) != 1:
+            raise ValueError("expected one sized fluid input")
+        return dict(value, ingredients=[convert_fluid(inputs[0], bucket=inline_bucket)])
     if isinstance(kind, str) and kind in BASIN_TYPES and not value.keys() & CONDITIONS:
         return normalize_basin(value, basin_bucket, inline_bucket=inline_bucket)
     if isinstance(kind, str) and kind in port_bottling.TYPES and not value.keys() & CONDITIONS:

@@ -20,8 +20,20 @@
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
+      "resources": {
+        "resources/data/create/recipe/filling/blaze_cake.json": "9820a0e9d9ac36374142fcbb53e8c84cbda0babf5336f772cac5153ae31fe789",
+        "resources/data/create/recipe/filling/builders_tea.json": "38fe3ad3f276e1d897178ee2a0c71633b4e29722da8a6b1d5de0907ae2377a84",
+        "resources/data/create/recipe/filling/chocolate_glazed_berries.json": "371d8f64989946b59924a1ce1bbf9f35e14316a382c5047113417b7395750793",
+        "resources/data/create/recipe/filling/glowstone.json": "bc870e14ee274f8f567fc558b421cd86355fd3dd7587d82189f7844f23e4ce9d",
+        "resources/data/create/recipe/filling/grass_block.json": "88e0a841dd30bf85e3060a81c9ff3aa10f98545e4a6877e6c3144f42df5dcfda",
+        "resources/data/create/recipe/filling/gunpowder.json": "78c59683ac2083a51123c144c612207f6e08f77d968d11d57735296a5b3a082b",
+        "resources/data/create/recipe/filling/honey_bottle.json": "1f52238ee9b778ea915bbbd6cc4c09395156995e46c1d05291ab32b76a3b5c2c",
+        "resources/data/create/recipe/filling/honeyed_apple.json": "5654f25b72db4eec49b88fc3a6fdb953b6af75e60d34a22cef098e6ea8900283",
+        "resources/data/create/recipe/filling/redstone.json": "ebfe2623a4308396ff56f756f5eb6d2e3ca2670d7ead3f46f7e071af29b795c2",
+        "resources/data/create/recipe/filling/sweet_roll.json": "0a94253b1b80a8161a781c9f4be48fe9a0cac62e1107b54589ed9fdaaf59093f"
+      },
       "rules": {
-        "machine-rules.json": "0bd733cd2ebad332a8b83346d55368992aed488088ccdba6bbbf0432e8c802b9"
+        "machine-rules.json": "52046f976b2b5bc05daea7e1831ed0215ba8a43d2a967d51e62961efdec9b606"
       },
       "sha256": "25c0e4c3980754f76e07b64257b61f0bb4317834423230d0aab6c063c675414b"
     },

@@ -27,8 +27,19 @@
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
+      "resources": {
+        "resources/data/createaddition/recipe/liquid_burning/biodiesel.json": "c0b7784ba2d839d7e36cee618ae97fd6cf0eca8681a4fbaa387e964c5b8b149e",
+        "resources/data/createaddition/recipe/liquid_burning/biofuel.json": "2580a8b3b23c5dab0690d87702d213b074df925de2ac5f9118bc7ed2c2be0788",
+        "resources/data/createaddition/recipe/liquid_burning/creosote.json": "166d73a6daec50560efd111e12087887815d53c09b934981aa13d21acbda0b99",
+        "resources/data/createaddition/recipe/liquid_burning/crude_oil.json": "719e28946a7dae8296f8db62c738c524602d51edca09513f1d1efc36c4dcf598",
+        "resources/data/createaddition/recipe/liquid_burning/diesel.json": "0d2e39fd26a95b7a3ab1d68948a48518650eacf1e809373af7d0bc9e27624be7",
+        "resources/data/createaddition/recipe/liquid_burning/ethanol.json": "1ba64de748147fdb9884ece2de7ab7f4885bc11d394faf042177733aece7da99",
+        "resources/data/createaddition/recipe/liquid_burning/gasoline.json": "f962a21307eabbcb0a5ddba3e375d409318fb27e012d4025783977791c721f92",
+        "resources/data/createaddition/recipe/liquid_burning/lava.json": "9a7ac89a705208e7e26f5676c5f4977848c704c4fd0a15479ec9fe8643d53b86",
+        "resources/data/createaddition/recipe/liquid_burning/plantoil.json": "9524652afc4b275f864fbd74ec0103221134adb67aa4f2bc57fe396031224a4d"
+      },
       "rules": {
-        "machine-rules.json": "6ac519cada03982859664e988cce14f2515fcc57536a7cbec208548703d2f150"
+        "machine-rules.json": "f31b9cc54ff601c55bf9a210130f9c29a10268d6bd2344a64bc23ef6d4aa0a0d"
       },
       "sha256": "9137ae117bb9d6526a81f06cb218ac611f680ec590ca9c2117dbbce7309c4869"
     },

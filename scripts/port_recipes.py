@@ -14,7 +14,7 @@ import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from port_basin import BASIN_TYPES
+from port_basin import BASIN_TYPES, NEO_FLUID_INPUTS
 from port_bottling import TYPES as BOTTLING_TYPES
 from port_cooking import STATIONS
 from port_conditions import bind, evaluate, mod_list, predicate
@@ -59,7 +59,7 @@ def selected_machine_codec(rules):
 
 def machine_recipe_policy(release, rules):
     """Only declared recipe families get the native reload adapter."""
-    if (not isinstance(rules, dict) or set(rules) - {"codec", "ingredient", "result", "rust_module", "book", "loader", "return_generation", "types", "file_policy"}
+    if (not isinstance(rules, dict) or set(rules) - {"codec", "ingredient", "result", "rust_module", "book", "loader", "return_generation", "types", "file_policy", "fluid_recipes"}
             or not {"rust_module", "book", "loader", "return_generation", "types"} <= rules.keys()
             or "ingredient" in rules and rules["ingredient"] not in ("item_tag_union", "legacy_create_union")
             or "result" in rules and rules["result"] not in ("legacy_wrapped", "fields_f64", "fields_f32")
@@ -96,6 +96,50 @@ def machine_recipe_policy(release, rules):
     if missing := set(kinds) - found:
         raise ValueError(f"machine recipe family missing in pinned release: {min(missing)}")
     return rules
+
+
+def machine_fluid_resources(release, rules):
+    """Generate source-owned native datapack inputs for the installed basin, spout or burner."""
+    if "fluid_recipes" not in rules:
+        return {}
+    policy = rules["fluid_recipes"]
+    if (not isinstance(policy, dict) or not {"namespace", "serializer", "conditions"} <= policy.keys() <= {"namespace", "serializer", "conditions", "exclude_prefix"}
+            or not isinstance(policy["namespace"], str) or not re.fullmatch("[a-z0-9_.-]+", policy["namespace"])
+            or ("exclude_prefix" in policy and not (isinstance(policy["exclude_prefix"], str)
+                and re.fullmatch(r"[a-z0-9_-]+(?:/[a-z0-9_-]+)*/", policy["exclude_prefix"])))
+            or not isinstance(policy["serializer"], str) or policy["serializer"] not in {"create:mixing", "create:compacting", "create:filling",
+                                            "createaddition:liquid_burning"}
+            or policy["conditions"] not in ("unconditional", "preserve")):
+        raise ValueError("expected an exact namespace, supported fluid consumer and loader condition policy")
+    resources = {}
+    namespace, kind = policy["namespace"], policy["serializer"]
+    for name, (value, source) in sorted(release.data.items()):
+        if not name.startswith(namespace + "/recipe/") or not isinstance(value, dict) or value.get("type") != kind:
+            continue
+        if prefix := policy.get("exclude_prefix"):
+            if name.startswith(f"{namespace}/recipe/{prefix}"):
+                continue  # Reviewed release resources only, never a native lookup filter.
+        conditions = {k: v for k, v in value.items() if k in CONDITIONS}
+        if conditions and policy["conditions"] == "unconditional":
+            continue
+        if conditions:
+            bind(predicate(value, live_tags=True), {})
+        if name in release.issues:
+            raise ValueError(f"{name}: {release.issues[name]}")
+        # Ordinary basin recipes without fluids are not part of this rule.
+        if kind in BASIN_TYPES and not any(isinstance(v, dict) and (
+                v.keys() & {"amount", "fluid", "fluids", "fluidTag"} or isinstance(v.get("type"), str) and v["type"] in NEO_FLUID_INPUTS)
+                for v in value.get("ingredients", [])):
+            continue
+        target = target_recipe({k: v for k, v in value.items() if k not in CONDITIONS},
+                               inline_bucket=release.inline_bucket) | conditions
+        # Already-native release inputs need no textual churn. Conversions (for example
+        # an omitted 1,000 mB default) go through the same normalized writer as other recipes.
+        raw = source if target == value else (json.dumps(target, indent=2, ensure_ascii=False) + "\n").encode()
+        resources["resources/data/" + name] = raw
+    if not resources:
+        raise ValueError(f"no {namespace} sized-fluid recipes for {kind} in the pinned release")
+    return resources
 
 
 def machine_ingredient_module(mode):

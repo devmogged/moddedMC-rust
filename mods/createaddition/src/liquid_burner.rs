@@ -311,14 +311,8 @@ fn recipe(id: &str) -> Option<Recipe> {
     let mut cache = RECIPES.lock().unwrap_or_else(PoisonError::into_inner);
     if cache.as_ref().is_none_or(|(g, _)| *g != generation) {
         let mut book = HashMap::new();
-        for path in resources.list("recipe")? {
-            if !path.contains("/liquid_burning/") {
-                continue;
-            }
-            let Some(raw) = resources
-                .read(&path)
-                .and_then(|bytes| serde_json::from_slice::<Json>(&bytes).ok())
-            else {
+        for (_, bytes) in resources.recipe_files(|_| true)? {
+            let Ok(raw) = serde_json::from_slice::<Json>(&bytes) else {
                 continue;
             };
             if raw["type"] != "createaddition:liquid_burning" {
@@ -334,9 +328,13 @@ fn recipe(id: &str) -> Option<Recipe> {
             else {
                 continue;
             };
-            if ingredient["amount"].as_u64() != Some(1000) {
+            let Some(input) =
+                moddedmc_processing_ingredients::SizedFluidInput::parse(ingredient, |tag| {
+                    tags.values("fluid", tag)
+                })
+            else {
                 continue;
-            }
+            };
             let Some(duration) = raw["burn_time"]
                 .as_i64()
                 .and_then(|n| i32::try_from(n).ok())
@@ -349,11 +347,8 @@ fn recipe(id: &str) -> Option<Recipe> {
             } else {
                 Fuel::Normal
             };
-            let Some(tag) = ingredient["tag"].as_str() else {
-                continue;
-            };
-            for fluid in tags.values("fluid", tag).unwrap_or_default() {
-                book.entry(fluid).or_insert(Recipe {
+            for fluid in input.plain_ids_at(BUCKET as u32) {
+                book.entry(fluid.to_owned()).or_insert(Recipe {
                     burn_time: duration,
                     fuel,
                 });

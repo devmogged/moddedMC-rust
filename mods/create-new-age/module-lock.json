@@ -6,8 +6,11 @@
   "modules": {
     "machine": {
       "path": "src/release_machine_recipes.rs",
+      "resources": {
+        "resources/data/create_new_age/recipe/mixing/thorium.json": "ab6c61e970779b5f941c6dd2e82c2ee6b47fe9a571ae8c7ca4fa13b852f0a9e0"
+      },
       "rules": {
-        "machine-rules.json": "2bc3c291808cf590f65813ff895b751154dc2f2d3b71ab4c79e3e82f7329dcbc"
+        "machine-rules.json": "d3fc6f0c9d7e495226e3f3dc72131c7780a18d77eb4f4b6ec440ca1e98567aeb"
       },
       "sha256": "baf9368332d30ab40028cc349132640b2218b67b4900a5cc1fb3747bf695ac0d"
     },

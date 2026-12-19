@@ -433,6 +433,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Wires and energy storage
 - [x] Tesla coil and liquid burner
 - [ ] The Liquid Blaze Burner accepts datapack fuel recipes by type regardless of directory, testing a direct fluid or a sized fluid tag against a plain 1,000 mB stack while spending 100 mB per burn.
+- [ ] The Liquid Blaze Burner empties a compatible held fluid container through its handler and returns the correct remainder, not just the three hard-coded buckets.
 - [x] Native fluids and bioethanol
 - [x] Food and stuck integration
 - [x] Advancements

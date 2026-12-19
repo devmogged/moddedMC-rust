@@ -49,10 +49,7 @@ pub(super) enum Step {
         kind: String,
         parameters: serde_json::Map<String, Json>,
     },
-    Fill {
-        fluids: HashSet<String>,
-        amount: u32,
-    },
+    Fill(moddedmc_processing_ingredients::SizedFluidInput),
     Deploying {
         held: HashSet<String>,
         keep_held_item: bool,
@@ -98,8 +95,7 @@ impl Assembly {
                         .into_nbt()?,
                     }),
                     ("create:filling", [_, fluid]) => {
-                        let (fluids, amount) = read_fluid_ingredient(fluid, tag_api)?;
-                        Some(Step::Fill { fluids, amount })
+                        Some(Step::Fill(read_fluid_ingredient(fluid, tag_api)?))
                     }
                     ("create:deploying", [_, ingredient]) => {
                         let mut held = HashSet::new();
