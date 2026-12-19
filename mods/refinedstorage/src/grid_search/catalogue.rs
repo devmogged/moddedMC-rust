@@ -202,6 +202,67 @@ pub(crate) fn open(
     Some(())
 }
 
+/// Two hand/use packets for one still-open placed Grid are not two visits.
+pub(crate) fn placed_portable_open(
+    api: Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    site: moddedmc_api::Pos,
+) -> bool {
+    let Some(owner) = security_manager::player_uuid(player) else {
+        return false;
+    };
+    let candidates: Vec<_> = match VIEWS.lock() {
+        Ok(views) => views
+            .iter()
+            .filter(|(_, view)| {
+                view.owner == owner
+                    && world.dimension_id() == Some(view.dimension.as_str())
+                    && matches!(&view.target, Target::Portable(grid) if grid.placed_at(site))
+            })
+            .map(|(id, view)| (*id, Arc::clone(view)))
+            .collect(),
+        Err(_) => return false,
+    };
+    candidates.into_iter().any(|(id, view)| {
+        api.cursor.get(player, api.matrix_kind, id).is_some()
+            && view.valid(api, world, player, false)
+    })
+}
+
+/// Replace only the placed Portable Grid's content projection after a paid
+/// cursor action. The managed view, its cursor and its search field stay open.
+pub(crate) fn redraw_portable(
+    api: Runtime,
+    ctx: &Action<'_>,
+    grid: portable_grid::Grid,
+) -> Option<()> {
+    let view = get(ctx.inventory)?;
+    if !matches!(view.target, Target::Portable(_)) {
+        return None;
+    }
+    let mut edited = (*view).clone();
+    edited.target = Target::Portable(grid);
+    let layout = edited.draw(api, ctx.world, &ctx.player)?;
+    if !api.managed.mutate(
+        ctx.world,
+        api.matrix_kind,
+        ctx.inventory,
+        &monitor::access(),
+        &layout.slots,
+        || true,
+    ) {
+        return None;
+    }
+    let mut views = VIEWS.lock().ok()?;
+    let current = views.get_mut(&ctx.inventory)?;
+    if !Arc::ptr_eq(current, &view) {
+        return None;
+    }
+    *current = Arc::new(edited);
+    Some(())
+}
+
 /// Called with OPERATIONS held, like a regular Grid search.
 pub(super) fn submit(api: Runtime, world: World<'_>, player: &Player<'_>, id: u64, text: &str) {
     let Some(view) = get(id) else { return };

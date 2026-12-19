@@ -1,0 +1,95 @@
+# A placed Portable Grid has one ordinary left-click destination: the cursor.
+# A differently marked cursor is refused, Shift still pays inventory, and a
+# last powered click must pay the real cursor while hiding unpowered stock.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setworldspawn 0 150 3
+cmd setblock 0 150 0 refinedstorage:portable_grid
+cmd data merge block 0 150 0 {stored:20L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableDisk:99,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableStock:5}}},amount:132L}]}}}}}
+tick 25
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":28}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={PortableStock:5}] 62
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={PortableStock:6}] 1
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+cmd data get block 0 150 0 stored
+expect following block data: 15L$
+cmd data get block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[0].amount
+expect following block data: 132L$
+client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":64}
+cmd data get block 0 150 0 stored
+expect following block data: 10L$
+cmd data get block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[0].amount
+expect following block data: 130L$
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableStock:5}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableStock:6}}}]
+expect Test passed
+client screenshot {"name":"placed-portable-grid-partial-cursor"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient {Inventory:[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{PortableStock:5}}},{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{PortableStock:5}}},{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableStock:6}}}]}
+expect Test passed
+cmd data get block 0 150 0 stored
+expect following block data: 5L$
+cmd data get block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[0].amount
+expect following block data: 66L$
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":64}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd data get block 0 150 0 stored
+expect following block data: 0L$
+cmd data get block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[0].amount
+expect following block data: 2L$
+client screenshot {"name":"placed-portable-grid-last-paid-cursor"}
+client-step 10 close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:diamond 0
+expect Found 193 matching item
+cmd execute if data entity TestClient {Inventory:[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{PortableStock:5}}},{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{PortableStock:5}}},{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableStock:6}}},{Slot:3b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{PortableStock:5}}}]}
+expect Test passed
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":28}
+client wait_chunks
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd data get block 0 150 0 stored
+expect following block data: 0L$
+cmd data get block 0 150 0 inv.components."minecraft:custom_data".PortableDisk
+expect following block data: 99$
+cmd data get block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[0].amount
+expect following block data: 2L$
+client assert_no_render_errors
+client disconnect
+stop
