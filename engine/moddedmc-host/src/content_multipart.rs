@@ -63,7 +63,7 @@ impl Multipart {
         Some(Self { parts })
     }
 
-    pub fn flags(&self, properties: &BTreeMap<String, String>) -> u64 {
+    pub fn flags(&self, properties: pumpkin_data::content::StateProperties<'_>) -> u64 {
         self.parts
             .iter()
             .enumerate()
@@ -73,7 +73,7 @@ impl Multipart {
 }
 
 impl Part {
-    fn matches(&self, properties: &BTreeMap<String, String>) -> bool {
+    fn matches(&self, properties: pumpkin_data::content::StateProperties<'_>) -> bool {
         self.when
             .as_ref()
             .is_none_or(|condition| condition.matches(properties))
@@ -81,7 +81,7 @@ impl Part {
 }
 
 impl Condition {
-    fn matches(&self, properties: &BTreeMap<String, String>) -> bool {
+    fn matches(&self, properties: pumpkin_data::content::StateProperties<'_>) -> bool {
         match self {
             Self::Group(Group::Any(conditions)) => conditions
                 .iter()
@@ -90,10 +90,14 @@ impl Condition {
                 .iter()
                 .all(|condition| condition.matches(properties)),
             Self::Properties(required) => required.iter().all(|(key, values)| {
-                properties.get(key).is_some_and(|actual| match values {
-                    Values::Alternatives(values) => values.split('|').any(|value| value == actual),
-                    Values::Boolean(value) => actual == if *value { "true" } else { "false" },
-                })
+                properties
+                    .get(key.as_str())
+                    .is_some_and(|actual| match values {
+                        Values::Alternatives(values) => {
+                            values.split('|').any(|value| value == actual)
+                        }
+                        Values::Boolean(value) => actual == if *value { "true" } else { "false" },
+                    })
             }),
         }
     }

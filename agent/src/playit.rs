@@ -211,6 +211,28 @@ async fn daemon() -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// Replaces a playitd this agent downloaded with the latest release and restarts it. Returns
+/// false when playitd came from the installer or the system, which updates it instead.
+async fn replace_downloaded_daemon() -> Result<bool, String> {
+    let path = dir().join("playitd.exe");
+    if daemon().await? != path {
+        return Ok(false);
+    }
+    info!("playit wants a newer playitd; downloading it again");
+    stop_started();
+    // The old process may hold the file for a moment after the kill.
+    for _ in 0..20 {
+        match tokio::fs::remove_file(&path).await {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            _ => break,
+        }
+    }
+    start_daemon().await?;
+    Ok(true)
+}
+
 async fn start_daemon() -> Result<(), String> {
     let program = daemon().await?;
     let socket = if cfg!(windows) {
@@ -373,11 +395,19 @@ pub async fn start(State(app): State<Arc<App>>, UrlPath(name): UrlPath<String>) 
                     "firewall_id": null,
                     "proxy_protocol": null,
                 });
-            for attempt in 0..=5 {
+            let mut attempt = 0;
+            let mut replaced = false;
+            loop {
+                attempt += 1;
                 match api::<Value>("/tunnels/create", request.clone(), Some(&key)).await {
                     Ok(_) => break,
-                    Err(e) if e == VERSION_TOO_OLD && attempt < 5 => {
+                    Err(e) if e == VERSION_TOO_OLD && attempt <= 5 => {
                         tokio::time::sleep(Duration::from_secs(1)).await;
+                    }
+                    // A downloaded playitd is never updated by itself: fetch the latest once.
+                    Err(e) if e == VERSION_TOO_OLD && !replaced && replace_downloaded_daemon().await? => {
+                        replaced = true;
+                        attempt = 0;
                     }
                     Err(e) if e == VERSION_TOO_OLD => {
                         return Err("Playit hasn't registered a compatible agent yet. Try again in a moment.".into());
@@ -412,6 +442,8 @@ const READ_ONLY: &str = "This playit sign-in can only use tunnels made on playit
 /// `POST /v1/playit/sign-out`: forget this machine's playit key (ours; playit's own app keeps
 /// its copy) and stop the playit we started.
 pub async fn sign_out() -> StatusCode {
+    replace_claim_task(None);
+    set_claim(None);
     stop_started();
     let _ = tokio::fs::create_dir_all(dir()).await;
     match tokio::fs::write(secret_path(), "").await {
@@ -428,6 +460,18 @@ struct Claim {
 }
 
 static CLAIM: Mutex<Option<Claim>> = Mutex::new(None);
+/// The one poller for the pending sign-in, so an older one can't overwrite a newer link.
+static CLAIM_TASK: Mutex<Option<tokio::task::AbortHandle>> = Mutex::new(None);
+
+fn replace_claim_task(task: Option<tokio::task::AbortHandle>) {
+    let old = std::mem::replace(
+        &mut *CLAIM_TASK.lock().unwrap_or_else(|e| e.into_inner()),
+        task,
+    );
+    if let Some(old) = old {
+        old.abort();
+    }
+}
 
 fn set_claim(claim: Option<Claim>) {
     *CLAIM.lock().unwrap_or_else(|e| e.into_inner()) = claim;
@@ -451,11 +495,12 @@ pub async fn claim() -> Response {
         RandomState::new().hash_one(std::process::id()) & 0xff_ffff_ffff
     );
     let url = format!("https://playit.gg/claim/{code}");
+    replace_claim_task(None);
     set_claim(Some(Claim {
         url: url.clone(),
         error: None,
     }));
-    tokio::spawn(async move {
+    let task = tokio::spawn(async move {
         let fail = |error: String| {
             set_claim(Some(Claim {
                 url: format!("https://playit.gg/claim/{code}"),
@@ -495,5 +540,6 @@ pub async fn claim() -> Response {
         }
         fail("The sign-in link expired. Try again.".into());
     });
+    replace_claim_task(Some(task.abort_handle()));
     Json(json!({ "url": url })).into_response()
 }

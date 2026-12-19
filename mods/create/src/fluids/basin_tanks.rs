@@ -92,6 +92,46 @@ impl BasinTanks {
         self.fill(fluid, OUTPUT) == fluid.amount
     }
 
+    /// Stage the released spillway's full-amount simulation and payment for
+    /// each output segment. Both tanks' postimages must be committed together
+    /// by the caller, and input tanks are never a source here.
+    pub(crate) fn forward_outlet_to(&mut self, receiver: &mut BasinTanks) -> u32 {
+        let mut moved = 0;
+        for source in &mut self.0[OUTPUT] {
+            let Some(fluid) = source.fluid().cloned() else {
+                continue;
+            };
+            let Some(target) = receiver.hatch_inlet(&fluid) else {
+                continue;
+            };
+            if target.fill(&fluid, true) != fluid.amount {
+                continue;
+            }
+
+            let mut source_after = source.clone();
+            let mut target_after = target.clone();
+            let Some(drained) = source_after.drain(&fluid, false) else {
+                continue;
+            };
+            if drained.amount != fluid.amount || target_after.fill(&drained, false) != fluid.amount
+            {
+                continue;
+            }
+            *source = source_after;
+            *target = target_after;
+            moved += fluid.amount;
+        }
+        moved
+    }
+
+    /// Deposit exactly one independently admitted spillway dose.
+    pub(crate) fn offer_whole_input(&mut self, fluid: &FluidStack) -> bool {
+        let Some(target) = self.hatch_inlet(fluid) else {
+            return false;
+        };
+        target.fill(fluid, true) == fluid.amount && target.fill(fluid, false) == fluid.amount
+    }
+
     /// Unsided capability: insertion is input-only and enforces variety;
     /// extraction visits the two output segments before the input segments.
     pub(super) fn exchange(&mut self, fluid: &FluidStack, drain: bool) -> u32 {
@@ -260,5 +300,59 @@ impl BasinTransfer {
         tanks.0[self.group][self.slot] = tank.clone();
         tanks.store(&mut data);
         smart_tank::write(world, self.position, &data)
+    }
+}
+
+#[cfg(test)]
+mod outlet_tests {
+    use super::*;
+
+    #[test]
+    fn outlet_keeps_a_full_component_stack_until_receiver_can_take_all_of_it() {
+        let fluid = FluidStack {
+            id: "create:honey".into(),
+            amount: 250,
+            components: Some(Value::Compound(HashMap::from([(
+                "test:mark".into(),
+                Value::String("original".into()),
+            )]))),
+        };
+        let mut source = BasinTanks::load(&HashMap::new()).unwrap();
+        let mut receiver = BasinTanks::load(&HashMap::new()).unwrap();
+        assert!(source.insert_result(&fluid));
+        assert_eq!(
+            source.fill(
+                &FluidStack {
+                    amount: 40,
+                    ..fluid.clone()
+                },
+                INPUT
+            ),
+            40
+        );
+        assert_eq!(
+            receiver.fill(
+                &FluidStack {
+                    amount: 900,
+                    ..fluid.clone()
+                },
+                INPUT
+            ),
+            900
+        );
+
+        assert_eq!(source.forward_outlet_to(&mut receiver), 0);
+        assert_eq!(source.0[OUTPUT][0].fluid(), Some(&fluid));
+        assert_eq!(source.0[INPUT][0].amount(), 40);
+        assert_eq!(receiver.0[INPUT][0].amount(), 900);
+
+        receiver.0[INPUT][0].drain_any(150, false).unwrap();
+        assert_eq!(source.forward_outlet_to(&mut receiver), 250);
+        assert!(source.0[OUTPUT][0].fluid().is_none());
+        assert_eq!(source.0[INPUT][0].amount(), 40);
+        let result = receiver.0[INPUT][0].fluid().unwrap();
+        assert_eq!(result.amount, 1000);
+        assert!(result.same_fluid_same_components(&fluid));
+        assert_eq!(source.forward_outlet_to(&mut receiver), 0);
     }
 }

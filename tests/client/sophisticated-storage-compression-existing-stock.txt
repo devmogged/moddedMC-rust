@@ -1,0 +1,75 @@
+# Paid Compression installation over existing reversible stock and a player-authored memory.
+seed 2091
+area 1 148 0 12 156 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 2
+cmd setblock 5 150 4 sophisticatedstorage:copper_barrel[facing=north]
+cmd data merge block 5 150 4 {Items:[{Slot:1b,id:"minecraft:packed_ice",count:2},{Slot:2b,id:"minecraft:ice",count:9},{Slot:5b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{stock:"outside"}}}]}
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.1}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={stock:"paid"}] 2
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_ingot 1
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.48,4.01]}
+client-step 12 use {"ticks":1}
+client read_screen {"tooltip_slot":51}
+client assert_result {"pointer":"/slots/51/tooltip/0","equals":"Upgrade Settings (shift-click for Slot Memory)"}
+client-step 12 slot_click {"slot":51,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client-step 12 slot_click {"slot":2,"button":0,"mode":"pickup"}
+cmd execute if data block 5 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:ice"}}
+expect ^Test passed$
+client-step 12 slot_click {"slot":53,"button":0,"mode":"pickup"}
+client close_screen
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+cmd execute if data block 5 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{stock:"paid"}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/count","equals":27}
+client-step 12 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":27}
+client-step 12 slot_click {"slot":82,"button":0}
+client-step 12 slot_click {"slot":83,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+cmd execute unless data block 5 150 4 Items[{Slot:0b}] unless data block 5 150 4 Items[{Slot:1b}] unless data block 5 150 4 Items[{Slot:2b}] if data block 5 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:ice"}}
+expect ^Test passed$
+client-step 12 slot_click {"slot":83,"button":0}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.1}
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.48,4.01]}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":82,"button":0}
+client-step 12 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/count","equals":27}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+cmd execute if data block 5 150 4 Items[{Slot:1b,id:"minecraft:packed_ice",count:3}] if data block 5 150 4 Items[{Slot:5b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{stock:"outside"}}}]
+expect ^Test passed$
+client screenshot {"name":"compression-remembered-chain"}
+client-step 12 slot_click {"slot":45,"button":0,"mode":"quick_move"}
+cmd execute unless data block 5 150 4 UpgradeItems[0] if data block 5 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:ice"}} if data block 5 150 4 Items[{Slot:1b,id:"minecraft:packed_ice",count:3}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

@@ -1,0 +1,49 @@
+# An owned marked Overflow stack from the released save shape is published once when the spout closes.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 3008 3008 3024 3024
+await-cmd 20 ^Test passed$ && execute if loaded 3011 302 3012 if loaded 3012 301 3012
+cmd fill 3008 300 3008 3024 300 3024 minecraft:stone
+cmd fill 3008 301 3008 3024 306 3024 minecraft:air
+cmd tp tester 3013.5 302 3009.5
+cmd setblock 3011 302 3012 create:basin
+cmd setblock 3012 301 3012 create:depot
+cmd setblock 3011 304 3012 create:mechanical_mixer
+cmd setblock 3010 303 3012 create:creative_motor[facing=up]
+cmd setblock 3010 304 3012 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3010 303 3012 Speed=128(?:\.0)? Stress= && kinetics 3010 303 3012 128
+await-cmd 12 ^Test passed$ && execute if block 3011 302 3012 create:basin[facing=east]
+cmd gamemode survival tester
+cmd tp tester 3012.5 301 3010.5
+cmd item replace entity tester weapon.mainhand with minecraft:tuff
+await 10 Replaced a slot on tester
+wait 0.5
+bot use 3012 301 3012
+await-cmd 10 ^Test passed$ && execute if data block 3012 301 3012 HeldItem.Item{id:"minecraft:tuff",count:1}
+cmd tp tester 3013.5 302 3009.5
+cmd data merge block 3011 302 3012 {Overflow:[{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{overflow_witness:62}}}]}
+await-cmd 10 62$ && data get block 3011 302 3012 Overflow[0].components."minecraft:custom_data".overflow_witness
+cmd tick rate 2
+await 8 Set the target tick rate to 2\.0
+cmd setblock 3012 302 3012 minecraft:stone
+await-cmd 15 ^Test passed$ && execute if block 3011 302 3012 create:basin[facing=down]
+await-cmd 16 ^Test passed$ && execute unless data block 3011 302 3012 Overflow[0] unless data block 3011 302 3012 OutputItems.Items[0]
+await-cmd 15 62$ && data get entity @e[type=minecraft:item,x=3011.5,y=302.5,z=3012.5,distance=..3,limit=1,sort=nearest] Item.components."minecraft:custom_data".overflow_witness
+bot expect entity minecraft:item near 3011.5 302.5 3012.5 within 3 count 1
+await 10 \[bot\] expect entity ok minecraft:item
+# The Basin never had a receiver in this server process. Its saved queue owns
+# the old horizontal outlet even though the visual runtime has no managed flag.
+cmd setblock 3017 302 3012 create:basin[facing=east]
+await-cmd 10 ^Test passed$ && execute if block 3017 302 3012 create:basin[facing=east]
+cmd data merge block 3017 302 3012 {Overflow:[{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{overflow_witness:91}}}]}
+await-cmd 15 ^Test passed$ && execute if block 3017 302 3012 create:basin[facing=down] unless data block 3017 302 3012 Overflow[0] unless data block 3017 302 3012 OutputItems.Items[0]
+await-cmd 15 91$ && data get entity @e[type=minecraft:item,x=3017.5,y=302.5,z=3012.5,distance=..2,limit=1,sort=nearest] Item.components."minecraft:custom_data".overflow_witness
+bot expect entity minecraft:item near 3017.5 302.5 3012.5 within 2 count 1
+await 10 \[bot\] expect entity ok minecraft:item
+reject-log (?i)panicked|trapped|failed to register
+cmd tick rate 20
+bot quit
+stop

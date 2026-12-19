@@ -541,7 +541,7 @@ impl<'a> SignalPlan<'a> {
             for train in trains {
                 signals.update_train(train);
                 if let Some(schedule) = &train.schedule
-                    && schedule.active()
+                    && schedule.running()
                     && !schedule.reserved_signals.is_empty()
                 {
                     signals.replace_reservations(train.id, &schedule.reserved_signals);

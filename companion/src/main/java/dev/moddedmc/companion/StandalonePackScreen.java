@@ -911,7 +911,9 @@ final class StandalonePackScreen extends Screen {
             panZ = terrain.z();
             return true;
         }
-        if (event.button() != 0) return super.mouseClicked(event, doubleClick);
+        // Keep explored-map input unchanged until panning and zoom are verified.
+        int primaryButton = map != null && map.explored() ? 0 : InputConstants.MOUSE_BUTTON_LEFT;
+        if (event.button() != primaryButton) return super.mouseClicked(event, doubleClick);
         if (advanceDialogue()) return true;
         if (layout.dialogue() != null) {
             if (!nameInput()) for (var list : layout.lists()) if (list.actionField() != null && visible(list.tab())) {

@@ -1,5 +1,5 @@
 //! Standard bogeys placed from Train Casing in a station's assembly area.
-use super::{runtime, targeting::state_at, track::TrackShape};
+use super::{build_limits::LIMITS, runtime, targeting::state_at, track::TrackShape};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ShapeBox, State, World},
@@ -16,8 +16,7 @@ const PROPERTIES: [&str; 4] = [
     "axis=z,waterlogged=false",
     "axis=z,waterlogged=true",
 ];
-const MAX_ASSEMBLY_LENGTH: i32 = 128;
-const MAX_BOGEY_COUNT: usize = 20;
+
 static STATES: OnceLock<[[Option<u32>; 4]; 2]> = OnceLock::new();
 
 pub(super) fn register(
@@ -268,7 +267,7 @@ impl AssemblyTrack {
 
     pub(super) fn bogeys(&self, world: World<'_>, content: Content) -> Vec<(i32, Pos)> {
         let axis = if self.step[0] == 0 { "z" } else { "x" };
-        (0..MAX_ASSEMBLY_LENGTH - 1)
+        (0..LIMITS.assembly - 1)
             .map(|i| (i, self.rail(i)))
             .take_while(|&(_, rail)| self.aligned(world, content, rail) == Some(true))
             .filter_map(|(i, rail)| {
@@ -284,7 +283,7 @@ impl AssemblyTrack {
                             .then_some((i, bogey))
                     })
             })
-            .take(MAX_BOGEY_COUNT)
+            .take(LIMITS.bogeys)
             .collect()
     }
 
@@ -303,7 +302,7 @@ impl AssemblyTrack {
         let offset = (clicked.x - self.anchor.x) * self.step[0]
             + (clicked.z - self.anchor.z) * self.step[2]
             - 1;
-        if !(0..MAX_ASSEMBLY_LENGTH - 1).contains(&offset) || self.rail(offset) != clicked {
+        if !(0..LIMITS.assembly - 1).contains(&offset) || self.rail(offset) != clicked {
             return Placement::None;
         }
         let states = states(content);
@@ -371,7 +370,7 @@ impl AssemblyTrack {
             return Placement::Rejected;
         }
         if !has_casing
-            || nearby.len() >= MAX_BOGEY_COUNT
+            || nearby.len() >= LIMITS.bogeys
             || (offset != 0 && (offset < 3 || nearby.is_empty()))
             || nearby.iter().any(|(i, _)| (i - offset).abs() <= 2)
         {

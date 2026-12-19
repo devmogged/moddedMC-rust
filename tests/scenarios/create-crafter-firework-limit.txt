@@ -1,0 +1,53 @@
+# The same legal inputs exceed a configured limit of two and return unchanged.
+mods target/mods/create.mmc
+config-file ../fixtures/create-crafter-firework-limit/server.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2499.5 106 2502.5 0 0
+await-cmd 20 ^Test passed && execute if loaded 2490 105 2495 if loaded 2502 113 2505
+cmd fill 2490 106 2495 2502 113 2505 minecraft:air
+cmd fill 2490 105 2495 2502 105 2505 minecraft:stone
+cmd gamemode survival tester
+cmd setblock 2499 105 2504 minecraft:barrel
+cmd setblock 2499 108 2505 minecraft:stone
+cmd setblock 2499 106 2505 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:mechanical_crafter 1
+await 10 Replaced a slot on tester
+bot place 2499 106 2505 north
+await-cmd 10 ^Test passed && execute if block 2499 106 2504 create:mechanical_crafter[facing=north,pointing=up]
+await-cmd 10 No items were found && clear tester create:mechanical_crafter 0
+cmd item replace entity tester weapon.mainhand with create:wrench
+await 10 Replaced a slot on tester
+bot use 2499 106 2504 north
+wait 0.25
+bot use 2499 106 2504 north
+await-cmd 10 ^Test passed && execute if block 2499 106 2504 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2499 107 2504 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2499 108 2504 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2498 106 2504 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 2498 106 2505 create:creative_motor[facing=north]
+await-cmd 15 ^create:creative_motor\[facing=north\] at 2498 106 2505 Speed=0(?:\.0)? Stress= && kinetics 2498 106 2505 0
+cmd item replace entity tester weapon.mainhand with minecraft:paper[minecraft:custom_data={craft_witness:"paper"}] 1
+await 10 Replaced a slot on tester
+bot use 2499 106 2504 north
+await-cmd 8 block data: "minecraft:paper"$ && data get block 2499 106 2504 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with minecraft:gunpowder[minecraft:custom_data={craft_witness:"powder"}] 1
+await 10 Replaced a slot on tester
+bot use 2499 107 2504 north
+await-cmd 8 block data: "minecraft:gunpowder"$ && data get block 2499 107 2504 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with minecraft:firework_star[minecraft:firework_explosion={shape:"star",colors:[I;11743532],has_trail:true}] 1
+await 10 Replaced a slot on tester
+bot use 2499 108 2504 north
+await-cmd 8 block data: "minecraft:firework_star"$ && data get block 2499 108 2504 Crafter.Slot.id
+cmd tp tester 2499.5 106 2501.5
+await-cmd 15 ^create:creative_motor\[facing=north\] at 2498 106 2505 Speed=-128(?:\.0)? Stress= && kinetics 2498 106 2505 128
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2499.5,y=106,z=2503.5,distance=..5,nbt={Item:{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{craft_witness:"paper"}}}}]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2499.5,y=106,z=2503.5,distance=..5,nbt={Item:{id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{craft_witness:"powder"}}}}]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2499.5,y=106,z=2503.5,distance=..5,nbt={Item:{id:"minecraft:firework_star",count:1,components:{"minecraft:firework_explosion":{shape:"star",colors:[I;11743532],has_trail:1b}}}}]
+await-cmd 8 ^Test passed$ && execute unless data block 2499 105 2504 Items[0]
+await-cmd 8 block data: "Idle"$ && data get block 2499 106 2504 Crafter.Phase
+reject (?i)panicked|trapped|failed to register
+bot quit
+stop

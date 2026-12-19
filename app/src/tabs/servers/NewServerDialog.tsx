@@ -161,7 +161,10 @@ export function NewServerDialog({
                   onChange={(e) => setName(e.target.value)}
                 />
               </Field>
-              <Field label="Port" hint="25565 is Minecraft's default. Each server on a PC needs its own.">
+              <Field
+                label="Port"
+                hint="25565 is Minecraft's default. Each server on a PC needs its own, and a modded server also uses the next port up."
+              >
                 <Input
                   type="number"
                   min={1}

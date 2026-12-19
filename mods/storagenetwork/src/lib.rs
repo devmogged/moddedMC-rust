@@ -10,11 +10,15 @@ mod collector;
 mod comparator;
 mod cradle;
 mod craft;
+mod drawer;
+mod drawer_carry;
+mod drawer_front;
 mod exchange;
 mod filter;
 mod filter_panel;
 mod holder_menu;
 mod inventory;
+mod network_guide;
 mod panel;
 mod picker;
 mod preferences;
@@ -22,7 +26,9 @@ mod process;
 mod receiver;
 mod release_layouts;
 mod remote;
+mod scheduler;
 mod search;
+mod settings;
 mod stack;
 mod topology;
 
@@ -130,7 +136,7 @@ static SESSIONS: LazyLock<Mutex<HashMap<u64, Session>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 /// Dimension -> loaded cable position -> next eligible game tick. A missed processing window
 /// remains due until visited, including when the 128-cable budget rotates across a big network.
-static SITES: LazyLock<Mutex<HashMap<String, HashMap<Pos, u64>>>> =
+static SITES: LazyLock<Mutex<HashMap<String, HashMap<Pos, scheduler::Cable>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static HAS_SITES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static OPERATIONS: Mutex<()> = Mutex::new(());
@@ -169,12 +175,15 @@ impl Mod for StorageNetwork {
         interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
         picker::require(content, interaction)?;
+        content.require_extension(WorldExtension::GameTime)?;
         interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         exchange::require(item_input::require()?)?;
         craft::require()?;
         panel::start();
         cradle::require()?;
+        drawer_front::require()?;
+        settings::load();
         containers::require_guarded_item_debit()?;
         moddedmc_api::block_output::require()?.require_multi_cell_break()?;
         // The rest of the runtime is installed after the host freezes the registered menu kind.
@@ -315,21 +324,37 @@ impl Mod for StorageNetwork {
                 early.items.add_item(registry, &item)?;
             }
         }
+        early.items.add_item(
+            registry,
+            &Item {
+                id: network_guide::ITEM,
+                display_name: "Network Guide Book",
+                carrier: "minecraft:book",
+                model: "minecraft:item/book",
+            },
+        )?;
         let kind = early.menus.menus().register(registry, |_change| {})?;
         early.menus.on_action(registry, action)?;
         craft::register(registry)?;
         early.catalogue.bind(catalogue_valid, catalogue_click)?;
         early.interaction.on_use_block(registry, used)?;
-        early
-            .interaction
-            .on_block_item_placed(registry, receiver::placed)?;
-        early.interaction.on_use_item(registry, use_remote)?;
+        early.interaction.on_block_item_placed(registry, |event| {
+            receiver::placed(event);
+            drawer_carry::placed(event);
+        })?;
+        early.interaction.on_use_item(registry, |ctx| {
+            if ctx.item == network_guide::ITEM {
+                network_guide::use_item(ctx)
+            } else {
+                use_remote(ctx)
+            }
+        })?;
         early.interaction.on_pre_use_ray(registry, |ctx| {
             picker::use_remote(ctx) || builder::use_remote(ctx)
         })?;
         early
             .interaction
-            .on_block_attack_start(registry, builder::select)?;
+            .on_block_attack_start(registry, |ctx| builder::select(ctx) || drawer::attack(ctx))?;
         early.collector.register(registry)?;
         let chunkload = early.chunkload.register(registry)?;
         early.content.on_tick(registry, tick)?;
@@ -358,6 +383,10 @@ impl Mod for StorageNetwork {
             })
             .map_err(|_| RegistrationError::DuplicateId)?;
         Ok(())
+    }
+
+    fn menu_click(&self, player: Player<'_>, action: &str) {
+        network_guide::click(&player, action);
     }
 
     fn command(&self, _tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
@@ -485,6 +514,13 @@ fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment) {
             api.containers.at(world, target, face ^ 1).is_some()
         };
         if attached {
+            let mut target_state = [content::UNLOADED_STATE];
+            if world.read(&[target], &mut target_state)
+                && target_state[0] != content::UNLOADED_STATE
+                && !settings::allows_target(api.content, target_state[0])
+            {
+                continue;
+            }
             let target = *identities
                 .entry(target)
                 .or_insert_with(|| inventory_identity(api.content, world, target));
@@ -1324,6 +1360,17 @@ fn open_remote(
         return false;
     };
     let root = remote.target.pos;
+    let threshold = settings::active().remote_threshold;
+    if threshold != -1
+        && player.with_entity_context(|_, entity| {
+            entity
+                .view()
+                .is_some_and(|view| settings::in_remote_range(view.position, root, threshold))
+        }) != Some(true)
+    {
+        player.action_bar("Storage remote is out of range");
+        return false;
+    }
     let expanded = item.id == "storagenetwork:expanded_remote";
     let opened = if expanded || item.id == "storagenetwork:crafting_remote" {
         craft::open(player, world, root, Some(remote), expanded)
@@ -2598,12 +2645,29 @@ fn receive_hopper(offer: Offer<'_>) -> u32 {
     0
 }
 
-fn due_once(next_due: &mut u64, now: u64, interval: u64) -> bool {
-    if now < *next_due {
-        return false;
+fn reconsider_cable_rate(
+    world: World<'_>,
+    pos: Pos,
+    block: &str,
+    before: &filter::Filter,
+    after: &filter::Filter,
+) {
+    if !matches!(
+        block,
+        "storagenetwork:import_kabel"
+            | "storagenetwork:import_filter_kabel"
+            | "storagenetwork:export_kabel"
+    ) {
+        return;
     }
-    *next_due = now.saturating_add(interval.max(1));
-    true
+    let interval = settings::active().io_ticks;
+    if before.interval(interval) != after.interval(interval)
+        && let Some(dimension) = world.dimension_id()
+        && let Ok(mut all) = SITES.lock()
+        && let Some(entry) = all.get_mut(dimension).and_then(|ports| ports.get_mut(&pos))
+    {
+        entry.reconsider();
+    }
 }
 
 fn is_vanilla_crafter(api: Runtime, world: World<'_>, position: Pos) -> Option<bool> {
@@ -2727,11 +2791,14 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     };
     cable::refresh(api, world, events);
     cradle::tick(api, world, events);
-    receiver::tick(api, world, tick, events);
+    let world_clock = world.game_time();
+    let refresh_links = settings::chunk_refresh_due(world_clock, tick);
+    receiver::tick(api, world, refresh_links, events);
+    drawer_front::tick(api, world, tick, events);
     holder_menu::tick(api, world);
     craft::tick(world);
     comparator::tick(api, world, tick, events);
-    chunkload::tick(api, world, tick, events);
+    chunkload::tick(api, world, refresh_links, events);
     if events.is_empty() && !HAS_SITES.load(Ordering::Acquire) {
         return;
     }
@@ -2762,38 +2829,28 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                     .zip(blocks::kind(api.content, event.state))
                     .is_some_and(|((old, _), (new, _))| old.id == new.id)
                 {
-                    current.entry(event.position).or_insert(tick);
+                    current
+                        .entry(event.position)
+                        .or_insert_with(|| scheduler::Cable::new(tick));
                 } else {
-                    current.insert(event.position, tick);
+                    current.insert(event.position, scheduler::Cable::new(tick));
                 }
             } else {
                 current.remove(&event.position);
             }
         }
-        let due: Vec<Pos> = current
-            .iter()
-            .filter_map(|(&pos, &next_due)| (tick >= next_due).then_some(pos))
-            .collect();
+        let positions = scheduler::candidates(current, tick);
         if !events.is_empty() {
             HAS_SITES.store(
                 guard.values().any(|positions| !positions.is_empty()),
                 Ordering::Release,
             );
         }
-        let count = due.len();
-        if count == 0 {
-            return;
-        }
-        // Rotate the 128-port work window to prevent perpetual starvation of additional
-        // loaded cables. Scan only due ports in one small window per tick.
-        let offset = ((tick.wrapping_mul(128)) as usize) % count;
-        due.iter()
-            .cycle()
-            .skip(offset)
-            .take(count.min(128))
-            .copied()
-            .collect::<Vec<_>>()
+        positions
     };
+    if positions.is_empty() {
+        return;
+    }
     let Ok(_guard) = OPERATIONS.try_lock() else {
         return;
     };
@@ -2827,7 +2884,14 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             else {
                 continue;
             };
-            due_once(next, tick, policy.interval())
+            let (base_ticks, phase) = match definition.role {
+                Role::Import | Role::Export => (
+                    settings::active().io_ticks,
+                    Some(world_clock.unwrap_or_else(|| i64::try_from(tick).unwrap_or(i64::MAX))),
+                ),
+                _ => (settings::DEFAULT_IO_TICKS, None),
+            };
+            next.take(tick, phase, policy.interval(base_ticks))
         };
         if !should_run {
             continue;

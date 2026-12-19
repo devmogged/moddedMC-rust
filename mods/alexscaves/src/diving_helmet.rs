@@ -36,7 +36,10 @@ pub(crate) fn tick(world: World<'_>) {
     };
     for id in actors.players(world) {
         actors.with_entity(world, id, |player| {
-            if player.flags() & (ENTITY_ALIVE | ENTITY_PASSENGER) != ENTITY_ALIVE
+            let flags = player.flags();
+            let submarine =
+                flags & ENTITY_PASSENGER != 0 && crate::submarine::is_helm_rider(world, player);
+            if flags & ENTITY_ALIVE == 0
                 || !armor
                     .worn_armor(player)
                     .is_some_and(|slots| slots[0] == HELMET)
@@ -52,7 +55,8 @@ pub(crate) fn tick(world: World<'_>) {
             let Some(fluid_id) = world.fluid_id(pos) else {
                 return;
             };
-            if tags.contains("fluid", "minecraft:water", &fluid_id)
+            if !submarine
+                && tags.contains("fluid", "minecraft:water", &fluid_id)
                 && fluid
                     .heights(world, pos)
                     .is_none_or(|water| below_surface(eye[1], pos.y, water.height))

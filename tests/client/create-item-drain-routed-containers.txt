@@ -1,0 +1,58 @@
+# Stock client sees and collects the actual container routed from Drain to Basin.
+seed 12345
+area -6 145 -6 6 155 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 155 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 2 create:item_drain
+cmd setblock 0 149 1 create:basin
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 0.5 149 -1.5
+client hotbar_select {"slot":8}
+client camera {"pos":[0.5,149,-1.5],"yaw":0,"pitch":30}
+client look_at {"pos":[0.5,149.65,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,1]}
+client-step 20 wait_ticks {"ticks":20}
+cmd summon minecraft:item 0.5 149.95 2.5 {Item:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}},PickupDelay:32767s}
+tick 100
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if data block 0 149 1 InputItems.Items[{id:"minecraft:glass_bottle",count:1}] if data block 0 149 2 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:250}}}]} unless data block 0 149 2 HeldItem unless entity @e[type=minecraft:item,x=0.5,y=149.8,z=2.5,distance=..3]
+expect ^Test passed$
+client assert_item_displays {"pos":[0,149,1],"model":"minecraft:glass_bottle","count":1}
+client screenshot {"name":"item-drain-container-in-basin","hide_hud":true}
+client-step 6 use
+tick 10
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 1 matching item
+client assert_item_displays {"pos":[0,149,1],"model":"minecraft:glass_bottle","count":0}
+# After ordinary Basin pickup, install and release the real powered pulling outlet.
+cmd setblock 0 150 1 minecraft:chest
+cmd setblock 1 150 2 minecraft:redstone_block
+cmd setblock 0 150 2 create:andesite_belt_funnel[facing=south,powered=true,shape=pulling,waterlogged=false]
+tick 20
+cmd summon minecraft:item 0.5 149.95 2.5 {Item:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}},PickupDelay:32767s}
+tick 100
+cmd execute if block 0 150 2 create:andesite_belt_funnel[facing=south,powered=true,shape=pulling] if data block 0 149 2 {HeldItem:{Item:{id:"minecraft:glass_bottle",count:1}}} unless data block 0 150 1 Items[0] unless data block 0 149 1 InputItems.Items[0]
+expect ^Test passed$
+cmd setblock 1 150 2 minecraft:air
+tick 60
+cmd execute if block 0 150 2 create:andesite_belt_funnel[facing=south,powered=false,shape=pulling] if data block 0 150 1 {Items:[{Slot:0b,id:"minecraft:glass_bottle",count:1}]} unless data block 0 149 2 HeldItem unless data block 0 149 1 InputItems.Items[0]
+expect ^Test passed$
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 6 use
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"drain-funnel-paid-chest"}
+client close_screen
+client assert_no_render_errors
+stop

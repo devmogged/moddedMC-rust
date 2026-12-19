@@ -1,0 +1,3 @@
+[storagenetwork]
+NotallowedBlocks = ["minecraft:barrel"]
+chunkLoaderRefreshTicks = 80

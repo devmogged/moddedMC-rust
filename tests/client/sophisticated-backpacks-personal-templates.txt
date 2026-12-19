@@ -1,0 +1,145 @@
+# Save numbered and named backpack settings, preview them, and apply to a smaller bag after cold restart.
+seed 2091
+area 1 148 0 12 156 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 7
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.1}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity TestClient hotbar.1 with minecraft:gold_ingot[minecraft:custom_data={Cargo:11}] 7
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_ingot[minecraft:custom_data={Cargo:22}] 11
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 12 slot_click {"slot":82,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":50,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 12 slot_click {"slot":45,"button":0}
+client-step 12 slot_click {"slot":53,"button":0}
+client-step 12 slot_click {"slot":83,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":50,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":45,"button":0}
+client-step 12 slot_click {"slot":45,"button":0}
+client-step 12 slot_click {"slot":51,"button":0}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":48,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Personal settings templates"}
+client-step 12 slot_click {"slot":18,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:enchanted_book"}
+client screen_click {"dx":-45,"dy":-90}
+client type_text {"text":"Mining route"}
+client-step 12 screen_click {"dx":58,"dy":-90}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:book"}
+client-step 12 slot_click {"slot":9,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Preview template 1"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:red_stained_glass_pane"}
+client-step 12 slot_click {"slot":47,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client screenshot {"name":"large-template-far-page"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.1}
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:backpack
+cmd item replace entity TestClient hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={Cargo:99}] 3
+cmd item replace entity TestClient hotbar.5 with minecraft:gold_ingot[minecraft:custom_data={Cargo:11}] 2
+cmd item replace entity TestClient hotbar.6 with minecraft:coal[minecraft:custom_data={Cargo:33}] 5
+client hotbar_select {"slot":3}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 12 slot_click {"slot":87,"button":0}
+client-step 12 slot_click {"slot":2,"button":0}
+client-step 12 slot_click {"slot":50,"button":0}
+client-step 12 slot_click {"slot":48,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:enchanted_book"}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:book"}
+client-step 12 slot_click {"slot":27,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Preview: Mining route"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:red_stained_glass_pane"}
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client screenshot {"name":"small-template-clipped-preview"}
+client-step 12 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Memory settings (1)"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client-step 12 slot_click {"slot":45,"button":0}
+client-step 12 slot_click {"slot":85,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":3}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 slot_click {"slot":85,"button":0}
+client-step 12 slot_click {"slot":86,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/2/count","equals":5}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":86,"button":0}
+client-step 12 slot_click {"slot":2,"button":0}
+client-step 12 slot_click {"slot":87,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{Cargo:99}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{Cargo:11}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:coal",count:5,components:{"minecraft:custom_data":{Cargo:33}}}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":82,"button":0}
+client-step 12 slot_click {"slot":53,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":83,"button":0}
+client close_screen
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 12 matching item
+cmd clear TestClient minecraft:iron_ingot 0
+expect Found 11 matching item
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{Cargo:11}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:11,components:{"minecraft:custom_data":{Cargo:22}}}]
+expect ^Test passed$
+bot join Peer
+cmd tp Peer 8.5 150 8.5 180 35
+bot Peer await-teleport
+cmd gamemode survival Peer
+cmd item replace entity Peer hotbar.0 with sophisticatedbackpacks:backpack
+bot Peer hotbar 0
+bot Peer use-item main
+tick 12
+bot Peer expect slot 50 minecraft:book 1
+bot Peer inventory-click 50 left
+tick 12
+bot Peer expect slot 48 minecraft:bookshelf 1
+bot Peer inventory-click 48 left
+tick 12
+bot Peer expect slot 18 minecraft:writable_book 1
+bot Peer expect slot 9 minecraft:air 0
+bot Peer expect slot 27 minecraft:air 0
+client assert_no_render_errors
+client disconnect
+stop

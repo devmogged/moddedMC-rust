@@ -22,23 +22,37 @@ use crate::App;
 const WHOIS_TTL: Duration = Duration::from_secs(60);
 
 pub struct Auth {
-    owner: Option<String>,
+    /// Set once: from `agent.toml`, or later when Tailscale first reports a login.
+    owner: std::sync::OnceLock<String>,
     whois: Mutex<HashMap<IpAddr, (Option<String>, Instant)>>,
 }
 
 impl Auth {
     pub fn new(owner: Option<String>) -> Self {
+        let cell = std::sync::OnceLock::new();
+        if let Some(owner) = owner {
+            let _ = cell.set(owner);
+        }
         Self {
-            owner,
+            owner: cell,
             whois: Mutex::new(HashMap::new()),
         }
+    }
+
+    pub fn has_owner(&self) -> bool {
+        self.owner.get().is_some()
+    }
+
+    /// Fills in a missing owner; returns whether this call set it.
+    pub fn set_owner(&self, owner: String) -> bool {
+        self.owner.set(owner).is_ok()
     }
 
     async fn is_owner(&self, ip: IpAddr) -> bool {
         if ip.is_loopback() {
             return true;
         }
-        let Some(owner) = &self.owner else {
+        let Some(owner) = self.owner.get() else {
             return false;
         };
         let mut cache = self.whois.lock().await;

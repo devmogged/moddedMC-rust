@@ -88,6 +88,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             None,
         )?;
+        content.skip_tick_events(registry, &id)?;
         let (template, hardness) = match name {
             // Both retain netherite's 1200 blast resistance, not its 50 hardness.
             "dragonheart_alloy_block" | "dragonheart_block" => (physical.as_str(), Some(12.0)),

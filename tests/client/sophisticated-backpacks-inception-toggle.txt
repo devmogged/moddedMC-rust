@@ -1,0 +1,124 @@
+# Pause a paid Inception without removing its nested backpack or running child automation.
+seed 2091
+area 1 148 0 12 156 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 7
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.1}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={Marker:11}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={Marker:22}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:advanced_magnet_upgrade[minecraft:custom_data={Marker:33}]
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:inception_upgrade[minecraft:custom_data={Marker:44}]
+cmd item replace entity TestClient hotbar.4 with sophisticatedbackpacks:backpack[minecraft:custom_data={Marker:55}]
+client hotbar_select {"slot":1}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client close_screen
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:lime_dye"}
+client-step 12 slot_click {"slot":45,"button":0}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client close_screen
+cmd summon minecraft:item 8.5 150.25 7.5 {Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Cargo:71}}},PickupDelay:2000s,NoGravity:1b}
+tick 30
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Cargo:71}}}}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 12 screen_key {"key":"key.keyboard.b","slot":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Nested Copper Backpack (1/1)"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client close_screen
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 12 slot_click {"slot":51,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:gray_dye"}
+client screenshot {"name":"inception-paused-upgrade"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":45,"button":0}
+client-step 12 slot_click {"slot":85,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client-step 12 screen_key {"key":"key.keyboard.b","slot":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Nested Copper Backpack (1/1)"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client close_screen
+cmd summon minecraft:item 8.5 150.25 7.5 {Item:{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{Cargo:72}}},PickupDelay:2000s,NoGravity:1b}
+tick 30
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{Cargo:72}}}}]
+expect ^Test passed\. Count: 1$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.1}
+tick 30
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{Cargo:72}}}}]
+expect ^Test passed\. Count: 1$
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 12 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:gray_dye"}
+client-step 12 slot_click {"slot":51,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:lime_dye"}
+client close_screen
+tick 30
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{Cargo:72}}}}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 12 screen_key {"key":"key.keyboard.b","slot":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/1/count","equals":5}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client close_screen
+cmd clear TestClient minecraft:diamond 0
+expect ^Found 8 matching item\(s\) on player TestClient$
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Cargo:71}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{Cargo:72}}}]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{Marker:55}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop
