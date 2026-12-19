@@ -880,6 +880,7 @@ pub struct Kinetics {
     pub(crate) rail_updates: crate::trains::RailUpdates,
     pub(crate) signal_updates: crate::trains::signal::SignalUpdates,
     pub(crate) train_runtime: crate::trains::TrainRuntime,
+    pub(crate) mounted_carts: crate::cart_assembler_mounted::MountedCarts,
     pub(crate) pending_wheel_parts: HashSet<Pos>,
     pub blaze_burners: HashMap<Pos, crate::blaze_burner::Burner>,
     pub depots: HashMap<Pos, crate::depot::DepotBehaviour>,

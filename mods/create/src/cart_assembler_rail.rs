@@ -7,7 +7,7 @@ use moddedmc_api::{
     block_output::{self, BreakDecision, CellEdit, NonPlayerBreak, PlayerBreak},
     content::{self, CollisionBox, Content, ContentEvent, World},
     effects::SOUND_PLAYERS,
-    interaction::PreUseRay,
+    interaction::{BlockUseResult, PreUseRay, UseBlock},
     mobs, multi_entity_cas,
     player_transactions::SlotEdit,
     stacks,
@@ -203,6 +203,24 @@ fn known(state_id: u32) -> Option<State> {
         })
         .get(&state_id)
         .copied()
+}
+
+/// Native geometry and released compass rotation for the ordinary rail action.
+/// Other rail types keep their existing stationary behavior.
+pub(crate) fn regular_passage(state_id: u32) -> Option<(u8, u8, bool)> {
+    let state = known(state_id)?;
+    if state.rail != Rail::Regular {
+        return None;
+    }
+    let axis = u8::from(!state.east_west);
+    // Counterclockwise quarter turns from north in the horizontal plane.
+    let heading = match (state.east_west, state.backwards) {
+        (false, false) => 0,
+        (true, false) => 1,
+        (false, true) => 2,
+        (true, true) => 3,
+    };
+    Some((axis, heading, state.powered))
 }
 
 fn physical_slot(ctx: &PreUseRay<'_>) -> Option<u32> {
@@ -448,6 +466,18 @@ fn install(
         fastnbt::to_bytes(&crate::belt_inventory::with_count(item, amount - 1)).ok()?
     };
     settle(ctx, pos, prior, next, &after, None)
+}
+
+/// A rail exchange only commits at the server-validated hit above the physical hand.
+/// When a client predicts a different carrier face, do not let vanilla place its
+/// paid rail next to this shell. No slot, world cell or drop belongs to this path.
+pub(crate) fn refuse_unmatched_exchange(ctx: &UseBlock<'_>) -> Option<BlockUseResult> {
+    if !ctx.with_item || known(ctx.state).is_none() {
+        return None;
+    }
+    let stack = fastnbt::from_bytes::<Value>(&ctx.stack.read()?).ok()?;
+    Rail::from_item(crate::processing_recipes::item_id(&stack)?)?;
+    Some(BlockUseResult::Consume)
 }
 
 pub(crate) fn pre_use(ctx: &PreUseRay<'_>) -> bool {

@@ -6,7 +6,7 @@ use pumpkin_core::{
     server::Server,
     world::{BlockCellCheckpoint, BlockCellSnapshot, World},
 };
-use pumpkin_data::BlockStateId;
+use pumpkin_data::{Block, BlockStateId};
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_world::{
@@ -673,6 +673,81 @@ fn decode_cell(
             entity: replacement,
         },
     })
+}
+
+/// Decode a bounded marked-cart cargo edit. A native block entity supplies full
+/// NBT and zero incarnation, unlike a registered content block entity.
+pub fn decode_mounted_cell(
+    edit: &abi::OutputCellEdit,
+    before: BlockStateId,
+    after: BlockStateId,
+) -> Option<CellSettlement> {
+    let original = crate::block_output::optional_entity(edit.expected)?;
+    if before.is_vanilla() {
+        if edit.incarnation != 0 {
+            return None;
+        }
+    } else if (edit.incarnation == 0) != original.is_none() {
+        return None;
+    }
+    let replacement = crate::block_output::optional_entity(edit.replacement)?;
+    // A populated native inventory is movable here only with the exact
+    // reserved Barrel source and its matching replayable destination codec.
+    if (before.is_vanilla()
+        && original.is_some()
+        && !mounted_native_barrel(before, original.as_ref()))
+        || (after.is_vanilla()
+            && replacement.is_some()
+            && !mounted_native_barrel(after, replacement.as_ref()))
+    {
+        return None;
+    }
+    Some(CellSettlement {
+        position: crate::content::block_pos(edit.position),
+        expected: BlockCellSnapshot {
+            state: before,
+            incarnation: edit.incarnation,
+            entity: original,
+        },
+        replacement: CellImage {
+            state: after,
+            entity: replacement,
+        },
+    })
+}
+
+fn mounted_native_barrel(state: BlockStateId, image: Option<&NbtCompound>) -> bool {
+    Block::from_state_id(state).id == Block::BARREL.id
+        && image.is_some_and(|image| {
+            image.get_string("id") == Some("minecraft:barrel")
+                && image.get("lock").is_none()
+                && image.get("LootTable").is_none()
+                && image.get("LootTableSeed").is_none()
+        })
+}
+
+/// Settle one exact mount or release with an already-persisted owned archive.
+/// Cargo has no entity/item publications or absent/archive initialization.
+pub fn settle_mounted_cargo(
+    world: &World,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    cells: &[CellSettlement],
+    archive: Edit,
+    capture: bool,
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    let mut edits = vec![archive];
+    append_cell_edits(&dimension, cells, &mut edits)?;
+    settle_cells(
+        world,
+        &dimension,
+        cells,
+        edits,
+        false,
+        None,
+        Settlement::MountedCargo { gate, capture },
+        || {},
+    )
 }
 
 pub fn decode_removal(edit: &abi::OutputCellEdit) -> Option<CellSettlement> {
@@ -1497,6 +1572,10 @@ enum Settlement<'a> {
     BreakOutput,
     MenuResult,
     Placement(&'a [(BlockPos, BlockStateId)]),
+    MountedCargo {
+        gate: &'a tokio::sync::MutexGuard<'a, ()>,
+        capture: bool,
+    },
 }
 
 fn with_settlement_checkpoints(
@@ -1507,6 +1586,15 @@ fn with_settlement_checkpoints(
     mode: Settlement<'_>,
     settle: impl FnOnce(&mut [BlockCellCheckpoint<'_>]) -> Result<(), ReplayError>,
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    if let Settlement::MountedCargo { gate, capture } = mode {
+        let decision = if capture {
+            world.with_mounted_capture_checkpoints(gate, positions, settle)
+        } else {
+            world.with_block_checkpoints(gate, positions, settle)
+        };
+        let (result, changes) = decision.ok_or(ReplayError::Unavailable)?;
+        return result.map(|()| changes);
+    }
     // Off-tick destruction can race the tick's shared mutation fence. Retry
     // admission only, never a loot roll, stale preimage or journal decision.
     let mut settle = Some(settle);
@@ -1620,7 +1708,22 @@ fn settle_cells(
         live_player,
         mode,
         |checkpoints| {
-            for (checkpoint, cell) in checkpoints.iter().zip(cells) {
+            for (checkpoint, cell) in checkpoints.iter_mut().zip(cells) {
+                if matches!(mode, Settlement::MountedCargo { capture: true, .. })
+                    && cell.expected.state.is_vanilla()
+                    && cell.expected.entity.is_some()
+                {
+                    // Must be an admitted, replayable transition before the
+                    // archive can acquire material ownership.
+                    if cell.replacement.state != BlockStateId::AIR
+                        || cell.replacement.entity.is_some()
+                    {
+                        return Err(ReplayError::Unavailable);
+                    }
+                    checkpoint
+                        .prepare_mounted_barrel_capture(&cell.expected)
+                        .ok_or(ReplayError::Unavailable)?;
+                }
                 let snapshot = checkpoint.snapshot().ok_or(ReplayError::Unavailable)?;
                 if snapshot != cell.expected {
                     return Err(ReplayError::Stale);

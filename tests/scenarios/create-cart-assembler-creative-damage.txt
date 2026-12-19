@@ -1,0 +1,37 @@
+# Genuine Creative damage: normal unnamed carts vanish without a minecart item;
+# the marked ride still owes its original Survival-paid cargo, not a second item.
+mods target/mods/create.mmc
+start
+steps create-cart-assembler-paid-barrel
+steps create-cart-assembler-damage-carts
+cmd gamemode creative tester
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,gamemode=creative]
+bot hotbar 8
+await-cmd 8 No items were found && clear tester minecraft:minecart 0
+cmd tp tester 2575.4 101 2574.4
+await 8 \[bot\] teleported to .*2575\.4.*2574\.4
+bot look-at 2575.24 101.32 2576.5
+wait 0.8
+bot attack minecraft:minecart 2569.5 101.0625 2576.5
+await 6 \[bot\] did: attack
+await-cmd 8 ^Test passed$ && execute if loaded 2575 101 2576 unless entity @e[type=minecraft:minecart,tag=cart_control] unless entity @e[type=minecraft:item,x=2572,y=101,z=2574,dx=6,dy=4,dz=4,nbt={Item:{id:"minecraft:minecart"}}]
+await-cmd 8 No items were found && clear tester minecraft:minecart 0
+cmd setblock 2575 102 2570 minecraft:stone
+cmd tp tester 2575.4 101 2568.4
+await 8 \[bot\] teleported to .*2575\.4.*2568\.4
+bot look-at 2575.24 101.32 2570.5
+wait 0.8
+bot attack minecraft:minecart 2569.5 101.0625 2570.5
+await 6 \[bot\] did: attack
+wait 0.5
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:minecart,tag=cart_candidate,x=2575,y=101,z=2570,dx=1,dy=1,dz=1] if block 2575 102 2570 minecraft:stone if block 2575 103 2570 minecraft:air if block 2571 103 2570 minecraft:air if entity @e[type=minecraft:block_display,x=2574,y=102,z=2570,dx=3,dy=2,dz=1]
+cmd setblock 2575 102 2570 minecraft:air
+wait 0.8
+bot attack minecraft:minecart 2569.5 101.0625 2570.5
+await 6 \[bot\] did: attack
+await-cmd 8 ^Test passed$ && execute if block 2575 102 2570 minecraft:slime_block if block 2575 103 2570 minecraft:barrel[facing=up,open=false] if data block 2575 103 2570 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}] unless data block 2575 103 2570 Items[1] if block 2571 103 2570 minecraft:air unless entity @e[type=minecraft:minecart,tag=cart_candidate] unless entity @e[type=minecraft:block_display,x=2570,y=102,z=2570,dx=12,dy=3,dz=1] unless entity @e[type=minecraft:item,x=2570,y=101,z=2568,dx=11,dy=4,dz=9]
+await-cmd 8 No items were found && clear tester minecraft:minecart 0
+await-cmd 8 No items were found && clear tester minecraft:copper_ingot 0
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

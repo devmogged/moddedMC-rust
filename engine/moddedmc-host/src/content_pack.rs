@@ -2639,6 +2639,7 @@ struct LocalAssets {
     item_translations: bool,
     word_lists: BTreeSet<String>,
     equipment_overlays: bool,
+    fixed_tripwire_blocks: BTreeSet<String>,
 }
 
 type MultipartNativeValues = BTreeMap<String, BTreeSet<String>>;
@@ -2662,6 +2663,7 @@ impl MultipartSource {
 #[derive(Default)]
 struct Pack {
     files: BTreeMap<String, Vec<u8>>,
+    fixed_tripwire_blocks: BTreeSet<String>,
     jars: HashMap<String, Option<AssetJar>>,
     jar_namespaces: JarNamespaces,
     missing: bool,
@@ -2741,6 +2743,27 @@ fn cached_variant(
     keys.entry(state)
         .or_insert_with(|| block_variant(state.to_block(), state).map(Arc::from))
         .clone()
+}
+
+fn valid_fixed_tripwire_blocks(namespace: &str, paths: &BTreeSet<String>) -> bool {
+    paths.len() <= 256
+        && paths
+            .iter()
+            .all(|path| valid_model(&format!("{namespace}:{path}")))
+}
+
+/// Only registered native logical states with an explicitly reserved wire need the prediction override.
+fn record_fixed_tripwire(
+    states: &mut BTreeSet<u32>,
+    declared: bool,
+    entry: &pumpkin_data::content::StateEntry<'_>,
+) {
+    if declared
+        && entry.carrier.to_block() == &Block::TRIPWIRE
+        && entry.carrier.vanilla_view() != entry.carrier
+    {
+        states.insert(entry.state.id.as_u32());
+    }
 }
 
 type ShapeBoxes = Vec<[f64; 6]>;
@@ -3974,6 +3997,7 @@ impl Pack {
             item_translations,
             word_lists,
             equipment_overlays,
+            fixed_tripwire_blocks,
         }) = serde_json::from_slice(&bytes)
         else {
             tracing::warn!("moddedmc: invalid local client assets {path}");
@@ -3986,7 +4010,8 @@ impl Pack {
                     .is_some_and(|ext| ext == "png")
                 && valid_model(&format!("{namespace}:{texture}"))
         };
-        if textures.len() > 2048
+        if !valid_fixed_tripwire_blocks(namespace, &fixed_tripwire_blocks)
+            || textures.len() > 2048
             || texture_aliases.len() > 256
             || legacy_signs.len() > 64
             || legacy_signs
@@ -4020,6 +4045,11 @@ impl Pack {
             tracing::warn!("moddedmc: invalid local client assets {path}");
             return;
         }
+        self.fixed_tripwire_blocks.extend(
+            fixed_tripwire_blocks
+                .into_iter()
+                .map(|path| format!("{namespace}:{path}")),
+        );
         // Only derive keys for items this namespace actually registered. The
         // separate cap on arbitrary translation keys still applies above.
         if item_translations {
@@ -5305,6 +5335,7 @@ impl Pack {
         let mut shapes = CarrierShapeCatalog::default();
         let mut logical_states = BTreeMap::new();
         let mut hidden_carriers = BTreeMap::new();
+        let mut fixed_tripwire_states = BTreeSet::new();
         let mut logical_shapes = Vec::new();
         let mut logical_shape_indices = HashMap::new();
         let mut shape_key = ShapeKey::default();
@@ -5314,6 +5345,7 @@ impl Pack {
             .iter()
             .filter_map(|assets| Some((Block::from_name(&assets.id)?, assets)))
         {
+            let fixed_wire = self.fixed_tripwire_blocks.contains(&assets.id);
             for (state, assets) in block.states.iter().zip(&assets.states) {
                 let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
                     continue;
@@ -5366,6 +5398,7 @@ impl Pack {
                     index
                 };
                 if let Some(index) = index {
+                    record_fixed_tripwire(&mut fixed_tripwire_states, fixed_wire, &entry);
                     logical_states.insert(
                         state.id.as_u32(),
                         [usize::from(entry.carrier.as_u16()), index],
@@ -5380,6 +5413,7 @@ impl Pack {
                     "shapes": logical_shapes,
                     "states": logical_states,
                     "hidden_carriers": hidden_carriers,
+                    "fixed_tripwire": fixed_tripwire_states,
                 }),
             )?;
         }
