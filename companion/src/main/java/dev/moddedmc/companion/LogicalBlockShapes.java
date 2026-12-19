@@ -190,7 +190,8 @@ public final class LogicalBlockShapes {
 
     /** Only a declared native cell may suppress the wire carrier's local connection-bit prediction. */
     public static boolean retainTripwire(BlockGetter world, BlockPos pos, BlockState state) {
-        if (world != level || world.getBlockState(pos) != state) return false;
+        if (!(world instanceof ClientLevel client) || client != level
+                || !client.hasChunkAt(pos) || client.getBlockState(pos) != state) return false;
         var id = stateId(world, pos);
         if (id == null || !Companion.fixedTripwire(id)) return false;
         var shape = Companion.logicalShape(id);
