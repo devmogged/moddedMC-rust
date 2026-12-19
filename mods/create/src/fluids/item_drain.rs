@@ -98,7 +98,9 @@ pub(crate) fn emptying(item: &Value) -> Option<(FluidStack, Value)> {
     {
         return Some(result);
     }
-    if let Some(result) = super::item_fluid::drain(item, 1000) {
+    // The handler receives a single item even when a component makes the carrier stackable.
+    let one = (count(item) > 1).then(|| with_count(item, 1));
+    if let Some(result) = super::item_fluid::drain(one.as_ref().unwrap_or(item), 1000) {
         return Some(result);
     }
     let id = item_id(item)?;

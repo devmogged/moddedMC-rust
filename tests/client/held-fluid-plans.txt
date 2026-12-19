@@ -90,5 +90,17 @@ client-step 5 use {"ticks":1}
 client-step 8 wait_ticks {"ticks":8}
 cmd execute if data block 8 100 1 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:glass_bottle",count:1}]
 expect ^Test passed$
+# A component explicitly makes this a legal stack. One physical carrier is emptied, not both.
+cmd setblock 10 100 1 create:item_drain
+cmd tp TestClient 10.5 100 -1.5
+client-step 8 wait_ticks {"ticks":8}
+client look_at {"pos":[10.5,100.55,1.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,100,1]}
+cmd item replace entity TestClient hotbar.0 with railways:red_paint_pitcher[minecraft:max_stack_size=16,minecraft:custom_data={FillLevel:12,Marker:76}] 2
+client-step 5 wait_ticks {"ticks":5}
+client-step 5 use {"ticks":1}
+client-step 8 wait_ticks {"ticks":8}
+cmd execute if data block 10 100 1 Tanks[0].TankContent.Fluid{amount:1000,components:{Color:"red"}} if data entity TestClient Inventory[{id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:12,Marker:76}}}] if data entity TestClient Inventory[{id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,Marker:76}}}]
+expect ^Test passed$
 client disconnect
 stop

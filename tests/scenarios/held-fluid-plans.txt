@@ -68,6 +68,16 @@ cmd item replace entity tester weapon.mainhand with railways:yellow_paint_pitche
 await 8 Replaced a slot on tester
 bot use 2312 100 2317 up
 await-cmd 12 ^Test passed && execute if data block 2312 100 2317 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} if data entity tester Inventory[{id:"minecraft:glass_bottle"}]
+bot hotbar 6
+wait 0.3
+# A legal stack-size component allows two carriers in one hand. Only one is drained.
+cmd setblock 2306 100 2318 create:item_drain
+cmd tp tester 2306.5 100 2319.5 180 20
+await-cmd 8 ^Test passed && execute if loaded 2306 100 2318
+cmd item replace entity tester weapon.mainhand with railways:red_paint_pitcher[minecraft:max_stack_size=16,minecraft:custom_data={FillLevel:12,Marker:76}] 2
+await 8 Replaced a slot on tester
+bot use 2306 100 2318 up
+await-cmd 8 ^Test passed && execute if data block 2306 100 2318 Tanks[0].TankContent.Fluid{amount:1000,components:{Color:"red"}} if data entity tester Inventory[{id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:12,Marker:76}}}] if data entity tester Inventory[{id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,Marker:76}}}]
 cmd save-all flush
 await 15 Saved the game
 bot quit
