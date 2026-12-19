@@ -46,39 +46,49 @@ fn vanilla_result_bytes(input: Str, reagent: Str) -> Option<Vec<u8>> {
 }
 
 #[test]
-fn vanilla_brewing_refuses_malformed_and_nonmatching_saved_stacks() {
-    let stone = crate::crafting::saved_stack(&ItemStack::new(1, &Item::STONE)).unwrap();
-    let wart = crate::crafting::saved_stack(&ItemStack::new(1, &Item::NETHER_WART)).unwrap();
+fn vanilla_brewing_refuses_malformed_and_nonmatching_saved_stacks() -> Result<(), &'static str> {
+    let stone = crate::crafting::saved_stack(&ItemStack::new(1, &Item::STONE))
+        .ok_or("stone fixture must serialize")?;
+    let wart = crate::crafting::saved_stack(&ItemStack::new(1, &Item::NETHER_WART))
+        .ok_or("nether wart fixture must serialize")?;
     let mut trailing = stone.clone();
     trailing.push(0);
     assert!(vanilla_result_bytes(Str::new(&trailing), Str::new(&wart)).is_none());
     assert!(vanilla_result_bytes(Str::new(&stone), Str::new(&[])).is_none());
     assert!(vanilla_result_bytes(Str::new(&stone), Str::new(&wart)).is_none());
     assert!(vanilla_result_bytes(Str::new(&[10, 0]), Str::new(&wart)).is_none());
+    Ok(())
 }
 
 #[test]
-fn vanilla_brewing_returns_canonical_component_bearing_saved_result() {
+fn vanilla_brewing_returns_canonical_component_bearing_saved_result() -> Result<(), &'static str> {
     use pumpkin_data::{data_component_impl::PotionContentsImpl, potion::Potion};
+    let water = Potion::from_name("water").ok_or("vanilla water potion registry entry missing")?;
+    let awkward =
+        Potion::from_name("awkward").ok_or("vanilla awkward potion registry entry missing")?;
     let mut potion = ItemStack::new(1, &Item::POTION);
     potion.set_data_component(PotionContentsImpl {
-        potion_id: Some(i32::from(Potion::from_name("water").unwrap().id)),
+        potion_id: Some(i32::from(water.id)),
         custom_color: None,
         custom_effects: Vec::new(),
         custom_name: None,
     });
-    let potion = crate::crafting::saved_stack(&potion).unwrap();
-    let wart = crate::crafting::saved_stack(&ItemStack::new(1, &Item::NETHER_WART)).unwrap();
-    let result = vanilla_result_bytes(Str::new(&potion), Str::new(&wart)).unwrap();
-    let result = crate::stacks::read_exact_stack(Str::new(&result)).unwrap();
+    let potion =
+        crate::crafting::saved_stack(&potion).ok_or("water potion fixture must serialize")?;
+    let wart = crate::crafting::saved_stack(&ItemStack::new(1, &Item::NETHER_WART))
+        .ok_or("nether wart fixture must serialize")?;
+    let result = vanilla_result_bytes(Str::new(&potion), Str::new(&wart))
+        .ok_or("water and nether wart must produce a saved potion")?;
+    let result = crate::stacks::read_exact_stack(Str::new(&result))
+        .ok_or("brewing result must round-trip through saved stack decoding")?;
     assert_eq!(result.get_item().id, Item::POTION.id);
     assert_eq!(
         result
             .get_data_component::<PotionContentsImpl>()
-            .unwrap()
-            .potion_id,
-        Some(i32::from(Potion::from_name("awkward").unwrap().id))
+            .and_then(|contents| contents.potion_id),
+        Some(i32::from(awkward.id))
     );
+    Ok(())
 }
 
 struct PendingRecipe {
