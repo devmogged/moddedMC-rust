@@ -1,0 +1,92 @@
+# Java 26.3 Survival: pay for the installed upgrade, watch a marked cart delivery,
+# then take the exact previously stored goods from an ordinary chest boat after a cold start.
+properties save-player-data=true
+seed 20261219
+area -8 146 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 0 149 0 {Items:[{Slot:0b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{VehicleRoute:71}}}]}
+cmd summon minecraft:chest_minecart 1.5 149.0625 0.5 {Tags:["visual_hopper_source"],NoGravity:1b,Items:[{Slot:0b,id:"minecraft:gold_ingot",count:6,components:{"minecraft:custom_data":{VehicleRoute:72}}}]}
+cmd summon minecraft:hopper_minecart -0.5 149.0625 0.5 {Tags:["visual_hopper_receiver"],NoGravity:1b,Enabled:0b,Items:[{Slot:0b,id:"minecraft:emerald",count:61,components:{"minecraft:custom_data":{VehicleRoute:71}}},{Slot:1b,id:"minecraft:stone",count:64},{Slot:2b,id:"minecraft:stone",count:64},{Slot:3b,id:"minecraft:stone",count:64},{Slot:4b,id:"minecraft:stone",count:64}]}
+cmd setblock -1 149 0 minecraft:dropper[facing=west]
+cmd data merge block -1 149 0 {Items:[{Slot:0b,id:"minecraft:stone",count:64},{Slot:1b,id:"minecraft:stone",count:64},{Slot:2b,id:"minecraft:stone",count:64},{Slot:3b,id:"minecraft:stone",count:64},{Slot:4b,id:"minecraft:stone",count:64},{Slot:5b,id:"minecraft:stone",count:64},{Slot:6b,id:"minecraft:stone",count:64},{Slot:7b,id:"minecraft:stone",count:64},{Slot:8b,id:"minecraft:stone",count:64}]}
+tick 10
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{pull_directions:[5b],push_directions:[4b],input_filter:{is_allow_list:1b,filter_items:{"0":{id:"minecraft:gold_ingot",count:1}}},output_filter:{is_allow_list:1b,filter_items:{"0":{id:"minecraft:emerald",count:1}}}}}]
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client hotbar_select {"slot":0}
+client-step 18 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_hopper_upgrade"}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 18 use {"ticks":1}
+tick 95
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":6}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+cmd execute if data entity @e[tag=visual_hopper_receiver,limit=1] Items[{Slot:0b,id:"minecraft:emerald",count:61,components:{"minecraft:custom_data":{VehicleRoute:71}}}] unless data entity @e[tag=visual_hopper_source,limit=1] Items[0]
+expect ^Test passed$
+client screenshot {"name":"hopper-cart-live-paid-pull"}
+cmd setblock -1 149 0 minecraft:air
+tick 95
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/1/count","equals":6}
+cmd execute if data entity @e[tag=visual_hopper_receiver,limit=1] Items[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{VehicleRoute:71}}}]
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/1/count","equals":6}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client close_screen
+cmd tp @e[tag=visual_hopper_receiver,limit=1] -0.5 149.0625 3.5
+cmd summon minecraft:oak_chest_boat -0.5 149.0625 0.5 {Tags:["visual_hopper_boat"],NoGravity:1b,Items:[{Slot:2b,id:"minecraft:lapis_lazuli",count:3,components:{"minecraft:custom_data":{VehicleRoute:74}}}]}
+tick 110
+cmd execute if data entity @e[tag=visual_hopper_boat,limit=1] Items[{Slot:0b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{VehicleRoute:71}}}]
+expect ^Test passed$
+client camera {"pos":[-0.5,149,-2.5],"yaw":0,"pitch":25}
+client look_at {"pos":[-0.5,149.35,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+# A standing use boards a chest boat. Crouch for the actual cargo menu.
+client-step 8 sneak {"phase":"hold"}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:lapis_lazuli"}
+client assert_result {"pointer":"/slots/2/count","equals":3}
+client screenshot {"name":"hopper-boat-cold-paid-cargo"}
+client-step 18 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client close_screen
+client-step 8 sneak {"phase":"release"}
+tick 30
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{VehicleRoute:71}}}] unless data block 0 149 0 Items[{id:"minecraft:emerald"}] if data entity @e[tag=visual_hopper_receiver,limit=1] Items[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{VehicleRoute:71}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

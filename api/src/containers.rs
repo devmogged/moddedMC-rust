@@ -818,6 +818,101 @@ pub fn require_crafter_mixed_item_transfer() -> Result<MixedItemTransfer, Interf
         .map(|table| MixedItemTransfer(table.compare))
 }
 
+/// Optional live native vehicle alternative for mods with adjacent automation.
+#[derive(Clone, Copy)]
+pub struct AdjacentItemTransfer(&'static abi::MixedItemTransferV4);
+
+pub struct AdjacentInventory<'a> {
+    api: AdjacentItemTransfer,
+    world: World<'a>,
+    position: Pos,
+    face: u8,
+    selected: abi::AdjacentItemInventory,
+    stacks: Vec<(u32, Vec<u8>)>,
+}
+
+pub fn require_adjacent_item_transfer() -> Result<AdjacentItemTransfer, InterfaceUnavailable> {
+    // SAFETY: this requests the complete published v4 table.
+    unsafe { crate::require_interface(abi::MIXED_ITEM_TRANSFER, 4) }.map(AdjacentItemTransfer)
+}
+
+impl AdjacentItemTransfer {
+    /// Find a native automation vehicle in the cell when there is no block handler on this face.
+    pub fn at(self, world: World<'_>, position: Pos, face: u8) -> Option<AdjacentInventory<'_>> {
+        let mut selected = abi::AdjacentItemInventory::default();
+        let mut stacks = Vec::<(u32, Vec<u8>)>::new();
+        let out = abi::Sink {
+            ctx: (&raw mut stacks).cast(),
+            put: collect_page,
+        };
+        // SAFETY: the live world, output descriptor and sink are borrowed until return.
+        unsafe { (self.0.adjacent)(world.raw(), position, face, &raw mut selected, out) }.then_some(
+            AdjacentInventory {
+                api: self,
+                world,
+                position,
+                face,
+                selected,
+                stacks,
+            },
+        )
+    }
+}
+
+impl AdjacentInventory<'_> {
+    pub fn slots(&self) -> u32 {
+        self.selected.slots
+    }
+
+    pub fn stack(&self, slot: u32) -> Option<&[u8]> {
+        self.stacks
+            .iter()
+            .find_map(|(index, bytes)| (*index == slot).then_some(bytes.as_slice()))
+    }
+
+    pub fn accepts(&self, slot: u32, offered: &[u8]) -> u32 {
+        // SAFETY: the world, selection and offered stack are borrowed for this call.
+        unsafe {
+            (self.api.0.adjacent_accepts)(
+                self.world.raw(),
+                self.position,
+                &raw const self.selected,
+                slot,
+                abi::Str::new(offered),
+            )
+        }
+    }
+
+    /// At least one content participant must still be the neighbour on the selected face.
+    pub fn compare(
+        &self,
+        slot: u32,
+        expected: &[u8],
+        moved: &[u8],
+        insert: bool,
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        let raw: Vec<_> = participants
+            .iter()
+            .map(crate::multi_entity_cas::Participant::raw)
+            .collect();
+        // SAFETY: all descriptors and bytes are borrowed synchronously, and the world stays live.
+        unsafe {
+            (self.api.0.compare_adjacent)(
+                self.world.raw(),
+                self.position,
+                self.face,
+                &raw const self.selected,
+                slot,
+                abi::Str::new(expected),
+                abi::Str::new(moved),
+                insert,
+                raw.as_ptr(),
+                raw.len(),
+            )
+        }
+    }
+}
 #[derive(Clone, Copy)]
 pub struct GuardedArchiveTransfer(&'static abi::GuardedArchiveTransferV1);
 

@@ -6285,6 +6285,47 @@ const _: () = {
     assert!(size_of::<MixedItemTransferV3>() == size_of::<MixedItemTransferV2>());
 };
 
+/// The exact selected native automation vehicle, in one loaded neighbouring cell.
+/// The identity is rechecked against that cell before either simulation or commit.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct AdjacentItemInventory {
+    pub entity: [u8; 16],
+    pub state: u32,
+    pub slots: u32,
+}
+
+/// Adds the vanilla automation-vehicle alternative to a missing sided block handler.
+#[repr(C)]
+pub struct MixedItemTransferV4 {
+    pub base: MixedItemTransferV3,
+    /// Select one eligible vehicle intersecting this exact cell, and emit occupied slots.
+    /// Returns false for unloaded cells and whenever a sided block handler exists.
+    pub adjacent: unsafe extern "C" fn(WorldRef, Pos, u8, *mut AdjacentItemInventory, Sink) -> bool,
+    /// Simulate crediting one slot of the selected vehicle, returning the accepted count.
+    pub adjacent_accepts:
+        unsafe extern "C" fn(WorldRef, Pos, *const AdjacentItemInventory, u32, Str) -> u32,
+    /// Settle the exact vehicle stack and the registered content preimages in one decision.
+    pub compare_adjacent: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u8,
+        *const AdjacentItemInventory,
+        u32,
+        Str,
+        Str,
+        bool,
+        *const ContentEntityEdit,
+        usize,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(MixedItemTransferV4, base) == 0);
+    assert!(
+        std::mem::offset_of!(MixedItemTransferV4, adjacent) == size_of::<MixedItemTransferV3>()
+    );
+};
 pub const GUARDED_ARCHIVE_TRANSFER: &str = "moddedmc:guarded_archive_transfer";
 
 /// Settle one native inventory slot and a saved archive under a loaded carrier guard.
