@@ -68,7 +68,8 @@ cmd setblock 0 150 0 minecraft:stone
 cmd execute if block 2 149 0 minecraft:grass_block
 expect Test passed
 cmd setblock 2 150 0 minecraft:sunflower[half=lower]
-cmd setblock 2 151 0 minecraft:sunflower[half=upper]
+cmd execute if block 2 151 0 minecraft:sunflower[half=upper]
+expect Test passed
 cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1700L},{id:"minecraft:lava",amount:1000L}]}}
 cmd setblock 0 150 0 refinedstorage:creative_controller
 tick 45
@@ -76,9 +77,9 @@ cmd execute if block 2 150 0 minecraft:sunflower[half=lower] if block 2 151 0 mi
 expect Test passed
 cmd setblock 0 150 0 minecraft:stone
 cmd setblock 2 151 0 minecraft:air
-cmd setblock 2 150 0 minecraft:air
 cmd setblock 2 150 0 minecraft:red_candle[candles=3,lit=false,waterlogged=true]
-cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1700L},{id:"minecraft:lava",amount:1000L}]}}
+cmd execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1700L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+expect Test passed
 cmd setblock 0 150 0 refinedstorage:creative_controller
 tick 45
 cmd execute if block 2 150 0 minecraft:red_candle[candles=3,waterlogged=true] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1700L}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_candle"}}]
