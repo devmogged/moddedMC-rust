@@ -1,4 +1,4 @@
-//! The original Mage Water Bolt: arcing flight, block/entity splash and owner.
+//! Shared Alex's Caves 2.0.2 Water Bolt: Mage and Sea Staff launch the same actor.
 use moddedmc_api::{
     abi::{EntityChange, SET_MOTION},
     content::World,
@@ -20,6 +20,12 @@ struct Bolt {
     spell: String,
     owner: fastnbt::IntArray,
     target: fastnbt::IntArray,
+    #[serde(default)]
+    staff_owner: bool,
+    #[serde(default = "default_seeking")]
+    seek_strength: f32,
+    #[serde(default)]
+    ricochet: bool,
     velocity: [f64; 3],
     bubbling: bool,
     age: u32,
@@ -28,9 +34,69 @@ struct Bolt {
     splash_sound: bool,
 }
 
+fn default_seeking() -> f32 {
+    SEEK
+}
+
 fn normalized(vector: [f64; 3]) -> Option<[f64; 3]> {
     let length = vector[0].hypot(vector[1]).hypot(vector[2]);
     (length > f64::EPSILON).then(|| vector.map(|axis| axis / length))
+}
+
+pub(crate) fn shot_velocity(
+    world: World<'_>,
+    direction: [f64; 3],
+    speed: f32,
+    spread: f32,
+) -> Option<[f64; 3]> {
+    let mut velocity = normalized(direction)?;
+    for axis in &mut velocity {
+        *axis = (*axis
+            + (world.random_double()? - world.random_double()?)
+                * (0.017_227_5 * f64::from(spread)))
+            * f64::from(speed);
+    }
+    Some(velocity)
+}
+
+pub(crate) struct StaffBolt {
+    pub origin: [f64; 3],
+    pub velocity: [f64; 3],
+    pub target: Option<[u8; 16]>,
+    pub seek_strength: f32,
+    pub bubbling: bool,
+    pub ricochet: bool,
+}
+
+pub(crate) fn spawn_staff_bolt(world: World<'_>, player: Entity<'_>, cast: StaffBolt) -> bool {
+    let (Ok(mobs), Ok(named), Some(uuid), Some(_)) = (
+        mobs::require(),
+        projectile_world::require_named(),
+        new_uuid(world),
+        player.as_player(),
+    ) else {
+        return false;
+    };
+    let Some(owner) = mobs.uuid(player) else {
+        return false;
+    };
+    let state = Bolt {
+        spell: ID.into(),
+        owner: uuid_words(owner),
+        target: cast
+            .target
+            .map_or_else(|| fastnbt::IntArray::new(Vec::new()), uuid_words),
+        staff_owner: true,
+        seek_strength: cast.seek_strength,
+        ricochet: cast.ricochet,
+        velocity: cast.velocity,
+        bubbling: cast.bubbling,
+        age: 0,
+        dying: None,
+        woosh: 0,
+        splash_sound: false,
+    };
+    fastnbt::to_bytes(&state).is_ok_and(|bytes| named.spawn(world, ID, uuid, cast.origin, &bytes))
 }
 
 pub(crate) fn spawn_bolt(world: World<'_>, mage: Entity<'_>, victim: Entity<'_>) -> bool {
@@ -60,20 +126,16 @@ pub(crate) fn spawn_bolt(world: World<'_>, mage: Entity<'_>, victim: Entity<'_>)
         dy + (body.max[1] - body.min[1]) / 3. + dx.hypot(dz) * f64::from(0.67_f32),
         dz,
     ];
-    let Some(aim) = normalized(aim) else {
+    let Some(velocity) = shot_velocity(world, aim, 0.6, 30.) else {
         return false;
     };
-    let mut velocity = [0.; 3];
-    for (output, axis) in velocity.iter_mut().zip(aim) {
-        let (Some(a), Some(b)) = (world.random_double(), world.random_double()) else {
-            return false;
-        };
-        *output = (axis + (a - b) * (0.017_227_5 * 30.)) * f64::from(0.6_f32);
-    }
     let state = Bolt {
         spell: ID.into(),
         owner: uuid_words(owner),
         target: uuid_words(target),
+        staff_owner: false,
+        seek_strength: SEEK,
+        ricochet: false,
         velocity,
         bubbling: roll == 0,
         age: 0,
@@ -166,6 +228,7 @@ fn do_splash(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, bolt: &mut 
         );
         bolt.splash_sound = true;
     }
+    let mut ricochet_from = None;
     for id in entities.entities_matching(
         world,
         body.min.map(|n| n - 2.),
@@ -186,13 +249,92 @@ fn do_splash(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, bolt: &mut 
             if accepted && bolt.bubbling {
                 target.add_effect(BUBBLED, 200, 0, false, true);
             }
+            ricochet_from = Some(id);
+        });
+    }
+    if bolt.ricochet
+        && let Some(hit) = ricochet_from
+    {
+        bolt.ricochet = false;
+        entities.with_entity(world, hit, |victim| {
+            ricochet(world, actor, owner, victim, bolt.bubbling);
         });
     }
     bolt.dying.get_or_insert(5);
 }
 
+fn ricochet(
+    world: World<'_>,
+    actor: Entity<'_>,
+    owner: Entity<'_>,
+    hit: Entity<'_>,
+    bubbling: bool,
+) {
+    let (Ok(entities), Ok(mobs), Some(point), Some(body), Some(impact)) = (
+        entities::require(),
+        mobs::require(),
+        actor.view(),
+        hit.body(),
+        hit.view(),
+    ) else {
+        return;
+    };
+    let nearest = entities
+        .entities_matching(
+            world,
+            body.min.map(|n| n - 32.),
+            body.max.map(|n| n + 32.),
+            hit.id(),
+            ENTITY_NON_LIVING,
+        )
+        .into_iter()
+        .filter_map(|id| {
+            entities.with_entity(world, id, |target| {
+                if id == owner.id()
+                    || target.flags() & ENTITY_ALIVE == 0
+                    || is_deep_one(target)
+                    || mobs.allied(target, owner)
+                {
+                    return None;
+                }
+                let at = target.view()?.position;
+                let size = target.body()?;
+                let distance = (0..3)
+                    .map(|i| (at[i] - impact.position[i]).powi(2))
+                    .sum::<f64>();
+                (distance > 9.).then_some((
+                    distance,
+                    at,
+                    size.max[1] - size.min[1],
+                    mobs.uuid(target)?,
+                ))
+            })?
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    let Some((_, mut target, height, uuid)) = nearest else {
+        return;
+    };
+    target[1] += (1. + f64::from(SEEK)) * height;
+    let Some(velocity) = normalized(std::array::from_fn(|i| target[i] - point.position[i])) else {
+        return;
+    };
+    spawn_staff_bolt(
+        world,
+        owner,
+        StaffBolt {
+            origin: point.position,
+            velocity,
+            target: Some(uuid),
+            seek_strength: SEEK,
+            bubbling,
+            ricochet: false,
+        },
+    );
+}
+
 fn seek(world: World<'_>, origin: [f64; 3], bolt: &mut Bolt) {
-    let stronger_than_java_double = f64::from(SEEK) > 0.3;
+    let strength = bolt.seek_strength;
+    let stronger_than_java_double = f64::from(strength) > 0.3;
     if bolt.dying.is_some()
         || (bolt.age <= 3 && !stronger_than_java_double)
         || (bolt.age >= 20 && (!stronger_than_java_double || bolt.age >= 40))
@@ -220,8 +362,8 @@ fn seek(world: World<'_>, origin: [f64; 3], bolt: &mut Bolt) {
         delta[1] += f64::from(0.85_f32) * (body.max[1] - body.min[1]);
         if let Some(direction) = normalized(delta) {
             for (velocity, delta) in bolt.velocity.iter_mut().zip(direction) {
-                *velocity = *velocity * f64::from(1. - (SEEK - 0.3_f32) * 0.3_f32)
-                    + delta * f64::from(SEEK);
+                *velocity = *velocity * f64::from(1. - (strength - 0.3_f32) * 0.3_f32)
+                    + delta * f64::from(strength);
             }
         }
     });
@@ -314,11 +456,14 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
     let Some(id) = mobs.by_uuid(event.world, &owner) else {
         return false;
     };
-    entities.with_entity(event.world, id, |mage| {
-        if crate::mob_catalog::logical_entity_id(mage) == "alexscaves:deep_one_mage"
-            && mage.flags() & ENTITY_ALIVE != 0
-        {
-            step(event.world, event.actor.entity, mage, &mut bolt);
+    entities.with_entity(event.world, id, |owner| {
+        let authentic = if bolt.staff_owner {
+            owner.as_player().is_some()
+        } else {
+            crate::mob_catalog::logical_entity_id(owner) == "alexscaves:deep_one_mage"
+        };
+        if authentic && owner.flags() & ENTITY_ALIVE != 0 {
+            step(event.world, event.actor.entity, owner, &mut bolt);
         }
     });
     if let Ok(data) = fastnbt::to_bytes(&bolt) {
