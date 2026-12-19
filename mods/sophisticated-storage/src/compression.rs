@@ -60,7 +60,11 @@ pub(crate) fn width(data: &Compound) -> Option<usize> {
 pub(crate) fn blocks_fallback(bytes: &[u8]) -> bool {
     fastnbt::from_bytes::<Compound>(bytes)
         .ok()
-        .is_some_and(|data| data.contains_key(PHYSICAL_MODE))
+        .is_some_and(|data| has_mode(&data))
+}
+
+pub(crate) fn has_mode(data: &Compound) -> bool {
+    data.contains_key(PHYSICAL_MODE)
 }
 
 pub(crate) fn active(storage: &crate::blocks::Storage, data: &Compound) -> bool {
@@ -145,10 +149,9 @@ pub(crate) fn install(
     })
 }
 
-/// The only accessible control while a compression bank is active is taking
-/// the exact installed upgrade. The locked physical bank is never projected as
-/// additional stock and never changes in the removal transaction.
-pub(crate) fn remove(
+/// Apply an ordinary-slot edit without treating a compressed quote as stock.
+/// The installed upgrade remains take-only.
+pub(crate) fn change(
     event: &mut moddedmc_api::inventory_menu::ManagedChange<'_>,
     container: &crate::double_chests::Container,
     page: crate::pages::Page,
@@ -161,6 +164,11 @@ pub(crate) fn remove(
     {
         return None;
     }
+    let width = width(inventory.entity_data())?;
+    if page.index != 0 || width > page.item_count() {
+        return None;
+    }
+    let ordinary = width..page.item_count();
     let mut expected = event.change.before_slots()?;
     let projected = view.menu_stacks(Some(event.change.world), page, &inventory)?;
     let matches = |slot: usize, actual: Option<&[u8]>| {
@@ -173,20 +181,23 @@ pub(crate) fn remove(
     };
     if !expected
         .by_ref()
-        .take(page.item_count())
+        .take(width)
         .enumerate()
         .all(|(i, item)| matches(i, item))
         || !event
             .change
             .slots()
-            .take(page.item_count())
+            .take(width)
             .enumerate()
             .all(|(i, item)| matches(i, item))
     {
         return None;
     }
-    let before =
-        crate::stack_upgrades::decode_slots(expected.take(usize::from(view.upgrade_slots)))?;
+    let before = crate::stack_upgrades::decode_slots(
+        expected
+            .skip(ordinary.len())
+            .take(usize::from(view.upgrade_slots)),
+    )?;
     let after = crate::stack_upgrades::decode_slots(
         event
             .change
@@ -198,13 +209,26 @@ pub(crate) fn remove(
         inventory.entity_data(),
         usize::from(view.upgrade_slots),
     )?;
-    if before != saved || after.iter().any(Option::is_some) || before.iter().flatten().count() != 1
-    {
+    if before != saved {
         return None;
     }
-    crate::stack_upgrades::write_slots(inventory.entity_data_mut(), after);
-    inventory.entity_data_mut().remove(PHYSICAL_MODE)?;
-    inventory.entity_data_mut().remove(BANK_SIZE);
+    inventory.replace_exact_page(
+        ordinary.clone(),
+        event
+            .change
+            .before_slots()?
+            .skip(width)
+            .take(ordinary.len()),
+        event.change.slots().skip(width).take(ordinary.len()),
+    )?;
+    if after != before {
+        if after.iter().any(Option::is_some) || before.iter().flatten().count() != 1 {
+            return None;
+        }
+        crate::stack_upgrades::write_slots(inventory.entity_data_mut(), after);
+        inventory.entity_data_mut().remove(PHYSICAL_MODE)?;
+        inventory.entity_data_mut().remove(BANK_SIZE);
+    }
     let replacement = inventory.encode()?;
     event
         .commit_block_entity(container.position, &container.snapshot, &replacement)

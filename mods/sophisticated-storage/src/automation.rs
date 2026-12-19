@@ -584,6 +584,7 @@ pub(crate) fn persist_with(
         !storage.is_limited(),
         slot,
     )?;
+    let compression = compression::blocks_fallback(&snapshot.nbt);
     let view = View {
         position: pos,
         incarnation: snapshot.incarnation,
@@ -594,7 +595,12 @@ pub(crate) fn persist_with(
         upgrade_slots: upgrade_slots as u8,
         primary_slots: inventory.capacity() as u8,
         secondary_slots: 0,
-        compression: compression::blocks_fallback(&snapshot.nbt),
+        compression,
+        compression_width: if compression {
+            compression::width(inventory.entity_data()).unwrap_or(0) as u8
+        } else {
+            0
+        },
         base_limit: crate::stack_upgrades::base_limit(storage, inventory.entity_data()),
     };
     let projection_world =
