@@ -100,6 +100,8 @@ const FLAG: u64 = 5 << 61;
 const BACK: usize = 53;
 const MODE: usize = 52;
 const NEXT: usize = 51;
+const REMEMBER_ALL: usize = 49;
+const CLEAR_ALL: usize = 50;
 const STRICT: &str = "sophisticatedstorage:memoryExact";
 static OPEN: LazyLock<Mutex<HashMap<(usize, String), View>>> = LazyLock::new(Mutex::default);
 
@@ -117,10 +119,13 @@ fn load(world: World<'_>, player: &Player<'_>, view: View) -> Option<(Container,
     (view.reachable(player)
         && !view.compression
         && container.view(page) == view
-        && view.partner == 0
         && !container.storage.is_limited()
         && !container.blocked(world)
-        && !crate::locking::is_locked(container.inventory()?.entity_data()))
+        && !crate::locking::is_locked(container.inventory()?.entity_data())
+        && container.other.as_ref().is_none_or(|(_, other)| {
+            fastnbt::from_bytes::<Compound>(&other.nbt)
+                .is_ok_and(|data| !crate::locking::is_locked(&data))
+        }))
     .then_some((container, page))
 }
 
@@ -143,7 +148,7 @@ pub(crate) fn open(world: World<'_>, player: &Player<'_>, view: View) -> Option<
     let (container, page) = load(world, player, view)?;
     let inv = container.inventory()?;
     let bounds = page.range();
-    if bounds.len() > NEXT {
+    if bounds.len() > REMEMBER_ALL {
         return None;
     }
     let mut stacks = vec![None; 54];
@@ -165,6 +170,14 @@ pub(crate) fn open(world: World<'_>, player: &Player<'_>, view: View) -> Option<
                 None
             };
     }
+    stacks[REMEMBER_ALL] = Some(control_stack(
+        "minecraft:book",
+        "Remember all occupied slots",
+    )?);
+    stacks[CLEAR_ALL] = Some(control_stack(
+        "minecraft:paper",
+        "Clear all remembered slots",
+    )?);
     stacks[NEXT] = Some(control_stack("minecraft:arrow", "Next storage page")?);
     stacks[MODE] = Some(control_stack(
         "minecraft:comparator",
@@ -176,7 +189,7 @@ pub(crate) fn open(world: World<'_>, player: &Player<'_>, view: View) -> Option<
     )?);
     stacks[BACK] = Some(control_stack("minecraft:barrel", "Back to storage")?);
     let controls = (0..page.range().len())
-        .chain(NEXT..=BACK)
+        .chain(REMEMBER_ALL..=BACK)
         .map(|slot| Control {
             slot: slot as u8,
             tag: slot as u64,
@@ -209,6 +222,36 @@ pub(crate) fn open(world: World<'_>, player: &Player<'_>, view: View) -> Option<
         .then_some(())
 }
 
+/// Selection uses actual stock. Empty slots keep prior memory when
+/// selecting a whole inventory. Partition-generated templates are separate.
+fn select(inv: &Inventory, slot: usize, exact: bool) -> Option<Option<Value>> {
+    let Some((_, bytes)) = inv.preview(slot) else {
+        return Some(None);
+    };
+    let mut stack = decode_stack(&bytes)?;
+    stack.insert("count".into(), Value::Int(1));
+    Some(Some(if exact {
+        Value::Compound(stack)
+    } else {
+        Value::String(item_id(&stack)?.into())
+    }))
+}
+
+fn remember_all(inv: &mut Inventory) -> Option<bool> {
+    let mut updated = slots(inv.entity_data()).cloned().unwrap_or_default();
+    for slot in 0..inv.capacity() {
+        if let Some(sample) = select(inv, slot, exact(inv))? {
+            updated.insert(slot.to_string(), sample);
+        }
+    }
+    if updated.is_empty() || slots(inv.entity_data()) == Some(&updated) {
+        return Some(false);
+    }
+    inv.entity_data_mut()
+        .insert(KEY.into(), Value::Compound(updated));
+    Some(true)
+}
+
 pub(crate) fn action(world: World<'_>, player: &Player<'_>, id: u64, slot: u64) -> Option<()> {
     let view = *OPEN.lock().ok()?.get(&key(world, player))?;
     if view.menu_id() | FLAG != id {
@@ -237,22 +280,36 @@ pub(crate) fn action(world: World<'_>, player: &Player<'_>, id: u64, slot: u64) 
                 ),
             );
         }
+        REMEMBER_ALL => {
+            if !remember_all(&mut inv)? {
+                return Some(());
+            }
+        }
+        CLEAR_ALL => {
+            if !configured(inv.entity_data()) {
+                return Some(());
+            }
+            // Carry an explicit empty map into the paired commit so the far
+            // cell clears its old local filters instead of retaining them.
+            inv.entity_data_mut()
+                .insert(KEY.into(), Value::Compound(Compound::new()));
+        }
         MODE => {
             let next = !exact(&inv);
             let old = slots(inv.entity_data()).cloned().unwrap_or_default();
             let mut updated = Compound::new();
             for (key, value) in old {
+                let slot = key.parse::<usize>().ok()?;
+                if let Some(sample) = select(&inv, slot, next)? {
+                    updated.insert(key, sample);
+                    continue;
+                }
                 let replacement = match value {
                     Value::String(id) if next => {
-                        let stack = inv
-                            .preview(key.parse().ok()?)
-                            .and_then(|(_, bytes)| decode_stack(&bytes))
-                            .unwrap_or_else(|| {
-                                Compound::from([
-                                    ("id".into(), Value::String(id)),
-                                    ("count".into(), Value::Int(1)),
-                                ])
-                            });
+                        let stack = Compound::from([
+                            ("id".into(), Value::String(id)),
+                            ("count".into(), Value::Int(1)),
+                        ]);
                         Value::Compound(stack)
                     }
                     Value::Compound(stack) if !next => Value::String(item_id(&stack)?.into()),
@@ -272,13 +329,7 @@ pub(crate) fn action(world: World<'_>, player: &Player<'_>, id: u64, slot: u64) 
             let next = if before {
                 None
             } else {
-                let (_, bytes) = inv.preview(slot)?;
-                let stack = decode_stack(&bytes)?;
-                Some(if exact(&inv) {
-                    Value::Compound(stack)
-                } else {
-                    Value::String(item_id(&stack)?.into())
-                })
+                Some(select(&inv, slot, exact(&inv))??)
             };
             let Value::Compound(slots) = inv
                 .entity_data_mut()
@@ -318,6 +369,52 @@ mod tests {
             ),
             ("count".into(), Value::Int(count)),
         ])
+    }
+
+    #[test]
+    fn bulk_samples_both_cells_without_erasing_empty_memory_and_clears_both() {
+        let mut head = Inventory::read(
+            &fastnbt::to_bytes(&Compound::from([
+                (STRICT.into(), Value::Byte(1)),
+                (
+                    KEY.into(),
+                    Value::Compound(Compound::from([(
+                        "1".into(),
+                        Value::String("minecraft:book".into()),
+                    )])),
+                ),
+            ]))
+            .unwrap(),
+            2,
+        )
+        .unwrap();
+        let mut tail = Inventory::read(&fastnbt::to_bytes(&Compound::new()).unwrap(), 2).unwrap();
+        let right = stack("minecraft:diamond", "right", 2);
+        let left = stack("minecraft:iron_ingot", "left", 3);
+        assert_eq!(
+            head.insert(&fastnbt::to_bytes(&right).unwrap(), 64),
+            Some(0)
+        );
+        assert_eq!(tail.insert(&fastnbt::to_bytes(&left).unwrap(), 64), Some(0));
+        head.append(tail.clone());
+        assert_eq!(remember_all(&mut head), Some(true));
+        assert_eq!(remember_all(&mut head), Some(false));
+        assert!(allows(head.entity_data(), 0, &right));
+        assert!(!allows(head.entity_data(), 0, &left));
+        assert!(reserved(head.entity_data(), 1));
+        assert!(allows(head.entity_data(), 2, &left));
+        assert!(!allows(head.entity_data(), 2, &right));
+        tail.take_tail(&mut head, 2);
+        assert!(reserved(tail.entity_data(), 0));
+        assert!(!reserved(head.entity_data(), 2));
+        head.append(tail.clone());
+        head.entity_data_mut()
+            .insert(KEY.into(), Value::Compound(Compound::new()));
+        tail.take_tail(&mut head, 2);
+        assert!(!configured(head.entity_data()));
+        assert!(!configured(tail.entity_data()));
+        assert_eq!(head.preview(0).unwrap().0, 2);
+        assert_eq!(tail.preview(0).unwrap().0, 3);
     }
 
     #[test]
