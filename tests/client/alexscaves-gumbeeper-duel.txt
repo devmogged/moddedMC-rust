@@ -47,13 +47,9 @@ cmd tp @e[tag=candy_stock,limit=1] 1070.5 101 1067.5 -90 0
 cmd execute positioned 1070.5 101 1067.5 if entity @e[tag=candy_stock,distance=..0.25]
 expect ^Test passed\. Count: 1$
 tick 86
-# These direct receipts distinguish a missed real shot from failed native acquisition.
-cmd data get entity @e[tag=candy_stock,limit=1] Pos
-cmd data get entity TestClient Pos
-cmd execute if data entity @e[tag=candy_stock,limit=1] data."alexscaves:gumbeeper_ammo"[0] run data get entity @e[tag=candy_stock,limit=1] data."alexscaves:gumbeeper_ammo"[0]
-cmd execute unless data entity @e[tag=candy_stock,limit=1] data."alexscaves:gumbeeper_ammo"[0] run say GUMBEEPER_HAS_NOT_FIRED
-cmd execute if entity @e[type=alexscaves:gumball] run say GUMBEEPER_HAS_LIVE_GUMBALL
-cmd execute unless entity @e[type=alexscaves:gumball] run say GUMBEEPER_HAS_NO_LIVE_GUMBALL
+# A real acquisition both spends the original magazine and injures the exposed player.
+cmd data get entity @e[tag=candy_stock,limit=1] data."alexscaves:gumbeeper_ammo"[0]
+expect following entity data: [1-5]b$
 cmd data get entity TestClient Health
 expect following entity data: (?:16|12|8|4)f$
 client look_at {"pos":[1067.0,102.0,1067.5]}
@@ -70,22 +66,34 @@ cmd data get entity @e[tag=candy_stock,limit=1] data."alexscaves:gumbeeper_ammo"
 expect following entity data: 0b$
 cmd execute at @e[tag=candy_stock,limit=1] unless entity @a[name=TestClient,distance=..2.5]
 expect ^Test passed$
-cmd kill @e[type=alexscaves:gumball]
-cmd execute at @e[tag=candy_stock,limit=1] run tp TestClient ~1 ~ ~ 90 15
-tick 19
+# Older shots may already have expired naturally by the time the target approaches.
+cmd execute if entity @e[type=alexscaves:gumball] run kill @e[type=alexscaves:gumball]
+cmd execute unless entity @e[type=alexscaves:gumball]
+expect ^Test passed$
+# Keep the same depleted actor and real Survival player. Both now settle at one
+# exact floor-level separation before simulation moves, including the client ack.
+cmd tp @e[tag=candy_stock,limit=1] 1064.5 101 1067.5 -90 0
+client teleport {"pos":[1065.5,101,1067.5],"tolerance":0.15}
+cmd execute at @e[tag=candy_stock,limit=1] if entity @a[name=TestClient,gamemode=survival,distance=0.8..1.2]
+expect ^Test passed\. Count: 1$
+# Native two-boot coverage owns exact fuse timing. The stock run also proves
+# no early scatter, and requires both real cues when this actor bursts.
+tick 18
 cmd execute if entity @e[tag=candy_stock,limit=1] unless entity @e[type=alexscaves:gumball]
 expect ^Test passed$
-tick 2
+tick 5
 cmd execute if entity @e[type=alexscaves:gumball]
 expect ^Test passed\. Count: 1[5-9]$
 cmd execute unless entity @e[tag=candy_stock] if block 1069 100 1067 minecraft:stone
 expect ^Test passed$
 cmd execute if entity @e[type=minecraft:item_display]
 expect ^Test passed\. Count: 1[5-9]$
+client assert_sound {"id":"minecraft:entity.creeper.primed","since_tick":0}
+client assert_sound {"id":"alexscaves:gumbeeper_explode","since_tick":0}
 # Only after Survival proof, pull back the camera while the real scatter stays frozen.
 cmd gamemode spectator TestClient
-cmd execute at TestClient run tp TestClient ~4 ~2.6 ~ 90 27
-client-step 6 wait_ticks {"ticks":5}
+client teleport {"pos":[1069.5,103.6,1067.5],"tolerance":0.25}
+client look_at {"pos":[1064.5,102,1067.5]}
 client screenshot {"name":"gumbeeper-stock-colored-gumball-scatter"}
 client assert_no_render_errors
 stop
