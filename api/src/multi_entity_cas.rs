@@ -42,6 +42,50 @@ pub struct MenuCellSettlement(&'static abi::MultiEntityCasV5);
 #[derive(Clone, Copy)]
 pub struct CellOutput(&'static abi::MultiEntityCasV6);
 
+#[derive(Clone, Copy)]
+pub struct MenuPlayerSettlement(&'static abi::MultiEntityCasV7);
+
+pub fn require_menu_player() -> Result<MenuPlayerSettlement, InterfaceUnavailable> {
+    // SAFETY: v7 appends the player-only registered menu settlement.
+    unsafe { require_interface(abi::MULTI_ENTITY_CAS, 7) }.map(MenuPlayerSettlement)
+}
+
+pub struct PlayerMenuEdit<'a> {
+    pub menu: (crate::inventory_menu::MenuKind, u64),
+    pub selected: u8,
+    pub cursor: crate::player_transactions::StackEdit<'a>,
+    pub slots: &'a [crate::player_transactions::SlotEdit<'a>],
+}
+
+impl MenuPlayerSettlement {
+    /// Save the exact carried result and cursor in a single player image.
+    /// Include the selected slot as a guard, even if unchanged. Physical
+    /// slots 0–35 and the explicit offhand are allowed; equipment is not.
+    /// The caller owns resource accounting inside these stack images.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        edit: PlayerMenuEdit<'_>,
+    ) -> bool {
+        if edit.selected > 8 || !(1..=37).contains(&edit.slots.len()) {
+            return false;
+        }
+        let slots = encode_slots(edit.slots);
+        let (kind, inventory) = edit.menu;
+        let raw = abi::MenuPlayerEdit {
+            kind: kind.0,
+            inventory,
+            cursor: edit.cursor.raw(),
+            slots: slots.as_ptr(),
+            slot_count: slots.len(),
+            selected: edit.selected,
+        };
+        // SAFETY: the checked table and exact image slices are borrowed until return.
+        unsafe { (self.0.compare_menu_player)(world.raw(), player.raw(), &raw const raw) }
+    }
+}
+
 pub fn require_output() -> Result<CellOutput, InterfaceUnavailable> {
     // SAFETY: this is the complete v6 table.
     unsafe { require_interface(abi::MULTI_ENTITY_CAS, 6) }.map(CellOutput)

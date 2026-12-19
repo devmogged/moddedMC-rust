@@ -6594,6 +6594,25 @@ pub struct MultiEntityCasV6 {
     ) -> bool,
 }
 
+/// Exact carried stacks and cursor in one registered managed player view.
+#[repr(C)]
+pub struct MenuPlayerEdit {
+    pub kind: u64,
+    pub inventory: u64,
+    pub cursor: StackCompare,
+    pub slots: *const PlayerSlotEdit,
+    pub slot_count: usize,
+    pub selected: u8,
+}
+
+/// Adds single-player result delivery without any world participants.
+#[repr(C)]
+pub struct MultiEntityCasV7 {
+    pub base: MultiEntityCasV6,
+    pub compare_menu_player:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const MenuPlayerEdit) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(MultiEntityCasV3, base) == 0);
     assert!(
@@ -6614,6 +6633,17 @@ const _: () = {
         std::mem::offset_of!(MultiEntityCasV6, compare_output) == size_of::<MultiEntityCasV5>()
     );
     assert!(size_of::<MultiEntityCasV6>() == size_of::<MultiEntityCasV5>() + size_of::<usize>());
+    assert!(std::mem::offset_of!(MultiEntityCasV7, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV7, compare_menu_player)
+            == size_of::<MultiEntityCasV6>()
+    );
+    assert!(size_of::<MultiEntityCasV7>() == size_of::<MultiEntityCasV6>() + size_of::<usize>());
+    assert!(std::mem::offset_of!(MenuPlayerEdit, cursor) == 2 * size_of::<u64>());
+    assert!(
+        std::mem::offset_of!(MenuPlayerEdit, selected)
+            == 2 * size_of::<u64>() + size_of::<StackCompare>() + 2 * size_of::<usize>()
+    );
     assert!(std::mem::offset_of!(MenuCellEdit, cursor) == 2 * size_of::<u64>());
     assert!(
         std::mem::offset_of!(MenuCellEdit, selected)

@@ -1428,6 +1428,70 @@ pub(crate) fn settle_container_menu(
     let snapshot = player_transactions::require_archive_transfers()
         .ok()?
         .snapshot(entity)?;
+    let charge = charge.map(|charge| SlotEdit {
+        slot: charge.slot,
+        expected: &charge.before,
+        replacement: &charge.after,
+    });
+    let (slots, cursor_after) = container_menu_edits(&snapshot, source, replacement, charge)?;
+    moddedmc_api::multi_entity_cas::require_menu()
+        .ok()?
+        .compare(
+            world,
+            entity,
+            moddedmc_api::multi_entity_cas::MenuEdit {
+                menu: (api.matrix_kind, ctx.inventory),
+                selected: snapshot.selected,
+                cursor: StackEdit {
+                    expected: source.cursor,
+                    replacement: cursor_after,
+                },
+                slots: &slots,
+                cells,
+                archive: None,
+                drops: &[],
+            },
+        )
+        .then_some(())
+}
+
+/// The carried device owns the storage and the FE inside its physical stack.
+pub(crate) fn settle_held_container_menu(
+    api: Runtime,
+    ctx: &Action<'_>,
+    entity: Entity<'_>,
+    source: ContainerSource<'_>,
+    replacement: &[u8],
+    device: SlotEdit<'_>,
+) -> Option<()> {
+    let snapshot = player_transactions::require_archive_transfers()
+        .ok()?
+        .snapshot(entity)?;
+    let (slots, cursor_after) = container_menu_edits(&snapshot, source, replacement, Some(device))?;
+    moddedmc_api::multi_entity_cas::require_menu_player()
+        .ok()?
+        .compare(
+            ctx.world,
+            entity,
+            moddedmc_api::multi_entity_cas::PlayerMenuEdit {
+                menu: (api.matrix_kind, ctx.inventory),
+                selected: snapshot.selected,
+                cursor: StackEdit {
+                    expected: source.cursor,
+                    replacement: cursor_after,
+                },
+                slots: &slots,
+            },
+        )
+        .then_some(())
+}
+
+fn container_menu_edits<'a>(
+    snapshot: &'a player_transactions::InventorySnapshot,
+    source: ContainerSource<'a>,
+    replacement: &'a [u8],
+    device: Option<SlotEdit<'a>>,
+) -> Option<(Vec<SlotEdit<'a>>, &'a [u8])> {
     let selected = usize::from(snapshot.selected);
     if source.cursor != snapshot.cursor.as_slice() {
         return None;
@@ -1456,43 +1520,20 @@ pub(crate) fn settle_container_menu(
     } else {
         replacement
     };
-    if let Some(charge) = charge {
+    if let Some(device) = device {
         if source
             .physical
-            .is_some_and(|(index, _)| index == charge.slot as usize)
+            .is_some_and(|(index, _)| index == device.slot as usize)
         {
             return None;
         }
-        let edit = SlotEdit {
-            slot: charge.slot,
-            expected: &charge.before,
-            replacement: &charge.after,
-        };
-        if charge.slot as usize == selected {
-            slots[0] = edit;
+        if device.slot as usize == selected {
+            slots[0] = device;
         } else {
-            slots.push(edit);
+            slots.push(device);
         }
     }
-    moddedmc_api::multi_entity_cas::require_menu()
-        .ok()?
-        .compare(
-            world,
-            entity,
-            moddedmc_api::multi_entity_cas::MenuEdit {
-                menu: (api.matrix_kind, ctx.inventory),
-                selected: snapshot.selected,
-                cursor: StackEdit {
-                    expected: source.cursor,
-                    replacement: cursor_after,
-                },
-                slots: &slots,
-                cells,
-                archive: None,
-                drops: &[],
-            },
-        )
-        .then_some(())
+    Some((slots, cursor_after))
 }
 
 impl Record {

@@ -1,9 +1,10 @@
-//! Result actions backed by one or more content block entities.
+//! Managed results backed by content entities or one player's exact save image.
 
 use super::{
-    Arc, EntityBase, EntityRef, Player, TransferEdit, World, WorldRef, abi,
-    menu_checkpoint::transfer::block, parse_edits, parse_stack, player_drop, prepare,
-    projected_player_checkpoint, same, saved_data, sync_slot_edits,
+    Arc, EntityBase, EntityRef, Image, Player, TransferEdit, World, WorldRef, abi,
+    apply_archive_slot_edits, menu_checkpoint, menu_checkpoint::transfer::block, parse_edits,
+    parse_stack, player_drop, prepare, projected_player_checkpoint, same, saved_data,
+    sync_slot_edits,
 };
 
 pub unsafe extern "C" fn compare_menu(
@@ -107,6 +108,118 @@ pub unsafe extern "C" fn compare_menu(
                 })
                 .ok()
             });
+    if committed.is_none() {
+        return false;
+    }
+    sync_slot_edits(player, slots);
+    true
+}
+
+/// Commit a result that has exactly one owner: the current player's NBT.
+pub unsafe extern "C" fn compare_menu_player(
+    raw: WorldRef,
+    actor: EntityRef,
+    edit: *const abi::MenuPlayerEdit,
+) -> bool {
+    // SAFETY: the world, actor and descriptor are borrowed for this synchronous call.
+    let (Some(world), Some(player), Some(edit)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(actor).and_then(EntityBase::get_player),
+            edit.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if saved_data::external_checkpoint().is_some()
+        || !matches!(
+            crate::interaction::transaction_hand(player),
+            Ok(crate::interaction::TransactionAccess::Live)
+        )
+        || !std::ptr::eq(world, player.world().as_ref())
+        || edit.selected > 8
+        || !(1..=37).contains(&edit.slot_count)
+        || edit.slots.is_null()
+    {
+        return false;
+    }
+    // SAFETY: the descriptor lends a bounded, initialized slice for this call.
+    let edits = unsafe { std::slice::from_raw_parts(edit.slots, edit.slot_count) };
+    let (Some(slots), Some(expected), Some(replacement)) = (
+        parse_edits(edits, false),
+        parse_stack(edit.cursor.expected),
+        parse_stack(edit.cursor.replacement),
+    ) else {
+        return false;
+    };
+    if !slots
+        .iter()
+        .any(|slot| slot.slot == usize::from(edit.selected))
+        || (!replacement.is_empty() && replacement.item_count > replacement.get_max_stack_size())
+        || (same(&expected, &replacement)
+            && slots
+                .iter()
+                .all(|slot| same(&slot.expected, &slot.replacement)))
+    {
+        return false;
+    }
+    let Some(view) =
+        crate::inventory_menu::withdrawal_view(player, (edit.kind, edit.inventory), true)
+    else {
+        return false;
+    };
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let storage = &server.player_data_storage;
+    if storage
+        .save_root()
+        .is_none_or(|root| root != world.level.level_folder.root_folder)
+    {
+        return false;
+    }
+    let committed = storage.with_transfer_cursor(player, |save, live_cursor, _| {
+        let _player_mutation = player.get_entity().try_checkpoint_mutation()?;
+        if !Arc::ptr_eq(&view, &*player.current_screen_handler.try_lock().ok()?)
+            || !std::ptr::eq(world, player.world().as_ref())
+            || player.get_entity().is_removed()
+            || !player.living_entity.is_alive()
+            || player.inventory().get_selected_slot() != edit.selected
+            || !same(live_cursor, &expected)
+        {
+            return None;
+        }
+        let prepared = prepare(player.inventory(), &slots)?;
+        let id = player.gameprofile.id;
+        let mut image = Image::from_nbt(id, &save.nbt)?;
+        if !prepared.matches_image(&image)
+            || menu_checkpoint::metadata(&save.nbt)? != save.predecessor
+            || !same(&image.cursor, &expected)
+        {
+            return None;
+        }
+        apply_archive_slot_edits(&mut image, &slots)?;
+        image.cursor = replacement.clone();
+        image.revision = image.revision.checked_add(1)?;
+        let mut nbt = save.nbt.clone();
+        image.write_nbt(&mut nbt)?;
+        let metadata = menu_checkpoint::metadata(&nbt)?;
+
+        // No other world image participates. The existing timestamp-ordered
+        // atomic player-file replacement owns the result before it is visible.
+        let saved = storage
+            .save_menu_snapshot(&id, Some(save.order), nbt)
+            .unwrap_or_else(|error| saved_data::fail_stop(&error.to_string()));
+        if menu_checkpoint::metadata(&saved) != Some(metadata) || !image.matches_nbt(&saved) {
+            saved_data::fail_stop("player-only menu after-image did not reach the player file");
+        }
+        saved_data::crash_at("host_after_durable_commit");
+
+        player.menu_checkpoint.store(metadata);
+        *live_cursor = replacement;
+        prepared.commit(&slots);
+        Some(())
+    });
     if committed.is_none() {
         return false;
     }
