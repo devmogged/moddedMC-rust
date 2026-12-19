@@ -202,6 +202,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Palettes and doors
   - Server checks cover [station direction and manual toggles](../tests/scenarios/create-train-door-controls.txt), [floor settings](../tests/scenarios/create-elevator-door-controls.txt) and [paired sliding doors](../tests/scenarios/create-moving-sliding-doors.txt) through assembly and restart.
 - [ ] Client parity: models, ponder, sounds
+- [x] Standard small and large bogeys draw their distinct running gear and roll as a mounted carriage travels on straight track.
+  The [native two-bogey case](../tests/scenarios/ws3-train-assembly.txt) keeps both sizes through restart and removes the mounted wheels when the train is disassembled. The [stock Java case](../tests/client/create-standard-bogey-running-gear.txt) pays for both bogeys, sees the exact wheel meshes and large drive linkage on the rails, then drives past the station. The small axle changes its phase and the large wheel visibly interpolates between client ticks.
+- [ ] Each standard bogey pivots and pitches independently as its own wheel points follow curves and grades.
+- [ ] The large standard bogey drive belt scrolls with the wheels.
 - [x] [Mechanical Saw server setting](../tests/scenarios/create-saw-recipe-controls.txt) `recipes.allowStonecuttingOnSaw` disables vanilla stonecutting without disabling Create cutting recipes.
 - [x] [Mechanical Press `recipes.bulkPressing`](../tests/scenarios/create-bulk-machines.txt) processes an admitted stack in one stroke on the ground, belts and Depots; the default remains one item.
 - [x] [Upward Mechanical Saw `recipes.bulkCutting`](../tests/scenarios/create-bulk-machines.txt) admits an ordinary stack instead of one item, preserving the input stack limit and cutting results.
