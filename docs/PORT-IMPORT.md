@@ -2476,6 +2476,12 @@ Repeat the original selection, tag examples, filtering and dependency flags. `--
 
 Use `--polymorph` when multiple recipes share a grid. Include a current Polymorph package and bot in the test setup. The bot asks the open table for the recipe by ID, waits for the server to list it and takes the result in Survival. Two seconds between cases keep the player within the default command rate. A successful selection verifies that a player can obtain the item with Polymorph. It does not change the default recipe.
 
+## Trace a special crafting recipe to its Java constructor
+
+In the factory report, `crafting_serializer_factories` links an owned recipe resource to a literal serializer ID, the registration field and the recipe class. The reader recognizes a direct `SimpleCraftingRecipeSerializer` constructor reference from NeoForge's DeferredRegister or Chameleon's typed recipe registry. For example, the locked Veggies Delight release points to Sweet Potato Dough, and Storage Drawers points to five classes for upgrades and keys. The four-release replay records both the counts and source fingerprints.
+
+This is source evidence only. A same-key registration in the inspected initializer, a versioned class shadow or a computed factory leaves the case in review. The report records the packaged recipe and class bytes; it does not decide whether the recipe loads, infer its ingredients or payment, or generate a native recipe.
+
 ## Generate crafting finishers that keep a paid ingredient's state
 
 A released serializer can use an ordinary crafting grid but still need native code to select the input whose state goes into the output. The finisher pass extracts that selection rather than reconstructing a recipe ID from item names. Its Rust selectors run **after** the host matches an existing recipe: they do not register a recipe, enable a disabled item or pay a second result.
