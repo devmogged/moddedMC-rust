@@ -204,9 +204,13 @@ fn vesper_birth(world: World<'_>, vesper: Entity<'_>, reason: u32, _: SpawnRando
     vesper.set_position(centered(end, body.max[1] - body.min[1]));
     mobs.set_no_gravity(vesper, true);
     if !open {
-        let anchor = [end.x, end.y, end.z].map(i32::to_le_bytes).concat();
-        vesper.set_opaque_data(VESPER_CEILING, &anchor);
+        set_vesper_ceiling(vesper, end);
     }
+}
+
+fn set_vesper_ceiling(vesper: Entity<'_>, cell: Pos) {
+    let anchor = [cell.x, cell.y, cell.z].map(i32::to_le_bytes).concat();
+    vesper.set_opaque_data(VESPER_CEILING, &anchor);
 }
 
 fn vesper_ceiling(vesper: Entity<'_>) -> Option<Pos> {
@@ -227,20 +231,32 @@ pub(crate) fn maintain_vesper_roost(world: World<'_>, vesper: Entity<'_>) {
     let Some(anchor) = vesper_ceiling(vesper) else {
         return;
     };
+    let (Some(view), Some(body)) = (vesper.view(), vesper.body()) else {
+        return;
+    };
     let mounted = vesper.vehicle().is_some();
     let combat = mob_ai::require().is_ok_and(|ai| ai.target(vesper).is_some());
-    let valid = world.face_sturdy(anchor, DOWN)
+    // The original validates posAbove(), not the initial spawn block. If an
+    // actor gets bumped under another ceiling, do not hold it to empty air.
+    let above = Pos {
+        x: view.position[0].floor() as i32,
+        y: (body.max[1] + f64::from(0.1_f32)).floor() as i32,
+        z: view.position[2].floor() as i32,
+    };
+    let valid = world.face_sturdy(above, DOWN)
         && [1, 2].into_iter().all(|offset| {
-            anchor
+            above
                 .y
                 .checked_sub(offset)
-                .is_some_and(|y| is_air(world, Pos { y, ..anchor }) == Some(true))
+                .is_some_and(|y| is_air(world, Pos { y, ..above }) == Some(true))
         });
     if mounted || combat || !valid {
         vesper.set_opaque_data(VESPER_CEILING, &[]);
         return;
     }
-    let Some(view) = vesper.view() else { return };
+    if anchor != above {
+        set_vesper_ceiling(vesper, above);
+    }
     if let Ok(mobs) = mobs::require() {
         mobs.set_no_gravity(vesper, true);
     }
