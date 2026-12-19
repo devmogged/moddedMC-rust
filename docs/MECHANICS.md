@@ -124,7 +124,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The port's [hopper-fed station slot](../tests/scenarios/create-train-station-auto-schedule.txt) starts an idle docked train without consuming the original; ordinary restart, player pickup and station break preserve the marked item. The [stock Java case](../tests/client/create-train-station-auto-schedule.txt) uses the Hopper menu and retrieves the exact original after reconnect. Adjacent Depot interaction and already scheduled arrival behavior remain open.
 - [ ] Train cross-signal route reservations. The release reserves the signal sections along the chosen path through a junction, releasing the claims as the train advances or cancels navigation.
   A [scheduled train checks its selected exit](../tests/scenarios/create-train-cross-signal-selected-exit.txt) and reserves the sections leading to it, leaving the alternate exit's own signal green. The [Java case](../tests/client/create-train-cross-signal-selected-exit.txt) checks the visible reserved lamp, an ordinary restart, and arrival. Competing live trains and immediate cold rendering remain open verification cases.
-- [ ] Pause and resume a train schedule with manual takeover. The release pauses the schedule when a player takes the controls and resumes the retained itinerary when the player next uses the seated conductor.
+- [x] Pause and resume a train schedule with manual takeover. The release pauses the schedule when a player takes the controls and resumes the retained itinerary when the player next uses the seated conductor.
 - [ ] Palettes and doors
   - Server checks cover [station direction and manual toggles](../tests/scenarios/create-train-door-controls.txt), [floor settings](../tests/scenarios/create-elevator-door-controls.txt) and [paired sliding doors](../tests/scenarios/create-moving-sliding-doors.txt) through assembly and restart.
 - [ ] Client parity: models, ponder, sounds
@@ -143,6 +143,12 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 - [x] A powered open pipe can use Builder's Tea to give a nearby player brief Haste I without particles or a status icon. Leaving the outlet's area lets Haste expire.
   The [Survival case](../tests/scenarios/create-builder-tea-shower.txt) feeds a bottle to an Item Drain, and the [Java client case](../tests/client/create-builder-tea-shower.txt) checks the outlet and that the effect does not follow the player.
+
+- [x] The Hose Pulley can place and reclaim finite registered liquid sources, not just water and lava. It uses one bucket per source block.
+  [Survival](../tests/scenarios/create-hose-registered-fluids.txt) transfers Honey, Bioethanol and Ink in both directions, with a restart before reclaiming Bioethanol. The [Java client](../tests/client/create-hose-registered-fluids.txt) checks all three placed source models; the Ink texture uses the port's fallback.
+
+- [x] An ordinary open pipe places a finite registered liquid source after buffering one bucket, and can pump that source back into a tank.
+  The [Survival case](../tests/scenarios/create-open-pipe-registered-fluids.txt) and [Java client case](../tests/client/create-open-pipe-registered-fluids.txt) feed and reclaim honey, bioethanol, and ink.
 
 ## Create More Recipes
 - [x] Snow golem capture with the empty cooler
@@ -418,6 +424,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Remaining upgrades, including direct roll and accessory-slot deployment. [Shared constructor arguments](../mods/sophisticated-backpacks/settings-rules.json) now supply tier-specific filter counts, row widths, magnet ranges and advanced Jukebox capacity. [Refill](../tests/scenarios/sophisticated-backpacks-linked-refill.txt), [Magnet](../tests/scenarios/sophisticated-backpacks-magnet-custody.txt) and [Alchemy](../tests/scenarios/sophisticated-backpacks-alchemy-native.txt) have server checks.
 - [ ] Ender Linker enrollment by secondary inventory click in either cursor direction, and by the original linker-plus-endpoint crafting recipe.
 - [ ] Stacked Ender Linkers split off one bound linker when targeting placed storage, with delivery to inventory or the ground when full.
+- [ ] Stash items without opening a backpack using a secondary inventory click, both with the backpack on the cursor and with it in a slot.
+- [ ] Open another player's worn backpack when both server and backpack access settings permit it.
 - [ ] Client parity
 
 ## Sophisticated Storage
@@ -443,10 +451,13 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] The Compression Upgrade presents equivalent quantities in neighboring compression tiers and supports the release's configurable slot ranges and memory filters.
   [Paid installation on an occupied bank](../tests/scenarios/sophisticated-storage-compression-existing-stock.txt) accepts supported already-aligned stock without moving unrelated items. A [stock Survival check](../tests/client/sophisticated-storage-compression-existing-stock.txt) uses the Memory editor first, then drains and refills the same recipe family through a restart; the memory is never stock. Arbitrary partition starts and opaque components remain open.
   The [configured physical bank](../tests/scenarios/sophisticated-storage-compression-configured-width.txt) reads `maxNumberOfSlots` from `sophisticated-storage/compression.json` (3 to 9, default 5). Its installed width survives restart; older saves without a width keep five. A [stock-client check](../tests/client/sophisticated-storage-compression-configured-width.txt) uses the three-slot bank without changing unrelated barrel cargo. Bank start remains fixed and memory-filter templates remain open.
+  [Ordinary slots remain usable with Compression installed](../tests/client/sophisticated-storage-compression-ordinary-slots.txt). A Survival player can move marked ordinary stock, then retrieve compressed ice after restart without paying twice or changing the ordinary stock.
 - [ ] An Ender Linker joins placed Storage endpoints to one shared inventory, settings and upgrades, including access when the primary is not loaded.
 - [ ] Storage Memory Settings supports selecting and clearing slot ranges in bulk, the release?s original settings tab, and the memory editor on paired storage.
   The [stock Survival editor](../tests/client/sophisticated-storage-unlocked-slot-memory.txt) already remembers an occupied slot in unlocked single-cell storage by item or exact components. [Hopper checks](../tests/scenarios/sophisticated-storage-unlocked-slot-memory.txt) cover exact matching and saved empty slots.
   [Bulk editing across both halves](../tests/client/sophisticated-storage-paired-bulk-memory.txt) remembers actual stock and clears both banks without moving the items. A [Survival-placed double chest](../tests/scenarios/sophisticated-storage-paired-bulk-memory.txt) routes items to its far remembered slot after restart.
+- [ ] Original No Sort slot-color overlays and template preview in Storage settings.
+  [No Sort selections](../tests/client/sophisticated-storage-no-sort.txt) keep occupied and empty slots in place, retain selections through restart, and can be selected or cleared in bulk. They are independent of Memory filters. An [empty Survival shulker](../tests/scenarios/sophisticated-storage-no-sort-shulker.txt) keeps its selected slot through mining, pickup and placement.
 - [ ] Installed Hopper Upgrades transfer items to and from eligible adjacent automation entities as well as block inventories.
 - [ ] Remaining upgrades and settings. [Generated defaults](PORT-IMPORT.md#generate-release-settings-and-verify-saved-slots) cover all 48 block variants, six [filter families](../tests/scenarios/sophisticated-storage-filter-counts.txt) and [both magnet ranges](../tests/scenarios/sophisticated-storage-magnet-range-config.txt). [Inventory](../tests/scenarios/sophisticated-storage-item-inventory-slots.txt) and [upgrade](../tests/scenarios/sophisticated-storage-item-upgrade-slots.txt) checks cover overrides and existing saves.
 - [ ] Full client screens. The stock tank menu shows the column amount and capacity. The original fluid-container queues and cursor interaction with the gauge remain open.

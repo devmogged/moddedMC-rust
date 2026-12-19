@@ -6,7 +6,9 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, abi,
     content::{self, BlockUpdate, World},
-    fluid_world::{self, FluidCell, FluidWorld},
+    fluid_world::{
+        self, FluidCell, FluidWorld, NativeFluidPlacementSource, NativeFluidPlacementStatus,
+    },
     services::create_open_pipe_effects::Consume,
 };
 
@@ -145,7 +147,7 @@ fn source_plan(
             {
                 Change::Keep
             } else {
-                Change::Liquid(CONTENT.get()?.state(&format!("{id}[level=14]"))?)
+                Change::Liquid(world_fluid_state(id, 14)?)
             }
         }
         _ => return None,
@@ -161,6 +163,56 @@ fn fluid_stack(id: &str, amount: u32) -> FluidStack {
     }
 }
 
+fn world_fluid_state(id: &str, level: u8) -> Option<u32> {
+    let native;
+    let block = if matches!(id, "minecraft:water" | "minecraft:lava") {
+        id
+    } else {
+        if fluid_world::require_registration()
+            .ok()?
+            .by_fluid(id)?
+            .source
+            != id
+        {
+            return None;
+        }
+        native = fluid_world::require_placement().ok()?.definition(id)?;
+        &native.block
+    };
+    CONTENT.get()?.state(&format!("{block}[level={level}]"))
+}
+
+fn registered_target(
+    world: World<'_>,
+    face: BlockFace,
+    cell: &FluidCell,
+    fluid: &FluidStack,
+) -> Option<Change> {
+    if fluid.components.is_some()
+        || cell.source
+        || cell.has_waterlogged_property
+        || cell
+            .fluid
+            .as_ref()
+            .is_some_and(|existing| existing != &fluid.id)
+    {
+        return None;
+    }
+    let state = world_fluid_state(&fluid.id, 0)?;
+    let plan = fluid_world::require_placement().ok()?.place(
+        world,
+        &fluid.id,
+        face.connected_pos(),
+        BUCKET,
+        NativeFluidPlacementSource::Api,
+        true,
+    )?;
+    // The ordinary pipe world-source path handles only normal placement.
+    // Existing open-pipe effect services continue to take precedence.
+    (plan.status == NativeFluidPlacementStatus::Placed && plan.amount == BUCKET)
+        .then_some(Change::Liquid(state))
+}
+
 fn target_plan(
     world: World<'_>,
     face: BlockFace,
@@ -169,12 +221,14 @@ fn target_plan(
 ) -> Option<Change> {
     let id = fluid.id.as_str();
     let water = id == "minecraft:water";
-    let vanilla_fluid = water || id == "minecraft:lava";
+    if !water && id != "minecraft:lava" {
+        return registered_target(world, face, cell, fluid);
+    }
     let kind = FluidKind {
         id,
         amount: fluid.amount,
-        flowing: vanilla_fluid,
-        has_block_state: vanilla_fluid,
+        flowing: true,
+        has_block_state: true,
         water_tag: water,
     };
     let output_pos = face.connected_pos();
@@ -238,7 +292,7 @@ fn apply(world: World<'_>, face: BlockFace, expected: u32, change: Change) -> bo
                 fluids.schedule_tick(world, position, "minecraft:water", 1);
             }
             Change::Liquid(_) => {
-                if let Some(fluid) = world.fluid_id(position) {
+                if let Some(fluid) = fluids.inspect(world, position).and_then(|cell| cell.fluid) {
                     fluids.schedule_default_tick(world, position, &fluid);
                 }
             }
