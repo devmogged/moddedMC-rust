@@ -874,6 +874,7 @@ impl TrainRuntime {
                     return false;
                 };
                 schedule.paused = true;
+                schedule.clear_reservations();
                 station::write(world, &data)
             });
             if !paused {
