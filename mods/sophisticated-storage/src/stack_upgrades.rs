@@ -365,13 +365,9 @@ fn supported_menu(stack: &Compound) -> bool {
 }
 
 pub(crate) fn accepts(view: View, bytes: &[u8]) -> bool {
-    decode_stack(bytes).as_ref().is_some_and(|stack| {
-        supported(stack)
-            || (view.partner == 0
-                && !view.compression
-                && view.kind != crate::upgrade_limits::Kind::Limited
-                && crate::compression::is_upgrade(stack))
-    })
+    decode_stack(bytes)
+        .as_ref()
+        .is_some_and(|stack| supported(stack) || crate::compression::accepts(view, stack))
 }
 
 pub(crate) fn has_installed(data: &Compound) -> bool {

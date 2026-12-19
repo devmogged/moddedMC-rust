@@ -354,11 +354,7 @@ fn reopen_changed_modes(world: World<'_>) {
                 return;
             };
             let now = container.view(page);
-            if now.incarnation == old.incarnation
-                && now.partner == 0
-                && now.compression != old.compression
-                && !container.lid_blocked(world)
-            {
+            if now.switches_compression(old) && !container.lid_blocked(world) {
                 open_view(world, &player, page, &container);
             }
         });

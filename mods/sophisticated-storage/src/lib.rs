@@ -359,7 +359,14 @@ impl View {
         if self.is_tank() {
             return self.incarnation * pages::ID_STRIDE + pages::TANK_PAGE;
         }
-        self.incarnation * pages::ID_STRIDE
+        // Result controls are deferred. A split or a newly placed opposite
+        // half must not reuse the old paired partition's immutable menu.
+        let incarnation = if self.compression {
+            self.incarnation.max(self.partner)
+        } else {
+            self.incarnation
+        };
+        incarnation * pages::ID_STRIDE
             + u64::from(self.page)
             + if self.compression {
                 pages::COMPRESSION_OFFSET
@@ -371,6 +378,15 @@ impl View {
             } else {
                 pages::PAIR_PAGE_OFFSET
             }
+    }
+
+    fn switches_compression(self, old: Self) -> bool {
+        self.compression != old.compression
+            && Self {
+                compression: old.compression,
+                compression_width: old.compression_width,
+                ..self
+            } == old
     }
 
     fn upgrade_range(self) -> std::ops::Range<usize> {
@@ -514,18 +530,20 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Fail
         };
     }
-    if compression::blocks_fallback(&snapshot.nbt) {
+    let pair = (storage.family == Family::Chest && double_chests::is_double(snapshot.state))
+        .then(|| Container::from_snapshot(event.world, event.position, snapshot.clone()))
+        .flatten();
+    let primary = pair.as_ref().map_or(&snapshot, |c| &c.snapshot);
+    if compression::blocks_fallback(&primary.nbt) {
         if event.with_item {
             return BlockUseResult::TryEmptyHand;
         }
         let open = || {
             let player = event.player?.as_player()?;
-            let container = Container::load(event.world, event.position)?;
-            let inventory = container.inventory()?;
-            if !compression::active(storage, inventory.entity_data())
-                || container.other.is_some()
-                || container.lid_blocked(event.world)
-            {
+            let container = pair.or_else(|| {
+                Container::from_snapshot(event.world, event.position, snapshot.clone())
+            })?;
+            if snapshot.state != event.state || container.lid_blocked(event.world) {
                 return None;
             }
             Some(open_view(
@@ -589,7 +607,9 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::TryEmptyHand;
     }
 
-    let Some(container) = Container::load(event.world, event.position) else {
+    let Some(container) =
+        pair.or_else(|| Container::from_snapshot(event.world, event.position, snapshot.clone()))
+    else {
         return BlockUseResult::Pass;
     };
     if container.blocked(event.world) {
@@ -619,8 +639,11 @@ fn open_view(
         return false;
     };
     let view = container.view(page);
+    let Some(inventory) = container.inventory() else {
+        return false;
+    };
     let width = if view.compression {
-        if view.compression_width == 0 || usize::from(view.compression_width) > container.slots() {
+        if !compression::admits_view(container, &inventory) || container.lid_blocked(world) {
             return false;
         }
         view.protected_prefix(page)
@@ -650,7 +673,7 @@ fn open_view(
         page.title(name.as_deref().unwrap_or(storage.name))
     };
     title.truncate(title.floor_char_boundary(256));
-    let load = || view.menu_stacks(Some(world), page, &container.inventory()?);
+    let load = || view.menu_stacks(Some(world), page, &inventory);
     // Even a zero-upgrade limited barrel has a wide native stack capacity.
     let opened = api.menus.open_recovery(
         player,
@@ -729,18 +752,15 @@ fn valid_menu(event: Validity<'_>) -> bool {
             };
             let current = container.view(page);
             if current != view {
-                return current.incarnation == view.incarnation
-                    && current.partner == 0
-                    && view.partner == 0
-                    && current.compression != view.compression
+                return current.switches_compression(view)
                     && !container.lid_blocked(event.world)
                     && pages::switching_mode(event.world, &event.player, view);
             }
             !view.compression
-                || container.other.is_none()
-                    && container.inventory().is_some_and(|inventory| {
-                        compression::active(container.storage, inventory.entity_data())
-                    })
+                || !container.lid_blocked(event.world)
+                    && container
+                        .inventory()
+                        .is_some_and(|inventory| compression::admits_view(&container, &inventory))
         })
 }
 
@@ -850,13 +870,7 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         }
     }
     let installed_compression = compression::has_mode(inventory.entity_data());
-    let committed = if installed_compression {
-        inventory.encode().is_some_and(|bytes| {
-            event.commit_block_entity(container.position, &container.snapshot, &bytes)
-        })
-    } else {
-        event.commit_external(|| container.commit(world, inventory))
-    };
+    let committed = event.commit_external(|| container.commit(world, inventory));
     if committed {
         if installed_compression {
             pages::schedule_view_mode(world, event.change.player_uuid, view);

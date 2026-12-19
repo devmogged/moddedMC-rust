@@ -164,16 +164,19 @@ pub(crate) fn is_upgrade(stack: &Compound) -> bool {
     crate::filters::item_id(stack) == Some(STORAGE_UPGRADE)
 }
 
-pub(crate) fn routes(view: crate::View, stack: &Compound) -> Option<u64> {
-    (is_upgrade(stack)
+pub(crate) fn accepts(view: crate::View, stack: &Compound) -> bool {
+    is_upgrade(stack)
         && !view.compression
-        && view.partner == 0
         && view.upgrade_slots != 0
-        && view.kind != crate::upgrade_limits::Kind::Limited)
-        .then(|| {
-            view.upgrade_range()
-                .fold(0, |mask, slot| mask | (1 << slot))
-        })
+        && view.kind != crate::upgrade_limits::Kind::Limited
+        && usize::from(view.primary_slots) >= config().width
+}
+
+pub(crate) fn routes(view: crate::View, stack: &Compound) -> Option<u64> {
+    accepts(view, stack).then(|| {
+        view.upgrade_range()
+            .fold(0, |mask, slot| mask | (1 << slot))
+    })
 }
 
 /// Validate the bounded partition against the actual post-click cargo and Memory.
@@ -223,6 +226,29 @@ fn prepare(
     Some(())
 }
 
+/// A partition belongs entirely to the ordinary primary's physical slots.
+fn owns_partition(container: &crate::double_chests::Container, width: usize) -> bool {
+    container.shared_bank().is_none()
+        && container.primary_slots() >= width
+        && crate::links::controller_of(&container.snapshot.nbt).is_none()
+        && match &container.other {
+            Some((_, other)) => {
+                !crate::linked_storage::has_marker(&other.nbt)
+                    && !blocks_fallback(&other.nbt)
+                    && crate::links::controller_of(&other.nbt).is_none()
+            }
+            None => !crate::double_chests::is_double(container.snapshot.state),
+        }
+}
+
+pub(crate) fn admits_view(
+    container: &crate::double_chests::Container,
+    inventory: &Inventory,
+) -> bool {
+    active(container.storage, inventory.entity_data())
+        && width(inventory.entity_data()).is_some_and(|size| owns_partition(container, size))
+}
+
 pub(crate) fn install_menu(
     world: World<'_>,
     container: &crate::double_chests::Container,
@@ -230,11 +256,7 @@ pub(crate) fn install_menu(
     before: &[Option<Compound>],
     after: &[Option<Compound>],
 ) -> Option<()> {
-    if container.other.is_some()
-        || container.shared_bank().is_some()
-        || crate::double_chests::is_double(container.snapshot.state)
-        || crate::links::controller_of(&container.snapshot.nbt).is_some()
-    {
+    if !owns_partition(container, config().width) {
         return None;
     }
     prepare(world, container.storage, inventory, before, after)
@@ -298,13 +320,7 @@ pub(crate) fn change(
     view: crate::View,
     mut inventory: Inventory,
 ) -> Option<bool> {
-    if !active(container.storage, inventory.entity_data())
-        || container.other.is_some()
-        || event.change.slots().len() != page.menu_slots()
-    {
-        return None;
-    }
-    if width(inventory.entity_data())? > inventory.capacity() {
+    if !admits_view(container, &inventory) || event.change.slots().len() != page.menu_slots() {
         return None;
     }
     let width = view.protected_prefix(page);
@@ -375,9 +391,9 @@ pub(crate) fn change(
         inventory.entity_data_mut().remove(PHYSICAL_MODE)?;
         inventory.entity_data_mut().remove(BANK_SIZE);
     }
-    let replacement = inventory.encode()?;
+    let world = event.change.world;
     event
-        .commit_block_entity(container.position, &container.snapshot, &replacement)
+        .commit_external(|| container.commit(world, inventory))
         .then_some(removed)
 }
 
@@ -410,7 +426,7 @@ pub(crate) fn exchange_cursor(
     let view = container.view(page);
     if !view.compression
         || page.index != 0
-        || container.other.is_some()
+        || container.lid_blocked(world)
         || !view.reachable(player)
         || slot >= MAX_BANK
         || mobs::require().ok()?.game_mode(actor)? != 0
@@ -428,7 +444,7 @@ pub(crate) fn exchange_cursor(
         return None;
     }
     let mut inventory = container.inventory()?;
-    if !active(container.storage, inventory.entity_data()) {
+    if !admits_view(container, &inventory) {
         return None;
     }
     let width = width(inventory.entity_data())?;
