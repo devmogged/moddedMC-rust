@@ -18,7 +18,7 @@ type Rules = HashMap<String, Rule>;
 
 enum Components {
     Strict(Vec<u8>),
-    Selected(Vec<(String, Vec<u8>)>),
+    Selected(Vec<(String, ComponentValue)>),
 }
 
 impl Components {
@@ -27,10 +27,25 @@ impl Components {
             Self::Strict(template) => {
                 stacks.matches_components(actual, template, true, true) == Some(true)
             }
-            Self::Selected(parts) => parts
-                .iter()
-                .all(|(key, value)| stacks.component(actual, key).as_ref() == Some(value)),
+            Self::Selected(parts) => parts.iter().all(|(key, value)| {
+                stacks
+                    .component(actual, key)
+                    .is_some_and(|read| value.matches(&read))
+            }),
         }
+    }
+}
+
+// Packet/NBT compound key order is not part of Minecraft's component value. The expected
+// compound is decoded once at load; equal wire bytes still take the cheap path.
+struct ComponentValue {
+    bytes: Vec<u8>,
+    decoded: Value,
+}
+impl ComponentValue {
+    fn matches(&self, actual: &[u8]) -> bool {
+        self.bytes == actual
+            || fastnbt::from_bytes::<Value>(actual).is_ok_and(|v| v == self.decoded)
     }
 }
 
@@ -180,7 +195,13 @@ impl<F: Fn(&str) -> Option<Vec<String>>> Lookup for Native<'_, F> {
             if saved.get("value")? != &json_to_nbt(expected)? {
                 return None;
             }
-            parts.push((key.clone(), actual));
+            parts.push((
+                key.clone(),
+                ComponentValue {
+                    bytes: actual,
+                    decoded: Value::Compound(saved),
+                },
+            ));
         }
         Some(if strict {
             Components::Strict(template)
@@ -531,7 +552,20 @@ mod tests {
                     parts.iter().flat_map(|(_, v)| v.clone()).collect(),
                 ))
             } else {
-                Some(Components::Selected(parts))
+                Some(Components::Selected(
+                    parts
+                        .into_iter()
+                        .map(|(k, bytes)| {
+                            (
+                                k,
+                                ComponentValue {
+                                    decoded: Value::Byte(bytes[0] as i8),
+                                    bytes,
+                                },
+                            )
+                        })
+                        .collect(),
+                ))
             }
         }
     }
@@ -546,8 +580,8 @@ mod tests {
                 Components::Strict(template) => cost == 0 && template == &[mark],
                 Components::Selected(parts) => {
                     parts.iter().all(|(name, bytes)| match name.as_str() {
-                        "mark" => bytes == &[mark],
-                        "cost" => bytes == &[cost],
+                        "mark" => bytes.bytes == [mark],
+                        "cost" => bytes.bytes == [cost],
                         _ => false,
                     })
                 }
@@ -639,6 +673,21 @@ mod tests {
                 .unwrap(),
             HashSet::from(["minecraft:gravel".to_owned()])
         );
+    }
+
+    #[test]
+    fn selected_compound_components_compare_by_value_not_serialized_order() {
+        let ab = b"\x0a\0\0\x0a\0\x05value\x01\0\x01a\x07\x01\0\x01b\x08\0\0";
+        let ba = b"\x0a\0\0\x0a\0\x05value\x01\0\x01b\x08\x01\0\x01a\x07\0\0";
+        assert_ne!(ab, ba);
+        let expected = ComponentValue {
+            bytes: ab.to_vec(),
+            decoded: fastnbt::from_bytes(ab).unwrap(),
+        };
+        assert!(expected.matches(ba));
+        let mut changed = *ba;
+        changed[15] = 9; // a different value, not merely a different key order
+        assert!(!expected.matches(&changed));
     }
 
     #[test]
