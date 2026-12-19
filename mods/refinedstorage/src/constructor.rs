@@ -710,7 +710,7 @@ fn ensure_one(
     net: &Network,
     filter: &Stack,
 ) -> ResultIndicator {
-    let resource = crate::autocrafting::Item(filter.clone());
+    let resource = crate::autocrafting::Resource::Item(filter.clone());
     let Some(stored) = (crate::Digital { api, world, net }).stored() else {
         return ResultIndicator::Missing;
     };
