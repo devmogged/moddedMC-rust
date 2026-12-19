@@ -21,6 +21,7 @@ use crate::{
     CONTENT, MAX_SPEED, MOTOR, WRENCH, WorldLevel,
     filtering::Compound,
     kinetics::{FACES, Kind, face_axis},
+    release_layouts::CREATIVE_MOTOR_SCROLL as SCROLL,
 };
 
 #[derive(Clone, Copy)]
@@ -58,9 +59,9 @@ pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationErr
     }
     add_provider(
         MOTOR,
-        "Speed",
+        SCROLL.clipboard_key,
         "Rotation speed",
-        false,
+        SCROLL.requires_wrench,
         motor_read,
         motor_write,
     )
@@ -679,14 +680,7 @@ fn motor_reading(world: World<'_>, ctx: &api::Context) -> Option<api::Reading> {
         return None;
     }
     let rpm = crate::with_world(world, |k| k.get(ctx.position).map(|be| be.generated))?;
-    Some(api::Reading {
-        row: i32::from(rpm >= 0),
-        value: rpm.saturating_abs(),
-        min: 0,
-        max: MAX_SPEED,
-        step: 1,
-        rows: 2,
-    })
+    SCROLL.reading(rpm, MAX_SPEED, ctx.purpose)
 }
 
 unsafe extern "C" fn motor_read(ctx: *const api::Context, out: *mut api::Reading) -> bool {
@@ -741,7 +735,9 @@ unsafe extern "C" fn motor_write(
                 else {
                     return false;
                 };
-                let rpm = value.clamp(1, MAX_SPEED) * if row == 0 { -1 } else { 1 };
+                let Some(rpm) = SCROLL.selection(MAX_SPEED, ctx.purpose, row, value) else {
+                    return false;
+                };
                 let Ok(mut saved) = fastnbt::from_bytes::<Compound>(&snapshot.nbt) else {
                     return false;
                 };

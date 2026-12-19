@@ -77,6 +77,38 @@ class LayoutTest(JavaFixture):
                 jar.write(path, path.relative_to(self.root))
         return str(archive)
 
+    def test_installed_scroll_requires_its_exact_field_source_and_wrench_policy(self):
+        # Normalized method tuples produced by the existing JVM instruction reader.
+        b=port_layouts.KINETIC_SCROLL
+        base=port_layouts.BASE_SCROLL
+        owner="demo/Machine"
+        field=(owner,"knob","L"+base+";")
+        signature = ("(Lnet/minecraft/network/chat/Component;Lcom/simibubi/create/foundation/blockEntity/SmartBlockEntity;"
+                     "Lcom/simibubi/create/foundation/blockEntity/behaviour/ValueBoxTransform;)V")
+        get=("GETFIELD",*field)
+        ops=[("INSTANCE",),("INT","256"),("STORE","2"),("LOAD","0"),("NEW",b),("DUP",),
+             ("STRING","demo.speed"),("INT","0"),("ARRAY","java/lang/Object"),
+             ("INVOKESTATIC","com/simibubi/create/foundation/utility/CreateLang","translateDirect",
+              "(Ljava/lang/String;[Ljava/lang/Object;)Lnet/minecraft/network/chat/MutableComponent;"),
+             ("LOAD","0"),("LOAD","3"),("INVOKESPECIAL",b,"<init>",signature),("PUTFIELD",*field),
+             ("LOAD","0"),get,("LOAD","2"),("INEG",),("LOAD","2"),("INVOKEVIRTUAL",base,"between","(II)L"+base+";"),("POP",),
+             ("LOAD","0"),get,("INT","32"),("PUTFIELD",base,"value","I"),
+             ("LOAD","0"),get,("INVOKEVIRTUAL",base,"requiresWrench","()L"+base+";"),("POP",),
+             ("LOAD","1"),("LOAD","0"),get,("INVOKEINTERFACE","java/util/List","add","(Ljava/lang/Object;)Z"),("POP",),("RETURN",)]
+        rule=dict(owner=owner,field="knob",behaviour=b,title="demo.speed",limit=256)
+        def get_board(body):
+            return port_layouts.scroll_spec({(owner,"addBehaviours","(Ljava/util/List;)V"): body},rule)
+        found=get_board(ops)
+        self.assertEqual((found["default"],found["key"],found["board"],found["wrench"]), (32,"Speed",256,True))
+        for before,after in [
+                (("INT","256"),("INT","128")),
+                (("STRING","demo.speed"),("STRING","demo.other")),
+                (("INEG",),("IADD",)),
+                (("INVOKEVIRTUAL",base,"requiresWrench","()L"+base+";"),("INVOKEVIRTUAL",base,"onlyActiveWhen","()V")),
+                (("INVOKEINTERFACE","java/util/List","add","(Ljava/lang/Object;)Z"),("INVOKESTATIC",owner,"record","()V"))]:
+            with self.subTest(after=after), self.assertRaises(ValueError):
+                get_board([after if op==before else op for op in ops])
+
     def menu_jar(self, classes):
         self.compile_fixture({
             "net/minecraft/resources/Identifier": """public class Identifier {
