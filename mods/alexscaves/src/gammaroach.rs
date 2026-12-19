@@ -13,6 +13,7 @@ use moddedmc_api::{
 pub(crate) const ID: &str = "alexscaves:gammaroach";
 const IRRADIATED: &str = "alexscaves:irradiated";
 const FED: &str = "alexscaves:gammaroach_fed";
+const CARGO: &str = "alexscaves:gammaroach_cargo";
 const RAM: &str = "alexscaves:gammaroach_ram";
 const SPRAY: &str = "alexscaves:gammaroach_spray";
 const SPRAY_READY: &str = "alexscaves:gammaroach_spray_ready";
@@ -36,7 +37,6 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     ] {
         entities.require_extension(extension)?;
     }
-    let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::EnemyClass)?;
     entities.require_extension(EntitiesExtension::Carriers)?;
     let ai = mob_ai::require()?;
@@ -227,6 +227,7 @@ fn prey(world: World<'_>, mob: Entity<'_>, ai: MobAi) -> Option<i32> {
 struct Ram {
     pickup: Option<[u8; 16]>,
     check_for_mobs: i32,
+    restored: bool,
 }
 
 fn cooperative_pickup(world: World<'_>, roach: Entity<'_>, target: Entity<'_>) -> Option<[u8; 16]> {
@@ -281,19 +282,28 @@ impl Ram {
             .is_some_and(|id| mobs.passengers(roach).contains(&id))
     }
 
-    fn release_pickup(&mut self, world: World<'_>, roach: Entity<'_>) {
-        let (Some(pickup), Ok(mobs), Ok(entities)) =
-            (self.pickup.take(), mobs::require(), entities::require())
-        else {
-            return;
+    fn release_pickup(&mut self, world: World<'_>, roach: Entity<'_>) -> bool {
+        let Some(pickup) = self.pickup else {
+            return true;
         };
-        if let Some(id) = mobs.by_uuid(world, &pickup) {
-            entities.with_entity(world, id, |enemy| {
-                if enemy.vehicle() == Some(roach.id()) {
-                    enemy.stop_riding();
-                }
-            });
+        let (Ok(mobs), Ok(entities)) = (mobs::require(), entities::require()) else {
+            return false;
+        };
+        if let Some(id) = mobs.by_uuid(world, &pickup)
+            && mobs.passengers(roach).contains(&id)
+            && entities.with_entity(world, id, |enemy| {
+                enemy.vehicle() != Some(roach.id()) || enemy.stop_riding()
+            }) != Some(true)
+        {
+            return false;
         }
+        if roach.opaque_data(CARGO).as_deref() == Some(pickup.as_slice())
+            && !roach.set_opaque_data(CARGO, &[])
+        {
+            return false;
+        }
+        self.pickup = None;
+        true
     }
 
     fn pickup_stage(&self, world: World<'_>, roach: Entity<'_>, ai: MobAi) -> PickupStage {
@@ -325,8 +335,13 @@ impl Ram {
                 if crate::dinosaur_breeding::distance(here.position, other.position) < 1.5 + width
                     && enemy.start_riding(roach.id(), true)
                 {
-                    // The released pickup damage is cactus, with no attributed attacker.
-                    enemy.hurt("minecraft:cactus", 1.);
+                    // The saved native seat outlives the run-local chase state.
+                    // Record only this goal's own rider, never an outside passenger.
+                    if roach.set_opaque_data(CARGO, &pickup) {
+                        enemy.hurt("minecraft:cactus", 1.);
+                    } else {
+                        enemy.stop_riding();
+                    }
                 }
                 PickupStage::Approaching
             })
@@ -336,6 +351,16 @@ impl Ram {
 
 impl StatefulGoal for Ram {
     fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        if !self.restored {
+            self.restored = true;
+            self.pickup = mob
+                .opaque_data(CARGO)
+                .and_then(|bytes| bytes.try_into().ok());
+        }
+        // A reconstructed or stopped goal has no chase to carry a mob for.
+        if !self.release_pickup(world, mob) {
+            return false;
+        }
         let Ok(ai) = mob_ai::require() else {
             return false;
         };
@@ -391,7 +416,9 @@ impl StatefulGoal for Ram {
             }
             match self.pickup_stage(world, mob, ai) {
                 PickupStage::Approaching => return,
-                PickupStage::Gone => self.pickup = None,
+                PickupStage::Gone => {
+                    self.release_pickup(world, mob);
+                }
                 PickupStage::Carried => {}
             }
             ai.walk_to(mob, other.position, 1.);
