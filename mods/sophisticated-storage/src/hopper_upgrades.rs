@@ -223,6 +223,10 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
     if container.position != position {
         remove(world, position);
     }
+    if !container.ticks_hopper_upgrade() {
+        remove(world, container.position);
+        return;
+    }
     let Some(inventory) = container.inventory() else {
         return;
     };
@@ -323,6 +327,9 @@ fn run(world: World<'_>, position: Pos, upgrade: UpgradeTick) -> bool {
     let Some(container) = Container::load(world, position) else {
         return false;
     };
+    if !container.ticks_hopper_upgrade() {
+        return false;
+    }
     let Some(inventory) = container.inventory() else {
         return false;
     };
@@ -429,6 +436,22 @@ fn transfer(
         transfer.inventory,
         transfer.storage_slot,
         |inventory| {
+            if container.shared_bank_id().is_some() {
+                return container.ticks_hopper_upgrade()
+                    && container.commit_shared_native(
+                        world,
+                        inventory,
+                        crate::linked_storage::NativeMove {
+                            position: vanilla,
+                            face,
+                            slot: transfer.native_slot,
+                            state: state[0],
+                            expected: &transfer.expected,
+                            moved: &transfer.moved,
+                            insert: push,
+                        },
+                    );
+            }
             container.commit_with(inventory, |participants| {
                 api.transfer.compare(
                     &target,
