@@ -74,6 +74,7 @@ mod native_entity;
 mod native_item_use;
 mod native_minecarts;
 mod pack_item_filter;
+mod pack_lock;
 mod pack_screen;
 mod placement_presentation;
 mod player_actions;
