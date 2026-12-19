@@ -113,18 +113,18 @@ pub(crate) fn install(
         if configured == 0
             || inventory.capacity() < width
             || crate::locking::is_locked(inventory.entity_data())
-            || (0..width).any(|slot| {
-                crate::locking::reserved(inventory.entity_data(), slot).is_some()
-                    || crate::memory::reserved(inventory.entity_data(), slot)
-            })
+            || (0..width)
+                .any(|slot| crate::locking::reserved(inventory.entity_data(), slot).is_some())
             || crate::links::controller_of(&snapshot.nbt).is_some()
-            || inventory
-                .page_stacks(0..width)?
-                .into_iter()
-                .any(|slot| slot.is_some())
             || !crate::stack_upgrades::installed(inventory.entity_data()).is_empty()
         {
             return None;
+        }
+        let bank = inventory.page_stacks(0..width)?;
+        if let Some(anchor) = bank_anchor(&inventory, &bank)? {
+            let chain = resolve(crafting::require().ok()?, event.world, anchor)?;
+            validate_memory(&inventory, &chain, width)?;
+            projected(&chain, &bank)?;
         }
         let mut slots = vec![None; configured];
         slots[0] = Some(upgrade);
@@ -272,6 +272,7 @@ pub(crate) fn exchange_cursor(
             world,
             plain(bank.iter().find_map(Option::as_deref)?)?.0,
         )?;
+        validate_memory(&inventory, &chain, width)?;
         let (counts, rungs) = projected(&chain, &bank)?;
         let amount = counts.get(slot)?.min(&rungs.get(slot)?.capacity);
         let mut quote = chain.items.get(slot)?.clone();
@@ -286,7 +287,7 @@ pub(crate) fn exchange_cursor(
             Direction::Extract,
         )?
     } else {
-        let vacant = bank.iter().all(Option::is_none);
+        let vacant = bank_anchor(&inventory, &bank)?.is_none();
         if vacant && slot != 0 {
             return None;
         }
@@ -484,15 +485,54 @@ fn resolve_with(
     })
 }
 
+fn memory_template(inventory: &Inventory, slot: usize) -> Option<Option<Compound>> {
+    let data = inventory.entity_data();
+    if !crate::memory::reserved(data, slot) {
+        return Some(None);
+    }
+    let sample = crate::memory::sample(data, slot)?;
+    let raw = fastnbt::to_bytes(&sample).ok()?;
+    plain(&raw).map(|(template, _)| Some(template))
+}
+
+/// Use only one validated recipe chain, even if the last actual item is taken.
+/// An authored memory is an admission key and contributes zero inventory mass.
+fn bank_anchor(inventory: &Inventory, bank: &[Option<Vec<u8>>]) -> Option<Option<Compound>> {
+    if let Some(saved) = bank.iter().find_map(Option::as_deref) {
+        return plain(saved).map(|(template, _)| Some(template));
+    }
+    for slot in 0..bank.len() {
+        if let Some(sample) = memory_template(inventory, slot)? {
+            return Some(Some(sample));
+        }
+    }
+    Some(None)
+}
+
+fn validate_memory(inventory: &Inventory, chain: &Chain, width: usize) -> Option<()> {
+    if chain.items.len() > width {
+        return None;
+    }
+    for slot in 0..width {
+        if let Some(sample) = memory_template(inventory, slot)?
+            && chain.items.get(slot) != Some(&sample)
+        {
+            return None;
+        }
+    }
+    Some(())
+}
+
 /// Render bounded stacks from the same physical bank and the same current recipe
 /// chain as a transaction. Overlapping forms are quotations, never separate stock.
 pub(crate) fn projection(world: World<'_>, inventory: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
     let width = width(inventory.entity_data())?;
     let bank = inventory.page_stacks(0..width)?;
-    let Some(anchor) = bank.iter().find_map(Option::as_deref) else {
+    let Some(anchor) = bank_anchor(inventory, &bank)? else {
         return Some(bank);
     };
-    let chain = resolve(crafting::require().ok()?, world, plain(anchor)?.0)?;
+    let chain = resolve(crafting::require().ok()?, world, anchor)?;
+    validate_memory(inventory, &chain, width)?;
     let (counts, rungs) = projected(&chain, &bank)?;
     let mut slots = vec![None; width];
     for (i, (template, count)) in chain.items.into_iter().zip(counts).enumerate() {
@@ -594,12 +634,9 @@ fn quote_bank(
         return None;
     }
     let bank = inventory.page_stacks(0..width)?;
-    let anchor = if let Some(saved) = bank.iter().find_map(Option::as_deref) {
-        plain(saved)?.0
-    } else {
-        input.clone()
-    };
+    let anchor = bank_anchor(inventory, &bank)?.unwrap_or_else(|| input.clone());
     let chain = resolve(crafting::require().ok()?, world, anchor)?;
+    validate_memory(inventory, &chain, width)?;
     let slot = chain.items.iter().position(|item| *item == input)?;
     if selected.is_some_and(|wanted| wanted != slot)
         || bank.get(chain.items.len()..)?.iter().any(Option::is_some)
@@ -666,6 +703,45 @@ mod tests {
             .map(action_mask)
             .collect::<std::collections::HashSet<_>>();
         assert_eq!(masks.len(), MAX_BANK);
+    }
+
+    #[test]
+    fn remembered_rung_pins_drained_bank_without_becoming_stock() {
+        let ice = template("ice", 1);
+        let chain = Chain {
+            items: vec![
+                template("blue_ice", 1),
+                template("packed_ice", 1),
+                ice.clone(),
+            ],
+            ratios: vec![1, 9, 9],
+            templates: Vec::new(),
+        };
+        let samples = |slot: &str, value| {
+            let data = Compound::from([(
+                "sophisticatedstorage:memorySlots".into(),
+                Value::Compound(Compound::from([(slot.into(), value)])),
+            )]);
+            Inventory::read(&fastnbt::to_bytes(&data).unwrap(), 5).unwrap()
+        };
+        let inv = samples("2", Value::String("minecraft:ice".into()));
+        let empty = inv.page_stacks(0..5).unwrap();
+        assert_eq!(bank_anchor(&inv, &empty), Some(Some(ice.clone())));
+        assert!(validate_memory(&inv, &chain, 5).is_some());
+        assert!(empty.iter().all(Option::is_none));
+        let wrong = samples("1", Value::String("minecraft:ice".into()));
+        assert!(validate_memory(&wrong, &chain, 5).is_none());
+        let mut opaque = ice;
+        opaque.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(Compound::from([("marker".into(), Value::Int(1))])),
+            )])),
+        );
+        let bad = samples("2", Value::Compound(opaque));
+        assert_eq!(bank_anchor(&bad, &empty), None);
+        assert!(validate_memory(&bad, &chain, 5).is_none());
     }
 
     #[test]

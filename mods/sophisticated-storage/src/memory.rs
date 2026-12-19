@@ -19,6 +19,19 @@ pub(crate) fn reserved(data: &Compound, slot: usize) -> bool {
     slots(data).is_some_and(|slots| filter(slots, slot).is_some())
 }
 
+/// A remembered template is not stock. Pass a real stack to storage
+/// mutations only after an independent native inventory snapshot.
+pub(crate) fn sample(data: &Compound, slot: usize) -> Option<Compound> {
+    match filter(slots(data)?, slot)? {
+        Value::String(id) => Some(Compound::from([
+            ("id".into(), Value::String(id.clone())),
+            ("count".into(), Value::Int(1)),
+        ])),
+        Value::Compound(stack) => Some(stack.clone()),
+        _ => None,
+    }
+}
+
 fn filter(slots: &Compound, slot: usize) -> Option<&Value> {
     slots.get(&slot.to_string())
 }
