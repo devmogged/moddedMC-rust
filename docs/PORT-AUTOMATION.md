@@ -142,6 +142,8 @@ The MoAnimals `serializer_holder_fields` audit follows four exact NeoForge regis
 
 The duckweed holder also appears in one literal compost Invoker call (0.65f). The common mixin declaration and exact `ComposterBlock.add(float, ItemLike)` target match, but the observed lifecycle only calls it after `Platform.isFabric()`. The frozen release declares NeoForge, so the branch is inactive on that loader. `guarded_compost` reports that source evidence and its condition; it neither enables a compost entry nor guesses precedence over data maps.
 
+Bellpepper and zucchini have custom mature right-click harvests. The plain-crop reader intentionally refuses these handlers rather than silently dropping their item spawn and state reset.
+
 #### Isolated creature regression
 
 The [living entity reader](PORT-IMPORT.md#generate-living-entities-and-test-spawn-eggs) also accepts Architectury registries and straight-line attribute tables wired to a loader event through a `BiConsumer`. For a platform-forwarded egg, the verified item registry supplies the namespace. The helper must preserve the name, holder, colors and item properties through to the constructor. Conditional calls, swapped arguments and ambiguous attribute bindings do not qualify.
