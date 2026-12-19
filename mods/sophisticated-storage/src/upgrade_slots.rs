@@ -12,7 +12,7 @@ use crate::{
 
 const KEY: &str = "storageUpgradeSlots";
 const MAX: usize = 10;
-const INVENTORY_KEY: &str = "storageInventorySlots";
+pub(crate) const INVENTORY_KEY: &str = "storageInventorySlots";
 pub(crate) const MAX_INVENTORY: usize = 180;
 
 #[derive(Default)]

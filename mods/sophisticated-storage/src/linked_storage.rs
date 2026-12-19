@@ -275,7 +275,7 @@ struct HeldPayment {
 
 impl Bank {
     fn inventory(&self) -> Option<Inventory> {
-        Inventory::read_storage(&self.data, self.profile)
+        Inventory::read_bank(&self.data, self.profile)
     }
 }
 
@@ -575,6 +575,64 @@ impl SharedBank {
         self.bank().inventory()
     }
 
+    /// A Storage Tool edits the actual endpoint, not a copy of the shared cargo.
+    /// Require the same contents used for limited-slot memory and both original
+    /// cells. Another distinct Controller member may already have edited its flags.
+    pub(crate) fn edit_shells(
+        &self,
+        world: World<'_>,
+        container: &Container,
+        primary: &[u8],
+        side: Option<&[u8]>,
+        controller: Option<(Pos, &EntitySnapshot)>,
+    ) -> Option<bool> {
+        let key = *KEY.get()?;
+        let latest = SAVED.get()?.read(&world, key)?;
+        let mut archive = Archive::decode(&latest)?;
+        let current = archive.banks.get(&self.id)?;
+        if current.data != self.bank().data
+            || current.endpoints.get(&self.member)? != self.bank().endpoints.get(&self.member)?
+        {
+            return None;
+        }
+        // The archive CAS requires a changed revision. Its contents and endpoint
+        // ownership do not change; no bank Items may be written into either shell.
+        archive.allocate()?;
+        let after = archive.encode()?;
+        let mut cells = vec![multi_entity_cas::Participant {
+            position: container.position,
+            expected: &container.snapshot,
+            replacement: primary,
+        }];
+        match (&container.other, side) {
+            (Some((position, expected)), Some(replacement)) => {
+                cells.push(multi_entity_cas::Participant {
+                    position: *position,
+                    expected,
+                    replacement,
+                });
+            }
+            (None, None) => {}
+            _ => return None,
+        }
+        if let Some((position, expected)) = controller {
+            cells.push(multi_entity_cas::Participant {
+                position,
+                expected,
+                replacement: &expected.nbt,
+            });
+        }
+        Some(multi_entity_cas::require_archive().ok()?.compare_archive(
+            world,
+            &cells,
+            OutputArchive {
+                key,
+                expected: Some(&latest),
+                replacement: &after,
+            },
+        ))
+    }
+
     pub(crate) fn commit(
         &self,
         world: World<'_>,
@@ -697,7 +755,8 @@ impl SharedBank {
         }
         let upgrades_changed = current.entity_data().get("UpgradeItems")
             != inventory.entity_data().get("UpgradeItems");
-        let saved = inventory.encode()?;
+        crate::locking::copy_shell_settings(current.entity_data(), inventory.entity_data_mut());
+        let saved = inventory.encode_bank(self.profile())?;
         let mut archive = self.archive.clone();
         let bank = archive.banks.get_mut(&self.id)?;
         if fastnbt::from_bytes::<Compound>(&bank.data).ok()?
@@ -1245,21 +1304,14 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             mark
         }
         (Linker::Blank, None) => {
-            let saved = if other.is_some() {
-                let mut canonical = container.inventory()?;
-                let count = canonical.capacity();
-                if count > crate::upgrade_slots::MAX_INVENTORY {
-                    return None;
-                }
-                crate::upgrade_slots::save_inventory(
-                    container.storage,
-                    canonical.entity_data_mut(),
-                    count,
-                );
-                canonical.encode()?
-            } else {
-                container.snapshot.nbt.clone()
-            };
+            let mut canonical = container.inventory()?;
+            let count = canonical.capacity();
+            crate::upgrade_slots::save_inventory(
+                container.storage,
+                canonical.entity_data_mut(),
+                count,
+            );
+            let saved = canonical.encode_bank(container.storage)?;
             archive.add(container.storage, saved, endpoint)?
         }
         (Linker::Bank(id), None) => {
@@ -1418,14 +1470,12 @@ fn grow(
     // The bank has one contiguous slot space, while each body retains only its
     // local profile. Never reopen a truncated bank under a saved one-cell width.
     let total = per_cell.checked_mul(cells)?;
-    if total > crate::upgrade_slots::MAX_INVENTORY {
-        return None;
-    }
     crate::upgrade_slots::save_inventory(next, canonical.entity_data_mut(), total);
     let mut archive = bank.archive.clone();
     let stored = archive.banks.get_mut(&bank.id)?;
     stored.profile = next;
-    stored.data = canonical.encode_at(next.id, position)?;
+    canonical.set_location(next.id, position);
+    stored.data = canonical.encode_bank(next)?;
     let replacement = archive.encode()?;
 
     let shell = |position, snapshot: &EntitySnapshot| -> Option<Vec<u8>> {

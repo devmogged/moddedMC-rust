@@ -539,7 +539,10 @@ impl Container {
 
     pub(crate) fn inventory(&self) -> Option<Inventory> {
         if let Some(bank) = &self.shared {
-            return bank.inventory();
+            let mut inventory = bank.inventory()?;
+            let physical = fastnbt::from_bytes(&self.snapshot.nbt).ok()?;
+            locking::copy_shell_settings(&physical, inventory.entity_data_mut());
+            return Some(inventory);
         }
         let mut inventory = Inventory::read_storage(&self.snapshot.nbt, self.storage)?;
         if let Some((_, other)) = &self.other {
@@ -587,7 +590,7 @@ impl Container {
             kind: crate::upgrade_limits::Kind::of(self.storage),
             upgrade_start: page.item_count() as u8,
             upgrade_slots: page.upgrade_slots() as u8,
-            primary_slots: self.primary_slots as u8,
+            primary_slots: self.primary_slots as u16,
             secondary_slots: self.secondary_slots as u8,
             compression,
             compression_width: if compression {

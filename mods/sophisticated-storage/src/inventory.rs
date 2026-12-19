@@ -4,6 +4,10 @@ use fastnbt::Value;
 
 use crate::{blocks::Storage, locking, upgrade_slots};
 
+// Private second item page inside a saved Ender bank only. Physical block
+// entities continue to use their ordinary, release-compatible byte slot IDs.
+const BANK_TAIL: &str = "sophisticatedstorage:bank_tail_items";
+
 pub(crate) type Compound = HashMap<String, Value>;
 
 #[derive(Clone)]
@@ -18,14 +22,46 @@ impl Inventory {
     }
 
     pub(crate) fn read_storage(bytes: &[u8], storage: &Storage) -> Option<Self> {
-        let mut entity: Compound = fastnbt::from_bytes(bytes).ok()?;
+        Self::from_storage_entity(fastnbt::from_bytes(bytes).ok()?, storage)
+    }
+
+    fn from_storage_entity(mut entity: Compound, storage: &Storage) -> Option<Self> {
+        if entity.contains_key(BANK_TAIL) {
+            return None;
+        }
         let capacity = upgrade_slots::inventory_count(storage, &entity);
         upgrade_slots::remember(storage, &mut entity);
         Self::from_entity(entity, capacity)
     }
 
     fn from_entity(mut entity: Compound, capacity: usize) -> Option<Self> {
-        let stacks = match entity.remove("Items") {
+        let slots = Self::read_slots(entity.remove("Items"), capacity)?;
+        Some(Self { entity, slots })
+    }
+
+    /// A wide bank is two bounded byte-indexed lists, not one physical cell
+    /// with an oversized slot declaration. All logical indices remain stable.
+    pub(crate) fn read_bank(bytes: &[u8], storage: &Storage) -> Option<Self> {
+        let mut entity: Compound = fastnbt::from_bytes(bytes).ok()?;
+        let half = upgrade_slots::MAX_INVENTORY;
+        let total = match entity.get(upgrade_slots::INVENTORY_KEY) {
+            Some(Value::Int(n)) if *n > half as i32 => usize::try_from(*n).ok()?,
+            _ => return Self::from_storage_entity(entity, storage),
+        };
+        if storage.family != crate::blocks::Family::Chest || total > 2 * half {
+            return None;
+        }
+        let Value::List(tail) = entity.remove(BANK_TAIL)? else {
+            return None;
+        };
+        let mut bank = Self::from_entity(entity, half)?;
+        bank.slots
+            .extend(Self::read_slots(Some(Value::List(tail)), total - half)?);
+        Some(bank)
+    }
+
+    fn read_slots(raw: Option<Value>, capacity: usize) -> Option<Vec<Option<Compound>>> {
+        let stacks = match raw {
             None => Vec::new(),
             Some(Value::List(items)) if items.len() <= capacity => items,
             _ => return None,
@@ -44,7 +80,7 @@ impl Inventory {
                 return None;
             }
         }
-        Some(Self { entity, slots })
+        Some(slots)
     }
 
     pub(crate) fn page_stacks(&self, range: Range<usize>) -> Option<Vec<Option<Vec<u8>>>> {
@@ -148,12 +184,16 @@ impl Inventory {
     }
 
     pub(crate) fn encode_at(&mut self, id: &str, position: moddedmc_api::Pos) -> Option<Vec<u8>> {
+        self.set_location(id, position);
+        self.encode()
+    }
+
+    pub(crate) fn set_location(&mut self, id: &str, position: moddedmc_api::Pos) {
         self.entity
             .insert("id".into(), Value::String(id.to_owned()));
         self.entity.insert("x".into(), Value::Int(position.x));
         self.entity.insert("y".into(), Value::Int(position.y));
         self.entity.insert("z".into(), Value::Int(position.z));
-        self.encode()
     }
 
     pub(crate) fn take_tail(&mut self, other: &mut Self, start: usize) {
@@ -163,8 +203,31 @@ impl Inventory {
     }
 
     pub(crate) fn encode(&mut self) -> Option<Vec<u8>> {
+        self.entity
+            .insert("Items".into(), Self::item_list(&self.slots)?);
+        fastnbt::to_bytes(&self.entity).ok()
+    }
+
+    pub(crate) fn encode_bank(&mut self, storage: &Storage) -> Option<Vec<u8>> {
+        let length = self.slots.len();
+        let width = upgrade_slots::MAX_INVENTORY;
+        if length <= width {
+            self.entity.remove(BANK_TAIL);
+            return self.encode();
+        }
+        if storage.family != crate::blocks::Family::Chest || length > width * 2 {
+            return None;
+        }
+        let (head, tail) = self.slots.split_at(width);
+        self.entity.insert("Items".into(), Self::item_list(head)?);
+        self.entity.insert(BANK_TAIL.into(), Self::item_list(tail)?);
+        upgrade_slots::save_inventory(storage, &mut self.entity, length);
+        fastnbt::to_bytes(&self.entity).ok()
+    }
+
+    fn item_list(slots: &[Option<Compound>]) -> Option<Value> {
         let mut items = Vec::new();
-        for (index, stack) in self.slots.iter().enumerate() {
+        for (index, stack) in slots.iter().enumerate() {
             if let Some(stack) = stack {
                 let mut stack = stack.clone();
                 stack.insert(
@@ -174,8 +237,7 @@ impl Inventory {
                 items.push(Value::Compound(stack));
             }
         }
-        self.entity.insert("Items".into(), Value::List(items));
-        fastnbt::to_bytes(&self.entity).ok()
+        Some(Value::List(items))
     }
 
     /// Insert one legal stack, returning the last slot used if the whole stack fits.
@@ -655,6 +717,46 @@ pub(crate) fn signal(fill: f64, slots: usize) -> u8 {
 #[cfg(test)]
 mod atomic_pages {
     use super::*;
+
+    #[test]
+    fn wide_linked_bank_preserves_last_slots_and_rejects_truncated_pages() {
+        let chest = crate::blocks::STORAGE
+            .iter()
+            .find(|s| s.id == "sophisticatedstorage:netherite_chest")
+            .unwrap();
+        let cap = 2 * upgrade_slots::MAX_INVENTORY;
+        let mut inv = Inventory::from_entity(Compound::new(), cap).unwrap();
+        for slot in [0, 179, 180, 255, 256, 263, cap - 1] {
+            inv.slots[slot] = Some(Compound::from([
+                ("id".into(), Value::String("minecraft:emerald".into())),
+                ("count".into(), Value::Int(1)),
+                (
+                    "components".into(),
+                    fastnbt::nbt!({"minecraft:custom_data":{"sourceSlot":slot as i32}}),
+                ),
+            ]));
+        }
+        let raw = inv.encode_bank(chest).unwrap();
+        let decoded = Inventory::read_bank(&raw, chest).unwrap();
+        assert_eq!(decoded.slots, inv.slots);
+        assert!(Inventory::read_storage(&raw, chest).is_none());
+        let mut data: Compound = fastnbt::from_bytes(&raw).unwrap();
+        data.remove(BANK_TAIL);
+        assert!(Inventory::read_bank(&fastnbt::to_bytes(&data).unwrap(), chest).is_none());
+        data.insert(
+            BANK_TAIL.into(),
+            Value::List(vec![
+                fastnbt::nbt!({"Slot":-1i8,"id":"minecraft:iron_ingot"}),
+            ]),
+        );
+        assert!(Inventory::read_bank(&fastnbt::to_bytes(&data).unwrap(), chest).is_none());
+        data.insert(BANK_TAIL.into(), Value::List(vec![]));
+        data.insert(
+            upgrade_slots::INVENTORY_KEY.into(),
+            Value::Int(cap as i32 + 1),
+        );
+        assert!(Inventory::read_bank(&fastnbt::to_bytes(&data).unwrap(), chest).is_none());
+    }
 
     #[test]
     fn invalid_late_stack_does_not_publish_a_valid_prefix() {
