@@ -1523,7 +1523,7 @@ fn workstation_navigation(ctx: Context, tag: u64, quick_move: bool) -> Option<De
 }
 
 fn resource_page(page: u8) -> bool {
-    tank::index(page).is_some() || battery::index(page).is_some()
+    tank::index(page).is_some() || battery::index(page).is_some() || xp::index(page).is_some()
 }
 
 // A guest's resource tools currently belong to an ordinary worn wrapper.
@@ -1537,6 +1537,7 @@ fn resource_navigation(ctx: Context, tag: u64) -> Option<Destination> {
         for (first_tag, first_page) in [
             (TANK_OPEN, tank::FIRST_PAGE),
             (BATTERY_OPEN, battery::FIRST_PAGE),
+            (XP_OPEN, xp::FIRST_PAGE),
         ] {
             if (first_tag..first_tag + u64::from(MAX_UPGRADES)).contains(&tag) {
                 return Some(Destination::Page(first_page + (tag - first_tag) as u8));
@@ -4773,6 +4774,10 @@ fn open(
     }
     if let Some(pump) = xp_state {
         for (slot, tag, item, label) in xp::controls(pump) {
+            // The guest can transfer their own points, not change how the wearer is pumped or mended.
+            if guest_holder.is_some() && !xp::manual_action(tag) {
+                continue;
+            }
             controls.push(Control { slot, tag });
             stacks[usize::from(slot)] = processing::icon(item, &label);
         }
@@ -5484,8 +5489,30 @@ fn action(event: Action<'_>) {
         }
         return;
     }
-    if ctx.guest_holder.is_some() {
-        if let Some(slot) = ctx.filter_slot()
+    if let Some(holder) = ctx.guest_holder {
+        if let Some(slot) = xp::index(ctx.page)
+            && guest_resources(ctx)
+            && xp::manual_action(event.tag)
+        {
+            if host
+                .entities
+                .with_entity(event.world, ctx.owner.entity, |viewer| {
+                    ctx.owner.matches(viewer)
+                        && guest_write_allowed(event.world, viewer, ctx, holder)
+                })
+                == Some(true)
+            {
+                queue(
+                    event.world,
+                    ctx.owner,
+                    OpenRequest::XpExchange {
+                        context: ctx,
+                        slot,
+                        tag: event.tag,
+                    },
+                );
+            }
+        } else if let Some(slot) = ctx.filter_slot()
             && guest_filter_edit(ctx, event.tag)
         {
             edit_filter(&event, ctx, slot);
@@ -5668,10 +5695,7 @@ fn action(event: Action<'_>) {
                     destination: Destination::Page(UPGRADES),
                 },
             );
-        } else if matches!(
-            event.tag,
-            xp::STORE_ALL | xp::TAKE_ALL | xp::STORE_LEVEL | xp::TAKE_LEVEL
-        ) {
+        } else if xp::manual_action(event.tag) {
             queue(
                 event.world,
                 ctx.owner,
