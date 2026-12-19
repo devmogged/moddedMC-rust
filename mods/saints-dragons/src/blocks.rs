@@ -46,10 +46,11 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         } else {
             format!("minecraft:block/{carrier}")
         };
+        let id = format!("saintsdragons:{name}");
         content.add_block(
             registry,
             &Block {
-                id: &format!("saintsdragons:{name}"),
+                id: &id,
                 display_name,
                 entity: "",
                 item_model: &model,
@@ -66,6 +67,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             None,
         )?;
+        content.skip_tick_events(registry, &id)?;
         if name == "draconian_pellucida" {
             // ModBlocks.DRACONIAN_PELLUCIDA: instant mining and slime sounds.
             // Keep the glass physical shape; the release exempts only swarm entities.

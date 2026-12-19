@@ -10759,8 +10759,16 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
     }
     let mut worlds = lock(&WORLDS);
     let w = worlds.entry(world.uuid).or_default();
+    let has_animations = !w.animations.is_empty();
+    let has_static_offsets = !w.static_offsets.is_empty();
+    let mut has_active_ticks = w.active_tick_blocks.contains_key(&chunk_pos);
+    let mut has_existing_overlays = !w.overlay_blocks.is_empty();
+    let mut inserted_any = false;
+    let mut chunk_blocks = w.blocks.remove(&chunk_pos).unwrap_or_default();
+    chunk_blocks.reserve(blocks.len());
     for (pos, state) in blocks {
-        if WorldState::block(&w.blocks, pos) == Some(state) {
+        let local = ChunkBlockPos::from_world(pos);
+        if chunk_blocks.get(&local) == Some(&state) {
             continue;
         }
         let Some(after) = owner(state) else {
@@ -10782,10 +10790,36 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
                 HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
             }
         }
+        chunk_blocks.insert(local, state);
+        inserted_any = true;
+        if has_active_ticks
+            && let Entry::Occupied(mut entry) = w.active_tick_blocks.entry(chunk_pos)
+        {
+            entry.get_mut().remove(&pos);
+            if entry.get().is_empty() {
+                entry.remove();
+                has_active_ticks = false;
+            }
+        }
         let has_overlay = runtime.overlays.contains_key(state.as_u32());
-        w.track_block(pos, state, has_overlay, false);
-        w.clear_animation(pos);
-        w.clear_static_offset(pos);
+        if has_overlay {
+            if w.overlay_blocks.get(&pos) != Some(&state) {
+                Arc::make_mut(&mut w.overlay_blocks).insert(pos, state);
+                w.overlays_dirty = true;
+                has_existing_overlays = true;
+                HAS_OVERLAY_WORK.store(true, std::sync::atomic::Ordering::Release);
+            }
+        } else if has_existing_overlays && w.overlay_blocks.contains_key(&pos) {
+            Arc::make_mut(&mut w.overlay_blocks).remove(&pos);
+            w.overlays_dirty = true;
+            has_existing_overlays = !w.overlay_blocks.is_empty();
+        }
+        if has_animations {
+            w.clear_animation(pos);
+        }
+        if has_static_offsets {
+            w.clear_static_offset(pos);
+        }
         if wants_tick_events(state) {
             HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
             w.events.push((
@@ -10794,6 +10828,9 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
                 None,
             ));
         }
+    }
+    if inserted_any || !chunk_blocks.is_empty() {
+        w.blocks.insert(chunk_pos, chunk_blocks);
     }
 }
 
