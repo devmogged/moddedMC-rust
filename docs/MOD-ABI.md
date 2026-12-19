@@ -251,7 +251,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:merchant_offers](#native-merchant-offers-moddedmcmerchant_offers-v1) | v1 | `count`, `accept_use` |
 | [moddedmc:merchant_screen](#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |
 | [moddedmc:mining_overflow](#mining-overflow-moddedmcmining_overflow-v1) | v1 | `register` |
-| [moddedmc:mixed_fluid_transfer](#exact-fluid-provider-plans-moddedmcmixed_fluid_transfer-v2) | v1, v2, v3 | `compare_player` |
+| [moddedmc:mixed_fluid_transfer](#exact-fluid-provider-plans-moddedmcmixed_fluid_transfer-v2) | v1, v2, v3, v4 | `place_source` |
 | `moddedmc:mixed_item_transfer` | v1, v2, v3 | `compare` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `request_jump`, `prepare_pack_animal`, `set_flight_control`, `move_control_has_wanted`, `set_climbing` |
 | [moddedmc:mob_containers](#mob-containers-moddedmcmob_containers-v1) | v1 | `capture`, `release` |
@@ -9686,6 +9686,17 @@ bucket of world fluid with a player's exact physical slot edits. The host checks
 the target, build permission, world border, and the exact loaded preimage before
 settling supported source, waterlogging and cauldron changes. The caller
 selects the target and accounts for its carried fluid in the replacement stacks.
+
+Version 4 adds `fluid_world::require_source_placement()` for machine output.
+`place(world, (position, expected_state), fluid, participants)` couples one
+whole plain water source with one to seven exact content-entity changes in the
+same world. Callers account for the fluid amount and choose the participants;
+the host fences the live state, incarnation and NBT and rejects without debit
+when any participant or the destination does not match. A loaded air or
+non-source water cell is admitted; existing sources, other liquids, block
+entities, waterlogging and evaporating destinations are not. It never loads a
+chunk. Native flow is scheduled for the committed source, including after
+recovery. Callers publish any machine sound or game event after success.
 
 ### Localized stack text (`moddedmc:stack_text` v1)
 
