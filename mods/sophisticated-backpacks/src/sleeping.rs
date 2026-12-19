@@ -6,6 +6,10 @@ pub(super) const RECIPES: [&str; 2] = [
     "sophisticated-backpacks:sleeping_upgrade",
     "sophisticated-backpacks:dye_sleeping_upgrade",
 ];
+const PREVIEW: (&str, &str) = (
+    "sophisticatedbackpacks:sleeping_bag_preview",
+    "Sleeping Bag Preview",
+);
 const COLOR: &str = "sophisticatedbackpacks:sleeping_bag_color";
 const DEPLOYMENT: &str = "sophisticatedbackpacks:sleeping_bag_deployment";
 
@@ -181,7 +185,19 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         },
         None,
     )?;
-    content.set_block_itemless(reg, BLOCK_SLEEPING_BAG.0, None)
+    content.set_block_itemless(reg, BLOCK_SLEEPING_BAG.0, None)?;
+    // Presentation-only item: no placed block, recipe, or inventory action uses it.
+    // The authorized asset bundle supplies its tint-aware model; without it use
+    // a stock white bed icon, not a reference to absent proprietary art.
+    items::require().map_err(invalid)?.add_item(
+        reg,
+        &Item {
+            id: PREVIEW.0,
+            display_name: PREVIEW.1,
+            carrier: "minecraft:paper",
+            model: "minecraft:item/white_bed",
+        },
+    )
 }
 
 pub(super) fn is_bed(state: u32) -> bool {
