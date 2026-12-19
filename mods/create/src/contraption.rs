@@ -421,6 +421,12 @@ fn mail_container_slots(items: &[Value]) -> Option<HashSet<i8>> {
 }
 
 impl Blocks {
+    /// Travel snapshots persist actors without replacing the carriage's cargo.
+    pub(crate) fn copy_mounted_world_actor_state(&mut self, source: &Self) {
+        self.moving_contacts.clone_from(&source.moving_contacts);
+        self.bell_actors.clone_from(&source.bell_actors);
+    }
+
     pub(crate) fn tick_moving_contacts(
         &mut self,
         world: World<'_>,

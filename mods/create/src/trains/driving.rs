@@ -78,6 +78,7 @@ pub(crate) struct TrainRuntime {
     switch_requests: switches::SwitchRequests,
     relocations: HashMap<i32, relocation::Session>,
     leashed_seat_uses: HashMap<i32, (i32, usize, [i32; 3], Pos)>,
+    mounted_world_contacts: HashSet<crate::mounted_contacts::Owner>,
 }
 
 struct Driver {
@@ -1112,6 +1113,9 @@ impl TrainRuntime {
         let Some(trains) = self.trains.as_mut() else {
             return false;
         };
+        for carriage in trains.iter_mut().flat_map(|train| &mut train.carriages) {
+            carriage.prepare_mounted_world_actors();
+        }
         let mut moved = Vec::new();
         let mut impact_steps = Vec::new();
         let mut dirty = Vec::new();
@@ -1489,6 +1493,28 @@ impl TrainRuntime {
             }
             train.move_operator(world);
         }
+        let mut mounted_contacts = HashSet::new();
+        for train in trains.iter_mut() {
+            let mut changed = false;
+            for (index, carriage) in train.carriages.iter_mut().enumerate() {
+                let owner = crate::mounted_contacts::Owner::TrainCarriage(train.id, index);
+                let (owns_contact, actor_changed) =
+                    carriage.tick_mounted_world_actors(world, owner, train.derailed);
+                if owns_contact {
+                    mounted_contacts.insert(owner);
+                }
+                changed |= actor_changed;
+            }
+            if changed {
+                dirty.push(train.id);
+            }
+        }
+        // Coupling, disassembly, relocation, and unloaded carriages must not
+        // leave a receiver powered by an actor which no longer owns it.
+        for owner in self.mounted_world_contacts.difference(&mounted_contacts) {
+            crate::mounted_contacts::clear_owner(world, *owner);
+        }
+        self.mounted_world_contacts = mounted_contacts;
         if !dirty.is_empty()
             && !station::save_running_trains(
                 world,

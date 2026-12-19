@@ -1,0 +1,103 @@
+# Stock Survival: a paid train rings its mounted bell and actuates an actual trackside dropper.
+seed 20261207
+area -15 145 -8 15 160 10
+gamerules deterministic
+config-file ../fixtures/create-train-mounted-actors/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -15 151 -8 15 157 10 minecraft:air
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd setblock -5 151 1 minecraft:comparator[facing=west,mode=compare,powered=false]
+cmd setblock -4 151 1 minecraft:redstone_wire
+cmd setblock 6 151 1 minecraft:comparator[facing=west,mode=compare,powered=false]
+cmd setblock 7 151 1 minecraft:redstone_wire
+tick 6
+cmd execute if block -4 151 1 minecraft:redstone_wire[power=0] if block 7 151 1 minecraft:redstone_wire[power=0]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with create:track_station 2
+client camera {"pos":[-4.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[-6.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[-5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station -6 151 1
+expect Track Station targets -7 151 0 Connected
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[3.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[4.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 152 0 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 4 153 1 minecraft:slime_block
+cmd setblock 4 153 2 create:redstone_contact[facing=south,powered=false]
+cmd setblock 4 154 1 create:desk_bell[facing=up,powered=false,waterlogged=false]
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[4.5,151,2.5],"yaw":180,"pitch":10}
+client look_at {"pos":[4.5,152.5,0.98]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[4.5,153.5,0.98]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=4.5,y=152,z=0.5,distance=..0.25]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2$
+cmd execute if block 4 153 1 minecraft:air if block 4 153 2 minecraft:air if block 4 154 1 minecraft:air
+expect ^Test passed$
+cmd setblock 1 153 3 create:redstone_contact[facing=north,powered=false]
+cmd setblock 2 153 3 minecraft:dropper[facing=east,triggered=false]
+cmd setblock 3 153 3 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block 2 153 3 container.0 with minecraft:copper_ingot[minecraft:custom_data={StockTrainPulse:71}]
+cmd setblock -2 153 3 create:redstone_contact[facing=south,powered=false]
+cmd setblock -3 153 3 minecraft:dropper[facing=west,triggered=false]
+cmd setblock -4 153 3 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block -3 153 3 container.0 with minecraft:iron_ingot[minecraft:custom_data={StockWrongFacing:83}]
+cmd item replace entity TestClient hotbar.0 with create:schedule
+client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+tick 260
+cmd station -6 151 1
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+client assert_sound {"id":"create:desk_bell","since_tick":0}
+cmd execute if data block 3 153 3 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockTrainPulse:71}}}]} if data block -3 153 3 {Items:[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{StockWrongFacing:83}}}]} unless data block -4 153 3 Items[0] if block 1 153 3 create:redstone_contact[powered=false]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+client camera {"pos":[3.5,151,5.5],"yaw":180,"pitch":-20}
+client look_at {"pos":[3.5,153.45,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,153,3]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client screenshot {"name":"train-triggered-trackside-copper-delivery"}
+client close_screen
+client camera {"pos":[-4.5,151,3.5],"yaw":180,"pitch":12}
+client look_at {"pos":[-5.5,152.0,0.5]}
+client screenshot {"name":"docked-train-with-mounted-world-actors"}
+client assert_no_render_errors
+stop

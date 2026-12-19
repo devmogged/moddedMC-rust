@@ -79,6 +79,16 @@ pub(super) struct Carriage {
     seats: Vec<TrainSeat>,
     #[serde(skip)]
     previous_dock_frame: Option<crate::collider::Frame>,
+    #[serde(skip)]
+    previous_actor_frame: Option<crate::collider::Frame>,
+    #[serde(skip)]
+    mounted_world_actors: Option<MountedWorldActors>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct MountedWorldActors {
+    contacts: bool,
+    bells: bool,
 }
 
 /// The saved physical seat carrier follows its carriage through movement and coupling.
@@ -308,6 +318,8 @@ impl Train {
                 running_angles: [0.0; 2],
                 seats,
                 previous_dock_frame: None,
+                previous_actor_frame: None,
+                mounted_world_actors: None,
             });
             index = next;
         }
@@ -407,6 +419,8 @@ impl Train {
                 running_angles: [0.0; 2],
                 seats: Vec::new(),
                 previous_dock_frame: None,
+                previous_actor_frame: None,
+                mounted_world_actors: None,
             }],
             wheel_gaps: vec![spacing],
             schedule: None,
@@ -505,6 +519,9 @@ impl Train {
             carriage.frame = moved.frame;
             carriage.flywheel_angle = moved.flywheel_angle;
             carriage.running_angles = moved.running_angles;
+            carriage
+                .blocks
+                .copy_mounted_world_actor_state(&moved.blocks);
         }
     }
 
@@ -1016,6 +1033,54 @@ impl Carriage {
         self.frame.map_or_else(
             || self.anchor.map(|i| f64::from(i) + 0.5),
             |frame| frame.center,
+        )
+    }
+
+    fn mounted_world_actors(&mut self) -> MountedWorldActors {
+        *self.mounted_world_actors.get_or_insert_with(|| {
+            let mut actors = MountedWorldActors::default();
+            for entry in &self.blocks.palette {
+                actors.contacts |= entry.name == crate::elevator::CONTACT;
+                actors.bells |= crate::mounted_bells::is_moving_bell(&entry.name);
+            }
+            actors
+        })
+    }
+
+    pub(super) fn prepare_mounted_world_actors(&mut self) {
+        if self.mounted_world_actors().bells {
+            self.previous_actor_frame = Some(self.collision_frame());
+        }
+    }
+
+    /// The carriage's rail-derived transform supplies the same frame used
+    /// for its blocks, passengers, and movement collision.
+    pub(super) fn tick_mounted_world_actors(
+        &mut self,
+        world: World<'_>,
+        owner: crate::mounted_contacts::Owner,
+        cancelled: bool,
+    ) -> (bool, bool) {
+        let actors = self.mounted_world_actors();
+        if !actors.contacts && !actors.bells {
+            return (false, false);
+        }
+        let (transform, translation) = self.transform();
+        if state_at(world, offset(transform.anchor, [0, -1, 0])).is_none() {
+            self.previous_actor_frame = None;
+            return (false, false);
+        }
+        let frame = Self::collision_frame_for(transform, translation);
+        let before = self.previous_actor_frame.take().unwrap_or(frame);
+        let contact_changed = actors.contacts
+            && self
+                .blocks
+                .tick_moving_contacts(world, owner, frame, cancelled);
+        let bells_changed =
+            actors.bells && !cancelled && self.blocks.tick_bells(world, before, frame, None);
+        (
+            actors.contacts && !cancelled,
+            contact_changed || bells_changed,
         )
     }
 
