@@ -170,6 +170,7 @@ pub(crate) fn sneak_placement(p: &Placement<'_>, storage: &Storage, wet: bool) -
         || chest.facing % 2 == direction % 2
         || packing::is_packed_bytes(&neighbor.nbt)
         || crate::linked_storage::has_marker(&neighbor.nbt)
+        || crate::compression::blocks_fallback(&neighbor.nbt)
     {
         return None;
     }
@@ -199,7 +200,10 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
     let Some(chest) = Chest::read(&description) else {
         return;
     };
-    if packing::is_packed_bytes(&current.nbt) || crate::linked_storage::has_marker(&current.nbt) {
+    if packing::is_packed_bytes(&current.nbt)
+        || crate::linked_storage::has_marker(&current.nbt)
+        || crate::compression::blocks_fallback(&current.nbt)
+    {
         return;
     }
 
@@ -227,6 +231,7 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
             || !chest.matches(other)
             || packing::is_packed_bytes(&neighbor.nbt)
             || crate::linked_storage::has_marker(&neighbor.nbt)
+            || crate::compression::blocks_fallback(&neighbor.nbt)
         {
             continue;
         }
@@ -554,6 +559,14 @@ impl Container {
                     .other
                     .as_ref()
                     .is_some_and(|(pos, _)| world.chest_blocked(*pos) != Some(false)))
+    }
+
+    pub(crate) fn lid_blocked(&self, world: World<'_>) -> bool {
+        self.blocked(world)
+            || (storage(self.snapshot.state)
+                .is_some_and(|physical| physical.family == Family::Shulker)
+                && crate::shulkers::can_open(world, self.position, self.snapshot.state)
+                    != Some(true))
     }
 
     pub(crate) fn shared_bank(&self) -> Option<&crate::linked_storage::SharedBank> {

@@ -280,7 +280,7 @@ pub(crate) fn allows_menu(context: &[u8], slot: u8, stack: &[u8]) -> bool {
                 .as_ref()
                 .is_some_and(crate::tanks::accepts_upgrade)
         } else {
-            crate::stack_upgrades::accepts(stack)
+            crate::stack_upgrades::accepts(view, stack)
         }
     } else {
         allows_contents(view.kind, stack)
