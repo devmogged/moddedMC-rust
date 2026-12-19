@@ -125,6 +125,19 @@ fn same_components(sample: &Compound, offered: &Compound) -> bool {
             .all(|(key, value)| key == "count" || offered.get(key) == Some(value))
 }
 
+/// The contents filter admits exact remembered resources even after the
+/// sample is removed. Its per-slot policy is independent of the upgrade's
+/// component/durability switches for physical stock.
+pub(crate) fn matches_contents(data: &Compound, offered: &Compound) -> bool {
+    slots(data).is_some_and(|slots| {
+        slots.values().any(|value| match value {
+            Value::String(id) => item_id(offered) == Some(id),
+            Value::Compound(sample) => same_components(sample, offered),
+            _ => false,
+        })
+    })
+}
+
 pub(crate) fn allows(data: &Compound, slot: usize, offered: &Compound) -> bool {
     match slots(data).and_then(|slots| filter(slots, slot)) {
         None => true,
@@ -635,6 +648,25 @@ mod tests {
             ),
             ("count".into(), Value::Int(count)),
         ])
+    }
+
+    #[test]
+    fn storage_contents_admits_exact_and_item_memory_without_stock() {
+        let red = stack("minecraft:diamond", "red", 1);
+        let red_many = stack("minecraft:diamond", "red", 7);
+        let blue = stack("minecraft:diamond", "blue", 7);
+        let oak = stack("minecraft:oak_planks", "any", 3);
+        let data = Compound::from([(
+            KEY.into(),
+            Value::Compound(Compound::from([
+                ("2".into(), Value::Compound(red)),
+                ("6".into(), Value::String("minecraft:oak_planks".into())),
+            ])),
+        )]);
+        assert!(matches_contents(&data, &red_many));
+        assert!(matches_contents(&data, &oak));
+        assert!(!matches_contents(&data, &blue));
+        assert!(!matches_contents(&Compound::new(), &red_many));
     }
 
     #[test]
