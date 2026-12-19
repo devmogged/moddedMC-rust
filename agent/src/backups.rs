@@ -233,10 +233,24 @@ fn schedules_path() -> PathBuf {
 }
 
 fn read_schedules() -> BTreeMap<String, ScheduleRecord> {
-    std::fs::read(schedules_path())
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+    let path = schedules_path();
+    let err = match std::fs::read(&path) {
+        Ok(bytes) => match serde_json::from_slice(&bytes) {
+            Ok(map) => return map,
+            Err(e) => e.to_string(),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return BTreeMap::new(),
+        Err(e) => e.to_string(),
+    };
+    // Move the damaged file aside so the next write cannot erase every schedule in it.
+    let kept = path.with_extension("json.bad");
+    let _ = std::fs::rename(&path, &kept);
+    warn!(
+        "{}: {err}; kept as {} and starting with no schedules",
+        path.display(),
+        kept.display()
+    );
+    BTreeMap::new()
 }
 
 fn hex(bytes: &[u8]) -> String {

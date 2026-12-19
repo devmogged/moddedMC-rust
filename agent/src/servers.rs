@@ -990,8 +990,14 @@ impl Servers {
         .map(|stream| {
             let managed = managed.clone();
             tokio::spawn(async move {
-                let mut lines = BufReader::new(stream).lines();
-                while let Ok(Some(line)) = lines.next_line().await {
+                let mut reader = BufReader::new(stream);
+                let mut buf = Vec::new();
+                // Bytes, not `lines()`: one non-UTF-8 byte would end the reader and drop the pipe.
+                while matches!(reader.read_until(b'\n', &mut buf).await, Ok(n) if n > 0) {
+                    let line = String::from_utf8_lossy(&buf)
+                        .trim_end_matches(['\r', '\n'])
+                        .to_owned();
+                    buf.clear();
                     let mut managed = managed.lock().await;
                     // Pumpkin logs this once it accepts players.
                     if managed.state == ServerState::Starting {
