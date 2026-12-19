@@ -78,6 +78,10 @@ SOURCES = {
 
 
 class BindingSelectionTest(unittest.TestCase):
+    @unittest.skipUnless(
+        (Path(__file__).resolve().parent.parent / "mods/create/hook-checks.json").is_file(),
+        "mods/create/hook-checks.json is not checked out in sparse CI",
+    )
     def test_release_redstone_bindings_do_not_claim_runtime_or_match_wrong_overload(self):
         mapping = port_hooks.aliases()
         owner = "com/simibubi/create/content/redstone/analogLever/AnalogLeverBlock"
