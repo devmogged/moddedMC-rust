@@ -46,10 +46,12 @@ cmd kill @e[tag=ambush_stock_hit]
 cmd gamemode spectator TestClient
 cmd tp TestClient 1030.5 241 1031.5 270 8
 client wait_position {"pos":[1030.5,241,1031.5],"tolerance":0.2}
-client wait_chunks
 cmd setblock 1032 239 1031 minecraft:stone
 cmd fill 1034 239 1028 1036 239 1034 minecraft:stone
 cmd fill 1033 230 1024 1033 253 1039 minecraft:stone
+client wait_chunks
+client look_at {"pos":[1033.1,242.2,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1033,242,1031]}
 cmd summon alexscaves:underzealot 1032.5 240 1031.5 {Tags:["underzealot_stock_dig"],PersistenceRequired:1b}
 cmd execute positioned 1032.5 240 1031.5 if entity @e[tag=underzealot_stock_dig,distance=..0.35]
 expect ^Test passed\. Count: 1$
