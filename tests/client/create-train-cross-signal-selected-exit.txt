@@ -47,12 +47,20 @@ client assert_result {"pointer":"/target/block_pos","equals":[-5,150,2]}
 client-step 8 use {"ticks":1}
 cmd trainsignal -5 151 2
 expect Train Signal targets -5 151 0 Entry Green Powered=false$
-client camera {"pos":[-8.5,151,-8.5],"yaw":180,"pitch":36}
+cmd clear TestClient create:track_signal 0
+expect Found 1 matching item
+client camera {"pos":[-9.5,151,-8.5],"yaw":180,"pitch":36}
+client wait_chunks
 client look_at {"pos":[-9.5,151.1,-10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-10,151,-11]}
 client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
 client look_at {"pos":[-7.5,150.99,-10.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[-8,150,-11]}
 client-step 8 use {"ticks":1}
+cmd clear TestClient create:track_signal 0
+expect No items were found
 cmd trainsignal -8 151 -11
 expect Train Signal targets -10 151 -11 Entry Green Powered=false$
 cmd item replace entity TestClient hotbar.0 with create:wrench
@@ -136,7 +144,32 @@ client camera {"pos":[4.5,151,5.5],"yaw":150,"pitch":12}
 client look_at {"pos":[2.625,152.25,0.5]}
 client assert_item_displays {"pos":[2,152,0],"model":"create:moddedmc/parts/bogey/small","count":1}
 client screenshot {"name":"scheduled-train-still-outside-junction-after-reconnect"}
+client camera {"pos":[-3.5,151,4.5],"yaw":145,"pitch":20}
+client wait_chunks
+client look_at {"pos":[-4.5,151.5,2.5]}
+client assert_item_displays {"pos":[-5,151,2],"model":"create:moddedmc/parts/track_signal/on","count":1}
 cmd setblock -5 151 3 minecraft:air
+# The selected entry is now unpowered, and the train is still on the
+# approach. Only an advance claim can make the empty exit section red.
+tick 9
+cmd trainsignal -5 151 2
+expect Train Signal targets -5 151 0 Entry Red Powered=false$
+cmd trainsignal -8 151 -11
+expect Train Signal targets -10 151 -11 Entry Green Powered=false$
+cmd execute if entity @e[type=minecraft:item_display,x=2.625,y=152.5,z=0.5,distance=..0.75,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+expect ^Test passed\. Count: 1$
+# B has left the server frozen at the preceding witness; advance the
+# independent client clock so queued display packets can be applied.
+client wait_ticks {"ticks":4}
+client assert_item_displays {"pos":[-5,151,2],"model":"create:moddedmc/parts/track_signal/on","count":1}
+client screenshot {"name":"selected-exit-reserved-before-the-train-enters"}
+client disconnect
+restart
+cmd trainsignal -5 151 2
+expect Train Signal targets -5 151 0 Entry Red Powered=false$
+client reconnect
+client wait_resource_pack
+client wait_chunks
 tick 180
 cmd station -6 151 1
 expect Docked Carriages=1 WheelPoints=2 Schedule complete$

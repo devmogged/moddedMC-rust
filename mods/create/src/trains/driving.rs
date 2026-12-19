@@ -1041,6 +1041,15 @@ impl TrainRuntime {
                             .and_then(|carriage| carriage.seated_cabs(world, driver.seat))
                             .is_some()
                 });
+                if let Some(schedule) = &mut train.schedule
+                    && !schedule.reserved_signals.is_empty()
+                {
+                    schedule.reserved_signals.clear();
+                    if let Some(signals) = &mut signals {
+                        occupancy_changed |= signals.replace_reservations(*id, &[]);
+                    }
+                    dirty.push(*id);
+                }
                 if keys.is_none() {
                     driver.stop_driving(world);
                 } else if driver.remote.is_some() {
@@ -1103,13 +1112,29 @@ impl TrainRuntime {
                         .and_then(|destination| docks.get(destination))
                         .is_none_or(|&id| id == train.id);
                     let fuel_before = train.fuel_ticks;
+                    let previously_reserved = train
+                        .schedule
+                        .as_ref()
+                        .is_some_and(|schedule| !schedule.reserved_signals.is_empty());
                     let station = before
                         .as_ref()
                         .and_then(|dock| self.stations.get(dock))
                         .copied();
-                    let (changed, travelled) = runner.tick(
+                    let (mut changed, travelled) = runner.tick(
                         world, content, time, network, signals, train, available, station,
                     );
+                    if travelled {
+                        occupancy_changed |= signals.update_train(train);
+                    }
+                    if let Some(schedule) = &mut train.schedule
+                        && (previously_reserved || !schedule.reserved_signals.is_empty())
+                    {
+                        let count = schedule.reserved_signals.len();
+                        signals.retain_ahead_claims(train.id, &mut schedule.reserved_signals);
+                        changed |= count != schedule.reserved_signals.len();
+                        occupancy_changed |=
+                            signals.replace_reservations(train.id, &schedule.reserved_signals);
+                    }
                     if train.fuel_ticks > fuel_before {
                         changed_blocks.push(train.id);
                     }
@@ -1124,7 +1149,6 @@ impl TrainRuntime {
                     }
                     if travelled {
                         moved.push(train.id);
-                        occupancy_changed |= signals.update_train(train);
                         if automatic_switches {
                             switches::request_from_train(&mut self.switch_requests, network, train);
                         }
