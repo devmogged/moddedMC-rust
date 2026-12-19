@@ -31,6 +31,7 @@ mod links;
 mod lock_visual;
 mod locking;
 mod magnets;
+mod memory;
 mod names;
 mod packing;
 mod pages;
@@ -95,6 +96,7 @@ impl Mod for SophisticatedStorage {
         resources.require_packaged_mod_presence()?;
         resources.require_pack_item_filter()?;
         general_config::configure();
+        compression::configure();
         limited_config::configure();
         upgrade_slots::configure();
         tanks::configure();
@@ -282,10 +284,11 @@ struct View {
     primary_slots: u8,
     secondary_slots: u8,
     compression: bool,
+    compression_width: u8,
 }
 
 impl View {
-    const CONTEXT_LEN: usize = 39;
+    const CONTEXT_LEN: usize = 40;
 
     fn encode(self) -> [u8; Self::CONTEXT_LEN] {
         let mut context = [0; Self::CONTEXT_LEN];
@@ -302,6 +305,7 @@ impl View {
         context[36] = self.primary_slots;
         context[37] = self.secondary_slots;
         context[38] = u8::from(self.compression);
+        context[39] = self.compression_width;
         context
     }
 
@@ -324,6 +328,7 @@ impl View {
             upgrade_slots: *context.get(35)?,
             primary_slots: *context.get(36)?,
             secondary_slots: *context.get(37)?,
+            compression_width: context[39],
             compression: match context[38] {
                 0 => false,
                 1 => true,
@@ -357,7 +362,13 @@ impl View {
     fn access(self, page: pages::Page) -> Vec<Access> {
         let mut access = page.access();
         if self.compression {
-            access.fill(Access {
+            let width = usize::from(self.compression_width);
+            let end = if width == 0 {
+                page.item_count()
+            } else {
+                width.min(page.item_count())
+            };
+            access[..end].fill(Access {
                 take: false,
                 insert: false,
             });
@@ -371,8 +382,20 @@ impl View {
         access
     }
 
-    fn menu_stacks(self, page: pages::Page, inventory: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
+    fn menu_stacks(
+        self,
+        world: Option<World<'_>>,
+        page: pages::Page,
+        inventory: &Inventory,
+    ) -> Option<Vec<Option<Vec<u8>>>> {
         let mut stacks = page.stacks(inventory)?;
+        if self.compression
+            && page.index == 0
+            && let Some(world) = world
+            && let Some(quoted) = compression::projection(world, inventory)
+        {
+            stacks.get_mut(..quoted.len())?.clone_from_slice(&quoted);
+        }
         if self.upgrade_slots != 0 {
             stack_upgrades::menu_stacks(
                 inventory.entity_data(),
@@ -385,6 +408,15 @@ impl View {
     fn limits(self, page: pages::Page) -> Vec<u32> {
         let mut limits = page.limits(self.base_limit);
         limits[self.upgrade_range()].fill(1);
+        if self.compression {
+            let width = usize::from(self.compression_width);
+            let end = if width == 0 {
+                page.item_count()
+            } else {
+                width.min(page.item_count())
+            };
+            limits[..end].fill(0);
+        }
         limits
     }
 
@@ -520,8 +552,19 @@ fn open_view(
         return false;
     };
     let view = container.view(page);
+    let width = if view.compression {
+        let Some(width) = container
+            .inventory()
+            .and_then(|inventory| compression::width(inventory.entity_data()))
+        else {
+            return false;
+        };
+        width
+    } else {
+        0
+    };
     let controls = if view.compression {
-        Vec::new()
+        compression::controls(view.position, width)
     } else {
         page.controls(view.position)
     };
@@ -536,12 +579,12 @@ fn open_view(
     };
     let name = names::menu_name(&container.snapshot.nbt);
     let mut title = if view.compression {
-        "Compression Upgrade (remove only)".to_owned()
+        "Compression Upgrade".to_owned()
     } else {
         page.title(name.as_deref().unwrap_or(storage.name))
     };
     title.truncate(title.floor_char_boundary(256));
-    let load = || view.menu_stacks(page, &container.inventory()?);
+    let load = || view.menu_stacks(Some(world), page, &container.inventory()?);
     // Even a zero-upgrade limited barrel has a wide native stack capacity.
     let opened = api.menus.open_recovery(
         player,
@@ -558,10 +601,19 @@ fn open_view(
         },
         load,
     );
-    opened
-        && (view.compression
-            || view.upgrade_slots < 2
-            || api.routes.enable(player, menu, view.menu_id()))
+    if view.compression {
+        return opened
+            && inventory_menu::require_result_actions().is_ok_and(|actions| {
+                actions.allow(player, menu, view.menu_id(), (1 << width) - 1)
+            });
+    }
+    if opened
+        && let Some(slot) = page.filter_slot()
+        && let Ok(actions) = inventory_menu::require_result_actions()
+    {
+        actions.allow(player, menu, view.menu_id(), 1 << slot);
+    }
+    opened && (view.upgrade_slots < 2 || api.routes.enable(player, menu, view.menu_id()))
 }
 
 fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {
@@ -583,6 +635,9 @@ fn valid_menu(event: Validity<'_>) -> bool {
     }
     if upgrade_menu::is_editor(event.inventory) {
         return upgrade_menu::valid(&event);
+    }
+    if memory::is_editor(event.inventory) {
+        return memory::valid(&event);
     }
     if filter_menu::is_editor(event.inventory) {
         return filter_menu::valid_menu(&event);
@@ -611,6 +666,9 @@ fn valid_menu(event: Validity<'_>) -> bool {
 }
 
 fn change_inventory(mut event: ManagedChange<'_>) {
+    if memory::is_editor(event.change.inventory) {
+        return;
+    }
     if decoration::is_menu(event.change.inventory) {
         decoration::change(event);
         return;
@@ -644,7 +702,7 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         return;
     };
     if view.compression {
-        if compression::remove(&mut event, &container, page, view, inventory).is_some() {
+        if compression::change(&mut event, &container, page, view, inventory).is_some() {
             upgrade_visual::refresh(world, container.position);
             container.update_comparators(world);
         }

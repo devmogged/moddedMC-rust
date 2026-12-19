@@ -45,6 +45,7 @@ mod drowned_diving_gear;
 mod face_decor;
 mod ferrouslime;
 mod formations;
+mod forsaken;
 mod galena;
 mod heart;
 mod hullbreaker;
@@ -81,6 +82,9 @@ mod sea_pig;
 mod sea_staff;
 mod spire;
 mod static_materials;
+mod submarine;
+mod submarine_assembly;
+mod submarine_visual;
 mod sweets;
 mod tesla_bulb;
 mod toxic_materials;
@@ -154,6 +158,8 @@ impl Mod for AlexsCaves {
         aquatic_life::require(content)?;
         actor_catalog::require()?;
         vessels::require()?;
+        submarine::require()?;
+        submarine_assembly::require(content)?;
         drowned_diving_gear::require(content)?;
         diving_helmet::require(content)?;
         muck::require(content)?;
@@ -279,11 +285,16 @@ impl Mod for AlexsCaves {
         aquatic_life::register(registry)?;
         actor_catalog::register(registry)?;
         vessels::register(registry)?;
+        submarine::register(registry)?;
+        submarine_assembly::register(registry)?;
         radiation::register(registry)?;
         content.on_tick(registry, tick)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_use_block(registry, use_block)?;
+        interaction::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_use_item(registry, use_item)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_redstone(
@@ -318,6 +329,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     nuclear_siren::tick(world, events);
     discovery::tick(world);
     diving_helmet::tick(world);
+    submarine_assembly::on_changes(world, events);
 }
 
 fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
@@ -326,6 +338,13 @@ fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResul
         .or_else(|| nuclear_furnace::use_block(args))
         .or_else(|| barrels::use_block(args))
         .unwrap_or_else(|| magnet::use_block(args))
+}
+
+fn use_item(args: &mut interaction::UseItem<'_>) -> interaction::UseResult {
+    match submarine::use_item(args) {
+        interaction::UseResult::Pass => discovery::use_item(args),
+        handled => handled,
+    }
 }
 
 fn place(placement: Placement<'_>) -> Option<u32> {

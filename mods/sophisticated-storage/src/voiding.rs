@@ -187,6 +187,9 @@ pub(crate) fn insert_slot(
     let same_slot = inventory.stack_matches(slot, &stack);
     filters::item_id(&stack)?;
     let data = inventory.entity_data();
+    if !crate::memory::allows(data, slot, &stack) {
+        return None;
+    }
     let matches_memory = crate::locking::matches_reserved(data, slot, &stack);
     let reserved = crate::locking::reserved(data, slot).is_some();
     if (reserved || (existing_only && !same_slot)) && !matches_memory {

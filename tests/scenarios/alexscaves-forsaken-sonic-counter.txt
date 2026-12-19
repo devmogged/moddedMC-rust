@@ -1,0 +1,50 @@
+# Exercise a known vanilla incoming damage type, then follow the Forsaken's
+# actual selected attack. No commands damage the player, bystander or bat.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 4096 4096 4127 4127
+await-cmd 30 ^Test passed$ && execute if loaded 4110 170 4108
+cmd fill 4097 167 4097 4124 185 4124 minecraft:deepslate hollow
+cmd fill 4104 168 4107 4110 172 4113 minecraft:stone
+cmd fill 4114 168 4108 4119 177 4112 minecraft:stone
+botstart explorer
+await 20 \[bot\] joined as explorer
+bot physics manual
+cmd gamemode spectator explorer
+cmd tp explorer 4114.5 178 4110.5 90 0
+cmd setblock 4105 173 4110 minecraft:dispenser[facing=east]
+cmd item replace block 4105 173 4110 container.0 with alexscaves:spawn_egg_forsaken
+cmd setblock 4105 174 4110 minecraft:redstone_block
+await-cmd 12 following entity data: "alexscaves:forsaken"$ && data get entity @e[type=minecraft:warden,nbt={data:{moddedmc:{mob:"alexscaves:forsaken"}}},limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:warden,nbt={data:{moddedmc:{mob:"alexscaves:forsaken"}}},limit=1] add charged_forsaken
+cmd data merge entity @e[tag=charged_forsaken,limit=1] {Pos:[4107.5d,173d,4110.5d],Motion:[0d,0d,0d],PersistenceRequired:1b}
+cmd setblock 4105 174 4110 minecraft:air
+cmd setblock 4105 173 4110 minecraft:air
+cmd summon minecraft:cow 4107.5 173 4112.5 {Tags:["sonic_bystander"],NoAI:1b,PersistenceRequired:1b}
+cmd attribute @e[tag=sonic_bystander,limit=1] minecraft:max_health base set 100
+cmd data merge entity @e[tag=sonic_bystander,limit=1] {Health:100f}
+cmd summon minecraft:bat 4107.5 173 4108.5 {Tags:["sonic_ignored"],NoAI:1b,PersistenceRequired:1b}
+cmd summon minecraft:warden 4119.5 168 4119.5 {Tags:["vanilla_charge"],NoAI:1b,PersistenceRequired:1b}
+cmd gamemode survival explorer
+cmd attribute explorer minecraft:max_health base set 100
+cmd effect give explorer minecraft:instant_health 1 5 true
+await-cmd 8 following entity data: 100(?:\.0)?f$ && data get entity explorer Health
+await-cmd 8 following entity data: 100(?:\.0)?f$ && data get entity @e[tag=sonic_bystander,limit=1] Health
+await-cmd 8 following entity data: 6(?:\.0)?f$ && data get entity @e[tag=sonic_ignored,limit=1] Health
+cmd damage @e[tag=charged_forsaken,limit=1] 19 minecraft:sonic_boom by @e[tag=vanilla_charge,limit=1]
+wait 3
+cmd damage @e[tag=charged_forsaken,limit=1] 19 minecraft:sonic_boom by @e[tag=vanilla_charge,limit=1]
+wait 3
+cmd damage @e[tag=charged_forsaken,limit=1] 19 minecraft:sonic_boom by @e[tag=vanilla_charge,limit=1]
+wait 3
+cmd damage @e[tag=charged_forsaken,limit=1] 19 minecraft:sonic_boom by @e[tag=vanilla_charge,limit=1]
+await 15 \[bot\] entity sound: alexscaves:forsaken_aoe
+await-cmd 8 following entity data: (?:76|79|82|85|88|91|94|97)(?:\.0)?f$ && data get entity @e[tag=sonic_bystander,limit=1] Health
+await-cmd 8 following entity data: 6(?:\.0)?f$ && data get entity @e[tag=sonic_ignored,limit=1] Health
+await-cmd 8 following entity data: 250(?:\.0)?f$ && data get entity @e[tag=charged_forsaken,limit=1] Health
+reject-log (?i)minecraft:entity\.warden\.(?:sonic_boom|attack_impact)|panicked|failed to register|\[bot\] error
+bot quit
+stop

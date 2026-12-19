@@ -143,12 +143,12 @@ pub async fn put(
     if !valid_file(&file) {
         return error(StatusCode::BAD_REQUEST, format!("bad mod file {file:?}"));
     }
-    if mod_json(std::io::Cursor::new(&body[..])).is_none() {
+    let Some(json) = mod_json(std::io::Cursor::new(&body[..])) else {
         return error(
             StatusCode::BAD_REQUEST,
             format!("{file} isn't a mod: no mod.json inside"),
         );
-    }
+    };
     if let Err((status, message)) = crate::backups::before_change(&app, &name).await {
         return error(status, message);
     }
@@ -159,7 +159,15 @@ pub async fn put(
             tokio::fs::create_dir_all(&mods).await?;
             let partial = mods.join(format!(".{file}.partial"));
             tokio::fs::write(&partial, &body).await?;
-            tokio::fs::rename(&partial, mods.join(&file)).await
+            tokio::fs::rename(&partial, mods.join(&file)).await?;
+            // An upload replaces any other file of the same mod, or the server would load
+            // whichever sorts first.
+            let (Some(id), kept) = (json.id, file.clone()) else {
+                return Ok(());
+            };
+            tokio::task::spawn_blocking(move || remove_same_id(&mods, &id, &kept))
+                .await
+                .map_err(io::Error::other)?
         })
         .await;
     match result {
@@ -169,6 +177,26 @@ pub async fn put(
         }
         Err((status, message)) => error(status, message),
     }
+}
+
+/// Removes every mod file in `mods` other than `kept` whose `mod.json` id is `id`.
+fn remove_same_id(mods: &Path, id: &str, kept: &str) -> io::Result<()> {
+    for entry in std::fs::read_dir(mods)?.flatten() {
+        let file = entry.file_name().to_string_lossy().into_owned();
+        if file == kept || !valid_file(&file) {
+            continue;
+        }
+        let same = std::fs::File::open(entry.path())
+            .ok()
+            .and_then(mod_json)
+            .and_then(|j| j.id)
+            .is_some_and(|other| other == id);
+        if same {
+            std::fs::remove_file(entry.path())?;
+            info!("removed {file}: replaced by {kept} (same mod id {id})");
+        }
+    }
+    Ok(())
 }
 
 pub async fn delete(
@@ -205,5 +233,41 @@ pub async fn delete(
             StatusCode::NO_CONTENT.into_response()
         }
         Err((status, message)) => error(status, message),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn write_mod(path: &Path, id: &str) {
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        zip.start_file(
+            "mod.json",
+            zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored),
+        )
+        .unwrap();
+        zip.write_all(format!(r#"{{"id":"{id}"}}"#).as_bytes())
+            .unwrap();
+        zip.finish().unwrap();
+    }
+
+    #[test]
+    fn an_upload_replaces_older_files_of_the_same_mod() {
+        let mods = std::env::temp_dir().join(format!("mmc-agent-mods-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&mods);
+        std::fs::create_dir_all(&mods).unwrap();
+        write_mod(&mods.join("counter-1.1.mmc"), "counter");
+        write_mod(&mods.join("counter.mmc"), "counter");
+        write_mod(&mods.join("other.mmc"), "other");
+
+        remove_same_id(&mods, "counter", "counter.mmc").unwrap();
+
+        assert!(!mods.join("counter-1.1.mmc").exists());
+        assert!(mods.join("counter.mmc").exists());
+        assert!(mods.join("other.mmc").exists());
+        let _ = std::fs::remove_dir_all(&mods);
     }
 }

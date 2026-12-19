@@ -164,7 +164,10 @@ impl Page {
             stacks[slot - 1] = Some(control_stack(item, label)?);
         }
         if let Some(slot) = self.filter_slot() {
-            stacks[slot] = Some(control_stack("minecraft:redstone", "Upgrade Settings")?);
+            stacks[slot] = Some(control_stack(
+                "minecraft:redstone",
+                "Upgrade Settings (shift-click for Slot Memory)",
+            )?);
         }
         Some(stacks)
     }
@@ -188,7 +191,7 @@ impl Page {
             .then(|| self.menu_slots() - 1 - usize::from(self.count() > 1))
     }
 
-    fn filter_slot(self) -> Option<usize> {
+    pub(crate) fn filter_slot(self) -> Option<usize> {
         (self.upgrades != 0).then(|| {
             self.menu_slots() - 1 - usize::from(self.count() > 1) - 2 * usize::from(self.sortable)
         })
@@ -338,6 +341,12 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 let _ = crate::upgrade_menu::action(world, &player, tag, current_id);
                 return;
             }
+            if crate::memory::is_editor(current_id) {
+                if entity.flags() & ENTITY_ALIVE != 0 && !quick {
+                    let _ = crate::memory::action(world, &player, current_id, tag);
+                }
+                return;
+            }
             if filter_menu::is_editor(current_id) {
                 let _ = filter_menu::action(world, &player, tag, current_id);
                 return;
@@ -367,6 +376,21 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 return;
             }
             let Some((container, page, action)) = target(world, tag, current_id) else {
+                for slot in 0..crate::compression::MAX_BANK {
+                    let pos = unpack_position(tag ^ crate::compression::action_mask(slot));
+                    if let Some(container) = Container::load(world, pos)
+                        && let Some(page) = container.page(0)
+                        && container.view(page).compression
+                        && container.view(page).menu_id() == current_id
+                    {
+                        if !quick {
+                            let _ = crate::compression::exchange_cursor(
+                                world, &player, entity, &container, page, slot,
+                            );
+                        }
+                        return;
+                    }
+                }
                 return;
             };
             match action {
@@ -381,7 +405,17 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                     let _ = apply_sort_action(world, &container, page, action);
                 }
                 ControlAction::EditFilters => {
-                    filter_menu::open_from_storage(world, &player, &container, page);
+                    if cursor
+                        .get(&player, menu, current_id)
+                        .is_none_or(|stack| !stack.is_empty())
+                    {
+                        return;
+                    }
+                    if quick {
+                        let _ = crate::memory::open(world, &player, container.view(page));
+                    } else {
+                        filter_menu::open_from_storage(world, &player, &container, page);
+                    }
                 }
             }
         });
@@ -466,7 +500,7 @@ fn refresh(world: World<'_>, position: Pos) {
     };
     for page in (0..).map_while(|index| container.page(index)) {
         let view = container.view(page);
-        let Some(stacks) = view.menu_stacks(page, &inventory) else {
+        let Some(stacks) = view.menu_stacks(Some(world), page, &inventory) else {
             return;
         };
         if automation::refresh_page(

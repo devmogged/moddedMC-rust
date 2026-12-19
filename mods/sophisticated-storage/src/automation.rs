@@ -391,7 +391,7 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
         if info.count != 1 {
             return None;
         }
-        let mut best: Option<(u8, Container, Inventory, Insertion)> = None;
+        let mut best: Option<(controller::Route, Container, Inventory, Insertion)> = None;
         for container in controller_containers(offer.world, offer.position, offer.state) {
             if !shulkers::accepts(container.storage, offer.stack) {
                 continue;
@@ -402,13 +402,7 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
             if !filters::allows(&inventory, offer.stack, Transfer::Input) {
                 continue;
             }
-            let priority = if inventory.has_stack(offer.stack) {
-                0
-            } else if inventory.has_item(id) {
-                1
-            } else {
-                2
-            };
+            let priority = controller::rank(&inventory, offer.stack, &stack, id);
             if best
                 .as_ref()
                 .is_some_and(|(chosen, ..)| priority >= *chosen)
@@ -418,16 +412,37 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
             let base_limit =
                 crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
             let limit = stack_limit(base_limit, offer.stack, info.max_count);
-            let Some(insertion) =
-                voiding::insert(&mut inventory, container.storage, offer.stack, limit)
-            else {
-                continue;
+            let insertion = match priority {
+                controller::Route::ExactMemory | controller::Route::ItemMemory => {
+                    crate::memory::preferred_slot(
+                        &inventory,
+                        &stack,
+                        priority == controller::Route::ExactMemory,
+                    )
+                    .and_then(|slot| {
+                        let (remaining, stored) = voiding::insert_slot(
+                            &mut inventory,
+                            container.storage,
+                            slot,
+                            offer.stack,
+                            limit,
+                            false,
+                        )?;
+                        (remaining == 0).then_some(if stored {
+                            Insertion::Stored(slot)
+                        } else {
+                            Insertion::Voided
+                        })
+                    })
+                }
+                _ => voiding::insert(&mut inventory, container.storage, offer.stack, limit),
             };
+            let Some(insertion) = insertion else { continue };
             if offer.simulate {
                 return Some(());
             }
             best = Some((priority, container, inventory, insertion));
-            if priority == 0 {
+            if priority == controller::Route::ExactStock {
                 break;
             }
         }
@@ -532,8 +547,10 @@ pub(crate) fn persist_inventory(
         slot,
     )?;
     let view = container.view(page);
-    let stacks = view.menu_stacks(page, &inventory)?;
-    let before = view.menu_stacks(page, &container.inventory()?)?;
+    let projection_world =
+        (!view.compression || compression_menu_open(world, view)).then_some(world);
+    let stacks = view.menu_stacks(projection_world, page, &inventory)?;
+    let before = view.menu_stacks(projection_world, page, &container.inventory()?)?;
     let ok = refresh_page(
         world,
         view,
@@ -567,6 +584,7 @@ pub(crate) fn persist_with(
         !storage.is_limited(),
         slot,
     )?;
+    let compression = compression::blocks_fallback(&snapshot.nbt);
     let view = View {
         position: pos,
         incarnation: snapshot.incarnation,
@@ -577,13 +595,24 @@ pub(crate) fn persist_with(
         upgrade_slots: upgrade_slots as u8,
         primary_slots: inventory.capacity() as u8,
         secondary_slots: 0,
-        compression: compression::blocks_fallback(&snapshot.nbt),
+        compression,
+        compression_width: if compression {
+            compression::width(inventory.entity_data()).unwrap_or(0) as u8
+        } else {
+            0
+        },
         base_limit: crate::stack_upgrades::base_limit(storage, inventory.entity_data()),
     };
-    let stacks = view.menu_stacks(page, &inventory)?;
+    let projection_world =
+        (!view.compression || compression_menu_open(world, view)).then_some(world);
+    let stacks = view.menu_stacks(projection_world, page, &inventory)?;
     let saved = inventory.encode()?;
     // Refresh the live menu under the same lock used for player clicks.
-    let before = view.menu_stacks(page, &Inventory::read_storage(&snapshot.nbt, storage)?)?;
+    let before = view.menu_stacks(
+        projection_world,
+        page,
+        &Inventory::read_storage(&snapshot.nbt, storage)?,
+    )?;
     let ok = refresh_page(
         world,
         view,
@@ -599,6 +628,12 @@ pub(crate) fn persist_with(
         }
     }
     Some(ok)
+}
+
+fn compression_menu_open(world: World<'_>, view: View) -> bool {
+    API.get()
+        .zip(MENU.get())
+        .is_some_and(|(api, &menu)| api.menus.is_open(world, menu, view.menu_id()))
 }
 
 #[derive(Clone, Copy)]

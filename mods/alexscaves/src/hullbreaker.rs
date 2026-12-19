@@ -98,10 +98,11 @@ fn wet(mob: Entity<'_>) -> bool {
     mob.water_contact().is_some_and(|contact| contact.0)
 }
 
-fn light(target: Entity<'_>) -> bool {
+fn light(world: World<'_>, target: Entity<'_>) -> bool {
     wet(target)
-        && (effects::require()
-            .is_ok_and(|api| api.has_effect(target, "minecraft:glowing") == Some(true))
+        && (crate::submarine::rider_lights(world, target)
+            || effects::require()
+                .is_ok_and(|api| api.has_effect(target, "minecraft:glowing") == Some(true))
             || tags::require().is_ok_and(|api| {
                 api.contains(
                     "entity_type",
@@ -335,7 +336,7 @@ impl StatefulGoal for Inspect {
                 entities
                     .with_entity(world, id, |candidate| {
                         (candidate.flags() & ENTITY_ALIVE != 0
-                            && light(candidate)
+                            && light(world, candidate)
                             && ai.can_see(mob, candidate))
                         .then(|| {
                             (
@@ -382,7 +383,7 @@ impl StatefulGoal for Inspect {
         };
         let _ = entities.with_entity(world, id, |prey| {
             let Some(prey_view) = prey.view() else { return };
-            let glowing = light(prey);
+            let glowing = light(world, prey);
             if self.interest >= 5 && glowing {
                 if vulnerable(prey) {
                     ai.set_target(world, mob, Some(id));

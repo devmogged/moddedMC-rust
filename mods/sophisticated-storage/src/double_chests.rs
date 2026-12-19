@@ -487,6 +487,8 @@ impl Container {
     }
 
     pub(crate) fn view(&self, page: crate::pages::Page) -> View {
+        let data: Option<crate::inventory::Compound> = fastnbt::from_bytes(&self.snapshot.nbt).ok();
+        let compression = data.as_ref().is_some_and(crate::compression::has_mode);
         View {
             position: self.position,
             incarnation: self.snapshot.incarnation,
@@ -500,10 +502,17 @@ impl Container {
             upgrade_slots: page.upgrade_slots() as u8,
             primary_slots: self.primary_slots as u8,
             secondary_slots: self.secondary_slots as u8,
-            compression: crate::compression::blocks_fallback(&self.snapshot.nbt),
-            base_limit: fastnbt::from_bytes(&self.snapshot.nbt).ok().map_or_else(
+            compression,
+            compression_width: if compression {
+                data.as_ref()
+                    .and_then(crate::compression::width)
+                    .unwrap_or(0) as u8
+            } else {
+                0
+            },
+            base_limit: data.as_ref().map_or_else(
                 || crate::limited_config::multiplier(self.storage) * 64,
-                |data| crate::stack_upgrades::base_limit(self.storage, &data),
+                |data| crate::stack_upgrades::base_limit(self.storage, data),
             ),
         }
     }

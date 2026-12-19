@@ -1,0 +1,47 @@
+# Use the real Item Drain with Builder's Tea then stand inside the powered outlet.
+seed 625
+area -12 96 -8 10 112 12
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -12 99 -8 10 99 12 minecraft:smooth_stone
+cmd fill -12 100 -8 10 112 12 minecraft:air
+cmd fill -1 104 -6 2 104 -2 minecraft:smooth_stone
+cmd setblock -2 100 -1 create:creative_motor[facing=up]
+cmd setblock -2 101 -1 create:shaft[axis=y,waterlogged=false]
+cmd setblock -2 102 -1 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock -1 102 0 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 0 102 0 create:mechanical_pump[facing=down,waterlogged=false]
+cmd setblock 0 101 0 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock 0 103 0 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock 0 104 0 create:item_drain
+cmd kinetics -2 100 -1 0
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+cmd item replace entity TestClient hotbar.0 with create:builders_tea
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,105,-1.5],"yaw":0,"pitch":35}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,104.92,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,104,0]}
+client-step 5 use {"ticks":1}
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 1 matching item
+cmd data get block 0 104 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 250$
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":-50}
+cmd kinetics -2 100 -1 64
+client-step 45 wait_ticks {"ticks":45}
+cmd execute if entity @a[name=TestClient,nbt={active_effects:[{id:"minecraft:haste",show_particles:0b,show_icon:0b}]}] if block 0 100 0 minecraft:air
+expect ^Test passed$
+client screenshot {"name":"builder-tea-open-outlet"}
+client camera {"pos":[3.5,100,0.5],"yaw":90,"pitch":-12}
+client-step 30 wait_ticks {"ticks":30}
+cmd execute unless entity @a[name=TestClient,nbt={active_effects:[{id:"minecraft:haste"}]}]
+expect ^Test passed$
+client screenshot {"name":"builder-tea-outside"}
+client disconnect
+stop
