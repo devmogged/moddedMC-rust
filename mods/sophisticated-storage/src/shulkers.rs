@@ -383,6 +383,16 @@ fn box_item(storage: &Storage) -> Option<Vec<u8>> {
     .ok()
 }
 
+/// Native single chest loot after a linked secondary pair is split: preserve
+/// the physical shell's wood, name and decoration, but no endpoint or cargo.
+pub(crate) fn ordinary_shell(state: u32, saved: &[u8]) -> Option<Vec<u8>> {
+    let storage = storage(state)?;
+    let plain = box_item(storage)?;
+    let wood = wood::decorate_drop(state, storage, &plain).unwrap_or(plain);
+    let named = names::decorate_item(&wood, saved).unwrap_or(wood);
+    Some(crate::decoration::decorate_drop(&named, saved).unwrap_or(named))
+}
+
 pub(crate) fn portable(storage: &Storage, saved: &[u8], state: u32) -> Option<Vec<u8>> {
     let item = box_item(storage)?;
     let decorated = wood::decorate_drop(state, storage, &item);
