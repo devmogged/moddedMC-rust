@@ -1,5 +1,5 @@
 //! Released TrackEdge.getIntersection and the connected SignalEdgeGroup
-//! conflict sets for flat straight rails. This never connects navigation paths.
+//! conflict sets for straight and curved rails. This never joins routes.
 use std::collections::{HashMap, HashSet};
 
 use super::{
@@ -43,6 +43,22 @@ fn height_pixels(node: &TrackNodeLocation) -> i64 {
     i64::from(node.y) * 8 + i64::from(node.y_offset_pixels)
 }
 
+/// One physical line used in the released intersection probe. A curve uses
+/// half-block increments of normalized edge distance starting at its node.
+#[derive(Clone, Copy)]
+struct Piece {
+    edge: usize,
+    start: Vec3,
+    end: Vec3,
+    offset: f64,
+}
+
+impl Piece {
+    fn distance(self, fraction: f64) -> f64 {
+        self.offset + self.start.distance(self.end) * fraction
+    }
+}
+
 /// Save-global immutable topology: the live railway reuses these exact
 /// intersection distances until its graph revision changes. Sections still
 /// resolve against whatever physical signal cuts are currently installed.
@@ -57,26 +73,44 @@ pub(super) fn discover(graphs: &[RailwayGraph]) -> Vec<Crossing> {
                 .values()
                 .flat_map(HashMap::values)
                 .filter(|edge| {
-                    edge.turn.is_none()
-                        && edge.from < edge.to
+                    edge.from < edge.to
                         && edge.from.dimension == edge.to.dimension
                         && height_pixels(&edge.from) == height_pixels(&edge.to)
                 })
                 .map(move |edge| (graph, edge))
         })
         .collect();
+    let mut pieces = Vec::new();
     let mut tiles = HashMap::<_, Vec<usize>>::new();
-    for (i, &(_, edge)) in edges.iter().enumerate() {
-        for (x, z) in crossed_tiles(edge.from.world(), edge.to.world()) {
-            tiles
-                .entry((
-                    edge.from.dimension.as_str(),
-                    height_pixels(&edge.from),
-                    x,
-                    z,
-                ))
-                .or_default()
-                .push(i);
+    for (edge_index, &(_, edge)) in edges.iter().enumerate() {
+        let dimension = edge.from.dimension.as_str();
+        let height = height_pixels(&edge.from);
+        let mut push = |start, end, offset| {
+            let index = pieces.len();
+            pieces.push(Piece {
+                edge: edge_index,
+                start,
+                end,
+                offset,
+            });
+            for (x, z) in crossed_tiles(start, end) {
+                tiles
+                    .entry((dimension, height, x, z))
+                    .or_default()
+                    .push(index);
+            }
+        };
+        let mut previous = edge.from.world();
+        if let Some(turn) = &edge.turn {
+            let length = edge.length();
+            for segment in 0..turn.geometry.segment_count() {
+                let offset = segment as f64 * 0.5;
+                let end = edge.position((offset + 0.5) / length);
+                push(previous, end, offset);
+                previous = end;
+            }
+        } else {
+            push(previous, edge.to.world(), 0.0);
         }
     }
 
@@ -84,9 +118,14 @@ pub(super) fn discover(graphs: &[RailwayGraph]) -> Vec<Crossing> {
     let mut seen = HashSet::new();
     for ids in tiles.values() {
         for (i, &left) in ids.iter().enumerate() {
-            let (lg, a) = edges[left];
+            let first = pieces[left];
+            let (lg, a) = edges[first.edge];
             for &right in &ids[i + 1..] {
-                let (rg, b) = edges[right];
+                let second = pieces[right];
+                if first.edge == second.edge {
+                    continue;
+                }
+                let (rg, b) = edges[second.edge];
                 if lg == rg
                     && [&a.from, &a.to]
                         .iter()
@@ -95,18 +134,23 @@ pub(super) fn discover(graphs: &[RailwayGraph]) -> Vec<Crossing> {
                     // Incident edges already share ordinary graph/section topology.
                     continue;
                 }
-                let Some([at, bt]) = intersection(a, b) else {
+                let Some([at, bt]) = intersection(first, second) else {
                     continue;
                 };
+                // A curve can intersect the same peer more than once. Only
+                // deduplicate repeated comparisons of one pair of pieces.
                 if seen.insert((left, right)) {
-                    let point = |graph, edge: &TrackEdge, fraction| EdgePoint {
+                    let point = |graph, edge: &TrackEdge, distance| EdgePoint {
                         graph,
                         from: edge.from.clone(),
                         to: edge.to.clone(),
-                        distance: edge.length() * fraction,
+                        distance,
                     };
                     crossings.push(Crossing {
-                        ends: [point(lg, a, at), point(rg, b, bt)],
+                        ends: [
+                            point(lg, a, first.distance(at)),
+                            point(rg, b, second.distance(bt)),
+                        ],
                     });
                 }
             }
@@ -115,13 +159,12 @@ pub(super) fn discover(graphs: &[RailwayGraph]) -> Vec<Crossing> {
     crossings
 }
 
-/// Fractions along two coplanar segments, not their infinite lines.
-fn intersection(left: &TrackEdge, right: &TrackEdge) -> Option<[f64; 2]> {
-    let a = left.from.world();
-    let b = right.from.world();
-    let a_dir = left.to.world().minus(a);
-    let b_dir = right.to.world().minus(b);
-    let between = b.minus(a);
+/// Fractions along two bounded segments in X/Z, not their infinite lines.
+/// The release checks equal node heights before projecting sampled chords.
+fn intersection(left: Piece, right: Piece) -> Option<[f64; 2]> {
+    let a_dir = left.end.minus(left.start);
+    let b_dir = right.end.minus(right.start);
+    let between = right.start.minus(left.start);
     let cross = |v: Vec3, w: Vec3| v.x * w.z - v.z * w.x;
     let divisor = cross(a_dir, b_dir);
     if divisor.abs() < 1.0e-9 {
@@ -187,9 +230,19 @@ impl Links {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::trains::graph::TrackGraph;
+    use crate::trains::{curve::CurveRecord, graph::TrackGraph};
 
     fn track(origin: Vec3, end: Vec3, dimension: &str, id: i32) -> RailwayGraph {
+        edge_graph(origin, end, dimension, id, None)
+    }
+
+    fn edge_graph(
+        origin: Vec3,
+        end: Vec3,
+        dimension: &str,
+        id: i32,
+        curve: Option<CurveRecord>,
+    ) -> RailwayGraph {
         let mut graph = TrackGraph::default();
         let first = TrackNodeLocation::from_world(dimension, origin, 0);
         let last = TrackNodeLocation::from_world(dimension, end, 0);
@@ -200,7 +253,7 @@ mod tests {
         };
         graph.create_node_if_absent(first.clone(), up);
         graph.create_node_if_absent(last.clone(), up);
-        assert!(graph.connect_nodes_with_curve(&first, &last, "create:andesite", None));
+        assert!(graph.connect_nodes_with_curve(&first, &last, "create:andesite", curve));
         RailwayGraph {
             uuid: [id, 0, 0, 0],
             color: 0,
@@ -243,6 +296,52 @@ mod tests {
         assert_eq!(crossings.len(), 1);
         let [a, b] = &crossings[0].ends;
         assert_eq!((a.graph, a.distance, b.graph, b.distance), (0, 6.0, 1, 4.5));
+    }
+
+    #[test]
+    fn released_curve_pieces_cross_an_independent_straight_or_curve() {
+        let point = |x, y, z| Vec3 { x, y, z };
+        let a = point(0.0, 64.0, 0.0);
+        let b = point(8.0, 64.0, 8.0);
+        let c = point(0.0, 64.0, 8.0);
+        let d = point(8.0, 64.0, 0.0);
+        let east = point(1.0, 0.0, 0.0);
+        let up = point(0.0, 1.0, 0.0);
+        let world = "minecraft:overworld";
+        let turn = |start, end, departure, id| {
+            edge_graph(
+                start,
+                end,
+                world,
+                id,
+                Some(CurveRecord {
+                    block_positions: [[0, 64, 0], [8, 64, 8]],
+                    starts: [start, end],
+                    axes: [east, point(0.0, 0.0, departure)],
+                    normals: [up; 2],
+                    material: "create:andesite".to_owned(),
+                    primary: true,
+                    girder: false,
+                    smoothing: None,
+                }),
+            )
+        };
+        let linear = discover(&[
+            turn(a, b, -1.0, 1),
+            track(point(-2.0, 64.0, 4.5), point(10.0, 64.0, 4.5), world, 2),
+            track(point(-2.0, 65.0, 4.5), point(10.0, 65.0, 4.5), world, 3),
+        ]);
+        assert_eq!(linear.len(), 1);
+        let [arc, straight] = &linear[0].ends;
+        assert_eq!((arc.graph, straight.graph), (0, 1));
+        assert!((3.0..11.0).contains(&arc.distance));
+        assert!((7.0..10.0).contains(&straight.distance));
+        let curved = discover(&[turn(a, b, -1.0, 1), turn(c, d, 1.0, 2)]);
+        assert_eq!(curved.len(), 1);
+        let [first, second] = &curved[0].ends;
+        assert_eq!((first.graph, second.graph), (0, 1));
+        assert!((first.distance - second.distance).abs() < 1.0e-9);
+        assert!((3.0..11.0).contains(&first.distance));
     }
 
     #[test]
