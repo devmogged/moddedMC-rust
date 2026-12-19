@@ -1,0 +1,33 @@
+# Exact Create 6.0.10 straight Cart Assembler loaded support-loss lifecycle.
+# BaseRailBlock drops shell plus installed rail; keep the other supported shell.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 2572 2572 2591 2591
+await-cmd 30 \bcart_support_full_area_loaded$ && execute if loaded 2572 101 2572 if loaded 2572 101 2591 if loaded 2591 101 2572 if loaded 2591 101 2591 run say cart_support_full_area_loaded
+cmd fill 2578 100 2578 2587 100 2582 minecraft:stone
+cmd fill 2578 101 2578 2587 103 2582 minecraft:air
+cmd setblock 2580 101 2580 create:cart_assembler[rail_type=controller_rail,shape=east_west,waterlogged=false,backwards=true,powered=false]
+cmd setblock 2585 101 2580 create:cart_assembler[rail_type=detector_rail,shape=north_south,waterlogged=false,backwards=false,powered=false]
+await-cmd 8 \bcart_support_shells_installed$ && execute if block 2580 101 2580 create:cart_assembler[rail_type=controller_rail] if block 2585 101 2580 create:cart_assembler[rail_type=detector_rail] run say cart_support_shells_installed
+cmd setblock 2581 101 2580 minecraft:redstone_block
+await-cmd 8 \bcart_support_only_near_shell_powered$ && execute if block 2580 101 2580 create:cart_assembler[powered=true] if block 2585 101 2580 create:cart_assembler[powered=false] run say cart_support_only_near_shell_powered
+cmd setblock 2581 101 2580 minecraft:air
+await-cmd 8 \bcart_support_power_removed$ && execute if block 2580 101 2580 create:cart_assembler[powered=false] run say cart_support_power_removed
+await-cmd 8 \bcart_support_no_early_drop$ && execute unless entity @e[type=minecraft:item,x=2580,y=101,z=2580,distance=..8] run say cart_support_no_early_drop
+cmd setblock 2580 100 2580 minecraft:air
+await-cmd 8 \bcart_support_only_unsupported_removed$ && execute if block 2580 101 2580 minecraft:air if block 2585 101 2580 create:cart_assembler[rail_type=detector_rail] run say cart_support_only_unsupported_removed
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2580,y=101,z=2580,distance=..8,nbt={Item:{id:"create:cart_assembler",count:1}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2580,y=101,z=2580,distance=..8,nbt={Item:{id:"create:controller_rail",count:1}}]
+await-cmd 8 \bcart_support_no_wrong_rail$ && execute unless entity @e[type=minecraft:item,x=2580,y=101,z=2580,distance=..8,nbt={Item:{id:"minecraft:detector_rail"}}] run say cart_support_no_wrong_rail
+stop
+
+start
+cmd forceload add 2572 2572 2591 2591
+await-cmd 30 \bcart_support_cold_full_area_loaded$ && execute if loaded 2572 101 2572 if loaded 2572 101 2591 if loaded 2591 101 2572 if loaded 2591 101 2591 run say cart_support_cold_full_area_loaded
+await-cmd 8 \bcart_support_cold_survivor_and_air$ && execute if block 2580 101 2580 minecraft:air if block 2585 101 2580 create:cart_assembler[rail_type=detector_rail] run say cart_support_cold_survivor_and_air
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=2580,y=101,z=2580,distance=..8]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2580,y=101,z=2580,distance=..8,nbt={Item:{id:"create:cart_assembler",count:1}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2580,y=101,z=2580,distance=..8,nbt={Item:{id:"create:controller_rail",count:1}}]
+reject-log (?i)panicked|trapped|failed to register|dependencies missing
+stop
