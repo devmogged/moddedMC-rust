@@ -15,6 +15,7 @@ cmd fill 2432 100 2434 2459 106 2455 minecraft:air
 cmd fill 2432 99 2434 2459 99 2455 minecraft:stone
 cmd fill 2436 100 2449 2456 100 2449 create:track[shape=xo,turn=false,waterlogged=false]
 cmd fill 2436 100 2435 2436 100 2441 create:track[shape=zo,turn=false,waterlogged=false]
+tick 20
 cmd railway 2444 100 2449
 expect Create railway: Graphs=2
 cmd item replace entity Builder weapon.mainhand with create:track 16
@@ -26,6 +27,7 @@ expect entity data: \[B;
 cmd tp Builder 2436.5 101 2443.5 180 35
 bot Builder await-teleport
 bot Builder use 2436 100 2441 up
+tick 20
 cmd railway 2444 100 2449
 expect Create railway: Graphs=1 .* Curves=1$
 cmd gamemode survival Builder
