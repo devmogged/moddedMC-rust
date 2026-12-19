@@ -200,6 +200,7 @@ fn stage_automatic_craft(
     world: World<'_>,
     recipe: &AutomaticCraft,
     basin: &Basin,
+    filter_result: bool,
 ) -> Option<Basin> {
     let mut staged = basin.clone();
     let grid = recipe
@@ -220,6 +221,13 @@ fn stage_automatic_craft(
         matched.vanilla_source_id.as_deref(),
         result.recipe.id.as_deref(),
     ) || result.recipe.serializer != recipe.serializer
+    {
+        return None;
+    }
+    if filter_result
+        && basin.recipe_filter.stack.is_some()
+        && !fastnbt::from_bytes(&result.recipe.result)
+            .is_ok_and(|item| basin.recipe_filter.matches(&item))
     {
         return None;
     }
@@ -411,7 +419,7 @@ impl BoundBasinRecipe {
             // Ordinary recipes depend on the live host matcher. After a reload
             // it can no longer prove the old recipe's exact outcome; don't debit it.
             BoundBasinRow::Ordinary(recipe) if self.same_generation(current) => {
-                stage_automatic_craft(world, recipe, basin)
+                stage_automatic_craft(world, recipe, basin, false)
             }
             BoundBasinRow::Ordinary(_) => None,
         }
@@ -432,7 +440,7 @@ impl BoundBasinRecipe {
         match &self.recipe {
             BoundBasinRow::Explicit(recipe) => RecipeBook::can_process_basin(recipe, basin, heat),
             BoundBasinRow::Ordinary(recipe) => {
-                stage_automatic_craft(world, recipe, basin).is_some()
+                stage_automatic_craft(world, recipe, basin, true).is_some()
             }
         }
     }
@@ -477,6 +485,20 @@ struct BasinFluidIngredient {
 }
 
 impl BasinRecipe {
+    fn matches_filter(&self, filter: &crate::filtering::Filter) -> bool {
+        if filter.stack.is_none() {
+            return true;
+        }
+        self.recipe.outputs.first().map_or_else(
+            || {
+                self.fluid_results
+                    .first()
+                    .is_some_and(|fluid| filter.matches_fluid(fluid))
+            },
+            |item| filter.matches(item),
+        )
+    }
+
     fn consume(&self, basin: &mut Basin) -> bool {
         self.items
             .iter()
@@ -854,7 +876,7 @@ impl RecipeBook {
                 candidates.dedup();
                 candidates.into_iter().find_map(|id| {
                     let recipe = &self.auto_basin[id].1;
-                    stage_automatic_craft(world, recipe, basin)
+                    stage_automatic_craft(world, recipe, basin, true)
                         .is_some()
                         .then(|| self.bind_basin(BasinRecipeSource::Ordinary(id)))
                 })
@@ -892,7 +914,7 @@ impl RecipeBook {
     }
 
     fn can_process_basin(recipe: &BasinRecipe, basin: &Basin, heat: Heat) -> bool {
-        if !heat.allows(recipe.minimum_heat) {
+        if !heat.allows(recipe.minimum_heat) || !recipe.matches_filter(&basin.recipe_filter) {
             return false;
         }
         // Large dye palettes share very few input groups. Reject impossible
@@ -1399,6 +1421,44 @@ pub(crate) fn json_to_nbt(value: &Json) -> Option<Value> {
 #[cfg(test)]
 mod ingredient_tests {
     use super::*;
+
+    #[test]
+    fn basin_filter_uses_only_the_primary_result_when_items_and_fluids_mix() {
+        let stack = |id: &str| {
+            Value::Compound(std::collections::HashMap::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(1)),
+            ]))
+        };
+        let recipe = BasinRecipe {
+            id: "test:mixed".into(),
+            process: BasinProcess::Mixing,
+            minimum_heat: Heat::None,
+            items: Vec::new(),
+            fluids: Vec::new(),
+            fluid_results: vec![FluidStack {
+                id: "minecraft:water".into(),
+                amount: 125,
+                components: None,
+            }],
+            recipe: Recipe {
+                outputs: vec![
+                    stack("minecraft:honey_block"),
+                    stack("minecraft:glass_bottle"),
+                ],
+                chances: vec![1.0, 1.0],
+                duration: 20,
+            },
+        };
+        let mut filter = crate::filtering::Filter::default();
+        assert!(recipe.matches_filter(&filter));
+        filter.stack = Some(stack("minecraft:honey_block"));
+        assert!(recipe.matches_filter(&filter));
+        filter.stack = Some(stack("minecraft:glass_bottle"));
+        assert!(!recipe.matches_filter(&filter));
+        filter.stack = Some(stack("minecraft:water_bucket"));
+        assert!(!recipe.matches_filter(&filter));
+    }
 
     #[test]
     fn bound_basin_keeps_one_row_across_generation_and_refuses_wrong_restore_route() {

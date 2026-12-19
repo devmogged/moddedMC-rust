@@ -41,7 +41,7 @@ impl Brew {
                     reagent: reagent.clone(),
                     output,
                 };
-                if quote.stage(basin).is_some() {
+                if quote.stage(basin, true).is_some() {
                     return Some(quote);
                 }
             }
@@ -55,14 +55,19 @@ impl Brew {
         {
             return None;
         }
-        self.stage(basin)
+        self.stage(basin, false)
     }
 
-    fn stage(&self, basin: &Basin) -> Option<Basin> {
+    fn stage(&self, basin: &Basin, filter_result: bool) -> Option<Basin> {
         let input = potion_container::plain_brewing_fluid(&self.input)?;
         let mut output = potion_container::plain_brewing_fluid(&self.output)?;
         let reagent = BasinStack::from_nbt(&self.reagent)?;
         output.amount = BATCH_MB;
+        // The release lowers brewing into a fluid-only Basin recipe. Its plate
+        // selects the brewed fluid when admitting the recipe, not the water input.
+        if filter_result && !basin.recipe_filter.matches_fluid(&output) {
+            return None;
+        }
         let mut staged = basin.clone();
         staged.take_matching_stack(|item| item.same_item(&reagent))?;
         (staged.consume_fluid(|fluid| fluid.same_fluid_same_components(&input), BATCH_MB)
