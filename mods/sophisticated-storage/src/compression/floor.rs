@@ -35,11 +35,41 @@ pub(crate) fn access(storage: &Storage, data: &Compound) -> Access {
 
 /// Both natural break callbacks already hold this loaded snapshot. Refusal must not
 /// consume a physical cell or run the native drop twice, regardless of the breaker.
-pub(crate) fn blocks_break(state: u32, snapshot: &[u8]) -> bool {
-    crate::blocks::storage(state).is_some_and(|storage| {
-        fastnbt::from_bytes::<Compound>(snapshot)
-            .is_ok_and(|data| access(storage, &data) == Access::Invalid)
-    })
+pub(crate) fn blocks_break(
+    world: moddedmc_api::content::World<'_>,
+    position: moddedmc_api::Pos,
+    snapshot: &moddedmc_api::content::EntitySnapshot,
+) -> bool {
+    let Some(storage) = crate::blocks::storage(snapshot.state) else {
+        return false;
+    };
+    let classify = |nbt: &[u8]| {
+        fastnbt::from_bytes::<Compound>(nbt)
+            .ok()
+            .map_or(Access::Ordinary, |d| access(storage, &d))
+    };
+    let here = classify(&snapshot.nbt);
+    if here == Access::Invalid {
+        return true;
+    }
+    if storage.family != crate::blocks::Family::Chest
+        || !crate::double_chests::is_double(snapshot.state)
+    {
+        return false;
+    }
+    // The future writer supports standalone banks only. Do not guess which half
+    // may pay if an out-of-profile saved pair containing one comes back.
+    here == Access::ReadOnly
+        || crate::double_chests::packing_pair(
+            world,
+            position,
+            crate::packing::is_packed_bytes(&snapshot.nbt),
+        )
+        .is_some_and(|cells| {
+            cells
+                .iter()
+                .any(|(p, cell)| *p != position && classify(&cell.nbt) != Access::Ordinary)
+        })
 }
 
 pub(super) fn paid_ranges(
