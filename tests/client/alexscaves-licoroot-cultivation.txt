@@ -1,0 +1,77 @@
+# Real stock Survival placement and bonemeal produce the release tree on
+# valid chocolate soil. Camera movement happens only after the paid growth.
+seed 12345
+area 1024 200 1024 1044 227 1044
+properties gamemode=creative
+gamerules deterministic
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd forceload add 1024 1024 1047 1047
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1032.5 206 1035.5 180 28
+client wait_chunks
+cmd fill 1025 200 1025 1043 200 1043 minecraft:stone
+cmd setblock 1032 200 1032 alexscaves:block_of_frosted_chocolate
+cmd execute if loaded 1032 201 1035 if block 1032 200 1035 minecraft:stone if block 1032 200 1032 alexscaves:block_of_frosted_chocolate if block 1032 219 1032 minecraft:air
+expect ^Test passed$
+cmd tp TestClient 1032.5 201 1035.5 180 28
+client wait_chunks
+client camera {"pos":[1032.5,201,1035.5],"yaw":180,"pitch":28}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with alexscaves:licoroot_sprout
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client wait_position {"pos":[1032.5,201,1035.5],"tolerance":0.2}
+client look_at {"pos":[1032.5,200.99,1032.5]}
+client assert_result {"pointer":"/target/type","equals":"block"}
+client-step 6 use {"ticks":1}
+cmd execute if block 1032 201 1032 alexscaves:licoroot_sprout[stage=0] unless data entity TestClient Inventory[{id:"alexscaves:licoroot_sprout"}]
+expect ^Test passed$
+client look_at {"pos":[1032.5,201.16,1032.5]}
+client assert_result {"pointer":"/target/type","equals":"block"}
+client screenshot {"name":"licoroot-survival-sprout"}
+cmd item replace entity TestClient hotbar.1 with minecraft:bone_meal 64
+client hotbar_select {"slot":1}
+client-step 5 wait_ticks {"ticks":3}
+client-step 6 use {"ticks":1}
+client-step 5 wait_ticks {"ticks":4}
+client-step 6 use {"ticks":1}
+client-step 5 wait_ticks {"ticks":4}
+client-step 6 use {"ticks":1}
+client-step 5 wait_ticks {"ticks":4}
+client-step 6 use {"ticks":1}
+client-step 5 wait_ticks {"ticks":4}
+client-step 6 use {"ticks":1}
+client-step 5 wait_ticks {"ticks":4}
+client-step 6 use {"ticks":1}
+client-step 5 wait_ticks {"ticks":4}
+client-step 6 use {"ticks":1}
+client-step 5 wait_ticks {"ticks":4}
+client-step 6 use {"ticks":1}
+client-step 5 wait_ticks {"ticks":4}
+client-step 6 use {"ticks":1}
+client-step 5 wait_ticks {"ticks":4}
+client-step 6 use {"ticks":1}
+client-step 5 wait_ticks {"ticks":4}
+client-step 6 use {"ticks":1}
+client-step 5 wait_ticks {"ticks":4}
+client-step 6 use {"ticks":1}
+client-step 5 wait_ticks {"ticks":4}
+client-step 6 use {"ticks":1}
+client-step 5 wait_ticks {"ticks":4}
+client-step 6 use {"ticks":1}
+client-step 5 wait_ticks {"ticks":4}
+cmd clear TestClient minecraft:bone_meal 0
+expect Found (?:5[0-9]|6[0-3]) matching item
+cmd execute if block 1032 201 1032 alexscaves:licoroot[axis=y] if block 1032 209 1032 alexscaves:licoroot[axis=y] if block 1032 200 1032 alexscaves:block_of_chocolate[axis=y]
+expect ^Test passed$
+cmd gamemode creative TestClient
+cmd tp TestClient 1042.5 207 1042.5 135 -8
+client wait_chunks
+client camera {"pos":[1042.5,207,1042.5],"yaw":135,"pitch":-8}
+client look_at {"pos":[1032.5,209.5,1032.5]}
+client screenshot {"name":"licoroot-grown-trunk-and-canopy"}
+client assert_no_render_errors
+stop
