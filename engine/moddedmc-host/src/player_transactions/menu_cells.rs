@@ -37,6 +37,12 @@ fn valid_cell_descriptor(edit: &abi::MenuCellEdit, catalogue: bool) -> bool {
         || (catalogue && (!edit.archive.is_null() || edit.drop_count != 0)))
 }
 
+fn cells_belong_to(owner: &str, cells: &[block::ContentEntitySettlement]) -> bool {
+    cells
+        .iter()
+        .all(|cell| crate::content::block_owner(cell.expected.state.to_block()) == Some(owner))
+}
+
 unsafe fn compare_menu_as(
     raw: WorldRef,
     actor: EntityRef,
@@ -97,9 +103,7 @@ unsafe fn compare_menu_as(
     let menu = (edit.kind, edit.inventory);
     let view = if catalogue {
         crate::inventory_menu::catalogue_result_view_if(player, menu, |owner| {
-            cells.iter().all(|cell| {
-                crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
-            })
+            cells_belong_to(owner, &cells)
         })
     } else {
         crate::inventory_menu::withdrawal_view(player, menu, true)
