@@ -70,6 +70,21 @@ wait 1
 bot inventory-close
 await-cmd 8 \bRS_PORTABLE_ORIGINAL_CARGO$ && execute if data entity tester Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{StockChargeMark:48}}}] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[0] run say RS_PORTABLE_ORIGINAL_CARGO
 await-cmd 8 following entity data: 990L$ && data get entity tester Inventory[{Slot:1b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".stored
+# A finite neighbor powers up a different, already-open placed item catalogue.
+bot hotbar 3
+cmd setblock 2167 100 2152 refinedstorage:portable_grid
+cmd data merge block 2167 100 2152 {stored:0L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ChargeWake:49}}},amount:3L}]}}}}}
+bot use 2167 100 2152 north
+bot expect inventory-within 10 slot 47 minecraft:hopper 1
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 0 air 0
+cmd setblock 2167 99 2152 createaddition:modular_accumulator
+await-cmd 15 ^Test passed$ && execute if data block 2167 99 2152 EnergyCapacity
+cmd data merge block 2167 99 2152 {EnergyContent:{energy:22}}
+bot expect inventory-within 15 slot 0 minecraft:emerald 3
+await 15 \[bot\] expect inventory ok slot 0 emerald 3
+await-cmd 8 ^Test passed$ && execute if data block 2167 99 2152 {EnergyContent:{energy:0}} if data block 2167 100 2152 {stored:22L}
+bot inventory-close
 reject-log (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
 bot quit
 stop
