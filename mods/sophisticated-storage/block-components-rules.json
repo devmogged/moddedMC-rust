@@ -1,0 +1,33 @@
+{
+  "sha256": "a7dfcf7613d6a268c4edee29d9b0ccf53c84fc7c94d983ca034dbe4a8e8b0b49",
+  "namespace": "sophisticatedstorage",
+  "fields": {
+    "minecraft:custom_name": "displayName"
+  },
+  "groups": [
+    {
+      "templates": [
+        "{}barrel",
+        "{}chest",
+        "{}shulker_box",
+        "limited_{}barrel_1",
+        "limited_{}barrel_2",
+        "limited_{}barrel_3",
+        "limited_{}barrel_4"
+      ],
+      "values": [
+        "",
+        "copper_",
+        "iron_",
+        "gold_",
+        "diamond_",
+        "netherite_"
+      ]
+    }
+  ],
+  "native_functions": [
+    {
+      "type": "sophisticatedstorage:copy_storage_data"
+    }
+  ]
+}

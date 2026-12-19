@@ -37,6 +37,7 @@ mod names;
 mod packing;
 mod pages;
 mod paintbrush;
+mod release_block_components;
 mod release_catalog;
 mod release_conditions;
 mod release_finishers;

@@ -1,0 +1,47 @@
+# Alex's Caves 2.0.2: a stock Survival player admits a wild pack. No summoned
+# actors enter this positive control; the native case separately tests a priced
+# resident and the same named live actors after a cold boot.
+seed 12345
+area 10208 2 974 10245 24 991
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 10208 928 10255 991
+tick 30
+cmd execute if loaded 10209 11 974 if loaded 10227 11 990 if loaded 10242 13 970
+expect ^Test passed$
+cmd execute if biome 10218 11 983 alexscaves:forlorn_hollows
+expect ^Test passed$
+cmd fill 10209 2 974 10227 24 990 minecraft:stone
+cmd fill 10210 3 975 10226 23 989 minecraft:air
+cmd fill 10210 6 975 10226 6 989 minecraft:stone
+cmd fill 10210 10 975 10226 10 989 minecraft:stone
+cmd fill 10210 14 975 10226 14 989 minecraft:stone
+cmd fill 10210 18 975 10226 18 989 minecraft:stone
+cmd fill 10241 12 969 10244 16 972 minecraft:stone
+cmd fill 10242 13 970 10243 15 971 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client teleport {"pos":[10242.5,13,970.5]}
+client wait_chunks
+cmd execute unless entity @e[type=alexscaves:underzealot]
+expect ^Test passed$
+cmd gamerule minecraft:spawn_mobs true
+tick 2400
+cmd gamerule minecraft:spawn_mobs false
+cmd execute positioned 10242.5 13 970.5 if entity @e[type=alexscaves:underzealot,distance=..64]
+expect ^Test passed\. Count: (?:[4-9]|[1-9][0-9]+)$
+# Spectator inspection only after the admitted Survival encounter. Position the
+# camera by an actual member rather than replacing or posing the mob.
+cmd effect give TestClient minecraft:night_vision 90 0 true
+cmd gamemode spectator TestClient
+cmd execute positioned 10242.5 13 970.5 run tag @e[type=alexscaves:underzealot,distance=..64,limit=1,sort=nearest] add forlorn_seen
+cmd execute at @e[tag=forlorn_seen,limit=1] run tp TestClient ~ ~1.1 ~-2 facing entity @e[tag=forlorn_seen,limit=1] eyes
+client wait_chunks
+client screenshot {"name":"forlorn-naturally-born-underzealot"}
+client assert_no_render_errors
+stop

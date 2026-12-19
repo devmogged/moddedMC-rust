@@ -1,5 +1,8 @@
 //! Candicorn's ordinary, unmounted owner-defence combat from release 2.0.2.
-//! Rider meter, Licowitch possession and wild herd targeting are separate.
+//! Mounted native tack and rider-driven combat live in riding.
+mod riding;
+pub(crate) use riding::{interact as interact_tack, tick as tick_ridden};
+
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry, abi,
     content::World,
@@ -8,11 +11,12 @@ use moddedmc_api::{
     mobs::{self, AttributeOperation, MobsExtension},
 };
 
-const ID: &str = "alexscaves:candicorn";
+pub(crate) const ID: &str = "alexscaves:candicorn";
 const SPEED: &str = "minecraft:movement_speed";
 const RUNNING: &str = "alexscaves:candicorn_combat_speed";
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    riding::require()?;
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Movement)?;
     entities.require_extension(EntitiesExtension::CombatEffects)?;
@@ -28,6 +32,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    riding::register(registry)?;
     let invalid = |_| RegistrationError::InvalidDefinition;
     let goals = mob_ai::require_goals().map_err(invalid)?;
     goals.add(registry, ID, 1, NativeGoal::OwnerHurtByTarget)?;

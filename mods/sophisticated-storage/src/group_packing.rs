@@ -142,7 +142,14 @@ impl Payload {
         let item = blocks::storage(root.state)
             .and_then(|storage| crate::wood::decorate_drop(root.state, storage, &item))
             .unwrap_or(item);
-        let item = crate::names::decorate_item(&item, &root.nbt).unwrap_or(item);
+        let item = crate::names::packed(&[&self.id])
+            .rolled(
+                &self.id,
+                &item,
+                &root.nbt,
+                moddedmc_api::stacks::MAX_STACK_BYTES,
+            )
+            .unwrap_or(item);
         let linked = self
             .data
             .first()
@@ -785,7 +792,7 @@ pub(crate) fn place(ctx: &PreUseRay<'_>) -> bool {
         let mut payload = Payload::decode(&stack)?;
         // As in ordinary placement, the current item name wins over the
         // stored one. Restore it on the primary cell in the same transaction.
-        crate::names::restore_item_name(&stack, payload.data.first_mut()?);
+        crate::names::packed(&[&payload.id]).place(&payload.id, &stack, payload.data.first_mut()?);
         let (clicked, face) = ctx.block?;
         let fluids = fluid_world::require().ok()?;
         let origin = if fluids.inspect(ctx.world, clicked)?.replaceable {

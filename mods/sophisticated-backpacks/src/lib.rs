@@ -1414,9 +1414,16 @@ fn rename_from_screen(world: World<'_>, context: &[u8], name: &str) {
                     },
                 )
             } else {
-                if !worn::unique(world, entity, &snapshot.slots, ctx.root().0, ctx.root().1)
-                    || stack_bag(&snapshot.cursor).is_some_and(|(id, _)| id == ctx.root().0)
-                {
+                let (root, tier) = ctx.root();
+                let carries_root = |raw: &[u8]| stack_bag(raw).is_some_and(|(id, _)| id == root);
+                let present = ctx.guest_holder.map_or_else(
+                    || worn::unique(world, entity, &snapshot.slots, root, tier),
+                    |holder| {
+                        guest_write_allowed(world, entity, ctx, holder)
+                            && !snapshot.slots.iter().any(|raw| carries_root(raw))
+                    },
+                );
+                if !present || carries_root(&snapshot.cursor) {
                     return None;
                 }
                 transfers::commit(
@@ -1451,16 +1458,24 @@ fn guest_can_select_child(ctx: Context) -> bool {
 }
 
 fn workstation_page(page: u8) -> bool {
-    processing::craft_index(page).is_some()
+    processing::anvil_index(page).is_some()
+        || processing::cooking_page_kind(page).is_some()
+        || processing::craft_index(page).is_some()
         || processing::stone_index(page).is_some()
         || processing::smith_index(page).is_some()
 }
 
-/// These three upgrades use the same actual bag and result destination for
-/// a wearer and their guest. Special tabs not listed here stay private.
+/// Shared tools operate on a single physical wrapper, but the active player
+/// owns the cursor and the cost or award. Other specialized pages stay private.
 fn workstation_navigation(ctx: Context, tag: u64, quick_move: bool) -> Option<Destination> {
     Some(if ctx.page == UPGRADES {
+        if let Ok(page) = u8::try_from(tag)
+            && processing::cooking_page_kind(page).is_some()
+        {
+            return Some(Destination::Page(page));
+        }
         let (start, page) = [
+            (processing::ANVIL_OPEN, processing::ANVIL_FIRST_PAGE),
             (processing::CRAFT_OPEN, processing::CRAFT_FIRST_PAGE),
             (processing::STONE_OPEN, processing::STONE_FIRST_PAGE),
             (processing::SMITH_OPEN, processing::SMITH_FIRST_PAGE),
@@ -1468,8 +1483,16 @@ fn workstation_navigation(ctx: Context, tag: u64, quick_move: bool) -> Option<De
         .into_iter()
         .find(|(start, _)| (*start..*start + u64::from(MAX_UPGRADES)).contains(&tag))?;
         Destination::Page(page + (tag - start) as u8)
-    } else if workstation_page(ctx.page) && tag == processing::RECIPE_SHIFT {
+    } else if processing::recipe_index(ctx.page).is_some() && tag == processing::RECIPE_SHIFT {
         Destination::RecipeShift
+    } else if processing::anvil_index(ctx.page).is_some() {
+        match tag {
+            processing::ANVIL_TAKE => Destination::AnvilTake(recipe_output::target(quick_move)),
+            tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
+            _ => return None,
+        }
+    } else if processing::cooking_page_kind(ctx.page).is_some() && tag == u64::from(UPGRADES) {
+        Destination::Page(UPGRADES)
     } else if processing::stone_index(ctx.page).is_some() {
         match tag {
             processing::STONE_TAKE => Destination::StoneTake(recipe_output::target(quick_move)),
@@ -1527,7 +1550,8 @@ fn guest_destination_supported(ctx: Context, destination: Destination) -> bool {
             processing::stone_index(ctx.page).is_some()
         }
         Destination::SmithTake(_) => processing::smith_index(ctx.page).is_some(),
-        Destination::RecipeShift => workstation_page(ctx.page),
+        Destination::AnvilTake(_) => processing::anvil_index(ctx.page).is_some(),
+        Destination::RecipeShift => processing::recipe_index(ctx.page).is_some(),
         Destination::Page(page) if guest_filter_page(page) => {
             ctx.page == UPGRADES || ctx.page == page
         }
@@ -3796,6 +3820,15 @@ fn open(
     let smelting_state = smelting_page
         .then(|| processing::Smelting::on_page(&bag, page))
         .flatten();
+    // Automatic cooking has additional filter/upgrade controls. Only share
+    // a manual station until those controls have their own actual guest path.
+    if guest_holder.is_some()
+        && smelting_state
+            .as_ref()
+            .is_some_and(|(_, s)| s.automatic.is_some())
+    {
+        return false;
+    }
     let tank_state =
         tank_slot.and_then(|index| tank::Tank::decode(bag.upgrades.get(index)?.as_deref()?));
     let battery_state = battery_slot
@@ -4443,6 +4476,11 @@ fn open(
                         "minecraft:smithing_table",
                     );
                 } else if parent.is_none()
+                    && (guest_holder.is_none()
+                        || raw
+                            .as_deref()
+                            .and_then(processing::basic_cooking_kind)
+                            .is_some())
                     && let Some(kind) = raw.as_deref().and_then(processing::slot_cooking_kind)
                     && raw
                         .as_deref()
@@ -5735,14 +5773,6 @@ fn action(event: Action<'_>) {
         destination
     } else if workstation_page(ctx.page) {
         return;
-    } else if processing::anvil_index(ctx.page).is_some() {
-        match event.tag {
-            processing::ANVIL_TAKE => {
-                Destination::AnvilTake(recipe_output::target(event.quick_move))
-            }
-            tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
-            _ => return,
-        }
     } else if let Some(page) = ctx.selector_page() {
         if event.tag == u64::from(page) {
             Destination::Page(page)
@@ -5757,13 +5787,6 @@ fn action(event: Action<'_>) {
             return;
         }
     } else if ctx.page == UPGRADES
-        && u8::try_from(event.tag)
-            .ok()
-            .and_then(processing::cooking_page_kind)
-            .is_some()
-    {
-        Destination::Page(event.tag as u8)
-    } else if ctx.page == UPGRADES
         && (TANK_OPEN..TANK_OPEN + u64::from(MAX_UPGRADES)).contains(&event.tag)
     {
         Destination::Page(tank::FIRST_PAGE + (event.tag - TANK_OPEN) as u8)
@@ -5775,11 +5798,6 @@ fn action(event: Action<'_>) {
         && (XP_OPEN..XP_OPEN + u64::from(MAX_UPGRADES)).contains(&event.tag)
     {
         Destination::Page(xp::FIRST_PAGE + (event.tag - XP_OPEN) as u8)
-    } else if ctx.page == UPGRADES
-        && (processing::ANVIL_OPEN..processing::ANVIL_OPEN + u64::from(MAX_UPGRADES))
-            .contains(&event.tag)
-    {
-        Destination::Page(processing::ANVIL_FIRST_PAGE + (event.tag - processing::ANVIL_OPEN) as u8)
     } else if ctx.page == UPGRADES
         && (pump::OPEN..pump::OPEN + u64::from(MAX_UPGRADES)).contains(&event.tag)
     {
@@ -6405,6 +6423,15 @@ fn queue(world: World<'_>, owner: Owner, request: OpenRequest) {
         pending.insert((world.id(), owner.entity), (owner, request));
     }
 }
+/// Passive work is driven by the carrier, not by the player looking at the
+/// menu. Only an actual manual cooking screen projects this foreign result.
+fn cooking_view_of(ctx: Context, carrier: Owner) -> bool {
+    match ctx.guest_holder {
+        Some(wearer) => wearer == carrier && processing::cooking_page_kind(ctx.page).is_some(),
+        None => ctx.owner == carrier,
+    }
+}
+
 fn exclusive_linked_cooking_view(
     store: &Store,
     id: u64,
@@ -6417,7 +6444,7 @@ fn exclusive_linked_cooking_view(
         .filter(|ctx| store.canonical(ctx.root().0) == link.canonical);
     matching.next().is_some_and(|ctx| {
         ctx.bag == id
-            && ctx.owner == owner
+            && cooking_view_of(ctx, owner)
             && ctx.link == Some(link)
             && store.valid_context(ctx)
             && (processing::cooking_page_kind(ctx.page).is_some()
@@ -6530,7 +6557,7 @@ fn tick_cooking(
         let Ok(views) = ACTIVE.lock() else { return 0 };
         let Some(view) = views.get(&id) else { return 0 };
         let ctx = view.context;
-        if ctx.owner != owner
+        if !cooking_view_of(ctx, owner)
             || ctx.root().0 != id
             || !store.live_context(world, ctx)
             || placed.is_some_and(|placed| placed != ctx)
@@ -6700,7 +6727,7 @@ fn tick_cooking(
     };
     if committed && let (Some(text), Some(screen)) = (&status, screen) {
         host.entities
-            .with_entity_uuid(world, owner.uuid, |_, entity| {
+            .with_entity_uuid(world, context.owner.uuid, |_, entity| {
                 if let Some(player) = entity.as_player() {
                     host.screens.update(
                         &player,
@@ -6716,7 +6743,7 @@ fn tick_cooking(
     if committed && !native_projection && projection.is_some() {
         queue(
             world,
-            owner,
+            context.owner,
             OpenRequest::From {
                 context,
                 destination: Destination::Page(context.page),

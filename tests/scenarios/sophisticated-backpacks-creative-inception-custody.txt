@@ -1,0 +1,113 @@
+# An ordinary Inception child keeps its own storage across Creative parent placement and restart.
+mods target/mods/sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 2992 2992 3007 3007
+await-cmd 20 ^Test passed && execute if loaded 3005 300 3005
+cmd fill 3000 299 3000 3007 299 3007 minecraft:stone
+cmd tp tester 3005.5 300 3007.5 180 30
+await 10 \[bot\] teleported to .*3005\.5.*3007\.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:inception_upgrade
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:copper_backpack
+cmd item replace entity tester hotbar.3 with minecraft:diamond 7
+bot hotbar 0
+wait 0.5
+bot use-item main
+wait 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+wait 0.5
+bot expect slot 0 minecraft:paper 1
+bot inventory-click 45 left
+wait 1
+bot inventory-click 83 shift-left
+wait 0.5
+bot expect slot 0 minecraft:paper 1
+bot inventory-click 47 left
+wait 1
+bot expect slot 0 minecraft:paper 1
+bot inventory-click 0 left
+wait 1
+bot expect slot 0 minecraft:air 0
+bot inventory-click 84 shift-left
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+await 10 expect inventory ok slot 0 diamond 7
+bot inventory-close
+await-cmd 8 No items were found && clear tester minecraft:diamond 0
+cmd gamemode creative tester
+bot input sneak
+wait 0.4
+bot place 3005 299 3005 up
+await-cmd 8 ^Test passed && execute if block 3005 300 3005 sophisticatedbackpacks:iron_backpack_block if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1}]
+bot input none
+cmd gamemode survival tester
+bot quit
+await 15 tester lost connection|tester left the game
+cmd forceload remove all
+await-cmd 12 ^Test passed && execute unless entity @a
+wait 5
+cmd save-all flush
+await 40 Saved the game
+wait 2
+stop
+reject-log (?i)Timed out waiting for threads|unreleased nodes
+
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 3005.5 300 3007.5 180 30
+await-cmd 10 ^Test passed && execute if block 3005 300 3005 sophisticatedbackpacks:iron_backpack_block if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1}]
+# Drain the native GUI of the child in the placed Creative copy.
+bot use 3005 300 3005 south
+bot expect inventory-within 8 slot 0 sophisticatedbackpacks:copper_backpack 1
+await 10 expect inventory ok slot 0 .*copper_backpack 1
+bot inventory-click 47 left
+wait 0.5
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+await 10 expect inventory ok slot 0 diamond 7
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:diamond 7
+await 10 expect inventory ok cursor diamond 7
+bot inventory-click 83 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+bot inventory-close
+await-cmd 8 Found 7 matching item && clear tester minecraft:diamond 0
+# The original remains independent, and there are no extra child items outside either parent.
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 0 sophisticatedbackpacks:copper_backpack 1
+await 10 expect inventory ok slot 0 .*copper_backpack 1
+bot inventory-click 47 left
+wait 0.5
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+await 10 expect inventory ok slot 0 diamond 7
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:diamond 7
+await 10 expect inventory ok cursor diamond 7
+bot inventory-click 84 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+bot inventory-close
+await-cmd 8 Found 14 matching item && clear tester minecraft:diamond 0
+await-cmd 8 No items were found && clear tester sophisticatedbackpacks:copper_backpack 0
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+await 15 tester lost connection|tester left the game
+cmd forceload remove all
+await-cmd 12 ^Test passed && execute unless entity @a
+wait 5
+cmd save-all flush
+await 40 Saved the game
+wait 2
+stop
+reject-log (?i)Timed out waiting for threads|unreleased nodes

@@ -640,43 +640,76 @@ fn controller_drop(context: NativeBlockDrop<'_>) -> NativeBlockLootResult {
     if let Some(portable) = crate::portable_grid::drop_item(api, &context) {
         return portable;
     }
-    if !ordinary_state(api, context.state) {
+    let Some((def, _)) = blocks::kind(api.content, context.state) else {
         return NativeBlockLootResult::Keep;
-    }
-    let replacement = (|| {
-        let root = fastnbt::from_bytes::<Compound>(context.block_entity?).ok()?;
-        let buffer = Buffer::decode(&root)?;
-        let stack = Stack::parse(context.stack)?;
-        charged_drop(&stack, buffer.stored)
+    };
+    let Some(saved) = context.block_entity else {
+        return NativeBlockLootResult::Keep;
+    };
+    let charge = (|| {
+        if def.base() != CONTROLLER {
+            return None;
+        }
+        let buffer = Buffer::decode(&fastnbt::from_bytes::<Compound>(saved).ok()?)?;
+        charged_drop(&Stack::parse(context.stack)?, buffer.stored)
     })();
-    replacement.map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace)
+    // The original's energy loot function runs first. Decorate only the same released
+    // block's item, never a cost refund, portable inventory, or unrelated byproduct.
+    let named = crate::release_block_components::PLAN.rolled(
+        def.id,
+        charge.as_deref().unwrap_or(context.stack),
+        saved,
+        moddedmc_api::stacks::MAX_STACK_BYTES,
+    );
+    named
+        .or(charge)
+        .map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace)
 }
 
 fn controller_placed(context: &mut BlockItemPlaced<'_>) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
-    if !ordinary_state(api, context.state) {
+    let Some((def, _)) = blocks::kind(api.content, context.state) else {
+        return;
+    };
+    if !crate::release_block_components::PLAN.contains(def.id) {
         let _ = crate::portable_grid::placed(api, context);
         return;
     }
-    let Some(charge) =
-        Stack::parse(context.original).and_then(|stack| item_charge(&stack, capacity()))
+    let Ok(stack) = fastnbt::from_bytes::<Compound>(context.original) else {
+        return;
+    };
+    let charge = (def.base() == CONTROLLER)
+        .then(|| Stack::parse(context.original).and_then(|stack| item_charge(&stack, capacity())))
+        .flatten();
+    if charge.is_none() && !crate::release_block_components::PLAN.has_item_data(def.id, &stack) {
+        return;
+    }
+    let Some(before) = context
+        .world
+        .entity_snapshot(context.position)
+        .filter(|b| b.state == context.state)
     else {
         return;
     };
-    let Some((before, replacement, ())) =
-        settings::prepare::<Buffer, _>(context.world, context.position, |buffer| {
+    let Ok(mut saved) = fastnbt::from_bytes::<Compound>(&before.nbt) else {
+        return;
+    };
+    let charged = charge.is_some_and(|charge| {
+        settings::edit_image::<Buffer, _>(&mut saved, |buffer| {
             buffer.stored = charge;
             Some(())
         })
-    else {
-        return;
-    };
-    if ordinary_state(api, before.state) {
+        .is_some()
+    });
+    let named = crate::release_block_components::PLAN.place(def.id, &stack, &mut saved);
+    if (charged || named)
+        && let Ok(bytes) = fastnbt::to_bytes(&saved)
+    {
         context
             .world
-            .compare_entity(context.position, &before, &replacement);
+            .compare_entity(context.position, &before, &bytes);
     }
 }
 
