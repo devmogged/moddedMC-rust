@@ -15,11 +15,16 @@ use std::{
 
 mod config;
 mod generation_map;
+mod help;
+mod notices;
 mod patterns;
 mod shapes;
+#[cfg(test)]
+mod traversal_tests;
 mod trim;
 
-use patterns::{RegionCache, Snapshot};
+use notices::Recipient;
+use patterns::{RegionCache, RegionStep, Snapshot};
 use shapes::Shape;
 
 use moddedmc_api::{
@@ -155,6 +160,14 @@ impl Selection {
             Shape::Circle | Shape::Ellipse => Shape::Ellipse,
             shape => shape,
         };
+    }
+
+    fn select_square_border(&mut self, center_x: f64, center_z: f64, diameter: f64) {
+        self.center_x = center_x;
+        self.center_z = center_z;
+        self.radius = (diameter / 2.0).clamp(0.0, MAX_RADIUS);
+        self.radius_z = None;
+        self.shape = Shape::Square;
     }
 
     fn effective_pattern(self) -> Pattern {
@@ -480,6 +493,7 @@ struct Task {
     stopping: AtomicBool,
     events: Sender<Event>,
     checkpoint: Mutex<()>,
+    owner: Mutex<Option<Recipient>>,
     snapshot: OnceLock<Snapshot>,
     started: Instant,
     /// Last chunk handed out, for the progress line.
@@ -553,6 +567,7 @@ static TASKS: LazyLock<Mutex<Tasks>> = LazyLock::new(|| {
 static DRAINED: Condvar = Condvar::new();
 
 enum Event {
+    Region(Option<Box<[u8; 1024]>>),
     Chunk {
         index: u64,
         pos: ChunkPos,
@@ -562,13 +577,12 @@ enum Event {
     Wake,
 }
 
-fn launch(
-    chunks: Chunks,
-    world: &str,
-    selection: Selection,
-    skip: u64,
-    csv_name: Option<String>,
-) -> bool {
+fn launch(chunks: Chunks, world: &str, saved: SavedTask, csv_name: Option<String>) -> bool {
+    let SavedTask {
+        selection,
+        done: skip,
+        owner,
+    } = saved;
     if trim::active(world).is_some() {
         return false;
     }
@@ -593,6 +607,7 @@ fn launch(
         stopping: AtomicBool::new(false),
         events,
         checkpoint: Mutex::new(()),
+        owner: Mutex::new(owner),
         snapshot: OnceLock::new(),
         started: Instant::now(),
         current: Mutex::new({
@@ -617,6 +632,37 @@ fn launch(
     }
     tasks.running.insert(world.to_owned(), task);
     true
+}
+
+#[cfg(test)]
+#[test]
+fn selecting_the_vanilla_border_replaces_shape_and_second_radius() {
+    let mut selection = Selection {
+        center_x: -16.,
+        center_z: 32.,
+        radius: 32.,
+        radius_z: Some(16.),
+        shape: Shape::Ellipse,
+        ..Selection::default()
+    };
+    assert!(!selection.contains(ChunkPos(1, 4)));
+
+    selection.select_square_border(-16., 32., 64.);
+    assert_eq!(selection.center_chunk(), (-1, 2));
+    assert_eq!(selection.radius, 32.);
+    assert!(selection.radius_z.is_none());
+    assert_eq!(selection.shape, Shape::Square);
+    for corner in [
+        ChunkPos(-3, 0),
+        ChunkPos(-3, 4),
+        ChunkPos(1, 0),
+        ChunkPos(1, 4),
+    ] {
+        assert!(selection.contains(corner));
+    }
+    assert!(!selection.contains(ChunkPos(2, 4)));
+    assert!(!selection.contains(ChunkPos(1, 5)));
+    assert_eq!(selection.total(), 25);
 }
 
 fn task_file_name(world: &str) -> String {
@@ -645,7 +691,26 @@ fn legacy_task_name(world: &str) -> Option<String> {
     {
         return None;
     }
-    Some(format!("{}.properties", world.replace(':', "_")))
+    if let Some((namespace, path)) = world.split_once(':')
+        && (namespace.is_empty()
+            || namespace.contains('/')
+            || path.is_empty()
+            || path.contains(':'))
+    {
+        return None;
+    }
+    let stem = world.replace(':', "_");
+    // Before the first '/', any interior underscore can be the old namespace
+    // separator. With no world identity in the checkpoint body, do not guess
+    // which of two possible dimensions owns it (including during cancellation).
+    let first = stem.split('/').next()?;
+    let possible_separators = first
+        .bytes()
+        .enumerate()
+        .filter(|&(i, byte)| byte == b'_' && i > 0 && i + 1 < first.len())
+        .count();
+    let expected = usize::from(world.contains(':'));
+    (possible_separators == expected).then(|| format!("{stem}.properties"))
 }
 
 fn legacy_task_file(world: &str) -> Option<PathBuf> {
@@ -653,8 +718,22 @@ fn legacy_task_file(world: &str) -> Option<PathBuf> {
     Some(moddedmc_api::data_dir().join("tasks").join(name))
 }
 
-/// Chunky-style properties: the selection and how many chunks are done.
-fn task_text(s: Selection, done: u64) -> String {
+struct SavedTask {
+    selection: Selection,
+    done: u64,
+    owner: Option<Recipient>,
+}
+
+/// Optional recipient metadata never changes a checkpoint's completed prefix.
+fn task_text(saved: SavedTask) -> String {
+    let SavedTask {
+        selection: s,
+        done,
+        owner,
+    } = saved;
+    let owner = owner.map_or_else(String::new, |id| {
+        format!("owner-uuid={:032x}\n", u128::from_be_bytes(id))
+    });
     let radius_z = s
         .radius_z
         .map_or_else(String::new, |z| format!("radius-z={z}\n"));
@@ -672,7 +751,7 @@ radius={}
 order={}
 rate-limit={}
 chunks={done}
-{snapshot}",
+{snapshot}{owner}",
         s.center_x,
         s.center_z,
         s.radius,
@@ -682,12 +761,29 @@ chunks={done}
     )
 }
 
-fn parse_task(text: &str) -> Option<(Selection, u64)> {
-    let value = |key: &str| {
-        text.lines()
-            .filter_map(|line| line.trim().split_once('='))
-            .find_map(|(name, value)| (name == key).then_some(value.trim()))
-    };
+fn parse_task(text: &str) -> Option<SavedTask> {
+    let mut fields = BTreeMap::new();
+    for (name, value) in text.lines().filter_map(|line| line.trim().split_once('=')) {
+        // Unfamiliar extension keys are harmless. Known fields must be unique.
+        if matches!(
+            name,
+            "center-x"
+                | "center-z"
+                | "radius"
+                | "radius-z"
+                | "shape"
+                | "order"
+                | "rate-limit"
+                | "chunks"
+                | "snapshot"
+                | "snapshot-total"
+                | "owner-uuid"
+        ) && fields.insert(name, value.trim()).is_some()
+        {
+            return None;
+        }
+    }
+    let value = |key: &str| fields.get(key).copied();
     let number = |key: &str| bounded_number(value(key)?.parse().ok()?);
     let pattern = Pattern::from_checkpoint(value("order"))?;
     let shape = Shape::parse(value("shape")?)?;
@@ -724,41 +820,191 @@ fn parse_task(text: &str) -> Option<(Selection, u64)> {
             .filter(|&rate| rate <= i32::MAX as u32)?,
     };
     let done = value("chunks")?.parse::<u64>().ok()?;
-    (done <= selection.total()).then_some((selection, done))
+    let owner = value("owner-uuid")
+        .filter(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .and_then(|s| u128::from_str_radix(s, 16).ok())
+        .map(u128::to_be_bytes);
+    (done <= selection.total()).then_some(SavedTask {
+        selection,
+        done,
+        owner,
+    })
 }
 
-fn read_task(world: &str) -> Option<(Selection, u64)> {
-    let file = task_file(world);
-    let text = match fs::read_to_string(&file) {
-        Ok(text) => text,
+fn read_task(world: &str) -> Option<SavedTask> {
+    read_task_at(&task_file(world), || legacy_task_file(world))
+}
+
+fn read_task_at(
+    file: &std::path::Path,
+    legacy_path: impl FnOnce() -> Option<PathBuf>,
+) -> Option<SavedTask> {
+    match fs::read_to_string(file) {
+        Ok(text) => parse_task(&text),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let legacy = legacy_task_file(world)?;
+            let legacy = legacy_path()?;
             let text = fs::read_to_string(&legacy).ok()?;
+            // Only move a checkpoint once it passes structural checks. Otherwise a
+            // read-only progress query could promote a malformed legacy file.
+            let saved = parse_task(&text)?;
             if let Some(parent) = file.parent() {
                 let _ = fs::create_dir_all(parent);
             }
-            let _ = fs::rename(&legacy, &file);
-            text
+            let _ = fs::rename(&legacy, file);
+            Some(saved)
         }
-        Err(_) => return None,
-    };
-    parse_task(&text)
+        Err(_) => None,
+    }
 }
 
-fn remove_saved_task(world: &str) -> std::io::Result<bool> {
-    let snapshot = read_task(world).and_then(|(selection, _)| selection.snapshot);
-    let mut removed = false;
-    let mut paths = vec![task_file(world)];
-    if let Some(legacy) = legacy_task_file(world) {
-        paths.push(legacy);
+#[cfg(test)]
+#[test]
+fn legacy_checkpoint_is_only_promoted_after_validation() {
+    let base = std::env::temp_dir().join(format!(
+        "chunky-legacy-checkpoint-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&base).unwrap();
+    let primary = base.join("encoded.properties");
+    let legacy = base.join("minecraft_overworld.properties");
+    let read = || read_task_at(&primary, || Some(legacy.clone()));
+    fs::write(&legacy, "chunks=broken\n").unwrap();
+    assert!(read().is_none());
+    assert!(!primary.exists());
+    assert_eq!(fs::read_to_string(&legacy).unwrap(), "chunks=broken\n");
+
+    let valid = task_text(SavedTask {
+        selection: Selection::default(),
+        done: 3,
+        owner: Some([9; 16]),
+    });
+    let ambiguous = format!("{valid}chunks=4\n");
+    fs::write(&legacy, &ambiguous).unwrap();
+    assert!(read().is_none());
+    assert!(!primary.exists());
+    assert_eq!(fs::read_to_string(&legacy).unwrap(), ambiguous);
+
+    // An unfamiliar extension may be repeated without changing old work.
+    fs::write(&legacy, format!("{valid}extension=1\nextension=2\n")).unwrap();
+    let saved = read().unwrap();
+    assert_eq!(saved.done, 3);
+    assert!(!legacy.exists());
+    fs::remove_file(&primary).unwrap();
+
+    fs::write(&legacy, &valid).unwrap();
+    fs::write(&primary, "chunks=bad-current\n").unwrap();
+    assert!(read().is_none());
+    assert_eq!(
+        fs::read_to_string(&primary).unwrap(),
+        "chunks=bad-current\n"
+    );
+    assert_eq!(fs::read_to_string(&legacy).unwrap(), valid);
+
+    fs::remove_file(&primary).unwrap();
+    let saved = read().unwrap();
+    assert_eq!(saved.done, 3);
+    assert_eq!(saved.owner, Some([9; 16]));
+    assert_eq!(fs::read_to_string(&primary).unwrap(), valid);
+    assert!(!legacy.exists());
+    fs::remove_file(&primary).unwrap();
+    fs::remove_dir(&base).unwrap();
+}
+
+#[cfg(test)]
+#[test]
+fn checkpoint_rejects_duplicate_traversal_and_list_snapshot_fields() {
+    let selection = Selection {
+        pattern: Pattern::Csv,
+        snapshot: Some(Snapshot { id: 7, total: 9 }),
+        ..Selection::default()
+    };
+    let text = task_text(SavedTask {
+        selection,
+        done: 4,
+        owner: Some([9; 16]),
+    });
+    for conflicting in [
+        "chunks=5",
+        "order=world",
+        "snapshot=0000000000000008",
+        "snapshot-total=10",
+        "owner-uuid=08080808080808080808080808080808",
+        "radius-z=14\nradius-z=16",
+    ] {
+        assert!(parse_task(&format!("{text}{conflicting}\n")).is_none());
     }
-    for path in paths {
+    let saved = parse_task(&text).unwrap();
+    let snapshot = saved.selection.snapshot.unwrap();
+    assert_eq!((saved.done, snapshot.id, snapshot.total), (4, 7, 9));
+    assert_eq!(saved.owner, Some([9; 16]));
+}
+
+#[cfg(test)]
+#[test]
+fn ambiguous_legacy_checkpoint_is_not_promoted_or_removed_by_either_world() {
+    let base = std::env::temp_dir().join(format!(
+        "chunky-legacy-alias-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&base).unwrap();
+    let legacy = base.join("old_pack_survival.properties");
+    let text = task_text(SavedTask {
+        selection: Selection::default(),
+        done: 3,
+        owner: Some([9; 16]),
+    });
+    fs::write(&legacy, &text).unwrap();
+    for world in ["old:pack_survival", "old_pack:survival"] {
+        let primary = base.join(task_file_name(world));
+        let candidate = || legacy_task_name(world).map(|name| base.join(name));
+        assert!(candidate().is_none());
+        assert!(read_task_at(&primary, candidate).is_none());
+        assert!(!primary.exists());
+        assert!(!remove_checkpoint_files(primary.clone(), candidate()).unwrap());
+
+        // A current encoded checkpoint remains readable and cancellable.
+        fs::write(&primary, &text).unwrap();
+        assert_eq!(read_task_at(&primary, candidate).unwrap().done, 3);
+        assert!(remove_checkpoint_files(primary.clone(), candidate()).unwrap());
+        assert!(!primary.exists());
+        assert_eq!(fs::read_to_string(&legacy).unwrap(), text);
+    }
+    assert_eq!(
+        legacy_task_name("old:pack/survival_v2").as_deref(),
+        Some("old_pack/survival_v2.properties")
+    );
+    assert_eq!(
+        legacy_task_name("minecraft:overworld").as_deref(),
+        Some("minecraft_overworld.properties")
+    );
+    assert!(legacy_task_name("minecraft:the_nether").is_none());
+    assert!(legacy_task_name("minecraft:the_end").is_none());
+    fs::remove_dir_all(&base).unwrap();
+}
+
+fn remove_checkpoint_files(primary: PathBuf, legacy: Option<PathBuf>) -> std::io::Result<bool> {
+    let mut removed = false;
+    for path in std::iter::once(primary).chain(legacy) {
         match fs::remove_file(path) {
             Ok(()) => removed = true,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(error),
         }
     }
+    Ok(removed)
+}
+
+fn remove_saved_task(world: &str) -> std::io::Result<bool> {
+    let snapshot = read_task(world).and_then(|saved| saved.selection.snapshot);
+    let removed = remove_checkpoint_files(task_file(world), legacy_task_file(world))?;
     if let Some(snapshot) = snapshot {
         snapshot.remove(world);
     }
@@ -803,7 +1049,12 @@ fn save_task(task: &Task, prefix: u64) {
     if selection.pattern.is_list() && selection.snapshot.is_none() {
         return;
     }
-    if let Err(err) = write_checkpoint(&task.world, selection, prefix) {
+    let saved = SavedTask {
+        selection,
+        done: prefix,
+        owner: *lock(&task.owner),
+    };
+    if let Err(err) = write_checkpoint(&task.world, saved) {
         moddedmc_api::warn(&format!(
             "[Chunky] can't save the task for {}: {err}",
             task.world
@@ -811,13 +1062,16 @@ fn save_task(task: &Task, prefix: u64) {
     }
 }
 
-fn write_checkpoint(world: &str, selection: Selection, prefix: u64) -> std::io::Result<()> {
-    let file = task_file(world);
+fn write_checkpoint(world: &str, saved: SavedTask) -> std::io::Result<()> {
+    write_checkpoint_file(task_file(world), saved)
+}
+
+fn write_checkpoint_file(file: PathBuf, saved: SavedTask) -> std::io::Result<()> {
     let temp = file.with_extension("tmp");
     if let Some(dir) = file.parent() {
         fs::create_dir_all(dir)?;
     }
-    fs::write(&temp, task_text(selection, prefix))?;
+    fs::write(&temp, task_text(saved))?;
     fs::rename(temp, file)
 }
 
@@ -981,7 +1235,8 @@ fn run(
         }
         let paused = || task.paused.load(Relaxed) || task.paused_for_players.load(Relaxed);
         rate.update(now, task.rate_limit.load(Relaxed));
-        while sent < total && pending.len() < limit && !paused() && !ended() {
+        let active = || !paused() && !ended();
+        while sent < total && pending.len() < limit && !cache.waiting() && active() {
             let Some(&pos) = positions.peek() else {
                 task.stopping.store(true, Relaxed);
                 break;
@@ -995,17 +1250,40 @@ fn run(
                 task.done.fetch_add(1, Relaxed);
                 continue;
             }
-            let status = if config.force_load_existing_chunks {
-                moddedmc_api::abi::REGION_STATUS_UNKNOWN
-            } else {
-                cache.status(chunks, &task.world, pos)
+            // A cold saved region can take longer than the checkpoint interval.
+            // Keep handling pause, cancel, completions and checkpoints meanwhile.
+            let Some(step) = cache.poll(
+                pos,
+                config.force_load_existing_chunks,
+                active,
+                |ChunkPos(x, z)| {
+                    let events = task.events.clone();
+                    chunks.region_status(&task.world, x, z, move |status| {
+                        let _ = events.send(Event::Region(status.map(Box::new)));
+                    })
+                },
+            ) else {
+                break;
             };
-            if status == moddedmc_api::abi::REGION_STATUS_FULL {
-                positions.next();
-                sent += 1;
-                task.done.fetch_add(1, Relaxed);
-                *lock(&task.current) = pos;
-                continue;
+            match step {
+                RegionStep::SkipFull => {
+                    positions.next();
+                    sent += 1;
+                    task.done.fetch_add(1, Relaxed);
+                    *lock(&task.current) = pos;
+                    continue;
+                }
+                RegionStep::Stop(reason) => {
+                    // Existence alone doesn't establish Full, and force-loading an
+                    // unreadable slot could regenerate it. Leave this cursor unsent.
+                    moddedmc_api::warn(&format!(
+                        "[Chunky] {} chunk ({}, {}): {reason}; check saved terrain before continuing.",
+                        task.world, pos.0, pos.1
+                    ));
+                    task.stopping.store(true, Relaxed);
+                    break;
+                }
+                RegionStep::Generate => {}
             }
             let now = Instant::now();
             if rate.wake_at(now, pending.len()) > now {
@@ -1026,14 +1304,7 @@ fn run(
                     generated,
                 });
             };
-            let accepted = if config.force_load_existing_chunks
-                || patterns::requires_full_generation(status)
-            {
-                chunks.generate_full(&task.world, pos.0, pos.1, complete)
-            } else {
-                chunks.ensure_generated(&task.world, pos.0, pos.1, complete)
-            };
-            if !accepted {
+            if !chunks.generate_full(&task.world, pos.0, pos.1, complete) {
                 fail(pos, "generation request refused");
                 break;
             }
@@ -1041,7 +1312,8 @@ fn run(
             pending.insert(sent, generation);
             sent += 1;
         }
-        if pending.is_empty() && (sent == total || ended()) {
+        // A stopped worker must drain the accepted region callback too.
+        if pending.is_empty() && !cache.waiting() && (sent == total || ended()) {
             break;
         }
 
@@ -1058,13 +1330,18 @@ fn run(
             checkpoint_at = now + PROGRESS_EVERY;
         }
         let next_periodic = checkpoint_at.min(report_at).min(player_check_at);
-        let next_wake =
-            if sent < total && pending.len() < limit && !paused() && !ended() && rate.limit > 0 {
-                next_periodic.min(rate.wake_at(now, pending.len()))
-            } else {
-                next_periodic
-            };
+        let next_wake = if sent < total
+            && pending.len() < limit
+            && !cache.waiting()
+            && active()
+            && rate.limit > 0
+        {
+            next_periodic.min(rate.wake_at(now, pending.len()))
+        } else {
+            next_periodic
+        };
         match receive.recv_timeout(next_wake.saturating_duration_since(Instant::now())) {
+            Ok(Event::Region(status)) => cache.complete(status),
             Ok(Event::Chunk {
                 index,
                 pos,
@@ -1092,7 +1369,7 @@ fn run(
     }
 
     if task.stopping.load(Relaxed) && !task.cancelled.load(Relaxed) {
-        save_task(task, sent.min(failed_at));
+        save_task(task, completed_prefix(&pending, sent, failed_at));
         moddedmc_api::info(&format!(
             "[Chunky] Task stopped for {}; /chunky continue resumes it.",
             task.world
@@ -1105,12 +1382,15 @@ fn run(
         if task.cancelled.load(Relaxed) {
             moddedmc_api::info(&format!("[Chunky] Task cancelled for {}.", task.world));
         } else {
-            moddedmc_api::info(&format!(
+            let message = format!(
                 "[Chunky] Task finished for {}. Processed: {} chunks (100.00%), Total time: {}",
                 task.world,
                 task.done.load(Relaxed),
                 clock(task.started.elapsed().as_secs_f64())
-            ));
+            );
+            // GenerationTask sends the final update before checking silent mode.
+            moddedmc_api::info(&message);
+            notices::queue(*lock(&task.owner), message);
         }
     }
 }
@@ -1135,8 +1415,8 @@ fn started() {
         return;
     };
     for dimension in world.dimensions() {
-        if let Some((selection, prefix)) = read_task(dimension)
-            && launch(chunks, dimension, selection, prefix, None)
+        if let Some(saved) = read_task(dimension)
+            && launch(chunks, dimension, saved, None)
         {
             moddedmc_api::info(&format!("[Chunky] Task continuing for {dimension}."));
         }
@@ -1175,9 +1455,68 @@ const DEBUG_ERRORS: u64 = 44;
 static LOG_ERRORS: AtomicBool = AtomicBool::new(false);
 
 static SELECTED_WORLD: Mutex<Option<String>> = Mutex::new(None);
-static PENDING: LazyLock<Mutex<HashMap<Option<String>, PendingAction>>> =
-    LazyLock::new(Default::default);
+static PENDING: LazyLock<Mutex<Confirmations>> = LazyLock::new(Default::default);
 static COMMAND_SERIAL: Mutex<()> = Mutex::new(());
+
+#[derive(Default)]
+struct Confirmations {
+    by_actor: HashMap<Option<String>, (Instant, PendingAction)>,
+}
+
+impl Confirmations {
+    fn insert(&mut self, actor: Option<String>, action: PendingAction, now: Instant) {
+        self.by_actor.insert(actor, (now, action));
+    }
+
+    fn take(&mut self, actor: &Option<String>, now: Instant) -> Option<PendingAction> {
+        // Chunky 1.5.120 PendingAction.hasExpired is strictly past one minute.
+        // Use elapsed time, not game ticks or an adjustable wall clock.
+        self.by_actor
+            .retain(|_, (created, _)| now.duration_since(*created) <= Duration::from_secs(60));
+        self.by_actor.remove(actor).map(|(_, action)| action)
+    }
+}
+
+#[cfg(test)]
+mod confirmation_tests {
+    use super::*;
+
+    #[test]
+    fn expires_after_one_minute_without_consuming_another_senders_request() {
+        let start = Instant::now();
+        let mut pending = Confirmations::default();
+        let player = Some("Alex".to_owned());
+        pending.insert(None, PendingAction::Cancel(vec![]), start);
+        pending.insert(
+            player.clone(),
+            PendingAction::Cancel(vec![]),
+            start + Duration::from_millis(1),
+        );
+        let now = start + Duration::from_millis(60_001);
+        assert!(pending.take(&None, now).is_none());
+        assert!(pending.take(&player, now).is_some());
+        assert!(pending.take(&player, now).is_none());
+    }
+
+    #[test]
+    fn replacement_gets_its_own_deadline() {
+        let mut pending = Confirmations::default();
+        let start = Instant::now();
+        pending.insert(None, PendingAction::Cancel(vec![]), start);
+        pending.insert(
+            None,
+            PendingAction::Start {
+                targets: vec![],
+                selection: CommandSelection::default(),
+            },
+            start + Duration::from_secs(40),
+        );
+        assert!(matches!(
+            pending.take(&None, start + Duration::from_secs(70)),
+            Some(PendingAction::Start { .. })
+        ));
+    }
+}
 
 enum PendingAction {
     Start {
@@ -1237,7 +1576,7 @@ impl TaskTarget {
 }
 
 fn checkpoint_contents(dimension: &str) -> Option<String> {
-    read_task(dimension).map(|(selection, done)| task_text(selection, done))
+    read_task(dimension).map(task_text)
 }
 
 const fn lit(parent: Option<u32>, name: &str, tag: Option<u64>) -> Node<'_> {
@@ -1335,12 +1674,16 @@ struct Interfaces {
 static BOSS_BARS: OnceLock<(content::Content, Effects, Entities)> = OnceLock::new();
 
 fn show_progress(world: content::World<'_>, tick: u64, _: &[content::ContentEvent]) {
-    if !tick.is_multiple_of(20) || config::get().silent {
+    if !tick.is_multiple_of(20) {
         return;
     }
     let Some(&(_, effects, entities)) = BOSS_BARS.get() else {
         return;
     };
+    notices::deliver(world, entities);
+    if config::get().silent {
+        return;
+    }
     let tasks: Vec<_> = lock(&TASKS)
         .running
         .values()
@@ -1474,7 +1817,9 @@ impl Mod for Chunky {
         world_node(&mut nodes, border, WORLD_BORDER);
         nodes.push(lit(None, "spawn", Some(SPAWN)));
         nodes.push(lit(None, "confirm", Some(CONFIRM)));
+        let help = nodes.len() as u32;
         nodes.push(lit(None, "help", Some(HELP)));
+        words(&mut nodes, help, &[("page", Some(HELP))]);
         nodes.push(lit(None, "silent", Some(SILENT)));
         let quiet = nodes.len() as u32;
         nodes.push(lit(None, "quiet", None));
@@ -1576,56 +1921,97 @@ impl Mod for Chunky {
         };
         let (message, result) = match tag {
             HELP => (
-                "[Chunky] Selection: world, center, spawn, worldborder, radius, corners, shape, pattern, selection. Tasks: start [world|*], pause, continue, cancel, confirm, progress, limit, quiet, silent, reload, debug map, debug errors, trim.".to_owned(), 1,
+                help::menu(
+                    command.player.is_some(),
+                    api.commands.string(&command, "page").as_deref(),
+                ),
+                1,
             ),
             TRIM | TRIM_INSIDE | TRIM_OUTSIDE => {
                 let inside = tag == TRIM_INSIDE;
                 let filter = api.commands.string(&command, "filters").unwrap_or_default();
-                let prepared = start_selection(api.commands, &command, name).zip(trim::filters(&filter, std::time::SystemTime::now()));
+                let prepared = start_selection(api.commands, &command, name)
+                    .zip(trim::filters(&filter, std::time::SystemTime::now()));
                 if !api.chunks.supports_saved_trim() {
                     ("[Chunky] This host cannot trim saved chunks.".to_owned(), 0)
                 } else if let Some((configured, bounds)) = prepared {
                     let selection = configured.selection;
-                    lock(&PENDING).insert(actor(), PendingAction::Trim { dimension: name.to_owned(), selection, inside, bounds });
+                    lock(&PENDING).insert(
+                        actor(),
+                        PendingAction::Trim {
+                            dimension: name.to_owned(),
+                            selection,
+                            inside,
+                            bounds,
+                        },
+                        Instant::now(),
+                    );
                     let side = if inside { "inside" } else { "outside" };
-                    (format!("{}\n[Chunky] Use /chunky confirm to delete saved chunks {side} this selection in {name}. Filters: {filter}", describe_selection(name, selection)), 1)
+                    (
+                        format!(
+                            "{}\n[Chunky] Use /chunky confirm to delete saved chunks {side} this selection in {name}. This permanently deletes chunks. Back up the world first. Confirm within 60 seconds. Filters: {filter}",
+                            describe_selection(name, selection)
+                        ),
+                        1,
+                    )
                 } else {
                     ("[Chunky] Invalid trim selection or filters.".to_owned(), 0)
                 }
             }
             DEBUG_ERRORS => {
-                let status = if LOG_ERRORS.fetch_xor(true, Relaxed) { "disabled" } else { "enabled" };
+                let status = if LOG_ERRORS.fetch_xor(true, Relaxed) {
+                    "disabled"
+                } else {
+                    "enabled"
+                };
                 (format!("[Chunky] Error logging {status}."), 1)
             }
             DEBUG_MAP => {
                 let selection = lock(&COMMAND_SELECTION).selection;
-                match generation_map::start(api.chunks, name.to_owned(), selection) {
-                    Ok(()) => (format!("[Chunky] Scanning chunks for a generation map of {name}."), 1),
-                    Err(error) => (format!("[Chunky] Couldn't start a generation map: {error}"), 0),
+                let recipient = notices::recipient(api.commands, &command);
+                match generation_map::start(api.chunks, name.to_owned(), selection, recipient) {
+                    Ok(()) => (
+                        format!("[Chunky] Scanning chunks for a generation map of {name}."),
+                        1,
+                    ),
+                    Err(error) => (
+                        format!("[Chunky] Couldn't start a generation map: {error}"),
+                        0,
+                    ),
                 }
-            },
+            }
             SILENT => {
                 let silent = !config::get().silent;
                 config::update(|config| config.silent = silent);
                 (format!("[Chunky] Silent mode: {silent}."), 1)
             }
             QUIET => {
-                let Some(interval) = api.commands.integer(&command, "interval") else { return 0 };
+                let Some(interval) = api.commands.integer(&command, "interval") else {
+                    return 0;
+                };
                 let interval = interval.max(0) as u32;
                 config::update(|config| config.update_interval = interval);
-                (format!("[Chunky] Progress interval: {interval} seconds."), 1)
+                (
+                    format!("[Chunky] Progress interval: {interval} seconds."),
+                    1,
+                )
             }
-            RELOAD => if config::reload() {
-                ("[Chunky] Configuration reloaded.".to_owned(), 1)
-            } else {
-                ("[Chunky] Configuration reload rejected.".to_owned(), 0)
-            },
+            RELOAD => {
+                if config::reload() {
+                    ("[Chunky] Configuration reloaded.".to_owned(), 1)
+                } else {
+                    ("[Chunky] Configuration reload rejected.".to_owned(), 0)
+                }
+            }
             RELOAD_TASKS => {
                 if lock(&TASKS).running.is_empty() {
-                    lock(&PENDING).clear();
+                    *lock(&PENDING) = Confirmations::default();
                     ("[Chunky] Checkpoints reloaded.".to_owned(), 1)
                 } else {
-                    ("[Chunky] Wait for running tasks before reloading checkpoints.".to_owned(), 0)
+                    (
+                        "[Chunky] Wait for running tasks before reloading checkpoints.".to_owned(),
+                        0,
+                    )
                 }
             }
             WORLD => {
@@ -1633,21 +2019,27 @@ impl Mod for Chunky {
                 (format!("[Chunky] Selected world {name}."), 1)
             }
             SPAWN | WORLD_BORDER => match api.world.selection_bounds(name) {
-                Some(bounds) if tag == SPAWN => (update_selection(name, |s| {
-                    s.center_x = f64::from(bounds.spawn.x);
-                    s.center_z = f64::from(bounds.spawn.z);
-                }), 1),
+                Some(bounds) if tag == SPAWN => (
+                    update_selection(name, |s| {
+                        s.center_x = f64::from(bounds.spawn.x);
+                        s.center_z = f64::from(bounds.spawn.z);
+                    }),
+                    1,
+                ),
                 Some(bounds) => {
                     if requested.is_some() {
                         *lock(&SELECTED_WORLD) = Some(name.to_owned());
                     }
-                    (update_selection(name, |s| {
-                        s.center_x = bounds.border_center_x;
-                        s.center_z = bounds.border_center_z;
-                        let radius = (bounds.border_diameter / 2.0).clamp(0.0, MAX_RADIUS);
-                        s.radius = radius;
-                        s.radius_z = None;
-                    }), 1)
+                    (
+                        update_selection(name, |s| {
+                            s.select_square_border(
+                                bounds.border_center_x,
+                                bounds.border_center_z,
+                                bounds.border_diameter,
+                            );
+                        }),
+                        1,
+                    )
                 }
                 None => ("[Chunky] World bounds are unavailable.".to_owned(), 0),
             },
@@ -1719,10 +2111,7 @@ impl Mod for Chunky {
                 )
             }
             SELECTION => (
-                describe_selection(
-                    name,
-                    lock(&COMMAND_SELECTION).selection,
-                ),
+                describe_selection(name, lock(&COMMAND_SELECTION).selection),
                 1,
             ),
             LIMIT => {
@@ -1749,14 +2138,21 @@ impl Mod for Chunky {
             }
             START | START_ALL => {
                 let Some(selection) = start_selection(api.commands, &command, name) else {
-                    api.commands.feedback(&command, "[Chunky] Invalid start selection.");
+                    api.commands
+                        .feedback(&command, "[Chunky] Invalid start selection.");
                     return 0;
                 };
                 let targets: Vec<_> = task_worlds(api.world, (tag == START).then_some(name))
                     .map(TaskTarget::capture)
                     .filter(|target| {
                         if target.running.is_some() || target.trimming.is_some() {
-                            api.commands.feedback(&command, &format!("[Chunky] A task is already running for {}.", target.dimension));
+                            api.commands.feedback(
+                                &command,
+                                &format!(
+                                    "[Chunky] A task is already running for {}.",
+                                    target.dimension
+                                ),
+                            );
                             return false;
                         }
                         true
@@ -1765,11 +2161,26 @@ impl Mod for Chunky {
                 if targets.is_empty() {
                     return 0;
                 }
-                if let Some(limit) = api.radius_limit.filter(|limit| selection.selection.radius > *limit) {
-                    (format!("[Chunky] Your host has limited the maximum pre-generation radius to {limit} to avoid excessive disk space usage. Reduce the radius or contact your host if you wish to have this limit removed."), 0)
+                if let Some(limit) = api
+                    .radius_limit
+                    .filter(|limit| selection.selection.radius > *limit)
+                {
+                    (
+                        format!(
+                            "[Chunky] Your host has limited the maximum pre-generation radius to {limit} to avoid excessive disk space usage. Reduce the radius or contact your host if you wish to have this limit removed."
+                        ),
+                        0,
+                    )
                 } else if let Some(saved) = targets.iter().find(|target| target.saved.is_some()) {
-                    let message = format!("[Chunky] {} has a saved task. Use /chunky continue or /chunky confirm to replace it.", saved.dimension);
-                    lock(&PENDING).insert(actor(), PendingAction::Start { targets, selection });
+                    let message = format!(
+                        "[Chunky] {} has a saved task. Use /chunky continue or /chunky confirm to replace it within 60 seconds.",
+                        saved.dimension
+                    );
+                    lock(&PENDING).insert(
+                        actor(),
+                        PendingAction::Start { targets, selection },
+                        Instant::now(),
+                    );
                     (message, 1)
                 } else {
                     return start_tasks(api, &command, targets, selection);
@@ -1777,26 +2188,45 @@ impl Mod for Chunky {
             }
             CANCEL => {
                 let targets: Vec<_> = task_worlds(api.world, requested.as_deref())
-                    .map(TaskTarget::capture).filter(TaskTarget::exists).collect();
+                    .map(TaskTarget::capture)
+                    .filter(TaskTarget::exists)
+                    .collect();
                 if targets.is_empty() {
-                    (format!("[Chunky] No task is running or saved for {name}."), 0)
+                    (
+                        format!("[Chunky] No task is running or saved for {name}."),
+                        0,
+                    )
                 } else {
-                    lock(&PENDING).insert(actor(), PendingAction::Cancel(targets));
-                    ("[Chunky] Use /chunky confirm to cancel the selected tasks.".to_owned(), 1)
+                    lock(&PENDING).insert(actor(), PendingAction::Cancel(targets), Instant::now());
+                    ("[Chunky] Use /chunky confirm to cancel the selected tasks within 60 seconds.".to_owned(), 1)
                 }
-            },
-            CONFIRM => match lock(&PENDING).remove(&actor()) {
-                Some(PendingAction::Trim { dimension, selection, inside, bounds }) => {
+            }
+            CONFIRM => match lock(&PENDING).take(&actor(), Instant::now()) {
+                Some(PendingAction::Trim {
+                    dimension,
+                    selection,
+                    inside,
+                    bounds,
+                }) => {
                     let idle = {
                         let tasks = lock(&TASKS);
                         !tasks.stopping && !tasks.running.contains_key(&dimension)
                     };
                     if !idle || checkpoint_contents(&dimension).is_some() {
-                        (format!("[Chunky] Finish or cancel the generation task for {dimension} before trimming."), 0)
+                        (
+                            format!(
+                                "[Chunky] Finish or cancel the generation task for {dimension} before trimming."
+                            ),
+                            0,
+                        )
                     } else {
-                        match trim::start(api.chunks, dimension.clone(), selection, inside, bounds) {
+                        match trim::start(api.chunks, dimension.clone(), selection, inside, bounds)
+                        {
                             Ok(()) => (format!("[Chunky] Started trim for {dimension}."), 1),
-                            Err(error) => (format!("[Chunky] Couldn't start trim for {dimension}: {error}"), 0),
+                            Err(error) => (
+                                format!("[Chunky] Couldn't start trim for {dimension}: {error}"),
+                                0,
+                            ),
                         }
                     }
                 }
@@ -1808,31 +2238,47 @@ impl Mod for Chunky {
                     for target in targets.into_iter().filter(TaskTarget::current) {
                         if let Some(cancelled) = target.trimming {
                             cancelled.store(true, Relaxed);
-                            api.commands.feedback(&command, &format!("[Chunky] Cancelling trim for {}.", target.dimension));
+                            api.commands.feedback(
+                                &command,
+                                &format!("[Chunky] Cancelling trim for {}.", target.dimension),
+                            );
                             result = 1;
                             if target.running.is_none() && target.saved.is_none() {
                                 continue;
                             }
                         }
-                        let (message, success) = task_command(api.chunks, &target.dimension, CANCEL);
+                        let (message, success) =
+                            task_command(api.chunks, &target.dimension, CANCEL, None);
                         api.commands.feedback(&command, &message);
                         result |= success;
                     }
-                    if result != 0 { return result; }
-                    ("[Chunky] None of the tasks still match the confirmation.".to_owned(), 0)
+                    if result != 0 {
+                        return result;
+                    }
+                    (
+                        "[Chunky] None of the tasks still match the confirmation.".to_owned(),
+                        0,
+                    )
                 }
                 _ => ("[Chunky] No current action to confirm.".to_owned(), 0),
             },
             PAUSE | CONTINUE | PROGRESS => {
+                let owner = if tag == CONTINUE {
+                    notices::recipient(api.commands, &command)
+                } else {
+                    None
+                };
                 let mut result = 0;
                 for dimension in task_worlds(api.world, requested.as_deref()) {
-                    let (message, success) = task_command(api.chunks, dimension, tag);
+                    let (message, success) = task_command(api.chunks, dimension, tag, owner);
                     if success != 0 {
                         api.commands.feedback(&command, &message);
                         result |= success;
                     }
                 }
-                if result != 0 { return result; }
+                if result != 0 {
+                    return result;
+                }
                 (format!("[Chunky] No task is running for {name}."), 0)
             }
             tag if tag >= SHAPE => {
@@ -1923,12 +2369,18 @@ fn start_tasks(
     if !selection.shape.uses_both_radii() {
         selection.radius_z = None;
     }
+    let owner = notices::recipient(api.commands, command);
     let mut result = 0;
     for target in targets {
         let name = &target.dimension;
+        let saved = SavedTask {
+            selection,
+            done: 0,
+            owner,
+        };
         let message = if !target.current() {
             format!("[Chunky] The task for {name} changed. Run /chunky start again.")
-        } else if launch(api.chunks, name, selection, 0, configured.csv_name.clone()) {
+        } else if launch(api.chunks, name, saved, configured.csv_name.clone()) {
             result = 1;
             format!(
                 "[Chunky] Task started for {name} at {}, {} with radius {}.",
@@ -1975,15 +2427,15 @@ fn set_rate_limit(name: &str, rate: u32) -> std::io::Result<()> {
     if let Some(task) = tasks.running.get(name) {
         task.rate_limit.store(rate, Relaxed);
         let _ = task.events.send(Event::Checkpoint);
-    } else if let Some((mut selection, done)) = read_task(name) {
-        selection.rate_limit = rate;
-        write_checkpoint(name, selection, done)?;
+    } else if let Some(mut saved) = read_task(name) {
+        saved.selection.rate_limit = rate;
+        write_checkpoint(name, saved)?;
     }
     lock(&COMMAND_SELECTION).selection.rate_limit = rate;
     Ok(())
 }
 
-fn task_command(chunks: Chunks, name: &str, tag: u64) -> (String, i32) {
+fn task_command(chunks: Chunks, name: &str, tag: u64, owner: Option<Recipient>) -> (String, i32) {
     if tag == PROGRESS && trim::active(name).is_some() {
         return (format!("[Chunky] Trim is running for {name}."), 1);
     }
@@ -1996,6 +2448,9 @@ fn task_command(chunks: Chunks, name: &str, tag: u64) -> (String, i32) {
                 format!("[Chunky] Task paused for {name}.")
             }
             CONTINUE => {
+                if owner.is_some() && task.paused.load(Relaxed) {
+                    *lock(&task.owner) = owner;
+                }
                 task.paused.store(false, Relaxed);
                 let _ = task.events.send(Event::Wake);
                 format!("[Chunky] Task continuing for {name}.")
@@ -2017,8 +2472,16 @@ fn task_command(chunks: Chunks, name: &str, tag: u64) -> (String, i32) {
         return (message, 1);
     }
     if tag == CONTINUE
-        && let Some((selection, done)) = read_task(name)
-        && launch(chunks, name, selection, done, None)
+        && let Some(saved) = read_task(name)
+        && launch(
+            chunks,
+            name,
+            SavedTask {
+                owner: owner.or(saved.owner),
+                ..saved
+            },
+            None,
+        )
     {
         return (format!("[Chunky] Task continuing for {name}."), 1);
     }
@@ -2041,7 +2504,9 @@ fn task_command(chunks: Chunks, name: &str, tag: u64) -> (String, i32) {
         };
     }
     if tag == PROGRESS
-        && let Some((selection, done)) = read_task(name)
+        && let Some(SavedTask {
+            selection, done, ..
+        }) = read_task(name)
     {
         let total = selection.total();
         let limit = rate_limit_suffix(selection.rate_limit);

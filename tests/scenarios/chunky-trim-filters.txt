@@ -1,0 +1,26 @@
+# A mistyped age or overflowing legacy threshold must never arm a trim.
+mods target/mods/port-chunky.mmc
+start
+expect moddedmc: loaded port-chunky
+cmd chunky start minecraft:overworld square 20000 24000 0 0
+await 120 Task finished for minecraft:overworld. Processed: 1 chunks
+stop
+start
+cmd chunky trim minecraft:overworld square 20000 24000 0 0 inside unmodified=0.s
+await 5 Invalid trim selection or filters
+cmd chunky confirm
+await 5 No current action to confirm
+cmd chunky trim inside inhabited=0.
+await 5 Invalid trim selection or filters
+cmd chunky trim inside 2147483648
+await 5 Invalid trim selection or filters
+cmd chunky trim inside 4194304r
+await 5 Invalid trim selection or filters
+cmd chunky confirm
+await 5 No current action to confirm
+cmd chunky trim minecraft:overworld square 20000 24000 0 0 inside inhabited=..0.5s unmodified=0s
+await 5 Use /chunky confirm to delete saved chunks inside
+cmd chunky confirm
+await 120 Trim removed 1 chunks in minecraft:overworld
+reject-log (?i)panicked
+stop
