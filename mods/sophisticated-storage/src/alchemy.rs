@@ -8,6 +8,7 @@ use moddedmc_api::{
     interaction, mobs,
     stacks::{self, PotionEffect},
 };
+use sophisticated_consumable_data::{ConsumeEffect, first_effect};
 use std::{
     collections::HashMap,
     sync::{
@@ -212,17 +213,18 @@ enum AlchemyItem {
     Splash,
     Ominous,
     GoldenApple,
+    Effects,
 }
 
 impl AlchemyItem {
     fn of(item: &Compound) -> Option<Self> {
         match filters::item_id(item)? {
-            MILK if is_milk(item) => Some(Self::Milk),
+            MILK => is_milk(item).then_some(Self::Milk),
             "minecraft:potion" => Some(Self::Potion),
             "minecraft:splash_potion" => Some(Self::Splash),
             "minecraft:ominous_bottle" => Some(Self::Ominous),
             "minecraft:golden_apple" => Some(Self::GoldenApple),
-            _ => None,
+            _ => Some(Self::Effects),
         }
     }
 
@@ -359,6 +361,48 @@ fn potion_effects(raw: &[u8]) -> Option<Vec<PotionEffect>> {
     (!found.is_empty()).then_some(found)
 }
 
+fn consumable_effect(raw: &[u8]) -> Option<ConsumeEffect> {
+    let component = crate::API
+        .get()?
+        .stacks
+        .component(raw, "minecraft:consumable")?;
+    first_effect(&component, false)
+}
+
+fn consumable_default(effect: &ConsumeEffect) -> Option<Condition> {
+    match effect {
+        ConsumeEffect::Apply(list) => Some(
+            list.first()
+                .map_or(Condition::Never, |effect| Condition::for_effect(&effect.id)),
+        ),
+        ConsumeEffect::Clear | ConsumeEffect::Remove(_) => Some(Condition::NegativeEffect),
+        // The placed editor still needs exact full holder-set admission for tags.
+        ConsumeEffect::RemoveTag(_) | ConsumeEffect::WorldAction => None,
+    }
+}
+
+fn consumable_target(effect: &ConsumeEffect, entity: Entity<'_>, matching: EffectMatch) -> bool {
+    let Ok(host) = effects::require() else {
+        return false;
+    };
+    match effect {
+        ConsumeEffect::Apply(list) => matching.should_apply(list, |wanted| {
+            host.effect_instance(entity, &wanted.id)
+                .is_some_and(|active| !matching.amplifier || active.amplifier >= wanted.amplifier)
+        }),
+        ConsumeEffect::Clear => true,
+        ConsumeEffect::Remove(ids) => host.active_effects(entity).is_some_and(|active| {
+            let has = |id: &String| active.iter().any(|(_, key)| key == id);
+            if matching.all {
+                ids.iter().all(has)
+            } else {
+                ids.iter().any(has)
+            }
+        }),
+        ConsumeEffect::RemoveTag(_) | ConsumeEffect::WorldAction => false,
+    }
+}
+
 fn sample_kind(item: &Compound, raw: &[u8]) -> Option<Condition> {
     let native = interaction::require_durable_consumable()
         .ok()?
@@ -373,68 +417,19 @@ fn sample_kind(item: &Compound, raw: &[u8]) -> Option<Condition> {
         AlchemyItem::Potion | AlchemyItem::Splash => {
             Some(Condition::for_effect(&potion_effects(raw)?.first()?.id))
         }
+        AlchemyItem::Effects => consumable_default(&consumable_effect(raw)?),
     }
 }
 
 fn apple_target(item: &Compound, entity: Entity<'_>, matching: EffectMatch) -> bool {
-    let Ok(host) = effects::require() else {
-        return false;
-    };
     if entity.registry_id() == "minecraft:zombie_villager" {
         return entity.flags() & abi::ENTITY_ZOMBIE_CURE_READY != 0;
     }
-    if entity.as_player().is_none() {
-        return false;
-    }
-    // Use the effective native component, including authored overrides, rather
-    // than hardcoding regeneration/absorption values for the vanilla apple.
-    let effects = (|| {
-        let raw = fastnbt::to_bytes(item).ok()?;
-        let component = crate::API
-            .get()?
-            .stacks
-            .component(&raw, "minecraft:consumable")?;
-        let nbt: Compound = fastnbt::from_bytes(&component).ok()?;
-        let Value::List(actions) = filters::compound(&nbt, "value")?.get("on_consume_effects")?
-        else {
-            return None;
-        };
-        actions.iter().find_map(|entry| match entry {
-            Value::Compound(action) => {
-                match (filters::string(action, "type", ""), action.get("effects")) {
-                    ("apply_effects", Some(Value::List(effects))) => Some(
-                        effects
-                            .iter()
-                            .filter_map(|effect| {
-                                let Value::Compound(effect) = effect else {
-                                    return None;
-                                };
-                                let amplifier = match effect.get("amplifier") {
-                                    None => 0,
-                                    Some(Value::Byte(value)) => u8::try_from(*value).ok()?,
-                                    Some(Value::Int(value)) => u8::try_from(*value).ok()?,
-                                    _ => return None,
-                                };
-                                Some(PotionEffect {
-                                    id: filters::string(effect, "id", "").to_owned(),
-                                    amplifier,
-                                    duration: 0,
-                                })
-                            })
-                            .collect::<Vec<_>>(),
-                    ),
-                    _ => None,
-                }
-            }
-            _ => None,
-        })
-    })();
-    effects.is_some_and(|effects| {
-        matching.should_apply(&effects, |effect| {
-            host.effect_instance(entity, &effect.id)
-                .is_some_and(|active| !matching.amplifier || active.amplifier >= effect.amplifier)
-        })
-    })
+    entity.as_player().is_some()
+        && fastnbt::to_bytes(item)
+            .ok()
+            .and_then(|raw| consumable_effect(&raw))
+            .is_some_and(|effect| consumable_target(&effect, entity, matching))
 }
 
 struct Sample {
@@ -448,6 +443,15 @@ impl Sample {
         let kind = AlchemyItem::of(&item)?;
         if kind == AlchemyItem::GoldenApple && !apple_target(&item, entity, matching) {
             return None;
+        }
+        if kind == AlchemyItem::Effects {
+            // The released generic definition only admits players. The
+            // dedicated potion and cure definitions keep their native targets.
+            entity.as_player()?;
+            let sample = consumable_effect(&fastnbt::to_bytes(&item).ok()?)?;
+            if !consumable_target(&sample, entity, matching) {
+                return None;
+            }
         }
         let described = if kind.potion() {
             let raw = fastnbt::to_bytes(&item).ok()?;
@@ -482,6 +486,9 @@ impl Sample {
     }
 
     fn admits(&self, bottle: &Compound, raw: &[u8], matching: EffectMatch) -> bool {
+        if self.kind == AlchemyItem::Effects {
+            return bottle == &self.item;
+        }
         if AlchemyItem::of(bottle) != Some(self.kind) {
             return false;
         }
