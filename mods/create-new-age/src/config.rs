@@ -1,6 +1,6 @@
 //! Native startup configuration using the exact release's server TOML keys.
 use std::sync::OnceLock;
-use toml::Value;
+use toml::Table;
 
 use crate::release_settings::{self as release, StartupScalar};
 
@@ -119,74 +119,37 @@ pub fn get() -> &'static Settings {
     SETTINGS.get().unwrap_or(&DEFAULT)
 }
 
-fn value<T>(root: &Value, option: StartupScalar<T>) -> Option<&Value> {
-    option
-        .section
-        .iter()
-        .try_fold(root, |table, &key| table.get(key))?
-        .get(option.key)
-}
-
-fn integer(root: &Value, option: StartupScalar<i32>) -> i32 {
-    value(root, option)
-        .and_then(Value::as_integer)
-        .and_then(|n| i32::try_from(n).ok())
-        .filter(|n| {
-            option
-                .bounds
-                .is_some_and(|(min, max)| (min..=max).contains(n))
-        })
-        .unwrap_or(option.default)
-}
-
-fn float(root: &Value, option: StartupScalar<f64>) -> f64 {
-    value(root, option)
-        .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
-        .filter(|n| {
-            option
-                .bounds
-                .is_some_and(|(min, max)| (min..=max).contains(n))
-        })
-        .unwrap_or(option.default)
-}
-
-fn boolean(root: &Value, option: StartupScalar<bool>) -> bool {
-    value(root, option)
-        .and_then(Value::as_bool)
-        .unwrap_or(option.default)
-}
-
-fn parse(root: &Value) -> Settings {
+fn parse(root: &Table) -> Settings {
     Settings {
-        su_to_energy: float(root, release::SU_TO_ENERGY),
-        max_coils: integer(root, release::MAX_COILS) as usize,
-        conductivity: float(root, release::CONDUCTIVITY_MULTIPLIER),
-        depth: integer(root, release::MAX_PATHFINDING_DEPTH) as u32,
-        energiser_speed: float(root, release::ENERGISER_SPEED_MULTIPLIER),
-        overheating: float(root, release::OVERHEATING_MULTIPLIER),
-        pipe_loss: float(root, release::PASSIVE_PIPE_HEAT_LOSS),
-        heater_heat: float(root, release::HEATER_REQUIRED_HEAT_MULTIPLIER),
-        solar_heat: float(root, release::SOLAR_PANEL_HEAT_MULTIPLIER),
-        wire_length: integer(root, release::MAX_WIRE_LENGTH),
-        light_capacity: i64::from(integer(root, release::STREET_LIGHT_CAPACITY)),
-        light_extraction: i64::from(integer(root, release::STREET_LIGHT_LEVEL_EXTRACTION)),
-        motor_su: float(root, release::MOTOR_SUMULTIPLIER),
-        motor_capacity: MOTOR_CAPACITY.map(|option| i64::from(integer(root, option))),
-        motor_speed: MOTOR_SPEED.map(|option| float(root, option) as i32),
+        su_to_energy: release::SU_TO_ENERGY.or_default(root),
+        max_coils: release::MAX_COILS.or_default(root) as usize,
+        conductivity: release::CONDUCTIVITY_MULTIPLIER.or_default(root),
+        depth: release::MAX_PATHFINDING_DEPTH.or_default(root) as u32,
+        energiser_speed: release::ENERGISER_SPEED_MULTIPLIER.or_default(root),
+        overheating: release::OVERHEATING_MULTIPLIER.or_default(root),
+        pipe_loss: release::PASSIVE_PIPE_HEAT_LOSS.or_default(root),
+        heater_heat: release::HEATER_REQUIRED_HEAT_MULTIPLIER.or_default(root),
+        solar_heat: release::SOLAR_PANEL_HEAT_MULTIPLIER.or_default(root),
+        wire_length: release::MAX_WIRE_LENGTH.or_default(root),
+        light_capacity: i64::from(release::STREET_LIGHT_CAPACITY.or_default(root)),
+        light_extraction: i64::from(release::STREET_LIGHT_LEVEL_EXTRACTION.or_default(root)),
+        motor_su: release::MOTOR_SUMULTIPLIER.or_default(root),
+        motor_capacity: MOTOR_CAPACITY.map(|option| i64::from(option.or_default(root))),
+        motor_speed: MOTOR_SPEED.map(|option| option.or_default(root) as i32),
         motor_stress: MOTOR_STRESS
-            .map(|option| float(root, option).min(f64::from(f32::MAX)) as f32),
+            .map(|option| option.or_default(root).min(f64::from(f32::MAX)) as f32),
         extension_multiplier: EXTENSION_MULTIPLIER
-            .map(|option| float(root, option).min(f64::from(f32::MAX)) as f32),
-        extension_capacity: EXTENSION_CAPACITY.map(|option| i64::from(integer(root, option))),
-        extension_step: EXTENSION_STEP.map(|option| integer(root, option)),
-        max_rods: integer(root, release::MAX_RODS_IN_DIRECTION) as usize,
-        rod_heat: float(root, release::NUCLEAR_REACTOR_ROD_HEAT),
-        rod_loss: float(root, release::NUCLEAR_REACTOR_ROD_HEAT_LOSS),
-        explosion_scale: float(root, release::RADIATION_DAMAGE_EXPLOSION_SCALE),
-        explosion_fire: boolean(root, release::RADIATION_DAMAGE_EXPLOSION_FIRE),
-        overheat_explosion: float(root, release::REACTOR_OVERHEAT_EXPLOSION_MULTIPLIER),
-        geiger: boolean(root, release::GEIGER_COUNTER_SOUNDS),
-        nausea: boolean(root, release::NAUSEA_INDUCING_RADIATION),
+            .map(|option| option.or_default(root).min(f64::from(f32::MAX)) as f32),
+        extension_capacity: EXTENSION_CAPACITY.map(|option| i64::from(option.or_default(root))),
+        extension_step: EXTENSION_STEP.map(|option| option.or_default(root)),
+        max_rods: release::MAX_RODS_IN_DIRECTION.or_default(root) as usize,
+        rod_heat: release::NUCLEAR_REACTOR_ROD_HEAT.or_default(root),
+        rod_loss: release::NUCLEAR_REACTOR_ROD_HEAT_LOSS.or_default(root),
+        explosion_scale: release::RADIATION_DAMAGE_EXPLOSION_SCALE.or_default(root),
+        explosion_fire: release::RADIATION_DAMAGE_EXPLOSION_FIRE.or_default(root),
+        overheat_explosion: release::REACTOR_OVERHEAT_EXPLOSION_MULTIPLIER.or_default(root),
+        geiger: release::GEIGER_COUNTER_SOUNDS.or_default(root),
+        nausea: release::NAUSEA_INDUCING_RADIATION.or_default(root),
     }
 }
 
@@ -194,7 +157,7 @@ pub fn load() {
     SETTINGS.get_or_init(|| {
         let path = moddedmc_api::data_dir().join("server.toml");
         match std::fs::read_to_string(&path) {
-            Ok(text) => match toml::from_str::<Value>(&text) {
+            Ok(text) => match toml::from_str::<Table>(&text) {
                 Ok(root) => parse(&root),
                 Err(error) => {
                     moddedmc_api::warn(&format!("New Age: invalid {}: {error}", path.display()));
@@ -224,7 +187,7 @@ mod tests {
 
     #[test]
     fn generated_sections_keep_tier_order_exact_names_and_native_numeric_types() {
-        let root: Value = toml::from_str(
+        let root: Table = toml::from_str(
             r#"
 maxCoils = 1
 basicMotorCapacity = 99999
@@ -260,7 +223,7 @@ nauseaInducingRadiation = false
             ("suToEnergy = -0.000001", 0.029296875),
             ("suToEnergy = inf", 0.029296875),
         ] {
-            let root: Value = toml::from_str(toml).unwrap();
+            let root: Table = toml::from_str(toml).unwrap();
             assert_eq!(parse(&root).su_to_energy.to_bits(), expected.to_bits());
         }
     }

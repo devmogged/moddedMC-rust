@@ -29,24 +29,38 @@ use moddedmc_api::{
     player_transactions::{self, SlotEdit, Transactions},
     worldgen_lookup::{self, WorldgenLookup},
 };
-use serde::Deserialize;
+
+use crate::release_settings as release;
 
 use map_raster::Raster;
 use map_search::{Result as SearchResult, Search};
 use map_stack::{CAVE_MAP, MapStack};
 
-#[derive(Default, Deserialize)]
 struct Config {
-    #[serde(default, rename = "item-behavior")]
-    items: ItemBehavior,
-    #[serde(default, rename = "vanilla-changes")]
-    loot: toml::Table,
+    root: toml::Table,
+    only_one_research_needed: bool,
 }
 
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct ItemBehavior {
-    only_one_research_needed: bool,
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            root: toml::Table::new(),
+            only_one_research_needed: release::ONLY_ONE_RESEARCH_NEEDED.default,
+        }
+    }
+}
+
+impl Config {
+    fn parse(text: &str) -> Result<Self, String> {
+        let root = toml::from_str::<toml::Table>(text).map_err(|err| err.to_string())?;
+        // As before, a malformed known section or research toggle rejects the file.
+        release::LOOT_CHEST_IN_WITCH_HUTS.table(&root)?;
+        let only_one_research_needed = release::ONLY_ONE_RESEARCH_NEEDED.read(&root)?;
+        Ok(Self {
+            root,
+            only_one_research_needed,
+        })
+    }
 }
 
 static CONFIG: LazyLock<Config> = LazyLock::new(|| {
@@ -57,7 +71,7 @@ static CONFIG: LazyLock<Config> = LazyLock::new(|| {
     if file.take(64 * 1024).read_to_string(&mut text).is_err() {
         return Config::default();
     }
-    match toml::from_str::<Config>(&text) {
+    match Config::parse(&text) {
         Ok(config) => config,
         Err(error) => {
             moddedmc_api::warn(&format!("Could not load alexscaves-general.toml: {error}"));
@@ -107,7 +121,7 @@ enum Phase {
 }
 
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
-    codex::require(CONFIG.items.only_one_research_needed)?;
+    codex::require(CONFIG.only_one_research_needed)?;
     spelunkery::require()?;
     moddedmc_api::container_loot::require()?;
     moddedmc_api::worldgen_piece_chests::require()?;
@@ -138,7 +152,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
 pub(crate) fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     codex::register(registry)?;
     spelunkery::register(registry)?;
-    tablets::register(registry, &CONFIG.loot)?;
+    tablets::register(registry, &CONFIG)?;
     items.add_item(
         registry,
         &Item {

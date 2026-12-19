@@ -11,6 +11,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+moddedmc-startup-settings = { path = "../../shared/startup-settings" }
 moddedmc-api.workspace = true
 serde = { version = "1", features = ["derive"] }
 fastnbt = "2.6.3"

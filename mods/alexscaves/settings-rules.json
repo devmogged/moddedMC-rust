@@ -1,9 +1,17 @@
 {
   "owner": "com/github/alexmodguy/alexscaves/server/config/ACServerConfig",
+  "startup_reader": "toml",
   "values": {
-    "drownedDivingGearSpawnChance": {
-      "key": "drowned_diving_gear_spawn_chance",
-      "rule": ["f64", 0.0, 1.0]
-    }
+    "drownedDivingGearSpawnChance": {"key": "drowned_diving_gear_spawn_chance", "rule": ["f64", 0.0, 1.0]}
+  },
+  "startup_scalars": {
+    "abyssalTabletLootChance": {"path": ["vanilla-changes", "abyssal_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "candyTabletLootChance": {"path": ["vanilla-changes", "candy_cavity_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "forlornTabletLootChance": {"path": ["vanilla-changes", "forlorn_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "lootChestInWitchHuts": {"path": ["vanilla-changes", "loot_chest_in_witch_huts"], "rule": ["bool"]},
+    "magneticTabletLootChance": {"path": ["vanilla-changes", "magnetic_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "onlyOneResearchNeeded": {"path": ["item-behavior", "only_one_research_needed"], "rule": ["bool"]},
+    "primordialTabletLootChance": {"path": ["vanilla-changes", "primordial_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "toxicTabletLootChance": {"path": ["vanilla-changes", "toxic_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]}
   }
 }
