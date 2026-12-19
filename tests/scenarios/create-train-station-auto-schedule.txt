@@ -1,0 +1,42 @@
+# A real Survival schedule stays at the station while the docked train runs it.
+# Hopper ingress, exact retained template, ordinary cold return, no second copy.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-train
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+cmd item replace entity tester hotbar.0 with create:schedule[minecraft:custom_data={TemplateMarker:3979}] 1
+bot hotbar 0
+wait 0.5
+bot use 2440 100 2450
+await 8 Destination selected
+cmd setblock 2451 101 2450 minecraft:hopper[facing=down,enabled=true]
+cmd tp tester 2451.5 101 2452.5 180 20
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+bot use 2451 101 2450 south
+await 8 \[bot\] menu
+bot inventory-click 32 shift-left
+await-cmd 8 No items were found && clear tester create:schedule 0
+bot inventory-close
+await-cmd 12 Auto Schedule ready$ && station 2451 100 2450
+await-cmd 25 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 8 ^Test passed$ && execute unless data block 2451 101 2450 Items[0]
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 20 Auto Schedule ready$ && station 2451 100 2450
+await-cmd 20 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+cmd tp tester 2451.5 101 2452.5 180 30
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+bot use 2451 100 2450 south
+await 8 Train Station schedule template returned
+await-cmd 8 \bmarked_single_station_template_returned$ && execute if data entity tester Inventory[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{TemplateMarker:3979}}}] run say marked_single_station_template_returned
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+bot use 2451 100 2450 south
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

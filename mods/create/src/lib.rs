@@ -602,6 +602,7 @@ impl Mod for Create {
             logistics_packager::REPACKAGER,
             logistics_stock::TICKER,
             portable_interface::STORAGE,
+            trains::station::ID,
         ]
         .into_iter()
         .chain(logistics_port::blocks())
@@ -618,6 +619,7 @@ impl Mod for Create {
                 registry,
                 std::iter::once((item_vault::ID, item_vault::HOST_OUTPUT_SLOTS))
                     .chain([(creative_crate::ID, 2)])
+                    .chain([(trains::station::ID, 1)])
                     .chain([
                         (logistics_packager::PACKAGER, 1),
                         (logistics_packager::REPACKAGER, 1),
@@ -3190,6 +3192,12 @@ fn validate_kinetic_placement(context: &UseOnBlock<'_>) -> UseResult {
 }
 
 fn receive_item(offer: item_input::Offer<'_>) -> u32 {
+    if CONTENT
+        .get()
+        .is_some_and(|content| trains::station::is_station(*content, offer.state))
+    {
+        return trains::station::receive_template(offer);
+    }
     if portable_interface::is_storage(offer.state) {
         return portable_storage::receive(offer);
     }
@@ -3217,6 +3225,12 @@ fn receive_item(offer: item_input::Offer<'_>) -> u32 {
 }
 
 fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
+    if CONTENT
+        .get()
+        .is_some_and(|content| trains::station::is_station(*content, take.state))
+    {
+        return trains::station::extract_template(take);
+    }
     if portable_interface::is_storage(take.state) {
         return portable_storage::extract_one(take);
     }
