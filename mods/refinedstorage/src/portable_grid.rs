@@ -11,12 +11,14 @@ use std::{
 use fastnbt::Value;
 use moddedmc_api::{
     Player, Pos,
+    containers::CatalogueView,
     content::{self, ContentEvent, EntitySnapshot, NativeBlockDrop, NativeBlockLootResult, World},
     entities::Entity,
     interaction::{
         self, BlockItemPlaced, BlockUseResult, UseBlock, UseItem, UseOnBlock, UseResult,
     },
     inventory_menu::{Action, Control},
+    multi_entity_cas::Participant,
     player_transactions::{BlockEntityEdit, SlotEdit},
     services::stationary_energy::{RECEIVE, StoreQuote, settlement},
 };
@@ -196,6 +198,15 @@ fn item_with_state(stack: &Stack, state: &State) -> Option<Vec<u8>> {
     (bytes.len() <= moddedmc_api::stacks::MAX_STACK_BYTES).then_some(bytes)
 }
 
+fn block_replacement(api: Runtime, snapshot: &EntitySnapshot, state: &State) -> Option<Vec<u8>> {
+    let mut root = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    state.write(&mut root)?;
+    if state.disk.is_some() {
+        item_with_state(&Stack::of(block_id(api, snapshot.state)?)?, state)?;
+    }
+    fastnbt::to_bytes(&root).ok()
+}
+
 #[derive(Clone)]
 enum Carrier {
     Block { site: Pos, snapshot: EntitySnapshot },
@@ -274,12 +285,7 @@ impl Carrier {
     ) -> Option<Self> {
         match self {
             Self::Block { site, snapshot } => {
-                let mut root = fastnbt::from_bytes(&snapshot.nbt).ok()?;
-                state.write(&mut root)?;
-                if state.disk.is_some() {
-                    item_with_state(&Stack::of(block_id(api, snapshot.state)?)?, state)?;
-                }
-                let bytes = fastnbt::to_bytes(&root).ok()?;
+                let bytes = block_replacement(api, snapshot, state)?;
                 let applied = if edits.is_empty() {
                     world.compare_entity(*site, snapshot, &bytes)
                 } else {
@@ -363,6 +369,10 @@ fn show(
 }
 
 impl Grid {
+    pub(crate) fn placed_at(&self, site: Pos) -> bool {
+        matches!(self.carrier, Carrier::Block { site: open, .. } if open == site)
+    }
+
     pub fn valid(
         &self,
         api: Runtime,
@@ -497,17 +507,12 @@ impl Grid {
         shown: &Page,
     ) -> Option<()> {
         let world = ctx.world;
-        // ResultActions admits Shift but also allows occupied cursors. Preserve
-        // the existing empty-cursor boundary for this portable inventory route.
-        if !self.deposit
-            && ctx.tag >= CONTENT
-            && !api
-                .cursor
+        let cursor = if !self.deposit && ctx.tag >= CONTENT {
+            api.cursor
                 .get(&ctx.player, api.matrix_kind, ctx.inventory)?
-                .is_empty()
-        {
-            return None;
-        }
+        } else {
+            Vec::new()
+        };
         let carrier = self.carrier.live(api, world, entity, &ctx.player)?;
         let mut state = carrier.state()?;
         let mut deposit = self.deposit;
@@ -610,13 +615,40 @@ impl Grid {
                     if !state.active(carrier.creative(api), carrier.signal(world)) {
                         return None;
                     }
+                    if !ctx.quick_move
+                        && let Carrier::Block { site, snapshot } = &carrier
+                    {
+                        let carrier = withdraw_to_cursor(
+                            api,
+                            ctx,
+                            (*site, snapshot),
+                            state,
+                            (item, *count),
+                            &cursor,
+                        )?;
+                        // Reopening the menu returns the just-paid cursor to
+                        // inventory. Refill the current view without replacing it.
+                        return catalogue::redraw_portable(
+                            api,
+                            ctx,
+                            Grid {
+                                carrier,
+                                deposit: false,
+                                entries: Vec::new(),
+                            },
+                        );
+                    }
+                    // Held item and Shift still use the existing inventory path.
+                    if !cursor.is_empty() {
+                        return None;
+                    }
                     let limit = api.stacks.info(&item.raw)?.max_count;
                     let amount = (*count).min(u64::from(limit)) as u32;
                     let item = item.with_count(amount).as_deref().and_then(Stack::parse)?;
                     deliver(api, world, entity, &carrier, &state, &item, true)?
                 }
                 Entry::Fluid(record) => {
-                    if ctx.quick_move {
+                    if ctx.quick_move || !cursor.is_empty() {
                         return None;
                     }
                     withdraw_bucket(api, world, entity, &carrier, state, &record.resource)?
@@ -625,6 +657,67 @@ impl Grid {
         };
         show(api, world, &ctx.player, next, deposit, page, &shown.query)
     }
+}
+
+/// Only an exact, matching cursor can accept the placed Grid's ordinary
+/// payout. The held Grid stays on its existing physical-slot transaction.
+fn withdraw_to_cursor(
+    api: Runtime,
+    ctx: &Action<'_>,
+    (site, before): (Pos, &EntitySnapshot),
+    mut state: State,
+    (sample, shown): (&Stack, u64),
+    cursor: &[u8],
+) -> Option<Carrier> {
+    let max = api.stacks.info(&sample.raw)?.max_count;
+    let space = if cursor.is_empty() {
+        max
+    } else {
+        let held = Stack::parse(cursor)?;
+        if !held.same_item(sample) {
+            return None;
+        }
+        max.saturating_sub(held.count)
+    };
+    let amount = shown.min(u64::from(space)) as u32;
+    if amount == 0 {
+        return None;
+    }
+    let result = sample.with_count(amount)?;
+    let mut disk = disk::load_cartridge(state.disk.as_ref()?)?;
+    if disk.withdraw(sample, amount) != amount {
+        return None;
+    }
+    disk.track(sample, ctx.player.name(), now_millis());
+    state.disk_changed(&disk)?;
+    state.spend(
+        block_id(api, before.state) == Some(CREATIVE),
+        portable_energy().extract,
+    );
+    let bytes = block_replacement(api, before, &state)?;
+    let committed = api.result_transfer.withdraw_result(
+        ctx.world,
+        CatalogueView {
+            player: &ctx.player,
+            menu: (api.matrix_kind, ctx.inventory),
+            cursor,
+        },
+        Participant {
+            position: site,
+            expected: before,
+            replacement: &bytes,
+        },
+        &result,
+        false,
+        &[],
+    );
+    committed.then_some(())?;
+    let snapshot = ctx.world.entity_snapshot(site)?;
+    refresh(api, ctx.world, site, &snapshot, &state);
+    Some(Carrier::Block {
+        site,
+        snapshot: ctx.world.entity_snapshot(site)?,
+    })
 }
 
 fn deliver(
@@ -752,6 +845,10 @@ pub(crate) fn use_block(api: Runtime, ctx: &UseBlock<'_>) -> Option<BlockUseResu
     let entity = ctx.player?;
     if ctx.with_item && ctx.sneaking {
         return None;
+    }
+    let player = entity.as_player()?;
+    if catalogue::placed_portable_open(api, ctx.world, &player, ctx.position) {
+        return Some(BlockUseResult::Success);
     }
     let snapshot = ctx.world.entity_snapshot(ctx.position)?;
     open(
