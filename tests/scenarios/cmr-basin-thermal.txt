@@ -1,0 +1,129 @@
+mods target/mods/create.mmc target/mods/create-more-recipes.mmc
+start
+cmd difficulty peaceful
+botstart crafter
+await 60 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd tick freeze
+await 10 The game is frozen
+
+cmd fill 0 151 0 15 155 15 minecraft:air
+cmd kill @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15]
+cmd fill 3 151 1 5 151 4 minecraft:stone
+cmd setblock 2 152 1 create:basin
+cmd setblock 2 154 1 create:mechanical_press[facing=east]
+cmd setblock 1 154 1 create:creative_motor[facing=east]
+cmd setblock 5 151 1 cmr:snowman_cooler[facing=east,snowman=freezing]{"burnTimeRemaining":3200,"fuelLevel":2}
+await-cmd 15 ^Storage moddedmc:basin-thermal-1-qualified-heat has the following contents: && execute if block 5 151 1 cmr:snowman_cooler[facing=east,snowman=freezing] if data block 5 151 1 {"burnTimeRemaining":3200,"fuelLevel":2} run data get storage moddedmc:basin-thermal-1-qualified-heat
+cmd setblock 5 152 1 create:basin
+cmd setblock 5 154 1 create:mechanical_mixer
+cmd setblock 4 153 1 create:creative_motor[facing=up]
+cmd setblock 4 154 1 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 8 151 1 cmr:snowman_cooler[facing=east,snowman=cooling]{"burnTimeRemaining":1600,"fuelLevel":1}
+await-cmd 15 ^Storage moddedmc:basin-thermal-2-qualified-heat has the following contents: && execute if block 8 151 1 cmr:snowman_cooler[facing=east,snowman=cooling] if data block 8 151 1 {"burnTimeRemaining":1600,"fuelLevel":1} run data get storage moddedmc:basin-thermal-2-qualified-heat
+cmd setblock 8 152 1 create:basin
+cmd setblock 8 154 1 create:mechanical_mixer
+cmd setblock 7 153 1 create:creative_motor[facing=up]
+cmd setblock 7 154 1 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 11 151 1 cmr:snowman_cooler[facing=east,snowman=freezing]{"burnTimeRemaining":3200,"fuelLevel":2}
+await-cmd 15 ^Storage moddedmc:basin-thermal-3-qualified-heat has the following contents: && execute if block 11 151 1 cmr:snowman_cooler[facing=east,snowman=freezing] if data block 11 151 1 {"burnTimeRemaining":3200,"fuelLevel":2} run data get storage moddedmc:basin-thermal-3-qualified-heat
+cmd setblock 11 152 1 create:basin
+cmd setblock 11 154 1 create:mechanical_mixer
+cmd setblock 10 153 1 create:creative_motor[facing=up]
+cmd setblock 10 154 1 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 14 151 1 cmr:snowman_cooler[facing=east,snowman=freezing]{"burnTimeRemaining":3200,"fuelLevel":2}
+await-cmd 15 ^Storage moddedmc:basin-thermal-4-qualified-heat has the following contents: && execute if block 14 151 1 cmr:snowman_cooler[facing=east,snowman=freezing] if data block 14 151 1 {"burnTimeRemaining":3200,"fuelLevel":2} run data get storage moddedmc:basin-thermal-4-qualified-heat
+cmd setblock 14 152 1 create:basin
+cmd setblock 14 154 1 create:mechanical_mixer
+cmd setblock 13 153 1 create:creative_motor[facing=up]
+cmd setblock 13 154 1 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2 151 4 cmr:snowman_cooler[facing=east,snowman=cooling]{"burnTimeRemaining":1600,"fuelLevel":1}
+await-cmd 15 ^Storage moddedmc:basin-thermal-1-insufficient-heat has the following contents: && execute if block 2 151 4 cmr:snowman_cooler[facing=east,snowman=cooling] if data block 2 151 4 {"burnTimeRemaining":1600,"fuelLevel":1} run data get storage moddedmc:basin-thermal-1-insufficient-heat
+cmd setblock 2 152 4 create:basin
+cmd setblock 2 154 4 create:mechanical_mixer
+cmd setblock 1 153 4 create:creative_motor[facing=up]
+cmd setblock 1 154 4 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 5 151 4 minecraft:air
+await-cmd 15 ^Storage moddedmc:basin-thermal-2-insufficient-heat has the following contents: && execute if block 5 151 4 minecraft:air run data get storage moddedmc:basin-thermal-2-insufficient-heat
+cmd setblock 5 152 4 create:basin
+cmd setblock 5 154 4 create:mechanical_mixer
+cmd setblock 4 153 4 create:creative_motor[facing=up]
+cmd setblock 4 154 4 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 8 151 4 cmr:snowman_cooler[facing=east,snowman=cooling]{"burnTimeRemaining":1600,"fuelLevel":1}
+await-cmd 15 ^Storage moddedmc:basin-thermal-3-insufficient-heat has the following contents: && execute if block 8 151 4 cmr:snowman_cooler[facing=east,snowman=cooling] if data block 8 151 4 {"burnTimeRemaining":1600,"fuelLevel":1} run data get storage moddedmc:basin-thermal-3-insufficient-heat
+cmd setblock 8 152 4 create:basin
+cmd setblock 8 154 4 create:mechanical_mixer
+cmd setblock 7 153 4 create:creative_motor[facing=up]
+cmd setblock 7 154 4 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 11 151 4 cmr:snowman_cooler[facing=east,snowman=cooling]{"burnTimeRemaining":1600,"fuelLevel":1}
+await-cmd 15 ^Storage moddedmc:basin-thermal-4-insufficient-heat has the following contents: && execute if block 11 151 4 cmr:snowman_cooler[facing=east,snowman=cooling] if data block 11 151 4 {"burnTimeRemaining":1600,"fuelLevel":1} run data get storage moddedmc:basin-thermal-4-insufficient-heat
+cmd setblock 11 152 4 create:basin
+cmd setblock 11 154 4 create:mechanical_mixer
+cmd setblock 10 153 4 create:creative_motor[facing=up]
+cmd setblock 10 154 4 create:cogwheel[axis=y,waterlogged=false]
+cmd tick sprint 5t
+await 90 commands\.tick\.sprint\.report
+cmd kinetics 4 153 1 128
+cmd kinetics 7 153 1 128
+cmd kinetics 10 153 1 128
+cmd kinetics 13 153 1 128
+cmd kinetics 1 153 4 128
+cmd kinetics 4 153 4 128
+cmd kinetics 7 153 4 128
+cmd kinetics 10 153 4 128
+cmd tick sprint 5t
+await 90 commands\.tick\.sprint\.report
+cmd kinetics 1 154 1 128
+cmd data merge block 2 152 1 {"InputItems":{"Size":9,"Items":[{"Slot":0,"id":"minecraft:egg","count":1},{"Slot":1,"id":"minecraft:sugar","count":1},{"Slot":2,"id":"minecraft:snowball","count":1}]},"InputTanks":[]}
+await-cmd 15 ^create:mechanical_mixer.*5 154 1 Speed=-?128(?:[\s,]|$) && kinetics 5 154 1
+cmd data merge block 5 152 1 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"minecraft:packed_ice"}],"Size":9},"InputTanks":[{"TankContent":{"Fluid":{"amount":1000,"id":"minecraft:water"}}}]}
+await-cmd 15 ^Storage moddedmc:basin-thermal-1-qualified-ready has the following contents: && execute if block 5 151 1 cmr:snowman_cooler[facing=east,snowman=freezing] if data block 5 152 1 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"minecraft:packed_ice"}]}} unless data block 5 152 1 InputItems.Items[1] if data block 5 152 1 InputTanks[0].TankContent.Fluid{"amount":1000,"id":"minecraft:water"} unless data block 5 152 1 InputTanks[1].TankContent.Fluid unless data block 5 152 1 OutputItems.Items[0] unless data block 5 152 1 OutputTanks[0].TankContent.Fluid unless data block 5 152 1 OutputTanks[1].TankContent.Fluid run data get storage moddedmc:basin-thermal-1-qualified-ready
+await-cmd 15 ^create:mechanical_mixer.*8 154 1 Speed=-?128(?:[\s,]|$) && kinetics 8 154 1
+cmd data merge block 8 152 1 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"cmr:frozen_cake_base"},{"Slot":1,"count":1,"id":"minecraft:blue_ice"}],"Size":9},"InputTanks":[{"TankContent":{"Fluid":{"amount":1000,"id":"minecraft:water"}}}]}
+await-cmd 15 ^Storage moddedmc:basin-thermal-2-qualified-ready has the following contents: && execute if block 8 151 1 cmr:snowman_cooler[facing=east,snowman=cooling] if data block 8 152 1 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"cmr:frozen_cake_base"},{"Slot":1,"count":1,"id":"minecraft:blue_ice"}]}} unless data block 8 152 1 InputItems.Items[2] if data block 8 152 1 InputTanks[0].TankContent.Fluid{"amount":1000,"id":"minecraft:water"} unless data block 8 152 1 InputTanks[1].TankContent.Fluid unless data block 8 152 1 OutputItems.Items[0] unless data block 8 152 1 OutputTanks[0].TankContent.Fluid unless data block 8 152 1 OutputTanks[1].TankContent.Fluid run data get storage moddedmc:basin-thermal-2-qualified-ready
+await-cmd 15 ^create:mechanical_mixer.*11 154 1 Speed=-?128(?:[\s,]|$) && kinetics 11 154 1
+cmd data merge block 11 152 1 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"minecraft:ice"}],"Size":9},"InputTanks":[{"TankContent":{"Fluid":{"amount":1000,"id":"minecraft:water"}}}]}
+await-cmd 15 ^Storage moddedmc:basin-thermal-3-qualified-ready has the following contents: && execute if block 11 151 1 cmr:snowman_cooler[facing=east,snowman=freezing] if data block 11 152 1 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"minecraft:ice"}]}} unless data block 11 152 1 InputItems.Items[1] if data block 11 152 1 InputTanks[0].TankContent.Fluid{"amount":1000,"id":"minecraft:water"} unless data block 11 152 1 InputTanks[1].TankContent.Fluid unless data block 11 152 1 OutputItems.Items[0] unless data block 11 152 1 OutputTanks[0].TankContent.Fluid unless data block 11 152 1 OutputTanks[1].TankContent.Fluid run data get storage moddedmc:basin-thermal-3-qualified-ready
+await-cmd 15 ^create:mechanical_mixer.*14 154 1 Speed=-?128(?:[\s,]|$) && kinetics 14 154 1
+cmd data merge block 14 152 1 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"minecraft:smithing_table"},{"Slot":1,"count":1,"id":"create:mechanical_press"},{"Slot":2,"count":2,"id":"create:iron_sheet"}],"Size":9},"InputTanks":[]}
+await-cmd 15 ^Storage moddedmc:basin-thermal-4-qualified-ready has the following contents: && execute if block 14 151 1 cmr:snowman_cooler[facing=east,snowman=freezing] if data block 14 152 1 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"minecraft:smithing_table"},{"Slot":1,"count":1,"id":"create:mechanical_press"},{"Slot":2,"count":2,"id":"create:iron_sheet"}]}} unless data block 14 152 1 InputItems.Items[3] unless data block 14 152 1 InputTanks[0].TankContent.Fluid unless data block 14 152 1 InputTanks[1].TankContent.Fluid unless data block 14 152 1 OutputItems.Items[0] unless data block 14 152 1 OutputTanks[0].TankContent.Fluid unless data block 14 152 1 OutputTanks[1].TankContent.Fluid run data get storage moddedmc:basin-thermal-4-qualified-ready
+await-cmd 15 ^create:mechanical_mixer.*2 154 4 Speed=-?128(?:[\s,]|$) && kinetics 2 154 4
+cmd data merge block 2 152 4 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"minecraft:packed_ice"}],"Size":9},"InputTanks":[{"TankContent":{"Fluid":{"amount":1000,"id":"minecraft:water"}}}]}
+await-cmd 15 ^Storage moddedmc:basin-thermal-1-insufficient-ready has the following contents: && execute if block 2 151 4 cmr:snowman_cooler[facing=east,snowman=cooling] if data block 2 152 4 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"minecraft:packed_ice"}]}} unless data block 2 152 4 InputItems.Items[1] if data block 2 152 4 InputTanks[0].TankContent.Fluid{"amount":1000,"id":"minecraft:water"} unless data block 2 152 4 InputTanks[1].TankContent.Fluid unless data block 2 152 4 OutputItems.Items[0] unless data block 2 152 4 OutputTanks[0].TankContent.Fluid unless data block 2 152 4 OutputTanks[1].TankContent.Fluid run data get storage moddedmc:basin-thermal-1-insufficient-ready
+await-cmd 15 ^create:mechanical_mixer.*5 154 4 Speed=-?128(?:[\s,]|$) && kinetics 5 154 4
+cmd data merge block 5 152 4 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"cmr:frozen_cake_base"},{"Slot":1,"count":1,"id":"minecraft:blue_ice"}],"Size":9},"InputTanks":[{"TankContent":{"Fluid":{"amount":1000,"id":"minecraft:water"}}}]}
+await-cmd 15 ^Storage moddedmc:basin-thermal-2-insufficient-ready has the following contents: && execute if block 5 151 4 minecraft:air if data block 5 152 4 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"cmr:frozen_cake_base"},{"Slot":1,"count":1,"id":"minecraft:blue_ice"}]}} unless data block 5 152 4 InputItems.Items[2] if data block 5 152 4 InputTanks[0].TankContent.Fluid{"amount":1000,"id":"minecraft:water"} unless data block 5 152 4 InputTanks[1].TankContent.Fluid unless data block 5 152 4 OutputItems.Items[0] unless data block 5 152 4 OutputTanks[0].TankContent.Fluid unless data block 5 152 4 OutputTanks[1].TankContent.Fluid run data get storage moddedmc:basin-thermal-2-insufficient-ready
+await-cmd 15 ^create:mechanical_mixer.*8 154 4 Speed=-?128(?:[\s,]|$) && kinetics 8 154 4
+cmd data merge block 8 152 4 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"minecraft:ice"}],"Size":9},"InputTanks":[{"TankContent":{"Fluid":{"amount":1000,"id":"minecraft:water"}}}]}
+await-cmd 15 ^Storage moddedmc:basin-thermal-3-insufficient-ready has the following contents: && execute if block 8 151 4 cmr:snowman_cooler[facing=east,snowman=cooling] if data block 8 152 4 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"minecraft:ice"}]}} unless data block 8 152 4 InputItems.Items[1] if data block 8 152 4 InputTanks[0].TankContent.Fluid{"amount":1000,"id":"minecraft:water"} unless data block 8 152 4 InputTanks[1].TankContent.Fluid unless data block 8 152 4 OutputItems.Items[0] unless data block 8 152 4 OutputTanks[0].TankContent.Fluid unless data block 8 152 4 OutputTanks[1].TankContent.Fluid run data get storage moddedmc:basin-thermal-3-insufficient-ready
+await-cmd 15 ^create:mechanical_mixer.*11 154 4 Speed=-?128(?:[\s,]|$) && kinetics 11 154 4
+cmd data merge block 11 152 4 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"minecraft:smithing_table"},{"Slot":1,"count":1,"id":"create:mechanical_press"},{"Slot":2,"count":2,"id":"create:iron_sheet"}],"Size":9},"InputTanks":[]}
+await-cmd 15 ^Storage moddedmc:basin-thermal-4-insufficient-ready has the following contents: && execute if block 11 151 4 cmr:snowman_cooler[facing=east,snowman=cooling] if data block 11 152 4 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"minecraft:smithing_table"},{"Slot":1,"count":1,"id":"create:mechanical_press"},{"Slot":2,"count":2,"id":"create:iron_sheet"}]}} unless data block 11 152 4 InputItems.Items[3] unless data block 11 152 4 InputTanks[0].TankContent.Fluid unless data block 11 152 4 InputTanks[1].TankContent.Fluid unless data block 11 152 4 OutputItems.Items[0] unless data block 11 152 4 OutputTanks[0].TankContent.Fluid unless data block 11 152 4 OutputTanks[1].TankContent.Fluid run data get storage moddedmc:basin-thermal-4-insufficient-ready
+cmd tick sprint 210t
+await 90 commands\.tick\.sprint\.report
+# cmr/recipe/compacting/frozen_cake.json
+cmd execute if data block 2 152 1 {"OutputItems":{"Items":[{"Slot":0,"id":"cmr:frozen_cake_base","count":1}]}} unless data block 2 152 1 InputItems.Items[0] unless data block 2 152 1 InputTanks[].TankContent.Fluid
+await 3 ^Test passed$
+# cmr/recipe/mixing/blue_ice.json: qualified
+await-cmd 15 ^Storage moddedmc:basin-thermal-1-qualified-done has the following contents: && execute if block 5 151 1 cmr:snowman_cooler[facing=east,snowman=freezing] unless data block 5 152 1 InputItems.Items[0] unless data block 5 152 1 InputTanks[0].TankContent.Fluid unless data block 5 152 1 InputTanks[1].TankContent.Fluid if data block 5 152 1 {"OutputItems":{"Items":[{"Slot":0,"count":1,"id":"minecraft:blue_ice"}]}} unless data block 5 152 1 OutputItems.Items[1] unless data block 5 152 1 OutputTanks[0].TankContent.Fluid unless data block 5 152 1 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=5.5,y=152,z=1.5,distance=..1.5] run data get storage moddedmc:basin-thermal-1-qualified-done
+# cmr/recipe/mixing/frozen_cake.json: qualified
+await-cmd 15 ^Storage moddedmc:basin-thermal-2-qualified-done has the following contents: && execute if block 8 151 1 cmr:snowman_cooler[facing=east,snowman=cooling] unless data block 8 152 1 InputItems.Items[0] unless data block 8 152 1 InputTanks[0].TankContent.Fluid unless data block 8 152 1 InputTanks[1].TankContent.Fluid if data block 8 152 1 {"OutputItems":{"Items":[{"Slot":0,"count":1,"id":"cmr:frozen_cake"}]}} unless data block 8 152 1 OutputItems.Items[1] unless data block 8 152 1 OutputTanks[0].TankContent.Fluid unless data block 8 152 1 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=8.5,y=152,z=1.5,distance=..1.5] run data get storage moddedmc:basin-thermal-2-qualified-done
+# cmr/recipe/mixing/packed_ice.json: qualified
+await-cmd 15 ^Storage moddedmc:basin-thermal-3-qualified-done has the following contents: && execute if block 11 151 1 cmr:snowman_cooler[facing=east,snowman=freezing] unless data block 11 152 1 InputItems.Items[0] unless data block 11 152 1 InputTanks[0].TankContent.Fluid unless data block 11 152 1 InputTanks[1].TankContent.Fluid if data block 11 152 1 {"OutputItems":{"Items":[{"Slot":0,"count":1,"id":"minecraft:packed_ice"}]}} unless data block 11 152 1 OutputItems.Items[1] unless data block 11 152 1 OutputTanks[0].TankContent.Fluid unless data block 11 152 1 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=11.5,y=152,z=1.5,distance=..1.5] run data get storage moddedmc:basin-thermal-3-qualified-done
+# cmr/recipe/mixing/smithing_press.json: qualified
+await-cmd 15 ^Storage moddedmc:basin-thermal-4-qualified-done has the following contents: && execute if block 14 151 1 cmr:snowman_cooler[facing=east,snowman=freezing] unless data block 14 152 1 InputItems.Items[0] unless data block 14 152 1 InputTanks[0].TankContent.Fluid unless data block 14 152 1 InputTanks[1].TankContent.Fluid if data block 14 152 1 {"OutputItems":{"Items":[{"Slot":0,"count":1,"id":"cmr:smithing_press"}]}} unless data block 14 152 1 OutputItems.Items[1] unless data block 14 152 1 OutputTanks[0].TankContent.Fluid unless data block 14 152 1 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=14.5,y=152,z=1.5,distance=..1.5] run data get storage moddedmc:basin-thermal-4-qualified-done
+# cmr/recipe/mixing/blue_ice.json: insufficient
+await-cmd 15 ^Storage moddedmc:basin-thermal-1-insufficient-done has the following contents: && execute if block 2 151 4 cmr:snowman_cooler[facing=east,snowman=cooling] if data block 2 152 4 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"minecraft:packed_ice"}]}} unless data block 2 152 4 InputItems.Items[1] if data block 2 152 4 InputTanks[0].TankContent.Fluid{"amount":1000,"id":"minecraft:water"} unless data block 2 152 4 InputTanks[1].TankContent.Fluid unless data block 2 152 4 OutputItems.Items[0] unless data block 2 152 4 OutputTanks[0].TankContent.Fluid unless data block 2 152 4 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=2.5,y=152,z=4.5,distance=..1.5] run data get storage moddedmc:basin-thermal-1-insufficient-done
+# cmr/recipe/mixing/frozen_cake.json: insufficient
+await-cmd 15 ^Storage moddedmc:basin-thermal-2-insufficient-done has the following contents: && execute if block 5 151 4 minecraft:air if data block 5 152 4 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"cmr:frozen_cake_base"},{"Slot":1,"count":1,"id":"minecraft:blue_ice"}]}} unless data block 5 152 4 InputItems.Items[2] if data block 5 152 4 InputTanks[0].TankContent.Fluid{"amount":1000,"id":"minecraft:water"} unless data block 5 152 4 InputTanks[1].TankContent.Fluid unless data block 5 152 4 OutputItems.Items[0] unless data block 5 152 4 OutputTanks[0].TankContent.Fluid unless data block 5 152 4 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=5.5,y=152,z=4.5,distance=..1.5] run data get storage moddedmc:basin-thermal-2-insufficient-done
+# cmr/recipe/mixing/packed_ice.json: insufficient
+await-cmd 15 ^Storage moddedmc:basin-thermal-3-insufficient-done has the following contents: && execute if block 8 151 4 cmr:snowman_cooler[facing=east,snowman=cooling] if data block 8 152 4 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"minecraft:ice"}]}} unless data block 8 152 4 InputItems.Items[1] if data block 8 152 4 InputTanks[0].TankContent.Fluid{"amount":1000,"id":"minecraft:water"} unless data block 8 152 4 InputTanks[1].TankContent.Fluid unless data block 8 152 4 OutputItems.Items[0] unless data block 8 152 4 OutputTanks[0].TankContent.Fluid unless data block 8 152 4 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=8.5,y=152,z=4.5,distance=..1.5] run data get storage moddedmc:basin-thermal-3-insufficient-done
+# cmr/recipe/mixing/smithing_press.json: insufficient
+await-cmd 15 ^Storage moddedmc:basin-thermal-4-insufficient-done has the following contents: && execute if block 11 151 4 cmr:snowman_cooler[facing=east,snowman=cooling] if data block 11 152 4 {"InputItems":{"Items":[{"Slot":0,"count":1,"id":"minecraft:smithing_table"},{"Slot":1,"count":1,"id":"create:mechanical_press"},{"Slot":2,"count":2,"id":"create:iron_sheet"}]}} unless data block 11 152 4 InputItems.Items[3] unless data block 11 152 4 InputTanks[0].TankContent.Fluid unless data block 11 152 4 InputTanks[1].TankContent.Fluid unless data block 11 152 4 OutputItems.Items[0] unless data block 11 152 4 OutputTanks[0].TankContent.Fluid unless data block 11 152 4 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=11.5,y=152,z=4.5,distance=..1.5] run data get storage moddedmc:basin-thermal-4-insufficient-done
+cmd tick unfreeze
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|That position is not loaded

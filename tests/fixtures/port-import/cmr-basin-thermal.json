@@ -1,0 +1,12 @@
+{
+  "cooled": {
+    "block": "cmr:snowman_cooler",
+    "properties": {"facing": "east", "snowman": "cooling"},
+    "nbt": {"fuelLevel": 1, "burnTimeRemaining": 1600}
+  },
+  "frozen": {
+    "block": "cmr:snowman_cooler",
+    "properties": {"facing": "east", "snowman": "freezing"},
+    "nbt": {"fuelLevel": 2, "burnTimeRemaining": 3200}
+  }
+}
