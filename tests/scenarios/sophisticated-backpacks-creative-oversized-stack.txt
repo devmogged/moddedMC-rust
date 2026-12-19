@@ -68,9 +68,19 @@ bot expect inventory-within 8 slot 0 minecraft:air 0
 await 10 expect inventory ok slot 0 air 0
 bot inventory-close
 await-cmd 8 Found 128 matching item && clear tester minecraft:diamond 0
-# Emptying the placed copy must not alter the held original.
+# The retained bag still contains the oversized stack. Ordinary Survival placement
+# must move it, not grant another held copy. No bag may remain in player inventory.
 bot hotbar 0
 bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:diamond 64
+await 12 expect inventory ok slot 0 diamond 64
+bot inventory-close
+bot input sneak
+wait 0.4
+bot place 3004 299 3005 up
+await-cmd 8 ^Test passed && execute if block 3004 300 3005 sophisticatedbackpacks:netherite_backpack_block unless data entity tester Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+bot input none
+bot use 3004 300 3005 south
 bot expect inventory-within 10 slot 0 minecraft:diamond 64
 bot expect inventory-within 8 slot 1 minecraft:air 0
 await 10 expect inventory ok slot 1 air 0
@@ -79,6 +89,7 @@ bot expect inventory-within 8 slot 0 minecraft:air 0
 await 10 expect inventory ok slot 0 air 0
 bot inventory-close
 await-cmd 8 Found 256 matching item && clear tester minecraft:diamond 0
+await-cmd 8 No items were found && clear tester sophisticatedbackpacks:netherite_backpack 0
 reject-log (?i)panicked|failed to register|clicked invalid slot|\[bot\] error
 bot quit
 stop
