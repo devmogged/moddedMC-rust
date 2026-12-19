@@ -84,8 +84,12 @@ bot use 2438 100 2438
 await 8 Reclaimed the Train Schedule
 await-cmd 8 Found 1 matching item && clear tester create:schedule 0
 await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
-bot hotbar 1
-wait 0.4
+# The reclaimed ticket can occupy a formerly blank hotbar slot. Choose an
+# observed empty hand, without deleting or moving the recovered program.
+await-cmd 8 \bempty_disassembly_hand$ && execute unless data entity tester Inventory[{Slot:8b}] run say empty_disassembly_hand
+bot hotbar 8
+wait 0.65
+bot input sneak
 bot use 2438 100 2438
 await-cmd 10 ^Freight Branch targets .* Connected at [0-9.]+/[0-9.]+$ && station 2438 100 2438
 bot input none
