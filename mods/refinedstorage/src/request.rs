@@ -178,7 +178,9 @@ pub(crate) fn start_resource(
     let provider = repository.providers[plan.root_pattern];
     let mut created = task::Task::new(&repository, plan);
     if !crate::fluid_processing::supports(&created) {
-        return Err("This fluid processing request needs a single external pattern");
+        return Err(
+            "This fluid request needs one external pattern or a supported two-stage fluid chain",
+        );
     }
     created.id = autocrafting::new_task_id();
     created.started = autocrafting::now_millis();

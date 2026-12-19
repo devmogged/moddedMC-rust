@@ -395,6 +395,21 @@ mod resource_tests {
     use super::*;
 
     #[test]
+    fn pending_sink_ids_roundtrip_western_and_eastern_machines() {
+        let west = crate::sink_id(moddedmc_api::Pos {
+            x: -1,
+            y: 150,
+            z: 0,
+        });
+        let east = crate::sink_id(moddedmc_api::Pos { x: 1, y: 150, z: 0 });
+        assert!(matches!(encode_sink_id(west), Value::Long(value) if value < 0));
+        assert!(matches!(encode_sink_id(east), Value::Long(value) if value >= 0));
+        assert_eq!(decode_sink_id(&encode_sink_id(west)), Some(west));
+        assert_eq!(decode_sink_id(&encode_sink_id(east)), Some(east));
+        assert_eq!(decode_sink_id(&Value::Int(-1)), None);
+    }
+
+    #[test]
     fn same_fluid_id_with_different_components_stays_a_distinct_task_key() {
         let key = |potion: &str| {
             Resource::Fluid(crate::fluid_storage::Resource {
@@ -865,6 +880,19 @@ pub fn new_task_id() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed) & i64::MAX.unsigned_abs()
 }
 
+// Sink IDs are opaque coordinate bits, not nonnegative amounts. NBT longs
+// are signed; retain the whole bit pattern so a western machine can advance.
+fn encode_sink_id(value: u64) -> Value {
+    Value::Long(i64::from_ne_bytes(value.to_ne_bytes()))
+}
+
+fn decode_sink_id(value: &Value) -> Option<u64> {
+    match value {
+        Value::Long(value) => Some(u64::from_ne_bytes(value.to_ne_bytes())),
+        _ => None,
+    }
+}
+
 fn long(value: u64) -> Option<Value> {
     i64::try_from(value).ok().map(Value::Long)
 }
@@ -1014,8 +1042,9 @@ fn encode_task(task: &Task<Resource>) -> Option<Value> {
                             state
                                 .pending_sinks
                                 .iter()
-                                .map(|&sink| long(sink))
-                                .collect::<Option<Vec<_>>>()?,
+                                .copied()
+                                .map(encode_sink_id)
+                                .collect(),
                         ),
                     ),
                     (
@@ -1111,10 +1140,7 @@ fn decode_task(value: &Value) -> Option<Task<Resource>> {
                     },
                     pending_sinks: entries(progress, "pendingSinks")?
                         .iter()
-                        .map(|sink| match sink {
-                            Value::Long(sink) => u64::try_from(*sink).ok(),
-                            _ => None,
-                        })
+                        .map(decode_sink_id)
                         .collect::<Option<std::collections::VecDeque<_>>>()?,
                     sink_index: usize::try_from(*sink_index).ok()?,
                     simulated_inputs: if progress.contains_key("simulated") {
