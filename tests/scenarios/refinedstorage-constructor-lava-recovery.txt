@@ -58,9 +58,13 @@ cmd execute in minecraft:the_nether run data merge block 1024 100 1029 {refineds
 cmd execute in minecraft:the_nether run setblock 1026 100 1029 refinedstorage:constructor[facing=east]
 cmd execute in minecraft:the_nether run data merge block 1026 100 1029 {refinedstorage_constructor:{signal:0b,fuzzy:0b,drop:0b,schedule:0b,index:0,filters:[],fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],fluid_edit:1b,upgrades:[]}}
 await-cmd 8 ^Test passed$ && execute in minecraft:the_nether if data block 1026 100 1029 refinedstorage_constructor.fluid_filters[8] if data block 1026 100 1029 refinedstorage_constructor.fluid_filters[{id:"minecraft:water",amount:1000L}]
+# Fabric's machine strategy places directly. Its plain source and eligible
+# dry slab both spend a bucket despite the dimension; player use is separate.
+cmd execute in minecraft:the_nether run data merge block 1024 100 1029 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:2200L}]}}
 cmd execute in minecraft:the_nether run setblock 1025 100 1029 refinedstorage:creative_controller
-wait 1.5
-await-cmd 10 ^Test passed$ && execute in minecraft:the_nether if block 1027 100 1029 minecraft:air if data block 1024 100 1029 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]
+await-cmd 10 ^Test passed$ && execute in minecraft:the_nether if block 1027 100 1029 minecraft:water[level=0] if data block 1024 100 1029 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1200L}]
+cmd execute in minecraft:the_nether run setblock 1027 100 1029 minecraft:oak_slab[type=top,waterlogged=false]
+await-cmd 10 ^Test passed$ && execute in minecraft:the_nether if block 1027 100 1029 minecraft:oak_slab[type=top,waterlogged=true] if data block 1024 100 1029 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:200L}]
 reject-log (?i)panicked|trapped|failed to register
 bot quit
 stop
