@@ -915,6 +915,12 @@ pub(super) fn exchange_cursor(
             }),
             item: None,
         };
+        if ctx
+            .guest_holder
+            .is_some_and(|holder| !active(ctx) || !guest_write_allowed(world, entity, ctx, holder))
+        {
+            return None;
+        }
         let committed = if let Some((position, cell)) = cell {
             player_transactions::require_archive_cell_transfers()
                 .ok()?
