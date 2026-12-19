@@ -832,14 +832,15 @@ fn place_fluid(
     if !placement.place(world, destination, &fluid.id, &participants) {
         return DropResult::Skipped;
     }
-    let sound = if fluid.id == "minecraft:lava" {
-        "minecraft:item.bucket.empty_lava"
-    } else {
-        "minecraft:item.bucket.empty"
-    };
     let at = center(destination.0);
-    api.effects
-        .play_sound(world, at, sound, moddedmc_api::abi::SOUND_BLOCKS, 1.0, 1.0);
+    api.effects.play_sound(
+        world,
+        at,
+        "minecraft:item.bucket.empty",
+        moddedmc_api::abi::SOUND_BLOCKS,
+        1.0,
+        1.0,
+    );
     api.effects
         .emit_game_event(world, "minecraft:fluid_place", at, None);
     DropResult::Success

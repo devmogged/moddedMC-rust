@@ -9687,6 +9687,17 @@ the target, build permission, world border, and the exact loaded preimage before
 settling supported source, waterlogging and cauldron changes. The caller
 selects the target and accounts for its carried fluid in the replacement stacks.
 
+Version 4 adds `fluid_world::require_source_placement()` for machine output.
+`place(world, (position, expected_state), fluid, participants)` couples one
+whole plain water source with one to seven exact content-entity changes in the
+same world. Callers account for the fluid amount and choose the participants;
+the host fences the live state, incarnation and NBT and rejects without debit
+when any participant or the destination does not match. A loaded air or
+non-source water cell is admitted; existing sources, other liquids, block
+entities, waterlogging and evaporating destinations are not. It never loads a
+chunk. Native flow is scheduled for the committed source, including after
+recovery. Callers publish any machine sound or game event after success.
+
 ### Localized stack text (`moddedmc:stack_text` v1)
 
 `text_localization::require_stack_text()` supplies `resolve(stack, details)`.
