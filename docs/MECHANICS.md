@@ -463,6 +463,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Storage Monitor item and fluid readouts, front-face transfers and autocrafting requests
 - [x] [Controller inventory models](../tests/client/refinedstorage/controller-inventory.txt) for empty, partially charged, dyed and creative items, including a changed capacity and [charge recovery](../tests/client/refinedstorage/controller-charge-item.txt) after mining
 - [ ] Portable Grid refreshes its open item screen when service extraction changes whether it has energy
+- [ ] Portable Grid ordinary extraction selects the cursor instead of the player inventory; inventory delivery is the separate shift action
 - [ ] Constructor selects and places a full bucket of network fluid into its facing world cell without consuming it when placement is blocked or a full measure is unavailable
 - [ ] Constructor launches a stored Firework Rocket through its facing side, preserving the selected stack flight and explosion components
 - [ ] Remaining client parity, including the original Grid screen artwork, controls and history display tracked in [#46](https://github.com/devmogged/moddedMC-rust/issues/46)
