@@ -109,6 +109,8 @@ pub(crate) fn emptying(item: &Value) -> Option<(FluidStack, Value)> {
             },
             "minecraft:glass_bottle",
         )
+    } else if let Some(result) = super::potion_container::empty(item) {
+        return Some(result);
     } else {
         (filled_bucket(id)?, "minecraft:bucket")
     };

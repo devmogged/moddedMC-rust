@@ -1,0 +1,70 @@
+# A Survival player drains a potion, pumps it into a tank, then gets its full contents and bottle kind back.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 1027.5 101 1024.5 0 35
+await-cmd 30 ^Test passed && execute if loaded 1020 97 1018 if loaded 1032 108 1031
+cmd fill 1020 98 1018 1032 108 1031 minecraft:air
+cmd fill 1020 97 1018 1032 97 1031 minecraft:stone
+cmd fill 1024 100 1023 1029 100 1024 minecraft:stone
+cmd setblock 1025 100 1025 create:creative_motor[facing=up]
+cmd setblock 1025 101 1025 create:shaft[axis=y,waterlogged=false]
+cmd setblock 1025 102 1025 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock 1026 102 1026 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 1027 100 1026 create:item_drain
+cmd setblock 1027 101 1026 create:fluid_pipe
+cmd setblock 1027 102 1026 create:mechanical_pump[facing=up,waterlogged=false]
+cmd setblock 1027 103 1026 create:fluid_pipe
+cmd setblock 1027 104 1026 create:fluid_tank
+await-cmd 12 ^create:creative_motor\[facing=up\] at 1025 100 1025 Speed=0(?:\.0)? Stress= && kinetics 1025 100 1025 0
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:splash_potion[minecraft:potion_contents={potion:"minecraft:swiftness",custom_name:"roundtrip_witness",custom_color:137,custom_effects:[{id:"minecraft:night_vision",duration:244}]}]
+await 10 Replaced a slot on tester
+bot use 1027 100 1026 up main 0.5 0.5 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 No items were found && clear tester minecraft:splash_potion 0
+await-cmd 10 block data: "splash"$ && data get block 1027 100 1026 Tanks[0].TankContent.Fluid.components."create:potion_fluid_bottle_type"
+await-cmd 10 block data: "roundtrip_witness"$ && data get block 1027 100 1026 Tanks[0].TankContent.Fluid.components."minecraft:potion_contents".custom_name
+cmd item replace entity tester hotbar.0 with minecraft:lingering_potion[minecraft:potion_contents={potion:"minecraft:swiftness",custom_name:"roundtrip_witness",custom_color:137,custom_effects:[{id:"minecraft:night_vision",duration:244}]}]
+await 10 Replaced a slot on tester
+bot use 1027 100 1026 up main 0.5 0.5 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:lingering_potion 0
+await-cmd 10 block data: 250$ && data get block 1027 100 1026 Tanks[0].TankContent.Fluid.amount
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle
+await 10 Replaced a slot on tester
+await-cmd 12 ^create:creative_motor\[facing=up\] at 1025 100 1025 Speed=64(?:\.0)? Stress= && kinetics 1025 100 1025 64
+await-cmd 30 block data: 250$ && data get block 1027 104 1026 TankContent.Fluid.amount
+await-cmd 10 block data: "splash"$ && data get block 1027 104 1026 TankContent.Fluid.components."create:potion_fluid_bottle_type"
+await-cmd 10 Found no elements matching TankContent.Fluid && data get block 1027 100 1026 Tanks[0].TankContent.Fluid
+await-cmd 12 ^create:creative_motor\[facing=up\] at 1025 100 1025 Speed=0(?:\.0)? Stress= && kinetics 1025 100 1025 0
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 12 block data: 250$ && data get block 1027 104 1026 TankContent.Fluid.amount
+await-cmd 12 block data: "roundtrip_witness"$ && data get block 1027 104 1026 TankContent.Fluid.components."minecraft:potion_contents".custom_name
+cmd fill 1024 100 1023 1029 100 1024 minecraft:air
+cmd setblock 1027 100 1026 create:spout
+cmd setblock 1027 98 1026 create:depot
+cmd setblock 1027 102 1026 create:mechanical_pump[facing=down,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 1025 100 1025 Speed=64(?:\.0)? Stress= && kinetics 1025 100 1025 64
+await-cmd 30 block data: 250$ && data get block 1027 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 12 Found no elements matching TankContent.Fluid && data get block 1027 104 1026 TankContent.Fluid
+cmd tp tester 1027.5 98 1024.5 0 35
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle
+await 10 Replaced a slot on tester
+bot use 1027 98 1026 up
+await-cmd 18 block data: "minecraft:splash_potion"$ && data get block 1027 98 1026 HeldItem.Item.id
+await-cmd 12 block data: "roundtrip_witness"$ && data get block 1027 98 1026 HeldItem.Item.components."minecraft:potion_contents".custom_name
+await-cmd 12 block data: 137$ && data get block 1027 98 1026 HeldItem.Item.components."minecraft:potion_contents".custom_color
+await-cmd 12 block data: 244$ && data get block 1027 98 1026 HeldItem.Item.components."minecraft:potion_contents".custom_effects[0].duration
+await-cmd 12 Found no elements matching TankContent.Fluid && data get block 1027 100 1026 Tanks[0].TankContent.Fluid
+bot use 1027 98 1026 up
+await-cmd 12 Found 1 matching item && clear tester minecraft:splash_potion 0
+await-cmd 12 No items were found && clear tester minecraft:glass_bottle 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
