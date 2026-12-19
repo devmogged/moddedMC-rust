@@ -84,6 +84,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Create
 - [x] Crushing wheels crush living entities
+- [x] Crushing wheels return a processed input stack?s crafting remainder once alongside its recipe products.
+  - The [Survival recycling case](../tests/scenarios/create-crushing-container-return.txt) returns the empty bucket with magma and iron nuggets from the shipped lava-bucket recipe. The full depot keeps all three outputs pending across restart, then pays once.
 - [x] Deployers act as a native survival player
 - [x] Kinetics: shafts, cogs, gearboxes, motors
   - [Hand Crank effort](../tests/scenarios/create-hand-crank-grip.txt): the interacting Extendo Grip turns the crank without charging exhaustion. Holding it only in the unused hand still charges the ordinary cost.
