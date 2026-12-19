@@ -7120,6 +7120,13 @@ pub struct StructureCellsV1 {
 
 pub const BREWING: &str = "moddedmc:brewing";
 
+/// Read-only native brewing result lookup, independently negotiated from registration.
+#[repr(C)]
+pub struct BrewingV2 {
+    pub size: usize,
+    pub vanilla_result: unsafe extern "C" fn(WorldRef, Str, Str, Sink) -> bool,
+}
+
 /// Registration for native brewing recipes and named effects.
 #[repr(C)]
 pub struct BrewingV1 {

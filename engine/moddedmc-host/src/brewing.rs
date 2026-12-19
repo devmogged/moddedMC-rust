@@ -13,6 +13,74 @@ pub static BREWING: abi::BrewingV1 = abi::BrewingV1 {
     add_named_effect,
 };
 
+pub static MATCHING: abi::BrewingV2 = abi::BrewingV2 {
+    size: size_of::<abi::BrewingV2>(),
+    vanilla_result,
+};
+
+unsafe extern "C" fn vanilla_result(
+    world: abi::WorldRef,
+    input: Str,
+    reagent: Str,
+    out: abi::Sink,
+) -> bool {
+    // SAFETY: the caller borrows a live world for this synchronous lookup.
+    let Some(_world) = (unsafe { crate::content::world(world) }) else {
+        return false;
+    };
+    let Some(bytes) = vanilla_result_bytes(input, reagent) else {
+        return false;
+    };
+    // SAFETY: the sink receives a borrow for the duration of this call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+fn vanilla_result_bytes(input: Str, reagent: Str) -> Option<Vec<u8>> {
+    let input = crate::stacks::read_exact_stack(input)?;
+    let reagent = crate::stacks::read_exact_stack(reagent)?;
+    let result = pumpkin_core::block::entities::brewing_stand::resolve_vanilla_brewing_output(
+        &input, &reagent,
+    )?;
+    crate::crafting::saved_stack(&result)
+}
+
+#[test]
+fn vanilla_brewing_refuses_malformed_and_nonmatching_saved_stacks() {
+    let stone = crate::crafting::saved_stack(&ItemStack::new(1, &Item::STONE)).unwrap();
+    let wart = crate::crafting::saved_stack(&ItemStack::new(1, &Item::NETHER_WART)).unwrap();
+    let mut trailing = stone.clone();
+    trailing.push(0);
+    assert!(vanilla_result_bytes(Str::new(&trailing), Str::new(&wart)).is_none());
+    assert!(vanilla_result_bytes(Str::new(&stone), Str::new(&[])).is_none());
+    assert!(vanilla_result_bytes(Str::new(&stone), Str::new(&wart)).is_none());
+    assert!(vanilla_result_bytes(Str::new(&[10, 0]), Str::new(&wart)).is_none());
+}
+
+#[test]
+fn vanilla_brewing_returns_canonical_component_bearing_saved_result() {
+    use pumpkin_data::{data_component_impl::PotionContentsImpl, potion::Potion};
+    let mut potion = ItemStack::new(1, &Item::POTION);
+    potion.set_data_component(PotionContentsImpl {
+        potion_id: Some(i32::from(Potion::from_name("water").unwrap().id)),
+        custom_color: None,
+        custom_effects: Vec::new(),
+        custom_name: None,
+    });
+    let potion = crate::crafting::saved_stack(&potion).unwrap();
+    let wart = crate::crafting::saved_stack(&ItemStack::new(1, &Item::NETHER_WART)).unwrap();
+    let result = vanilla_result_bytes(Str::new(&potion), Str::new(&wart)).unwrap();
+    let result = crate::stacks::read_exact_stack(Str::new(&result)).unwrap();
+    assert_eq!(result.get_item().id, Item::POTION.id);
+    assert_eq!(
+        result
+            .get_data_component::<PotionContentsImpl>()
+            .unwrap()
+            .potion_id,
+        Some(i32::from(Potion::from_name("awkward").unwrap().id))
+    );
+}
+
 struct PendingRecipe {
     input: NbtCompound,
     ingredient: String,
