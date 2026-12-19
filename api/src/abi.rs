@@ -4309,6 +4309,7 @@ pub struct EffectsV1 {
         unsafe extern "C" fn(WorldRef, Vec3, Str, *const RegisteredCloudSpec) -> bool,
 }
 
+/// Bounded lifetime, radius and timed status for one native registered-effect cloud.
 #[repr(C)]
 pub struct RegisteredCloudSpec {
     pub color: u32,
