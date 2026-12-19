@@ -1,0 +1,102 @@
+# Soil-free spillway: an actual stock player samples (not spends) a bucket.
+# 999 mB, blocked cells and existing sources spend nothing; the successful
+# one-bucket placement creates real flowing water. Refill it after a cold restart.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setworldspawn 1 150 3
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd setblock 0 150 -1 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:499L}]}}
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:500L},{id:"minecraft:lava",amount:1000L}]}}
+cmd setblock 1 150 0 refinedstorage:constructor[facing=east]
+cmd fill 2 150 -1 5 150 -1 minecraft:stone
+cmd fill 2 150 1 5 150 1 minecraft:stone
+cmd setblock 5 150 0 minecraft:stone
+cmd setblock 3 150 2 minecraft:stone
+tick 30
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":23}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client screenshot {"name":"constructor-typed-water-ghost"}
+client-step 10 close_screen
+cmd data get block 1 150 0 refinedstorage_constructor.fluid_filters[0].id
+expect following block data: "minecraft:water"$
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}]
+expect Test passed
+cmd item replace entity TestClient hotbar.1 with minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+tick 50
+cmd execute if block 2 150 0 minecraft:air if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:499L}] if data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+expect Test passed
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:red_stained_glass_pane"}
+client-step 10 close_screen
+cmd setblock 2 150 0 minecraft:stone
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:500L}]}}
+tick 50
+cmd execute if block 2 150 0 minecraft:stone if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}]
+expect Test passed
+cmd setblock 2 150 0 minecraft:air
+client-step 70 wait_ticks {"ticks":60}
+cmd execute if block 2 150 0 minecraft:water[level=0] if block 3 150 0 minecraft:water unless block 3 150 0 minecraft:water[level=0] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+expect Test passed
+client assert_sound {"id":"minecraft:item.bucket.empty","since_tick":0}
+client camera {"pos":[3.5,151,2.5],"yaw":180,"pitch":39}
+client look_at {"pos":[2.7,150.7,0.5]}
+client screenshot {"name":"constructor-paid-source-and-flow"}
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1000L}]}}
+tick 45
+cmd execute if block 2 150 0 minecraft:water[level=0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]
+expect Test passed
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":23}
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,150.5,0.5]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client-step 10 close_screen
+cmd data get block 1 150 0 refinedstorage_constructor.drop
+expect following block data: 1b$
+# The item-drop toggle does not inhibit the released fluid placement strategy.
+client camera {"pos":[2.5,151,1.5],"yaw":180,"pitch":50}
+client wait_chunks
+cmd execute if block 2 150 0 minecraft:water[level=0] if block 3 150 0 minecraft:water if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:bucket
+client hotbar_select {"slot":0}
+client look_at {"pos":[2.5,150.7,0.5]}
+client-step 10 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+expect Test passed
+tick 48
+cmd execute if block 2 150 0 minecraft:water[level=0] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+expect Test passed
+client screenshot {"name":"constructor-paid-refill-after-reconnect"}
+client assert_no_render_errors
+client disconnect
+stop
