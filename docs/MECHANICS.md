@@ -168,6 +168,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Both Clockwork hands use their own moving Redstone Contact receiver; moving one hand away does not release the other's signal.
   The [cold Clockwork case](../tests/scenarios/create-clockwork-dual-moving-contacts.txt) lights both lamps across restart before moving only the minute hand. The [stock Java case](../tests/client/create-moving-contact-actuator-family.txt) sees both lamps, then only the hour lamp, and finally neither after stopping.
 - [ ] Train- and minecart-mounted Redstone Contacts activate opposing fixed receivers as their carriages pass.
+- [x] Moving Redstone Contacts on standard train carriages activate correctly facing trackside receivers on straight track, then release them when the carriage has passed.
+  The [native cold case](../tests/scenarios/create-train-mounted-world-actors.txt) triggers a dropper to deliver one marked copper ingot, leaves the wrong-facing dropper full, and retains that result after restart. The [stock Java Survival case](../tests/client/create-train-mounted-world-actors.txt) opens the actual chest and sees the delivery. Curve/grade geometry and coupling or derailment on a live receiver remain open.
+- [x] A Desk Bell attached to a standard train carriage rings when the assembled train starts moving.
+  Both cases above hear the released Desk Bell sound after the paid departure, not while setting up the parked carriage. Minecart-mounted bells and wider reversal and disassembly behavior remain open.
 - [x] Boilers and steam engines
 - [x] Packages, chain conveyors and mail
 - [x] Displays and redstone controls
