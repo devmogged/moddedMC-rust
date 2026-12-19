@@ -640,6 +640,19 @@ impl<'a> SignalPlan<'a> {
         changed
     }
 
+    /// Native directed cuts facing an arriving train. Opposing signal boxes use
+    /// the reverse edge; a red aspect caused by traffic is not redstone power.
+    pub(super) fn forced_boundaries(&self) -> impl Iterator<Item = (&TrackEdge, f64)> {
+        self.graphs.iter().flat_map(|graph| {
+            graph
+                .cuts
+                .iter()
+                .zip(&graph.powered)
+                .filter(|(_, powered)| **powered)
+                .map(|(cut, _)| (cut.edge, cut.distance))
+        })
+    }
+
     /// A real wheel has entered the claimed section. Physical occupation
     /// now owns it; drop the redundant advance claim, as the release does.
     pub(super) fn retain_ahead_claims(&self, train: i32, targets: &mut Vec<Selection>) {
