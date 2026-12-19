@@ -687,7 +687,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Open another player's worn backpack when both server and backpack access settings permit it.
   [Stock Java](../tests/client/sophisticated-backpacks-worn-sharing.txt) verifies rear-body admission, shared cargo, private controls, and cold opt-out. [Survival](../tests/scenarios/sophisticated-backpacks-worn-sharing.txt), [server opt-out](../tests/scenarios/sophisticated-backpacks-worn-sharing-disabled.txt), and [Curios priority](../tests/scenarios/sophisticated-backpacks-worn-sharing-curios.txt) cover the physical carriers and conservation.
 - [ ] Worn guest opening follows the rendered torso when the wearer turns their head independently while moving.
-- [ ] Guests can enter a nested backpack through another player's worn backpack.
+- [x] Guests can enter a nested backpack through another player's worn backpack.
+  The [stock Survival view](../tests/client/sophisticated-backpacks-worn-guest-nested.txt) enters the physical Inception child, pays four marked items, and returns to the original worn root without showing private settings or upgrades. The [native two-player case](../tests/scenarios/sophisticated-backpacks-worn-guest-nested.txt) invalidates the child when the wearer unequips the root and preserves the owner's exact remaining three through restart.
 - [ ] The worn guest view exposes the original linked and ordinary Backpack upgrade and settings menus without exposing the wearer's private template archive.
 - [x] Save, preview and apply personal backpack settings templates, including numbered and named templates.
   A [stock Survival check](../tests/client/sophisticated-backpacks-personal-templates.txt) saves both kinds, previews a far page, clips a preset when applying it to a smaller backpack after restart, and confirms another player cannot see either template.
