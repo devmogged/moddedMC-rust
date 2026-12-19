@@ -633,8 +633,11 @@ impl MountedCarts {
                 use cart_assembler_rail::CartAction;
                 // Mounted loads use the native cart as their carrier, so a
                 // Detector Rail sees that rider even without a physical seat.
+                let Ok(mobs) = mobs::require() else { return };
+                // Vanilla minecarts carry direct passengers without declaring
+                // the named seat map used by modded vehicles.
                 let occupied =
-                    self.rides.contains_key(&passage.cart) || cart.seat_occupant(0).is_some();
+                    self.rides.contains_key(&passage.cart) || !mobs.passengers(cart).is_empty();
                 let action = rail.action(occupied);
                 match action {
                     CartAction::Mount | CartAction::MountAccelerate | CartAction::MountDirected
