@@ -16,6 +16,7 @@ pub trait FluidHandler {
     /// All faces of one tank must share this ID for the duration of a tick;
     /// distinct tanks must have distinct IDs. A sided host adapter must
     /// use the underlying controller's identity, not its wrapper address.
+    /// [`TankInventory`](super::tank::TankInventory) is the in-process implementation.
     fn handler_identity(&self) -> u64;
 }
 
