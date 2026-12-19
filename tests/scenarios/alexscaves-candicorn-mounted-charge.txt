@@ -1,0 +1,55 @@
+# A real mounted player must build the released run-up before G can hurt the
+# creature in front. The observed victim is never hit by the player.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1040 1247
+await-cmd 35 ^Test passed$ && execute if loaded 1032 150 1031 if loaded 1032 150 1200
+cmd fill 1028 149 1026 1036 149 1245 minecraft:stone
+cmd fill 1028 150 1026 1036 154 1245 minecraft:air
+botstart keeper
+await 30 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 1032.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*1029\.5
+cmd summon alexscaves:candicorn 1032.5 150 1031.5 {PersistenceRequired:1b,Tags:["drive_mount"],Tame:1b,Owner:[I;-1261719165,-973326754,-1588483595,1320720137]}
+bot expect entity-within 6 minecraft:horse near 1032.5 150 1031.5 within 0.3 count 1
+await 10 \[bot\] did: expect entity-within 6 minecraft:horse
+cmd item replace entity keeper weapon.mainhand with minecraft:saddle
+bot interact minecraft:horse 1032.5 150 1031.5 main
+await-cmd 8 ^Test passed$ && execute if data entity @e[tag=drive_mount,limit=1] equipment.saddle unless data entity keeper Inventory[{id:"minecraft:saddle"}]
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.35
+bot expect riding minecraft:horse
+await 8 \[bot\] expect riding ok minecraft:horse
+bot look 0 0
+cmd execute at @e[tag=drive_mount,limit=1] run summon minecraft:cow ~ ~ ~2.5 {NoAI:1b,PersistenceRequired:1b,Tags:["early_control"]}
+bot action alexscaves:candicorn_charge pressed
+cmd tick sprint 6t
+await 30 commands.tick.sprint.report
+await-cmd 8 data: 10(?:\.0)?f$ && data get entity @e[tag=early_control,limit=1] Health
+cmd kill @e[tag=early_control]
+bot input forward
+cmd tick sprint 240t
+await 45 commands.tick.sprint.report
+# Place the next genuine control off the player's attack button and ahead of
+# the moving mount. G is the only gesture that can hit it.
+cmd execute at @e[tag=drive_mount,limit=1] run summon minecraft:cow ~ ~ ~3.25 {NoAI:1b,PersistenceRequired:1b,Tags:["charged_contact"]}
+cmd attribute @e[tag=charged_contact,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=charged_contact,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=charged_contact,limit=1] {Health:80f}
+await-cmd 8 data: 80(?:\.0)?f$ && data get entity @e[tag=charged_contact,limit=1] Health
+bot action alexscaves:candicorn_charge pressed
+cmd tick sprint 18t
+await 35 commands.tick.sprint.report
+await-cmd 10 data: (?:[1-7][0-9]|[1-9])(?:\.\d+)?f$ && data get entity @e[tag=charged_contact,limit=1] Health
+cmd data get entity keeper Health
+await 8 data: 20(?:\.0)?f$
+bot input sneak
+wait 0.5
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

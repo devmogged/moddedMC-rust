@@ -1,10 +1,13 @@
 //! Native tack and mount gestures for a 2.0.2 Candicorn.
-use std::sync::Mutex;
+use std::{collections::BTreeMap, sync::Mutex};
 
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable,
-    entities::Entity,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::{self, EntityView},
+    content::{self, World, WorldExtension},
+    effects,
+    entities::{self, Entity},
     equipment::{self, Slot},
     interaction::{UseMob, UseResult},
     mobs, stacks,
