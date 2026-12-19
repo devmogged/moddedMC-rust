@@ -29,6 +29,9 @@ client wait_resource_pack
 client wait_chunks
 cmd tp TestClient 0.5 150 -2.5
 client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":9}
+client wait_chunks
+# The frozen host needs to tick the overlay tracker after the player's camera settles.
+tick 10
 client assert_model {"pos":[-4,150,2],"expected":"createaddition:block/moddedmc/release_layers/connector/11"}
 client assert_result {"pointer":"/quad_sprites","equals":["create:block/girder","createaddition:block/connector/copper_push"]}
 client assert_model {"pos":[-1,151,2],"expected":"createaddition:block/moddedmc/release_layers/large_connector/25"}
