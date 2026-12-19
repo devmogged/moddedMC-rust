@@ -163,7 +163,10 @@ pub(crate) fn open(
     };
     let layout = view.draw(api, world, player)?;
     let searchable = view.searchable();
-    let wired_fluids = matches!(&view.target, Target::Fluid(grid) if grid.wired());
+    let fluids = match &view.target {
+        Target::Fluid(_) => true,
+        Target::Portable(grid) => grid.placed_fluid(),
+    };
     let portable_withdrawal = matches!(&view.target, Target::Portable(grid) if !grid.deposit);
     let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     {
@@ -186,11 +189,11 @@ pub(crate) fn open(
         || Some(layout.slots),
     );
     let opened = opened
-        && (!(portable_withdrawal || wired_fluids)
+        && (!(portable_withdrawal || fluids)
             || api
                 .result_actions
                 .allow(player, api.matrix_kind, id, (1 << CAPACITY) - 1))
-        && (!wired_fluids
+        && (!fluids
             || api
                 .catalogue
                 .allow(player, api.matrix_kind, id, 1 << CAPACITY, 0, true));
@@ -263,12 +266,11 @@ pub(crate) fn redraw_fluid(
     inventory: u64,
 ) -> Option<()> {
     let view = get(inventory)?;
-    let Target::Fluid(grid) = &view.target else {
-        return None;
-    };
-    if !grid.wired() {
+    if !matches!(view.target, Target::Fluid(_)) {
         return None;
     }
+    // The last FE can pay the cursor. Redraw the existing view instead of
+    // opening another screen and implicitly moving or dropping that cursor.
     redraw(api, world, player, inventory, view, None)
 }
 
@@ -309,13 +311,19 @@ pub(super) fn fluid_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
     let Some(view) = get(ctx.inventory) else {
         return false;
     };
-    if let Target::Fluid(grid) = &view.target
-        && grid.wired()
+    let accepts = match &view.target {
+        Target::Fluid(grid) => !grid.depleted(&ctx.player, &view.dimension),
+        Target::Portable(grid) => grid.placed_fluid(),
+    };
+    if accepts
         && ctx.context == matrix_menu::context(ctx.inventory)
         && view.valid(api, ctx.world, &ctx.player, false)
     {
         if ctx.player_slot.is_some() {
-            grid.shift_container(api, ctx);
+            match &view.target {
+                Target::Fluid(grid) => grid.shift_container(api, ctx),
+                Target::Portable(grid) => grid.shift_container(api, ctx),
+            }
         } else if ctx.kind == GhostClickKind::Pickup
             && ctx.slot == Some(CAPACITY)
             && ctx.button == 0
@@ -373,7 +381,9 @@ pub(crate) fn action(api: Runtime, ctx: &Action<'_>) -> bool {
     let Some(view) = get(ctx.inventory) else {
         return true;
     };
-    if !view.valid(api, ctx.world, &ctx.player, false) {
+    if !view.valid(api, ctx.world, &ctx.player, false)
+        || matches!(&view.target, Target::Fluid(grid) if grid.depleted(&ctx.player, &view.dimension))
+    {
         return true;
     }
     let page = &view.page;
