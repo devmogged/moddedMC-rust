@@ -17,7 +17,7 @@ use moddedmc_api::{
     interaction::{
         self, BlockItemPlaced, BlockUseResult, UseBlock, UseItem, UseOnBlock, UseResult,
     },
-    inventory_menu::{Action, CATALOGUE_SINGLE, Control, GhostClick, GhostClickKind},
+    inventory_menu::{Action, Control, GhostClick, GhostClickKind},
     multi_entity_cas::{self, Participant, PlayerMenuEdit},
     player_transactions::{self, BlockEntityEdit, SlotEdit, StackEdit},
     services::stationary_energy::{RECEIVE, StoreQuote, settlement},
@@ -558,11 +558,12 @@ impl Grid {
             let wanted = match ctx.button {
                 0 => count,
                 1 => (count / 2).max(1),
-                CATALOGUE_SINGLE => 1,
                 _ => return None,
             };
             let (result, moved) = if action.quick_move {
-                let inventory = saved.slots[..36]
+                let inventory = saved
+                    .slots
+                    .get(..36)?
                     .iter()
                     .map(|before| (!before.is_empty()).then(|| before.clone()))
                     .collect::<Vec<_>>();
