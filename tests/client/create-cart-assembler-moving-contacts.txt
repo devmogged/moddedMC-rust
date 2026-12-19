@@ -1,0 +1,140 @@
+# Two paid carts and one actual Pause actors selection: the turning receiver changes, the straight delivery does not.
+seed 20261210
+area -8 149 -6 14 157 28
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 151 -6 14 157 28 minecraft:air
+cmd fill -8 150 -6 14 150 28 minecraft:smooth_stone
+cmd fill -4 151 1 5 151 1 minecraft:rail[shape=east_west]
+cmd fill 6 151 2 6 151 9 minecraft:rail[shape=north_south]
+cmd setblock 6 151 1 minecraft:rail[shape=south_west]
+cmd setblock 2 150 1 minecraft:redstone_block
+cmd setblock 2 151 1 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 4 150 1 minecraft:redstone_block
+cmd setblock 4 151 1 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 6 150 3 minecraft:redstone_block
+cmd setblock 6 151 3 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 6 150 5 minecraft:redstone_block
+cmd setblock 6 151 5 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 6 151 8 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 6 151 9 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 6 151 10 minecraft:stone
+cmd fill -4 151 14 5 151 14 minecraft:rail[shape=east_west]
+cmd fill 6 151 15 6 151 22 minecraft:rail[shape=north_south]
+cmd setblock 6 151 14 minecraft:rail[shape=south_west]
+cmd setblock 2 150 14 minecraft:redstone_block
+cmd setblock 2 151 14 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 4 150 14 minecraft:redstone_block
+cmd setblock 4 151 14 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 6 150 16 minecraft:redstone_block
+cmd setblock 6 151 16 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 6 150 18 minecraft:redstone_block
+cmd setblock 6 151 18 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 6 151 21 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 6 151 22 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 6 151 23 minecraft:stone
+tick 10
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:cart_assembler 2
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 151 1 create:cart_assembler[shape=east_west,backwards=true]
+expect ^Test passed$
+client camera {"pos":[0.5,151,12.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.05,14.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,14]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 151 14 create:cart_assembler[shape=east_west,backwards=true]
+expect ^Test passed$
+cmd clear TestClient create:cart_assembler 0
+expect No items were found
+client look_at {"pos":[0.5,151.4375,13.875]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,14]}
+client-step 20 use {"phase":"hold","ticks":12}
+client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
+client assert_result {"pointer":"/title","equals":"Cart Movement Mode"}
+client screenshot {"name":"cart-pause-actor-setting","hide_hud":false}
+client scroll {"amount":1,"screen_offset":[0,0]}
+client-step 8 use {"phase":"release"}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get block 0 151 14 ScrollValue
+expect block data: 1$
+client camera {"pos":[3.5,151,11.5],"yaw":180,"pitch":5}
+cmd setblock 0 150 1 minecraft:redstone_block
+cmd setblock 0 152 1 minecraft:slime_block
+cmd setblock 0 153 1 create:redstone_contact[facing=up,powered=false]
+cmd setblock 6 154 2 create:redstone_contact[facing=down,powered=false]
+cmd setblock 7 154 2 minecraft:dropper[facing=east,triggered=false]
+cmd setblock 8 154 2 minecraft:barrel[facing=up]
+cmd item replace block 7 154 2 container.0 with minecraft:copper_ingot[minecraft:custom_data={CartContact:1}]
+cmd setblock 6 154 6 create:redstone_contact[facing=down,powered=false]
+cmd setblock 7 154 6 minecraft:dropper[facing=east,triggered=false]
+cmd setblock 8 154 6 minecraft:barrel[facing=up]
+cmd item replace block 7 154 6 container.0 with minecraft:copper_ingot[minecraft:custom_data={CartContact:2}]
+cmd setblock 6 154 7 create:redstone_contact[facing=up,powered=false]
+cmd setblock 7 154 7 minecraft:dropper[facing=east,triggered=false]
+cmd setblock 8 154 7 minecraft:barrel[facing=up]
+cmd item replace block 7 154 7 container.0 with minecraft:copper_ingot[minecraft:custom_data={CartContact:3}]
+cmd summon minecraft:minecart -1.5 151.0625 1.5 {Tags:["active_contact"],Motion:[0.4d,0d,0d]}
+cmd setblock 0 150 14 minecraft:redstone_block
+cmd setblock 0 152 14 minecraft:slime_block
+cmd setblock 0 153 14 create:redstone_contact[facing=up,powered=false]
+cmd setblock 6 154 15 create:redstone_contact[facing=down,powered=false]
+cmd setblock 7 154 15 minecraft:dropper[facing=east,triggered=false]
+cmd setblock 8 154 15 minecraft:barrel[facing=up]
+cmd item replace block 7 154 15 container.0 with minecraft:gold_ingot[minecraft:custom_data={CartContact:1}]
+cmd setblock 6 154 19 create:redstone_contact[facing=down,powered=false]
+cmd setblock 7 154 19 minecraft:dropper[facing=east,triggered=false]
+cmd setblock 8 154 19 minecraft:barrel[facing=up]
+cmd item replace block 7 154 19 container.0 with minecraft:gold_ingot[minecraft:custom_data={CartContact:2}]
+cmd setblock 6 154 20 create:redstone_contact[facing=up,powered=false]
+cmd setblock 7 154 20 minecraft:dropper[facing=east,triggered=false]
+cmd setblock 8 154 20 minecraft:barrel[facing=up]
+cmd item replace block 7 154 20 container.0 with minecraft:gold_ingot[minecraft:custom_data={CartContact:3}]
+cmd summon minecraft:minecart -1.5 151.0625 14.5 {Tags:["paused_contact"],Motion:[0.4d,0d,0d]}
+tick 120
+cmd execute if data block 8 154 2 Items[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartContact:1}}}] unless data block 7 154 2 Items[0] if data block 8 154 6 Items[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartContact:2}}}] unless data block 7 154 6 Items[0] if data block 7 154 7 Items[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartContact:3}}}] unless data block 8 154 7 Items[0] if block 6 154 2 create:redstone_contact[powered=false] if block 6 154 6 create:redstone_contact[powered=false]
+expect ^Test passed$
+cmd execute if data block 7 154 15 Items[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CartContact:1}}}] unless data block 8 154 15 Items[0] if data block 8 154 19 Items[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CartContact:2}}}] unless data block 7 154 19 Items[0] if data block 7 154 20 Items[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CartContact:3}}}] unless data block 8 154 20 Items[0] if block 6 154 15 create:redstone_contact[powered=false] if block 6 154 19 create:redstone_contact[powered=false]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if data block 8 154 2 Items[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartContact:1}}}] unless data block 7 154 2 Items[0] if data block 8 154 6 Items[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartContact:2}}}] unless data block 7 154 6 Items[0] if data block 7 154 7 Items[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartContact:3}}}] unless data block 8 154 7 Items[0] if block 6 154 2 create:redstone_contact[powered=false] if block 6 154 6 create:redstone_contact[powered=false]
+expect ^Test passed$
+cmd execute if data block 7 154 15 Items[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CartContact:1}}}] unless data block 8 154 15 Items[0] if data block 8 154 19 Items[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CartContact:2}}}] unless data block 7 154 19 Items[0] if data block 7 154 20 Items[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CartContact:3}}}] unless data block 8 154 20 Items[0] if block 6 154 15 create:redstone_contact[powered=false] if block 6 154 19 create:redstone_contact[powered=false]
+expect ^Test passed$
+client camera {"pos":[10.6,151,2.5],"yaw":90,"pitch":7}
+client look_at {"pos":[8.58,154.48,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,154,2]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:copper_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client close_screen
+client camera {"pos":[10.6,151,19.5],"yaw":90,"pitch":7}
+client look_at {"pos":[8.58,154.48,19.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,154,19]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client close_screen
+client assert_no_render_errors
+stop

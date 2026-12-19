@@ -404,6 +404,7 @@ pub struct Blocks {
 pub(crate) struct NativeCellEdit {
     position: Pos,
     state: u32,
+    incarnation: u64,
     expected: Option<Vec<u8>>,
     replacement_state: u32,
     replacement: Option<Vec<u8>>,
@@ -414,7 +415,7 @@ impl NativeCellEdit {
         CellEdit {
             position: self.position,
             state: self.state,
-            incarnation: 0,
+            incarnation: self.incarnation,
             expected: self.expected.as_deref(),
             replacement_state: self.replacement_state,
             replacement: self.replacement.as_deref(),
@@ -431,17 +432,7 @@ impl Blocks {
             && self.block_list.iter().all(|block| {
                 self.palette
                     .get(block.palette_index())
-                    .is_some_and(|entry| {
-                        entry.name.starts_with("minecraft:")
-                            && entry.brittle_attachment_face().is_none()
-                            && !entry.is_pane_or_bars()
-                            && !entry.name.ends_with("_wall")
-                            && !entry.name.ends_with("_stairs")
-                            && !entry.name.ends_with("_fence")
-                            // The native checkpoint supports complete carried
-                            // Barrel NBT, not arbitrary inventory identities.
-                            && (block.nbt.is_none() || entry.name == "minecraft:barrel")
-                    })
+                    .is_some_and(|entry| entry.can_ride_native_cart(block.nbt.is_some()))
             })
     }
 
@@ -463,8 +454,22 @@ impl Blocks {
                 let entry = self.palette.get(block.palette_index())?;
                 let state = entry.state()?;
                 (world.block_state(removal.position) == Some(state)).then_some(())?;
-                let expected = world.block_entity(removal.position);
-                if let Some(bytes) = &expected {
+                let (incarnation, expected) = if entry.name == crate::elevator::CONTACT {
+                    // Even a state-only registered block has a Host identity. Compare
+                    // the actual incarnation and its entire image, never discard extra data.
+                    let snapshot = world.entity_snapshot(removal.position)?;
+                    let live: HashMap<String, Value> = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+                    (snapshot.state == state
+                        && snapshot.incarnation != 0
+                        && live == contact_image(removal.position))
+                    .then_some(())?;
+                    (snapshot.incarnation, Some(snapshot.nbt))
+                } else {
+                    (0, world.block_entity(removal.position))
+                };
+                if incarnation == 0
+                    && let Some(bytes) = &expected
+                {
                     let mut live: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
                     for coordinate in ["x", "y", "z"] {
                         live.remove(coordinate);
@@ -476,6 +481,7 @@ impl Blocks {
                 Some(NativeCellEdit {
                     position: removal.position,
                     state,
+                    incarnation,
                     expected,
                     replacement_state: removal.state,
                     replacement: None,
@@ -505,23 +511,28 @@ impl Blocks {
                 if next.properties.contains_key("waterlogged") {
                     next.properties.insert("waterlogged".into(), "false".into());
                 }
-                let replacement = block
-                    .nbt
-                    .as_ref()
-                    .map(|nbt| {
-                        let mut restored = nbt.clone();
-                        for (name, coordinate) in
-                            [("x", position.x), ("y", position.y), ("z", position.z)]
-                        {
-                            restored.insert(name.into(), Value::Int(coordinate));
-                        }
-                        fastnbt::to_bytes(&restored)
-                    })
-                    .transpose()
-                    .ok()?;
+                let replacement = if next.name == crate::elevator::CONTACT {
+                    Some(fastnbt::to_bytes(&contact_image(position)).ok()?)
+                } else {
+                    block
+                        .nbt
+                        .as_ref()
+                        .map(|nbt| {
+                            let mut restored = nbt.clone();
+                            for (name, coordinate) in
+                                [("x", position.x), ("y", position.y), ("z", position.z)]
+                            {
+                                restored.insert(name.into(), Value::Int(coordinate));
+                            }
+                            fastnbt::to_bytes(&restored)
+                        })
+                        .transpose()
+                        .ok()?
+                };
                 Some(NativeCellEdit {
                     position,
                     state,
+                    incarnation: 0,
                     expected: None,
                     replacement_state: next.state()?,
                     replacement,
@@ -529,6 +540,20 @@ impl Blocks {
             })
             .collect()
     }
+}
+
+/// Registered state-only blocks have this standard identifier and address;
+/// a Contact carrying anything else is not eligible for this narrow adapter.
+fn contact_image(position: Pos) -> HashMap<String, Value> {
+    HashMap::from([
+        (
+            "id".to_owned(),
+            Value::String(crate::elevator::CONTACT.to_owned()),
+        ),
+        ("x".to_owned(), Value::Int(position.x)),
+        ("y".to_owned(), Value::Int(position.y)),
+        ("z".to_owned(), Value::Int(position.z)),
+    ])
 }
 
 fn is_mounted_mail(item: &Value) -> bool {
@@ -3152,6 +3177,22 @@ pub struct PaletteEntry {
 }
 
 impl PaletteEntry {
+    fn can_ride_native_cart(&self, has_nbt: bool) -> bool {
+        // Only the plain Contact is a released actor that is entirely a block
+        // state. Its elevator variant has separate floor data and is not allowed.
+        if self.name == crate::elevator::CONTACT {
+            return !has_nbt;
+        }
+        self.name.starts_with("minecraft:")
+            && self.brittle_attachment_face().is_none()
+            && !self.is_pane_or_bars()
+            && !self.name.ends_with("_wall")
+            && !self.name.ends_with("_stairs")
+            && !self.name.ends_with("_fence")
+            // Native cargo can transport the complete original Barrel, not an arbitrary BE.
+            && (!has_nbt || self.name == "minecraft:barrel")
+    }
+
     pub(crate) fn facing(&self) -> Option<u8> {
         let facing = self.properties.get("facing")?;
         DIRECTIONS
