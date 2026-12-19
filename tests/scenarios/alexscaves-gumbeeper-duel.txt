@@ -30,9 +30,42 @@ wait 4
 await-cmd 8 ^Test passed$ && execute if entity @a[name=taster,gamemode=survival,nbt={Health:20f}] if entity @e[tag=candy_duel] unless entity @e[type=alexscaves:gumball]
 cmd fill 1069 101 1058 1069 104 1080 minecraft:air
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gumball]
-await-cmd 18 following entity data: (?:16|12|8|4)f$ && data get entity taster Health
+await-cmd 6 following entity data: 5b$ && data get entity @e[tag=candy_duel,limit=1] data."alexscaves:gumbeeper_ammo"[0]
+cmd data merge entity @e[tag=candy_duel,limit=1] {NoAI:1b}
+await-cmd 18 following entity data: 16f$ && data get entity taster Health
 await-cmd 8 ^Test passed$ && execute if entity @e[tag=candy_duel] if block 1069 100 1067 minecraft:stone
+await-cmd 6 following entity data: 5b$ && data get entity @e[tag=candy_duel,limit=1] data."alexscaves:gumbeeper_ammo"[0]
 cmd save-all flush
 await 25 Saved the game
+bot quit
+stop
+
+# The identical marked actor must not get a free magazine on restart.
+start
+cmd forceload add 1056 1056 1087 1087
+await-cmd 30 ^Test passed$ && execute if loaded 1064 103 1067 if loaded 1076 103 1067
+await-cmd 8 following entity data: 5b$ && data get entity @e[tag=candy_duel,limit=1] data."alexscaves:gumbeeper_ammo"[0]
+botstart taster
+await 30 \[bot\] joined as taster
+bot physics manual
+cmd tp taster 1075.5 101 1067.5 90 0
+await 20 \[bot\] teleported to .*1075\.5.*1067\.5
+# Keep the same unarmored participant alive while five further shots drain the magazine.
+cmd effect give taster minecraft:resistance 120 4 true
+cmd data merge entity @e[tag=candy_duel,limit=1] {NoAI:0b}
+await-cmd 36 following entity data: 0b$ && data get entity @e[tag=candy_duel,limit=1] data."alexscaves:gumbeeper_ammo"[0]
+cmd tick freeze
+await-cmd 6 ^Test passed$ && execute at @e[tag=candy_duel,limit=1] unless entity @a[name=taster,distance=..2.5]
+# Remove only already-emitted gumballs so the fuse's own scatter is countable.
+cmd kill @e[type=alexscaves:gumball]
+cmd execute at @e[tag=candy_duel,limit=1] run tp taster ~1 ~ ~
+cmd tick step 19
+wait 1.5
+await-cmd 5 ^Test passed$ && execute if entity @e[tag=candy_duel,limit=1] unless entity @e[type=alexscaves:gumball]
+cmd tick step 2
+wait 0.5
+await-cmd 5 ^Test passed\. Count: 1[5-9]$ && execute if entity @e[type=alexscaves:gumball]
+await-cmd 5 ^Test passed$ && execute unless entity @e[tag=candy_duel] if block 1069 100 1067 minecraft:stone
+cmd tick unfreeze
 bot quit
 stop

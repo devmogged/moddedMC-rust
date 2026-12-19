@@ -1,0 +1,74 @@
+# Alex's Caves 2.0.2: the stock Survival player takes actual aimed Gumball damage,
+# then exposes the ordinary emptied Gumbeeper's separate close fuse and visible scatter.
+seed 12345
+area 1058 100 1058 1085 108 1080
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:fall_damage false
+cmd forceload add 1056 1056 1087 1087
+cmd fill 1058 100 1058 1085 100 1080 minecraft:stone
+cmd fill 1058 101 1058 1085 108 1080 minecraft:air
+cmd fill 1069 101 1058 1069 104 1080 minecraft:stone
+cmd setblock 1062 101 1067 minecraft:dispenser[facing=east]
+cmd item replace block 1062 101 1067 container.0 with alexscaves:spawn_egg_gumbeeper
+cmd setblock 1062 102 1067 minecraft:redstone_block
+tick 10
+cmd execute positioned 1063.5 101 1067.5 if entity @e[type=alexscaves:gumbeeper,distance=..3]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 1063.5 101 1067.5 run tag @e[type=alexscaves:gumbeeper,distance=..3,limit=1,sort=nearest] add candy_stock
+cmd data merge entity @e[tag=candy_stock,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd setblock 1062 102 1067 minecraft:air
+cmd setblock 1062 101 1067 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd tp TestClient 1075.5 101 1067.5 90 0
+client wait_chunks
+client wait_position {"pos":[1075.5,101,1067.5],"tolerance":0.2}
+cmd tp @e[tag=candy_stock,limit=1] 1063.5 101 1067.5 -90 0
+cmd data merge entity @e[tag=candy_stock,limit=1] {NoAI:0b}
+cmd gamemode survival TestClient
+tick 70
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if entity @e[tag=candy_stock] unless entity @e[type=alexscaves:gumball]
+expect ^Test passed$
+cmd fill 1069 101 1058 1069 104 1080 minecraft:air
+tick 86
+cmd data get entity TestClient Health
+expect following entity data: (?:16|12|8|4)f$
+client look_at {"pos":[1067.0,102.0,1067.5]}
+client screenshot {"name":"gumbeeper-survival-gumball-hit"}
+
+# Stay a genuine live target but out of close fuse reach while the rest of the real magazine drains.
+cmd effect give TestClient minecraft:resistance 120 4 true
+cmd fill 1074 101 1066 1076 105 1068 minecraft:stone
+cmd tp TestClient 1075.5 106 1067.5 90 28
+client wait_position {"pos":[1075.5,106,1067.5],"tolerance":0.2}
+tick 260
+cmd data get entity @e[tag=candy_stock,limit=1] data."alexscaves:gumbeeper_ammo"[0]
+expect following entity data: 0b$
+cmd execute at @e[tag=candy_stock,limit=1] unless entity @a[name=TestClient,distance=..2.5]
+expect ^Test passed$
+cmd kill @e[type=alexscaves:gumball]
+cmd execute at @e[tag=candy_stock,limit=1] run tp TestClient ~1 ~ ~ 90 15
+tick 19
+cmd execute if entity @e[tag=candy_stock,limit=1] unless entity @e[type=alexscaves:gumball]
+expect ^Test passed$
+tick 2
+cmd execute if entity @e[type=alexscaves:gumball]
+expect ^Test passed\. Count: 1[5-9]$
+cmd execute unless entity @e[tag=candy_stock] if block 1069 100 1067 minecraft:stone
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item_display]
+expect ^Test passed\. Count: 1[5-9]$
+# Only after Survival proof, pull back the camera while the real scatter stays frozen.
+cmd gamemode spectator TestClient
+cmd execute at TestClient run tp TestClient ~4 ~2.6 ~ 90 27
+client-step 6 wait_ticks {"ticks":5}
+client screenshot {"name":"gumbeeper-stock-colored-gumball-scatter"}
+client assert_no_render_errors
+stop
