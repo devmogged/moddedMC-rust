@@ -3812,7 +3812,8 @@ pub fn register(owner: &'static str, mobs: Vec<Registration>) {
     if has_spawns {
         HAS_SPAWNS.store(true, Ordering::Release);
     }
-    *POOLS.write().unwrap_or_else(PoisonError::into_inner) = None;
+    *POOLS_BUILD.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    POOLS_SNAPSHOT.store(Arc::new(SpawnPoolSnapshot::default()));
 }
 
 unsafe extern "C" fn spawn(raw: WorldRef, kind: Str, position: Vec3) -> i32 {
@@ -4316,15 +4317,71 @@ fn read_overrides(owner: &str) -> SpawnOverrides {
     }
 }
 
+const SPAWN_POOL_BIOME_SLOTS: usize = 256;
+const SPAWN_POOL_CATEGORY_SLOTS: usize = 8;
+
+type BiomeSpawnTable =
+    [[Option<Arc<[EmbedderSpawn]>>; SPAWN_POOL_CATEGORY_SLOTS]; SPAWN_POOL_BIOME_SLOTS];
+
+struct SpawnPoolSnapshot {
+    generation: Option<u64>,
+    biomes: Box<BiomeSpawnTable>,
+    overflow: rustc_hash::FxHashMap<(SpawnPoolKey, usize), Arc<[EmbedderSpawn]>>,
+}
+
+impl Default for SpawnPoolSnapshot {
+    fn default() -> Self {
+        Self {
+            generation: None,
+            biomes: Box::new(std::array::from_fn(|_| std::array::from_fn(|_| None))),
+            overflow: rustc_hash::FxHashMap::default(),
+        }
+    }
+}
+
+impl Clone for SpawnPoolSnapshot {
+    fn clone(&self) -> Self {
+        Self {
+            generation: self.generation,
+            biomes: self.biomes.clone(),
+            overflow: self.overflow.clone(),
+        }
+    }
+}
+
+impl SpawnPoolSnapshot {
+    fn get(&self, key: (SpawnPoolKey, usize)) -> Option<&Arc<[EmbedderSpawn]>> {
+        match key {
+            (SpawnPoolKey::Biome(biome_id), cat_id) if cat_id < SPAWN_POOL_CATEGORY_SLOTS => {
+                self.biomes[usize::from(biome_id)][cat_id].as_ref()
+            }
+            _ => self.overflow.get(&key),
+        }
+    }
+
+    fn insert(&mut self, key: (SpawnPoolKey, usize), value: Arc<[EmbedderSpawn]>) {
+        match key {
+            (SpawnPoolKey::Biome(biome_id), cat_id) if cat_id < SPAWN_POOL_CATEGORY_SLOTS => {
+                self.biomes[usize::from(biome_id)][cat_id] = Some(value);
+            }
+            _ => {
+                self.overflow.insert(key, value);
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 struct SpawnPools {
     generation: Option<u64>,
     overrides: BTreeMap<&'static str, SpawnOverrides>,
-    pools: HashMap<(SpawnPoolKey, usize), Arc<[EmbedderSpawn]>>,
+    snapshot: SpawnPoolSnapshot,
 }
 
-/// Own each generation's snapshots, so reloads release old pools after in-flight users finish.
-static POOLS: RwLock<Option<SpawnPools>> = RwLock::new(None);
+/// Lock-free read snapshot for natural spawner lookups; reloads swap in a fresh generation.
+static POOLS_SNAPSHOT: LazyLock<arc_swap::ArcSwap<SpawnPoolSnapshot>> =
+    LazyLock::new(|| arc_swap::ArcSwap::from_pointee(SpawnPoolSnapshot::default()));
+static POOLS_BUILD: Mutex<Option<SpawnPools>> = Mutex::new(None);
 static EMPTY_SPAWNS: LazyLock<Arc<[EmbedderSpawn]>> = LazyLock::new(|| Arc::from([]));
 
 fn spawn_generation() -> u64 {
@@ -4401,21 +4458,20 @@ fn spawn_pool_entries(pool: SpawnPool, category: &'static MobCategory) -> Arc<[E
     }
     let generation = spawn_generation();
     let key = (pool.key(), category.id);
-    let cached = POOLS
-        .read()
-        .unwrap_or_else(PoisonError::into_inner)
-        .as_ref()
-        .filter(|pools| pools.generation == Some(generation))
-        .and_then(|pools| pools.pools.get(&key))
-        .cloned();
-    if let Some(cached) = cached {
-        return cached;
+    let snapshot = POOLS_SNAPSHOT.load();
+    if snapshot.generation == Some(generation)
+        && let Some(cached) = snapshot.get(key)
+    {
+        return Arc::clone(cached);
     }
-    let mut pools = POOLS.write().unwrap_or_else(PoisonError::into_inner);
-    let pools = pools.get_or_insert_with(SpawnPools::default);
+    let mut guard = POOLS_BUILD.lock().unwrap_or_else(PoisonError::into_inner);
+    let pools = guard.get_or_insert_with(SpawnPools::default);
     if pools.generation != Some(generation) {
         pools.generation = Some(generation);
-        pools.pools.clear();
+        pools.snapshot = SpawnPoolSnapshot {
+            generation: Some(generation),
+            ..SpawnPoolSnapshot::default()
+        };
         pools.overrides.clear();
         for mob in types().values().filter(|mob| !mob.spawns.is_empty()) {
             pools
@@ -4424,55 +4480,55 @@ fn spawn_pool_entries(pool: SpawnPool, category: &'static MobCategory) -> Arc<[E
                 .or_insert_with(|| read_overrides(mob.owner));
         }
     }
+    if let Some(cached) = pools.snapshot.get(key) {
+        return Arc::clone(cached);
+    }
     let overrides = &pools.overrides;
-    pools
-        .pools
-        .entry(key)
-        .or_insert_with(|| {
-            let types = types();
-            let entries = types
-                .values()
-                .flat_map(|mob| {
-                    mob.spawns
-                        .iter()
-                        .enumerate()
-                        .map(move |(index, spawn)| (mob, index, spawn))
-                })
-                .filter_map(|(mob, index, spawn)| {
-                    if spawn.category != category {
-                        return None;
-                    }
-                    let config = overrides.get(mob.owner).and_then(|config| {
-                        config.get(&format!("{}@{index}", mob.id)).or_else(|| {
-                            config
-                                .get(mob.id)
-                                .filter(|entry| entry.biomes.is_none() || mob.spawns.len() == 1)
-                        })
-                    });
-                    let (scope, weight, min_count, max_count) = config
-                        .and_then(|config| config.apply(spawn))
-                        .unwrap_or((&spawn.scope, spawn.weight, spawn.min_count, spawn.max_count));
-                    if weight == 0 || !pool.contains(spawn, scope) {
-                        return None;
-                    }
-                    Some(EmbedderSpawn {
-                        id: mob.id,
-                        index,
-                        carrier: mob.carrier,
-                        dimensions: mob.geometry.as_ref().map(|geometry| geometry.dimensions),
-                        category,
-                        location: location_ref(&spawn.location),
-                        weight,
-                        min_count,
-                        max_count,
-                        carrier_rules: spawn.carrier_rules,
-                        default_ground_placement: spawn.default_ground_placement,
-                    })
-                })
-                .collect::<Vec<_>>();
-            Arc::from(entries)
+    let types = types();
+    let entries = types
+        .values()
+        .flat_map(|mob| {
+            mob.spawns
+                .iter()
+                .enumerate()
+                .map(move |(index, spawn)| (mob, index, spawn))
         })
-        .clone()
+        .filter_map(|(mob, index, spawn)| {
+            if spawn.category != category {
+                return None;
+            }
+            let config = overrides.get(mob.owner).and_then(|config| {
+                config.get(&format!("{}@{index}", mob.id)).or_else(|| {
+                    config
+                        .get(mob.id)
+                        .filter(|entry| entry.biomes.is_none() || mob.spawns.len() == 1)
+                })
+            });
+            let (scope, weight, min_count, max_count) = config
+                .and_then(|config| config.apply(spawn))
+                .unwrap_or((&spawn.scope, spawn.weight, spawn.min_count, spawn.max_count));
+            if weight == 0 || !pool.contains(spawn, scope) {
+                return None;
+            }
+            Some(EmbedderSpawn {
+                id: mob.id,
+                index,
+                carrier: mob.carrier,
+                dimensions: mob.geometry.as_ref().map(|geometry| geometry.dimensions),
+                category,
+                location: location_ref(&spawn.location),
+                weight,
+                min_count,
+                max_count,
+                carrier_rules: spawn.carrier_rules,
+                default_ground_placement: spawn.default_ground_placement,
+            })
+        })
+        .collect::<Vec<_>>();
+    let built: Arc<[EmbedderSpawn]> = Arc::from(entries);
+    pools.snapshot.insert(key, Arc::clone(&built));
+    POOLS_SNAPSHOT.store(Arc::new(pools.snapshot.clone()));
+    built
 }
 
 fn valid_biomes(expression: &str) -> bool {

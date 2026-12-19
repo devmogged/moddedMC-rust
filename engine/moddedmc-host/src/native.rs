@@ -525,6 +525,20 @@ fn prepare_packages(
     out
 }
 
+fn stream_sha256(path: &Path) -> Result<[u8; 32], String> {
+    let mut file = fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 16 * 1024];
+    loop {
+        let n = file.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hasher.finalize().into())
+}
+
 fn extract_package_with_key(
     path: &Path,
     cache: &Path,
@@ -536,27 +550,25 @@ fn extract_package_with_key(
     ),
     String,
 > {
-    let bytes = fs::read(path).map_err(|e| e.to_string())?;
-    let key = package_key(path, &Sha256::digest(&bytes));
+    let digest = stream_sha256(path)?;
+    let key = package_key(path, &digest);
     let out = cache.join(format!("{key}.{EXT}"));
     if out.exists() {
-        let archive =
-            crate::mmc_archive::MmcArchive::from_bytes(key.clone(), path.to_path_buf(), &bytes)?;
+        let archive = crate::mmc_archive::MmcArchive::from_file(key.clone(), path.to_path_buf())?;
         return Ok((
             out,
             Some(crate::mmc_archive::PackageResources::Archive(archive)),
             key,
         ));
     }
-    extract_bytes(&bytes, path, &key, cache)
+    extract_file(path, &key, cache)
 }
 
 fn package_key(path: &Path, digest: &[u8]) -> String {
     format!("{}-{}", stem(path), short_hex(digest))
 }
 
-fn extract_bytes(
-    bytes: &[u8],
+fn extract_file(
     path: &Path,
     key: &str,
     cache: &Path,
@@ -569,7 +581,8 @@ fn extract_bytes(
     String,
 > {
     let out = cache.join(format!("{key}.{EXT}"));
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let file = fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
     let mut manifest = String::new();
     zip.by_name("mod.json")
         .map_err(|_| "not a mod package: no mod.json".to_owned())?
@@ -599,7 +612,7 @@ fn extract_bytes(
             temp.persist(&out).map_err(|e| e.to_string())?;
             Ok(())
         },
-        || crate::mmc_archive::MmcArchive::from_bytes(key.to_owned(), path.to_path_buf(), bytes),
+        || crate::mmc_archive::MmcArchive::from_file(key.to_owned(), path.to_path_buf()),
     );
     lib_res?;
     let archive = arc_res?;
