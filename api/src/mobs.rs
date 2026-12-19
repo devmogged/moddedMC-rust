@@ -397,8 +397,7 @@ impl MobLifecycle {
             crate::content::require().map_err(|_| RegistrationError::InvalidDefinition)?;
             crate::entities::require().map_err(|_| RegistrationError::InvalidDefinition)?;
         }
-        if suppress & !carrier_behavior::SUPPORTED != 0
-            || (suppress & carrier_behavior::SLIME != 0 && require_behavior().is_err())
+        if (suppress & carrier_behavior::SLIME != 0 && require_behavior().is_err())
             || tick.is_some_and(|f| !std::ptr::fn_addr_eq(*MOB_TICK.get_or_init(|| f), f))
             || travel.is_some_and(|f| !std::ptr::fn_addr_eq(*MOB_TRAVEL.get_or_init(|| f), f))
         {

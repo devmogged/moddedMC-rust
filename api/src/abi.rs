@@ -9055,6 +9055,10 @@ fn mob_steering_v1_layout() {
     assert_eq!(MobNavigator::AmphibiousSwimmer as u8, 8);
     assert_eq!(carrier_behavior::WATER_TRAVEL, 64);
     assert_eq!(carrier_behavior::ALL & carrier_behavior::WATER_TRAVEL, 0);
+    assert_eq!(
+        carrier_behavior::ALL & carrier_behavior::NON_CONTROLLING_MOB_RIDERS,
+        0
+    );
 }
 
 pub const MOB_LIFECYCLE: &str = "moddedmc:mob_lifecycle";
@@ -9071,7 +9075,9 @@ pub mod carrier_behavior {
     pub const SLIME: u8 = 32;
     /// Fall back to `LivingEntity` water movement instead of the carrier's water-specific travel.
     pub const WATER_TRAVEL: u8 = 64;
-    pub const SUPPORTED: u8 = ALL | SLIME | WATER_TRAVEL;
+    /// A mounted mob remains an ordinary passenger and does not steer this kind.
+    pub const NON_CONTROLLING_MOB_RIDERS: u8 = 128;
+    pub const SUPPORTED: u8 = ALL | SLIME | WATER_TRAVEL | NON_CONTROLLING_MOB_RIDERS;
 }
 
 /// When used as the mob step sound, play the current block's native sound.

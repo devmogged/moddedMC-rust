@@ -2975,6 +2975,11 @@ Require this table using `mobs::require_attribute_modifiers()` during startup.
 
 This independent size-prefixed table is available through
 `mobs::require_lifecycle()`. Existing mob tables and layouts are unchanged.
+
+The optional carrier bit `NON_CONTROLLING_MOB_RIDERS` (128) keeps a real
+mob passenger from controlling the registered mount. Seats, mounting and
+player steering rules are unchanged. Older hosts reject registration with
+this bit.
 `configure(reg, kind, suppress, tick, travel)` attaches optional synchronous
 callbacks to a mob type staged in the same registration. Each type may be
 configured once; unsupported suppression bits or unstaged types are rejected.
