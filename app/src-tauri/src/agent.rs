@@ -9,6 +9,8 @@ use tauri::State;
 use crate::{devices::Tunnels, store::Store};
 
 pub const BACKUP_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+/// Longer than the agent's 60 s stop grace, its kill and a restart's start.
+const STOP_TIMEOUT: Duration = Duration::from_secs(150);
 
 static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
     reqwest::Client::builder()
@@ -75,11 +77,24 @@ pub async fn agent(
             } else if path.starts_with("/v1/servers/") && path.contains("/backups") {
                 // Backing up or restoring a large world copies every file.
                 request.timeout(BACKUP_TIMEOUT)
+            } else if path.starts_with("/v1/servers/")
+                && (path.ends_with("/stop") || path.ends_with("/restart"))
+            {
+                // The agent gives a server 60 s to save and stop before killing it.
+                request.timeout(STOP_TIMEOUT)
             } else {
                 request
             }
         }
-        "PUT" => HTTP.put(&url).json(&body.unwrap_or(Value::Null)),
+        "PUT" => {
+            let request = HTTP.put(&url).json(&body.unwrap_or(Value::Null));
+            if path.contains("/backups/") {
+                // Schedule changes wait for any backup in progress.
+                request.timeout(BACKUP_TIMEOUT)
+            } else {
+                request
+            }
+        }
         "DELETE" => {
             let request = HTTP.delete(&url);
             if path
@@ -87,8 +102,9 @@ pub async fn agent(
                 .is_some_and(|name| !name.contains('/'))
             {
                 request.timeout(Duration::from_secs(300))
-            } else if path.contains("/mods/") {
-                // The agent backs the server up before removing a mod.
+            } else if path.contains("/mods/") || path.contains("/backups/") {
+                // The agent backs the server up before removing a mod, and deleting a backup
+                // waits for any backup in progress.
                 request.timeout(BACKUP_TIMEOUT)
             } else {
                 request

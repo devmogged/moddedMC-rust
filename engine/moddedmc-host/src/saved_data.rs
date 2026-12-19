@@ -139,8 +139,8 @@ impl ExternalCheckpoint {
             player: pending.player,
             before_order: pending.before_order,
             before_nbt: pending.before_nbt.clone()?,
-            before: pending.before.clone(),
-            after: pending.after.clone(),
+            before: pending.before.to_vec(),
+            after: pending.after.to_vec(),
         })
     }
 }

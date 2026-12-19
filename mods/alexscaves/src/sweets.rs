@@ -222,6 +222,9 @@ fn use_stage(context: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> Item
         if context.item == crate::sea_staff::ID {
             return crate::sea_staff::use_staff(context);
         }
+        if context.item == crate::sugar_staff::ID {
+            return crate::sugar_staff::use_staff(context);
+        }
         return crate::discovery::use_research_item(context);
     }
     if context.phase == ItemUseStagePhase::Finish

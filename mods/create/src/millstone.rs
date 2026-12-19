@@ -1,9 +1,11 @@
 //! Create 6.0.10's MillstoneBlock, MillstoneBlockEntity and MillstoneInventoryHandler.
 
+use std::collections::HashMap;
+
 use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{Block, Content, ShapeBox, State, World},
+    content::{Block, Content, EntitySnapshot, ShapeBox, State, World},
     entities::{ENTITY_ALIVE, ENTITY_IS_PLAYER, ENTITY_ITEM},
     interaction::{BlockUseResult, UseBlock},
     items::Item,
@@ -324,6 +326,27 @@ pub fn insert(kinetics: &mut Kinetics, pos: Pos, item: &Value, simulate: bool) -
     let accepted = millstone.insert(item, &recipe_book, simulate);
     be.dirty |= !simulate && accepted > 0;
     accepted
+}
+
+pub(crate) fn prepare_basin_arrival(
+    mill: &Millstone,
+    before: &EntitySnapshot,
+    item: &Value,
+) -> Option<(i32, Vec<u8>, Millstone)> {
+    let recipes = crate::processing_recipes::current()?;
+    let mut next = mill.clone();
+    let accepted = next.insert(item, &recipes, false);
+    if accepted <= 0 {
+        return None;
+    }
+    let mut data = fastnbt::from_bytes::<HashMap<String, Value>>(&before.nbt).ok()?;
+    let Value::Compound(mill_data) = fastnbt::to_value(next.save()).ok()? else {
+        return None;
+    };
+    // The mill's flattened fields share this record with kinetic state.
+    data.remove("PendingOutput");
+    data.extend(mill_data);
+    Some((accepted, fastnbt::to_bytes(&data).ok()?, next))
 }
 
 pub fn extract(

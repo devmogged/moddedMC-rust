@@ -71,7 +71,10 @@ export function ServerView({
             {(addresses.value?.addresses ?? []).map((a) => (
               <AddressChip key={a.address} label={KIND_LABEL[a.kind]} address={a.address} />
             ))}
-            <AddressChip label={device.route === "local" ? "This PC" : device.name} address={address} />
+            {/* An SSH destination can be a local alias nobody else resolves; prefer the agent's addresses. */}
+            {(device.route !== "ssh" || !addresses.value?.addresses.length) && (
+              <AddressChip label={device.route === "local" ? "This PC" : device.name} address={address} />
+            )}
             {!server.external && <CompanionChip />}
             {addresses.value &&
               addresses.value.playit !== "running" &&

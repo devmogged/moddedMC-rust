@@ -8,15 +8,14 @@ param(
     [int]$Port = 26180,
     [string]$BatchName = '',
     [switch]$KeepPassedWorlds,
-    [switch]$ContinueOnFailure
+    [switch]$ContinueOnFailure,
+    [switch]$PlanOnly
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 if (-not $BatchName) { $BatchName = 'compass-batch-' + (Get-Date -Format 'yyyyMMdd-HHmmss') }
 if ($BatchName -notmatch '^[a-zA-Z0-9_-]+$') { throw 'BatchName must be a single directory name' }
 $runRoot = Join-Path $root 'run'
-New-Item -ItemType Directory -Force -Path $runRoot | Out-Null
-$runRoot = (Resolve-Path -LiteralPath $runRoot).Path
 $evidence = Join-Path $runRoot $BatchName
 if (Test-Path -LiteralPath $evidence) { throw "Batch directory already exists: $evidence" }
 $valid = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'compasses-*.txt' -File | ForEach-Object {
@@ -26,6 +25,15 @@ foreach ($case in $Cases) {
     if ($case -notin $valid) { throw "Unknown Compass case: $case" }
 }
 if (@($Cases | Select-Object -Unique).Count -ne $Cases.Count) { throw 'Duplicate case in batch' }
+if ($PlanOnly) {
+    foreach ($case in $Cases) {
+        & (Join-Path $PSScriptRoot 'run-compass.ps1') -Case $case -PlanOnly
+    }
+    return
+}
+New-Item -ItemType Directory -Force -Path $runRoot | Out-Null
+$runRoot = (Resolve-Path -LiteralPath $runRoot).Path
+
 $artifacts = @('target/mods/compasses.mmc','engine/target/pack/pack-dev.exe','engine/target/pack/moddedmc-bot.exe') | ForEach-Object {
     $file = Get-Item -LiteralPath (Join-Path $root $_)
     [pscustomobject]@{

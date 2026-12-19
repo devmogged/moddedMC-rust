@@ -10,7 +10,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     block_displays::BlockDisplay,
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, State, World},
-    fluid_world::FluidCell,
+    fluid_world::{self, FluidCell, NativeFluidPlacementSource, NativeFluidPlacementStatus},
 };
 
 use super::{
@@ -667,7 +667,13 @@ enum Space {
     Blocking,
 }
 
-fn space(world: World<'_>, position: Pos, id: &str, cell: &FluidCell) -> Option<Space> {
+fn space(
+    world: World<'_>,
+    position: Pos,
+    id: &str,
+    source_state: u32,
+    cell: &FluidCell,
+) -> Option<Space> {
     let content = CONTENT.get()?;
     let same = cell.fluid.as_deref() == Some(id);
     if cell.has_waterlogged_property {
@@ -690,7 +696,7 @@ fn space(world: World<'_>, position: Pos, id: &str, cell: &FluidCell) -> Option<
         return Some(if cell.source {
             if same { Space::Filled } else { Space::Blocking }
         } else {
-            Space::Fillable(content.state(id)?)
+            Space::Fillable(source_state)
         });
     }
     if cell.fluid.is_some() && world.collision_shape(position)?.is_empty() {
@@ -700,7 +706,7 @@ fn space(world: World<'_>, position: Pos, id: &str, cell: &FluidCell) -> Option<
         return Some(Space::Blocking);
     }
     if cell.replaceable && content.state("minecraft:air") == Some(cell.state) {
-        return Some(Space::Fillable(content.state(id)?));
+        return Some(Space::Fillable(source_state));
     }
     let selector = content.describe_state(cell.state)?;
     let block = selector.split('[').next()?;
@@ -719,7 +725,7 @@ fn space(world: World<'_>, position: Pos, id: &str, cell: &FluidCell) -> Option<
                 | "minecraft:structure_void"
         );
     Some(if !except {
-        Space::Fillable(content.state(id)?)
+        Space::Fillable(source_state)
     } else {
         Space::Blocking
     })
@@ -758,9 +764,12 @@ impl FillSearch {
     fn tick(&mut self, world: World<'_>) {
         self.ready = None;
         self.revalidate_in = self.revalidate_in.saturating_sub(1);
-        if self.infinite || !has_block_state(&self.fluid) {
+        if self.infinite {
             return;
         }
+        let Some(source_state) = source_block_state(&self.fluid) else {
+            return;
+        };
         if let Some(scan) = self.validation.as_mut() {
             scan.tick(world);
             self.infinite = scan.infinite;
@@ -779,7 +788,7 @@ impl FillSearch {
             let cell = inspect(world, position);
             let next = cell
                 .as_ref()
-                .and_then(|cell| space(world, position, &self.fluid, cell));
+                .and_then(|cell| space(world, position, &self.fluid, source_state, cell));
             match next {
                 Some(Space::Fillable(state)) => {
                     let Some(cell) = cell else { break };
@@ -916,8 +925,24 @@ impl Deposit {
     }
 }
 
-fn has_block_state(id: &str) -> bool {
+fn is_vanilla_liquid(id: &str) -> bool {
     matches!(id, "minecraft:water" | "minecraft:lava")
+}
+
+fn source_block_state(id: &str) -> Option<u32> {
+    let content = CONTENT.get()?;
+    if is_vanilla_liquid(id) {
+        return content.state(id);
+    }
+    let identity = fluid_world::require_registration().ok()?.by_fluid(id)?;
+    if identity.source != id {
+        return None;
+    }
+    let native = fluid_world::require_placement().ok()?.definition(id)?;
+    if native.properties.experience_vaporize_on_placement {
+        return None;
+    }
+    content.state(&format!("{}[level=0]", native.block))
 }
 
 pub(super) struct HoseTransfer {
@@ -981,8 +1006,9 @@ impl HoseTransfer {
         pulley: Option<&mut HosePulley>,
         fluid: &FluidStack,
     ) -> Option<(Self, TankInventory)> {
-        if !has_block_state(&fluid.id) {
-            return None;
+        source_block_state(&fluid.id)?;
+        if !is_vanilla_liquid(&fluid.id) && fluid.components.is_some() {
+            return None; // A world source cannot hold stack-specific components.
         }
         let before = load_tank(world, position)?;
         let deposit = pulley.and_then(|pulley| {
@@ -1005,7 +1031,23 @@ impl HoseTransfer {
             {
                 return Some(Deposit::Bottomless);
             }
-            search.ready.map(Deposit::Set)
+            let change = search.ready?;
+            if !is_vanilla_liquid(&fluid.id) {
+                // Honor an installed placement policy, but preserve the hose's
+                // normal block change, deferred fluid validation and drop handling.
+                let plan = fluid_world::require_placement().ok()?.place(
+                    world,
+                    &fluid.id,
+                    change.position,
+                    BUCKET,
+                    NativeFluidPlacementSource::Api,
+                    true,
+                )?;
+                if plan.status != NativeFluidPlacementStatus::Placed || plan.amount != BUCKET {
+                    return None;
+                }
+            }
+            Some(Deposit::Set(change))
         });
         let capacity = CAPACITY + if deposit.is_some() { BUCKET } else { 0 };
         let mut tank = TankInventory::new(capacity.max(before.amount()), 1).ok()?;

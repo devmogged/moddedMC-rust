@@ -1,0 +1,40 @@
+# A Survival player feeds real Builder's Tea to a downward open pipe.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1027.5 105 1022.5
+await-cmd 30 ^Test passed$ && execute if loaded 1020 97 1018 if loaded 1032 109 1031
+cmd fill 1020 98 1018 1032 109 1031 minecraft:air
+cmd fill 1020 99 1018 1032 99 1031 minecraft:stone
+cmd fill 1026 104 1020 1028 104 1024 minecraft:stone
+cmd setblock 1025 100 1025 create:creative_motor[facing=up]
+cmd setblock 1025 101 1025 create:shaft[axis=y,waterlogged=false]
+cmd setblock 1025 102 1025 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock 1026 102 1026 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 1027 102 1026 create:mechanical_pump[facing=down,waterlogged=false]
+cmd setblock 1027 101 1026 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock 1027 103 1026 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock 1027 104 1026 create:item_drain
+await-cmd 8 Speed=0(?:\.0)?\b && kinetics 1025 100 1025 0
+cmd gamemode survival tester
+cmd tp tester 1027.5 105 1024.5 0 35
+cmd item replace entity tester hotbar.0 with create:builders_tea
+await 10 Replaced a slot on tester
+bot use 1027 104 1026 up main 0.5 0.5 0.5
+await-cmd 12 block data: 250$ && data get block 1027 104 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 8 Found 1 matching item && clear tester minecraft:glass_bottle 0
+cmd tp tester 1027.5 100 1026.5
+await-cmd 8 Speed=64(?:\.0)?\b && kinetics 1025 100 1025 64
+await-cmd 12 block data: 2[0-4][0-9]$ && data get block 1027 104 1026 Tanks[0].TankContent.Fluid.amount
+cmd data get entity tester active_effects
+await-cmd 8 Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"minecraft:haste",show_particles:0b,show_icon:0b}]}]
+await-cmd 8 ^Test passed$ && execute if block 1027 100 1026 minecraft:air
+cmd tp tester 1029.5 100 1026.5
+await-cmd 6 ^Test passed$ && execute unless entity @a[name=tester,nbt={active_effects:[{id:"minecraft:haste"}]}]
+await-cmd 8 Speed=0(?:\.0)?\b && kinetics 1025 100 1025 0
+await-cmd 8 ^Test passed$ && execute if block 1027 100 1026 minecraft:air
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

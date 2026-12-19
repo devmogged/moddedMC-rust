@@ -1,0 +1,136 @@
+# Advanced placed Alchemy selection and real consumable feedback on Java 26.3.
+seed 2091
+area 1 146 1 15 157 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd setworldspawn 5 150 3
+cmd fill 1 149 1 15 149 15 minecraft:smooth_stone
+cmd fill 1 150 1 15 157 15 minecraft:air
+cmd setblock 5 150 5 sophisticatedstorage:barrel[facing=north]
+cmd scoreboard objectives add alchemy dummy
+cmd scoreboard players set exact_stock alchemy 1
+cmd scoreboard players set amp_stock alchemy 2
+cmd scoreboard players set relaxed_stock alchemy 3
+cmd scoreboard players set stock_splash alchemy 4
+cmd scoreboard players set stock_omen alchemy 5
+cmd scoreboard players set stock_reconnect alchemy 6
+tick 10
+client join
+client wait_resource_pack
+cmd tp TestClient 5.5 150 3.0 0 27
+client wait_position {"pos":[5.5,150,3.0],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade
+cmd item replace entity TestClient hotbar.1 with minecraft:potion[minecraft:potion_contents={custom_effects:[{id:"minecraft:night_vision",duration:1600,amplifier:0b},{id:"minecraft:haste",duration:1600,amplifier:0b}]}]
+cmd item replace entity TestClient hotbar.2 with minecraft:potion[minecraft:potion_contents={custom_effects:[{id:"minecraft:night_vision",duration:2400,amplifier:1b}]}]
+cmd item replace entity TestClient hotbar.3 with minecraft:splash_potion[minecraft:potion_contents={potion:"minecraft:night_vision"}]
+cmd item replace entity TestClient hotbar.4 with minecraft:ominous_bottle[minecraft:ominous_bottle_amplifier=2] 2
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,150.5,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 5 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1}] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade"}]
+expect ^Test passed$
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client-step 20 slot_click {"slot":33,"button":0}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client-step 16 slot_click {"slot":73,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/39/properties/name","equals":"Apply when any sample effect is missing"}
+client assert_result {"pointer":"/slots/40/properties/name","equals":"Match potion effect duration"}
+client assert_result {"pointer":"/slots/42/properties/name","equals":"Match potion effect amplifier"}
+client close_screen
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:potion"}
+client-step 16 slot_click {"slot":65,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client close_screen
+tick 45
+cmd execute if data block 5 150 5 Items[{Slot:0b,id:"minecraft:potion",count:1}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] run scoreboard players get exact_stock alchemy
+expect ^exact_stock has 1 alchemy$
+client-step 20 use {"ticks":1}
+client-step 20 slot_click {"slot":33,"button":0}
+client-step 16 slot_click {"slot":39,"button":0}
+client-step 16 slot_click {"slot":40,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/39/properties/name","equals":"Apply only when all sample effects are missing"}
+client assert_result {"pointer":"/slots/40/properties/name","equals":"Ignore potion effect duration"}
+tick 45
+cmd execute if data block 5 150 5 Items[{Slot:0b,id:"minecraft:potion",count:1}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] run scoreboard players get amp_stock alchemy
+expect ^amp_stock has 2 alchemy$
+client-step 16 slot_click {"slot":42,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/42/properties/name","equals":"Ignore potion effect amplifier"}
+client screenshot {"name":"advanced-alchemy-three-matching-controls"}
+client close_screen
+tick 45
+cmd execute if data entity TestClient active_effects[{id:"minecraft:night_vision",amplifier:1b}] unless data entity TestClient active_effects[{id:"minecraft:haste"}] if data block 5 150 5 Items[{id:"minecraft:glass_bottle",count:1}] unless data block 5 150 5 Items[{id:"minecraft:potion"}] run scoreboard players get relaxed_stock alchemy
+expect ^relaxed_stock has 3 alchemy$
+client-step 20 use {"ticks":1}
+client-step 20 slot_click {"slot":33,"button":0}
+client-step 16 slot_click {"slot":75,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client-step 16 slot_click {"slot":75,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:splash_potion"}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"Allow when effect is missing"}
+client close_screen
+cmd effect clear TestClient minecraft:night_vision
+cmd summon minecraft:cow 7 150 3 {NoAI:1b,PersistenceRequired:1b,Tags:["near_alchemy"]}
+cmd summon minecraft:cow 12 150 3 {NoAI:1b,PersistenceRequired:1b,Tags:["far_alchemy"]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/66/item","equals":"minecraft:splash_potion"}
+client-step 16 slot_click {"slot":66,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client close_screen
+tick 45
+cmd execute if data entity TestClient active_effects[{id:"minecraft:night_vision"}] if entity @e[tag=near_alchemy,nbt={active_effects:[{id:"minecraft:night_vision"}]}] if entity @e[tag=far_alchemy] unless entity @e[tag=far_alchemy,nbt={active_effects:[{id:"minecraft:night_vision"}]}] if data block 5 150 5 Items[{id:"minecraft:glass_bottle",count:1}] unless data block 5 150 5 Items[{id:"minecraft:splash_potion"}] run scoreboard players get stock_splash alchemy
+expect ^stock_splash has 4 alchemy$
+client screenshot {"name":"advanced-alchemy-splash-player-and-nearby-cow"}
+client-step 20 use {"ticks":1}
+client-step 20 slot_click {"slot":33,"button":0}
+client-step 16 slot_click {"slot":76,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:ominous_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:ominous_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":76,"button":0}
+client close_screen
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/67/item","equals":"minecraft:ominous_bottle"}
+client-step 16 slot_click {"slot":67,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client close_screen
+tick 75
+cmd execute if data entity TestClient active_effects[{id:"minecraft:bad_omen",amplifier:2b}] if data block 5 150 5 Items[{id:"minecraft:ominous_bottle",count:1}] if data block 5 150 5 Items[{id:"minecraft:glass_bottle",count:1}] run scoreboard players get stock_omen alchemy
+expect ^stock_omen has 5 alchemy$
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:ominous_bottle"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client screenshot {"name":"advanced-alchemy-one-paid-omen-no-extra-remainder"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+tick 30
+cmd execute if data entity TestClient active_effects[{id:"minecraft:bad_omen",amplifier:2b}] if data block 5 150 5 Items[{id:"minecraft:glass_bottle",count:1}] if data block 5 150 5 Items[{id:"minecraft:ominous_bottle",count:1}] if data block 5 150 5 UpgradeItems[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{match_all_effects:0b,match_duration:0b,match_amplifier:0b}}}}] run scoreboard players get stock_reconnect alchemy
+expect ^stock_reconnect has 6 alchemy$
+client disconnect
+stop

@@ -6,10 +6,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { changedPaths, classify } from './ci-changes.mjs';
 
-const neither = { root: false, engine: false };
-const root = { root: true, engine: false };
-const engine = { root: false, engine: true };
-const both = { root: true, engine: true };
+const neither = { root: false, engine: false, app: false };
+const root = { root: true, engine: false, app: false };
+const engine = { root: false, engine: true, app: false };
+const app = { root: false, engine: false, app: true };
+const both = { root: true, engine: true, app: true };
 
 test('documentation and unrelated GitHub automation skip both workspaces', () => {
   assert.deepEqual(classify(['README.md', 'docs/guide.txt', 'mods/example/README.md', 'api/README.md', '.github/ISSUE_TEMPLATE/bug.yml', '.github/workflows/labels.yml']), neither);
@@ -17,8 +18,14 @@ test('documentation and unrelated GitHub automation skip both workspaces', () =>
 });
 
 test('root workspace paths select root', () => {
-  for (const path of ['mods/foo/src/lib.rs', 'host/src/lib.rs', 'recompiler/fabric-host/Cargo.toml', 'agent/src/main.rs', 'packer/src/lib.rs', 'app/src-tauri/src/main.rs', 'Cargo.lock', 'scripts/check.ps1']) {
+  for (const path of ['mods/foo/src/lib.rs', 'host/src/lib.rs', 'recompiler/fabric-host/Cargo.toml', 'agent/src/main.rs', 'packer/src/lib.rs', 'Cargo.lock', 'scripts/check.ps1']) {
     assert.deepEqual(classify([path]), root, path);
+  }
+});
+
+test('desktop app paths select app', () => {
+  for (const path of ['app/src-tauri/src/main.rs', 'app/src-tauri/Cargo.lock', 'app/src/tabs/servers/ConsolePanel.tsx', 'app/package.json']) {
+    assert.deepEqual(classify([path]), app, path);
   }
 });
 
@@ -33,7 +40,7 @@ test('shared build inputs and unknown paths select both', () => {
     assert.deepEqual(classify([path]), both, path);
   }
   assert.deepEqual(classify(null), both);
-  assert.deepEqual(classify(['mods/foo/src/lib.rs', 'engine/pumpkin']), both);
+  assert.deepEqual(classify(['mods/foo/src/lib.rs', 'engine/pumpkin']), { root: true, engine: true, app: false });
 });
 
 test('a push covers every commit since the last passing one', () => {

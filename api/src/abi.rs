@@ -3538,6 +3538,8 @@ pub struct InteractionV1 {
     pub block_use_hand_side: unsafe extern "C" fn(StackRef) -> i32,
     /// Block use requires the world border and normally spawn protection admission.
     pub block_use_allowed: unsafe extern "C" fn(WorldRef, EntityRef, Pos, bool) -> bool,
+    /// Relative hit and native target facing of this authenticated interact-at callback only.
+    pub entity_use_hit: unsafe extern "C" fn(EntityRef, StackRef, *mut EntityUseHit) -> bool,
 }
 
 pub const HOTBAR_PLACEMENT: &str = "moddedmc:hotbar_placement";
@@ -3761,6 +3763,15 @@ pub struct UseMob {
     pub sneaking: bool,
     pub creative: bool,
     pub main_hand: bool,
+}
+
+/// The active InteractAt hit and target rotation, sampled from the native carrier.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EntityUseHit {
+    pub relative: Vec3,
+    pub target_yaw: f32,
+    pub target_pitch: f32,
 }
 
 /// Returns a `USE_*` code. `stack` is the stack in the hand used, possibly empty.
@@ -7119,6 +7130,13 @@ pub struct StructureCellsV1 {
 }
 
 pub const BREWING: &str = "moddedmc:brewing";
+
+/// Read-only native brewing result lookup, independently negotiated from registration.
+#[repr(C)]
+pub struct BrewingV2 {
+    pub size: usize,
+    pub vanilla_result: unsafe extern "C" fn(WorldRef, Str, Str, Sink) -> bool,
+}
 
 /// Registration for native brewing recipes and named effects.
 #[repr(C)]

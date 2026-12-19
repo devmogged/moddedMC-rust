@@ -54,8 +54,13 @@ stop
 start
 botstart tester
 await 25 \[bot\] joined as tester
+# The join message can precede the first inventory packet. Check that the
+# compass itself survived before accepting the absence of its stale tracker.
 bot hotbar 0
+bot expect inventory-within 10 slot 36 minecraft:compass 1
+await 15 \[bot\] expect inventory ok slot 36 compass 1
 bot expect tracker 36 absent
+await 10 \[bot\] expect inventory ok tracker 36 absent
 bot use-item main
 await 10 \[bot\] dialog: .*Previous search for minecraft:desert_pyramid failed.*Radius: [0-9]+ blocks
 cmd gamemode creative tester
@@ -73,3 +78,4 @@ wait 1
 expect \[bot\] expect inventory ok tracker 36 minecraft:overworld -1376 -1760
 reject \[bot\] error:|panicked
 stop
+reject-log (?i)panicked|\[bot\] error:

@@ -1,0 +1,65 @@
+# Survival-compacted andesite is sent into the lower Millstone, then becomes cobblestone once after a cold boot.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3013.5 302 3009.5
+cmd forceload add 3008 3008 3024 3024
+await-cmd 20 ^Test passed$ && execute if loaded 3010 300 3010 if loaded 3020 307 3020
+cmd fill 3008 300 3008 3024 300 3024 minecraft:stone
+cmd fill 3008 301 3008 3024 309 3024 minecraft:air
+cmd setblock 3011 302 3012 create:basin
+cmd setblock 3012 301 3012 create:millstone
+cmd setblock 3011 304 3012 create:mechanical_press[facing=east]
+cmd setblock 3010 304 3012 create:creative_motor[facing=east]
+await-cmd 12 ^create:creative_motor\[facing=east\] at 3010 304 3012 Speed=128(?:\.0)? Stress= && kinetics 3010 304 3012 128
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:lava_bucket
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 302 3010.5
+wait 0.5
+bot use 3011 302 3012 north
+await-cmd 10 Found 1 matching item && clear tester minecraft:bucket 0
+await-cmd 10 ^Test passed$ && execute if data block 3011 302 3012 InputTanks[0].TankContent.Fluid{id:"minecraft:lava",amount:1000}
+cmd item replace entity tester weapon.mainhand with minecraft:flint 2
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+await-cmd 8 No items were found && clear tester minecraft:flint 0
+cmd item replace entity tester weapon.mainhand with minecraft:gravel 1
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+await-cmd 8 No items were found && clear tester minecraft:gravel 0
+await-cmd 20 ^Test passed$ && execute if block 3011 302 3012 create:basin[facing=east] if data block 3011 302 3012 InputTanks[0].TankContent.Fluid{id:"minecraft:lava",amount:900} unless data block 3011 302 3012 InputItems.Items[0] unless data block 3011 302 3012 Overflow[0] if data block 3012 301 3012 InputInventory.Items[{id:"minecraft:andesite",count:1}] unless data block 3012 301 3012 OutputInventory.Items[0]
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if data block 3012 301 3012 InputInventory.Items[{id:"minecraft:andesite",count:1}] unless data block 3012 301 3012 OutputInventory.Items[0] if data block 3011 302 3012 InputTanks[0].TankContent.Fluid{id:"minecraft:lava",amount:900}
+cmd setblock 3012 300 3012 create:creative_motor[facing=up]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3012 300 3012 Speed=128(?:\.0)? Stress= && kinetics 3012 300 3012 128
+await-cmd 20 ^Test passed$ && execute unless data block 3012 301 3012 InputInventory.Items[0] if data block 3012 301 3012 OutputInventory.Items[{id:"minecraft:cobblestone",count:1}] unless entity @e[type=minecraft:item,x=3012.5,y=301,z=3012.5,distance=..3]
+cmd item replace entity tester weapon.mainhand with minecraft:air
+cmd tp tester 3012.5 301 3010.5
+wait 0.5
+bot use 3012 301 3012 north
+await-cmd 10 Found 1 matching item && clear tester minecraft:cobblestone 0
+await-cmd 8 ^Test passed$ && execute unless data block 3012 301 3012 OutputInventory.Items[0] unless data block 3011 302 3012 Overflow[0]
+reject-log (?i)panicked|trapped|failed to register
+bot quit
+stop

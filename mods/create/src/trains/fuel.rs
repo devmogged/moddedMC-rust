@@ -3,7 +3,10 @@ use std::sync::OnceLock;
 
 use moddedmc_api::services::create_tracks::FuelTicks;
 
-use super::carriage::Train;
+use super::{
+    build_limits::{MotionLimits, motion_limits},
+    carriage::Train,
+};
 use crate::{fluids::mounted_tank, portable_storage};
 
 struct Policy {
@@ -15,8 +18,6 @@ struct Policy {
 
 static POLICY: OnceLock<Policy> = OnceLock::new();
 
-const POWERED_TOP_SPEED: f64 = 2.0;
-const POWERED_TURN_SPEED: f64 = 1.0;
 const EMPTY_FUEL_DIVISOR: f64 = 20.0;
 
 pub(super) fn declare(family: &str, amount: u32, require_fuel: bool, ticks: FuelTicks) -> bool {
@@ -67,35 +68,50 @@ pub(super) fn burn(train: &mut Train, backwards: bool) {
     }
 }
 
-/// Stock powered limits and Railways' realistic empty-fuel reduction.
-pub(super) fn speed_limit(train: &Train, turning: bool, base: f64) -> f64 {
+fn limits(train: &Train) -> MotionLimits {
+    if train.portable_definition().is_some() {
+        return MotionLimits::REGULAR;
+    }
+    motion_limits(train.fuel_ticks > 0)
+}
+
+fn fuel_restriction(train: &Train) -> bool {
+    train.portable_definition().is_none()
+        && train.fuel_ticks == 0
+        && POLICY.get().is_some_and(|policy| policy.require_fuel)
+}
+
+/// Keep Railways' realistic empty-fuel reduction and portable service scales.
+pub(super) fn speed_limit(train: &Train, turning: bool) -> f64 {
+    let base = limits(train).speed(turning);
     if let Some(vehicle) = train.portable_definition() {
         base * if turning {
             vehicle.turn_scale
         } else {
             vehicle.speed_scale
         }
-    } else if train.fuel_ticks > 0 {
-        if turning {
-            POWERED_TURN_SPEED
-        } else {
-            POWERED_TOP_SPEED
-        }
-    } else if POLICY.get().is_some_and(|policy| policy.require_fuel) {
+    } else if fuel_restriction(train) {
         base / EMPTY_FUEL_DIVISOR
     } else {
         base
     }
 }
 
-pub(super) fn acceleration(train: &Train, increasing: bool, base: f64) -> f64 {
-    if increasing
-        && train.portable_definition().is_none()
-        && train.fuel_ticks == 0
-        && POLICY.get().is_some_and(|policy| policy.require_fuel)
-    {
+pub(super) fn acceleration(train: &Train, increasing: bool) -> f64 {
+    let base = limits(train).acceleration;
+    if increasing && fuel_restriction(train) {
         base / EMPTY_FUEL_DIVISOR
     } else {
         base
+    }
+}
+
+/// Zero is an admitted release configuration. Don't turn a resting train's
+/// 0 / 0 into NaN; a moving train without braking authority looks ahead.
+pub(super) fn braking_distance(train: &Train, speed: f64) -> f64 {
+    if speed == 0.0 {
+        0.0
+    } else {
+        speed.powi(2) / (2.0 * acceleration(train, false))
     }
 }

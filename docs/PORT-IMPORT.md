@@ -895,6 +895,13 @@ multiple axes and overlapping layers require a separate implementation.
 Run `--port mods/NAME --write` to create `src/release_models.rs`. This step
 also traces model parents and textures in the release alone. No release art
 is copied. Call `release_models::model(id, properties)` when registering states.
+Use `{"states":[...],"domain":"numeric"}` to generate a `VALUES` list of
+released `u8` values and a checked property lookup, as with Create Crafts &
+Additions cake bites and New Age street-light levels. Use `"domain":"enum"`
+for a named property such as New Age Blaze heat or Refined Storage status.
+List enum states in the reviewed native order: the generated `ALL` list and
+variants keep that order. Neither form infers thresholds, progression, extra
+native axes or unverified Java enum values. Unrecognized states stay unbound.
 Handle missing matches explicitly. A property used only by the native port can
 be omitted from the lookup when it has no bearing on the release model.
 For example, a New Age street light uses its light level in both wiring modes.

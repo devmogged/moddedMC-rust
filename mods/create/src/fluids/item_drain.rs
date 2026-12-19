@@ -329,13 +329,25 @@ fn export(
     item: &TransportedItemStack,
     side: u8,
 ) -> i32 {
+    let mut forwarded = item.clone();
+    forwarded.clear_display();
+    // A matching pulling belt funnel above the drain owns this route, even
+    // when powered or full; an ordinary adjacent outlet is not a fallback.
+    if let Some(accepted) = crate::funnel::addon_output(
+        world,
+        kinetics,
+        offset(pos, FACES[1]),
+        side ^ 1,
+        &forwarded,
+        false,
+    ) {
+        return accepted;
+    }
     let next = offset(pos, FACES[usize::from(side)]);
     let mut state = [content::UNLOADED_STATE];
     if !world.read(&[next], &mut state) || state[0] == content::UNLOADED_STATE {
         return 0;
     }
-    let mut forwarded = item.clone();
-    forwarded.clear_display();
     if let Some(depot) = kinetics.depots.get_mut(&next) {
         return depot::try_inserting_from_side(world, next, depot, &forwarded, side);
     }
@@ -350,6 +362,9 @@ fn export(
         } else {
             0
         };
+    }
+    if let Some(accepted) = crate::basin::insert(world, next, &forwarded.item, false) {
+        return accepted;
     }
     let (Some(stacks), Some(bytes)) = (STACKS.get(), item.bytes()) else {
         return 0;

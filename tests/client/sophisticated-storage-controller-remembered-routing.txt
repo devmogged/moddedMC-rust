@@ -1,0 +1,55 @@
+# Real Survival controller deposit uses exact and item-only memory, not a GUI proxy.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 1 149 0 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1 149 0 {"sophisticatedstorage:memorySlots":{"4":"minecraft:diamond","5":"minecraft:emerald"}}
+cmd setblock 2 149 0 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 2 149 0 {"sophisticatedstorage:memorySlots":{"6":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{memory:"exact"}}}}}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 32 wait_ticks {"ticks":24}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:controller
+client hotbar_select {"slot":4}
+client look_at {"pos":[0.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/controller"}
+cmd item replace entity TestClient hotbar.4 with minecraft:diamond[minecraft:custom_data={memory:"exact"}] 3
+client look_at {"pos":[0.5,149.5,0.05]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 2 149 0 Items[{Slot:6b,count:3,components:{"minecraft:custom_data":{memory:"exact"}}}]
+expect Test passed
+cmd execute unless data block 1 149 0 Items[{Slot:4b}]
+expect Test passed
+cmd execute unless data entity TestClient Inventory[{Slot:4b}]
+expect Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 30 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.4 with minecraft:emerald[minecraft:custom_data={memory:"item-only"}] 2
+client hotbar_select {"slot":4}
+client look_at {"pos":[0.5,149.5,0.05]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 1 149 0 Items[{Slot:5b,count:2,components:{"minecraft:custom_data":{memory:"item-only"}}}]
+expect Test passed
+cmd execute if data block 2 149 0 Items[{Slot:6b,count:3,components:{"minecraft:custom_data":{memory:"exact"}}}]
+expect Test passed
+cmd execute unless data entity TestClient Inventory[{Slot:4b}]
+expect Test passed
+client screenshot {"name":"storage-controller-survival-deposit"}
+client assert_no_render_errors
+client disconnect
+stop

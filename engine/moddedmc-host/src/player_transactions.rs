@@ -294,6 +294,71 @@ pub static EQUIPPED_ARCHIVE_TRANSACTIONS: abi::EquippedArchiveTransactionV1 =
         compare_item_use: compare_item_use_archive,
     };
 
+pub struct ManagedCustody {
+    world: WorldRef,
+    player: Uuid,
+    before: bytes::Bytes,
+    after: bytes::Bytes,
+}
+
+impl ManagedCustody {
+    pub(super) fn from_pending(world: WorldRef, pending: &menu_checkpoint::Pending) -> Self {
+        Self {
+            world,
+            player: pending.player,
+            before: pending.before.clone(),
+            after: pending.after.clone(),
+        }
+    }
+}
+
+thread_local! {
+    static MANAGED_CUSTODY: std::cell::RefCell<Option<ManagedCustody>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+struct ManagedCustodyScope;
+
+impl Drop for ManagedCustodyScope {
+    fn drop(&mut self) {
+        MANAGED_CUSTODY.with(|slot| {
+            slot.borrow_mut().take();
+        });
+    }
+}
+
+/// Only the native managed runner can lend its validated viewer images while
+/// the viewer inventory is fenced. No mod-provided inventory is accepted.
+pub fn with_managed_custody(viewer: Option<ManagedCustody>, callback: impl FnOnce()) {
+    if MANAGED_CUSTODY.with(|slot| slot.borrow().is_some()) {
+        return;
+    }
+    let _scope = viewer.map(|viewer| {
+        MANAGED_CUSTODY.with(|slot| *slot.borrow_mut() = Some(viewer));
+        ManagedCustodyScope
+    });
+    callback();
+}
+
+fn scan_managed_custody(
+    world: WorldRef,
+    player: Uuid,
+    scan: &impl Fn(&Image) -> bool,
+) -> Option<bool> {
+    let (before, after) = MANAGED_CUSTODY.with(|slot| {
+        let slot = slot.borrow();
+        let managed = slot.as_ref()?;
+        (managed.world == world && managed.player == player)
+            .then(|| (managed.before.clone(), managed.after.clone()))
+    })?;
+    // Scan both images, including the cursor. The current click may itself
+    // move an item into or out of one of these slots before it is published.
+    Some(
+        Image::decode(player, &before).as_ref().is_some_and(scan)
+            && Image::decode(player, &after).as_ref().is_some_and(scan),
+    )
+}
+
 unsafe extern "C" fn foreign_player_clear(
     raw: WorldRef,
     except: i32,
@@ -333,6 +398,12 @@ unsafe extern "C" fn foreign_player_clear(
                 return false;
             }
             if player.entity_id() == except {
+                continue;
+            }
+            if let Some(clear) = scan_managed_custody(raw, id, &scan) {
+                if !clear {
+                    return false;
+                }
                 continue;
             }
             let image = server

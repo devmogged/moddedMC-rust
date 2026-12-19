@@ -482,7 +482,13 @@ impl Filter {
             }
             Some(_) => return None,
             None => Self {
-                enabled: true,
+                // Promotion carries the Basic wrapper component into the
+                // advanced stack before it has any filter settings of its own.
+                enabled: if kind == Kind::ToolSwapper {
+                    super::tool_swapper::component_enabled(raw)?
+                } else {
+                    true
+                },
                 allow: matches!(kind, Kind::Refill | Kind::Void),
                 storage: false,
                 primary: Primary::Item,

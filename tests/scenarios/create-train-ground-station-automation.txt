@@ -1,0 +1,55 @@
+# The Station's own Depot catches a player-dropped schedule; the source and
+# destination comparators track actual occupancy, not a route announcement.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+cmd setblock 2452 100 2450 minecraft:comparator[facing=west,mode=compare,powered=false]
+cmd setblock 2453 100 2450 minecraft:redstone_wire
+cmd setblock 2441 100 2450 minecraft:comparator[facing=west,mode=compare,powered=false]
+cmd setblock 2442 100 2450 minecraft:redstone_wire
+await-cmd 8 ^Test passed$ && execute if block 2453 100 2450 minecraft:redstone_wire[power=0] if block 2442 100 2450 minecraft:redstone_wire[power=0]
+steps create-assemble-train
+await-cmd 12 ^Test passed$ && execute if block 2453 100 2450 minecraft:redstone_wire[power=15] if block 2442 100 2450 minecraft:redstone_wire[power=0]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:cobblestone 1
+bot hotbar 0
+cmd tp tester 2451.5 102.5 2450.5 0 90
+await 8 \[bot\] teleported to .*2451\.5.*2450\.5
+bot drop-item
+wait 0.3
+cmd tp tester 2451.5 101 2453.5 180 28
+await 8 \[bot\] teleported to .*2451\.5.*2453\.5
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2451.5,y=100.8125,z=2450.5,distance=..0.65,nbt={Item:{id:"minecraft:cobblestone",count:1}}]
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+cmd item replace entity tester hotbar.0 with create:schedule[minecraft:custom_data={LandedTemplate:3983}] 1
+cmd tp tester 2440.5 101 2451.5 180 30
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot use 2440 100 2450
+await 8 Destination selected
+cmd tp tester 2451.5 102.5 2450.5 0 90
+await 8 \[bot\] teleported to .*2451\.5.*2450\.5
+bot drop-item
+wait 0.3
+cmd tp tester 2451.5 101 2453.5 180 28
+await 8 \[bot\] teleported to .*2451\.5.*2453\.5
+await-cmd 12 Auto Schedule ready$ && station 2451 100 2450
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=2451.5,y=101,z=2450.5,distance=..2,nbt={Item:{id:"create:schedule"}}]
+await-cmd 25 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 12 ^Test passed$ && execute if block 2453 100 2450 minecraft:redstone_wire[power=0] if block 2442 100 2450 minecraft:redstone_wire[power=15]
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 12 ^Test passed$ && execute if block 2453 100 2450 minecraft:redstone_wire[power=0] if block 2442 100 2450 minecraft:redstone_wire[power=15]
+await-cmd 12 Auto Schedule ready$ && station 2451 100 2450
+cmd tp tester 2451.5 101 2452.5 180 30
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+bot use 2451 100 2450 south
+await 8 Train Station schedule template returned
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{LandedTemplate:3983}}}]
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

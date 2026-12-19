@@ -507,6 +507,26 @@ public final class Testkit implements FabricClientGameTest {
                 }
                 info.add("creative_tab", Wire.object("count", models.size(), "models", models));
             }
+            if (a.has("button_above")) {
+                if (!a.get("button_above").isJsonObject()) {
+                    throw new IllegalArgumentException("button_above must be an object");
+                }
+                var labels = a.getAsJsonObject("button_above");
+                String upperLabel = Wire.string(labels, "upper");
+                String lowerLabel = Wire.string(labels, "lower");
+                if (upperLabel.equals(lowerLabel)) throw new IllegalArgumentException("button_above needs distinct labels");
+                var upperWidgets = namedWidgets(screen, upperLabel);
+                var lowerWidgets = namedWidgets(screen, lowerLabel);
+                if (upperWidgets.size() != 1 || lowerWidgets.size() != 1) {
+                    throw fail("ASSERTION", "Expected one visible widget for each label: "
+                            + upperLabel + " (" + upperWidgets.size() + "), "
+                            + lowerLabel + " (" + lowerWidgets.size() + ")");
+                }
+                var upper = upperWidgets.getFirst();
+                var lower = lowerWidgets.getFirst();
+                info.addProperty("button_above", upper.getHeight() > 0 && lower.getHeight() > 0
+                        && (long) upper.getY() + upper.getHeight() <= lower.getY());
+            }
             if (a.has("button_label")) {
                 String label = Wire.string(a, "button_label");
                 var matches = namedWidgets(screen, label);

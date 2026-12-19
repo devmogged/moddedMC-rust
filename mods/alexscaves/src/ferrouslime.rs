@@ -13,6 +13,8 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::magnet::MAGNETIZING;
+
 pub(crate) const ID: &str = "alexscaves:ferrouslime";
 const MELEE: u64 = 1;
 const FORM: u64 = 2;
@@ -23,7 +25,6 @@ const SPLIT_COOLDOWN: u16 = 1200;
 const ATTACK_DURATION: u8 = 10;
 const DEATH_DURATION: u8 = 20;
 const SIZE_CAP: f32 = 3.2;
-const MAGNETIZING: &str = "alexscaves:magnetizing";
 const MAX_HEALTH: &str = "minecraft:max_health";
 const ATTACK_DAMAGE: &str = "minecraft:attack_damage";
 // Keep the gel and eight spikes inside the host's bounded presentation sample.
@@ -176,7 +177,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             },
         )?;
     }
-    ai.on_hurt(registry, ID, |_, _, source, _| source != "minecraft:fall")?;
+    ai.on_hurt(registry, ID, crate::mob_catalog::before_hurt)?;
     mobs.on_spawn_context(registry, ID, spawned)?;
     mobs.on_death(registry, ID, death)?;
     mobs.on_death_tick(registry, ID, death_tick)?;

@@ -126,13 +126,38 @@ def scan(jar, patterns, expected=None, *, ranges=None, suggest_range=None):
     return result
 
 
+def state_domain(pattern, keys, kind):
+    """Bind one reviewed, source-checked property to a Rust value domain."""
+    axis, _, _ = keys[0].partition("=")
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", axis):
+        raise ValueError(f"{pattern}: domain needs a named Rust-compatible property")
+    values = [key.partition("=")[2] for key in keys]
+    if kind == "numeric":
+        if any(not re.fullmatch(r"0|[1-9][0-9]{0,2}", value) or int(value) > 255 for value in values):
+            raise ValueError(f"{pattern}: numeric domain needs literal u8 values")
+        members = sorted((int(value), key) for value, key in zip(values, keys, strict=True))
+    elif kind == "enum":
+        type_name = axis.title().replace("_", "")
+        variants = [value.title().replace("_", "") for value in values]
+        if (type_name == "Self" or len(set(variants)) != len(variants)
+                or any(not re.fullmatch(r"[A-Z][A-Za-z0-9]*", v) or v == "Self" for v in variants)):
+            raise ValueError(f"{pattern}: invalid or ambiguous Rust variant names")
+        members = list(zip(variants, keys, strict=True))
+    else:
+        raise ValueError(f"{pattern}: expected a numeric or enum domain")
+    return axis, (kind, members)
+
+
 def select(jar, policy, *, expected=None):
     if not isinstance(policy, dict):
         raise ValueError("expected block patterns and reviewed state keys")
-    patterns, ranges = {}, {}
+    patterns, ranges, domains = {}, {}, {}
     for pattern, value in policy.items():
-        if isinstance(value, dict) and value.keys() == {"states", "item_range"}:
-            ranges[pattern] = (value["states"], value["item_range"])
+        if isinstance(value, dict) and "states" in value and value.keys() <= {"states", "item_range", "domain"}:
+            if "domain" in value:
+                domains[pattern] = value["domain"]
+            if "item_range" in value:
+                ranges[pattern] = (value["states"], value["item_range"])
             value = value["states"]
         if not isinstance(value, list) or not all(isinstance(k, str) for k in value):
             raise ValueError(f"{pattern}: expected reviewed state selectors")
@@ -144,6 +169,19 @@ def select(jar, policy, *, expected=None):
     for pattern, keys in patterns.items():
         if sorted(keys) != chosen["rules"].get(pattern):
             raise ValueError(f"{pattern}: review changed or inconsistent state selectors")
+    if domains:
+        bindings = {}
+        enum_names = {}
+        for pattern, kind in sorted(domains.items()):
+            axis, binding = state_domain(pattern, patterns[pattern], kind)
+            if axis in bindings and bindings[axis] != binding:
+                raise ValueError(f"{pattern}: inconsistent {kind} domain for {axis}")
+            if kind == "enum":
+                name = axis.title().replace("_", "")
+                if enum_names.setdefault(name, axis) != axis:
+                    raise ValueError(f"{pattern}: ambiguous Rust domain type {name}")
+            bindings[axis] = binding
+        chosen["domains"] = bindings
     models = {model for states in chosen["blocks"].values() for model in states.values()}
     # Validate the release itself. Shipped native placeholders cannot satisfy missing source art.
     roots = sorted(model for model in models if not model.startswith("minecraft:"))
@@ -214,6 +252,35 @@ def module(chosen):
         lines.extend(f'            "{key}" => "{model}",' for key, model in states)
         lines.extend(["            _ => return None,", "        },"])
     lines.extend(["        _ => return None,", "    })", "}"])
+    for axis, (kind, members) in sorted(chosen.get("domains", {}).items()):
+        lines.append("")
+        if kind == "numeric":
+            values = ", ".join(str(value) for value, _ in members)
+            declaration = f"    pub(crate) const VALUES: [u8; {len(members)}] = [{values}];"
+            lines.append(f"pub(crate) mod {axis}_domain {{")
+            if len(declaration) > 100:
+                lines.append("    #[rustfmt::skip]")
+            lines.extend([declaration, "",
+                          "    pub(crate) const fn property(value: u8) -> Option<&'static str> {",
+                          "        Some(match value {"])
+            lines.extend(f'            {value} => "{key}",' for value, key in members)
+            lines.extend(["            _ => return None,", "        })", "    }", "}"])
+        else:
+            name = axis.title().replace("_", "")
+            values = ", ".join(f"Self::{variant}" for variant, _ in members)
+            lines.extend(["#[derive(Clone, Copy, Debug, Eq, PartialEq)]", f"pub(crate) enum {name} {{"])
+            lines.extend(f"    {variant}," for variant, _ in members)
+            lines.extend(["}", "", f"impl {name} {{"])
+            declaration = f"    pub(crate) const ALL: [Self; {len(members)}] = "
+            if len(declaration) + len(values) + 3 <= 100:
+                lines.append(f"{declaration}[{values}];")
+            else:
+                lines.append(f"{declaration}[")
+                lines.extend(f"        Self::{variant}," for variant, _ in members)
+                lines.append("    ];")
+            lines.extend(["", "    pub(crate) const fn property(self) -> &'static str {", "        match self {"])
+            lines.extend(f'            Self::{variant} => "{key}",' for variant, key in members)
+            lines.extend(["        }", "    }", "}"])
     return ("\n".join(lines) + "\n").encode()
 
 

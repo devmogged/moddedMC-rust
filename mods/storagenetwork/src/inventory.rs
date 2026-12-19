@@ -124,6 +124,39 @@ pub struct Entry<'a> {
     pub available: u64,
 }
 
+/// Pay a direct player gesture from one live sided slot or mounted carrier.
+/// This does not open a menu or bypass either provider's durable custody path.
+pub(crate) fn deliver_entry(
+    api: crate::Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    entry: &Entry<'_>,
+    wanted: u32,
+) -> u32 {
+    with_storage(world, entry.dimension, |source| {
+        if entry.endpoint.is_cradle() {
+            let edit = cradle::plan(source, entry.endpoint.target, &entry.item, wanted, false)?;
+            let stack = entry.item.with_count(edit.moved)?;
+            return edit
+                .settle(
+                    source,
+                    api.linked
+                        .content
+                        .to_inventory(source, player, edit.participant(), &stack),
+                )
+                .then_some(edit.moved);
+        }
+        let debit = native_debit(source, entry, wanted)?;
+        let count = u32::from(debit.count);
+        containers::require_native_container_deliveries()
+            .ok()?
+            .to_inventory(source, player, debit)
+            .then_some(count)
+    })
+    .flatten()
+    .unwrap_or_default()
+}
+
 pub fn linked_list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry<'a>>> {
     let mut entries = Vec::new();
     let mut visited = 0usize;

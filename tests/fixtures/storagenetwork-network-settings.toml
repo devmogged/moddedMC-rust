@@ -1,0 +1,4 @@
+[storagenetwork]
+remoteMaxRange = 16
+exchangeBufferSize = 1
+ioDefaultSpeed = 90

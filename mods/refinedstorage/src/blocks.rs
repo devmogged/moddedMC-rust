@@ -288,14 +288,14 @@ fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
         states.extend(
             crate::bridge::Status::ALL
                 .iter()
-                .map(|status| (format!("state={}", status.name()), 0, false)),
+                .map(|status| (status.property().to_owned(), 0, false)),
         );
     }
     if def.role == Role::Controller {
         states.extend(
             crate::energy::DisplayState::ALL
                 .iter()
-                .map(|status| (format!("energy_type={}", status.name()), 0, false)),
+                .map(|status| (status.property().to_owned(), 0, false)),
         );
     }
     states
@@ -334,7 +334,7 @@ pub fn state(content: Content, def: &Definition, face: u8, powered: bool) -> Opt
 }
 
 pub fn transmitter_state(content: Content, id: &str, status: crate::bridge::Status) -> Option<u32> {
-    content.state(&format!("{id}[state={}]", status.name()))
+    content.state(&format!("{id}[{}]", status.property()))
 }
 
 pub fn controller_state(
@@ -342,7 +342,7 @@ pub fn controller_state(
     id: &str,
     status: crate::energy::DisplayState,
 ) -> Option<u32> {
-    content.state(&format!("{id}[energy_type={}]", status.name()))
+    content.state(&format!("{id}[{}]", status.property()))
 }
 
 fn placed(ctx: Placement<'_>) -> Option<u32> {
@@ -444,13 +444,17 @@ pub fn register(
                 display_name: def.label,
                 entity: def.id,
                 item_model: match def.role {
-                    Role::NetworkTransmitter => {
-                        crate::release_models::model(def.id, "state=active")
-                            .ok_or(RegistrationError::InvalidDefinition)?
-                    }
+                    Role::NetworkTransmitter => crate::release_models::model(
+                        def.id,
+                        crate::bridge::Status::Active.property(),
+                    )
+                    .ok_or(RegistrationError::InvalidDefinition)?,
                     // The fallback for a pack without the optional release artwork.
-                    Role::Controller => crate::release_models::model(def.id, "energy_type=on")
-                        .ok_or(RegistrationError::InvalidDefinition)?,
+                    Role::Controller => crate::release_models::model(
+                        def.id,
+                        crate::energy::DisplayState::On.property(),
+                    )
+                    .ok_or(RegistrationError::InvalidDefinition)?,
                     Role::Interface => def.model,
                     _ if def.base.is_some() => def.model,
                     _ => "minecraft:block/barrel",

@@ -36,11 +36,33 @@ pub fn home() -> PathBuf {
 }
 
 impl Config {
+    /// Records an owner found after the first run, so the next start keeps it.
+    pub async fn save_owner(owner: &str) -> Result<(), String> {
+        let path = home().join("agent.toml");
+        let text = tokio::fs::read_to_string(&path)
+            .await
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        let mut config: Self =
+            toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        config.owner = Some(owner.to_owned());
+        let text = toml::to_string_pretty(&config).map_err(|e| e.to_string())?;
+        tokio::fs::write(&path, text)
+            .await
+            .map_err(|e| format!("{}: {e}", path.display()))
+    }
+
     pub async fn load_or_create() -> Result<Self, String> {
         let home = home();
         let path = home.join("agent.toml");
-        if let Ok(text) = tokio::fs::read_to_string(&path).await {
-            return toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()));
+        // Only a missing file means first run: never overwrite one we could not read.
+        match tokio::fs::read_to_string(&path).await {
+            Ok(text) => {
+                return toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()));
+            }
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("{}: {e}", path.display()));
+            }
+            Err(_) => {}
         }
         // First run: the owner is whoever is logged in to Tailscale on this machine.
         let owner = crate::auth::self_login().await;
