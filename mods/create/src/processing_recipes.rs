@@ -130,8 +130,17 @@ pub(crate) fn add_product(
     max: i32,
     slots: usize,
 ) -> Option<()> {
+    add_product_count(products, output, count(output), max, slots)
+}
+
+fn add_product_count(
+    products: &mut Vec<Value>,
+    output: &Value,
+    mut remaining: i32,
+    max: i32,
+    slots: usize,
+) -> Option<()> {
     let template = with_count(output, 1);
-    let mut remaining = count(output);
     for existing in products.iter_mut() {
         if with_count(existing, 1) == template {
             let old = count(existing);
@@ -1354,17 +1363,33 @@ impl Recipe {
     }
 
     pub(crate) fn roll_bounded(&self, inputs: i32, slots: usize) -> Option<Vec<Value>> {
+        self.roll_with(inputs, slots, || {
+            (next_int(1 << 24) as f32) / (1 << 24) as f32
+        })
+    }
+
+    fn roll_with(
+        &self,
+        inputs: i32,
+        slots: usize,
+        mut draw: impl FnMut() -> f32,
+    ) -> Option<Vec<Value>> {
         let mut products: Vec<Value> = Vec::new();
         for _ in 0..inputs {
             for (output, &chance) in self.outputs.iter().zip(&self.chances) {
-                if chance < 1.0 && (next_int(1 << 24) as f32) / (1 << 24) as f32 >= chance {
+                let units = crate::release_machine_recipes::roll_processing_count(
+                    count(output),
+                    chance,
+                    &mut draw,
+                );
+                if units == 0 {
                     continue;
                 }
                 let max = fastnbt::to_bytes(output)
                     .ok()
                     .and_then(|bytes| STACKS.get()?.info(&bytes))
                     .map_or(64, |info| info.max_count.max(1) as i32);
-                add_product(&mut products, output, max, slots)?;
+                add_product_count(&mut products, output, units, max, slots)?;
             }
         }
         Some(products)
@@ -1410,6 +1435,34 @@ pub(crate) fn json_to_nbt(value: &Json) -> Option<Value> {
 #[cfg(test)]
 mod ingredient_tests {
     use super::*;
+
+    #[test]
+    fn processing_rolls_each_unit_per_input_before_stacking_and_capacity() {
+        let original = fastnbt::nbt!({"id":"minecraft:quartz","count":4i32,
+            "components":{"minecraft:custom_data":{"Marker":17i32}}});
+        let recipe = Recipe {
+            outputs: vec![original.clone()],
+            chances: vec![0.5],
+            duration: 0,
+        };
+        // Equality keeps a unit. Two separate inputs make two independent sets of trials.
+        let mut rolls = [0.1, 0.8, 0.5, 0.9, 0.2, 0.7, 0.9, 0.6].into_iter();
+        assert_eq!(
+            recipe.roll_with(2, 1, || rolls.next().unwrap()),
+            Some(vec![with_count(&original, 3)])
+        );
+        assert_eq!(rolls.next(), None);
+        assert_eq!(recipe.roll_with(1, 0, || 0.9), Some(vec![]));
+        assert_eq!(recipe.roll_with(1, 0, || 0.1), None);
+        let certain = Recipe {
+            chances: vec![1.0],
+            ..recipe
+        };
+        assert_eq!(
+            certain.roll_with(1, 1, || panic!("certain output drew RNG")),
+            Some(vec![original])
+        );
+    }
 
     #[test]
     fn basin_filter_uses_only_the_primary_result_when_items_and_fluids_mix() {

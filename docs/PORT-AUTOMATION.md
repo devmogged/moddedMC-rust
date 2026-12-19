@@ -57,6 +57,11 @@ enabled. Create accepts bare IDs and tag strings with a wrapped result. Charging
 must select a matching leaf from a nested strict union. The same three phases still assert the
 original exact outputs, empty buffers and remaining energy; this does not add a second scenario.
 
+For these three release codecs, use the generated `roll_processing_count(n, chance, next_float)`
+for each nominal result stack. It keeps each unit whose draw is at most the chance; guaranteed
+stacks take no draws. Create processes each paid input separately, while New Age multiplies the
+*realized* stack count by the paid input count. This is not a loot-table or sequenced-assembly weight.
+
 The same command owns `src/release_saved_fields.rs` through an explicit `persisted-rules.json`.
 The pinned block-entity class must load and write each selected primitive through a literal NBT key
 and the same instance field and CompoundTag argument. A reviewed positive guard must enclose the

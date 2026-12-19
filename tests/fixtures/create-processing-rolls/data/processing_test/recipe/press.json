@@ -1,0 +1,8 @@
+{
+  "type": "create:pressing",
+  "ingredients": [{"item": "minecraft:recovery_compass"}],
+  "results": [
+    {"id": "minecraft:paper"},
+    {"id": "minecraft:paper", "count": 60, "chance": 0.5}
+  ]
+}

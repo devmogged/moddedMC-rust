@@ -319,7 +319,20 @@ def machine_codec_module(rules):
         codec, family, ingredient, result = selected
         return (machine_ingredient_module(ingredient)
                 + machine_result_module(result)
-                + machine_envelope_module(codec, family))
+                + machine_envelope_module(codec, family)
+                + """
+// Create ProcessingOutput rolls each nominal result unit, before any machine batch multiplier.
+pub(crate) fn roll_processing_count(
+    count: i32,
+    chance: f32,
+    mut next_float: impl FnMut() -> f32,
+) -> i32 {
+    if chance >= 1.0 {
+        return count;
+    }
+    (0..count).filter(|_| next_float() <= chance).count() as i32
+}
+""")
     return machine_ingredient_module(rules.get("ingredient")) + machine_result_module(rules.get("result"))
 
 
