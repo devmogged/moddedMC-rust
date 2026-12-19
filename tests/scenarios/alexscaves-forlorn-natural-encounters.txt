@@ -1,0 +1,62 @@
+# Exact cave seed and natural spawn ticking around a real Survival player.
+# These observations cover wild admission and cold identity. The engine's
+# deterministic SpawnState tests separately cover numeric/near cost refusal.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 10208 928 10255 991
+await-cmd 55 ^Test passed$ && execute if loaded 10232 14 944 if loaded 10218 11 983 if loaded 10242 13 970
+await-cmd 10 ^Test passed$ && execute if biome 10232 14 944 alexscaves:forlorn_hollows if biome 10218 11 983 alexscaves:forlorn_hollows
+# Keep surface caps down at noon. The delving site has layered, enclosed,
+# dark galleries in the actual cave for genuine grounded spawn attempts.
+cmd fill 10223 13 935 10241 22 953 minecraft:stone
+cmd fill 10224 14 936 10240 21 952 minecraft:air
+cmd fill 10209 2 974 10227 24 990 minecraft:stone
+cmd fill 10210 3 975 10226 23 989 minecraft:air
+cmd fill 10210 6 975 10226 6 989 minecraft:stone
+cmd fill 10210 10 975 10226 10 989 minecraft:stone
+cmd fill 10210 14 975 10226 14 989 minecraft:stone
+cmd fill 10210 18 975 10226 18 989 minecraft:stone
+cmd fill 10241 12 969 10244 16 972 minecraft:stone
+cmd fill 10242 13 970 10243 15 971 minecraft:air
+cmd summon alexscaves:underzealot 10232.5 14 944.5 {NoAI:1b,Tags:["forlorn_pressure"]}
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:underzealot,tag=forlorn_pressure,nbt=!{PersistenceRequired:1b}]
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=alexscaves:underzealot,tag=!forlorn_pressure]
+botstart delver
+await 30 \[bot\] joined as delver
+bot physics manual
+cmd gamemode survival delver
+cmd tp delver 10242.5 13 970.5
+await 20 \[bot\] teleported to .*10242\.5.*970\.5
+cmd effect give delver minecraft:resistance 120 4 true
+cmd gamerule minecraft:spawn_mobs true
+cmd tick rate 60
+await-cmd 52 ^Test passed\. Count: (?:[4-9]|[1-9][0-9]+)$ && execute positioned 10242.5 13 970.5 if entity @e[type=alexscaves:underzealot,tag=!forlorn_pressure,distance=..64]
+cmd gamerule minecraft:spawn_mobs false
+cmd tick rate 20
+# Mark the genuine births, not a substitute summoned cohort. Tags alone do not
+# exempt ordinary mobs from the native cost / despawn policy.
+cmd execute positioned 10242.5 13 970.5 run tag @e[type=alexscaves:underzealot,tag=!forlorn_pressure,distance=..64,limit=4,sort=nearest] add forlorn_natural_birth
+await-cmd 10 ^Test passed\. Count: 4$ && execute if entity @e[type=alexscaves:underzealot,tag=forlorn_natural_birth]
+cmd execute as @e[type=alexscaves:underzealot,tag=forlorn_natural_birth] at @s run forceload add ~ ~
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start frozen
+await-cmd 50 ^Test passed$ && execute if loaded 10232 14 944 if loaded 10218 11 983
+botstart delver
+await 30 \[bot\] joined as delver
+bot physics manual
+cmd gamemode survival delver
+cmd tp delver 10242.5 13 970.5
+await 20 \[bot\] teleported to .*10242\.5.*970\.5
+cmd tick step 20
+await-cmd 20 ^Test passed\. Count: 4$ && execute if entity @e[type=alexscaves:underzealot,tag=forlorn_natural_birth]
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

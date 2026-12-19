@@ -3,6 +3,7 @@ use super::*;
 use filters::Native;
 use moddedmc_api::stacks::PotionEffect;
 use player_upgrades::{Condition, LivingState, PotionMatch};
+use sophisticated_consumable_data::{ConsumeEffect, first_effect};
 
 const ID: &str = "sophisticatedbackpacks:alchemy_upgrade";
 const ADVANCED: &str = "sophisticatedbackpacks:advanced_alchemy_upgrade";
@@ -434,33 +435,29 @@ impl Kind {
     }
 }
 
-enum ConsumableFilter {
-    Apply(Vec<PotionEffect>),
-    Remove(Vec<String>),
-    RemoveTag(String),
-    Clear,
-    WorldAction,
-}
+struct ConsumableFilter(ConsumeEffect);
 
 impl ConsumableFilter {
     fn condition(&self) -> Condition {
-        match self {
-            Self::Apply(effects) => Rule::for_potion(effects).condition,
-            Self::Remove(_) | Self::RemoveTag(_) | Self::Clear => Condition::NegativeEffect,
-            Self::WorldAction => Condition::Never,
+        match &self.0 {
+            ConsumeEffect::Apply(effects) => Rule::for_potion(effects).condition,
+            ConsumeEffect::Remove(_) | ConsumeEffect::RemoveTag(_) | ConsumeEffect::Clear => {
+                Condition::NegativeEffect
+            }
+            ConsumeEffect::WorldAction => Condition::Never,
         }
     }
 
     fn applies(&self, host: &Host, entity: Entity<'_>, matching: PotionMatch) -> Option<bool> {
-        match self {
-            Self::Apply(effects) => {
+        match &self.0 {
+            ConsumeEffect::Apply(effects) => {
                 Some(matching.should_apply(effects, &active_effects(host, entity, effects)?))
             }
-            Self::Clear | Self::WorldAction => Some(true),
-            Self::RemoveTag(tag) => Some(host.effects.active_effects(entity)?.iter().any(
+            ConsumeEffect::Clear | ConsumeEffect::WorldAction => Some(true),
+            ConsumeEffect::RemoveTag(tag) => Some(host.effects.active_effects(entity)?.iter().any(
                 |(_, effect)| host.effects.status_effect_in_tag(entity, effect, tag) == Some(true),
             )),
-            Self::Remove(ids) => {
+            ConsumeEffect::Remove(ids) => {
                 let active = host.effects.active_effects(entity)?;
                 let present = |id: &String| active.iter().any(|(_, effect)| effect == id);
                 Some(if matching.all {
@@ -475,73 +472,7 @@ impl ConsumableFilter {
 
 fn consumable_filter(host: &Host, stack: &[u8]) -> Option<ConsumableFilter> {
     let raw = host.stacks.component(stack, "minecraft:consumable")?;
-    let nbt: HashMap<String, Value> = fastnbt::from_bytes(&raw).ok()?;
-    let Value::Compound(value) = nbt.get("value")? else {
-        return None;
-    };
-    let Value::List(effects) = value.get("on_consume_effects")? else {
-        return None;
-    };
-    for effect in effects {
-        let Value::Compound(effect) = effect else {
-            continue;
-        };
-        let Some(Value::String(kind)) = effect.get("type") else {
-            continue;
-        };
-        match kind.trim_start_matches("minecraft:") {
-            "clear_all_effects" => return Some(ConsumableFilter::Clear),
-            "teleport_randomly" => return Some(ConsumableFilter::WorldAction),
-            "remove_effects" => {
-                let ids = match effect.get("effects")? {
-                    Value::String(id) => {
-                        if let Some(tag) = id.strip_prefix('#') {
-                            return Some(ConsumableFilter::RemoveTag(tag.to_owned()));
-                        }
-                        vec![id.clone()]
-                    }
-                    Value::List(entries) => entries
-                        .iter()
-                        .filter_map(|id| match id {
-                            Value::String(id) => Some(id.clone()),
-                            _ => None,
-                        })
-                        .collect(),
-                    _ => return None,
-                };
-                return Some(ConsumableFilter::Remove(ids));
-            }
-            "apply_effects" => {
-                let Value::List(entries) = effect.get("effects")? else {
-                    return None;
-                };
-                let effects = entries
-                    .iter()
-                    .filter_map(|entry| {
-                        let Value::Compound(effect) = entry else {
-                            return None;
-                        };
-                        let Value::String(id) = effect.get("id")? else {
-                            return None;
-                        };
-                        let amplifier = match effect.get("amplifier") {
-                            Some(Value::Int(value)) => u8::try_from(*value).ok()?,
-                            Some(Value::Byte(value)) => *value as u8,
-                            _ => 0,
-                        };
-                        Some(PotionEffect {
-                            id: id.clone(),
-                            amplifier,
-                            duration: 0,
-                        })
-                    })
-                    .collect();
-                return Some(ConsumableFilter::Apply(effects));
-            }
-            _ => {}
-        }
-    }
-    None
+    first_effect(&raw, true).map(ConsumableFilter)
 }
 
 fn living_state(host: &Host, entity: Entity<'_>) -> Option<LivingState> {
@@ -785,7 +716,7 @@ fn admit_exchange(bag: &Bag, slot: usize, remainder: &[u8], host: &Host) -> Opti
 
 pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now: u64) {
     let Some(host) = HOST.get() else { return };
-    if closed_root(host, entity, id) != Some(true) {
+    if closed_root(host, world, entity, id) != Some(true) {
         return;
     }
     let Some(owner) = Owner::capture(entity) else {
@@ -937,7 +868,7 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
             && (!owner.matches(entity)
                 || !has_unique_loaded_carrier(world, entity, drink.root, drink.tier)
                 || !nerfs::active_carrier(world, entity, drink.root, drink.tier)
-                || closed_root(host, entity, drink.root) != Some(true))
+                || closed_root(host, world, entity, drink.root) != Some(true))
         {
             return;
         }

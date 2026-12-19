@@ -1,0 +1,17 @@
+# Real moving carriage contact hurts a grounded living mob, not a bystander off the track or a body above ground.
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-impact/server.toml create/server.toml
+start
+steps create-track-and-bogey
+steps create-assemble-train
+steps create-grounded-train-impact-witness
+steps create-grounded-train-impact-run
+await-cmd 6 following entity data: (?:8[7-9]|9[0-5])(?:\.\d+)?f$ && data get entity @e[tag=train_impact_grounded,limit=1] Health
+bot input none
+await-cmd 8 following entity data: 100(?:\.0+)?f$ && data get entity @e[tag=train_impact_side,limit=1] Health
+await-cmd 8 following entity data: 100(?:\.0+)?f$ && data get entity @e[tag=train_impact_air,limit=1] Health
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_roadkill=true}]
+await-cmd 10 \bfatal_train_contact$ && execute unless entity @e[tag=train_impact_fatal] run say fatal_train_contact
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

@@ -1,0 +1,20 @@
+{
+  "source": "iglee42/Create More Recipes 1.2.1-fix1, NeoForge 1.21.1 (MIT)",
+  "source_commit": "79cc098ec7cf7e457c9c1433c8543d76c9355010",
+  "attribution": "mods/create-more-recipes/NOTICE.md",
+  "verified_native_package_sha256": "73ff93d6024201a299451f650e75b5d3f002eacc24f1ea90fb40f5568e8209dc",
+  "raw_recipe_sha256": {
+    "cmr/recipe/compacting/frozen_cake.json": "6d92960a8f87283f88a65c28f7a3e5f39bbbfbb82bcd2b381bb5e7b71e279767",
+    "cmr/recipe/mixing/blue_ice.json": "59308340259a5d698636aee0831e40b6fa28a370c3e9f2911a11cc18e3cbc2b2",
+    "cmr/recipe/mixing/frozen_cake.json": "08ea325797078a30193bd36c0da279bbaf1fca5b7dcc1605a6219b64a74147c9",
+    "cmr/recipe/mixing/packed_ice.json": "227da9379ad06e0746ed35af20cc1e0a2295a9f38c10c34e76bcc8ce17d2b3e8",
+    "cmr/recipe/mixing/smithing_press.json": "ad36ba1b4d2381d9e62d9a2eaf9e7ab197eacb68cb265bcafaab63ae381a28e7"
+  },
+  "recipes": {
+    "cmr/recipe/compacting/frozen_cake.json": {"type":"create:compacting","ingredients":[{"tag":"c:eggs"},{"item":"minecraft:sugar"},{"item":"minecraft:snowball"}],"results":[{"item":{"id":"cmr:frozen_cake_base"}}]},
+    "cmr/recipe/mixing/blue_ice.json": {"type":"create:mixing","heat_requirement":"frozen","ingredients":[{"item":"minecraft:packed_ice"},{"type":"fluid_stack","fluid":"minecraft:water","amount":1000}],"results":[{"item":{"id":"minecraft:blue_ice"}}]},
+    "cmr/recipe/mixing/frozen_cake.json": {"type":"create:mixing","heat_requirement":"cooled","ingredients":[{"item":"cmr:frozen_cake_base"},{"item":"minecraft:blue_ice"},{"type":"fluid_stack","fluid":"minecraft:water","amount":1000}],"results":[{"item":{"id":"cmr:frozen_cake"}}]},
+    "cmr/recipe/mixing/packed_ice.json": {"type":"create:mixing","heat_requirement":"frozen","ingredients":[{"item":"minecraft:ice"},{"type":"fluid_stack","fluid":"minecraft:water","amount":1000}],"results":[{"item":{"id":"minecraft:packed_ice"}}]},
+    "cmr/recipe/mixing/smithing_press.json": {"type":"create:mixing","heatRequirement":"frozen","ingredients":[{"item":"minecraft:smithing_table"},{"item":"create:mechanical_press"},{"item":"create:iron_sheet"},{"item":"create:iron_sheet"}],"results":[{"item":{"id":"cmr:smithing_press"}}]}
+  }
+}

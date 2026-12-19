@@ -1,0 +1,24 @@
+# The same grounded hit occurs when a real paid automatic trip crosses the actor.
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-impact/server.toml create/server.toml
+start
+steps create-track-and-bogey
+steps create-assemble-train
+steps create-grounded-train-impact-witness
+cmd item replace entity tester weapon.mainhand with create:schedule
+cmd tp tester 2440.5 101 2451.5 180 30
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot use 2440 100 2450
+await 8 Destination selected
+cmd tp tester 2451.5 101 2451.5 180 30
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 26 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 6 following entity data: (?:8[7-9]|9[0-5])(?:\.\d+)?f$ && data get entity @e[tag=train_impact_grounded,limit=1] Health
+await-cmd 8 following entity data: 100(?:\.0+)?f$ && data get entity @e[tag=train_impact_side,limit=1] Health
+await-cmd 8 following entity data: 100(?:\.0+)?f$ && data get entity @e[tag=train_impact_air,limit=1] Health
+await-cmd 10 \bautomatic_fatal_without_driver$ && execute unless entity @e[tag=train_impact_fatal] if entity @a[name=tester,advancements={create:train_roadkill=false}] run say automatic_fatal_without_driver
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

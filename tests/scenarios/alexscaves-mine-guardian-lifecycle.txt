@@ -1,0 +1,103 @@
+# Player-facing Mine Guardian anchoring from its normal release spawn egg.
+# The pool isolates the original 7–12 block tether from other mob goals.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 3520 3520 3535 3535
+await-cmd 40 Test passed && execute if loaded 3528 91 3530
+cmd fill 3523 90 3523 3535 111 3535 minecraft:stone
+cmd fill 3524 91 3524 3534 110 3534 minecraft:water[level=0]
+# Use an inert field on a mod-owned saved block entity for the cold witness.
+cmd setblock 3525 112 3524 alexscaves:metal_barrel[facing=north,open=false]{ProofOnly:1b}
+botstart observer
+await 30 \[bot\] joined as observer
+bot physics manual
+cmd gamemode creative observer
+cmd tp observer 3533.5 112 3533.5
+await 20 \[bot\] teleported to .*3533\.5.*3533\.5
+cmd setblock 3527 104 3530 minecraft:dispenser[facing=east]
+cmd item replace block 3527 104 3530 container.0 with alexscaves:spawn_egg_mine_guardian
+cmd setblock 3527 105 3530 minecraft:redstone_block
+await-cmd 18 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}]
+cmd setblock 3527 105 3530 minecraft:water[level=0]
+# The egg's Guardian is wider than one cell; clear the temporary dispenser
+# so its lip does not prop up the new mob above the anchor's pull.
+cmd setblock 3527 104 3530 minecraft:water[level=0]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:mine_guardian_anchor]
+await-cmd 22 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:mine_guardian_anchor,x=3528,y=91,z=3530,dx=2,dy=1,dz=2]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},x=3527,y=95,z=3529,dx=4,dy=8,dz=4]
+await 18 \[bot\] entity sound: alexscaves:mine_guardian_scan
+cmd data modify block 3525 112 3524 AnchorWitness set from entity @e[type=alexscaves:mine_guardian_anchor,limit=1] UUID
+await-cmd 10 Test passed && execute if data block 3525 112 3524 AnchorWitness
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+cmd forceload add 3520 3520 3535 3535
+botstart observer
+await 30 \[bot\] joined as observer
+bot physics manual
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:mine_guardian_anchor,x=3528,y=91,z=3530,dx=2,dy=1,dz=2]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},x=3527,y=95,z=3529,dx=4,dy=8,dz=4]
+# The only anchor in the loaded pool must have the original persistent UUID.
+cmd data modify block 3525 112 3524 AnchorWitness set from entity @e[type=alexscaves:mine_guardian_anchor,limit=1] UUID
+await 10 Nothing changed\. The specified properties already have these values$
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:mine_guardian_anchor]
+# Stage a real visible player in the recovered pool, not within the two-block
+# fuse radius. The same player in Creative cannot be acquired by the scan.
+cmd effect give observer minecraft:water_breathing 120 0 true
+cmd execute as @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] at @s run tp observer ~ ~ ~3.5
+cmd execute as @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] at @s run tp @s ~ ~ ~ 0 0
+await 20 \[bot\] entity sound: alexscaves:mine_guardian_scan
+wait 1.2
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}]
+cmd effect give observer minecraft:resistance 120 3 true
+await-cmd 10 data: 20(?:\.0)?f$ && data get entity observer Health
+cmd gamemode survival observer
+await-cmd 40 Test passed && execute unless entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}]
+await-cmd 10 data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && data get entity observer Health
+await-cmd 10 Test passed && execute unless entity @e[type=alexscaves:mine_guardian_anchor]
+await-cmd 10 Test passed && execute if block 3528 90 3532 minecraft:stone
+await-cmd 10 Test passed && execute if block 3528 94 3532 minecraft:water[level=0]
+
+# A second original egg/scan uses the same pool without disabling block grief.
+# The untouched distant panel proves some real local dry terrain was lost.
+cmd gamemode creative observer
+cmd tp observer 3533.5 112 3533.5
+cmd effect give observer minecraft:instant_health 1 5 true
+cmd gamerule minecraft:mob_griefing true
+cmd forceload add 3536 3520 3551 3535
+await-cmd 15 Test passed && execute if loaded 3547 98 3530
+cmd fill 3531 95 3530 3531 103 3530 minecraft:dirt
+cmd fill 3547 95 3530 3547 103 3530 minecraft:dirt
+cmd fill 3526 95 3530 3526 103 3530 minecraft:bedrock
+cmd setblock 3530 98 3529 minecraft:oak_fence[waterlogged=true]
+await-cmd 10 Test passed && execute if blocks 3531 95 3530 3531 103 3530 3547 95 3530 all
+cmd setblock 3527 104 3530 minecraft:dispenser[facing=east]
+cmd item replace block 3527 104 3530 container.0 with alexscaves:spawn_egg_mine_guardian
+cmd setblock 3527 105 3530 minecraft:redstone_block
+await-cmd 18 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}]
+cmd setblock 3527 105 3530 minecraft:water[level=0]
+cmd setblock 3527 104 3530 minecraft:water[level=0]
+await-cmd 22 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:mine_guardian_anchor,x=3528,y=91,z=3530,dx=2,dy=1,dz=2]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},x=3527,y=95,z=3529,dx=4,dy=8,dz=4]
+# Wait for the new tethered mob to begin a real scan before aiming at its
+# current height, rather than the higher spot where its egg just spawned.
+await 25 \[bot\] entity sound: alexscaves:mine_guardian_scan
+cmd execute as @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] at @s run tp observer ~ ~ ~3.5
+cmd execute as @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] at @s run tp @s ~ ~ ~ 0 0
+cmd gamemode survival observer
+await-cmd 40 Test passed && execute unless entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}]
+await-cmd 12 Test passed && execute unless blocks 3531 95 3530 3531 103 3530 3547 95 3530 all
+await-cmd 10 Test passed && execute if block 3526 99 3530 minecraft:bedrock
+await-cmd 10 Test passed && execute if block 3530 98 3529 minecraft:oak_fence[waterlogged=true]
+await-cmd 10 Test passed && execute if block 3530 99 3529 minecraft:water[level=0]
+reject-log (?i)panicked|failed to register|runtime error
+bot quit
+stop

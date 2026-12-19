@@ -14,23 +14,6 @@ pub(super) fn declare(selector: &str) -> bool {
         .is_some_and(|arm| arm.declare_state(selector, deposit))
 }
 
-fn bucket_fluid(id: &str) -> Option<&'static str> {
-    match id {
-        "minecraft:lava_bucket" => Some("minecraft:lava"),
-        "createaddition:seed_oil_bucket" => Some("createaddition:seed_oil"),
-        "createaddition:bioethanol_bucket" => Some("createaddition:bioethanol"),
-        _ => None,
-    }
-}
-
-fn bucket() -> Option<Vec<u8>> {
-    fastnbt::to_bytes(&Tag::from([
-        ("id".into(), Value::String("minecraft:bucket".into())),
-        ("count".into(), Value::Int(1)),
-    ]))
-    .ok()
-}
-
 fn deposit(world: World<'_>, pos: Pos, stack: &[u8], simulate: bool) -> Option<Deposit> {
     let input = fastnbt::from_bytes::<Tag>(stack).ok()?;
     let Value::String(id) = input.get("id")? else {
@@ -45,10 +28,10 @@ fn deposit(world: World<'_>, pos: Pos, stack: &[u8], simulate: bool) -> Option<D
     }
     let (old, mut spec, data, mut burner) = snapshot(world, pos)?;
     let previous_heat = spec.heat;
-    let filled =
-        bucket_fluid(id).is_some_and(|fluid| recipe(fluid).is_some() && burner.fill_bucket(fluid));
+    let returned = burner.empty_container(id, stack);
+    let filled = returned.is_some();
     let remainder = if filled {
-        Some(bucket()?)
+        returned
     } else {
         // In contrast to player use, the source arm passes forceOverflow=false.
         if !burner.insert_fuel(solid_recipe(id, stack)?, false) {

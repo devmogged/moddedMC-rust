@@ -1,5 +1,5 @@
 # Stock mixing: three water bottles cannot pay a one-bucket recipe.
-# A fourth bottle permits one nether wart to brew one bucket of Awkward Potion.
+# A fourth bottle and working heat permit one wart to brew one bucket of Awkward Potion.
 mods target/mods/create.mmc
 start
 cmd difficulty peaceful
@@ -35,6 +35,9 @@ wait 6
 await-cmd 10 \bmixer_kept_short_batch$ && execute if data block 1027 104 1026 {InputTanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:750}}}]} if data block 1027 104 1026 InputItems.Items[{id:"minecraft:nether_wart",count:1}] unless data block 1027 104 1026 OutputTanks[0].TankContent.Fluid run say mixer_kept_short_batch
 cmd item replace entity tester weapon.mainhand with minecraft:potion[minecraft:potion_contents={potion:"minecraft:water"}]
 bot use 1027 104 1026
+wait 5
+await-cmd 10 ^Test passed && execute if data block 1027 104 1026 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} if data block 1027 104 1026 InputItems.Items[{id:"minecraft:nether_wart",count:1}] unless data block 1027 104 1026 OutputTanks[0].TankContent.Fluid
+cmd setblock 1027 103 1026 create:blaze_burner[blaze=kindled,facing=north]
 await-cmd 20 \bmixer_brewed_awkward$ && execute if data block 1027 104 1026 {OutputTanks:[{TankContent:{Fluid:{id:"create:potion",amount:1000,components:{"minecraft:potion_contents":{potion:"minecraft:awkward"},"create:potion_fluid_bottle_type":"regular"}}}}]} unless data block 1027 104 1026 InputTanks[0].TankContent.Fluid unless data block 1027 104 1026 InputItems.Items[0] run say mixer_brewed_awkward
 stop
 start

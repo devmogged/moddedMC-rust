@@ -1,0 +1,88 @@
+# Two actual ordinary carts round identical bends; only one assembler locks its owner's body orientation.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+cmd tp tester 2603.5 101 2609.5
+await-cmd 20 \bcart_freight_area$ && execute if loaded 2596 100 2599 if loaded 2610 104 2625 run say cart_freight_area
+cmd fill 2596 100 2598 2610 100 2626 minecraft:stone
+cmd fill 2596 101 2598 2610 104 2626 minecraft:air
+cmd fill 2597 101 2601 2605 101 2601 minecraft:rail[shape=east_west]
+cmd fill 2606 101 2602 2606 101 2609 minecraft:rail[shape=north_south]
+cmd setblock 2606 101 2601 minecraft:rail[shape=south_west]
+cmd setblock 2600 100 2601 minecraft:redstone_block
+cmd setblock 2600 101 2601 create:cart_assembler[rail_type=regular,shape=east_west,backwards=true,powered=true]{ScrollValue:0}
+cmd setblock 2602 100 2601 minecraft:redstone_block
+cmd setblock 2602 101 2601 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2604 100 2601 minecraft:redstone_block
+cmd setblock 2604 101 2601 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2606 100 2603 minecraft:redstone_block
+cmd setblock 2606 101 2603 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2606 100 2605 minecraft:redstone_block
+cmd setblock 2606 101 2605 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2606 101 2608 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2606 101 2609 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2606 101 2610 minecraft:stone
+cmd setblock 2600 102 2601 minecraft:slime_block
+cmd setblock 2600 102 2600 minecraft:barrel[facing=north]{Items:[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartBend:41}}}]}
+await-cmd 8 \bcart_freight_normal_staged$ && execute if block 2606 101 2601 minecraft:rail[shape=south_west] if block 2600 101 2601 create:cart_assembler[powered=true,backwards=true] if data block 2600 101 2601 {ScrollValue:0} run say cart_freight_normal_staged
+cmd summon minecraft:minecart 2598.5 101.0625 2601.5 {Tags:["turn_body"],Motion:[0.4d,0d,0d]}
+cmd fill 2597 101 2614 2605 101 2614 minecraft:rail[shape=east_west]
+cmd fill 2606 101 2615 2606 101 2622 minecraft:rail[shape=north_south]
+cmd setblock 2606 101 2614 minecraft:rail[shape=south_west]
+cmd setblock 2600 100 2614 minecraft:redstone_block
+cmd setblock 2600 101 2614 create:cart_assembler[rail_type=regular,shape=east_west,backwards=true,powered=true]{ScrollValue:2}
+cmd setblock 2602 100 2614 minecraft:redstone_block
+cmd setblock 2602 101 2614 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2604 100 2614 minecraft:redstone_block
+cmd setblock 2604 101 2614 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2606 100 2616 minecraft:redstone_block
+cmd setblock 2606 101 2616 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2606 100 2618 minecraft:redstone_block
+cmd setblock 2606 101 2618 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2606 101 2621 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2606 101 2622 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2606 101 2623 minecraft:stone
+cmd setblock 2600 102 2614 minecraft:slime_block
+cmd setblock 2600 102 2613 minecraft:barrel[facing=north]{Items:[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{CartBend:41}}}]}
+await-cmd 8 \bcart_freight_lock_staged$ && execute if block 2606 101 2614 minecraft:rail[shape=south_west] if block 2600 101 2614 create:cart_assembler[powered=true,backwards=true] if data block 2600 101 2614 {ScrollValue:2} run say cart_freight_lock_staged
+cmd summon minecraft:minecart 2598.5 101.0625 2614.5 {Tags:["lock_body"],Motion:[0.4d,0d,0d]}
+await-cmd 14 \bcart_freight_normal_arrived$ && execute if block 2600 102 2601 minecraft:air if block 2600 102 2600 minecraft:air if entity @e[type=minecraft:minecart,tag=turn_body,x=2605.5,y=101,z=2607,dx=1.5,dy=1,dz=3] run say cart_freight_normal_arrived
+await-cmd 14 \bcart_freight_lock_arrived$ && execute if block 2600 102 2614 minecraft:air if block 2600 102 2613 minecraft:air if entity @e[type=minecraft:minecart,tag=lock_body,x=2605.5,y=101,z=2620,dx=1.5,dy=1,dz=3] run say cart_freight_lock_arrived
+# Native display NBT stores the pinned 26.3 block-state IDs: slime 14379, north-facing Barrel 24100.
+# At the brake the two rotating block displays have turned a quarter, while the locked pair is still aligned to its source.
+
+await-cmd 8 \bcart_freight_normal_displays$ && execute if entity @e[type=minecraft:block_display,x=2605.5,y=102,z=2608,dx=2,dy=2,dz=1,nbt={block_state:24100,transformation:{left_rotation:[0f,0.70710677f,0f,-0.70710677f]}}] if entity @e[type=minecraft:block_display,x=2605.5,y=102,z=2608,dx=2,dy=2,dz=1,nbt={block_state:14379,transformation:{left_rotation:[0f,0.70710677f,0f,-0.70710677f]}}] run say cart_freight_normal_displays
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2605.5,y=102,z=2608,dx=2,dy=2,dz=1,nbt={transformation:{left_rotation:[0f,0.70710677f,0f,-0.70710677f]}}]
+await-cmd 8 \bcart_freight_lock_displays$ && execute if entity @e[type=minecraft:block_display,x=2605.5,y=102,z=2621,dx=2,dy=2,dz=1,nbt={block_state:24100,transformation:{left_rotation:[0f,0f,0f,1f]}}] if entity @e[type=minecraft:block_display,x=2605.5,y=102,z=2621,dx=2,dy=2,dz=1,nbt={block_state:14379,transformation:{left_rotation:[0f,0f,0f,1f]}}] run say cart_freight_lock_displays
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2605.5,y=102,z=2621,dx=2,dy=2,dz=1,nbt={transformation:{left_rotation:[0f,0f,0f,1f]}}]
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 12 \bcart_freight_cold_owners$ && execute if entity @e[type=minecraft:minecart,tag=turn_body,nbt={data:{"create:mounted_cart_orientation":{orientation:{yaw:0.0f}}}}] if entity @e[type=minecraft:minecart,tag=lock_body] run say cart_freight_cold_owners
+
+await-cmd 8 \bcart_freight_cold_normal_displays$ && execute if entity @e[type=minecraft:block_display,x=2605.5,y=102,z=2608,dx=2,dy=2,dz=1,nbt={block_state:24100,transformation:{left_rotation:[0f,0.70710677f,0f,-0.70710677f]}}] if entity @e[type=minecraft:block_display,x=2605.5,y=102,z=2608,dx=2,dy=2,dz=1,nbt={block_state:14379,transformation:{left_rotation:[0f,0.70710677f,0f,-0.70710677f]}}] run say cart_freight_cold_normal_displays
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2605.5,y=102,z=2608,dx=2,dy=2,dz=1,nbt={transformation:{left_rotation:[0f,0.70710677f,0f,-0.70710677f]}}]
+await-cmd 8 \bcart_freight_cold_lock_displays$ && execute if entity @e[type=minecraft:block_display,x=2605.5,y=102,z=2621,dx=2,dy=2,dz=1,nbt={block_state:24100,transformation:{left_rotation:[0f,0f,0f,1f]}}] if entity @e[type=minecraft:block_display,x=2605.5,y=102,z=2621,dx=2,dy=2,dz=1,nbt={block_state:14379,transformation:{left_rotation:[0f,0f,0f,1f]}}] run say cart_freight_cold_lock_displays
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2605.5,y=102,z=2621,dx=2,dy=2,dz=1,nbt={transformation:{left_rotation:[0f,0f,0f,1f]}}]
+# A normal player damage source settles each real carrier. The separate stock case uses an actual attack ray.
+cmd tp tester 2608.3 101 2608.4
+await 6 \[bot\] teleported to .*2608\.3.*2608\.4
+await-cmd 15 \bcart_freight_normal_stopped_clear$ && execute positioned 2606.5 101.0625 2608.5 if entity @e[type=minecraft:minecart,tag=turn_body,distance=..0.24,nbt={Motion:[0d,0d,0d]}] if block 2606 102 2608 minecraft:air if block 2607 102 2608 minecraft:air run say cart_freight_normal_stopped_clear
+cmd damage @e[type=minecraft:minecart,tag=turn_body,limit=1] 12 minecraft:player_attack by tester
+await-cmd 8 \bcart_freight_normal_removed$ && execute unless entity @e[type=minecraft:minecart,tag=turn_body] if entity @e[type=minecraft:minecart,tag=lock_body] run say cart_freight_normal_removed
+await-cmd 8 \bcart_freight_normal_landed$ && execute if block 2606 102 2608 minecraft:slime_block if block 2607 102 2608 minecraft:barrel[facing=east] if data block 2607 102 2608 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartBend:41}}}] if block 2606 102 2607 minecraft:air run say cart_freight_normal_landed
+cmd tp tester 2608.3 101 2621.4
+await 6 \[bot\] teleported to .*2608\.3.*2621\.4
+await-cmd 15 \bcart_freight_locked_stopped_clear$ && execute positioned 2606.5 101.0625 2621.5 if entity @e[type=minecraft:minecart,tag=lock_body,distance=..0.24,nbt={Motion:[0d,0d,0d]}] if block 2606 102 2621 minecraft:air if block 2606 102 2620 minecraft:air run say cart_freight_locked_stopped_clear
+cmd damage @e[type=minecraft:minecart,tag=lock_body,limit=1] 12 minecraft:player_attack by tester
+await-cmd 8 \bcart_freight_lock_removed$ && execute if loaded 2606 102 2621 unless entity @e[type=minecraft:minecart,tag=lock_body] run say cart_freight_lock_removed
+await-cmd 8 \bcart_freight_lock_landed$ && execute if block 2606 102 2621 minecraft:slime_block if block 2606 102 2620 minecraft:barrel[facing=north] if data block 2606 102 2620 Items[{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{CartBend:41}}}] if block 2607 102 2621 minecraft:air run say cart_freight_lock_landed
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

@@ -99,6 +99,7 @@ pub struct MechanicalBearing {
     pub(crate) counter_clockwise: bool,
     displays: ContraptionDisplays,
     minute_displays: ContraptionDisplays,
+    contact_origin: Option<Pos>,
     assemble_next_tick: bool,
     previous_speed: f32,
 }
@@ -439,6 +440,15 @@ impl MechanicalBearing {
     }
 
     pub fn clear_displays(&mut self, world: World<'_>) {
+        if let Some(origin) = self.contact_origin.take() {
+            use crate::mounted_contacts::{Owner, clear_owner};
+            if self.data.clockwork.is_some() {
+                clear_owner(world, Owner::ClockworkHour(origin));
+                clear_owner(world, Owner::ClockworkMinute(origin));
+            } else {
+                clear_owner(world, Owner::Bearing(origin));
+            }
+        }
         for body in self.data.dock_bodies() {
             body.clear_break_progress(world);
         }
@@ -466,13 +476,15 @@ impl MechanicalBearing {
         }
     }
 
-    fn tick_clockwork(&mut self, world: World<'_>, facing: u8, speed: f32) -> bool {
+    fn tick_clockwork(&mut self, world: World<'_>, pos: Pos, facing: u8, speed: f32) -> bool {
+        use crate::mounted_contacts::Owner;
         let Some(clock) = &mut self.data.clockwork else {
             return false;
         };
         let Some(time) = world.day_time() else {
             return false;
         };
+        self.contact_origin = Some(pos);
         let (hour_target, minute_target) = clock.targets(time, facing);
         let speed = (speed * 3.0 / 10.0).abs();
         let axis = face_axis(facing);
@@ -481,18 +493,20 @@ impl MechanicalBearing {
         self.data.angle = clockwork_angle(hour_before, hour_target, speed / 2.0);
         clock.minute_angle = clockwork_angle(minute_before, minute_target, speed);
         let mut dirty = false;
-        for (hand, before, angle, displays) in [
+        for (hand, before, angle, displays, owner) in [
             (
                 self.data.contraption.as_mut(),
                 hour_before,
                 &mut self.data.angle,
                 &mut self.displays,
+                Owner::ClockworkHour(pos),
             ),
             (
                 clock.minute_hand.as_mut(),
                 minute_before,
                 &mut clock.minute_angle,
                 &mut self.minute_displays,
+                Owner::ClockworkMinute(pos),
             ),
         ] {
             if let Some(hand) = hand
@@ -508,6 +522,15 @@ impl MechanicalBearing {
                 }
                 dirty |= stalled || storage_changed || *angle != before;
                 collider::collide_rotating(world, &mut hand.blocks, anchor, axis, before, *angle);
+                // Both hands share a block entity and a time source, but
+                // independently own their last visited receiver. A stopped
+                // clock face still owns its admitted contact while assembled.
+                dirty |= hand.blocks.tick_moving_contacts(
+                    world,
+                    owner,
+                    collider::Frame::rotating(anchor, axis, *angle),
+                    stalled || speed == 0.0,
+                );
                 displays.show(
                     world,
                     &hand.blocks,
@@ -557,7 +580,7 @@ impl MechanicalBearing {
                     }
                     return used || minute_used;
                 }
-                let moved = self.data.running && self.tick_clockwork(world, facing, speed);
+                let moved = self.data.running && self.tick_clockwork(world, pos, facing, speed);
                 return moved || used || minute_used;
             }
             _ => return false,
@@ -581,6 +604,7 @@ impl MechanicalBearing {
             dirty |= self.assemble(world, blocks, pos, facing, kind, kinetics);
         }
         if self.data.running {
+            self.contact_origin = Some(pos);
             let axis = face_axis(facing);
             if !windmill && speed == 0.0 && self.disassemble(world, blocks, axis) {
                 return true;
@@ -618,6 +642,12 @@ impl MechanicalBearing {
                     axis,
                     before,
                     self.data.angle,
+                );
+                dirty |= contraption.blocks.tick_moving_contacts(
+                    world,
+                    crate::mounted_contacts::Owner::Bearing(pos),
+                    collider::Frame::rotating(anchor, axis, self.data.angle),
+                    stalled || (!windmill && speed == 0.0),
                 );
             }
             if moved {

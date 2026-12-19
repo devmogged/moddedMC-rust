@@ -19,9 +19,9 @@ import port_classfile
 import port_data_maps
 from port_crafting import CRAFT_MENUS
 import port_mechanical
-from port_basin import BASIN_TYPES, normalize as normalize_basin
+from port_basin import BASIN_TYPES, convert_fluid, normalize as normalize_basin, thermal_sources
 from port_cooking import STATIONS, station
-from port_depot import TYPES as DEPOT_TYPES, normalize as normalize_depot
+from port_depot import TYPES as DEPOT_TYPES, normalize as normalize_depot, normalize_assembly
 from port_processing import FAN_TYPES, GRIND_TYPES, normalize as normalize_processing
 
 # Read entries in memory, never run loader code or extract a ZIP tree.
@@ -173,6 +173,15 @@ def target_recipe(value, basin_bucket=None, *, inline_bucket=1000):
         if kind == "minecraft:smithing_transform":
             value = {key: convert(v) if key in {"template", "base", "addition"} else v
                      for key, v in value.items()}
+    if kind == "create:sequenced_assembly":
+        return normalize_assembly(value, inline_bucket, CONDITIONS)
+    if kind == "createaddition:liquid_burning":
+        # The native burner selects by serializer, not path. Preserve loader
+        # conditions for reload; the virtual bucket is not the amount debited.
+        inputs = value.get("ingredients")
+        if not isinstance(inputs, list) or len(inputs) != 1:
+            raise ValueError("expected one sized fluid input")
+        return dict(value, ingredients=[convert_fluid(inputs[0], bucket=inline_bucket)])
     if isinstance(kind, str) and kind in BASIN_TYPES and not value.keys() & CONDITIONS:
         return normalize_basin(value, basin_bucket, inline_bucket=inline_bucket)
     if isinstance(kind, str) and kind in port_bottling.TYPES and not value.keys() & CONDITIONS:
@@ -599,6 +608,10 @@ def summary(report):
 
 
 def run(args):
+    if policy := getattr(args, "basin_thermal", None):
+        if policy.stat().st_size > 16_384:
+            raise ValueError("basin thermal provider policy exceeds 16 KiB")
+        args.basin_thermal_sources = thermal_sources(decode(policy.read_bytes(), policy)[0])
     after = Release(args.jar, basin_bucket=args.basin_bucket)
     before = Release(args.against, basin_bucket=args.basin_bucket) if args.against else None
     if args.resolve_entity_tag_comments:
@@ -754,6 +767,8 @@ def main(argv=None):
     action.add_argument("--craft", type=Path, help="generate a server scenario from selected crafting recipes")
     parser.add_argument("--craft-debit", action="store_true",
                         help="also verify consumed inputs and returned containers in a Survival crafting table")
+    parser.add_argument("--craft-missing", metavar="ITEM",
+                        help="omit one matching vanilla ingredient from an isolated Survival table grid")
     parser.add_argument("--craft-remainder", action="append", default=[], metavar="ITEM=ITEM|none",
                         help="reviewed per-item crafting remainder for --craft-debit")
     action.add_argument("--stonecut", type=Path, help="check visible stonecutter choices and Survival outputs")
@@ -761,6 +776,8 @@ def main(argv=None):
     action.add_argument("--cook", type=Path, help="check cooking time, consumption and outputs in ticking stations")
     action.add_argument("--pot", type=Path, help="check cooking time, consumption and output in Farmer's Delight pots")
     action.add_argument("--board", type=Path, help="check cutting board tools, ingredient debit, wear and outputs")
+    parser.add_argument("--board-random", action="store_true",
+                        help="also sample mixed guaranteed and single-item chance outputs with --board")
     action.add_argument("--basin", type=Path, help="check powered Create mixing and compacting recipes")
     action.add_argument("--bottling", type=Path, help="check Create spout and item drain transfers")
     action.add_argument("--grind", type=Path, help="check powered Create millstones and crushing wheels")
@@ -785,12 +802,16 @@ def main(argv=None):
     parser.add_argument("--ingredient-tags", type=Path, metavar="JAR",
                         help="exercise direct alternatives and loader tag members in --craft scenarios")
     parser.add_argument("--fluid", action="append", default=[], help="basin fluid tag example, e.g. c:milk=minecraft:milk")
+    parser.add_argument("--basin-thermal", type=Path, metavar="JSON",
+                        help="reviewed cooled/frozen block states for --basin checks")
     parser.add_argument("--item-alias", action="append", default=[], help="stonecutting or cooking test input only, old:id=new:id")
     args = parser.parse_args(argv)
     if args.methods and not args.against:
         parser.error("--methods requires --against")
     scenario = (args.craft or args.stonecut or args.smith or args.cook or args.basin or args.grind
                 or args.bottling or args.fan or args.depot or args.apply_block or args.mechanical or args.pot or args.board)
+    if args.board_random and not args.board:
+        parser.error("--board-random requires --board")
     if args.shared_state is not None and not args.apply_block:
         parser.error("--shared-state requires --apply-block")
     if args.extend_tags and (not args.port or not args.select or args.init or scenario or args.wear):
@@ -820,6 +841,8 @@ def main(argv=None):
         parser.error("--craft-at requires --craft without --polymorph or --retry-failed")
     if args.craft_debit and (not args.craft or args.craft_at or args.retry_failed):
         parser.error("--craft-debit requires --craft at a vanilla table without --retry-failed")
+    if args.craft_missing and (not args.craft or args.craft_at or args.polymorph or args.retry_failed):
+        parser.error("--craft-missing requires --craft at a vanilla table without --polymorph or --retry-failed")
     if args.craft_remainder and not args.craft_debit:
         parser.error("--craft-remainder requires --craft-debit")
     if not args.craft and (args.retry_failed or args.ingredient_tags):
@@ -828,6 +851,8 @@ def main(argv=None):
         parser.error("--item-alias requires --stonecut or --cook")
     if args.fluid and not (args.basin or args.bottling):
         parser.error("--fluid requires --basin or --bottling")
+    if args.basin_thermal and not args.basin:
+        parser.error("--basin-thermal requires --basin")
     try:
         return run(args)
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:

@@ -1,0 +1,88 @@
+# Stock Survival saddle payment and a rider-driven, full-meter Candicorn charge.
+# Authored arena and tamed recipient; actual client use, mount, W/G and crouch.
+seed 12345
+area 1025 148 1025 1040 157 1500
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd forceload add 1024 1024 1040 1503
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd fill 1028 149 1026 1036 149 1498 minecraft:smooth_quartz
+cmd fill 1028 150 1026 1036 155 1498 minecraft:air
+cmd tp TestClient 1032.5 150 1029.5 0 10
+client wait_chunks
+client camera {"pos":[1032.5,150,1029.5],"yaw":0,"pitch":8}
+cmd summon alexscaves:candicorn 1032.5 150 1031.5 {Tame:1b,PersistenceRequired:1b,Tags:["stock_mount"]}
+cmd data modify entity @e[tag=stock_mount,limit=1] Owner set from entity TestClient UUID
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:saddle
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,151.3,1031.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 6 use {"ticks":1}
+cmd execute if data entity @e[tag=stock_mount,limit=1] equipment.saddle unless data entity TestClient Inventory[{id:"minecraft:saddle"}]
+expect ^Test passed$
+client look_at {"pos":[1032.5,151.3,1031.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 6 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:candicorn,tag=stock_mount]
+expect ^Test passed\. Count: 1$
+client bind_key {"mapping":"Charge Candicorn","key":"key.keyboard.g","expected":"key.keyboard.g"}
+client look_at {"yaw":0,"pitch":4}
+cmd execute at @e[tag=stock_mount,limit=1] run summon minecraft:cow ~ ~ ~2.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_early"]}
+client-step 8 key_press {"mapping":"Charge Candicorn","ticks":2}
+cmd data get entity @e[tag=stock_early,limit=1] Health
+expect data: 10(?:\.0)?f$
+cmd kill @e[tag=stock_early]
+client-step 6 key_press {"mapping":"key.forward","phase":"hold"}
+tick 235
+cmd execute if entity @e[tag=stock_mount,x=1029,y=149,z=1040,dx=6,dy=4,dz=458]
+expect ^Test passed\. Count: 1$
+cmd attribute @e[tag=stock_mount,limit=1] minecraft:movement_speed get
+expect is 0\.5$
+# Stop with the meter still full, then line up two targets on the real
+# straight riding lane. A target created under a locally predicting fast
+# horse can already be behind its head by the time G reaches the server.
+client-step 14 key_press {"mapping":"key.forward","phase":"release"}
+cmd attribute @e[tag=stock_mount,limit=1] minecraft:movement_speed get
+expect is 0\.15(?:000000596046448)?$
+cmd execute at @e[tag=stock_mount,limit=1] run summon minecraft:cow ~ ~ ~22 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["stock_charge_target"]}
+cmd execute at @e[tag=stock_mount,limit=1] run summon minecraft:cow ~ ~ ~46 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["stock_charge_target"]}
+cmd execute as @e[tag=stock_charge_target] run attribute @s minecraft:max_health base set 80
+cmd execute as @e[tag=stock_charge_target] run attribute @s minecraft:knockback_resistance base set 1
+cmd execute as @e[tag=stock_charge_target] run data merge entity @s {Health:80f}
+cmd execute if entity @e[tag=stock_charge_target,nbt={Health:80f}]
+expect ^Test passed\. Count: 2$
+client screenshot {"name":"candicorn-rider-lines-up-charge"}
+client-step 26 key_press {"mapping":"key.forward","phase":"hold"}
+client-step 45 key_press {"mapping":"Charge Candicorn","ticks":2}
+client assert_sound {"id":"alexscaves:candicorn_charge_start","since_tick":0}
+cmd execute if entity @e[tag=stock_charge_target,nbt=!{Health:80f}]
+expect ^Test passed\. Count: [12]$
+cmd attribute @e[tag=stock_mount,limit=1] minecraft:movement_speed get
+expect is 0\.75$
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+client-step 5 key_press {"mapping":"key.forward","phase":"release"}
+cmd attribute @e[tag=stock_mount,limit=1] minecraft:movement_speed get
+expect is 0\.15(?:000000596046448)?$
+client-step 8 key_press {"mapping":"key.sneak","ticks":4}
+cmd execute unless data entity @e[tag=stock_mount,limit=1] Passengers
+expect ^Test passed$
+cmd execute at @e[tag=stock_mount,limit=1] run tp TestClient ~ ~ ~-1.8 facing entity @e[tag=stock_mount,limit=1] eyes
+cmd item replace entity TestClient hotbar.0 with minecraft:shears
+client hotbar_select {"slot":0}
+client-step 4 wait_ticks {"ticks":3}
+client look_at {"yaw":0,"pitch":8}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd execute unless data entity @e[tag=stock_mount,limit=1] equipment.saddle if data entity TestClient Inventory[{id:"minecraft:shears",components:{"minecraft:damage":1}}]
+expect ^Test passed$
+client assert_sound {"id":"minecraft:entity.sheep.shear","since_tick":0}
+client assert_no_render_errors
+stop

@@ -125,21 +125,26 @@ pub fn valid(validity: Validity<'_>) -> bool {
         })
         && if session.opened.wireless() {
             RUNTIME.get().copied().is_some_and(|api| {
-                wireless_access(api, validity.world, &validity.player, session.site)
-                    && (session
-                        .opened
-                        .remote()
-                        .is_some_and(|(remote, _)| remote.is_opening())
-                        || session.opened.valid_with_energy(
-                            &validity.player,
-                            &session.dimension,
-                            session.site,
-                            // A Grid may spend its last FE on the first of several
-                            // slot edits. Each new action checks power separately.
-                            session.grid.is_none()
-                                && !session.opened.monitor()
-                                && crate::energy::required(),
-                        ))
+                wireless_access(
+                    api,
+                    validity.world,
+                    &validity.player,
+                    session.site,
+                    session.opened,
+                ) && (session
+                    .opened
+                    .remote()
+                    .is_some_and(|(remote, _)| remote.is_opening())
+                    || session.opened.valid_with_energy(
+                        &validity.player,
+                        &session.dimension,
+                        session.site,
+                        // A Grid may spend its last FE on the first of several
+                        // slot edits. Each new action checks power separately.
+                        session.grid.is_none()
+                            && !session.opened.monitor()
+                            && crate::energy::required(),
+                    ))
             })
         } else {
             within_reach(&validity.player, &session.dimension, session.site)

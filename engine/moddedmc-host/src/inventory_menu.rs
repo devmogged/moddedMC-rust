@@ -90,8 +90,49 @@ static KINDS: LazyLock<RwLock<HashMap<u64, Kind>>> = LazyLock::new(RwLock::defau
 static INVENTORIES: LazyLock<Mutex<HashMap<InventoryId, Weak<OpenInventory>>>> =
     LazyLock::new(Mutex::default);
 
+type ScreenView = Arc<Mutex<dyn ScreenHandler>>;
+
+#[derive(Clone, Copy)]
+struct CatalogueDispatch {
+    id: InventoryId,
+    registered_owner: usize,
+    player: Uuid,
+    screen: *const Mutex<dyn ScreenHandler>,
+    used: bool,
+}
+
 thread_local! {
     static IN_CALLBACK: Cell<bool> = const { Cell::new(false) };
+    static CATALOGUE_DISPATCH: Cell<Option<CatalogueDispatch>> = const { Cell::new(None) };
+}
+
+struct CatalogueDispatchGuard;
+
+impl CatalogueDispatchGuard {
+    fn enter(
+        id: InventoryId,
+        registered_owner: usize,
+        player: &Player,
+        screen: &ScreenView,
+    ) -> Option<Self> {
+        if CATALOGUE_DISPATCH.get().is_some() {
+            return None;
+        }
+        CATALOGUE_DISPATCH.set(Some(CatalogueDispatch {
+            id,
+            registered_owner,
+            player: player.gameprofile.id,
+            screen: Arc::as_ptr(screen),
+            used: false,
+        }));
+        Some(Self)
+    }
+}
+
+impl Drop for CatalogueDispatchGuard {
+    fn drop(&mut self) {
+        CATALOGUE_DISPATCH.set(None);
+    }
 }
 
 fn invoke_callback<T>(call: impl FnOnce() -> T) -> T {
@@ -895,6 +936,54 @@ pub fn withdrawal_view(
     Some(screen)
 }
 
+/// A player-only menu result may also be owned by one current managed
+/// catalogue gesture. A registered view alone does not authorize the write.
+pub fn catalogue_result_view(player: &Player, menu: (u64, u64)) -> Option<ScreenView> {
+    catalogue_result_view_if(player, menu, |_| true)
+}
+
+/// Additional cell results can require exact participant ownership before consuming the same single-use token.
+pub fn catalogue_result_view_if(
+    player: &Player,
+    (kind, inventory): (u64, u64),
+    owns: impl FnOnce(&'static str) -> bool,
+) -> Option<ScreenView> {
+    if IN_CALLBACK.get() {
+        return None;
+    }
+    let mut scope = CATALOGUE_DISPATCH.get()?;
+    let id = (player.world().uuid, kind, inventory);
+    if scope.used || scope.id != id || scope.player != player.gameprofile.id {
+        return None;
+    }
+    let registered = KINDS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&kind)
+        .copied()?;
+    if registered.mod_idx != scope.registered_owner
+        || registered.managed.is_none()
+        || !owns(registered.owner)
+    {
+        return None;
+    }
+    let view = player.current_screen_handler.try_lock().ok()?.clone();
+    if !ptr::eq(scope.screen, Arc::as_ptr(&view)) {
+        return None;
+    }
+    {
+        let handler = view.try_lock().ok()?;
+        if !managed::allows_withdrawal(&*handler, id, false) || !handler.can_use(player) {
+            return None;
+        }
+    }
+    // Keep the used token present until the callback unwinds, so it cannot
+    // enter a second/nested dispatch or pay the same scoped input again.
+    scope.used = true;
+    CATALOGUE_DISPATCH.set(Some(scope));
+    Some(view)
+}
+
 /// Read only the cursor of the exact registered inventory currently on screen.
 fn cursor_for_view(
     handler: &dyn ScreenHandler,
@@ -954,8 +1043,18 @@ unsafe extern "C" fn allow_managed_catalogue(
         return false;
     };
     let id = (player.world().uuid, kind, inventory);
-    let handler = lock(&player.current_screen_handler).clone();
-    let mut handler = lock(&handler);
+    let Some(registered_owner) = KINDS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&kind)
+        .filter(|kind| kind.managed.is_some())
+        .map(|kind| kind.mod_idx)
+    else {
+        return false;
+    };
+    let current = lock(&player.current_screen_handler).clone();
+    let witness = Arc::downgrade(&current);
+    let mut handler = lock(&current);
     if !managed::is_open_view(&*handler, id) {
         return false;
     }
@@ -965,7 +1064,27 @@ unsafe extern "C" fn allow_managed_catalogue(
     else {
         return false;
     };
-    let action = ghost_action(id, screen.context.to_vec(), callback);
+    let callback = ghost_action(id, screen.context.to_vec(), callback);
+    let action: Arc<GhostAction> = Arc::new(move |actor, click| {
+        let (Some(player), Some(screen)) =
+            (actor.as_any().downcast_ref::<Player>(), witness.upgrade())
+        else {
+            return;
+        };
+        if player.world().uuid != id.0
+            || !player
+                .current_screen_handler
+                .try_lock()
+                .is_ok_and(|current| Arc::ptr_eq(&screen, &current))
+        {
+            return;
+        }
+        let Some(_scope) = CatalogueDispatchGuard::enter(id, registered_owner, player, &screen)
+        else {
+            return;
+        };
+        callback(actor, click);
+    });
     screen.allow_catalogue(samples, quick_move_inputs, player_quick_move, action)
 }
 

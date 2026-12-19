@@ -106,5 +106,20 @@ expect Docked Carriages=1 WheelPoints=2 Schedule complete$
 client camera {"pos":[-3.5,151,3.5],"yaw":140,"pitch":10}
 client look_at {"pos":[-5.5,153.35,0.5]}
 client screenshot {"name":"conductor-resumed-the-paid-trip"}
+# Return the completed, previously paid itinerary to its player, not onto the
+# station where ground intake can claim a deliberately tossed schedule.
+client camera {"pos":[-5.5,151,3.75],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,1]}
+client-step 8 use {"ticks":1,"sneaking":true}
+tick 20
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+cmd execute if data entity TestClient Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+cmd station -6 151 1
+expect Docked Carriages=1 WheelPoints=2$
+cmd execute unless entity @e[type=minecraft:item,x=-5.5,y=152,z=1.5,distance=..5,nbt={Item:{id:"create:schedule"}}] run say no_loose_paid_itinerary
+expect no_loose_paid_itinerary$
 client assert_no_render_errors
 stop

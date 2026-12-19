@@ -191,5 +191,73 @@
     "mechanic": ["Create", "Kinetics: shafts, cogs, gearboxes, motors"],
     "scenarios": ["create-hand-crank", "create-hand-crank-grip"],
     "review": "Both the ordinary stack and Extendo Grip turn the crank. Only the interacted Grip waives exhaustion; an unused Grip in the other hand does not."
+  },
+  "com/simibubi/create/content/redstone/analogLever/AnalogLeverBlock.useWithoutItem(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;": {
+    "rust": "src/analog_lever.rs",
+    "mechanic": [
+      "Create",
+      "Displays and redstone controls"
+    ],
+    "scenarios": [
+      "create-analog-lever",
+      "create-analog-lever-saturation-timing"
+    ],
+    "review": "Resolve empty-hand fallback independently from held item. Check sneak direction and endpoint no-op."
+  },
+  "com/simibubi/create/content/redstone/analogLever/AnalogLeverBlock.getSignal(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)I": {
+    "rust": "src/analog_lever.rs",
+    "mechanic": [
+      "Create",
+      "Displays and redstone controls"
+    ],
+    "scenarios": [
+      "create-analog-lever"
+    ],
+    "review": "Keep the queried weak strength separate from the timing of neighbor notification."
+  },
+  "com/simibubi/create/content/redstone/analogLever/AnalogLeverBlock.getDirectSignal(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)I": {
+    "rust": "src/analog_lever.rs",
+    "mechanic": [
+      "Create",
+      "Displays and redstone controls"
+    ],
+    "scenarios": [
+      "create-analog-lever"
+    ],
+    "review": "Check the mount-specific strong output separately from weak strength."
+  },
+  "com/simibubi/create/content/redstone/analogLever/AnalogLeverBlockEntity.tick()V": {
+    "rust": "src/analog_lever.rs",
+    "mechanic": [
+      "Create",
+      "Displays and redstone controls"
+    ],
+    "scenarios": [
+      "create-analog-lever",
+      "create-analog-lever-saturation-timing"
+    ],
+    "review": "Distinguish immediately readable state from delayed neighbor effects; check timer persistence and no-op handling. The settled-restart scenario and the saturated click timing scenario cover separate behavior; restart while the delay is pending still needs runtime evidence."
+  },
+  "com/simibubi/create/content/kinetics/transmission/sequencer/SequencedGearshiftBlock.useItemOn(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/ItemInteractionResult;": {
+    "rust": "src/sequenced_gearshift.rs",
+    "mechanic": [
+      "Create",
+      "Kinetics: shafts, cogs, gearboxes, motors"
+    ],
+    "scenarios": [
+      "create-sequenced-gearshift"
+    ],
+    "review": "Separate editor opening and save from physical instruction start. Verify the expected program after reconnect/restart."
+  },
+  "com/simibubi/create/content/kinetics/transmission/sequencer/SequencedGearshiftBlock.getAnalogOutputSignal(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;)I": {
+    "rust": "src/sequenced_gearshift.rs",
+    "mechanic": [
+      "Create",
+      "Kinetics: shafts, cogs, gearboxes, motors"
+    ],
+    "scenarios": [
+      "create-sequenced-gearshift"
+    ],
+    "review": "Check by registered state only when the Java getter directly returns the state property; behavior derived from inventory or an entity needs a dynamic callback. Observe comparator dust, not just the phase property."
   }
 }

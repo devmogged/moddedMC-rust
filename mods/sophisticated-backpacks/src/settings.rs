@@ -86,6 +86,7 @@ pub(super) struct Settings {
     pub memory: BTreeMap<usize, Vec<u8>>,
     pub no_sort: BTreeSet<usize>,
     pub ignore_components: bool,
+    pub another_player_can_open: bool,
     pub sort_mode: SortMode,
     pub display: Display,
 }
@@ -96,6 +97,7 @@ impl Default for Settings {
             memory: BTreeMap::new(),
             no_sort: BTreeSet::new(),
             ignore_components: true,
+            another_player_can_open: true,
             sort_mode: SortMode::default(),
             display: Display::default(),
         }
@@ -322,6 +324,21 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn worn_sharing_setting_preserves_an_explicit_opt_out() {
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(
+            serde_json::to_value(&old).unwrap()["another_player_can_open"],
+            true
+        );
+        let restricted: Settings =
+            serde_json::from_str(r#"{"another_player_can_open":false,"ignore_components":false}"#)
+                .unwrap();
+        let saved = serde_json::to_value(&restricted).unwrap();
+        assert_eq!(saved["another_player_can_open"], false);
+        assert_eq!(saved["ignore_components"], false);
+    }
 
     #[test]
     fn bulk_settings_preserve_empty_memories_sort_exclusions_and_live_cargo() {

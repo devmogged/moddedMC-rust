@@ -179,6 +179,7 @@ pub(crate) fn faces(settings: &Compound, key: &str, default: u8) -> Vec<u8> {
 struct Capabilities {
     containers: Containers,
     transfer: MixedItemTransfer,
+    adjacent: Option<containers::AdjacentItemTransfer>,
 }
 
 static CAPABILITIES: std::sync::OnceLock<Capabilities> = std::sync::OnceLock::new();
@@ -204,6 +205,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CAPABILITIES.set(Capabilities {
         containers: containers::require()?,
         transfer: containers::require_mixed_item_transfer()?,
+        adjacent: containers::require_adjacent_item_transfer().ok(),
     });
     Ok(())
 }
@@ -222,6 +224,10 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
     };
     if container.position != position {
         remove(world, position);
+    }
+    if !container.ticks_hopper_upgrade() {
+        remove(world, container.position);
+        return;
     }
     let Some(inventory) = container.inventory() else {
         return;
@@ -323,6 +329,9 @@ fn run(world: World<'_>, position: Pos, upgrade: UpgradeTick) -> bool {
     let Some(container) = Container::load(world, position) else {
         return false;
     };
+    if !container.ticks_hopper_upgrade() {
+        return false;
+    }
     let Some(inventory) = container.inventory() else {
         return false;
     };
@@ -409,13 +418,24 @@ fn transfer(
     let Some(inventory) = container.inventory() else {
         return false;
     };
-    let Some(target) = api.containers.at(world, vanilla, face) else {
-        return false;
-    };
     let mut state = [content::UNLOADED_STATE];
     if !world.read(&[vanilla], &mut state) || state[0] == content::UNLOADED_STATE {
         return false;
     }
+    let target = if let Some(block) = api.containers.at(world, vanilla, face) {
+        // A full/empty block handler still wins over an intersecting vehicle.
+        Endpoint::Block(block)
+    } else {
+        // Own storage handlers aren't exposed via cross-mod automation. They
+        // are real block providers in the release, not vehicle fallback cells.
+        if container.shared_bank_id().is_some() || crate::blocks::storage(state[0]).is_some() {
+            return false;
+        }
+        let Some(vehicle) = api.adjacent.and_then(|api| api.at(world, vanilla, face)) else {
+            return false;
+        };
+        Endpoint::Vehicle(vehicle)
+    };
     let Some(transfer) = (if push {
         plan_push(&target, &inventory, hopper, config)
     } else {
@@ -429,19 +449,88 @@ fn transfer(
         transfer.inventory,
         transfer.storage_slot,
         |inventory| {
-            container.commit_with(inventory, |participants| {
-                api.transfer.compare(
-                    &target,
+            if container.shared_bank_id().is_some() {
+                return container.ticks_hopper_upgrade()
+                    && container.commit_shared_native(
+                        world,
+                        inventory,
+                        crate::linked_storage::NativeMove {
+                            position: vanilla,
+                            face,
+                            slot: transfer.native_slot,
+                            state: state[0],
+                            expected: &transfer.expected,
+                            moved: &transfer.moved,
+                            insert: push,
+                        },
+                    );
+            }
+            container.commit_with(inventory, |participants| match &target {
+                Endpoint::Block(block) => api.transfer.compare(
+                    block,
                     transfer.native_slot,
                     state[0],
                     &transfer.expected,
                     &transfer.moved,
                     push,
                     participants,
-                )
+                ),
+                Endpoint::Vehicle(vehicle) => vehicle.compare(
+                    transfer.native_slot,
+                    &transfer.expected,
+                    &transfer.moved,
+                    push,
+                    participants,
+                ),
             })
         },
     ) == Some(true)
+}
+
+enum Endpoint<'a> {
+    Block(containers::Container<'a>),
+    Vehicle(containers::AdjacentInventory<'a>),
+}
+
+impl Endpoint<'_> {
+    fn slots(&self) -> Option<u32> {
+        match self {
+            Self::Block(block) => block.slots(),
+            Self::Vehicle(vehicle) => Some(vehicle.slots()),
+        }
+    }
+
+    fn stack(&self, slot: u32) -> Option<Vec<u8>> {
+        match self {
+            Self::Block(block) => block.stack(slot),
+            Self::Vehicle(vehicle) => vehicle.stack(slot).map(<[u8]>::to_vec),
+        }
+    }
+
+    fn accepts(&self, slot: u32, bytes: &[u8], offered: u32) -> Option<u32> {
+        match self {
+            Self::Block(block) => {
+                let remainder = block.insert(slot, bytes, true)?;
+                let left = if remainder.is_empty() {
+                    0
+                } else {
+                    API.get()?.stacks.info(&remainder)?.count
+                };
+                offered.checked_sub(left)
+            }
+            Self::Vehicle(vehicle) => Some(vehicle.accepts(slot, bytes)),
+        }
+    }
+
+    fn offered(&self, slot: u32, expected: &[u8], limit: u32) -> Option<Vec<u8>> {
+        match self {
+            Self::Block(block) => block.extract(slot, limit, true),
+            Self::Vehicle(_) => {
+                let count = API.get()?.stacks.info(expected)?.count.min(limit);
+                limited::remainder(expected, count as i32)
+            }
+        }
+    }
 }
 
 struct Transfer {
@@ -453,12 +542,11 @@ struct Transfer {
 }
 
 fn plan_push(
-    target: &containers::Container<'_>,
+    target: &Endpoint<'_>,
     inventory: &Inventory,
     hopper: Hopper,
     config: Option<&Compound>,
 ) -> Option<Transfer> {
-    let stack_api = API.get()?.stacks;
     let slots = target.slots()?;
     for source in inventory.occupied() {
         let (count, template) = inventory.preview(source as usize)?;
@@ -489,15 +577,9 @@ fn plan_push(
         let offered = count.min(hopper.limit);
         let bytes = limited::remainder(&template, offered as i32)?;
         for slot in 0..slots {
-            let Some(remainder) = target.insert(slot, &bytes, true) else {
+            let Some(accepted) = target.accepts(slot, &bytes, offered) else {
                 continue;
             };
-            let left = if remainder.is_empty() {
-                0
-            } else {
-                stack_api.info(&remainder)?.count
-            };
-            let accepted = offered.checked_sub(left)?;
             if accepted != 0 {
                 let mut shadow = inventory.clone();
                 let expected = shadow.take(source as usize, accepted, None)?;
@@ -522,7 +604,7 @@ fn plan_push(
 }
 
 fn plan_pull(
-    source: &containers::Container<'_>,
+    source: &Endpoint<'_>,
     storage: &Storage,
     inventory: &Inventory,
     hopper: Hopper,
@@ -534,7 +616,7 @@ fn plan_pull(
         let Some(expected) = source.stack(slot) else {
             continue;
         };
-        let Some(offered) = source.extract(slot, hopper.limit, true) else {
+        let Some(offered) = source.offered(slot, &expected, hopper.limit) else {
             continue;
         };
         let Some(info) = stack_api.info(&offered) else {

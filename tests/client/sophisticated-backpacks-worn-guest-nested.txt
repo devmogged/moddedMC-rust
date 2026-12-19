@@ -1,0 +1,161 @@
+# Real Java guest enters one physical child through a consenting worn Inception parent.
+seed 2091
+area 1 146 1 15 157 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd setworldspawn 5 150 3
+cmd fill 1 149 1 15 149 15 minecraft:smooth_stone
+cmd fill 1 150 1 15 157 15 minecraft:air
+bot join Wearer
+cmd tp Wearer 5.5 150 5.5 0 0
+bot Wearer await-teleport
+cmd item replace entity Wearer hotbar.0 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity Wearer hotbar.1 with sophisticatedbackpacks:inception_upgrade
+cmd item replace entity Wearer hotbar.2 with sophisticatedbackpacks:copper_backpack
+cmd item replace entity Wearer hotbar.3 with minecraft:diamond[minecraft:custom_data={WornNested:51}] 7
+cmd item replace entity Wearer hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={WornNested:52}] 3
+bot Wearer hotbar 0
+bot Wearer use-item main
+tick 20
+bot Wearer expect slot 84 minecraft:diamond 7
+bot Wearer inventory-click 49 left
+tick 10
+bot Wearer inventory-click 82 shift-left
+tick 8
+bot Wearer expect slot 0 minecraft:paper 1
+bot Wearer inventory-click 45 left
+tick 10
+bot Wearer expect slot 47 minecraft:bundle 1
+bot Wearer inventory-click 83 shift-left
+tick 8
+bot Wearer inventory-click 85 shift-left
+tick 8
+bot Wearer expect slot 1 minecraft:gold_ingot 3
+bot Wearer inventory-click 47 left
+tick 10
+bot Wearer expect slot 45 minecraft:arrow 1
+bot Wearer inventory-click 0 left
+tick 10
+bot Wearer expect slot 47 minecraft:arrow 1
+bot Wearer inventory-click 84 shift-left
+tick 8
+bot Wearer expect slot 0 minecraft:diamond 7
+bot Wearer inventory-click 47 left
+tick 10
+bot Wearer expect slot 1 minecraft:gold_ingot 3
+bot Wearer inventory-close
+tick 8
+bot Wearer inventory-click 36 left
+tick 8
+bot Wearer inventory-click 6 left
+tick 8
+bot Wearer expect cursor minecraft:air 0
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack"}]
+expect ^Test passed$
+client join
+client wait_resource_pack
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:stack_upgrade_tier_1[minecraft:custom_data={WornNested:53}]
+cmd tp TestClient 5.5 150 3.0 0 14
+client wait_position {"pos":[5.5,150,3.0],"tolerance":0.2}
+client wait_chunks
+client look_at {"pos":[5.5,151.12,5.26]}
+client-step 30 wait_ticks {"ticks":30}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:book"}
+# A guest contributes their own marked upgrade, then selects Memory on the shared bag.
+client-step 20 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client-step 20 slot_click {"slot":45,"button":0}
+client-step 20 slot_click {"slot":50,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/53/item","equals":"minecraft:air"}
+client-step 20 slot_click {"slot":1,"button":0}
+client screenshot {"name":"worn-guest-shared-memory"}
+client-step 20 slot_click {"slot":52,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:arrow"}
+client-step 20 slot_click {"slot":1,"button":0}
+client-step 20 slot_click {"slot":45,"button":0}
+client-step 20 slot_click {"slot":47,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:barrier"}
+client screenshot {"name":"worn-guest-nested-visible-cargo"}
+client-step 20 slot_click {"slot":0,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client-step 20 slot_click {"slot":81,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{WornNested:51}}}]
+expect ^Test passed$
+client-step 20 slot_click {"slot":47,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client screenshot {"name":"worn-guest-nested-returned-to-wearer"}
+client-step 20 slot_click {"slot":47,"button":0}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+# Displacing the live root invalidates the child without undoing the paid four.
+bot Wearer inventory-click 6 left
+tick 8
+bot Wearer inventory-click 36 left
+tick 12
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{WornNested:51}}}] if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack"}]
+expect ^Test passed$
+client disconnect
+restart
+bot join Wearer
+bot Wearer hotbar 0
+bot Wearer use-item main
+tick 20
+bot Wearer expect slot 1 minecraft:gold_ingot 3
+bot Wearer inventory-click 49 left
+tick 10
+bot Wearer expect slot 1 minecraft:paper 1
+bot Wearer inventory-click 1 shift-left
+tick 8
+cmd execute if data entity Wearer Inventory[{id:"sophisticatedbackpacks:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{WornNested:53}}}]
+expect ^Test passed$
+bot Wearer inventory-click 45 left
+tick 10
+bot Wearer inventory-click 47 left
+tick 10
+bot Wearer expect slot 45 minecraft:arrow 1
+bot Wearer inventory-click 0 left
+tick 10
+bot Wearer expect slot 0 minecraft:diamond 3
+bot Wearer inventory-click 0 shift-left
+tick 8
+cmd execute if data entity Wearer Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{WornNested:51}}}]
+expect ^Test passed$
+stop

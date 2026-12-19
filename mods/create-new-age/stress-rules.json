@@ -1,0 +1,11 @@
+{
+  "owner": "org/antarcticgardens/cna/CNABlocks",
+  "source": "registered_constants",
+  "blocks": [
+    "basic_energiser",
+    "advanced_energiser",
+    "reinforced_energiser",
+    "generator_coil",
+    "stirling_engine"
+  ]
+}

@@ -1,0 +1,107 @@
+# Feed one linked bank by two routes and settle only real output after a cold start.
+mods target/mods/sophisticated-backpacks.mmc
+mods target/mods/sophisticated-storage.mmc
+start
+await 25 sophisticated_backpacks ready
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd scoreboard objectives add linked_route dummy
+cmd scoreboard players set feed_member linked_route 1
+cmd scoreboard players set feed_controller linked_route 2
+cmd scoreboard players set pay_member linked_route 3
+cmd scoreboard players set pay_controller linked_route 4
+cmd scoreboard players set installed_pull linked_route 5
+cmd scoreboard players set installed_push linked_route 6
+cmd scoreboard players set primary_back linked_route 7
+cmd forceload add 1024 1024 1039 1039
+cmd forceload add 1312 1024 1327 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028 if loaded 1320 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1312 99 1024 1327 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd fill 1312 100 1024 1327 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1320 100 1028 sophisticatedstorage:chest[facing=north,type=single,waterlogged=false]
+cmd setblock 1321 100 1028 sophisticatedstorage:controller[opaque=true]
+cmd data merge block 1028 100 1028 {Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LinkedRoute:71}}}]}
+botstart porter
+await 25 \[bot\] joined as porter
+cmd gamemode survival porter
+cmd tp porter 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity porter hotbar.0 with sophisticatedcore:ender_linker 2
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data entity porter Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp porter 1320.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1320\.5.*1025\.5
+bot hotbar 1
+bot use 1320 100 1028 north
+await-cmd 12 ^Test passed$ && execute unless data entity porter Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}] if data block 1320 100 1028 "sophisticatedstorage:shared_bank"
+cmd setblock 1028 101 1028 minecraft:hopper[facing=down]
+cmd item replace block 1028 101 1028 container.0 with minecraft:iron_ingot[minecraft:custom_data={LinkedRoute:72}] 3
+await-cmd 12 ^feed_member has 1 linked_route$ && execute unless data block 1028 101 1028 Items[0] run scoreboard players get feed_member linked_route
+cmd setblock 1321 101 1028 minecraft:hopper[facing=down]
+cmd item replace block 1321 101 1028 container.0 with minecraft:emerald[minecraft:custom_data={LinkedRoute:73}] 4
+await-cmd 12 ^feed_controller has 2 linked_route$ && execute unless data block 1321 101 1028 Items[0] run scoreboard players get feed_controller linked_route
+# A full receiving hopper cannot debit the remote paid bank.
+cmd setblock 1320 99 1028 minecraft:hopper[facing=down,enabled=false]
+cmd setblock 1320 99 1029 minecraft:redstone_block
+cmd data merge block 1320 99 1028 {Items:[{Slot:0b,id:"minecraft:dirt",count:64},{Slot:1b,id:"minecraft:dirt",count:64},{Slot:2b,id:"minecraft:dirt",count:64},{Slot:3b,id:"minecraft:dirt",count:64},{Slot:4b,id:"minecraft:dirt",count:64}]}
+cmd setblock 1320 99 1029 minecraft:air
+wait 2
+bot hotbar 8
+bot use 1320 100 1028 north
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+bot expect inventory-within 8 slot 1 minecraft:iron_ingot 3
+bot expect inventory-within 8 slot 2 minecraft:emerald 4
+# Install the shared Hopper Upgrade from the secondary menu. Only the primary ticks it.
+cmd setblock 1028 101 1028 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd setblock 1320 101 1028 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block 1028 101 1028 container.0 with minecraft:gold_ingot[minecraft:custom_data={LinkedRoute:74}] 2
+cmd item replace block 1320 101 1028 container.0 with minecraft:lapis_lazuli[minecraft:custom_data={LinkedRoute:75}] 3
+cmd item replace entity porter hotbar.2 with sophisticatedstorage:hopper_upgrade[minecraft:custom_data={LinkedRoute:76}]
+bot inventory-click 27 swap-2
+bot expect inventory-within 8 slot 27 sophisticatedstorage:hopper_upgrade 1
+await-cmd 20 ^installed_pull has 5 linked_route$ && execute unless data block 1028 101 1028 Items[0] if data block 1320 101 1028 Items[{Slot:0b,id:"minecraft:lapis_lazuli",count:3,components:{"minecraft:custom_data":{LinkedRoute:75}}}] unless data entity porter Inventory[{Slot:2b,id:"sophisticatedstorage:hopper_upgrade"}] run scoreboard players get installed_pull linked_route
+bot expect inventory-within 8 slot 3 minecraft:gold_ingot 2
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload remove 1028 1028
+botstart porter
+await 25 \[bot\] joined as porter
+cmd tp porter 1320.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1320\.5.*1025\.5
+await-cmd 35 ^Test passed$ && execute unless loaded 1028 100 1028 if loaded 1320 100 1028
+# Pay the later fitting bank stack to the nearly full direct receiver.
+cmd item replace block 1320 99 1028 container.0 with minecraft:iron_ingot[minecraft:custom_data={LinkedRoute:72}] 61
+await-cmd 12 ^pay_member has 3 linked_route$ && execute if data block 1320 99 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{LinkedRoute:72}}}] run scoreboard players get pay_member linked_route
+# Pay the remaining two marked stacks through the connected controller.
+cmd setblock 1321 99 1028 minecraft:hopper[facing=down]
+await-cmd 50 ^pay_controller has 4 linked_route$ && execute if data block 1321 99 1028 Items[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LinkedRoute:71}}}] if data block 1321 99 1028 Items[{id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedRoute:73}}}] if data block 1321 99 1028 Items[{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{LinkedRoute:74}}}] unless data block 1321 99 1028 Items[{id:"minecraft:iron_ingot"}] if data block 1320 101 1028 Items[{Slot:0b,id:"minecraft:lapis_lazuli",count:3,components:{"minecraft:custom_data":{LinkedRoute:75}}}] run scoreboard players get pay_controller linked_route
+bot hotbar 8
+bot use 1320 100 1028 north
+bot expect inventory-within 8 slot 34 minecraft:name_tag 1
+bot expect inventory-within 8 slot 0 minecraft:air 0
+bot expect inventory-within 8 slot 1 minecraft:air 0
+bot expect inventory-within 8 slot 2 minecraft:air 0
+bot expect inventory-within 8 slot 3 minecraft:air 0
+bot expect inventory-within 8 slot 27 sophisticatedstorage:hopper_upgrade 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# Lock the already-proved receiver so fresh copper exercises the installed upgrade's own output.
+cmd setblock 1321 99 1029 minecraft:redstone_block
+# The primary resumes the same paid upgrade after loading, with its own native sided push.
+cmd forceload add 1028 1028
+await-cmd 35 ^primary_back has 7 linked_route$ && execute if loaded 1028 100 1028 if data block 1028 100 1028 "sophisticatedstorage:shared_bank" run scoreboard players get primary_back linked_route
+cmd setblock 1028 99 1028 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block 1028 101 1028 container.0 with minecraft:copper_ingot[minecraft:custom_data={LinkedRoute:77}] 3
+await-cmd 40 ^installed_push has 6 linked_route$ && execute if data block 1028 99 1028 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{LinkedRoute:77}}}] unless data block 1028 101 1028 Items[0] if block 1321 99 1028 minecraft:hopper[enabled=false] unless data block 1321 99 1028 Items[{id:"minecraft:copper_ingot"}] if data block 1320 101 1028 Items[{Slot:0b,id:"minecraft:lapis_lazuli",count:3,components:{"minecraft:custom_data":{LinkedRoute:75}}}] run scoreboard players get installed_push linked_route
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop

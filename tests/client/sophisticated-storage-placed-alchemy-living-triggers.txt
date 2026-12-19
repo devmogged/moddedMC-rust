@@ -1,0 +1,80 @@
+# Stock Java Survival: the live placed upgrade reads fire and naturally fleeing feline motion.
+properties gamemode=survival
+properties save-player-data=true
+seed 20261219
+area -16 145 -14 25 158 17
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd fill -16 148 -14 25 148 17 minecraft:smooth_stone
+cmd fill -16 149 -14 25 154 17 minecraft:air
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade
+cmd item replace entity TestClient hotbar.1 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:fire_resistance"}]
+cmd item replace entity TestClient hotbar.2 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:swiftness"}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_alchemy_upgrade"}]
+expect ^Test passed$
+client-step 18 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client-step 16 slot_click {"slot":43,"button":0}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":74,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":74,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"When on fire"}
+client assert_result {"pointer":"/slots/9/properties/name","equals":"When sprinting"}
+client assert_result {"pointer":"/slots/43/properties/name","equals":"Alchemy targets: Entities"}
+client screenshot {"name":"alchemy-living-fire-and-sprint-rules"}
+client close_screen
+cmd data merge block 0 149 0 {Items:[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"}}},{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"}}}]}
+cmd summon minecraft:cow -1.5 149 1.5 {NoAI:1b,PersistenceRequired:1b,Tags:["visual_living_fire"]}
+cmd summon minecraft:ocelot 2.3 149 1.5 {NoAI:1b,PersistenceRequired:1b,Trusting:0b,Tags:["visual_living_flee"]}
+cmd summon minecraft:ocelot 2.4 149 2.8 {NoAI:1b,PersistenceRequired:1b,Trusting:1b,Tags:["visual_living_idle"]}
+tick 45
+cmd execute if data block 0 149 0 Items[{Slot:0b,id:"minecraft:potion",count:1}] if data block 0 149 0 Items[{Slot:1b,id:"minecraft:potion",count:1}] unless data entity @e[tag=visual_living_fire,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity @e[tag=visual_living_flee,limit=1] active_effects[{id:"minecraft:speed"}]
+expect ^Test passed$
+cmd setblock -2 149 1 minecraft:fire
+tick 12
+cmd data get entity @e[tag=visual_living_fire,limit=1] Fire
+expect following entity data: [1-9][0-9]*s$
+tick 65
+cmd execute if data entity @e[tag=visual_living_fire,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity TestClient active_effects[{id:"minecraft:fire_resistance"}] if data block 0 149 0 Items[{id:"minecraft:glass_bottle",count:1}] if data block 0 149 0 Items[{Slot:1b,id:"minecraft:potion",count:1}]
+expect ^Test passed$
+cmd setblock -2 149 1 minecraft:air
+client camera {"pos":[0.5,149,1.5],"yaw":270,"pitch":0}
+cmd data merge entity @e[tag=visual_living_flee,limit=1] {NoAI:0b}
+tick 125
+cmd execute if data entity @e[tag=visual_living_flee,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity @e[tag=visual_living_idle,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity TestClient active_effects[{id:"minecraft:speed"}] unless data block 0 149 0 Items[{id:"minecraft:potion"}] if data block 0 149 0 Items[{id:"minecraft:glass_bottle",count:2}]
+expect ^Test passed$
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client hotbar_select {"slot":8}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client screenshot {"name":"alchemy-living-two-native-returns"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd execute if data block 0 149 0 Items[{id:"minecraft:glass_bottle",count:2}] unless data block 0 149 0 Items[{id:"minecraft:potion"}] if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

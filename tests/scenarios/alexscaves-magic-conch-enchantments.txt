@@ -1,0 +1,117 @@
+# Original charged-use scopes: release level quotas, longer lease and item cooldown,
+# and exactly one -2 faction adjustment per successful Taxing Bellow call.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 3744 3744 3791 3791
+await-cmd 25 ^Test passed$ && execute if loaded 3768 129 3768
+cmd fill 3754 128 3754 3781 128 3781 minecraft:stone
+cmd fill 3754 129 3754 3781 138 3781 minecraft:air
+cmd setblock 3764 129 3768 alexscaves:metal_barrel[facing=east,open=false]
+cmd summon alexscaves:deep_one 3756.5 129 3756.5 {NoAI:1b,PersistenceRequired:1b,Tags:["tax_witness"]}
+botstart diver
+await 30 \[bot\] joined as diver
+bot physics manual
+cmd gamemode survival diver
+cmd tp diver 3768.5 129 3768.5
+await 15 \[bot\] teleported to .*3768\.5.*3768\.5
+bot hotbar 0
+# The one accepted attributed hit starts this actual caller at -5. Two -2 calls
+# stay Stalking (-7 and -9); the third reaches the Aggressive threshold (-11).
+cmd damage @e[tag=tax_witness,limit=1] 1 minecraft:player_attack by diver
+await 8 ^Applied 1 damage to Drowned$
+cmd data modify block 3764 129 3768 Caller set from entity diver UUID
+await-cmd 8 ^Test passed$ && execute if data block 3764 129 3768 Caller
+# Direct native admin operation matches the same compatibility rule as the Survival anvil.
+cmd item replace entity diver weapon.mainhand with alexscaves:magic_conch[minecraft:damage=17,minecraft:enchantments={"minecraft:unbreaking":1}]
+cmd enchant diver alexscaves:taxing_bellow 1
+await 8 cannot support that enchantment|commands.enchant.failed.incompatible
+await-cmd 8 ^Test passed$ && execute unless data entity diver Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:taxing_bellow"
+cmd item replace entity diver weapon.mainhand with alexscaves:magic_conch[minecraft:damage=17,minecraft:enchantments={"minecraft:mending":1}]
+cmd enchant diver alexscaves:taxing_bellow 1
+await 8 cannot support that enchantment|commands.enchant.failed.incompatible
+await-cmd 8 ^Test passed$ && execute unless data entity diver Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:taxing_bellow"
+cmd item replace entity diver weapon.mainhand with alexscaves:magic_conch[minecraft:damage=17,minecraft:custom_data={Marker:6201}]
+cmd enchant diver alexscaves:charting_call 4
+cmd enchant diver alexscaves:lasting_morale 2
+cmd enchant diver alexscaves:taxing_bellow 1
+await-cmd 8 data: 4$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:charting_call"
+await-cmd 8 data: 2$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:lasting_morale"
+await-cmd 8 data: 1$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:taxing_bellow"
+bot use-item main
+wait 0.35
+bot release-item
+await 8 \[bot\] entity sound: alexscaves:magic_conch_cast
+await-cmd 8 data: 17$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:deep_one,tag=!tax_witness] unless entity @e[type=alexscaves:deep_one_knight] unless entity @e[type=alexscaves:deep_one_mage]
+bot use-item main
+wait 1.65
+bot release-item
+await 8 \[bot\] entity sound: alexscaves:magic_conch_summon
+await-cmd 8 (?:data: 0$|Found no elements matching .*damage) && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 data: 6201$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 12 ^Test passed\. Count: [3-5]$ && execute if entity @e[type=alexscaves:deep_one,tag=!tax_witness]
+await-cmd 12 ^Test passed\. Count: [23]$ && execute if entity @e[type=alexscaves:deep_one_knight]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_mage]
+await-cmd 8 data: (?:19[0-9]{2}|2000)s?$ && data get entity @e[type=alexscaves:deep_one_mage,limit=1] data."alexscaves:conch".ConchTime
+cmd data modify block 3764 129 3768 Caller set from entity @e[type=alexscaves:deep_one_mage,limit=1] data."alexscaves:conch".ConchUUID
+await 8 Nothing changed\. The specified properties already have these values$
+# A renewed marked Conch cannot recast at the ordinary 1200-tick boundary.
+cmd tick sprint 1300t
+await 30 commands.tick.sprint.report
+await-cmd 8 data: (?:5[0-9][0-9]|6[0-9][0-9]|700)s?$ && data get entity @e[type=alexscaves:deep_one_mage,limit=1] data."alexscaves:conch".ConchTime
+cmd item replace entity diver weapon.mainhand with alexscaves:magic_conch[minecraft:damage=13,minecraft:custom_data={Marker:6202},minecraft:enchantments={"alexscaves:lasting_morale":2,"alexscaves:taxing_bellow":1}]
+bot use-item main
+wait 1.65
+bot release-item
+await-cmd 8 data: 13$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_mage]
+cmd tick sprint 800t
+await 30 commands.tick.sprint.report
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:deep_one,tag=!tax_witness] unless entity @e[type=alexscaves:deep_one_knight] unless entity @e[type=alexscaves:deep_one_mage]
+# The exact Morale cooldown has elapsed and the second paid group can appear.
+bot use-item main
+wait 1.65
+bot release-item
+await 8 \[bot\] entity sound: alexscaves:magic_conch_summon
+await-cmd 8 (?:data: 0$|Found no elements matching .*damage) && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 data: 6202$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_mage]
+reject-log (?i)reaction_aggressive|regard you with aggression
+# The live extended escort and marked caller survive an ordinary restart.
+cmd tick freeze
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start frozen
+cmd forceload add 3744 3744 3791 3791
+botstart diver
+await 30 \[bot\] joined as diver
+bot physics manual
+await-cmd 20 ^Test passed$ && execute if loaded 3768 129 3768
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_mage]
+await-cmd 8 data: (?:19[0-9]{2}|2000)s?$ && data get entity @e[type=alexscaves:deep_one_mage,limit=1] data."alexscaves:conch".ConchTime
+cmd data modify block 3764 129 3768 Caller set from entity @e[type=alexscaves:deep_one_mage,limit=1] data."alexscaves:conch".ConchUUID
+await 8 Nothing changed\. The specified properties already have these values$
+await-cmd 8 data: 6202$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+cmd tick sprint 2100t
+await 30 commands.tick.sprint.report
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:deep_one,tag=!tax_witness] unless entity @e[type=alexscaves:deep_one_knight] unless entity @e[type=alexscaves:deep_one_mage]
+cmd tick unfreeze
+cmd item replace entity diver weapon.mainhand with alexscaves:magic_conch[minecraft:damage=11,minecraft:custom_data={Marker:6203},minecraft:enchantments={"alexscaves:taxing_bellow":1}]
+bot use-item main
+wait 1.65
+bot release-item
+await-all 10 \[bot\] entity sound: alexscaves:magic_conch_summon && \[bot\] chat: .*(reaction_aggressive|The Deep Ones now regard you with aggression)
+await-cmd 8 (?:data: 0$|Found no elements matching .*damage) && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 data: 6203$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:deep_one,tag=!tax_witness]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:deep_one_knight]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_mage]
+reject-log (?i)panicked|failed to register|runtime error
+bot quit
+stop

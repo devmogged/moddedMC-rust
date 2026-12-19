@@ -7,5 +7,14 @@
     "create:mixing"
   ],
   "codec": "create_processing",
-  "file_policy": "exclude_manual_only"
+  "file_policy": "exclude_manual_only",
+  "fluid_recipes": {
+    "namespace": "create",
+    "conditions": "unconditional",
+    "serializers": [
+      "create:compacting",
+      "create:filling",
+      "create:mixing"
+    ]
+  }
 }

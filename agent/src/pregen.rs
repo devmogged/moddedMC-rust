@@ -1,4 +1,4 @@
-//! Pregeneration on pack servers that include the Chunky port (`engine/ports/chunky`): the agent
+//! Pregeneration on pack servers that include the Chunky port (`mods/chunky`): the agent
 //! drives its console commands and reads progress back from its `[Chunky]` log lines.
 
 use std::{sync::Arc, time::Duration};

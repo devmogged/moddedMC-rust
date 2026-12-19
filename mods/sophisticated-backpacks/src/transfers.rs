@@ -7,11 +7,11 @@ use moddedmc_api::player_transactions::{
     InventorySnapshot, StackEdit,
 };
 
-fn amount(raw: &[u8]) -> Option<u32> {
+pub(super) fn amount(raw: &[u8]) -> Option<u32> {
     u32::try_from(stack_count(raw)?).ok()
 }
 
-fn counted(raw: &[u8], count: u32) -> Option<Vec<u8>> {
+pub(super) fn counted(raw: &[u8], count: u32) -> Option<Vec<u8>> {
     if count == 0 {
         return Some(Vec::new());
     }
@@ -20,7 +20,7 @@ fn counted(raw: &[u8], count: u32) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&fields).ok()
 }
 
-fn equal_resource(a: &[u8], b: &[u8], native: &impl filters::Native) -> bool {
+pub(super) fn equal_resource(a: &[u8], b: &[u8], native: &impl filters::Native) -> bool {
     item_id(a).is_some_and(|id| Some(id) == item_id(b))
         && counted(a, 1)
             .zip(counted(b, 1))

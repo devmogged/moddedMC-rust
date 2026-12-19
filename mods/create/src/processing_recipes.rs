@@ -1,11 +1,11 @@
 use std::{
     collections::{HashMap, HashSet},
-    fs,
     sync::{Arc, OnceLock, Weak},
 };
 
 use fastnbt::Value;
 use moddedmc_api::{Pos, content::World, multi_entity_cas::Participant, tags::Tags};
+use moddedmc_processing_ingredients::SizedFluidInput;
 use serde::Deserialize;
 use serde_json::Value as Json;
 
@@ -76,20 +76,10 @@ impl Default for RecipeSettings {
 
 pub(crate) fn read_server_settings() {
     RECIPE_SETTINGS.get_or_init(|| {
-        let path = moddedmc_api::data_dir().join("server.toml");
-        let result = match fs::read_to_string(&path) {
-            Ok(source) => {
-                toml::from_str::<ServerSettings>(&source).map_err(|error| error.to_string())
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return RecipeSettings::default();
-            }
-            Err(error) => Err(error.to_string()),
-        };
-        match result {
+        match toml::from_str::<ServerSettings>(crate::server_settings::source()) {
             Ok(config) => config.recipes,
             Err(error) => {
-                moddedmc_api::warn(&format!("Create: cannot read {}: {error}", path.display()));
+                moddedmc_api::warn(&format!("Create: cannot parse recipe settings: {error}"));
                 RecipeSettings::default()
             }
         }
@@ -141,8 +131,17 @@ pub(crate) fn add_product(
     max: i32,
     slots: usize,
 ) -> Option<()> {
+    add_product_count(products, output, count(output), max, slots)
+}
+
+fn add_product_count(
+    products: &mut Vec<Value>,
+    output: &Value,
+    mut remaining: i32,
+    max: i32,
+    slots: usize,
+) -> Option<()> {
     let template = with_count(output, 1);
-    let mut remaining = count(output);
     for existing in products.iter_mut() {
         if with_count(existing, 1) == template {
             let old = count(existing);
@@ -200,6 +199,7 @@ fn stage_automatic_craft(
     world: World<'_>,
     recipe: &AutomaticCraft,
     basin: &Basin,
+    filter_result: bool,
 ) -> Option<Basin> {
     let mut staged = basin.clone();
     let grid = recipe
@@ -220,6 +220,13 @@ fn stage_automatic_craft(
         matched.vanilla_source_id.as_deref(),
         result.recipe.id.as_deref(),
     ) || result.recipe.serializer != recipe.serializer
+    {
+        return None;
+    }
+    if filter_result
+        && basin.recipe_filter.stack.is_some()
+        && !fastnbt::from_bytes(&result.recipe.result)
+            .is_ok_and(|item| basin.recipe_filter.matches(&item))
     {
         return None;
     }
@@ -327,7 +334,7 @@ impl Process {
 
 #[derive(Default)]
 pub struct RecipeBook {
-    by_item: HashMap<(Process, String), Vec<Recipe>>,
+    by_item: HashMap<Process, moddedmc_processing_ingredients::Candidates<Recipe>>,
     basin: Vec<Arc<BasinRecipe>>,
     auto_basin: Vec<(BasinProcess, Arc<AutomaticCraft>)>,
     auto_basin_inputs: [HashMap<String, Vec<usize>>; 2],
@@ -411,7 +418,7 @@ impl BoundBasinRecipe {
             // Ordinary recipes depend on the live host matcher. After a reload
             // it can no longer prove the old recipe's exact outcome; don't debit it.
             BoundBasinRow::Ordinary(recipe) if self.same_generation(current) => {
-                stage_automatic_craft(world, recipe, basin)
+                stage_automatic_craft(world, recipe, basin, false)
             }
             BoundBasinRow::Ordinary(_) => None,
         }
@@ -432,7 +439,7 @@ impl BoundBasinRecipe {
         match &self.recipe {
             BoundBasinRow::Explicit(recipe) => RecipeBook::can_process_basin(recipe, basin, heat),
             BoundBasinRow::Ordinary(recipe) => {
-                stage_automatic_craft(world, recipe, basin).is_some()
+                stage_automatic_craft(world, recipe, basin, true).is_some()
             }
         }
     }
@@ -465,31 +472,33 @@ struct BasinRecipe {
     process: BasinProcess,
     minimum_heat: Heat,
     items: Vec<HashSet<String>>,
-    fluids: Vec<BasinFluidIngredient>,
+    fluids: Vec<SizedFluidInput>,
     fluid_results: Vec<FluidStack>,
     recipe: Recipe,
 }
 
-struct BasinFluidIngredient {
-    ids: HashSet<String>,
-    amount: u32,
-    components: Option<Value>,
-}
-
 impl BasinRecipe {
+    fn matches_filter(&self, filter: &crate::filtering::Filter) -> bool {
+        if filter.stack.is_none() {
+            return true;
+        }
+        self.recipe.outputs.first().map_or_else(
+            || {
+                self.fluid_results
+                    .first()
+                    .is_some_and(|fluid| filter.matches_fluid(fluid))
+            },
+            |item| filter.matches(item),
+        )
+    }
+
     fn consume(&self, basin: &mut Basin) -> bool {
         self.items
             .iter()
             .all(|items| basin.consume(|item| items.contains(item)))
             && self.fluids.iter().all(|ingredient| {
                 basin.consume_fluid(
-                    |fluid| {
-                        ingredient.ids.contains(&fluid.id)
-                            && ingredient
-                                .components
-                                .as_ref()
-                                .is_none_or(|exact| fluid.components.as_ref() == Some(exact))
-                    },
+                    |fluid| ingredient.matches_kind(&fluid.id, fluid.components.as_ref()),
                     ingredient.amount,
                 )
             })
@@ -518,9 +527,7 @@ impl ItemApplication {
 
 struct FillingRecipe {
     items: HashSet<String>,
-    fluids: HashSet<String>,
-    components: Option<(Value, bool)>,
-    amount: u32,
+    fluid: SizedFluidInput,
     output: Value,
 }
 
@@ -592,6 +599,11 @@ pub(crate) fn load(
         let Ok(raw) = serde_json::from_slice::<RawRecipe>(&bytes) else {
             continue;
         };
+        // Only Create's serializers are ours here. Vanilla crafting and other adapters keep
+        // their published owner; tag-sensitive conditions are read at this reload, not startup.
+        if raw.recipe_type.starts_with("create:") && !raw.conditions.enabled() {
+            continue;
+        }
         match raw.recipe_type.as_str() {
             "minecraft:crafting_shaped" | "minecraft:crafting_shapeless" => {
                 if let Some(recipe) = AutomaticCraft::parse(&path, &bytes, &mut values)
@@ -692,18 +704,38 @@ impl RecipeBook {
         let Some(ingredient) = raw.single_input() else {
             return;
         };
-        let mut items = HashSet::new();
-        read_ingredient(ingredient, &mut tag_values, &mut items);
+        let input = if kind == Process::Stonecutting {
+            // Vanilla stonecutting is not a NeoForge processing codec.
+            let mut items = HashSet::new();
+            read_ingredient(ingredient, &mut tag_values, &mut items);
+            moddedmc_processing_ingredients::RecipeInput::plain(items)
+        } else {
+            let Some(input) =
+                crate::release_machine_recipes::recipe_input(ingredient, &mut tag_values)
+            else {
+                return;
+            };
+            input
+        };
         let results = if let Some(result) = raw.result {
             vec![result]
         } else {
             raw.results
         };
-        if items.is_empty() || results.is_empty() {
+        if results.is_empty() {
             return;
         }
         let chances = results.iter().map(|result| result.chance).collect();
-        let outputs: Option<Vec<_>> = results.into_iter().map(ResultStack::into_nbt).collect();
+        let outputs: Option<Vec<_>> = results
+            .into_iter()
+            .map(|result| {
+                if kind == Process::Stonecutting {
+                    result.into_nbt()
+                } else {
+                    result.into_processing_nbt()
+                }
+            })
+            .collect();
         let Some(outputs) = outputs else {
             return;
         };
@@ -718,12 +750,7 @@ impl RecipeBook {
             chances,
             duration,
         };
-        for item in items {
-            self.by_item
-                .entry((kind, item))
-                .or_default()
-                .push(recipe.clone());
-        }
+        self.by_item.entry(kind).or_default().insert(input, recipe);
     }
 
     fn add_basin(
@@ -756,21 +783,11 @@ impl RecipeBook {
         for ingredient in &raw.ingredients {
             let kind = ingredient.get("type").and_then(Json::as_str);
             let tag = ingredient.get("tag").and_then(Json::as_str);
-            if matches!(
-                kind,
-                Some("neoforge:single" | "neoforge:tag" | "fluid_stack" | "fluid_tag")
-            ) {
-                let Some((ids, amount)) = read_fluid_ingredient(ingredient, tag_api) else {
+            if SizedFluidInput::is_fluid(ingredient) {
+                let Some(fluid) = read_fluid_ingredient(ingredient, tag_api) else {
                     return;
                 };
-                let Some(components) = fluid_components(ingredient.get("components")) else {
-                    return;
-                };
-                fluids.push(BasinFluidIngredient {
-                    ids,
-                    amount,
-                    components,
-                });
+                fluids.push(fluid);
                 continue;
             }
             let mut accepted = HashSet::new();
@@ -807,7 +824,7 @@ impl RecipeBook {
                 });
             } else {
                 chances.push(result.chance);
-                let Some(item) = result.into_nbt() else {
+                let Some(item) = result.into_processing_nbt() else {
                     return;
                 };
                 outputs.push(item);
@@ -854,7 +871,7 @@ impl RecipeBook {
                 candidates.dedup();
                 candidates.into_iter().find_map(|id| {
                     let recipe = &self.auto_basin[id].1;
-                    stage_automatic_craft(world, recipe, basin)
+                    stage_automatic_craft(world, recipe, basin, true)
                         .is_some()
                         .then(|| self.bind_basin(BasinRecipeSource::Ordinary(id)))
                 })
@@ -892,7 +909,7 @@ impl RecipeBook {
     }
 
     fn can_process_basin(recipe: &BasinRecipe, basin: &Basin, heat: Heat) -> bool {
-        if !heat.allows(recipe.minimum_heat) {
+        if !heat.allows(recipe.minimum_heat) || !recipe.matches_filter(&basin.recipe_filter) {
             return false;
         }
         // Large dye palettes share very few input groups. Reject impossible
@@ -918,23 +935,7 @@ impl RecipeBook {
         let [result] = raw.results.as_slice() else {
             return;
         };
-        let components = if fluid.get("type").and_then(Json::as_str) == Some("neoforge:components")
-        {
-            let Some(components) = fluid_components(fluid.get("components")).flatten() else {
-                return;
-            };
-            let strict = match fluid.get("strict") {
-                None => false,
-                Some(Json::Bool(strict)) => *strict,
-                _ => return,
-            };
-            Some((components, strict))
-        } else {
-            None
-        };
-        let Some((fluids, amount)) =
-            parse_fluid_ingredient(fluid, |tag| tag_api.values("fluid", tag))
-        else {
+        let Some(fluid) = read_fluid_ingredient(fluid, tag_api) else {
             return;
         };
         let Some(output) = result.clone().into_nbt() else {
@@ -945,9 +946,7 @@ impl RecipeBook {
         if !items.is_empty() && is_registered_output(&output) {
             self.filling.push(FillingRecipe {
                 items,
-                fluids,
-                components,
-                amount,
+                fluid,
                 output,
             });
         }
@@ -1035,7 +1034,8 @@ impl RecipeBook {
         }
     }
 
-    pub fn deploy(&self, item: &Value, held_item: &str) -> Option<Deployment<'_>> {
+    pub fn deploy(&self, item: &Value, physical_tool: &Value) -> Option<Deployment<'_>> {
+        let held_item = item_id(physical_tool)?;
         if crate::sandpaper::is_sandpaper(held_item)
             && let Some(recipe) = self.find(Process::Polishing, item)
         {
@@ -1049,7 +1049,7 @@ impl RecipeBook {
                 },
                 advance,
             )) = assembly.next(item)
-                && held.contains(held_item)
+                && held.matches_stack(held_item, || fastnbt::to_bytes(physical_tool).ok())
             {
                 return Some(Deployment::Assembly(advance, *keep_held_item));
             }
@@ -1071,27 +1071,31 @@ impl RecipeBook {
     pub fn can_fill(&self, item: &Value) -> bool {
         self.assemblies
             .iter()
-            .any(|assembly| matches!(assembly.next(item), Some((Step::Fill { .. }, _))))
+            .any(|assembly| matches!(assembly.next(item), Some((Step::Fill(_), _))))
             || item_id(item)
                 .is_some_and(|id| self.filling.iter().any(|recipe| recipe.items.contains(id)))
     }
 
     pub fn fill(&self, item: &Value, fluid: &FluidStack) -> Option<(u32, FillingResult<'_>)> {
         for assembly in &self.assemblies {
-            if let Some((Step::Fill { fluids, amount }, advance)) = assembly.next(item)
-                && fluids.contains(&fluid.id)
+            if let Some((Step::Fill(rule), advance)) = assembly.next(item)
+                && rule.matches_kind(&fluid.id, fluid.components.as_ref())
             {
-                return Some((*amount, FillingResult::Assembly(advance)));
+                return Some((rule.amount, FillingResult::Assembly(advance)));
             }
         }
         let id = item_id(item)?;
         self.filling.iter().find_map(|recipe| {
             (recipe.items.contains(id)
-                && recipe.fluids.contains(&fluid.id)
-                && recipe.components.as_ref().is_none_or(|(expected, strict)| {
-                    fluid_matches_components(fluid.components.as_ref(), expected, *strict)
-                }))
-            .then(|| (recipe.amount, FillingResult::Item(recipe.output.clone())))
+                && recipe
+                    .fluid
+                    .matches_kind(&fluid.id, fluid.components.as_ref()))
+            .then(|| {
+                (
+                    recipe.fluid.amount,
+                    FillingResult::Item(recipe.output.clone()),
+                )
+            })
         })
     }
 
@@ -1190,7 +1194,7 @@ impl RecipeBook {
         item: &Value,
         filter: &crate::filtering::Filter,
     ) -> Vec<&Recipe> {
-        let Some(item) = item_id(item) else {
+        let Some(id) = item_id(item) else {
             return Vec::new();
         };
         let include_stonecutting = RECIPE_SETTINGS.get().map_or(
@@ -1199,8 +1203,8 @@ impl RecipeBook {
         );
         std::iter::once(Process::Cutting)
             .chain(include_stonecutting.then_some(Process::Stonecutting))
-            .filter_map(|kind| self.by_item.get(&(kind, item.to_owned())))
-            .flatten()
+            .filter_map(|kind| self.by_item.get(&kind))
+            .flat_map(|book| book.matching(id, || fastnbt::to_bytes(item).ok().map(Into::into)))
             .filter(|recipe| {
                 recipe
                     .outputs
@@ -1212,10 +1216,11 @@ impl RecipeBook {
     }
 
     pub fn find(&self, process: Process, item: &Value) -> Option<&Recipe> {
-        let key = (process, item_id(item)?.to_owned());
         self.by_item
-            .get(&key)?
-            .iter()
+            .get(&process)?
+            .matching(item_id(item)?, || {
+                fastnbt::to_bytes(item).ok().map(Into::into)
+            })
             .find(|recipe| recipe.outputs.iter().all(is_registered_output))
     }
 }
@@ -1227,21 +1232,8 @@ fn is_registered_output(output: &Value) -> bool {
         .is_some_and(|info| info.count > 0)
 }
 
-fn fluid_matches_components(actual: Option<&Value>, expected: &Value, strict: bool) -> bool {
-    let (Some(Value::Compound(actual)), Value::Compound(expected)) = (actual, expected) else {
-        return false;
-    };
-    (!strict || actual.len() == expected.len())
-        && expected
-            .iter()
-            .all(|(key, value)| actual.get(key) == Some(value))
-}
-
-fn read_fluid_ingredient(ingredient: &Json, tags: Tags) -> Option<(HashSet<String>, u32)> {
-    if ingredient.get("type")?.as_str()? == "neoforge:components" {
-        return None;
-    }
-    parse_fluid_ingredient(ingredient, |tag| tags.values("fluid", tag))
+fn read_fluid_ingredient(ingredient: &Json, tags: Tags) -> Option<SizedFluidInput> {
+    SizedFluidInput::parse(ingredient, |tag| tags.values("fluid", tag))
 }
 
 fn fluid_components(components: Option<&Json>) -> Option<Option<Value>> {
@@ -1254,32 +1246,6 @@ fn fluid_components(components: Option<&Json>) -> Option<Option<Value>> {
     Some((!fields.is_empty()).then_some(Value::Compound(fields)))
 }
 
-fn parse_fluid_ingredient(
-    ingredient: &Json,
-    tags: impl FnOnce(&str) -> Option<Vec<String>>,
-) -> Option<(HashSet<String>, u32)> {
-    let kind = ingredient.get("type")?.as_str()?;
-    let ids: HashSet<_> = match kind {
-        "neoforge:single" | "fluid_stack" => {
-            HashSet::from([canonical_id(ingredient.get("fluid")?.as_str()?)])
-        }
-        "neoforge:components" => {
-            let id = ingredient.get("fluids")?.as_str()?;
-            if let Some(tag) = id.strip_prefix('#') {
-                tags(tag)?.into_iter().collect()
-            } else {
-                HashSet::from([canonical_id(id)])
-            }
-        }
-        "neoforge:tag" | "fluid_tag" => tags(ingredient.get("tag")?.as_str()?)?
-            .into_iter()
-            .collect(),
-        _ => return None,
-    };
-    let amount = u32::try_from(ingredient.get("amount")?.as_u64()?).ok()?;
-    (!ids.is_empty() && amount > 0).then_some((ids, amount))
-}
-
 impl ResultStack {
     fn into_nbt(self) -> Option<Value> {
         if self.components.is_some() {
@@ -1288,20 +1254,20 @@ impl ResultStack {
         self.into_nbt_with_components()
     }
 
+    /// A component-bearing machine output must be a real stack on the current host.
+    fn into_processing_nbt(self) -> Option<Value> {
+        let patched = self.components.is_some();
+        let stack = self.into_nbt_with_components()?;
+        (!patched || is_registered_output(&stack)).then_some(stack)
+    }
+
     fn into_nbt_with_components(self) -> Option<Value> {
         if !(1..=99).contains(&self.count) || self.amount.is_some() {
             return None;
         }
-        let mut stack = HashMap::from([
-            ("id".into(), Value::String(canonical_id(&self.id))),
-            ("count".into(), Value::Int(self.count)),
-        ]);
-        if let Some(components) = self.components {
-            if !components.is_object() {
-                return None;
-            }
-            stack.insert("components".into(), json_to_nbt(&components)?);
-        }
+        let mut stack =
+            crate::release_machine_recipes::result_template(&self.id, self.components.as_ref())?;
+        stack.insert("count".into(), Value::Int(self.count));
         Some(Value::Compound(stack))
     }
 }
@@ -1343,17 +1309,33 @@ impl Recipe {
     }
 
     pub(crate) fn roll_bounded(&self, inputs: i32, slots: usize) -> Option<Vec<Value>> {
+        self.roll_with(inputs, slots, || {
+            (next_int(1 << 24) as f32) / (1 << 24) as f32
+        })
+    }
+
+    fn roll_with(
+        &self,
+        inputs: i32,
+        slots: usize,
+        mut draw: impl FnMut() -> f32,
+    ) -> Option<Vec<Value>> {
         let mut products: Vec<Value> = Vec::new();
         for _ in 0..inputs {
             for (output, &chance) in self.outputs.iter().zip(&self.chances) {
-                if chance < 1.0 && (next_int(1 << 24) as f32) / (1 << 24) as f32 >= chance {
+                let units = crate::release_machine_recipes::roll_processing_count(
+                    count(output),
+                    chance,
+                    &mut draw,
+                );
+                if units == 0 {
                     continue;
                 }
                 let max = fastnbt::to_bytes(output)
                     .ok()
                     .and_then(|bytes| STACKS.get()?.info(&bytes))
                     .map_or(64, |info| info.max_count.max(1) as i32);
-                add_product(&mut products, output, max, slots)?;
+                add_product_count(&mut products, output, units, max, slots)?;
             }
         }
         Some(products)
@@ -1370,35 +1352,77 @@ pub fn item_id(item: &Value) -> Option<&str> {
     }
 }
 
-pub(crate) fn json_to_nbt(value: &Json) -> Option<Value> {
-    match value {
-        Json::Null => None,
-        Json::Bool(value) => Some(Value::Byte(i8::from(*value))),
-        Json::Number(value) => {
-            if let Some(integer) = value.as_i64() {
-                Some(i32::try_from(integer).map_or(Value::Long(integer), Value::Int))
-            } else if value.is_f64() {
-                value.as_f64().map(Value::Double)
-            } else {
-                None
-            }
-        }
-        Json::String(value) => Some(Value::String(value.clone())),
-        Json::Array(values) => Some(Value::List(
-            values.iter().map(json_to_nbt).collect::<Option<_>>()?,
-        )),
-        Json::Object(values) => Some(Value::Compound(
-            values
-                .iter()
-                .map(|(key, val)| Some((key.clone(), json_to_nbt(val)?)))
-                .collect::<Option<_>>()?,
-        )),
-    }
-}
+pub(crate) use moddedmc_processing_results::json_to_nbt;
 
 #[cfg(test)]
 mod ingredient_tests {
     use super::*;
+
+    #[test]
+    fn processing_rolls_each_unit_per_input_before_stacking_and_capacity() {
+        let original = fastnbt::nbt!({"id":"minecraft:quartz","count":4i32,
+            "components":{"minecraft:custom_data":{"Marker":17i32}}});
+        let recipe = Recipe {
+            outputs: vec![original.clone()],
+            chances: vec![0.5],
+            duration: 0,
+        };
+        // Equality keeps a unit. Two separate inputs make two independent sets of trials.
+        let mut rolls = [0.1, 0.8, 0.5, 0.9, 0.2, 0.7, 0.9, 0.6].into_iter();
+        assert_eq!(
+            recipe.roll_with(2, 1, || rolls.next().unwrap()),
+            Some(vec![with_count(&original, 3)])
+        );
+        assert_eq!(rolls.next(), None);
+        assert_eq!(recipe.roll_with(1, 0, || 0.9), Some(vec![]));
+        assert_eq!(recipe.roll_with(1, 0, || 0.1), None);
+        let certain = Recipe {
+            chances: vec![1.0],
+            ..recipe
+        };
+        assert_eq!(
+            certain.roll_with(1, 1, || panic!("certain output drew RNG")),
+            Some(vec![original])
+        );
+    }
+
+    #[test]
+    fn basin_filter_uses_only_the_primary_result_when_items_and_fluids_mix() {
+        let stack = |id: &str| {
+            Value::Compound(std::collections::HashMap::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(1)),
+            ]))
+        };
+        let recipe = BasinRecipe {
+            id: "test:mixed".into(),
+            process: BasinProcess::Mixing,
+            minimum_heat: Heat::None,
+            items: Vec::new(),
+            fluids: Vec::new(),
+            fluid_results: vec![FluidStack {
+                id: "minecraft:water".into(),
+                amount: 125,
+                components: None,
+            }],
+            recipe: Recipe {
+                outputs: vec![
+                    stack("minecraft:honey_block"),
+                    stack("minecraft:glass_bottle"),
+                ],
+                chances: vec![1.0, 1.0],
+                duration: 20,
+            },
+        };
+        let mut filter = crate::filtering::Filter::default();
+        assert!(recipe.matches_filter(&filter));
+        filter.stack = Some(stack("minecraft:honey_block"));
+        assert!(recipe.matches_filter(&filter));
+        filter.stack = Some(stack("minecraft:glass_bottle"));
+        assert!(!recipe.matches_filter(&filter));
+        filter.stack = Some(stack("minecraft:water_bucket"));
+        assert!(!recipe.matches_filter(&filter));
+    }
 
     #[test]
     fn bound_basin_keeps_one_row_across_generation_and_refuses_wrong_restore_route() {
@@ -1454,25 +1478,26 @@ mod ingredient_tests {
         let expected = fluid_components(ingredient.get("components"))
             .unwrap()
             .unwrap();
-        let (ids, amount) =
-            parse_fluid_ingredient(ingredient, |_| panic!("literal fluid")).unwrap();
-        assert_eq!(ids, HashSet::from(["create:potion".into()]));
-        assert_eq!(amount, 25);
-        assert!(fluid_matches_components(Some(&expected), &expected, false));
+        let rule = SizedFluidInput::parse(ingredient, |_| panic!("literal fluid")).unwrap();
+        assert_eq!(rule.amount, 25);
+        assert!(rule.matches_kind("create:potion", Some(&expected)));
         let Value::Compound(mut fields) = expected.clone() else {
             panic!("expected component map");
         };
         fields.insert("test:extra".into(), Value::Int(1));
         let actual = Value::Compound(fields.clone());
-        assert!(fluid_matches_components(Some(&actual), &expected, false));
-        assert!(!fluid_matches_components(Some(&actual), &expected, true));
+        assert!(rule.matches_kind("create:potion", Some(&actual)));
+        let mut strict = ingredient.clone();
+        strict["strict"] = true.into();
+        let strict = SizedFluidInput::parse(&strict, |_| None).unwrap();
+        assert!(!strict.matches_kind("create:potion", Some(&actual)));
         for kind in ["splash", "lingering"] {
             fields.insert(
                 "create:potion_fluid_bottle_type".into(),
                 Value::String(kind.into()),
             );
             let actual = Value::Compound(fields.clone());
-            assert!(!fluid_matches_components(Some(&actual), &expected, false));
+            assert!(!rule.matches_kind("create:potion", Some(&actual)));
         }
         fields.insert(
             "create:potion_fluid_bottle_type".into(),
@@ -1483,7 +1508,7 @@ mod ingredient_tests {
         };
         contents.insert("custom_color".into(), Value::Int(137));
         let actual = Value::Compound(fields);
-        assert!(!fluid_matches_components(Some(&actual), &expected, false));
+        assert!(!rule.matches_kind("create:potion", Some(&actual)));
     }
 
     #[test]

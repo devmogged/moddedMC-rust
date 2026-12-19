@@ -95,3 +95,42 @@ class ReviewedFamily(unittest.TestCase):
         self.put("c/tags/item/buckets/ink", dict(values=["#c:buckets/ink/red"]))
         with self.assertRaisesRegex(ValueError, "inconsistent"):
             self.select()
+
+
+class NativeRegistrations(unittest.TestCase):
+    def test_literal_builder_projections_reject_duplicate_or_dynamic_values(self):
+        owner = fluids.NEO_PROPERTIES
+        body = [("INT", "1400"), ("INVOKEVIRTUAL", owner, "density", f"(I)L{owner};"),
+                ("INT", "2000"), ("INVOKEVIRTUAL", owner, "viscosity", f"(I)L{owner};")]
+        self.assertEqual(fluids.literal_properties(body, owner), {"density": 1400, "viscosity": 2000})
+        for changed in (body + body[:2], [("LOAD", "1"), *body[1:]], body + [("GOTO",)]):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                fluids.literal_properties(changed, owner)
+
+    def test_deferred_fluid_identity_cannot_cross_wire_source_and_flow(self):
+        holder = fluids.FORGE_HOLDER
+        target = ("demo/Fluids", "SRC", holder)
+        ref = ("GETSTATIC", "demo/Fluids", "REG", f"L{fluids.FORGE};")
+        binding = ("demo/Fluids", "source", "()Lnet/minecraft/world/level/material/FlowingFluid;")
+        decl = [ref, ("STRING", "demo_source"), ("LAMBDA", "get", fluids.SUPPLIER, "STATIC", *binding),
+                fluids.FORGE_REGISTER, ("PUTSTATIC", *target)]
+        self.assertEqual(fluids.deferred_binding({target: decl}, target), ("demo_source", binding))
+        with self.assertRaisesRegex(ValueError, "deferred declaration"):
+            fluids.deferred_binding({target: [*decl[:2], ("GETSTATIC", *target), *decl[3:]]}, target)
+
+    def test_native_updates_keep_registry_identities_and_generate_no_asset_files(self):
+        ids = ["demo:fizz", "demo:fizz_flowing", "demo:fizz", "demo:fizz_bucket",
+               "demo:block/fizz_still", "demo:block/fizz_flowing"]
+        rows = [(ids, "Fizz Bucket", fluids.BASE_DEFAULTS, dict(light_level=1, fall_distance_modifier=0.5,
+                                                               can_drown=True))]
+        chosen = dict(native_rows=rows, native_abi=2, resources={})
+        module = fluids.module(chosen)
+        self.assertIn(b'NativeFluidDefinitionV2', module)
+        self.assertIn(b'flowing: "demo:fizz_flowing"', module)
+        self.assertIn(b'"fizz_bucket", "demo:item/fizz_bucket", "Fizz Bucket"', module)
+        self.assertEqual(fluids.summary(chosen)["resources"], 0)
+        fluids.check_update(chosen, chosen)
+        changed = (["demo:other", *ids[1:]], *rows[0][1:])
+        for other in [chosen | {"native_abi": 1}, chosen | {"native_rows": [changed]}]:
+            with self.assertRaisesRegex(ValueError, "registration identities or ABI"):
+                fluids.check_update(chosen, other)

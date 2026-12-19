@@ -1,0 +1,99 @@
+# Local Small Ships 2.0.2 release-art pack only; see scripts/pack-small-ships-release.ps1.
+# Set MODDEDMC_TESTKIT_RIGS=1. Assertions require an extracted animated rig, not a boat item.
+# Each berth is 16 blocks apart so another hull cannot satisfy a local observation.
+seed 198
+area -4 148 -4 91 165 13
+properties gamemode=creative
+gamerules deterministic
+start
+cmd fill -4 149 -4 91 149 13 minecraft:stone
+cmd fill -4 150 -4 91 155 13 minecraft:air
+client join
+client wait_resource_pack
+client set_hud_hidden {"hidden":true}
+
+# spruce brigg
+cmd setblock 9 154 10 minecraft:stone
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":28.37}
+cmd item replace entity TestClient hotbar.0 with smallships:spruce_brigg
+client assert_item_context {"slot":"hand","item":"smallships:spruce_brigg","context":"gui","expected":"smallships:spruce_brigg","different":"minecraft:oak_boat"}
+client-step 12 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:interaction,x=0.5,y=150,z=3.5,distance=..1,limit=1]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[9.5,155,10.5],"yaw":127.87,"pitch":12}
+client assert_item_displays {"pos":[0.5,150,3.5],"display_radius":2,"model":"smallships:rig_brigg_hull","count":1,"rig":true}
+client assert_item_displays {"pos":[0.5,150,3.5],"display_radius":2,"model":"smallships:rig_brigg_sail","count":1,"rig":true}
+client screenshot {"name":"spruce-brigg-release-rigs","pos":[0.5,154,3.5]}
+
+# birch galley
+cmd setblock 25 154 10 minecraft:stone
+client camera {"pos":[16.5,150,0.5],"yaw":0,"pitch":28.37}
+cmd item replace entity TestClient hotbar.0 with smallships:birch_galley
+client assert_item_context {"slot":"hand","item":"smallships:birch_galley","context":"gui","expected":"smallships:birch_galley","different":"minecraft:oak_boat"}
+client-step 12 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:interaction,x=16.5,y=150,z=3.5,distance=..1,limit=1]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[25.5,155,10.5],"yaw":127.87,"pitch":12}
+client assert_item_displays {"pos":[16.5,150,3.5],"display_radius":2,"model":"smallships:rig_galley_hull","count":1,"rig":true}
+client assert_item_displays {"pos":[16.5,150,3.5],"display_radius":2,"model":"smallships:rig_galley_sail","count":1,"rig":true}
+client screenshot {"name":"birch-galley-release-rigs","pos":[16.5,154,3.5]}
+
+# jungle dhow
+cmd setblock 41 154 10 minecraft:stone
+client camera {"pos":[32.5,150,0.5],"yaw":0,"pitch":28.37}
+cmd item replace entity TestClient hotbar.0 with smallships:jungle_dhow
+client assert_item_context {"slot":"hand","item":"smallships:jungle_dhow","context":"gui","expected":"smallships:jungle_dhow","different":"minecraft:oak_boat"}
+client-step 12 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:interaction,x=32.5,y=150,z=3.5,distance=..1,limit=1]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[41.5,155,10.5],"yaw":127.87,"pitch":12}
+client assert_item_displays {"pos":[32.5,150,3.5],"display_radius":2,"model":"smallships:rig_dhow_hull","count":1,"rig":true}
+client assert_item_displays {"pos":[32.5,150,3.5],"display_radius":2,"model":"smallships:rig_dhow_sail","count":1,"rig":true}
+client screenshot {"name":"jungle-dhow-release-rigs","pos":[32.5,154,3.5]}
+
+# acacia drakkar
+cmd setblock 57 154 10 minecraft:stone
+client camera {"pos":[48.5,150,0.5],"yaw":0,"pitch":28.37}
+cmd item replace entity TestClient hotbar.0 with smallships:acacia_drakkar
+client assert_item_context {"slot":"hand","item":"smallships:acacia_drakkar","context":"gui","expected":"smallships:acacia_drakkar","different":"minecraft:oak_boat"}
+client-step 12 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:interaction,x=48.5,y=150,z=3.5,distance=..1,limit=1]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[57.5,155,10.5],"yaw":127.87,"pitch":12}
+client assert_item_displays {"pos":[48.5,150,3.5],"display_radius":2,"model":"smallships:rig_drakkar_hull","count":1,"rig":true}
+client assert_item_displays {"pos":[48.5,150,3.5],"display_radius":2,"model":"smallships:rig_drakkar_sail","count":1,"rig":true}
+client screenshot {"name":"acacia-drakkar-release-rigs","pos":[48.5,154,3.5]}
+
+# dark oak caravel
+cmd setblock 73 154 10 minecraft:stone
+client camera {"pos":[64.5,150,0.5],"yaw":0,"pitch":28.37}
+cmd item replace entity TestClient hotbar.0 with smallships:dark_oak_caravel
+client assert_item_context {"slot":"hand","item":"smallships:dark_oak_caravel","context":"gui","expected":"smallships:dark_oak_caravel","different":"minecraft:oak_boat"}
+client-step 12 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:interaction,x=64.5,y=150,z=3.5,distance=..1,limit=1]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[73.5,155,10.5],"yaw":127.87,"pitch":12}
+client assert_item_displays {"pos":[64.5,150,3.5],"display_radius":2,"model":"smallships:rig_caravel_hull","count":1,"rig":true}
+client assert_item_displays {"pos":[64.5,150,3.5],"display_radius":2,"model":"smallships:rig_caravel_sail","count":1,"rig":true}
+client screenshot {"name":"dark-oak-caravel-release-rigs","pos":[64.5,154,3.5]}
+
+# mangrove galleon
+cmd setblock 89 154 10 minecraft:stone
+client camera {"pos":[80.5,150,0.5],"yaw":0,"pitch":28.37}
+cmd item replace entity TestClient hotbar.0 with smallships:mangrove_galleon
+client assert_item_context {"slot":"hand","item":"smallships:mangrove_galleon","context":"gui","expected":"smallships:mangrove_galleon","different":"minecraft:oak_boat"}
+client-step 12 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:interaction,x=80.5,y=150,z=3.5,distance=..1,limit=1]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[89.5,155,10.5],"yaw":127.87,"pitch":12}
+client assert_item_displays {"pos":[80.5,150,3.5],"display_radius":2,"model":"smallships:rig_galleon_hull","count":1,"rig":true}
+client assert_item_displays {"pos":[80.5,150,3.5],"display_radius":2,"model":"smallships:rig_galleon_sail","count":1,"rig":true}
+client screenshot {"name":"mangrove-galleon-release-rigs","pos":[80.5,154,3.5]}
+client assert_no_render_errors
+stop

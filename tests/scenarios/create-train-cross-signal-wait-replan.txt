@@ -1,0 +1,45 @@
+# A greater-than-25-block detour loses at first. With the paid train actually held before the junction, the release retries its wildcard leg as the occupied-boundary price rises.
+mods target/mods/create.mmc
+start
+botstart tester
+steps create-train-long-fork-stations
+steps create-train-perpendicular-freight
+steps create-train-long-fork-service
+cmd item replace entity tester weapon.mainhand with create:wrench
+cmd tp tester 2447.5 101 2452.5 180 35
+wait 0.5
+bot use 2447 100 2451
+await-cmd 8 Train Signal targets 2447 100 2449 Cross Yellow Powered=false$ && trainsignal 2447 100 2451
+cmd item replace entity tester weapon.mainhand with create:schedule 1
+bot use-item main
+await 8 Destination name -> create:mail_schedule/1/station_filter$
+bot click create:mail_schedule/1/station_filter/Fork *
+await 8 Destination name saved
+bot use-item main
+await 8 Run itinerary once -> create:mail_schedule/[1-9][0-9]*/one_shot$
+bot click-label Run itinerary once
+await 8 Schedule will run once
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await 8 Named destination schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 8 ^Track Station targets 2449 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450
+await-cmd 10 Train Signal targets 2447 100 2449 Cross Yellow Powered=false$ && trainsignal 2447 100 2451
+await-cmd 8 ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
+await-cmd 8 ^Fork Long targets .*Connected at [0-9.]+/[0-9.]+$ && station 2438 100 2408
+# Before a higher wait price can move the service, its actual carriage is held on the approach.
+await-cmd 10 \bservice_before_crossing$ && execute if entity @e[type=minecraft:item_display,x=2447.65,y=99.5,z=2449,dx=1.75,dy=1.5,dz=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say service_before_crossing
+await-cmd 40 ^Fork Long targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2408
+await-cmd 8 ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2435 100 2454
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 12 ^Fork Long targets .*Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2408
+await-cmd 8 Train Signal targets 2442 100 2449 Entry Red Powered=false$ && trainsignal 2443 100 2451
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:

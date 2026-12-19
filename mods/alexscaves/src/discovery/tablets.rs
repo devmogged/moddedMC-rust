@@ -6,10 +6,15 @@ use moddedmc_api::{
     container_loot::{self, LootResult, LootResultTransform},
 };
 
+use super::Config;
+use crate::{
+    release_settings::{self as release, StartupScalar},
+    worldgen::licowitch_tower::{ORDINARY_LOOT, SECRET_LOOT},
+};
+
 struct Source {
     biome: &'static str,
-    key: &'static str,
-    chance: f64,
+    setting: StartupScalar<f64>,
     replace: bool,
     tables: &'static [&'static str],
 }
@@ -17,8 +22,7 @@ struct Source {
 const SOURCES: &[Source] = &[
     Source {
         biome: "abyssal_chasm",
-        key: "abyssal_tablet_loot_chance",
-        chance: 0.4,
+        setting: release::ABYSSAL_TABLET_LOOT_CHANCE,
         replace: false,
         tables: &[
             "minecraft:chests/underwater_ruin_big",
@@ -28,8 +32,7 @@ const SOURCES: &[Source] = &[
     },
     Source {
         biome: "candy_cavity",
-        key: "candy_cavity_loot_chance",
-        chance: 0.9,
+        setting: release::CANDY_TABLET_LOOT_CHANCE,
         replace: false,
         tables: &[
             "alexscaves:chests/witch_hut",
@@ -39,15 +42,13 @@ const SOURCES: &[Source] = &[
     },
     Source {
         biome: "forlorn_hollows",
-        key: "forlorn_tablet_loot_chance",
-        chance: 0.75,
+        setting: release::FORLORN_TABLET_LOOT_CHANCE,
         replace: false,
         tables: &["minecraft:chests/woodland_mansion"],
     },
     Source {
         biome: "magnetic_caves",
-        key: "magnetic_tablet_loot_chance",
-        chance: 0.45,
+        setting: release::MAGNETIC_TABLET_LOOT_CHANCE,
         replace: false,
         tables: &[
             "minecraft:chests/bastion_treasure",
@@ -57,8 +58,7 @@ const SOURCES: &[Source] = &[
     },
     Source {
         biome: "primordial_caves",
-        key: "primordial_tablet_loot_chance",
-        chance: 0.15,
+        setting: release::PRIMORDIAL_TABLET_LOOT_CHANCE,
         replace: true,
         tables: &[
             "minecraft:archaeology/desert_well",
@@ -70,8 +70,7 @@ const SOURCES: &[Source] = &[
     },
     Source {
         biome: "toxic_caves",
-        key: "toxic_tablet_loot_chance",
-        chance: 0.5,
+        setting: release::TOXIC_TABLET_LOOT_CHANCE,
         replace: false,
         tables: &["minecraft:chests/jungle_temple"],
     },
@@ -79,7 +78,7 @@ const SOURCES: &[Source] = &[
 
 pub(crate) const CABIN_PREFIX: &str = "alexscaves:chests/underground_cabin_";
 
-struct Cabin;
+struct BoundTablet;
 
 struct Tablet {
     chance: f32,
@@ -99,29 +98,20 @@ pub(crate) fn disabled(biome: &str) -> bool {
 }
 
 impl Source {
-    fn probability(&self, config: &toml::Table) -> f32 {
+    fn probability(&self, config: &Config) -> f32 {
         if disabled(self.biome) {
             return 0.0;
         }
-        config
-            .get(self.key)
-            .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
-            .filter(|v| v.is_finite())
-            .unwrap_or(self.chance)
-            .clamp(0.0, 1.0) as f32
+        self.setting.clamped(&config.root) as f32
     }
 }
 
 pub(super) fn register(
     registry: &mut Registry<'_>,
-    config: &toml::Table,
+    config: &Config,
 ) -> Result<(), RegistrationError> {
     let loot = container_loot::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    if config
-        .get("loot_chest_in_witch_huts")
-        .and_then(toml::Value::as_bool)
-        .unwrap_or(true)
-    {
+    if release::LOOT_CHEST_IN_WITCH_HUTS.or_default(&config.root) {
         moddedmc_api::worldgen_piece_chests::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .register(
@@ -131,9 +121,12 @@ pub(super) fn register(
                 "alexscaves:chests/witch_hut",
             )?;
     }
+    for table in [ORDINARY_LOOT, SECRET_LOOT] {
+        loot.register_result_transform::<BoundTablet>(registry, table)?;
+    }
     let mut tablets = HashMap::new();
     for source in SOURCES {
-        loot.register_result_transform::<Cabin>(
+        loot.register_result_transform::<BoundTablet>(
             registry,
             &format!("{CABIN_PREFIX}{}", source.biome),
         )?;
@@ -179,11 +172,14 @@ impl LootResultTransform for Tablet {
     }
 }
 
-// The cabin tables use set_nbt on each selected tablet. This is independent
-// of the optional extra tablet rolled for vanilla treasure and archaeology.
-impl LootResultTransform for Cabin {
+// These release tables tag each selected tablet, independently of the
+// optional extra tablet rolled for vanilla treasure and archaeology.
+impl LootResultTransform for BoundTablet {
     fn transform(roll: &mut LootResult<'_>) -> Option<Vec<Vec<u8>>> {
-        let biome = roll.table().strip_prefix(CABIN_PREFIX)?;
+        let biome = match roll.table() {
+            ORDINARY_LOOT | SECRET_LOOT => "candy_cavity",
+            table => table.strip_prefix(CABIN_PREFIX)?,
+        };
         let mut output = Vec::with_capacity(roll.stacks().len());
         let mut changed = false;
         for bytes in roll.stacks() {

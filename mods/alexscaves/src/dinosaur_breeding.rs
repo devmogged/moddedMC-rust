@@ -172,7 +172,7 @@ fn nest(world: World<'_>, pos: Pos) -> Option<(u32, u32)> {
 }
 
 // MoveToBlockGoal checks concentric square edges, alternating signs at each distance.
-fn offsets(radius: i32) -> impl Iterator<Item = i32> {
+pub(crate) fn offsets(radius: i32) -> impl Iterator<Item = i32> {
     (0..=radius)
         .flat_map(|n| [Some(n), (n != 0).then_some(-n)])
         .flatten()

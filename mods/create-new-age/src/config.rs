@@ -1,6 +1,8 @@
 //! Native startup configuration using the exact release's server TOML keys.
 use std::sync::OnceLock;
-use toml::Value;
+use toml::Table;
+
+use crate::release_settings::{self as release, StartupScalar};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Settings {
@@ -10,7 +12,6 @@ pub struct Settings {
     pub depth: u32,
     pub energiser_speed: f64,
     pub overheating: f64,
-    pub passive_heat: f64,
     pub pipe_loss: f64,
     pub heater_heat: f64,
     pub solar_heat: f64,
@@ -33,165 +34,122 @@ pub struct Settings {
     pub geiger: bool,
     pub nausea: bool,
 }
+const MOTOR_CAPACITY: [StartupScalar<i32>; 3] = [
+    release::BASIC_MOTOR_CAPACITY,
+    release::ADVANCED_MOTOR_CAPACITY,
+    release::REINFORCED_MOTOR_CAPACITY,
+];
+
+const MOTOR_SPEED: [StartupScalar<f64>; 3] = [
+    release::BASIC_MOTOR_SPEED,
+    release::ADVANCED_MOTOR_SPEED,
+    release::REINFORCED_MOTOR_SPEED,
+];
+
+const MOTOR_STRESS: [StartupScalar<f64>; 3] = [
+    release::BASIC_MOTOR_STRESS,
+    release::ADVANCED_MOTOR_STRESS,
+    release::REINFORCED_MOTOR_STRESS,
+];
+
+const EXTENSION_MULTIPLIER: [StartupScalar<f64>; 2] = [
+    release::BASIC_MOTOR_EXTENSION_MULTIPLIER,
+    release::ADVANCED_MOTOR_EXTENSION_MULTIPLIER,
+];
+
+const EXTENSION_CAPACITY: [StartupScalar<i32>; 2] = [
+    release::BASIC_MOTOR_EXTENSION_EXTRA_CAPACITY,
+    release::ADVANCED_MOTOR_EXTENSION_EXTRA_CAPACITY,
+];
+
+const EXTENSION_STEP: [StartupScalar<i32>; 2] = [
+    release::BASIC_MOTOR_EXTENSION_SCROLL_STEP,
+    release::ADVANCED_MOTOR_EXTENSION_SCROLL_STEP,
+];
+
 pub const DEFAULT: Settings = Settings {
-    su_to_energy: crate::release_settings::SU_TO_ENERGY,
-    max_coils: 8,
-    conductivity: 1.,
-    depth: 24,
-    energiser_speed: 1.,
-    overheating: 1.,
-    passive_heat: 1.,
-    pipe_loss: 1.,
-    heater_heat: 1.,
-    solar_heat: 1.,
-    wire_length: 16,
-    light_capacity: 10000,
-    light_extraction: 1,
-    motor_su: 1.,
-    motor_capacity: [16000, 64000, 128000],
-    motor_speed: [128, 256, 256],
-    motor_stress: [512., 2048., 8192.],
-    extension_multiplier: [2., 8.],
-    extension_capacity: [64000, 256000],
-    extension_step: [1, 8],
-    max_rods: 32,
-    rod_heat: 30.,
-    rod_loss: 25.,
-    explosion_scale: 2.,
-    explosion_fire: true,
-    overheat_explosion: 0.9,
-    geiger: true,
-    nausea: true,
+    su_to_energy: release::SU_TO_ENERGY.default,
+    max_coils: release::MAX_COILS.default as usize,
+    conductivity: release::CONDUCTIVITY_MULTIPLIER.default,
+    depth: release::MAX_PATHFINDING_DEPTH.default as u32,
+    energiser_speed: release::ENERGISER_SPEED_MULTIPLIER.default,
+    overheating: release::OVERHEATING_MULTIPLIER.default,
+    pipe_loss: release::PASSIVE_PIPE_HEAT_LOSS.default,
+    heater_heat: release::HEATER_REQUIRED_HEAT_MULTIPLIER.default,
+    solar_heat: release::SOLAR_PANEL_HEAT_MULTIPLIER.default,
+    wire_length: release::MAX_WIRE_LENGTH.default,
+    light_capacity: release::STREET_LIGHT_CAPACITY.default as i64,
+    light_extraction: release::STREET_LIGHT_LEVEL_EXTRACTION.default as i64,
+    motor_su: release::MOTOR_SUMULTIPLIER.default,
+    motor_capacity: [
+        MOTOR_CAPACITY[0].default as i64,
+        MOTOR_CAPACITY[1].default as i64,
+        MOTOR_CAPACITY[2].default as i64,
+    ],
+    motor_speed: [
+        MOTOR_SPEED[0].default as i32,
+        MOTOR_SPEED[1].default as i32,
+        MOTOR_SPEED[2].default as i32,
+    ],
+    motor_stress: [
+        MOTOR_STRESS[0].default as f32,
+        MOTOR_STRESS[1].default as f32,
+        MOTOR_STRESS[2].default as f32,
+    ],
+    extension_multiplier: [
+        EXTENSION_MULTIPLIER[0].default as f32,
+        EXTENSION_MULTIPLIER[1].default as f32,
+    ],
+    extension_capacity: [
+        EXTENSION_CAPACITY[0].default as i64,
+        EXTENSION_CAPACITY[1].default as i64,
+    ],
+    extension_step: [EXTENSION_STEP[0].default, EXTENSION_STEP[1].default],
+    max_rods: release::MAX_RODS_IN_DIRECTION.default as usize,
+    rod_heat: release::NUCLEAR_REACTOR_ROD_HEAT.default,
+    rod_loss: release::NUCLEAR_REACTOR_ROD_HEAT_LOSS.default,
+    explosion_scale: release::RADIATION_DAMAGE_EXPLOSION_SCALE.default,
+    explosion_fire: release::RADIATION_DAMAGE_EXPLOSION_FIRE.default,
+    overheat_explosion: release::REACTOR_OVERHEAT_EXPLOSION_MULTIPLIER.default,
+    geiger: release::GEIGER_COUNTER_SOUNDS.default,
+    nausea: release::NAUSEA_INDUCING_RADIATION.default,
 };
 static SETTINGS: OnceLock<Settings> = OnceLock::new();
 pub fn get() -> &'static Settings {
     SETTINGS.get().unwrap_or(&DEFAULT)
 }
 
-fn float(root: Option<&Value>, key: &str, default: f64, min: f64) -> f64 {
-    ranged_float(root, key, default, min, f64::MAX)
-}
-
-fn ranged_float(root: Option<&Value>, key: &str, default: f64, min: f64, max: f64) -> f64 {
-    root.and_then(|r| r.get(key))
-        .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
-        .filter(|v| (min..=max).contains(v))
-        .unwrap_or(default)
-}
-fn int(root: Option<&Value>, key: &str, default: i32, min: i32) -> i32 {
-    root.and_then(|r| r.get(key))
-        .and_then(Value::as_integer)
-        .and_then(|n| i32::try_from(n).ok())
-        .filter(|n| *n >= min)
-        .unwrap_or(default)
-}
-fn boolean(root: Option<&Value>, key: &str, default: bool) -> bool {
-    root.and_then(|r| r.get(key))
-        .and_then(Value::as_bool)
-        .unwrap_or(default)
-}
-fn parse(root: &Value) -> Settings {
-    let top = Some(root);
-    let motor = root.get("Motors");
-    let extension = root.get("Motor Extensions");
-    let reactor = root.get("Reactor");
-    let d = DEFAULT;
-    let tiers = ["basic", "advanced", "reinforced"];
-    let extensions = ["basic", "advanced"];
+fn parse(root: &Table) -> Settings {
     Settings {
-        su_to_energy: ranged_float(
-            top,
-            "suToEnergy",
-            d.su_to_energy,
-            crate::release_settings::SU_TO_ENERGY_MIN,
-            crate::release_settings::SU_TO_ENERGY_MAX,
-        ),
-        max_coils: int(top, "maxCoils", d.max_coils as i32, 0) as usize,
-        conductivity: float(top, "conductivityMultiplier", d.conductivity, 0.),
-        depth: int(top, "maxPathfindingDepth", d.depth as i32, 1) as u32,
-        energiser_speed: float(top, "energiserSpeedMultiplier", d.energiser_speed, 0.),
-        overheating: float(top, "overheatingMultiplier", d.overheating, -1.),
-        passive_heat: float(top, "passiveHeatSourceMultiplier", d.passive_heat, 0.),
-        pipe_loss: float(top, "passivePipeHeatLoss", d.pipe_loss, 0.),
-        heater_heat: float(top, "boilerRequiredHeatMultiplier", d.heater_heat, 0.),
-        solar_heat: float(top, "solarPanelHeatMultiplier", d.solar_heat, 0.),
-        wire_length: int(top, "maxWireLength", d.wire_length, 1),
-        light_capacity: i64::from(int(top, "streetLightCapacity", d.light_capacity as i32, 0)),
-        light_extraction: i64::from(int(
-            top,
-            "streetLightLevelExtraction",
-            d.light_extraction as i32,
-            0,
-        )),
-        motor_su: float(motor, "motorSuMultiplier", d.motor_su, 0.),
-        motor_capacity: std::array::from_fn(|i| {
-            i64::from(int(
-                motor,
-                &format!("{}MotorCapacity", tiers[i]),
-                d.motor_capacity[i] as i32,
-                1,
-            ))
-        }),
-        motor_speed: std::array::from_fn(|i| {
-            float(
-                motor,
-                &format!("{}MotorSpeed", tiers[i]),
-                f64::from(d.motor_speed[i]),
-                1.,
-            ) as i32
-        }),
-        motor_stress: std::array::from_fn(|i| {
-            float(
-                motor,
-                &format!("{}MotorStress", tiers[i]),
-                f64::from(d.motor_stress[i]),
-                1.,
-            )
-            .min(f64::from(f32::MAX)) as f32
-        }),
-        extension_multiplier: std::array::from_fn(|i| {
-            float(
-                extension,
-                &format!("{}MotorExtensionMultiplier", extensions[i]),
-                f64::from(d.extension_multiplier[i]),
-                1.,
-            )
-            .min(f64::from(f32::MAX)) as f32
-        }),
-        extension_capacity: std::array::from_fn(|i| {
-            i64::from(int(
-                extension,
-                &format!("{}MotorExtensionExtraCapacity", extensions[i]),
-                d.extension_capacity[i] as i32,
-                1,
-            ))
-        }),
-        extension_step: std::array::from_fn(|i| {
-            int(
-                extension,
-                &format!("{}MotorExtensionScrollStep", extensions[i]),
-                d.extension_step[i],
-                1,
-            )
-        }),
-        max_rods: int(reactor, "maxRodsInDirection", d.max_rods as i32, 0) as usize,
-        rod_heat: float(reactor, "ReactorRodHeat", d.rod_heat, 0.),
-        rod_loss: float(reactor, "ReactorRodHeatLoss", d.rod_loss, 0.),
-        explosion_scale: float(
-            reactor,
-            "radiationDamageExplosionScale",
-            d.explosion_scale,
-            0.,
-        ),
-        explosion_fire: boolean(reactor, "radiationDamageExplosionFire", d.explosion_fire),
-        overheat_explosion: float(
-            reactor,
-            "reactorOverheatExplosionMultiplier",
-            d.overheat_explosion,
-            0.,
-        ),
-        geiger: boolean(reactor, "geigerCounterSounds", d.geiger),
-        nausea: boolean(reactor, "nauseaInducingRadiation", d.nausea),
+        su_to_energy: release::SU_TO_ENERGY.or_default(root),
+        max_coils: release::MAX_COILS.or_default(root) as usize,
+        conductivity: release::CONDUCTIVITY_MULTIPLIER.or_default(root),
+        depth: release::MAX_PATHFINDING_DEPTH.or_default(root) as u32,
+        energiser_speed: release::ENERGISER_SPEED_MULTIPLIER.or_default(root),
+        overheating: release::OVERHEATING_MULTIPLIER.or_default(root),
+        pipe_loss: release::PASSIVE_PIPE_HEAT_LOSS.or_default(root),
+        heater_heat: release::HEATER_REQUIRED_HEAT_MULTIPLIER.or_default(root),
+        solar_heat: release::SOLAR_PANEL_HEAT_MULTIPLIER.or_default(root),
+        wire_length: release::MAX_WIRE_LENGTH.or_default(root),
+        light_capacity: i64::from(release::STREET_LIGHT_CAPACITY.or_default(root)),
+        light_extraction: i64::from(release::STREET_LIGHT_LEVEL_EXTRACTION.or_default(root)),
+        motor_su: release::MOTOR_SUMULTIPLIER.or_default(root),
+        motor_capacity: MOTOR_CAPACITY.map(|option| i64::from(option.or_default(root))),
+        motor_speed: MOTOR_SPEED.map(|option| option.or_default(root) as i32),
+        motor_stress: MOTOR_STRESS
+            .map(|option| option.or_default(root).min(f64::from(f32::MAX)) as f32),
+        extension_multiplier: EXTENSION_MULTIPLIER
+            .map(|option| option.or_default(root).min(f64::from(f32::MAX)) as f32),
+        extension_capacity: EXTENSION_CAPACITY.map(|option| i64::from(option.or_default(root))),
+        extension_step: EXTENSION_STEP.map(|option| option.or_default(root)),
+        max_rods: release::MAX_RODS_IN_DIRECTION.or_default(root) as usize,
+        rod_heat: release::NUCLEAR_REACTOR_ROD_HEAT.or_default(root),
+        rod_loss: release::NUCLEAR_REACTOR_ROD_HEAT_LOSS.or_default(root),
+        explosion_scale: release::RADIATION_DAMAGE_EXPLOSION_SCALE.or_default(root),
+        explosion_fire: release::RADIATION_DAMAGE_EXPLOSION_FIRE.or_default(root),
+        overheat_explosion: release::REACTOR_OVERHEAT_EXPLOSION_MULTIPLIER.or_default(root),
+        geiger: release::GEIGER_COUNTER_SOUNDS.or_default(root),
+        nausea: release::NAUSEA_INDUCING_RADIATION.or_default(root),
     }
 }
 
@@ -199,7 +157,7 @@ pub fn load() {
     SETTINGS.get_or_init(|| {
         let path = moddedmc_api::data_dir().join("server.toml");
         match std::fs::read_to_string(&path) {
-            Ok(text) => match toml::from_str::<Value>(&text) {
+            Ok(text) => match toml::from_str::<Table>(&text) {
                 Ok(root) => parse(&root),
                 Err(error) => {
                     moddedmc_api::warn(&format!("New Age: invalid {}: {error}", path.display()));
@@ -228,6 +186,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn generated_sections_keep_tier_order_exact_names_and_native_numeric_types() {
+        let root: Table = toml::from_str(
+            r#"
+maxCoils = 1
+basicMotorCapacity = 99999
+[Motors]
+basicMotorCapacity = 22000
+advancedMotorCapacity = 0
+reinforcedMotorCapacity = 44000
+basicMotorSpeed = 32.5
+["Motor Extensions"]
+advancedMotorExtensionExtraCapacity = 10000
+[Reactor]
+ReactorRodHeat = 45
+nauseaInducingRadiation = false
+"#,
+        )
+        .unwrap();
+        let parsed = parse(&root);
+        assert_eq!(parsed.max_coils, 1);
+        assert_eq!(parsed.motor_capacity, [22_000, 64_000, 44_000]);
+        assert_eq!(parsed.motor_speed, [32, 256, 256]);
+        assert_eq!(parsed.extension_capacity, [64_000, 10_000]);
+        assert_eq!(parsed.rod_heat.to_bits(), 45.0_f64.to_bits());
+        assert!(!parsed.nausea);
+    }
+
+    #[test]
     fn generated_stress_conversion_keeps_finite_range_and_fallback() {
         for (toml, expected) in [
             ("", 0.029296875_f64),
@@ -237,7 +223,7 @@ mod tests {
             ("suToEnergy = -0.000001", 0.029296875),
             ("suToEnergy = inf", 0.029296875),
         ] {
-            let root: Value = toml::from_str(toml).unwrap();
+            let root: Table = toml::from_str(toml).unwrap();
             assert_eq!(parse(&root).su_to_energy.to_bits(), expected.to_bits());
         }
     }

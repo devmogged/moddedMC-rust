@@ -1,0 +1,57 @@
+# Both Clockwork hands own their moving Redstone Contact independently.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2473.5 101 2473.5
+await-cmd 20 ^Test passed$ && execute if loaded 2466 98 2466 if loaded 2475 106 2475
+cmd fill 2466 98 2466 2475 98 2475 minecraft:stone
+cmd fill 2466 99 2466 2475 106 2475 minecraft:air
+cmd gamerule minecraft:advance_time false
+await 5 Game rule advance_time is now set to false
+cmd time set 21250
+await-cmd 6 ^Timeline minecraft:day is at 21250 tick\(s\)$ && time query daytime
+cmd setblock 2470 99 2470 create:creative_motor[facing=up]
+await-cmd 8 Speed=16 && kinetics 2470 99 2470
+cmd kinetics 2470 99 2470 0
+await-cmd 8 Speed=0 && kinetics 2470 99 2470
+cmd setblock 2470 100 2470 create:clockwork_bearing[facing=up]
+cmd setblock 2470 101 2470 minecraft:slime_block
+cmd setblock 2471 101 2470 create:redstone_contact[facing=east,powered=false]
+cmd setblock 2470 102 2470 minecraft:honey_block
+cmd setblock 2469 102 2470 create:redstone_contact[facing=west,powered=false]
+cmd setblock 2470 101 2472 create:redstone_contact[facing=north,powered=false]
+cmd setblock 2470 102 2468 create:redstone_contact[facing=south,powered=false]
+cmd setblock 2471 101 2472 minecraft:redstone_lamp[lit=false]
+cmd setblock 2469 102 2468 minecraft:redstone_lamp[lit=false]
+await-cmd 8 ^Test passed$ && execute if block 2470 101 2472 create:redstone_contact[facing=north,powered=false] if block 2470 102 2468 create:redstone_contact[facing=south,powered=false]
+cmd kinetics 2470 99 2470 15
+await-cmd 12 has the following block data: -90f$ && data get block 2470 100 2470 Bearing.Angle
+await-cmd 12 has the following block data: -90f$ && data get block 2470 100 2470 Bearing.Clockwork.MinuteAngle
+await-cmd 12 ^Test passed$ && execute if block 2471 101 2470 minecraft:air if block 2469 102 2470 minecraft:air if block 2470 101 2472 create:redstone_contact[facing=north,powered=true] if block 2470 102 2468 create:redstone_contact[facing=south,powered=true] if block 2471 101 2472 minecraft:redstone_lamp[lit=true] if block 2469 102 2468 minecraft:redstone_lamp[lit=true]
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2473.5 101 2473.5
+await-cmd 20 ^Test passed$ && execute if loaded 2470 100 2470 if loaded 2470 101 2472 if loaded 2470 102 2468
+cmd tick step 2
+# Allow the two scheduled ticks to finish while the world stays frozen.
+wait 0.45
+await-cmd 12 \bclockwork_cold_both_hands_and_lamps$ && execute if entity @e[type=minecraft:block_display,x=2470.5,y=101.5,z=2470.5,distance=..0.1] if entity @e[type=minecraft:block_display,x=2470.5,y=102.5,z=2470.5,distance=..0.1] if block 2470 101 2472 create:redstone_contact[facing=north,powered=true] if block 2470 102 2468 create:redstone_contact[facing=south,powered=true] if block 2471 101 2472 minecraft:redstone_lamp[lit=true] if block 2469 102 2468 minecraft:redstone_lamp[lit=true] run say clockwork_cold_both_hands_and_lamps
+cmd tick unfreeze
+# This changes only the minute hand (-90 to -180); the hour remains -90.
+cmd time set 21500
+await-cmd 6 ^Timeline minecraft:day is at 21500 tick\(s\)$ && time query daytime
+await-cmd 12 has the following block data: -180f$ && data get block 2470 100 2470 Bearing.Clockwork.MinuteAngle
+await-cmd 8 ^Test passed$ && execute if block 2470 101 2472 create:redstone_contact[facing=north,powered=true] if block 2471 101 2472 minecraft:redstone_lamp[lit=true] if block 2470 102 2468 create:redstone_contact[facing=south,powered=false] if block 2469 102 2468 minecraft:redstone_lamp[lit=false]
+cmd kinetics 2470 99 2470 0
+await-cmd 12 ^Test passed$ && execute if block 2471 101 2470 create:redstone_contact[facing=east,powered=false] if block 2469 102 2470 create:redstone_contact[facing=west,powered=false] if block 2470 101 2472 create:redstone_contact[facing=north,powered=false] if block 2471 101 2472 minecraft:redstone_lamp[lit=false]
+reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,86 @@
+# A fan-driven Chute accepts a whole paid stack from the nearest centered provider,
+# including a Depot just under the end of the air column. Its cold delivery is single-owner.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2508.5 203 2506.5
+await-cmd 30 ^Test passed && execute if loaded 2503 201 2503 if loaded 2518 210 2513
+cmd fill 2503 201 2503 2518 201 2513 minecraft:stone
+cmd fill 2503 202 2503 2518 210 2513 minecraft:air
+cmd setblock 2508 202 2508 create:depot
+cmd setblock 2508 206 2508 create:chute
+cmd setblock 2509 207 2508 create:chute[facing=east,shape=normal,waterlogged=false]
+cmd setblock 2509 208 2508 create:chute
+cmd setblock 2509 209 2508 minecraft:barrel[facing=up,open=false]
+cmd setblock 2508 207 2508 create:encased_fan[facing=down]
+cmd setblock 2508 208 2508 create:creative_motor[facing=down]
+await-cmd 12 Speed=64(?:\.0)? Stress= && kinetics 2508 208 2508 -64
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:amethyst_shard[minecraft:custom_data={centered_chute:1}] 4
+await 10 Replaced a slot on tester
+bot use 2508 202 2508 up
+await-cmd 8 ^Test passed && execute if data block 2508 202 2508 HeldItem.Item{id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{centered_chute:1}}} unless data block 2508 206 2508 Item.id
+wait 4
+await-cmd 6 No items were found && clear tester minecraft:amethyst_shard 0
+await-cmd 6 ^Test passed && execute if data block 2508 202 2508 HeldItem.Item{count:4} unless data block 2508 206 2508 Item.id
+# A wall can hide the Depot even at the higher pull.
+cmd setblock 2508 204 2508 minecraft:stone
+await-cmd 12 Speed=128(?:\.0)? Stress= && kinetics 2508 208 2508 -128
+wait 5
+await-cmd 6 ^Test passed && execute if data block 2508 202 2508 HeldItem.Item{count:4} unless data block 2508 206 2508 Item.id
+cmd setblock 2508 204 2508 minecraft:air
+await-cmd 14 ^Test passed && execute unless data block 2508 202 2508 HeldItem.Item if data block 2508 206 2508 Item{id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{centered_chute:1}}} unless data block 2509 209 2508 Items[0]
+# A moving belt carries its own paid item into the same vertical intake.
+# Slow it enough for the stock to remain inside the middle segment while the pull changes.
+cmd tp tester 2513.5 203 2508.5
+cmd setblock 2513 202 2506 create:creative_motor[facing=east]
+cmd setblock 2514 202 2506 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2514 202 2510 create:shaft[axis=x,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:belt_connector
+await 10 Replaced a slot on tester
+bot use 2514 202 2506 west
+wait 0.6
+bot use 2514 202 2510 west
+await-cmd 12 ^Test passed && execute if data block 2514 202 2506 {IsController:1b,Length:5} if block 2514 202 2508 create:belt
+await-cmd 12 Speed=1(?:\.0)? Stress= && kinetics 2513 202 2506 1
+cmd setblock 2514 206 2508 create:chute
+cmd setblock 2515 207 2508 create:chute[facing=east,shape=normal,waterlogged=false]
+cmd setblock 2515 208 2508 create:chute
+cmd setblock 2515 209 2508 minecraft:barrel[facing=up,open=false]
+cmd setblock 2514 207 2508 create:encased_fan[facing=down]
+cmd setblock 2514 208 2508 create:creative_motor[facing=down]
+await-cmd 12 Speed=0(?:\.0)? Stress= && kinetics 2514 208 2508 0
+cmd item replace entity tester weapon.mainhand with minecraft:flint[minecraft:custom_data={centered_chute:2}]
+await 10 Replaced a slot on tester
+cmd tp tester 2514.5 203 2508.5 0 90
+wait 0.4
+bot drop-item
+wait 0.4
+cmd tp tester 2513.5 203 2508.5 0 0
+await-cmd 12 ^Test passed && execute if data block 2514 202 2506 Inventory.Items[{Item:{id:"minecraft:flint",count:1,components:{"minecraft:custom_data":{centered_chute:2}}}}] unless data block 2514 206 2508 Item.id
+await-cmd 12 Speed=64(?:\.0)? Stress= && kinetics 2514 208 2508 -64
+wait 3
+await-cmd 8 ^Test passed && execute if data block 2514 202 2506 Inventory.Items[{Item:{id:"minecraft:flint",count:1,components:{"minecraft:custom_data":{centered_chute:2}}}}] unless data block 2514 206 2508 Item.id
+await-cmd 12 Speed=128(?:\.0)? Stress= && kinetics 2514 208 2508 -128
+await-cmd 14 ^Test passed && execute unless data block 2514 202 2506 Inventory.Items[0] if data block 2514 206 2508 Item{id:"minecraft:flint",count:1,components:{"minecraft:custom_data":{centered_chute:2}}} unless data block 2515 209 2508 Items[0]
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 ^Test passed && execute unless data block 2508 202 2508 HeldItem.Item if data block 2508 206 2508 Item{id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{centered_chute:1}}}
+await-cmd 12 ^Test passed && execute unless data block 2514 202 2506 Inventory.Items[0] if data block 2514 206 2508 Item{id:"minecraft:flint",count:1,components:{"minecraft:custom_data":{centered_chute:2}}}
+cmd setblock 2509 205 2508 create:creative_motor[facing=up]
+cmd setblock 2509 206 2508 create:encased_fan[facing=up]
+await-cmd 12 Speed=128(?:\.0)? Stress= && kinetics 2509 205 2508 128
+await-cmd 25 ^Test passed && execute if data block 2509 209 2508 Items[{id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{centered_chute:1}}}] unless data block 2509 209 2508 Items[1] unless data block 2508 202 2508 HeldItem.Item unless data block 2508 206 2508 Item.id unless data block 2509 207 2508 Item.id unless data block 2509 208 2508 Item.id
+cmd setblock 2515 205 2508 create:creative_motor[facing=up]
+cmd setblock 2515 206 2508 create:encased_fan[facing=up]
+await-cmd 12 Speed=128(?:\.0)? Stress= && kinetics 2515 205 2508 128
+await-cmd 25 ^Test passed && execute if data block 2515 209 2508 Items[{id:"minecraft:flint",count:1,components:{"minecraft:custom_data":{centered_chute:2}}}] unless data block 2515 209 2508 Items[1] unless data block 2514 202 2506 Inventory.Items[0] unless data block 2514 206 2508 Item.id unless data block 2515 207 2508 Item.id unless data block 2515 208 2508 Item.id
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

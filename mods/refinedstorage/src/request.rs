@@ -19,7 +19,7 @@ fn network<'w>(
     api: Runtime,
     world: World<'w>,
     site: Pos,
-) -> Option<(super::Patterns<'w>, task::List<autocrafting::Item>)> {
+) -> Option<(super::Patterns<'w>, task::List<autocrafting::Resource>)> {
     let net = graph(api, world, site).ok()?;
     let repository = patterns(api, world, &net, true);
     let stored = Digital {
@@ -51,7 +51,7 @@ pub fn build(
     let preview = task::calculate_preview(
         &repository,
         &stored,
-        &autocrafting::Item(resource.clone()),
+        &autocrafting::Resource::Item(resource.clone()),
         amount,
     );
     for (n, (slot, step)) in INCREMENTS.iter().enumerate() {
@@ -71,7 +71,7 @@ pub fn build(
         task::PreviewType::CycleDetected => preview
             .outputs_of_pattern_with_cycle
             .iter()
-            .filter_map(|(item, count)| shown(&item.0, *count, &[], false))
+            .filter_map(|(item, count)| shown(&item.icon(*count)?, *count, &[], false))
             .collect(),
         _ => preview
             .items
@@ -87,7 +87,7 @@ pub fn build(
                 .map(|(label, count)| format!("{label}: {count}"))
                 .collect();
                 let count = item.to_craft.max(item.available).max(item.missing);
-                shown(&item.resource.0, count, &lines, item.missing > 0)
+                shown(&item.resource.icon(count)?, count, &lines, item.missing > 0)
             })
             .collect(),
     };
@@ -136,7 +136,11 @@ pub fn amount(
 ) -> Option<u64> {
     if tag == MAX {
         let (repository, stored) = network(api, world, site)?;
-        let max = task::max_amount(&repository, &stored, &autocrafting::Item(resource.clone()));
+        let max = task::max_amount(
+            &repository,
+            &stored,
+            &autocrafting::Resource::Item(resource.clone()),
+        );
         return Some(max.max(1));
     }
     let (_, step) = INCREMENTS.get(usize::try_from(tag.checked_sub(AMOUNT)?).ok()?)?;
@@ -152,22 +156,47 @@ pub fn start(
     resource: &Stack,
     amount: u64,
 ) -> Result<(), &'static str> {
-    let (repository, stored) = network(api, world, site).ok_or("Autocrafter unavailable")?;
-    let plan = task::calculate_plan(
-        &repository,
-        &stored,
-        &autocrafting::Item(resource.clone()),
+    start_resource(
+        api,
+        world,
+        site,
+        autocrafting::Resource::Item(resource.clone()),
         amount,
     )
-    .ok_or("Missing resources for this craft")?;
+}
+
+pub(crate) fn start_resource(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    resource: autocrafting::Resource,
+    amount: u64,
+) -> Result<(), &'static str> {
+    let (repository, stored) = network(api, world, site).ok_or("Autocrafter unavailable")?;
+    let plan = task::calculate_plan(&repository, &stored, &resource, amount)
+        .ok_or("Missing resources for this craft")?;
     let provider = repository.providers[plan.root_pattern];
     let mut created = task::Task::new(&repository, plan);
+    if !crate::fluid_processing::supports(&created) {
+        return Err(
+            "This fluid request needs one external pattern or a linear chain of exact item or fluid intermediates",
+        );
+    }
     created.id = autocrafting::new_task_id();
     created.started = autocrafting::now_millis();
     autocrafting::update(world, provider, |state| {
         state.add_task(created).then_some(())
     })
     .ok_or("Autocrafter task list is full")
+}
+
+/// Result of a typed automation request. An existing quantity sufficient for
+/// this request is equivalent to making a new task for the status indicator.
+#[derive(Clone, Copy)]
+pub(crate) enum EnsureResult {
+    Unavailable,
+    Active,
+    MissingResources,
 }
 
 /// Released ensureTask: subtract work already scheduled for the exact
@@ -180,39 +209,69 @@ pub fn ensure(
     resource: &Stack,
     amount: u64,
 ) {
-    let key = autocrafting::Item(resource.clone());
+    ensure_resource(
+        api,
+        world,
+        site,
+        net,
+        &autocrafting::Resource::Item(resource.clone()),
+        amount,
+    );
+}
+
+pub(crate) fn ensure_resource(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    net: &super::Network,
+    key: &autocrafting::Resource,
+    amount: u64,
+) -> EnsureResult {
     let mut running = 0u64;
     for provider in super::autocrafters(net) {
         let Some(state) = autocrafting::load(world, provider) else {
-            return;
+            return EnsureResult::Unavailable;
         };
         for task in state.tasks {
-            if !task.cancelled && task.state != task::TaskState::Completed && task.resource == key {
+            if !task.cancelled && task.state != task::TaskState::Completed && &task.resource == key
+            {
                 running = running.saturating_add(task.amount);
             }
         }
     }
     let deficit = amount.saturating_sub(running);
     if deficit == 0 {
-        return;
+        return EnsureResult::Active;
     }
     let Some((repository, stored)) = network(api, world, site) else {
-        return;
+        return EnsureResult::Unavailable;
     };
-    let plan = task::calculate_plan(&repository, &stored, &key, deficit).or_else(|| {
-        let partial = task::max_amount(&repository, &stored, &key).min(deficit);
+    if task::Repository::by_output(&repository, key).is_empty() {
+        return EnsureResult::Unavailable;
+    }
+    let plan = task::calculate_plan(&repository, &stored, key, deficit).or_else(|| {
+        let partial = task::max_amount(&repository, &stored, key).min(deficit);
         (partial > 0)
-            .then(|| task::calculate_plan(&repository, &stored, &key, partial))
+            .then(|| task::calculate_plan(&repository, &stored, key, partial))
             .flatten()
     });
     let Some(plan) = plan else {
-        return;
+        return EnsureResult::MissingResources;
     };
     let provider = repository.providers[plan.root_pattern];
     let mut created = task::Task::new(&repository, plan);
+    if !crate::fluid_processing::supports(&created) {
+        return EnsureResult::MissingResources;
+    }
     created.id = autocrafting::new_task_id();
     created.started = autocrafting::now_millis();
-    let _ = autocrafting::update(world, provider, |state| {
+    if autocrafting::update(world, provider, |state| {
         state.add_task(created).then_some(())
-    });
+    })
+    .is_some()
+    {
+        EnsureResult::Active
+    } else {
+        EnsureResult::MissingResources
+    }
 }

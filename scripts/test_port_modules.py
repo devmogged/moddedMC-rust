@@ -126,6 +126,12 @@ class ModuleUpdates(unittest.TestCase):
                 old_rust = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, old))
                 rendered = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, new))
                 self.assertTrue(rendered.startswith(old_rust))
+                # Only named release codecs adopt the shared runtime dependency.
+                self.assertNotIn(b"moddedmc_processing_results", old_rust)
+                self.assertNotIn(b"moddedmc_processing_ingredients", old_rust)
+                self.assertEqual(rendered.count(b"moddedmc_processing_ingredients::RecipeInput::compile("), 1)
+                self.assertEqual(rendered.count(b"moddedmc_processing_results::item_template("), 1)
+                self.assertIn(b"moddedmc_processing_results::predicate_component,", rendered)
                 if codec == "create_processing":
                     self.assertIn(b'#[serde(alias = "heatRequirement")]', rendered)
                     self.assertIn(b'single_recipe_input(&self.ingredients, self.ingredient.as_ref())', rendered)

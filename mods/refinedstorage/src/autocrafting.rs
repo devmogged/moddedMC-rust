@@ -235,9 +235,18 @@ impl Installed {
     pub fn result(&self) -> Option<&Stack> {
         match self {
             Self::Crafting(pattern) => Some(&pattern.result),
-            Self::Processing(pattern) => pattern.outputs.iter().flatten().next(),
+            Self::Processing(pattern) => pattern.outputs.iter().flatten().next()?.item(),
             Self::Stonecutter(pattern) => Some(&pattern.output),
             Self::SmithingTable(pattern) => Some(&pattern.result),
+        }
+    }
+    pub(crate) fn result_resource(&self) -> Option<(Resource, u64)> {
+        match self {
+            Self::Processing(pattern) => pattern.outputs.iter().flatten().next()?.task_amount(),
+            _ => {
+                let item = self.result()?;
+                Some((Resource::Item(item.clone()), u64::from(item.count)))
+            }
         }
     }
     pub fn item_stack(&self) -> Option<Vec<u8>> {
@@ -301,27 +310,128 @@ impl Installed {
     }
 }
 
-/// An item resource: equal by id and components, never by count.
+/// An autocrafting key has identity and components, not the job's quantity.
 #[derive(Clone, Debug)]
-pub struct Item(pub Stack);
+pub enum Resource {
+    Item(Stack),
+    Fluid(crate::fluid_storage::Resource),
+}
 
-impl PartialEq for Item {
+impl PartialEq for Resource {
     fn eq(&self, other: &Self) -> bool {
-        self.0.same_item(&other.0)
+        match (self, other) {
+            (Self::Item(left), Self::Item(right)) => left.same_item(right),
+            (Self::Fluid(left), Self::Fluid(right)) => left == right,
+            _ => false,
+        }
     }
 }
 
-impl Item {
-    fn encode(&self) -> Value {
-        Value::Compound(self.0.key.clone())
+impl Resource {
+    pub(crate) fn item(&self) -> Option<&Stack> {
+        match self {
+            Self::Item(item) => Some(item),
+            Self::Fluid(_) => None,
+        }
     }
+
+    pub(crate) fn label(&self) -> String {
+        match self {
+            Self::Item(item) => item.sort_name(),
+            Self::Fluid(fluid) => fluid.id.clone(),
+        }
+    }
+
+    pub(crate) fn icon(&self, amount: u64) -> Option<Stack> {
+        match self {
+            Self::Item(item) => Some(item.clone()),
+            Self::Fluid(resource) => crate::processing::Sample::Fluid {
+                resource: resource.clone(),
+                droplets: amount.checked_mul(crate::processing::DROPLETS_PER_MB)?,
+            }
+            .icon(*crate::RUNTIME.get()?),
+        }
+    }
+
+    fn encode(&self) -> Value {
+        match self {
+            Self::Item(item) => Value::Compound(item.key.clone()),
+            Self::Fluid(fluid) => Value::Compound(Compound::from([
+                ("fluid".into(), Value::String(fluid.id.clone())),
+                (
+                    "components".into(),
+                    Value::Compound(fluid.components.clone()),
+                ),
+            ])),
+        }
+    }
+
     fn decode(value: &Value) -> Option<Self> {
         let Value::Compound(key) = value else {
             return None;
         };
+        if let Some(fluid) = key.get("fluid") {
+            if key.len() != 2 {
+                return None;
+            }
+            let (Value::String(id), Value::Compound(components)) = (fluid, key.get("components")?)
+            else {
+                return None;
+            };
+            let fluid = crate::fluid_storage::Resource {
+                id: id.clone(),
+                components: components.clone(),
+            };
+            return fluid.valid().then_some(Self::Fluid(fluid));
+        }
         let mut nbt = key.clone();
         nbt.insert("count".into(), Value::Int(1));
-        Stack::parse(&fastnbt::to_bytes(&nbt).ok()?).map(Self)
+        Stack::parse(&fastnbt::to_bytes(&nbt).ok()?).map(Self::Item)
+    }
+}
+
+#[cfg(test)]
+mod resource_tests {
+    use super::*;
+
+    #[test]
+    fn pending_sink_ids_roundtrip_western_and_eastern_machines() {
+        let west = crate::sink_id(moddedmc_api::Pos {
+            x: -1,
+            y: 150,
+            z: 0,
+        });
+        let east = crate::sink_id(moddedmc_api::Pos { x: 1, y: 150, z: 0 });
+        assert!(matches!(encode_sink_id(west), Value::Long(value) if value < 0));
+        assert!(matches!(encode_sink_id(east), Value::Long(value) if value >= 0));
+        assert_eq!(decode_sink_id(&encode_sink_id(west)), Some(west));
+        assert_eq!(decode_sink_id(&encode_sink_id(east)), Some(east));
+        assert_eq!(decode_sink_id(&Value::Int(-1)), None);
+    }
+
+    #[test]
+    fn same_fluid_id_with_different_components_stays_a_distinct_task_key() {
+        let key = |potion: &str| {
+            Resource::Fluid(crate::fluid_storage::Resource {
+                id: "create:potion".into(),
+                components: Compound::from([(
+                    "minecraft:potion_contents".into(),
+                    Value::Compound(Compound::from([(
+                        "potion".into(),
+                        Value::String(potion.into()),
+                    )])),
+                )]),
+            })
+        };
+        let awkward = key("minecraft:awkward");
+        let thick = key("minecraft:thick");
+        assert_ne!(awkward, thick);
+        assert_eq!(Resource::decode(&awkward.encode()), Some(awkward.clone()));
+        assert_ne!(Resource::decode(&awkward.encode()), Some(thick));
+        assert_ne!(
+            awkward,
+            Resource::Item(Stack::of("minecraft:potion").unwrap())
+        );
     }
 }
 
@@ -373,6 +483,20 @@ impl LockMode {
     }
 }
 
+/// Replace only the released machine lock bit, retaining the other provider's
+/// exact pattern, task and configuration payload.
+pub(crate) fn with_lock(raw: &[u8], locked: bool) -> Option<Vec<u8>> {
+    let mut root: Compound = fastnbt::from_bytes(raw).ok()?;
+    let Value::Compound(saved) = root.get_mut(KEY)? else {
+        return None;
+    };
+    if saved.get("locked") == Some(&Value::Byte(i8::from(locked))) {
+        return Some(raw.to_vec());
+    }
+    saved.insert("locked".into(), Value::Byte(i8::from(locked)));
+    fastnbt::to_bytes(&root).ok()
+}
+
 pub fn from_nbt(nbt: &[u8]) -> Option<Autocrafter> {
     Autocrafter::decode(&fastnbt::from_bytes(nbt).ok()?)
 }
@@ -384,7 +508,7 @@ pub struct Autocrafter {
     pub patterns: Vec<Installed>,
     pub(crate) pattern_slots: Vec<u8>,
     pub(crate) hidden_from_manager: bool,
-    pub tasks: Vec<Task<Item>>,
+    pub tasks: Vec<Task<Resource>>,
     pub redstone: Redstone,
     pub lock_mode: LockMode,
     pub locked: bool,
@@ -548,26 +672,26 @@ impl Autocrafter {
         Some(())
     }
 
-    pub fn add_task(&mut self, task: Task<Item>) -> bool {
+    pub fn add_task(&mut self, task: Task<Resource>) -> bool {
         if self.tasks.len() >= MAX_TASKS {
             return false;
         }
         self.tasks.push(task);
         true
     }
-    pub fn tasks_for(&self, resource: &Stack) -> usize {
+    pub fn tasks_for(&self, resource: &Resource) -> usize {
         self.tasks
             .iter()
-            .filter(|task| task.resource == Item(resource.clone()))
+            .filter(|task| &task.resource == resource)
             .count()
     }
     /// Cancels the newest task for a resource; it returns its internal storage.
-    pub fn cancel_newest(&mut self, resource: &Stack) -> bool {
+    pub fn cancel_newest(&mut self, resource: &Resource) -> bool {
         let Some(task) = self
             .tasks
             .iter_mut()
             .rev()
-            .find(|task| !task.cancelled && task.resource == Item(resource.clone()))
+            .find(|task| !task.cancelled && &task.resource == resource)
         else {
             return false;
         };
@@ -770,6 +894,19 @@ pub fn new_task_id() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed) & i64::MAX.unsigned_abs()
 }
 
+// Sink IDs are opaque coordinate bits, not nonnegative amounts. NBT longs
+// are signed; retain the whole bit pattern so a western machine can advance.
+fn encode_sink_id(value: u64) -> Value {
+    Value::Long(i64::from_ne_bytes(value.to_ne_bytes()))
+}
+
+fn decode_sink_id(value: &Value) -> Option<u64> {
+    match value {
+        Value::Long(value) => Some(u64::from_ne_bytes(value.to_ne_bytes())),
+        _ => None,
+    }
+}
+
 fn long(value: u64) -> Option<Value> {
     i64::try_from(value).ok().map(Value::Long)
 }
@@ -798,7 +935,7 @@ fn entries<'a>(fields: &'a Compound, key: &str) -> Option<&'a [Value]> {
     }
 }
 
-fn encode_list(list: &List<Item>) -> Option<Value> {
+fn encode_list(list: &List<Resource>) -> Option<Value> {
     list.entries()
         .iter()
         .map(|(item, amount)| {
@@ -810,20 +947,20 @@ fn encode_list(list: &List<Item>) -> Option<Value> {
         .collect::<Option<Vec<_>>>()
         .map(Value::List)
 }
-fn decode_list(fields: &Compound, key: &str) -> Option<List<Item>> {
+fn decode_list(fields: &Compound, key: &str) -> Option<List<Resource>> {
     entries(fields, key)?
         .iter()
         .map(|entry| {
             let entry = compound(entry)?;
             // Spent ingredient choices stay at zero, as in the source map.
             let amount = get_long(entry, "amount")?;
-            Some((Item::decode(entry.get("item")?)?, amount))
+            Some((Resource::decode(entry.get("item")?)?, amount))
         })
         .collect::<Option<Vec<_>>>()
         .map(|pairs| pairs.into_iter().collect())
 }
 
-fn encode_layout(layout: &Layout<Item>) -> Option<Value> {
+fn encode_layout(layout: &Layout<Resource>) -> Option<Value> {
     let ingredients = layout
         .ingredients
         .iter()
@@ -832,13 +969,13 @@ fn encode_layout(layout: &Layout<Item>) -> Option<Value> {
                 ("amount".into(), long(ingredient.amount)?),
                 (
                     "inputs".into(),
-                    Value::List(ingredient.inputs.iter().map(Item::encode).collect()),
+                    Value::List(ingredient.inputs.iter().map(Resource::encode).collect()),
                 ),
             ])))
         })
         .collect::<Option<Vec<_>>>()?;
-    let outputs: List<Item> = layout.outputs.iter().cloned().collect();
-    let byproducts: List<Item> = layout.byproducts.iter().cloned().collect();
+    let outputs: List<Resource> = layout.outputs.iter().cloned().collect();
+    let byproducts: List<Resource> = layout.byproducts.iter().cloned().collect();
     Some(Value::Compound(Compound::from([
         ("ingredients".into(), Value::List(ingredients)),
         ("outputs".into(), encode_list(&outputs)?),
@@ -846,14 +983,14 @@ fn encode_layout(layout: &Layout<Item>) -> Option<Value> {
         ("external".into(), Value::Byte(i8::from(layout.external))),
     ])))
 }
-fn decode_layout(fields: &Compound) -> Option<Layout<Item>> {
+fn decode_layout(fields: &Compound) -> Option<Layout<Resource>> {
     let ingredients = entries(fields, "ingredients")?
         .iter()
         .map(|entry| {
             let entry = compound(entry)?;
             let inputs = entries(entry, "inputs")?
                 .iter()
-                .map(Item::decode)
+                .map(Resource::decode)
                 .collect::<Option<Vec<_>>>()?;
             Some(Ingredient {
                 amount: get_long(entry, "amount").filter(|amount| *amount > 0)?,
@@ -873,7 +1010,7 @@ fn decode_layout(fields: &Compound) -> Option<Layout<Item>> {
     })
 }
 
-fn encode_task(task: &Task<Item>) -> Option<Value> {
+fn encode_task(task: &Task<Resource>) -> Option<Value> {
     let patterns = task
         .patterns
         .iter()
@@ -919,8 +1056,9 @@ fn encode_task(task: &Task<Item>) -> Option<Value> {
                             state
                                 .pending_sinks
                                 .iter()
-                                .map(|&sink| long(sink))
-                                .collect::<Option<Vec<_>>>()?,
+                                .copied()
+                                .map(encode_sink_id)
+                                .collect(),
                         ),
                     ),
                     (
@@ -963,7 +1101,7 @@ fn encode_task(task: &Task<Item>) -> Option<Value> {
     ])))
 }
 
-fn decode_task(value: &Value) -> Option<Task<Item>> {
+fn decode_task(value: &Value) -> Option<Task<Resource>> {
     let fields = compound(value)?;
     let patterns = entries(fields, "patterns")?
         .iter()
@@ -1010,16 +1148,13 @@ fn decode_task(value: &Value) -> Option<Task<Item>> {
                             };
                             Some(SinkDetails {
                                 name: name.clone(),
-                                stack: Item::decode(details.get("stack")?)?,
+                                stack: Resource::decode(details.get("stack")?)?,
                             })
                         }
                     },
                     pending_sinks: entries(progress, "pendingSinks")?
                         .iter()
-                        .map(|sink| match sink {
-                            Value::Long(sink) => u64::try_from(*sink).ok(),
-                            _ => None,
-                        })
+                        .map(decode_sink_id)
                         .collect::<Option<std::collections::VecDeque<_>>>()?,
                     sink_index: usize::try_from(*sink_index).ok()?,
                     simulated_inputs: if progress.contains_key("simulated") {
@@ -1054,7 +1189,7 @@ fn decode_task(value: &Value) -> Option<Task<Item>> {
         return None;
     };
     Some(Task {
-        resource: Item::decode(fields.get("resource")?)?,
+        resource: Resource::decode(fields.get("resource")?)?,
         amount: get_long(fields, "amount")?,
         patterns,
         initial_requirements: decode_list(fields, "initial")?,

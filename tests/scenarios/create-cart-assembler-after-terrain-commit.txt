@@ -1,0 +1,23 @@
+# Lose the server just after the real clear-shell landing commits and before its live publication.
+mods target/mods/create.mmc
+start
+steps create-cart-assembler-paid-barrel
+steps create-cart-assembler-restorable-ride
+bot quit
+stop
+
+start-crash host_after_transfer_commit
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 12 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2574,y=102,z=2570,dx=3,dy=2,dz=1]
+cmd setblock 2575 101 2571 minecraft:redstone_block
+cmd data merge entity @e[type=minecraft:minecart,tag=cart_candidate,limit=1] {Motion:[0.4d,0.0d,0.0d]}
+await-crash 25
+expect injected process termination at host_after_transfer_commit
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 18 \bcart_committed_landing_recovers_exact_once$ && execute if block 2578 102 2570 minecraft:stone if block 2578 103 2570 minecraft:air if block 2581 102 2570 minecraft:slime_block if data block 2581 103 2570 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}] if block 2571 103 2570 minecraft:air unless entity @e[type=minecraft:block_display,x=2571,y=102,z=2570,dx=14,dy=2,dz=1] unless entity @e[type=minecraft:item,x=2571,y=101,z=2570,dx=14,dy=4,dz=1,nbt={Item:{id:"minecraft:copper_ingot"}}] run say cart_committed_landing_recovers_exact_once
+bot quit
+stop

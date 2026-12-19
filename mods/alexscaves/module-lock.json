@@ -37,6 +37,13 @@
       },
       "sha256": "d91e0bb97363833a6d1b6898cd685ed8c2330d02c4b0b67f7bcacef0eaae6f5d"
     },
+    "fluids": {
+      "path": "src/release_fluids.rs",
+      "rules": {
+        "fluids-rules.json": "00973fb3349dce1f48f2c344f513d68e96c57a2aabbaa119f77efb90e2f76eb7"
+      },
+      "sha256": "899a7376ceab1e7f0f84a462c6d7afcfb302cae123e7b52942f360b0dc08c3af"
+    },
     "goal": {
       "path": "src/release_goals.rs",
       "rules": {
@@ -55,9 +62,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "6ba690aab2b40d883b9ba7b83d14a2791eac1f268b037782890e889ac88d9e34"
+        "settings-rules.json": "3f5b31e9ab271936fd24d7a2beaee09627daf69efad021696be256b326f8c612"
       },
-      "sha256": "0bb74e3970c621a939714c8c78f3003184b619c92a3512cc83510154d3ccf780"
+      "sha256": "92978e1096d44ccfbeb8e8143a8a2f9345399b53032f1b4eee7390856568c70c"
     },
     "sound": {
       "path": "src/release_sounds.rs",

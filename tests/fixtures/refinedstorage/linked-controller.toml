@@ -1,0 +1,3 @@
+# Allow a finite Controller to fund both loaded branches while the player reconnects.
+[controller]
+energyCapacity = 100000

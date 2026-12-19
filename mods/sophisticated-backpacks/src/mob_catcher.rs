@@ -648,7 +648,7 @@ pub(super) fn tick_capture(world: World<'_>) {
                 let (id, tier) = request.carrier;
                 if !request.owner.matches(player)
                     || (request.hand != 40 && player.player_selected_slot() != Some(request.hand))
-                    || closed_root(host, player, id) != Some(true)
+                    || closed_root(host, world, player, id) != Some(true)
                     || (request.aimed && aimed_target(world, player) != Some(request.target))
                 {
                     return;
@@ -850,7 +850,7 @@ pub(super) fn release(event: &mut UseOnBlock<'_>) -> UseResult {
     let (Some(host), Some(player)) = (HOST.get(), event.player) else {
         return UseResult::Pass;
     };
-    let closed = closed_root(host, player, id) == Some(true);
+    let closed = closed_root(host, event.world, player, id) == Some(true);
     let Ok(_lock) = STORE_LOCK.try_lock() else {
         return UseResult::Fail;
     };

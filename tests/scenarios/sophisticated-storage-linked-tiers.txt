@@ -1,0 +1,124 @@
+# A paid linked tier upgrade changes only the primary shell and the shared bank's capacity.
+mods target/mods/sophisticated-backpacks.mmc
+mods target/mods/sophisticated-storage.mmc
+start
+await 25 sophisticated_backpacks ready
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd scoreboard objectives add linked_tier dummy
+cmd scoreboard players set primary_paid linked_tier 1
+cmd scoreboard players set secondary_refused linked_tier 2
+cmd scoreboard players set primary_unloaded linked_tier 3
+cmd scoreboard players set grown_payout linked_tier 4
+cmd scoreboard players set wrong_source linked_tier 5
+cmd scoreboard players set moved_tier linked_tier 6
+cmd forceload add 1024 1024 1039 1039
+cmd forceload add 1312 1024 1327 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028 if loaded 1320 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1312 99 1024 1327 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd fill 1312 100 1024 1327 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1320 100 1028 sophisticatedstorage:chest[facing=north,type=single,waterlogged=false]
+cmd data merge block 1028 100 1028 {Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{TierWitness:81}}},{Slot:26b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{TierWitness:82}}}]}
+botstart grower
+await 25 \[bot\] joined as grower
+cmd gamemode survival grower
+cmd tp grower 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity grower hotbar.0 with sophisticatedcore:ender_linker 2
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data entity grower Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp grower 1320.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1320\.5.*1025\.5
+bot hotbar 1
+bot use 1320 100 1028 north
+await-cmd 12 ^Test passed$ && execute unless data entity grower Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}] if data block 1320 100 1028 "sophisticatedstorage:shared_bank"
+cmd item replace entity grower hotbar.2 with sophisticatedstorage:basic_to_iron_tier_upgrade[minecraft:custom_data={TierWitness:83}] 2
+bot hotbar 2
+bot use 1320 100 1028 north
+wait 1
+await-cmd 10 ^secondary_refused has 2 linked_tier$ && execute if block 1320 100 1028 sophisticatedstorage:chest if data entity grower Inventory[{Slot:2b,id:"sophisticatedstorage:basic_to_iron_tier_upgrade",count:2,components:{"minecraft:custom_data":{TierWitness:83}}}] run scoreboard players get secondary_refused linked_tier
+cmd item replace entity grower hotbar.4 with sophisticatedstorage:filter_upgrade[minecraft:custom_data={TierWitness:84}]
+bot hotbar 8
+bot use 1320 100 1028 north
+bot expect inventory-within 8 slot 26 minecraft:emerald 2
+bot inventory-click 27 swap-4
+bot expect inventory-within 8 slot 27 sophisticatedstorage:filter_upgrade 1
+bot inventory-click 34 left
+bot expect inventory-within 8 slot 34 minecraft:book 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd tp grower 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+bot hotbar 2
+bot use 1028 100 1028 north
+await-cmd 15 ^primary_paid has 1 linked_tier$ && execute if block 1028 100 1028 sophisticatedstorage:iron_barrel[facing=north] if data block 1028 100 1028 "sophisticatedstorage:shared_bank" if data entity grower Inventory[{Slot:2b,id:"sophisticatedstorage:basic_to_iron_tier_upgrade",count:1,components:{"minecraft:custom_data":{TierWitness:83}}}] if block 1320 100 1028 sophisticatedstorage:chest run scoreboard players get primary_paid linked_tier
+# The old recipe no longer matches after growth and must not debit the last carried upgrade.
+bot use 1028 100 1028 north
+wait 1
+await-cmd 10 ^wrong_source has 5 linked_tier$ && execute if block 1028 100 1028 sophisticatedstorage:iron_barrel[facing=north] if data entity grower Inventory[{Slot:2b,id:"sophisticatedstorage:basic_to_iron_tier_upgrade",count:1,components:{"minecraft:custom_data":{TierWitness:83}}}] run scoreboard players get wrong_source linked_tier
+# The upgraded primary still pays exactly one carried shell and no linked cargo.
+cmd tp grower 1028.5 100 1024.8 0 25
+await 10 \[bot\] teleported to .*1024\.8
+cmd item replace entity grower hotbar.7 with minecraft:netherite_axe
+bot hotbar 7
+bot dig start 1028 100 1028 north
+wait 3
+bot dig finish
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..4,nbt={Item:{id:"sophisticatedstorage:iron_barrel",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}}}}}}]
+await-cmd 12 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..4,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..4,nbt={Item:{id:"sophisticatedstorage:filter_upgrade"}}]
+cmd tp grower @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..4,limit=1,nbt={Item:{id:"sophisticatedstorage:iron_barrel"}}]
+await-cmd 10 ^Test passed$ && execute if data entity grower Inventory[{Slot:1b,id:"sophisticatedstorage:iron_barrel",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+cmd tp grower 1031.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1031\.5
+bot hotbar 1
+bot place 1031 99 1028 up
+await-cmd 12 ^moved_tier has 6 linked_tier$ && execute if block 1031 100 1028 sophisticatedstorage:iron_barrel if data block 1031 100 1028 "sophisticatedstorage:shared_bank" unless data entity grower Inventory[{Slot:1b,id:"sophisticatedstorage:iron_barrel"}] run scoreboard players get moved_tier linked_tier
+cmd tp grower 1320.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1320\.5.*1025\.5
+cmd item replace entity grower hotbar.3 with minecraft:gold_ingot[minecraft:custom_data={TierWitness:85}] 5
+bot hotbar 8
+bot use 1320 100 1028 north
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+bot expect inventory-within 8 slot 26 minecraft:emerald 2
+bot expect inventory-within 8 slot 45 sophisticatedstorage:filter_upgrade 1
+bot expect inventory-within 8 slot 51 minecraft:book 1
+bot expect inventory-within 8 slot 53 minecraft:arrow 1
+bot inventory-click 53 left
+bot expect inventory-within 8 slot 9 sophisticatedstorage:filter_upgrade 1
+bot inventory-click 0 swap-3
+bot expect inventory-within 8 slot 0 minecraft:gold_ingot 5
+await-cmd 10 ^Test passed$ && execute unless data entity grower Inventory[{Slot:3b,id:"minecraft:gold_ingot"}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload remove 1028 1028
+botstart grower
+await 25 \[bot\] joined as grower
+cmd tp grower 1320.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1320\.5.*1025\.5
+await-cmd 35 ^primary_unloaded has 3 linked_tier$ && execute unless loaded 1031 100 1028 if loaded 1320 100 1028 run scoreboard players get primary_unloaded linked_tier
+bot hotbar 8
+bot use 1320 100 1028 north
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+bot expect inventory-within 8 slot 26 minecraft:emerald 2
+bot expect inventory-within 8 slot 45 sophisticatedstorage:filter_upgrade 1
+bot expect inventory-within 8 slot 51 minecraft:book 1
+bot expect inventory-within 8 slot 53 minecraft:arrow 1
+bot inventory-click 53 left
+bot expect inventory-within 8 slot 9 sophisticatedstorage:filter_upgrade 1
+bot expect inventory-within 8 slot 0 minecraft:gold_ingot 5
+bot inventory-click 0 swap-3
+await-cmd 10 ^grown_payout has 4 linked_tier$ && execute if data entity grower Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{TierWitness:85}}}] run scoreboard players get grown_payout linked_tier
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop

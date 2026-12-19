@@ -597,7 +597,7 @@ fn view(pos: Pos, saved: &EntitySnapshot, tank: &Tank) -> View {
         primary_slots: 0,
         secondary_slots: 0,
         compression: false,
-        compression_width: 0,
+        compression_mask: 0,
     }
 }
 
@@ -922,6 +922,15 @@ fn default_action(event: &UseBlock<'_>) -> BlockUseResult {
     }
 }
 
+pub(crate) fn controller_tier(
+    event: &UseBlock<'_>,
+    pos: Pos,
+    before: &[u8],
+    held: &Compound,
+) -> Option<crate::tiers::Attempt> {
+    columns::upgrade_at(event, pos, before, held, true)
+}
+
 pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     if let Some(result) = held::transfer(event) {
         return Some(result);
@@ -949,6 +958,20 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         return Some(BlockUseResult::Pass);
     }
     let Some((old, mut tank)) = snapshot(event.world, event.position) else {
+        if crate::tiers::upgrade_path(id).is_some()
+            && event
+                .world
+                .entity_snapshot(event.position)
+                .is_some_and(|cell| {
+                    cell.state == event.state
+                        && packing::is_packed_bytes(&cell.nbt)
+                        && tier_at(cell.state)
+                            .is_some_and(|tier| upgraded_state(id, tier, cell.state).is_some())
+                })
+        {
+            crate::tiers::feedback(event, "Unpack the storage before upgrading its tier");
+            return Some(BlockUseResult::Fail);
+        }
         return Some(default_action(event));
     };
     if old.state != event.state {

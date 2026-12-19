@@ -1,0 +1,21 @@
+# The train on the perpendicular line owns the short branch's signal group.
+# None of its wheel endpoints is on either possible route of the wildcard train.
+mods target/mods/create.mmc
+start
+botstart tester
+steps create-train-fork-stations
+steps create-train-perpendicular-freight
+steps create-train-fork-service
+await-cmd 35 ^Fork Far targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2438
+await-cmd 8 ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2435 100 2454
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 12 ^Fork Far targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2438
+await-cmd 8 Train Signal targets 2442 100 2449 Entry Red Powered=false$ && trainsignal 2443 100 2451
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:

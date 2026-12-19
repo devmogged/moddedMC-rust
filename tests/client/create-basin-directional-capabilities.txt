@@ -1,0 +1,82 @@
+# Stock Java observes a misaligned Crusher refusal and recovers both paid material and queued honey.
+seed 4051
+area -8 143 -8 24 159 18
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 24 157 18 minecraft:air
+cmd fill -8 148 -8 24 148 18 minecraft:smooth_stone
+cmd setblock 3 150 2 create:crushing_wheel[axis=y]
+cmd setblock 5 150 2 create:crushing_wheel[axis=y]
+cmd setblock 3 149 2 create:creative_motor[facing=up]
+cmd setblock 5 149 2 create:creative_motor[facing=up]
+cmd setblock 4 151 1 create:basin
+cmd setblock 4 153 1 create:mechanical_press[facing=east]
+cmd setblock 3 153 1 create:creative_motor[facing=east]
+cmd setblock 4 149 3 create:basin
+cmd setblock 12 151 7 create:basin
+cmd setblock 12 150 7 create:blaze_burner[blaze=kindled,facing=north]
+cmd setblock 13 150 7 create:item_drain
+cmd setblock 13 151 7 minecraft:stone
+cmd setblock 12 153 7 create:mechanical_mixer
+cmd setblock 11 152 7 create:creative_motor[facing=up]
+cmd setblock 11 153 7 create:cogwheel[axis=y,waterlogged=false]
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 7.5 149 4.5
+client camera {"pos":[7.5,149,4.5],"yaw":134,"pitch":0}
+client wait_chunks
+tick 10
+cmd kinetics 3 149 2 128
+cmd kinetics 5 149 2 -128
+cmd kinetics 3 153 1 128
+cmd kinetics 11 152 7 128
+cmd summon minecraft:item 4.5 152.4 1.5 {Item:{id:"minecraft:raw_iron",count:9},PickupDelay:32767s}
+cmd summon minecraft:item 12.5 152.4 7.5 {Item:{id:"minecraft:honey_block",count:1},PickupDelay:32767s}
+tick 210
+cmd execute if block 4 150 2 create:crushing_wheel_controller[facing=north,valid=true] if block 4 151 1 create:basin[facing=down] if data block 4 151 1 OutputItems.Items[{id:"minecraft:raw_iron_block",count:1}] unless data block 4 150 2 Inventory.Items[0]
+expect ^Test passed
+client assert_item_displays {"pos":[4,151,1],"model":"minecraft:raw_iron_block","count":1}
+cmd execute if block 12 151 7 create:basin[facing=down] if data block 12 151 7 OutputTanks[0].TankContent.Fluid{id:"create:honey",amount:1000}
+expect ^Test passed
+cmd setblock 13 151 7 minecraft:air
+cmd kinetics 3 149 2 -128
+cmd kinetics 5 149 2 128
+tick 180
+cmd execute if block 4 150 2 create:crushing_wheel_controller[facing=south,valid=true] if block 4 151 1 create:basin[facing=south] if data block 4 149 3 InputItems.Items[{id:"create:crushed_raw_iron",count:9}] unless data block 4 151 1 Overflow[0] unless data block 4 150 2 Inventory.Items[0]
+expect ^Test passed
+cmd execute if block 12 151 7 create:basin[facing=east] if data block 12 151 7 FluidOverflow[{id:"create:honey",amount:1000}] unless data block 12 151 7 OutputTanks[0].TankContent.Fluid unless data block 13 150 7 Tanks[0].TankContent.Fluid
+expect ^Test passed
+client assert_item_displays {"pos":[4,151,1],"model":"minecraft:raw_iron_block","count":0}
+cmd tp TestClient 4.5 149 4.5
+client wait_chunks
+client look_at {"pos":[4.5,149.7,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,3]}
+client hotbar_select {"slot":8}
+client-step 5 use
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient create:crushed_raw_iron 0
+expect Found 9 matching item
+cmd setblock 13 150 7 create:basin
+tick 60
+cmd execute if data block 13 150 7 InputTanks[0].TankContent.Fluid{id:"create:honey",amount:1000} unless data block 12 151 7 FluidOverflow[0]
+expect ^Test passed
+cmd tp TestClient 13.5 150 6.5
+client wait_chunks
+client look_at {"pos":[13.5,150.7,7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[13,150,7]}
+cmd item replace entity TestClient hotbar.0 with minecraft:bucket
+client hotbar_select {"slot":0}
+client-step 5 use
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient create:honey_bucket 0
+expect Found 1 matching item
+cmd execute unless data block 13 150 7 InputTanks[0].TankContent.Fluid unless data block 12 151 7 FluidOverflow[0]
+expect ^Test passed
+client assert_no_render_errors
+stop

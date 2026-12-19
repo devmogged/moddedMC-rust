@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Survival machine fluid planning controls",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

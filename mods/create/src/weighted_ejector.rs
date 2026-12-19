@@ -536,6 +536,20 @@ fn loaded_flight_columns(
         .all(|x| (z0.min(z1)..=z0.max(z1)).all(|z| loaded(moddedmc_api::Pos { x, y: y1, z })))
 }
 
+pub(crate) fn prepare_charged_arrival(
+    expected: &moddedmc_api::content::EntitySnapshot,
+    facing: u8,
+    item: &Value,
+) -> Option<(i32, Vec<u8>)> {
+    let (fields, mut target) = load(expected, facing)?;
+    let natural = TransportedItemStack::new(item.clone()).max_count();
+    let admitted = target.admit(item, natural, true);
+    if admitted <= 0 {
+        return None;
+    }
+    Some((admitted, encode(fields, &target)?))
+}
+
 struct Arrival {
     depot: Option<crate::depot::DepotBehaviour>,
     replacement: Vec<u8>,
@@ -563,12 +577,7 @@ fn prepare_arrival(
     let crate::kinetics::Kind::WeightedEjector(facing) = states.kind(expected.state)? else {
         return None;
     };
-    let (fields, mut target) = load(expected, facing)?;
-    let natural = TransportedItemStack::new(item.clone()).max_count();
-    let admitted = target.admit(item, natural, true);
-    if admitted == 0 {
-        return None;
-    }
+    let (admitted, replacement) = prepare_charged_arrival(expected, facing, item)?;
     let remaining = count(item).checked_sub(admitted)?;
     let remainder = if remaining == 0 {
         None
@@ -577,7 +586,7 @@ fn prepare_arrival(
     };
     Some(Arrival {
         depot: None,
-        replacement: encode(fields, &target)?,
+        replacement,
         remainder,
     })
 }

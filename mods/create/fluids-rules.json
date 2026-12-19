@@ -1,0 +1,14 @@
+{
+  "native": {
+    "namespace": "create",
+    "abi": 1,
+    "rows": [
+      {
+        "field": "com/simibubi/create/AllFluids#HONEY"
+      },
+      {
+        "field": "com/simibubi/create/AllFluids#CHOCOLATE"
+      }
+    ]
+  }
+}
