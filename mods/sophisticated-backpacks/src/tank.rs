@@ -869,7 +869,18 @@ pub(super) fn exchange_cursor(
             let [x, y, z] = session.position;
             Some((moddedmc_api::Pos { x, y, z }, cell))
         } else {
-            if !worn::unique(world, entity, &snapshot.slots, root, tier) {
+            let held = ctx.guest_holder.map_or_else(
+                || worn::unique(world, entity, &snapshot.slots, root, tier),
+                |holder| {
+                    guest_resources(ctx)
+                        && guest_write_allowed(world, entity, ctx, holder)
+                        && !snapshot
+                            .slots
+                            .iter()
+                            .any(|raw| stack_bag(raw).is_some_and(|(id, _)| id == root))
+                },
+            );
+            if !held {
                 return None;
             }
             None
@@ -928,7 +939,7 @@ pub(super) fn exchange_cursor(
     if committed.is_none() {
         return false;
     }
-    // Reopen after the durable commit to refresh the gauge and native cursor.
+    // Refresh the existing gauge after the durable cursor-and-tank exchange.
     queue(
         world,
         ctx.owner,
@@ -960,18 +971,7 @@ pub(super) fn tick(world: World<'_>, now: u64) {
         })
         .unwrap_or_default();
     for ctx in contexts {
-        if !host
-            .entities
-            .with_entity(world, ctx.owner.entity, |e| {
-                ctx.owner.matches(e)
-                    && authorized_context(world, e, ctx)
-                    && (ctx.placed.is_some() || {
-                        let (id, tier) = ctx.root();
-                        nerfs::active_carrier(world, e, id, tier)
-                    })
-            })
-            .unwrap_or(false)
-        {
+        if !resource_view_live(world, host, ctx) {
             continue;
         }
         let Some(slot) = index(ctx.page) else {

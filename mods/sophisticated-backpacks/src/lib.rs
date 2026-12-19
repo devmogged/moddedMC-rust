@@ -1522,6 +1522,49 @@ fn workstation_navigation(ctx: Context, tag: u64, quick_move: bool) -> Option<De
     })
 }
 
+fn resource_page(page: u8) -> bool {
+    tank::index(page).is_some() || battery::index(page).is_some()
+}
+
+// A guest's resource tools currently belong to an ordinary worn wrapper.
+// Nested and Ender-linked adapters must qualify their own physical paths.
+fn guest_resources(ctx: Context) -> bool {
+    ctx.parent.is_none() && ctx.link.is_none() && ctx.placed.is_none()
+}
+
+fn resource_navigation(ctx: Context, tag: u64) -> Option<Destination> {
+    if ctx.page == UPGRADES {
+        for (first_tag, first_page) in [
+            (TANK_OPEN, tank::FIRST_PAGE),
+            (BATTERY_OPEN, battery::FIRST_PAGE),
+        ] {
+            if (first_tag..first_tag + u64::from(MAX_UPGRADES)).contains(&tag) {
+                return Some(Destination::Page(first_page + (tag - first_tag) as u8));
+            }
+        }
+    }
+    (resource_page(ctx.page) && tag == u64::from(UPGRADES)).then_some(Destination::Page(UPGRADES))
+}
+
+fn resource_view_live(world: World<'_>, host: &Host, ctx: Context) -> bool {
+    host.entities
+        .with_entity(world, ctx.owner.entity, |viewer| {
+            if !ctx.owner.matches(viewer) || !authorized_context(world, viewer, ctx) {
+                return false;
+            }
+            if let Some(holder) = ctx.guest_holder {
+                return guest_resources(ctx) && guest_write_allowed(world, viewer, ctx, holder);
+            }
+            let (id, tier) = ctx.root();
+            ctx.placed.is_some() || nerfs::active_carrier(world, viewer, id, tier)
+        })
+        .unwrap_or(false)
+}
+
+fn guest_tank_exchange(ctx: Context, tag: u64) -> bool {
+    guest_resources(ctx) && tank::index(ctx.page).is_some() && tag == tank::EXCHANGE
+}
+
 fn guest_filter_page(page: u8) -> bool {
     (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES).contains(&page)
 }
@@ -1538,7 +1581,13 @@ fn guest_destination_supported(ctx: Context, destination: Destination) -> bool {
                 || ctx.settings_page().is_some_and(|(_, back)| back == page)
         }
         Destination::Page(page) if page == UPGRADES => {
-            ctx.page <= UPGRADES || guest_filter_page(ctx.page) || workstation_page(ctx.page)
+            ctx.page <= UPGRADES
+                || guest_filter_page(ctx.page)
+                || workstation_page(ctx.page)
+                || guest_resources(ctx) && resource_page(ctx.page)
+        }
+        Destination::Page(page) if guest_resources(ctx) && resource_page(page) => {
+            ctx.page == UPGRADES || ctx.page == page
         }
         Destination::Page(page) if workstation_page(page) => {
             ctx.page == UPGRADES || ctx.page == page
@@ -1613,6 +1662,8 @@ fn guest_filter_edit(ctx: Context, tag: u64) -> bool {
 
 fn guest_navigation(ctx: Context, tag: u64, quick_move: bool) -> Option<Destination> {
     let destination = if let Some(destination) = workstation_navigation(ctx, tag, quick_move) {
+        destination
+    } else if let Some(destination) = resource_navigation(ctx, tag) {
         destination
     } else if tag == RETURN_PARENT && ctx.parent.is_some() {
         Destination::Parent
@@ -2319,7 +2370,8 @@ fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> boo
         let public_menu = ctx.page == UPGRADES
             || ctx.settings_page().is_some()
             || guest_filter_page(ctx.page)
-            || workstation_page(ctx.page);
+            || workstation_page(ctx.page)
+            || guest_resources(ctx) && resource_page(ctx.page);
         return (cargo || guest_can_select_child(ctx) || public_menu)
             && worn::guest_can_view(world, entity, holder, ctx.root().0, ctx.root().1)
             && ((cargo && ctx.parent.is_none())
@@ -4609,6 +4661,7 @@ fn open(
             if guest_navigation(ctx, control.tag, false).is_none()
                 && !guest_settings_edit(ctx, control.tag)
                 && !guest_filter_edit(ctx, control.tag)
+                && !guest_tank_exchange(ctx, control.tag)
             {
                 stacks[usize::from(control.slot)] = None;
             }
@@ -4617,6 +4670,7 @@ fn open(
             guest_navigation(ctx, control.tag, false).is_some()
                 || guest_settings_edit(ctx, control.tag)
                 || guest_filter_edit(ctx, control.tag)
+                || guest_tank_exchange(ctx, control.tag)
         });
     } else if ctx.settings_page().is_some()
         && !ctx.display_page()
@@ -5127,13 +5181,13 @@ fn open(
         },
         bag: Some(bag.clone()),
     };
-    // Reopening a workstation would return the just-crafted cursor stack
-    // to the first free player slot. Reuse its original admission and menu.
+    // Reopening would return a freshly crafted result or exchanged container
+    // to the first empty inventory slot. Refresh the same view in place.
     if let OpenRequest::From {
         context: previous, ..
     } = request
         && previous.page == page
-        && let Some(index) = processing::recipe_index(page)
+        && let Some(index) = processing::recipe_index(page).or_else(|| tank::index(page))
     {
         next.context.menu = previous.menu;
         if next.context != previous {
@@ -5409,6 +5463,26 @@ fn action(event: Action<'_>) {
     if !valid {
         return;
     }
+    if tank::index(ctx.page).is_some()
+        && event.tag == tank::EXCHANGE
+        && (ctx.guest_holder.is_none() || guest_tank_exchange(ctx, event.tag))
+    {
+        let Some(&kind) = KIND.get() else { return };
+        let Some(cursor) = host.cursor.get(&event.player, kind, ctx.menu) else {
+            return;
+        };
+        if !cursor.is_empty() {
+            queue(
+                event.world,
+                ctx.owner,
+                OpenRequest::TankCursor {
+                    context: ctx,
+                    cursor,
+                },
+            );
+        }
+        return;
+    }
     if ctx.guest_holder.is_some() {
         if let Some(slot) = ctx.filter_slot()
             && guest_filter_edit(ctx, event.tag)
@@ -5521,23 +5595,6 @@ fn action(event: Action<'_>) {
         && matches!(event.tag, inception::ORDER | inception::TOGGLE)
     {
         inception::toggle(&event, ctx);
-        return;
-    }
-    if tank::index(ctx.page).is_some() && event.tag == tank::EXCHANGE {
-        let Some(&kind) = KIND.get() else { return };
-        let Some(cursor) = host.cursor.get(&event.player, kind, ctx.menu) else {
-            return;
-        };
-        if !cursor.is_empty() {
-            queue(
-                event.world,
-                ctx.owner,
-                OpenRequest::TankCursor {
-                    context: ctx,
-                    cursor,
-                },
-            );
-        }
         return;
     }
     if let Some(slot) = pump::index(ctx.page) {
@@ -5786,14 +5843,8 @@ fn action(event: Action<'_>) {
         } else {
             return;
         }
-    } else if ctx.page == UPGRADES
-        && (TANK_OPEN..TANK_OPEN + u64::from(MAX_UPGRADES)).contains(&event.tag)
-    {
-        Destination::Page(tank::FIRST_PAGE + (event.tag - TANK_OPEN) as u8)
-    } else if ctx.page == UPGRADES
-        && (BATTERY_OPEN..BATTERY_OPEN + u64::from(MAX_UPGRADES)).contains(&event.tag)
-    {
-        Destination::Page(battery::FIRST_PAGE + (event.tag - BATTERY_OPEN) as u8)
+    } else if let Some(destination) = resource_navigation(ctx, event.tag) {
+        destination
     } else if ctx.page == UPGRADES
         && (XP_OPEN..XP_OPEN + u64::from(MAX_UPGRADES)).contains(&event.tag)
     {
