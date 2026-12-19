@@ -119,25 +119,47 @@ impl MotionLimits {
 }
 
 pub(super) fn motion_limits(powered: bool) -> MotionLimits {
-    MOTION[usize::from(powered)]
+    MOTION.limits[usize::from(powered)]
 }
 
-fn parse_motion(source: &str) -> Option<[MotionLimits; 2]> {
+pub(super) fn manual_speed_modifier() -> f64 {
+    MOTION.manual
+}
+
+struct MotionSettings {
+    limits: [MotionLimits; 2],
+    manual: f64,
+}
+
+impl Default for MotionSettings {
+    fn default() -> Self {
+        Self {
+            limits: [MotionLimits::REGULAR, MotionLimits::POWERED],
+            manual: 0.75,
+        }
+    }
+}
+
+fn release_float(value: Option<&toml::Value>) -> Option<f64> {
+    let value = value?;
+    value
+        .as_float()
+        .or_else(|| {
+            value
+                .as_integer()
+                .and_then(|n| i32::try_from(n).ok().map(f64::from))
+        })
+        .filter(|v| v.is_finite() && *v >= 0.0 && *v <= f64::from(f32::MAX))
+}
+
+fn parse_motion(source: &str) -> Option<MotionSettings> {
     let root: toml::Value = toml::from_str(source).ok()?;
     let trains = root.get("trains");
+    let defaults = MotionSettings::default();
     let read = |group: &str, names: [&str; 3], defaults: MotionLimits| {
         let group = trains.and_then(|t| t.get(group));
         let value = |name, scale, fallback| {
-            group
-                .and_then(|g| g.get(name))
-                .and_then(|v| {
-                    v.as_float().or_else(|| {
-                        v.as_integer()
-                            .and_then(|n| i32::try_from(n).ok().map(f64::from))
-                    })
-                })
-                .filter(|v| v.is_finite() && *v >= 0.0 && *v <= f64::from(f32::MAX))
-                .map_or(fallback, |v| v / scale)
+            release_float(group.and_then(|g| g.get(name))).map_or(fallback, |v| v / scale)
         };
         MotionLimits {
             straight: value(names[0], 20.0, defaults.straight),
@@ -145,28 +167,32 @@ fn parse_motion(source: &str) -> Option<[MotionLimits; 2]> {
             acceleration: value(names[2], 400.0, defaults.acceleration),
         }
     };
-    Some([
-        read(
-            "trainStats",
-            ["trainTopSpeed", "trainTurningTopSpeed", "trainAcceleration"],
-            MotionLimits::REGULAR,
-        ),
-        read(
-            "poweredTrainStats",
-            [
-                "poweredTrainTopSpeed",
-                "poweredTrainTurningTopSpeed",
-                "poweredTrainAcceleration",
-            ],
-            MotionLimits::POWERED,
-        ),
-    ])
+    Some(MotionSettings {
+        limits: [
+            read(
+                "trainStats",
+                ["trainTopSpeed", "trainTurningTopSpeed", "trainAcceleration"],
+                defaults.limits[0],
+            ),
+            read(
+                "poweredTrainStats",
+                [
+                    "poweredTrainTopSpeed",
+                    "poweredTrainTurningTopSpeed",
+                    "poweredTrainAcceleration",
+                ],
+                defaults.limits[1],
+            ),
+        ],
+        manual: release_float(trains.and_then(|t| t.get("manualTrainSpeedModifier")))
+            .unwrap_or(defaults.manual),
+    })
 }
 
-static MOTION: LazyLock<[MotionLimits; 2]> = LazyLock::new(|| {
+static MOTION: LazyLock<MotionSettings> = LazyLock::new(|| {
     parse_motion(&SETTINGS).unwrap_or_else(|| {
         moddedmc_api::warn("Create: cannot parse train motion settings");
-        [MotionLimits::REGULAR, MotionLimits::POWERED]
+        MotionSettings::default()
     })
 });
 
@@ -176,7 +202,7 @@ mod tests {
 
     #[test]
     fn train_motion_release_defaults_and_powered_units() {
-        let [regular, powered] = parse_motion("").unwrap();
+        let [regular, powered] = parse_motion("").unwrap().limits;
         assert_eq!(regular, MotionLimits::from_release(28.0, 14.0, 3.0));
         assert_eq!(powered, MotionLimits::from_release(40.0, 20.0, 3.0));
         let [regular, powered] = parse_motion(
@@ -192,7 +218,8 @@ mod tests {
             poweredTrainAcceleration = 1.5
         "#,
         )
-        .unwrap();
+        .unwrap()
+        .limits;
         assert_eq!(regular, MotionLimits::from_release(8.0, 2.5, 0.0));
         assert_eq!(powered, MotionLimits::from_release(6.0, 3.0, 1.5));
     }
@@ -211,10 +238,28 @@ mod tests {
             poweredTrainTurningTopSpeed = 0
             poweredTrainAcceleration = 5
         "#;
-        let [regular, powered] = parse_motion(settings).unwrap();
+        let [regular, powered] = parse_motion(settings).unwrap().limits;
         assert_eq!(regular, MotionLimits::from_release(28.0, 4.5, 3.0));
         assert_eq!(powered, MotionLimits::from_release(40.0, 0.0, 5.0));
         assert_eq!(limits(settings).track, 20);
+    }
+
+    #[test]
+    fn manual_modifier_accepts_zero_or_boost_without_changing_other_train_settings() {
+        assert_eq!(parse_motion("").unwrap().manual, 0.75);
+        for modifier in ["-0.5", "nan", "inf", "1e80", "\"disabled\""] {
+            let source = format!("[trains]\nmanualTrainSpeedModifier = {modifier}");
+            assert_eq!(parse_motion(&source).unwrap().manual, 0.75);
+        }
+        for (value, expected) in [("0", 0.0), ("0.125", 0.125), ("2", 2.0)] {
+            let source = format!(
+                "[trains]\nmanualTrainSpeedModifier = {value}\n[trains.trainStats]\ntrainTopSpeed = 20"
+            );
+            let parsed = parse_motion(&source).unwrap();
+            assert_eq!(parsed.manual, expected);
+            assert_eq!(parsed.limits[0].speed(false), 1.0);
+            assert_eq!(parsed.limits[1], MotionLimits::POWERED);
+        }
     }
 
     fn limits(text: &str) -> BuildLimits {
