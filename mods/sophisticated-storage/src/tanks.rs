@@ -864,6 +864,12 @@ pub(crate) fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
                 .total()
                 .map(|(_, amount, capacity)| (amount, capacity))
         })
+        .or_else(|| {
+            let cell = world.entity_snapshot(pos)?;
+            let bytes = crate::linked_storage::fluid_contents(world, pos, &cell.nbt)?;
+            let tank = Tank::read(&bytes)?;
+            Some((tank.amount, tank.tier.capacity(1)))
+        })
         .map_or(0, |(amount, capacity)| {
             if amount == 0 {
                 0
@@ -931,7 +937,77 @@ pub(crate) fn controller_tier(
     columns::upgrade_at(event, pos, before, held, true)
 }
 
+pub(crate) fn link_profile(id: &str) -> Option<&'static str> {
+    tier(id).map(|tier| tier.id)
+}
+
+pub(crate) fn is_link_bucket(id: &str) -> bool {
+    id == EMPTY_BUCKET
+        || fluid_world::require_registration()
+            .ok()
+            .is_some_and(|r| bucket_fluid(r, id).is_some())
+}
+
+/// Enroll only a standalone, unpacked vessel. Never strand installed upgrades
+/// or actual container work on a shell that no longer owns native fluid.
+pub(crate) fn linkable(
+    world: World<'_>,
+    pos: Pos,
+    cell: &EntitySnapshot,
+    secondary: bool,
+) -> Option<Vec<u8>> {
+    let tank = read_snapshot(cell)?;
+    if columns::grouped(&tank.data)
+        || stack_upgrades::has_installed(&tank.data)
+        || queue::read(&tank.data)?.iter().any(Option::is_some)
+        || (secondary && tank.amount != 0)
+        || crate::MENU.get().is_some_and(|menu| {
+            API.get().is_some_and(|api| {
+                api.menus
+                    .is_open(world, *menu, view(pos, cell, &tank).menu_id())
+            })
+        })
+    {
+        return None;
+    }
+    tank.encode()
+}
+
+pub(crate) struct LinkedBucket {
+    pub data: Vec<u8>,
+    pub item: Vec<u8>,
+    pub fluid: String,
+    pub insert: bool,
+}
+
+pub(crate) fn linked_bucket(data: &[u8], hand: &Compound) -> Option<LinkedBucket> {
+    let mut tank = Tank::read(data)?;
+    let id = crate::filters::item_id(hand)?;
+    let reg = fluid_world::require_registration().ok()?;
+    let insert = id != EMPTY_BUCKET;
+    let (fluid, next) = if insert {
+        (bucket_fluid(reg, id)?, stack(EMPTY_BUCKET)?)
+    } else {
+        (
+            tank.fluid.clone(),
+            stack(&filled_bucket(reg, &tank.fluid)?)?,
+        )
+    };
+    if tank.exchange(&fluid, BUCKET, insert) != BUCKET {
+        return None;
+    }
+    Some(LinkedBucket {
+        data: tank.encode()?,
+        item: next,
+        fluid,
+        insert,
+    })
+}
+
 pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
+    if let Some(result) = crate::linked_storage::use_tank(event) {
+        return Some(result);
+    }
     if let Some(result) = held::transfer(event) {
         return Some(result);
     }
@@ -1187,7 +1263,13 @@ fn bucket_effects(event: &UseBlock<'_>, fluid: &str, insert: bool) {
     );
 }
 
-fn fluid_effects(world: World<'_>, pos: Pos, actor: Option<i32>, fluid: &str, insert: bool) {
+pub(crate) fn fluid_effects(
+    world: World<'_>,
+    pos: Pos,
+    actor: Option<i32>,
+    fluid: &str,
+    insert: bool,
+) {
     let Ok(effects) = effects::require() else {
         return;
     };
@@ -1500,6 +1582,13 @@ unsafe extern "C" fn plan(
 }
 
 pub(crate) fn portable(state: u32, item: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
+    if crate::linked_storage::is_fluid_endpoint(saved) {
+        let shell: Compound = fastnbt::from_bytes(saved).ok()?;
+        if crate::filters::item_id(&shell)? != tier_at(state)?.id {
+            return None;
+        }
+        return API.get()?.stacks.portable_block_entity(item, saved);
+    }
     let mut tank = Tank::read(saved)?;
     if tier_at(state)?.id != tank.tier.id {
         return None;
@@ -1550,6 +1639,9 @@ pub(crate) fn automatic_single_drops(
     creative: bool,
     drop_items: bool,
 ) -> Option<Option<Vec<Vec<u8>>>> {
+    if crate::linked_storage::is_fluid_endpoint(saved) {
+        return Some(None); // native loot carries only the membership, exactly once
+    }
     let mut tank = Tank::read(saved)?;
     if tier_at(state)?.id != tank.tier.id || columns::grouped(&tank.data) {
         return None;
@@ -1700,7 +1792,12 @@ fn refresh(world: World<'_>, pos: Pos) {
         return;
     };
     let previous = take_display(world, pos);
-    let Some((saved, tank)) = snapshot(world, pos) else {
+    let visible = || {
+        let saved = world.entity_snapshot(pos)?;
+        let data = crate::linked_storage::fluid_contents(world, pos, &saved.nbt)?;
+        Some((saved, Tank::read(&data)?))
+    };
+    let Some((saved, tank)) = snapshot(world, pos).or_else(visible) else {
         if let Some(display) = previous {
             display.remove(world);
         }
