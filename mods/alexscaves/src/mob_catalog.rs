@@ -125,6 +125,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::gumbeeper::require(content)?;
     crate::licowitch::require(content)?;
     crate::underzealot::require(content)?;
+    crate::forlorn_spawns::require(content)?;
     crate::release_entities::require()
 }
 
@@ -143,6 +144,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::gumbeeper::register(registry)?;
     crate::licowitch::register(registry)?;
     crate::underzealot::register(registry)?;
+    crate::forlorn_spawns::register(registry, natural_spawn)?;
     crate::release_spawns::register(registry, natural_spawn)?;
     crate::worldgen::abyssal_ruins::register_guardian_spawns(registry, natural_spawn)?;
     // Discard the ravager's default goals; the Tremorsaurus has its own targeting.
@@ -154,6 +156,8 @@ fn natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {
         crate::worldgen::abyssal_ruins::guardian_spawn(world, check.position)
     } else if check.kind == crate::gammaroach::ID {
         crate::gammaroach::natural_spawn(world, check)
+    } else if crate::forlorn_spawns::owns(check.kind) {
+        crate::forlorn_spawns::allows(world, check)
     } else {
         crate::release_spawns::allows(world, check)
     }
