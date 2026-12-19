@@ -1,0 +1,37 @@
+# A moving belt pointing back at the Basin cannot take its staged payout, but the same belt can once stopped.
+mods target/mods/create.mmc
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd forceload add 3008 3008 3024 3024
+await-cmd 20 ^Test passed$ && execute if loaded 3010 300 3010 if loaded 3020 307 3020
+cmd fill 3008 300 3008 3024 300 3024 minecraft:stone
+cmd fill 3008 301 3008 3024 307 3024 minecraft:air
+cmd setblock 3011 302 3012 create:basin
+cmd setblock 3010 301 3012 create:shaft[axis=z,waterlogged=false]
+cmd setblock 3014 301 3012 create:shaft[axis=z,waterlogged=false]
+cmd tp tester 3012.5 301 3013.5
+cmd item replace entity tester weapon.mainhand with create:belt_connector
+await 10 Replaced a slot on tester
+wait 0.5
+bot use 3010 301 3012
+await-cmd 15 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 3014 301 3012
+await-cmd 20 ^Test passed$ && execute if data block 3010 301 3012 {IsController:1b,Length:5} if block 3012 301 3012 create:belt
+cmd setblock 3010 301 3011 create:creative_motor[facing=south]
+await-cmd 10 ^create:creative_motor\[facing=south\] at 3010 301 3011 Speed=16(?:\.0)? Stress= && kinetics 3010 301 3011 16
+await-cmd 10 ^create:belt.* at 3010 301 3012 Speed=16(?:\.0)? Stress= && kinetics 3010 301 3012
+cmd setblock 3009 301 3012 create:depot
+cmd summon minecraft:item 3012.5 302.1 3012.5 {Item:{id:"minecraft:tuff",count:1},PickupDelay:32767s}
+await-cmd 15 ^Test passed$ && execute if data block 3009 301 3012 HeldItem.Item{id:"minecraft:tuff",count:1}
+cmd setblock 3010 302 3012 minecraft:stone
+cmd data merge block 3011 302 3012 {OutputItems:{Size:9,Items:[{Slot:0,id:"create:andesite_alloy",count:1}]}}
+wait 0.7
+await-cmd 12 ^Test passed$ && execute if block 3011 302 3012 create:basin[facing=down]
+await-cmd 12 ^Test passed$ && execute if data block 3011 302 3012 OutputItems.Items[{id:"create:andesite_alloy",count:1}] unless data block 3010 301 3012 Inventory.Items[0]
+cmd kinetics 3010 301 3011 0
+await-cmd 15 ^Test passed$ && execute if block 3011 302 3012 create:basin[facing=east] unless data block 3011 302 3012 OutputItems.Items[0] if data block 3010 301 3012 Inventory.Items[{Item:{id:"create:andesite_alloy",count:1}}] unless data block 3010 301 3012 Inventory.Items[1] unless entity @e[type=minecraft:item,x=3012.5,y=301,z=3012.5,distance=..4]
+reject-log (?i)panicked|trapped|failed to register
+bot quit
+stop

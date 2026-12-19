@@ -104,6 +104,12 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [Survival case](../tests/scenarios/create-basin-routing-below.txt) checks a blocked passage, a full receiver across restart, and a single transfer when a slot opens. The [Java client case](../tests/client/create-basin-routing-below.txt) collects the alloy from the lower Basin.
 - [x] A Basin sends each produced liquid batch to the lower adjacent Basin only when that entire batch fits. Later batches stay queued separately.
   The [Survival case](../tests/scenarios/create-basin-fluid-routing-below.txt) follows separate 125 mB batches of Crafts & Additions bioethanol across a restart. The [Java client case](../tests/client/create-basin-fluid-routing-below.txt) collects a full bucket after the final batch fits.
+- [x] A Basin sends item outputs to a lower adjacent Depot via its open side outlet. An occupied Depot leaves the output upstream.
+  The [Survival case](../tests/scenarios/create-basin-routing-depot.txt) keeps both the marked Depot item and the unpaid Basin output across restart. The [stock Java case](../tests/client/create-basin-routing-depot.txt) collects one alloy from the Depot.
+- [x] A player can choose or disable a Basin's horizontal outlet with a Wrench. An obstructed preferred outlet falls back and is restored when the obstruction clears.
+  The [cold Survival case](../tests/scenarios/create-basin-wrench-outlet.txt) routes one paid alloy, preserves a disabled face across restart, and restores the preferred route when an obstruction clears. The [stock Java case](../tests/client/create-basin-wrench-outlet.txt) selects and disables the west outlet.
+- [x] A Basin sends item outputs to a lower Belt. An occupied segment or a belt moving toward the Basin keeps the output upstream.
+  The [cold Survival case](../tests/scenarios/create-basin-routing-belt.txt) preserves both items across restart and runs the paid alloy to a Depot. The [direction case](../tests/scenarios/create-basin-belt-opposing.txt) confirms that a belt moving toward the outlet refuses the result until it stops. The [stock Java case](../tests/client/create-basin-routing-belt.txt) builds the belt, powers it, and collects the alloy.
 - [x] Contraptions
 - [x] Boilers and steam engines
 - [x] Packages, chain conveyors and mail
@@ -437,7 +443,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Remaining upgrades, including direct roll and accessory-slot deployment. [Shared constructor arguments](../mods/sophisticated-backpacks/settings-rules.json) now supply tier-specific filter counts, row widths, magnet ranges and advanced Jukebox capacity. [Refill](../tests/scenarios/sophisticated-backpacks-linked-refill.txt), [Magnet](../tests/scenarios/sophisticated-backpacks-magnet-custody.txt) and [Alchemy](../tests/scenarios/sophisticated-backpacks-alchemy-native.txt) have server checks.
   The [bulk Memory and No Sort controls](../tests/client/sophisticated-backpacks-bulk-settings.txt) apply to the whole backpack from any page. A stock Survival check verifies that both selections survive restart and clear across pages without moving or duplicating marked cargo.
   [The Inception switch](../tests/client/sophisticated-backpacks-inception-toggle.txt) pauses nested automation without taking away direct access to a child backpack. It refuses new nesting until enabled again and keeps the switch through restart. The [upgrade shortcut](../tests/scenarios/sophisticated-backpacks-inception-toggle.txt) controls the same installed upgrade.
-- [ ] Pause and resume the basic Tool Swapper using the installed upgrade toggle.
+- [x] Pause and resume the basic Tool Swapper using the installed upgrade toggle.
 - [ ] Ender Linker enrollment by secondary inventory click in either cursor direction, and by the original linker-plus-endpoint crafting recipe.
 - [ ] Stacked Ender Linkers split off one bound linker when targeting placed storage, with delivery to inventory or the ground when full.
 - [ ] Stash items without opening a backpack using a secondary inventory click, both with the backpack on the cursor and with it in a slot.
