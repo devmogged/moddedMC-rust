@@ -322,7 +322,18 @@ impl BreakProgress {
 pub enum Tick {
     Travel,
     Stalled,
-    Broke(Vec<(Pos, Vec<Vec<u8>>)>),
+    Broke {
+        drops: Vec<(Pos, Vec<Vec<u8>>)>,
+        settling: bool,
+    },
+}
+
+/// An NBT compound, not a tuple: a list cannot mix the target list and a byte.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct ColumnSettle {
+    last_pos: [i32; 3],
+    waiting_ticks: u8,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -340,6 +351,8 @@ pub struct BlockBreakingMovementBehaviour {
     last_pos: Option<[i32; 3]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     breaking_pos: Option<[i32; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    settling_column: Option<ColumnSettle>,
     speed: f32,
     breaker: BreakProgress,
 }
@@ -367,6 +380,7 @@ impl BlockBreakingMovementBehaviour {
     fn cancel_break(&mut self, world: World<'_>) {
         self.clear_overlay(world);
         self.breaking_pos = None;
+        self.settling_column = None;
         self.breaker = BreakProgress::default();
     }
 
@@ -379,6 +393,7 @@ impl BlockBreakingMovementBehaviour {
             moving: false,
             last_pos: None,
             breaking_pos: None,
+            settling_column: None,
             speed: 0.0,
             breaker: BreakProgress::default(),
         }
@@ -430,6 +445,19 @@ impl BlockBreakingMovementBehaviour {
         }
 
         self.moving = true;
+        if let Some(mut column) = self.settling_column {
+            if column.waiting_ticks > 1 {
+                column.waiting_ticks -= 1;
+                self.settling_column = Some(column);
+                return Tick::Stalled;
+            }
+            self.settling_column = None;
+            if self.breakable(world, block_pos(column.last_pos)).is_some() {
+                self.breaking_pos = Some(column.last_pos);
+                self.speed = block_breaking_speed(speed);
+                return Tick::Stalled;
+            }
+        }
         let grid = after.map(|n| n.floor() as i32);
         if self.saw {
             let center = next.to_world(self.local.map(|n| f64::from(n) + 0.5));
@@ -466,19 +494,84 @@ impl BlockBreakingMovementBehaviour {
         } else {
             Vec::new()
         };
-        let Some(mut drops) = destroy_and_drops(world, target) else {
+        // BlockBreakingMovementBehaviour.tickBreaker (Create 6.0.10):
+        // finish the overlay where the drill is actually aimed, but remove the
+        // top of a contiguous FallingBlock column before returning to that aim.
+        let (broken_pos, settling) = if !self.saw && !self.plough {
+            drill_column_top(world, target, &block)
+        } else {
+            (target, false)
+        };
+        let Some(mut drops) = destroy_and_drops(world, broken_pos) else {
             return Tick::Travel;
         };
+        if settling {
+            self.settling_column = Some(ColumnSettle {
+                last_pos: [target.x, target.y, target.z],
+                waiting_ticks: 10,
+            });
+        }
         drops.extend(snow);
-        let mut broken = vec![(target, drops)];
+        let mut broken = vec![(broken_pos, drops)];
         if self.saw && !saw::is_leaf(&block) {
             broken.extend(
                 saw::tree_positions(world, target, &block)
                     .filter_map(|pos| Some((pos, destroy_and_drops(world, pos)?))),
             );
         }
-        Tick::Broke(broken)
+        Tick::Broke {
+            drops: broken,
+            settling,
+        }
     }
+}
+
+fn drill_column_top(world: World<'_>, target: Pos, original_block: &str) -> (Pos, bool) {
+    let mut top = target;
+    let mut falling = vanilla_falling_block(original_block);
+    for _ in 0..384 {
+        let Some(y) = top.y.checked_add(1) else { break };
+        let above = Pos { y, ..top };
+        if !moving_breakable(world, above, false).is_some_and(|(_, id)| vanilla_falling_block(&id))
+        {
+            break;
+        }
+        top = above;
+        falling = true;
+    }
+    (top, falling)
+}
+
+// Stock 26.3's vanilla FallingBlock family. Fallable alone is not enough:
+// brushable suspicious blocks do not inherit FallingBlock in Create's source.
+fn vanilla_falling_block(id: &str) -> bool {
+    let Some(path) = id.strip_prefix("minecraft:") else {
+        return false;
+    };
+    matches!(
+        path,
+        "sand" | "red_sand" | "gravel" | "anvil" | "chipped_anvil" | "damaged_anvil" | "dragon_egg"
+    ) || path.strip_suffix("_concrete_powder").is_some_and(|color| {
+        matches!(
+            color,
+            "white"
+                | "orange"
+                | "magenta"
+                | "light_blue"
+                | "yellow"
+                | "lime"
+                | "pink"
+                | "gray"
+                | "light_gray"
+                | "cyan"
+                | "purple"
+                | "blue"
+                | "brown"
+                | "green"
+                | "red"
+                | "black"
+        )
+    })
 }
 
 fn block_breaking_speed(speed: f64) -> f32 {
@@ -488,4 +581,23 @@ fn block_breaking_speed(speed: f64) -> f32 {
         (speed * 1000.0 + 100.0) as i32 / 100 * 100
     };
     (animation_speed as f32 / 500.0).clamp(1.0 / 128.0, 16.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mounted_drill_saves_the_remaining_column_wait_and_aim() {
+        let mut drill = BlockBreakingMovementBehaviour::new([1, 1, 0], 5, false);
+        drill.settling_column = Some(ColumnSettle {
+            last_pos: [2583, 102, 2580],
+            waiting_ticks: 8,
+        });
+        let image = fastnbt::to_bytes(&drill).expect("mounted drill must save while settling");
+        let restored: BlockBreakingMovementBehaviour = fastnbt::from_bytes(&image).unwrap();
+        let column = restored.settling_column.unwrap();
+        assert_eq!(column.last_pos, [2583, 102, 2580]);
+        assert_eq!(column.waiting_ticks, 8);
+    }
 }
