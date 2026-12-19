@@ -81,6 +81,10 @@ fn plain(item: &Compound) -> bool {
     })
 }
 
+pub(super) fn unmodified_single_stack(item: &Compound) -> bool {
+    count(item) == Some(1) && plain(item)
+}
+
 fn water_components() -> Value {
     Value::Compound(Compound::from([(
         "minecraft:potion_contents".into(),
@@ -200,7 +204,7 @@ fn plan(
     if limit == 0 {
         return None;
     }
-    if plain(&one)
+    if unmodified_single_stack(&one)
         && limit == BUCKET
         && let Some((fluid, result)) =
             fluid_world::require_registration()
@@ -306,6 +310,31 @@ fn settle(
     }
     // No representation for one changed container plus remaining original members.
     (n == 1 && *input != result).then(|| (Some(result), output.cloned()))
+}
+
+type CursorExchange = (String, bool, Vec<u8>, Vec<columns::Change>);
+
+pub(super) fn plan_cursor(column: Column, item: &Compound) -> Option<CursorExchange> {
+    if count(item) != Some(1) {
+        return None;
+    }
+    let (fluid, amount, capacity) = column.total()?;
+    // Core's cursor click fills the held container first, then tries draining
+    // it. Use the same one-bucket planner as the two physical container lanes.
+    let (lane, transfer) = [1, 0]
+        .into_iter()
+        .find_map(|lane| Some((lane, plan(item, lane, fluid, amount, capacity)?)))?;
+    let insert = lane == 0;
+    let (moved, edits) = column.exchange(&transfer.fluid, transfer.amount, insert)?;
+    if moved != transfer.amount {
+        return None;
+    }
+    Some((
+        transfer.fluid,
+        insert,
+        fastnbt::to_bytes(&transfer.result).ok()?,
+        edits,
+    ))
 }
 
 pub(super) fn exchange(world: World<'_>, column: Column, lane: usize) -> Option<()> {

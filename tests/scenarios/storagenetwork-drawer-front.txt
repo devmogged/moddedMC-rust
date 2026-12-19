@@ -1,0 +1,33 @@
+# Drawer readouts count item IDs across marked variants, and vanish on removal.
+mods target/mods/storagenetwork.mmc
+start
+await 30 moddedmc: loaded storagenetwork
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1027 100 1025
+cmd setblock 1025 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 minecraft:barrel
+cmd setblock 1026 100 1025 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1025 100 1026 storagenetwork:drawer[facing=south]
+cmd item replace block 1027 100 1025 container.0 with minecraft:emerald[minecraft:custom_data={DrawerMark:1}] 64
+cmd item replace block 1027 100 1025 container.1 with minecraft:emerald[minecraft:custom_data={DrawerMark:2}] 10
+cmd item replace block 1027 100 1025 container.2 with minecraft:iron_ingot 16
+cmd data merge block 1025 100 1026 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:emerald",count:1}]}}
+await-cmd 8 SSN_DRAWER_IMPRINTED && execute if data block 1025 100 1026 {storagenetwork_filter:{patterns:[{id:"minecraft:emerald",count:1}]}} run say SSN_DRAWER_IMPRINTED
+await-cmd 8 following entity data: .*\b74\b && data get entity @e[type=minecraft:text_display,x=1025.5,y=100.5,z=1027.01,distance=..0.05,limit=1] text
+cmd item replace block 1027 100 1025 container.0 with minecraft:air
+await-cmd 8 following entity data: .*\b10\b && data get entity @e[type=minecraft:text_display,x=1025.5,y=100.5,z=1027.01,distance=..0.05,limit=1] text
+cmd setblock 1025 100 1025 minecraft:air
+await-cmd 8 following entity data: .*\b0\b && data get entity @e[type=minecraft:text_display,x=1025.5,y=100.5,z=1027.01,distance=..0.05,limit=1] text
+cmd setblock 1025 100 1026 minecraft:air
+await-cmd 8 SSN_DRAWER_LABEL_REMOVED && execute unless entity @e[type=minecraft:text_display,x=1025.5,y=100.5,z=1027.01,distance=..0.05,limit=1] run say SSN_DRAWER_LABEL_REMOVED
+# Both visuals still belong to the Drawer when its light anchor crosses a chunk edge.
+cmd forceload add 1024 1040
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1039 if loaded 1025 100 1040
+cmd setblock 1025 100 1039 storagenetwork:drawer[facing=south]
+cmd data merge block 1025 100 1039 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:emerald",count:1}]}}
+await-cmd 8 following entity data: .*\b0\b && data get entity @e[type=minecraft:text_display,x=1025.5,y=100.5,z=1040.01,distance=..0.05,limit=1] text
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:text_display,x=1025.5,y=100.5,z=1040.01,distance=..0.05]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1025.5,y=100.5,z=1040.01,distance=..0.05]
+cmd setblock 1025 100 1039 minecraft:air
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:text_display,x=1025.5,y=100.5,z=1040.01,distance=..0.05] unless entity @e[type=minecraft:item_display,x=1025.5,y=100.5,z=1040.01,distance=..0.05]
+stop
