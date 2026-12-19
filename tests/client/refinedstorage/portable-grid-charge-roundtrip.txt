@@ -1,0 +1,91 @@
+# A real Survival player takes the same marked Portable Grid after a Create Depot
+# and Tesla Coil charge it. Cold reconnect and paid extraction preserve the disk.
+seed 46
+area -8 96 -8 9 112 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 112 8 minecraft:air
+cmd setblock 0 100 1 create:depot
+cmd setblock 0 102 1 createaddition:tesla_coil[facing=up,powered=false]
+cmd setblock 4 100 1 create:depot
+cmd setblock 4 102 1 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 0 102 1 {energy:70}
+cmd data merge block 4 102 1 {energy:70}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,101,-0.5],"yaw":0,"pitch":40}
+client wait_chunks
+cmd summon minecraft:item 0.5 101.5 1.5 {Item:{id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GridChargeMark:46},"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:950L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskChargeMark:47,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{StockChargeMark:48}}},amount:7L}]}}}}}}},PickupDelay:32767s}
+cmd summon minecraft:item 4.5 101.5 1.5 {Item:{id:"refinedstorage:creative_portable_grid",count:1,components:{"minecraft:custom_data":{GridChargeMark:49}}},PickupDelay:32767s}
+client-step 25 wait_ticks {"ticks":25}
+cmd data get block 0 100 1 HeldItem.Item.components."minecraft:custom_data".GridChargeMark
+expect block data: 46$
+cmd data get block 0 100 1 HeldItem.Item.components."minecraft:block_entity_data".stored
+expect block data: 1000L$
+cmd data get block 0 102 1 energy
+expect block data: 20$
+cmd data get block 4 100 1 HeldItem.Item.components."minecraft:custom_data".GridChargeMark
+expect block data: 49$
+cmd data get block 4 102 1 energy
+expect block data: 70$
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,100.78,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,1]}
+client-step 5 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd data get block 0 100 1 HeldItem.Item.id
+expect Found no elements matching
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".GridChargeMark
+expect entity data: 46$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data".stored
+expect entity data: 1000L$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".DiskChargeMark
+expect entity data: 47$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":-60}
+client wait_chunks
+client hotbar_select {"slot":0}
+client assert_pick {"expected":null}
+cmd data get block 0 102 1 energy
+expect block data: 20$
+cmd data get block 4 102 1 energy
+expect block data: 70$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data".stored
+expect entity data: 1000L$
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 995 / 1000 FE"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client screenshot {"name":"depot-charged-portable-grid-after-reconnect"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 990 / 1000 FE"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":7}
+client screenshot {"name":"depot-charged-portable-grid-paid-withdrawal"}
+client-step 10 close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:diamond[minecraft:custom_data={StockChargeMark:48}] 0
+expect Found 7 matching item
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data".stored
+expect entity data: 990L$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".DiskChargeMark
+expect entity data: 47$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[0]
+expect Found no elements matching
+client assert_no_render_errors
+client disconnect
+stop
