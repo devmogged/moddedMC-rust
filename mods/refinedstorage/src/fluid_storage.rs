@@ -416,6 +416,49 @@ impl BucketTargets {
         (u64::from(accepted) == BUCKET).then_some(cells)
     }
 
+    /// Plan the exact plain bucket, composing rather than replacing a staged
+    /// edit when both debit sources share one on-block inventory.
+    fn pay_empty_bucket(
+        &self,
+        world: World<'_>,
+        item: &Stack,
+        actor: &str,
+        cells: &mut Vec<BucketCell>,
+    ) -> Option<()> {
+        for target in &self.digital {
+            if let Some(cell) = cells.iter_mut().find(|cell| cell.site == target.site) {
+                if let Some(replacement) = target.extract_one_from_staged(
+                    world,
+                    &cell.before,
+                    &cell.replacement,
+                    item,
+                    actor,
+                ) {
+                    cell.replacement = replacement;
+                    return Some(());
+                }
+                continue;
+            }
+            let Some((before, replacement, moved)) =
+                target.prepare_move_as(world, item, 1, false, Some(actor))
+            else {
+                continue;
+            };
+            if moved.accepted != 1
+                || cells.len() >= moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+            {
+                return None;
+            }
+            cells.push(BucketCell {
+                site: target.site,
+                before,
+                replacement,
+            });
+            return Some(());
+        }
+        None
+    }
+
     /// Plan up to the offered quantity; ordinary buckets still require all of
     /// it. A registered container may accept a partial transfer or have a
     /// smaller native unit (for example, one 125 mB Paint Pitcher level).
@@ -971,6 +1014,76 @@ impl Grid {
         Some(layout)
     }
 
+    fn withdraw_network_bucket(
+        &self,
+        api: Runtime,
+        ctx: &Action<'_>,
+        resource: &Resource,
+        charge: Option<&crate::wireless_energy::Charge>,
+    ) -> Option<()> {
+        let world = ctx.world;
+        let empty = Stack::of("minecraft:bucket")?;
+        let filled = Stack::of(&bucket_item(resource)?)?;
+        let committed =
+            ctx.player.with_entity_context(|_, entity| {
+                let snapshot = player_transactions::require_archive_transfers()
+                    .ok()?
+                    .snapshot(entity)?;
+                if !snapshot.cursor.is_empty()
+                    || snapshot.slots[..36]
+                        .iter()
+                        .any(|raw| Stack::parse(raw).is_some_and(|stack| stack.same_item(&empty)))
+                {
+                    // The released order prefers a container on the cursor, then
+                    // a plain carried bucket, even if its result doesn't fit.
+                    return None;
+                }
+                let destination =
+                    if ctx.quick_move {
+                        Some(snapshot.slots[..36].iter().enumerate().find_map(
+                            |(slot, bytes)| {
+                                (bytes.is_empty()
+                                    && !charge.is_some_and(|pay| pay.slot as usize == slot))
+                                .then_some((slot, bytes.as_slice()))
+                            },
+                        )?)
+                    } else {
+                        None
+                    };
+                let net = crate::graph(api, world, self.site).ok()?;
+                let targets = BucketTargets::network(api, world, &net, false)?;
+                let actor = ctx.player.name();
+                let mut cells = targets.prepare(world, resource, false, Some(actor))?;
+                targets.pay_empty_bucket(world, &empty, actor, &mut cells)?;
+                let participants = cells
+                    .iter()
+                    .map(|cell| Participant {
+                        position: cell.site,
+                        expected: &cell.before,
+                        replacement: &cell.replacement,
+                    })
+                    .collect::<Vec<_>>();
+                settle_container_menu(
+                    api,
+                    ctx,
+                    entity,
+                    ContainerSource {
+                        cursor: &snapshot.cursor,
+                        physical: destination,
+                    },
+                    &filled.raw,
+                    &participants,
+                    charge,
+                )
+            })?;
+        committed?;
+        ctx.player
+            .action_bar("Extracted 1000 mB from fluid storage");
+        // The live cursor now owns the fill; reopening would return it.
+        let _ = catalogue::redraw_fluid(api, world, &ctx.player, ctx.inventory);
+        Some(())
+    }
+
     pub fn action(&self, api: Runtime, ctx: &Action<'_>, page: &Page, dimension: &str) {
         if ctx.tag == BACK {
             crate::show_view(
@@ -1042,7 +1155,10 @@ impl Grid {
                 page.index,
                 &page.query,
             );
-        } else {
+        } else if self
+            .withdraw_network_bucket(api, ctx, &record.resource, charge.as_ref())
+            .is_none()
+        {
             ctx.player
                 .action_bar("A whole bucket and an available inventory slot are required");
         }

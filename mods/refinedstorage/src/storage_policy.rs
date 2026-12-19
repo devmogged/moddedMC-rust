@@ -528,20 +528,52 @@ impl Target {
         world: World<'_>,
         change: impl FnOnce(&mut dyn Cell) -> Option<R>,
     ) -> Option<(EntitySnapshot, Vec<u8>, R)> {
-        if !self.active(world) {
+        let before = world.entity_snapshot(self.site)?;
+        let (replacement, result) = self.prepare_image(world, &before, &before.nbt, change)?;
+        Some((before, replacement, result))
+    }
+
+    fn prepare_image<R>(
+        &self,
+        world: World<'_>,
+        before: &EntitySnapshot,
+        staged: &[u8],
+        change: impl FnOnce(&mut dyn Cell) -> Option<R>,
+    ) -> Option<(Vec<u8>, R)> {
+        if !self.active(world) || !self.matches(before) {
             return None;
         }
-        let edit = match self.backend {
-            Backend::Drive => disk::prepare_update(world, self.site, |drive| change(drive)),
-            Backend::Block(tier) => {
-                disk::prepare_block(world, self.site, tier, |disk| change(disk))
-            }
+        let mut root: Compound = fastnbt::from_bytes(staged).ok()?;
+        if root.get(KEY) != self.preimage.as_ref() {
+            return None;
+        }
+        let result = match self.backend {
+            Backend::Drive => disk::edit_drive(&mut root, |drive| change(drive)),
+            Backend::Block(tier) => disk::edit_block(&mut root, tier, |disk| change(disk)),
             Backend::Interface => {
-                settings::prepare::<Interface, _>(world, self.site, |state| change(state))
+                settings::edit_image::<Interface, _>(&mut root, |state| change(state))
             }
         }?;
-        self.matches(&edit.0).then_some(edit)
+        Some((fastnbt::to_bytes(&root).ok()?, result))
     }
+
+    /// A bucket item and its contents can come from two disks in one Drive.
+    /// Complete the already-staged fluid edit rather than writing two images.
+    pub fn extract_one_from_staged(
+        &self,
+        world: World<'_>,
+        before: &EntitySnapshot,
+        staged: &[u8],
+        item: &Stack,
+        actor: &str,
+    ) -> Option<Vec<u8>> {
+        let (replacement, _) = self.prepare_image(world, before, staged, |cell| {
+            let moved = self.change_item(cell, item, 1, false, Some(actor))?;
+            (moved.accepted == 1).then_some(())
+        })?;
+        Some(replacement)
+    }
+
     pub fn prepare_move(
         &self,
         world: World<'_>,
@@ -559,20 +591,32 @@ impl Target {
         insert: bool,
         actor: Option<&str>,
     ) -> Option<(EntitySnapshot, Vec<u8>, Moved)> {
+        self.prepare(world, |cell| {
+            self.change_item(cell, item, amount, insert, actor)
+        })
+    }
+
+    fn change_item(
+        &self,
+        cell: &mut dyn Cell,
+        item: &Stack,
+        amount: u32,
+        insert: bool,
+        actor: Option<&str>,
+    ) -> Option<Moved> {
         if self.is_interface() && !self.policy.allows(item) {
             return None;
         }
-        self.prepare(world, |cell| {
-            let moved = self.policy.change_as(
-                cell,
-                item,
-                amount,
-                insert,
-                actor.map(|name| (name, crate::autocrafting::now_millis())),
-            );
-            (moved.accepted > 0).then_some(moved)
-        })
+        let moved = self.policy.change_as(
+            cell,
+            item,
+            amount,
+            insert,
+            actor.map(|name| (name, crate::autocrafting::now_millis())),
+        );
+        (moved.accepted > 0).then_some(moved)
     }
+
     pub fn move_items(&self, world: World<'_>, item: &Stack, amount: u32, insert: bool) -> Moved {
         self.move_items_as(world, item, amount, insert, None)
     }
