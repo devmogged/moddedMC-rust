@@ -15,6 +15,7 @@ await-cmd 12 ^Test passed$ && execute if block -2208 -25 -1536 minecraft:cave_ai
 await-cmd 40 ^Test passed$ && execute if loaded -2167 -20 -1548 if loaded -2208 -26 -1518
 await-cmd 12 ^Test passed$ && execute if block -2208 -26 -1518 alexscaves:rock_candy_white if block -2208 -25 -1518 minecraft:cave_air
 await-cmd 12 ^Test passed$ && execute if block -2167 -20 -1548 alexscaves:purple_soda[level=0] if block -2167 -19 -1548 minecraft:cave_air
+await-cmd 12 ^Test passed$ && execute if block -2208 -26 -1537 alexscaves:block_of_frosted_chocolate if block -2208 -26 -1538 alexscaves:block_of_frosted_chocolate if block -2208 -26 -1539 alexscaves:block_of_frosted_chocolate if block -2208 -26 -1540 alexscaves:block_of_frosted_chocolate if block -2208 -25 -1539 minecraft:cave_air
 botstart visitor
 await 30 \[bot\] joined as visitor
 bot physics manual
