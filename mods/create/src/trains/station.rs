@@ -1650,10 +1650,8 @@ fn apply_templates(world: World<'_>, content: Content, runtime: &mut TrainRuntim
             && (was_observed || train.schedule.is_none())
             && let Some(settings) = station.schedule_template.as_ref().and_then(schedule_item)
         {
-            if runtime.has_driver(world, train.id) {
-                retry = true;
-                continue;
-            }
+            // The matched dock, not whether a player already holds the controls,
+            // qualifies this Depot visit. Installing the copy does not remove the driver.
             // A route failure must not mutate the currently running train.
             // Compilation may recover its wheel paths, so use a detached image.
             let Some(mut updated) = fastnbt::to_bytes(train)

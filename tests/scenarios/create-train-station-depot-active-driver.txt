@@ -1,0 +1,62 @@
+# A driver already seated in a motionless train does not hide a real paid Depot
+# install. Check the release's immediate confirmation while the train still
+# waits for station power, then the original survives the completed trip.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-train
+cmd gamemode survival tester
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+cmd item replace entity tester hotbar.0 with create:schedule[minecraft:custom_data={AlreadyDriving:72}]
+bot hotbar 0
+wait 0.5
+bot use 2440 100 2450
+await 8 Destination selected
+bot use-item main
+await 8 \[bot\] dialog button: Station Powered
+bot click-label Station Powered
+await 8 Schedule condition saved
+# Lock a real feed hopper before insertion; release it only after boarding.
+cmd setblock 2452 101 2450 minecraft:redstone_block
+cmd setblock 2451 101 2450 minecraft:hopper[facing=down,enabled=false]
+cmd tp tester 2451.5 101 2452.5 180 20
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+bot use 2451 101 2450 south
+bot expect inventory-within 5 menu 41
+await 8 \[bot\] expect inventory ok menu 41$
+bot inventory-click 32 shift-left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data block 2451 101 2450 Items[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{AlreadyDriving:72}}}]
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+cmd advancement revoke tester only create:conductor
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:conductor=false}]
+bot use 2451 100 2450 south
+await 8 Drive with W/S
+bot expect riding minecraft:item_display
+await 8 \[bot\] expect riding ok minecraft:item_display
+cmd setblock 2452 101 2450 minecraft:air
+await-cmd 12 Auto Schedule ready$ && station 2451 100 2450
+await-cmd 8 ^Test passed$ && execute unless data block 2451 101 2450 Items[0]
+# Holding the controls must not defer installing the schedule until dismount.
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Waiting for redstone Auto Schedule ready$ && station 2451 100 2450
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:conductor=true}]
+bot expect riding minecraft:item_display
+await 8 \[bot\] expect riding ok minecraft:item_display
+bot input sneak
+wait 0.5
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+bot input none
+cmd setblock 2451 99 2450 minecraft:redstone_block
+await-cmd 25 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+cmd tp tester 2451.5 101 2452.5 180 30
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+bot use 2451 100 2450 south
+await 8 Train Station schedule template returned
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{AlreadyDriving:72}}}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop
