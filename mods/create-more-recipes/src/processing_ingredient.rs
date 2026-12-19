@@ -15,7 +15,14 @@ impl ItemInput {
         tags: &impl Fn(&str) -> Option<Vec<String>>,
         stacks: ItemStacks,
     ) -> Option<Self> {
-        Shared::parse_with(raw, tags, stacks, encode).map(Self)
+        Shared::parse_with(
+            raw,
+            tags,
+            stacks,
+            encode,
+            moddedmc_processing_ingredients::unchanged_component,
+        )
+        .map(Self)
     }
     pub fn matches(&self, id: &str, saved: &[u8], stacks: ItemStacks) -> bool {
         self.0.matches(id, saved, stacks)

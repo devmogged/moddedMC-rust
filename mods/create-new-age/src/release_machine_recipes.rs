@@ -100,6 +100,7 @@ pub(crate) fn recipe_input(
             let bytes = fastnbt::to_bytes(&stack).ok()?;
             (stacks.info(&bytes)?.count == 1).then_some(bytes)
         },
+        moddedmc_processing_results::predicate_component,
     )
 }
 
@@ -107,11 +108,7 @@ pub(crate) fn result_template(
     id: &str,
     components: Option<&serde_json::Value>,
 ) -> Option<moddedmc_processing_results::ItemTemplate> {
-    moddedmc_processing_results::item_template(
-        id,
-        components,
-        moddedmc_processing_results::EnchantmentLevels::NonNegative,
-    )
+    moddedmc_processing_results::item_template(id, components)
 }
 
 // Create ProcessingOutput rolls each nominal result unit, before any machine batch multiplier.

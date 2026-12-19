@@ -317,7 +317,6 @@ impl<'a> RecipeEnvelope<'a> {{
 def machine_codec_module(rules):
     if selected := selected_machine_codec(rules):
         codec, family, ingredient, result = selected
-        level_rule = "Positive" if codec == "charging" else "NonNegative"
         ordinary_input = """|raw, tags| {
             let mut ids = std::collections::HashSet::new();
             append_ingredient(raw, tags, &mut ids);
@@ -338,6 +337,7 @@ pub(crate) fn recipe_input(
             let bytes = fastnbt::to_bytes(&stack).ok()?;
             (stacks.info(&bytes)?.count == 1).then_some(bytes)
         }},
+        moddedmc_processing_results::predicate_component,
     )
 }}
 
@@ -345,11 +345,7 @@ pub(crate) fn result_template(
     id: &str,
     components: Option<&serde_json::Value>,
 ) -> Option<moddedmc_processing_results::ItemTemplate> {{
-    moddedmc_processing_results::item_template(
-        id,
-        components,
-        moddedmc_processing_results::EnchantmentLevels::{level_rule},
-    )
+    moddedmc_processing_results::item_template(id, components)
 }}
 """
         return (machine_ingredient_module(ingredient)

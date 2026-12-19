@@ -1,23 +1,7 @@
 {
   "type": "createaddition:charging",
-  "ingredients": [
-    {
-      "type": "neoforge:components",
-      "items": "minecraft:recovery_compass",
-      "components": {
-        "minecraft:custom_data": {
-          "processing_input": 777
-        }
-      },
-      "strict": true
-    }
-  ],
+  "ingredients": [{"type": "neoforge:components", "items": "minecraft:recovery_compass", "components": {"minecraft:custom_data": {"processing_input": 777}}, "strict": true}],
   "energy": 100,
   "max_charge_rate": 50,
-  "results": [
-    {
-      "id": "minecraft:clay_ball",
-      "count": 1
-    }
-  ]
+  "results": [{"id": "minecraft:clay_ball", "count": 1}]
 }

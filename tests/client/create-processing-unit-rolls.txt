@@ -35,9 +35,9 @@ client wait_resource_pack
 client wait_chunks
 cmd gamemode survival TestClient
 client camera {"pos":[7.5,151,5.5],"yaw":0,"pitch":18}
-cmd summon minecraft:item 4.5 151.02 8.5 {Tags:["roll_press"],Item:{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{batch:7,processing_input:19}}},PickupDelay:32767s}
-cmd summon minecraft:item 8.5 152.5 8.5 {Item:{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{batch:7,processing_input:19},"minecraft:enchantment_glint_override":0b}},PickupDelay:32767s}
-cmd summon minecraft:item 12.5 152.5 8.5 {Item:{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{batch:7,processing_input:19},"minecraft:enchantment_glint_override":1b}},PickupDelay:32767s}
+cmd summon minecraft:item 4.5 151.02 8.5 {Tags:["roll_press"],Item:{id:"minecraft:recovery_compass",count:1,components:{"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:custom_data":{batch:7,processing_input:19}}},PickupDelay:32767s}
+cmd summon minecraft:item 8.5 152.5 8.5 {Item:{id:"minecraft:recovery_compass",count:1,components:{"minecraft:stored_enchantments":{"minecraft:mending":1,"minecraft:efficiency":0},"minecraft:custom_data":{batch:7,processing_input:19},"minecraft:enchantment_glint_override":0b}},PickupDelay:32767s}
+cmd summon minecraft:item 12.5 152.5 8.5 {Item:{id:"minecraft:recovery_compass",count:2,components:{"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:tooltip_display":{hide_tooltip:1b,hidden_components:["minecraft:attribute_modifiers","minecraft:enchantments"]},"minecraft:custom_data":{batch:7,processing_input:19},"minecraft:enchantment_glint_override":1b}},PickupDelay:32767s}
 client-step 100 wait_ticks {"ticks":100}
 cmd execute if entity @e[type=minecraft:item,tag=roll_press,nbt={Item:{id:"minecraft:paper"}}]
 expect ^Test passed\. Count: 1$
@@ -101,8 +101,8 @@ cmd clear TestClient minecraft:quartz
 # intersection rejects a missing custom-data component. Nothing is charged and all inputs survive.
 cmd data merge block 8 153 8 {energy:101}
 cmd data merge block 12 153 8 {Energy:201L}
-cmd summon minecraft:item 4.5 151.02 8.5 {Tags:["wrong_input"],Item:{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{batch:7,processing_input:19},"minecraft:enchantment_glint_override":1b}},PickupDelay:32767s}
-cmd summon minecraft:item 8.5 152.5 8.5 {Item:{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{batch:7,processing_input:19},"minecraft:enchantment_glint_override":1b}},PickupDelay:32767s}
+cmd summon minecraft:item 4.5 151.02 8.5 {Tags:["wrong_input"],Item:{id:"minecraft:recovery_compass",count:1,components:{"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:custom_data":{batch:7,processing_input:19},"minecraft:enchantment_glint_override":1b}},PickupDelay:32767s}
+cmd summon minecraft:item 8.5 152.5 8.5 {Item:{id:"minecraft:recovery_compass",count:1,components:{"minecraft:stored_enchantments":{"minecraft:mending":1,"minecraft:efficiency":0},"minecraft:custom_data":{batch:7,processing_input:19},"minecraft:enchantment_glint_override":1b}},PickupDelay:32767s}
 cmd summon minecraft:item 12.5 152.5 8.5 {Item:{id:"minecraft:recovery_compass",count:2},PickupDelay:32767s}
 client-step 100 wait_ticks {"ticks":100}
 cmd execute if entity @e[type=minecraft:item,tag=wrong_input,nbt={Item:{id:"minecraft:recovery_compass",count:1}}] if data block 8 151 8 HeldItem.Item{id:"minecraft:recovery_compass",count:1} if data block 12 151 8 HeldItem.Item{id:"minecraft:recovery_compass",count:2}
@@ -142,6 +142,21 @@ client look_at {"pos":[8.5,151.78,8.5]}
 client-step 5 use
 cmd clear TestClient minecraft:clay_ball 0
 expect Found 1 matching item
+# Original enchantment visibility is independent of other hidden components and whole-item visibility.
+# The earlier matching energiser stack hid its enchantments together with another component.
+cmd clear TestClient minecraft:clay_ball
+client camera {"pos":[12.5,151,6.5],"yaw":0,"pitch":30}
+client look_at {"pos":[12.5,151.78,8.5]}
+client-step 5 use
+cmd clear TestClient minecraft:clay_ball 0
+expect Found 2 matching item
+cmd data merge block 12 153 8 {Energy:201L}
+cmd summon minecraft:item 12.5 152.5 8.5 {Item:{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{batch:7,processing_input:19},"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:tooltip_display":{hide_tooltip:1b,hidden_components:["minecraft:attribute_modifiers"]}}},PickupDelay:32767s}
+client-step 100 wait_ticks {"ticks":100}
+cmd execute if data block 12 151 8 HeldItem.Item{id:"minecraft:recovery_compass",count:2}
+expect ^Test passed
+cmd data get block 12 153 8 Energy
+expect block data: 201L$
 # An unknown component rejects the *recipe*, not just its metadata; no clock or FE is spent.
 cmd data merge block 8 153 8 {energy:101}
 cmd summon minecraft:item 4.5 151.02 8.5 {Tags:["invalid_press"],Item:{id:"minecraft:clock",count:1},PickupDelay:32767s}

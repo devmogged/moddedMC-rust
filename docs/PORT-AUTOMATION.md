@@ -72,11 +72,15 @@ payload, or an interpretation of an unrecognised recipe serializer.
 
 For machine inputs, the emitted decoder indexes candidates by item ID but retains each
 typed ingredient as a predicate on the actual stack. Strict components compare complete
-component sets; non-strict predicates compare just the requested components. The shared
+component sets; non-strict predicates compare just the requested components. A legacy enchantment
+predicate retains its own tooltip flag without comparing unrelated hidden components. The shared
 evaluator also composes unions, intersections and differences. A plain item/tag recipe
 uses its existing release-specific decoder and does not read components at selection time.
 A burner that matches a normalized fluid stack or a block recipe that matches a default
 item is not an instance of a paid live-stack predicate.
+Adopting a named profile requires the target crate to depend on the two small shared
+processing crates and to pass the live item to its recipe book. Regeneration owns the
+bindings and lock entries; it does not edit a handwritten machine's payment logic.
 
 The same command owns `src/release_saved_fields.rs` through an explicit `persisted-rules.json`.
 The pinned block-entity class must load and write each selected primitive through a literal NBT key

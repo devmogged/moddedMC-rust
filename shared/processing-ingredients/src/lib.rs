@@ -9,6 +9,10 @@ use serde_json::{Map, Value as Json};
 use std::sync::Arc;
 
 type Encoder = fn(&Json, ItemStacks) -> Option<Vec<u8>>;
+type Projection = fn(&str, &Json) -> Option<(String, Value, Option<bool>)>;
+pub fn unchanged_component(key: &str, value: &Json) -> Option<(String, Value, Option<bool>)> {
+    Some((key.to_owned(), json_to_nbt(value)?, None))
+}
 
 const MAX_DEPTH: usize = 12;
 const MAX_NODES: usize = 64;
@@ -31,6 +35,14 @@ impl Components {
                 stacks
                     .component(actual, key)
                     .is_some_and(|read| value.matches(&read))
+                    && value.hidden.is_none_or(|expected| {
+                        component_hidden(
+                            stacks
+                                .component(actual, "minecraft:tooltip_display")
+                                .as_deref(),
+                            key,
+                        ) == Some(expected)
+                    })
             }),
         }
     }
@@ -41,7 +53,29 @@ impl Components {
 struct ComponentValue {
     bytes: Vec<u8>,
     decoded: Value,
+    hidden: Option<bool>,
 }
+
+/// The native tooltip may be absent, have no hidden entries, hide this key, or hide
+/// another key. Its separate whole-item hide flag did not belong to old enchantments.
+fn component_hidden(bytes: Option<&[u8]>, key: &str) -> Option<bool> {
+    let Some(bytes) = bytes else {
+        return Some(false);
+    };
+    let mut root = fastnbt::from_bytes::<HashMap<String, Value>>(bytes).ok()?;
+    let Value::Compound(tip) = root.remove("value")? else {
+        return None;
+    };
+    match tip.get("hidden_components") {
+        None => Some(false),
+        Some(Value::List(keys)) if keys.iter().all(|k| matches!(k, Value::String(_))) => Some(
+            keys.iter()
+                .any(|k| matches!(k,Value::String(id) if id==key)),
+        ),
+        _ => None,
+    }
+}
+
 impl ComponentValue {
     fn matches(&self, actual: &[u8]) -> bool {
         self.bytes == actual
@@ -101,6 +135,7 @@ impl ItemInput {
         tags: &impl Fn(&str) -> Option<Vec<String>>,
         stacks: ItemStacks,
         encode: Encoder,
+        project: Projection,
     ) -> Option<Self> {
         let mut budget = Budget::default();
         let rules = compile(
@@ -109,6 +144,7 @@ impl ItemInput {
                 tags,
                 stacks,
                 encode,
+                project,
             },
             &mut budget,
             0,
@@ -163,6 +199,7 @@ struct Native<'a, F> {
     tags: &'a F,
     stacks: ItemStacks,
     encode: Encoder,
+    project: Projection,
 }
 
 impl<F: Fn(&str) -> Option<Vec<String>>> Lookup for Native<'_, F> {
@@ -189,10 +226,11 @@ impl<F: Fn(&str) -> Option<Vec<String>>> Lookup for Native<'_, F> {
         }
         let mut parts = Vec::new();
         for (key, expected) in patch {
-            let actual = self.stacks.component(&template, key)?;
+            let (key, expected, hidden) = (self.project)(key, expected)?;
+            let actual = self.stacks.component(&template, &key)?;
             let saved: HashMap<String, Value> = fastnbt::from_bytes(&actual).ok()?;
             // An ignored patch must not turn into a broader guard.
-            if saved.get("value")? != &json_to_nbt(expected)? {
+            if saved.get("value")? != &expected {
                 return None;
             }
             parts.push((
@@ -200,6 +238,7 @@ impl<F: Fn(&str) -> Option<Vec<String>>> Lookup for Native<'_, F> {
                 ComponentValue {
                     bytes: actual,
                     decoded: Value::Compound(saved),
+                    hidden,
                 },
             ));
         }
@@ -451,6 +490,7 @@ impl RecipeInput {
         tags: &mut F,
         plain: impl FnOnce(&Json, &mut F) -> Option<Vec<String>>,
         encode: Encoder,
+        project: Projection,
     ) -> Option<Self> {
         if !needs_predicate(raw) {
             return Some(Self::plain(plain(raw, tags)?));
@@ -462,6 +502,7 @@ impl RecipeInput {
             &|tag| Some((tags.borrow_mut())(tag)),
             stacks,
             encode,
+            project,
         )?);
         Some(Self {
             ids: guard.ids().cloned().collect(),
@@ -560,6 +601,7 @@ mod tests {
                                 k,
                                 ComponentValue {
                                     decoded: Value::Byte(bytes[0] as i8),
+                                    hidden: None,
                                     bytes,
                                 },
                             )
@@ -683,6 +725,7 @@ mod tests {
         let expected = ComponentValue {
             bytes: ab.to_vec(),
             decoded: fastnbt::from_bytes(ab).unwrap(),
+            hidden: None,
         };
         assert!(expected.matches(ba));
         let mut changed = *ba;

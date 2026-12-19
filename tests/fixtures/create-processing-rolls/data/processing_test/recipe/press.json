@@ -1,6 +1,6 @@
 {
   "type": "create:pressing",
-  "ingredients": [{"type": "neoforge:components","items": "minecraft:recovery_compass","components": {"minecraft:custom_data": {"processing_input": 19,"batch": 7}},"strict": true}],
+  "ingredients": [{"type": "neoforge:components","items": "minecraft:recovery_compass","components": {"minecraft:custom_data": {"processing_input": 19,"batch": 7},"minecraft:enchantments": {"levels": {"minecraft:unbreaking": 1},"show_in_tooltip": true}},"strict": true}],
   "results": [
     {"id": "minecraft:paper", "components": {
       "minecraft:custom_data": {"processing_marker": 17},
