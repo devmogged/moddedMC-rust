@@ -1,0 +1,85 @@
+# Create 6.0.10: a moving contact closes a real redstone circuit only for the correctly facing receiver.
+seed 606
+area -8 145 -8 17 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -7 149 -7 16 149 7 minecraft:smooth_stone
+cmd fill -6 150 -6 16 156 7 minecraft:air
+cmd setblock 0 149 0 create:creative_motor[facing=up]
+tick 10
+cmd kinetics 0 149 0 0
+expect ^create:creative_motor.*at 0 149 0 Speed=0\s
+cmd setblock 0 150 0 create:mechanical_bearing[facing=up]
+cmd setblock 0 151 0 minecraft:slime_block
+cmd setblock 1 151 0 create:redstone_contact[facing=east,powered=false]
+cmd setblock 1 151 -2 create:redstone_contact[facing=south,powered=false]
+cmd setblock 0 151 -2 create:redstone_contact[facing=west,powered=false]
+cmd setblock 2 151 -2 minecraft:redstone_lamp[lit=false]
+cmd setblock -1 151 -2 minecraft:redstone_lamp[lit=false]
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[4.5,150,-6.5],"yaw":32,"pitch":-7}
+client look_at {"pos":[1.5,151.5,-1.5]}
+client wait_chunks
+cmd execute if block 1 151 0 create:redstone_contact[facing=east,powered=false] if block 1 151 -2 create:redstone_contact[facing=south,powered=false] if block 0 151 -2 create:redstone_contact[facing=west,powered=false] if block 2 151 -2 minecraft:redstone_lamp[lit=false] if block -1 151 -2 minecraft:redstone_lamp[lit=false] run say moving_contact_off
+expect \bmoving_contact_off$
+client screenshot {"name":"moving-contact-off","hide_hud":true}
+cmd kinetics 0 149 0 1
+tick 230
+cmd execute if block 1 151 0 minecraft:air if block 1 151 -2 create:redstone_contact[facing=south,powered=true] if block 0 151 -2 create:redstone_contact[facing=west,powered=false] if block 2 151 -2 minecraft:redstone_lamp[lit=true] if block -1 151 -2 minecraft:redstone_lamp[lit=false] run say moving_contact_correct_only
+expect \bmoving_contact_correct_only$
+cmd data get block 0 150 0 Bearing.Angle
+expect following block data: [67][0-9](?:\.[0-9]+)?f$
+client screenshot {"name":"moving-contact-right-receiver","hide_hud":true}
+tick 45
+cmd execute if block 1 151 -2 create:redstone_contact[facing=south,powered=false] if block 0 151 -2 create:redstone_contact[facing=west,powered=false] if block 2 151 -2 minecraft:redstone_lamp[lit=false] if block -1 151 -2 minecraft:redstone_lamp[lit=false] run say moving_contact_released
+expect \bmoving_contact_released$
+cmd data get block 0 150 0 Bearing.Angle
+expect following block data: [89][0-9](?:\.[0-9]+)?f$
+cmd kinetics 0 149 0 0
+tick 15
+cmd execute if block 0 151 -1 create:redstone_contact[facing=north,powered=false] if block 2 151 -2 minecraft:redstone_lamp[lit=false] if block -1 151 -2 minecraft:redstone_lamp[lit=false] run say moving_contact_settled
+expect \bmoving_contact_settled$
+client screenshot {"name":"moving-contact-settled","hide_hud":true}
+
+# Both Clockwork hands drive their own lamps. Dials are frozen at each prescribed time.
+cmd gamerule minecraft:advance_time false
+cmd time set 21250
+cmd setblock 9 149 4 create:creative_motor[facing=up]
+tick 10
+cmd kinetics 9 149 4 0
+expect ^create:creative_motor.*at 9 149 4 Speed=0\s
+cmd setblock 9 150 4 create:clockwork_bearing[facing=up]
+cmd setblock 9 151 4 minecraft:slime_block
+cmd setblock 10 151 4 create:redstone_contact[facing=east,powered=false]
+cmd setblock 9 152 4 minecraft:honey_block
+cmd setblock 8 152 4 create:redstone_contact[facing=west,powered=false]
+cmd setblock 9 151 6 create:redstone_contact[facing=north,powered=false]
+cmd setblock 9 152 2 create:redstone_contact[facing=south,powered=false]
+cmd setblock 10 151 6 minecraft:redstone_lamp[lit=false]
+cmd setblock 8 152 2 minecraft:redstone_lamp[lit=false]
+client camera {"pos":[13.5,150,4.5],"yaw":90,"pitch":0}
+client look_at {"pos":[9.5,151.5,4.5]}
+client wait_chunks
+cmd kinetics 9 149 4 15
+tick 75
+cmd execute if block 10 151 4 minecraft:air if block 8 152 4 minecraft:air if block 9 151 6 create:redstone_contact[facing=north,powered=true] if block 9 152 2 create:redstone_contact[facing=south,powered=true] if block 10 151 6 minecraft:redstone_lamp[lit=true] if block 8 152 2 minecraft:redstone_lamp[lit=true] run say moving_contact_both_hands
+expect \bmoving_contact_both_hands$
+client screenshot {"name":"moving-contact-both-clockwork-hands","hide_hud":true}
+cmd time set 21500
+tick 50
+cmd execute if block 9 151 6 create:redstone_contact[facing=north,powered=true] if block 10 151 6 minecraft:redstone_lamp[lit=true] if block 9 152 2 create:redstone_contact[facing=south,powered=false] if block 8 152 2 minecraft:redstone_lamp[lit=false] run say moving_contact_only_hour
+expect \bmoving_contact_only_hour$
+client screenshot {"name":"moving-contact-only-hour","hide_hud":true}
+cmd kinetics 9 149 4 0
+tick 12
+cmd execute if block 9 151 6 create:redstone_contact[facing=north,powered=false] if block 10 151 6 minecraft:redstone_lamp[lit=false] if block 8 152 2 minecraft:redstone_lamp[lit=false] run say moving_contact_clock_released
+expect \bmoving_contact_clock_released$
+client assert_no_render_errors
+client disconnect
+stop

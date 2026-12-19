@@ -157,6 +157,13 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] A Basin recipe filter chooses the primary item result, or the first fluid when the recipe produces only fluids. A recipe that does not match leaves its inputs untouched.
   The [cold item case](../tests/scenarios/create-basin-recipe-filter.txt) preserves owned filters and refuses a Press's secondary byproduct. The [fluid list case](../tests/scenarios/create-basin-fluid-recipe-filter.txt) installs and later returns an owned List Filter while producing one 125 mB bioethanol batch. The [brewing case](../tests/scenarios/create-basin-brewing-result-filter.txt) keeps the inputs until a plate matches the brewed potion rather than its water. The [stock Java case](../tests/client/create-basin-recipe-filter.txt) installs and recovers a marked List Filter and drives both item and fluid output plates in Survival.
 - [x] Contraptions
+- [x] A Redstone Contact moved by a piston, gantry, or rope pulley powers a fixed opposing contact and releases it when the contraption moves away.
+  Native [piston](../tests/scenarios/create-piston-moving-contacts.txt), [gantry](../tests/scenarios/create-gantry-moving-contacts.txt) and [rope pulley](../tests/scenarios/create-rope-pulley-moving-contacts.txt) cases reject a same-facing receiver. The piston retains its active receiver after a cold restart, then releases it and leaves a valid stationary pair working.
+- [x] A Redstone Contact on a mechanical bearing or windmill uses its rotated facing, powering only the opposing receiver.
+  The [cold bearing](../tests/scenarios/create-bearing-moving-contacts.txt) and [windmill](../tests/scenarios/create-windmill-moving-contacts.txt) cases drive real lamps. The [stock Java case](../tests/client/create-moving-contact-actuator-family.txt) shows the correctly facing lamp light and go dark while the wrong-facing lamp stays off.
+- [x] Both Clockwork hands use their own moving Redstone Contact receiver; moving one hand away does not release the other's signal.
+  The [cold Clockwork case](../tests/scenarios/create-clockwork-dual-moving-contacts.txt) lights both lamps across restart before moving only the minute hand. The [stock Java case](../tests/client/create-moving-contact-actuator-family.txt) sees both lamps, then only the hour lamp, and finally neither after stopping.
+- [ ] Train- and minecart-mounted Redstone Contacts activate opposing fixed receivers as their carriages pass.
 - [x] Boilers and steam engines
 - [x] Packages, chain conveyors and mail
 - [x] Displays and redstone controls
