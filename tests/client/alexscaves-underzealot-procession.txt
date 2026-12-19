@@ -27,6 +27,8 @@ tick 550
 tick 400
 cmd execute if entity @e[tag=ritual_leader,nbt={Passengers:[{Tags:["ritual_prey"]}]}] unless entity @e[type=alexscaves:watcher,x=4242,y=81,z=4242,dx=33,dy=13,dz=24]
 expect ^Test passed$
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/underzealot_sacrifice=false}]
+expect ^Test passed\. Count: 1$
 client screenshot {"name":"underzealot-physical-gloomoth-captive"}
 cmd summon alexscaves:underzealot 4247.5 82 4256.5 {PersistenceRequired:1b,Tags:["ritual_follower"]}
 cmd summon alexscaves:underzealot 4252.5 82 4259.5 {PersistenceRequired:1b,Tags:["ritual_follower"]}
@@ -43,6 +45,8 @@ expect ^Test passed$
 client assert_sound {"id":"alexscaves:underzealot_chant","since_tick":0}
 client assert_sound {"id":"alexscaves:underzealot_transformation","since_tick":0}
 client assert_sound {"id":"alexscaves:watcher_spawn","since_tick":0}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/underzealot_sacrifice=true}]
+expect ^Test passed\. Count: 1$
 client screenshot {"name":"underzealot-watcher-ritual-result"}
 # Once the captive has transformed, a former follower, not a newly spawned
 # idle guard, must resume ordinary melee against a real Survival player.

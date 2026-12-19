@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:guano"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.guano.title",
+      "fallback": "Guano"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.guano.desc",
+      "fallback": "Obtain Guano."
+    }
+  },
+  "parent": "alexscaves:alexscaves/discover_forlorn_hollows",
+  "criteria": {
+    "guano": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexscaves:guano"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}
