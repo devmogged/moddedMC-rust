@@ -381,10 +381,14 @@ impl View {
     }
 
     fn switches_compression(self, old: Self) -> bool {
-        self.compression != old.compression
+        (self.compression != old.compression
+            || self.compression
+                && self.compression_width == old.compression_width
+                && self.base_limit != old.base_limit)
             && Self {
                 compression: old.compression,
                 compression_width: old.compression_width,
+                base_limit: old.base_limit,
                 ..self
             } == old
     }
@@ -412,13 +416,8 @@ impl View {
                 take: false,
                 insert: false,
             });
-            access[self.upgrade_range()].fill(Access {
-                take: true,
-                insert: false,
-            });
-        } else {
-            access[self.upgrade_range()].fill(STORAGE_ACCESS);
         }
+        access[self.upgrade_range()].fill(STORAGE_ACCESS);
         access
     }
 
@@ -435,7 +434,7 @@ impl View {
         if self.compression
             && page.index == 0
             && let Some(world) = world
-            && let Some(quoted) = compression::projection(world, inventory)
+            && let Some(quoted) = compression::projection(world, inventory, self.base_limit)
         {
             stacks.get_mut(..quoted.len())?.clone_from_slice(&quoted);
         }
@@ -812,8 +811,10 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         return;
     };
     if view.compression {
-        if let Some(removed) = compression::change(&mut event, &container, page, view, inventory) {
-            if removed {
+        if let Some(changed_view) =
+            compression::change(&mut event, &container, page, view, inventory)
+        {
+            if changed_view {
                 pages::schedule_view_mode(world, event.change.player_uuid, view);
             }
             upgrade_visual::refresh(world, container.position);
