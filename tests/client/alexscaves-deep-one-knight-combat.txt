@@ -72,13 +72,20 @@ cmd effect give TestClient minecraft:instant_health 1 5 true
 tick 1
 cmd data get entity TestClient Health
 expect data: 20(?:\.0)?f$
-cmd execute as @e[tag=knight,limit=1] at @s run tp TestClient ~ ~ ~1.9 180 8
+# Place both subjects inside the clear corridor, not across the trident's
+# catcher wall. A loose health bound could otherwise accept unrelated damage.
+cmd tp @e[tag=knight,limit=1] 3618.5 150 3618.5 0 0
+cmd tp TestClient 3618.5 150 3620.4 180 8
 cmd gamemode survival TestClient
+cmd execute if block 3618 150 3619 minecraft:air if block 3618 151 3619 minecraft:air
+expect ^Test passed$
+cmd execute as @e[tag=knight,limit=1] at @s if entity @a[name=TestClient,gamemode=survival,distance=1.8..2.0]
+expect ^Test passed\. Count: 1$
 cmd damage @e[tag=knight,limit=1] 1 minecraft:player_attack by TestClient
 expect ^Applied 1 damage to Drowned$
 tick 20
 cmd data get entity TestClient Health
-expect data: (?:[1-9]|1[0-9])(?:\.\d+)?f$
+expect data: 10(?:\.0)?f$
 cmd execute unless entity @e[type=minecraft:trident]
 expect ^Test passed$
 cmd data get entity @e[tag=knight,limit=1] equipment.mainhand.id
