@@ -76,7 +76,7 @@ expect ^Test passed\. Count: 1$
 cmd data get block 4 149 2 OutputTanks[0].TankContent.Fluid.amount
 expect block data: 750$
 cmd clear TestClient minecraft:glass_bottle 0
-expect Found 1 matching item
+expect No items were found
 client camera {"pos":[4.5,150,0.5],"yaw":0,"pitch":-55}
 client-step 50 use {"ticks":40}
 cmd execute if entity @a[name=TestClient,nbt={active_effects:[{id:"alexscaves:magnetizing"}]}]
