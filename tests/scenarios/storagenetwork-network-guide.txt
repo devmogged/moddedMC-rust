@@ -1,0 +1,36 @@
+# A Survival player can hold and read the guide in either hand without spending it.
+mods target/mods/storagenetwork.mmc
+start
+await 30 moddedmc: loaded storagenetwork
+botstart reader
+await 30 \[bot\] joined as reader
+cmd gamemode survival reader
+cmd item replace entity reader hotbar.0 with storagenetwork:network_book
+await-cmd 8 Found 1 matching item && clear reader storagenetwork:network_book 0
+bot hotbar 0
+bot use-item main
+await 10 \[bot\] dialog: (?=.*Getting Started)(?=.*Blocks)(?=.*Cables)(?=.*Remotes)(?=.*Upgrades).*Network Guide
+bot click storagenetwork:network_guide/entry/getstarted
+await 10 \[bot\] dialog: .*Network Setup
+bot click storagenetwork:network_guide/entry/gs_setup
+await 10 \[bot\] dialog: (?=.*Network Setup)(?=.*Root)(?=.*Link Cable).*Request Table
+bot click storagenetwork:network_guide/entry/getstarted
+await 10 \[bot\] dialog: .*Network Setup
+bot click storagenetwork:network_guide/entry/root
+await 10 \[bot\] dialog: (?=.*Getting Started)(?=.*Blocks).*Network Guide
+bot click storagenetwork:network_guide/entry/remotes
+await 10 \[bot\] dialog: .*Network Builder Remote
+bot click storagenetwork:network_guide/entry/builder_remote
+await 10 \[bot\] dialog: (?=.*Network Builder Remote)(?=.*Root)
+await-cmd 8 Found 1 matching item && clear reader storagenetwork:network_book 0
+cmd item replace entity reader hotbar.0 with minecraft:air
+bot click storagenetwork:network_guide/entry/root
+wait 0.5
+reject \[bot\] dialog:
+cmd item replace entity reader weapon.offhand with storagenetwork:network_book
+bot use-item off
+await 10 \[bot\] dialog: (?=.*Getting Started)(?=.*Upgrades).*Network Guide
+await-cmd 8 Found 1 matching item && clear reader storagenetwork:network_book 0
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:
