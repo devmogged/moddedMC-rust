@@ -6,7 +6,20 @@
     "minecraft:gameplay/creature_world_gen_spawn_probability": 0.04,
     "minecraft:gameplay/natural_mob_spawns": {
       "argument": {
-        "spawn_costs": {},
+        "spawn_costs": {
+          "alexscaves:caniac": {
+            "charge": 1.1,
+            "energy_budget": 0.3
+          },
+          "alexscaves:gumbeeper": {
+            "charge": 1.0,
+            "energy_budget": 0.3
+          },
+          "alexscaves:caramel_cube": {
+            "charge": 0.9,
+            "energy_budget": 0.15
+          }
+        },
         "spawns_by_category": {
           "ambient": [],
           "axolotls": [],

@@ -7,7 +7,7 @@ use moddedmc_api::{
     mobs::{self, AttributeOperation, MobsExtension},
 };
 
-const ID: &str = "alexscaves:caniac";
+pub(crate) const ID: &str = "alexscaves:caniac";
 const SPEED: &str = "minecraft:movement_speed";
 const RUNNING: &str = "alexscaves:caniac_pursuit_speed";
 
