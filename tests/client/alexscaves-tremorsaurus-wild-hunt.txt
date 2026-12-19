@@ -60,6 +60,10 @@ client wait_chunks
 client screenshot {"name":"tremorsaurus-wild-roar-and-bite"}
 cmd kill @e[tag=tremor_stock_bite]
 cmd kill @e[tag=grott_stock]
+# Advance native death removal before looking for a second egg-spawned adult.
+tick 24
+cmd execute unless entity @e[tag=tremor_stock_bite] unless entity @e[tag=grott_stock]
+expect ^Test passed$
 cmd gamemode creative TestClient
 client teleport {"pos":[1365.5,150,1518.5],"tolerance":0.2}
 cmd setblock 1360 150 1518 minecraft:dispenser[facing=east]

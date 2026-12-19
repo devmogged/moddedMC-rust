@@ -45,6 +45,8 @@ await-cmd 22 following entity data: (?:[1-4][0-9]|[1-9])(?:\.[0-9]+)?f$ && data 
 await-cmd 5 ^Test passed$ && execute if block 1345 149 1511 minecraft:stone if block 1352 149 1511 minecraft:stone
 cmd kill @e[tag=biting_tremor]
 cmd kill @e[tag=bite_prey]
+# Wait past native death removal so the next egg cannot retag the previous adult.
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=biting_tremor] unless entity @e[tag=bite_prey]
 # The next adult uses the original flying-prey branch, not a damage test command.
 cmd setblock 1360 150 1518 minecraft:dispenser[facing=east]
 cmd item replace block 1360 150 1518 container.0 with alexscaves:spawn_egg_tremorsaurus
@@ -67,6 +69,7 @@ await 12 \[bot\] (?:entity )?sound: (?:alexscaves:)?tremorsaurus_throw
 await-cmd 5 ^Test passed$ && execute if entity @e[tag=shaking_tremor] if block 1369 149 1518 minecraft:stone
 cmd kill @e[tag=shaking_tremor]
 cmd execute if entity @e[tag=shake_prey] run kill @e[tag=shake_prey]
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=shaking_tremor] unless entity @e[tag=shake_prey]
 # A third original adult acquires an ordinary nearby Survival player, not a
 # forced attack target. The same harness was Creative and unharmed above.
 cmd tp witness 1347.5 150 1511.5 90 0
