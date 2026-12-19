@@ -164,13 +164,18 @@ pub(crate) fn change(
     {
         return None;
     }
-    let width = width(inventory.entity_data())?;
-    if page.index != 0 || width > page.item_count() {
+    if width(inventory.entity_data())? > inventory.capacity() {
         return None;
     }
-    let ordinary = width..page.item_count();
+    let width = view.protected_prefix(page);
+    let range = page.range();
+    let ordinary = (range.start + width)..range.end;
     let mut expected = event.change.before_slots()?;
-    let projected = view.menu_stacks(Some(event.change.world), page, &inventory)?;
+    let projected = if width == 0 {
+        Vec::new()
+    } else {
+        view.menu_stacks(Some(event.change.world), page, &inventory)?
+    };
     let matches = |slot: usize, actual: Option<&[u8]>| {
         let prior = projected.get(slot).and_then(Option::as_deref);
         match (prior, actual) {
