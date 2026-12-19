@@ -10,7 +10,9 @@
   "file_policy": "all",
   "fluid_recipes": {
     "namespace": "create_new_age",
-    "serializer": "create:mixing",
-    "conditions": "unconditional"
+    "conditions": "unconditional",
+    "serializers": [
+      "create:mixing"
+    ]
   }
 }

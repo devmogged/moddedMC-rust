@@ -10,8 +10,12 @@
   "file_policy": "all",
   "fluid_recipes": {
     "namespace": "createaddition",
-    "serializer": "createaddition:liquid_burning",
     "conditions": "preserve",
-    "exclude_prefix": "compat/"
+    "exclude_prefix": "compat/",
+    "serializers": [
+      "create:filling",
+      "create:mixing",
+      "createaddition:liquid_burning"
+    ]
   }
 }

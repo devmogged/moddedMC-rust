@@ -3,6 +3,8 @@ seed 12345
 area -8 96 -8 12 112 12
 properties gamemode=survival
 gamerules deterministic
+# The Survival hand and burner are settled together against a real saved player.
+properties save-player-data=true
 world-file ../fixtures/sized-fluid-inputs/data/createaddition/recipe/liquid_burning/lava.json datapacks/sized-inputs/data/createaddition/recipe/liquid_burning/lava.json
 world-file ../fixtures/sized-fluid-inputs/data/fluid_test/recipe/player_fuels/lava.json datapacks/sized-inputs/data/fluid_test/recipe/player_fuels/lava.json
 world-file ../fixtures/sized-fluid-inputs/pack.mcmeta datapacks/sized-inputs/pack.mcmeta
@@ -41,7 +43,6 @@ client assert_result {"pointer":"/target/block_pos","equals":[0,100,1]}
 client-step 5 use {"ticks":1}
 client-step 15 wait_ticks {"ticks":15}
 cmd data get block 0 100 1
-cmd data get entity TestClient SelectedItem
 cmd execute if block 0 100 1 createaddition:liquid_blaze_burner[blaze=seething]
 expect ^Test passed$
 cmd data get block 0 100 1 TankContent.Fluid.amount
@@ -69,7 +70,6 @@ client assert_result {"pointer":"/target/block_pos","equals":[3,100,1]}
 client-step 5 use {"ticks":1}
 client-step 15 wait_ticks {"ticks":15}
 cmd data get block 3 100 1
-cmd data get entity TestClient SelectedItem
 cmd execute if block 3 100 1 createaddition:liquid_blaze_burner[blaze=kindled] unless data block 3 100 1 TankContent.Fluid
 expect ^Test passed$
 cmd clear TestClient minecraft:bucket 0
@@ -95,7 +95,6 @@ client assert_result {"pointer":"/target/block_pos","equals":[6,100,1]}
 client-step 5 use {"ticks":1}
 client-step 15 wait_ticks {"ticks":15}
 cmd data get block 6 100 1
-cmd data get entity TestClient SelectedItem
 cmd execute if block 6 100 1 createaddition:liquid_blaze_burner[blaze=seething]
 expect ^Test passed$
 cmd data get block 6 100 1 TankContent.Fluid.amount

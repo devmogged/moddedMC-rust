@@ -32,12 +32,19 @@ class MechanicalTest(unittest.TestCase):
         release = SimpleNamespace(inline_bucket=1000, issues={}, data={
             "demo/recipe/extra/subfolder.json": entry, "other/recipe/oil.json": entry,
             "demo/recipe/compat/legacy.json": ({"type": source["type"], "input": {}}, b"")})
-        rule = {"fluid_recipes": {"namespace": "demo", "serializer": source["type"],
+        rule = {"fluid_recipes": {"namespace": "demo", "serializers": [source["type"]],
                                   "conditions": "preserve", "exclude_prefix": "compat/"}}
         files = port_recipes.machine_fluid_resources(release, rule)
         self.assertEqual(set(files), {"resources/data/demo/recipe/extra/subfolder.json"})
         self.assertEqual(json.loads(next(iter(files.values())))["ingredients"], [
             {"type": "neoforge:single", "fluid": "minecraft:lava", "amount": 1000}])
+        rule["fluid_recipes"]["serializers"].append("create:filling")
+        with self.assertRaisesRegex(ValueError, "no demo sized-fluid recipes for create:filling"):
+            port_recipes.machine_fluid_resources(release, rule)
+        rule["fluid_recipes"]["serializers"] = [source["type"], source["type"]]
+        with self.assertRaisesRegex(ValueError, "supported fluid consumers"):
+            port_recipes.machine_fluid_resources(release, rule)
+        rule["fluid_recipes"]["serializers"] = [source["type"]]
         rule["fluid_recipes"].pop("exclude_prefix")
         with self.assertRaisesRegex(ValueError, "expected one sized fluid input"):
             port_recipes.machine_fluid_resources(release, rule)

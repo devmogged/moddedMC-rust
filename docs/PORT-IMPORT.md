@@ -11,9 +11,10 @@ sources: never infer one from the output item's namespace. Unknown or conflictin
 representations do not activate a machine recipe. The offline selector cannot know a player's
 tag contents and does not simulate them.
 
-The same machine rules can own a reviewed namespace and serializer's `fluid_recipes`.
-Create's filling recipes, Crafts & Additions liquid fuels and New Age's Thorium mixing
-recipe regenerate into the native ports from their pinned jars. The common sized fluid
+Machine rules can own the native recipes for a reviewed namespace and set of serializers
+under `fluid_recipes`. The current three releases generate 42 packaged recipes: Create's
+Mixing, Compacting and Spout inputs, Crafts & Additions' Basin, Spout and burner fuels,
+and New Age's Thorium mixing recipe. The common sized fluid
 input understands direct IDs, tags and component-tested holder sets; a missing NeoForge
 size is one bucket, not zero. Fabric droplet conversion still requires source-specific
 units. A burner checks a one-bucket plain sample but spends only 100 mB; a Basin or

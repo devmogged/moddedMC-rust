@@ -21,9 +21,10 @@ client hotbar_select {"slot":0}
 cmd tp TestClient 1.5 149 0.5
 cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
 client-step 5 wait_ticks {"ticks":5}
-client look_at {"pos":[1.5,149.6,2.5]}
+client look_at {"pos":[1.13,149.28,2.04]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,149,2]}
 client-step 5 use
+cmd data get block 1 149 2
 cmd data get block 1 149 2 InputTanks[0].TankContent.Fluid.amount
 expect block data: 1000$
 cmd clear TestClient minecraft:bucket 0
@@ -66,12 +67,12 @@ expect ^Test passed$
 cmd tp TestClient 1.5 149 0.5
 client hotbar_select {"slot":8}
 client-step 5 wait_ticks {"ticks":5}
-client look_at {"pos":[1.5,149.6,2.5]}
+client look_at {"pos":[1.13,149.28,2.04]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,149,2]}
 client-step 5 use
 client-step 16 wait_ticks {"ticks":16}
 cmd clear TestClient create_new_age:thorium 0
-expect Found 2 matching items
+expect Found 2 matching item
 cmd execute unless data block 1 149 2 OutputItems.Items[0]
 expect ^Test passed$
 stop

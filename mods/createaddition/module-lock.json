@@ -28,6 +28,9 @@
     "machine": {
       "path": "src/release_machine_recipes.rs",
       "resources": {
+        "resources/data/createaddition/recipe/filling/cake.json": "42026c6ddbe1cca0d883a70a80e0fb3940663514cab1df53512b8e733a0cb1fc",
+        "resources/data/createaddition/recipe/filling/chocolate_cake.json": "e8c7a40986da001bb1d54c2c0dec28f65fbc9135f411ac8ad73c6ba1898f0d73",
+        "resources/data/createaddition/recipe/filling/honey_cake.json": "d32c0d283c497382b2a81fa42031cfbdec13c7594d55c4fe701efa9d358073c2",
         "resources/data/createaddition/recipe/liquid_burning/biodiesel.json": "c0b7784ba2d839d7e36cee618ae97fd6cf0eca8681a4fbaa387e964c5b8b149e",
         "resources/data/createaddition/recipe/liquid_burning/biofuel.json": "2580a8b3b23c5dab0690d87702d213b074df925de2ac5f9118bc7ed2c2be0788",
         "resources/data/createaddition/recipe/liquid_burning/creosote.json": "166d73a6daec50560efd111e12087887815d53c09b934981aa13d21acbda0b99",
@@ -36,10 +39,19 @@
         "resources/data/createaddition/recipe/liquid_burning/ethanol.json": "1ba64de748147fdb9884ece2de7ab7f4885bc11d394faf042177733aece7da99",
         "resources/data/createaddition/recipe/liquid_burning/gasoline.json": "f962a21307eabbcb0a5ddba3e375d409318fb27e012d4025783977791c721f92",
         "resources/data/createaddition/recipe/liquid_burning/lava.json": "9a7ac89a705208e7e26f5676c5f4977848c704c4fd0a15479ec9fe8643d53b86",
-        "resources/data/createaddition/recipe/liquid_burning/plantoil.json": "9524652afc4b275f864fbd74ec0103221134adb67aa4f2bc57fe396031224a4d"
+        "resources/data/createaddition/recipe/liquid_burning/plantoil.json": "9524652afc4b275f864fbd74ec0103221134adb67aa4f2bc57fe396031224a4d",
+        "resources/data/createaddition/recipe/mixing/biomass_from_crops.json": "7c3536f3d7c9084360d594932292126cd4b20688e41109a6ad245918cdbfd542",
+        "resources/data/createaddition/recipe/mixing/biomass_from_flowers.json": "743ed0c190845a2c37a3ec61c8b885d4670b4cd7db7ff4e0781eddb5bc41d337",
+        "resources/data/createaddition/recipe/mixing/biomass_from_honeycomb.json": "4ccca569871b14e6b8729f6794071b8d260721a029b2039f373d8779bf198c03",
+        "resources/data/createaddition/recipe/mixing/biomass_from_leaves.json": "bbbe4f7e0da68566eada7601003e1b5b699bd4e3b9dff9dabca5bc697b77ec6e",
+        "resources/data/createaddition/recipe/mixing/biomass_from_plant_foods.json": "bc3c7b552ea933f849364a8a52601767f60777bac4bc4f819a290d35abbcca69",
+        "resources/data/createaddition/recipe/mixing/biomass_from_plants.json": "df0f9de0a56f94f1719725ba15e6151907805c93e530d6594b3d050f5f32dfb1",
+        "resources/data/createaddition/recipe/mixing/biomass_from_saplings.json": "8d6e34096758a0357ba962376791f1aabb5b0332b3e5dced7f46cee589bb17e4",
+        "resources/data/createaddition/recipe/mixing/biomass_from_stricks.json": "53f03b7419e9675485c8ab8ef4a53e25cfb523796b490b58bd3145ad992cea80",
+        "resources/data/createaddition/recipe/mixing/netherrack.json": "b961f38e94aecaa1cef6b41716ac0835444aa6f1cdc7577dd734463b2230bf6c"
       },
       "rules": {
-        "machine-rules.json": "f31b9cc54ff601c55bf9a210130f9c29a10268d6bd2344a64bc23ef6d4aa0a0d"
+        "machine-rules.json": "8543571a5a4df130c4cdf9b7b120d7ec0ab842402b1e1867c66e55db1a9c2ca4"
       },
       "sha256": "9137ae117bb9d6526a81f06cb218ac611f680ec590ca9c2117dbbce7309c4869"
     },

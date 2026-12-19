@@ -75,7 +75,9 @@ impl SizedFluidInput {
                 let Value::Compound(fields) = fastnbt::to_value(raw).ok()? else {
                     return None;
                 };
-                Some((fields, strict))
+                // The existing normalized legacy format uses an empty component
+                // map as "no filter"; an explicitly strict NeoForge predicate is different.
+                (!legacy || !fields.is_empty()).then_some((fields, strict))
             } else {
                 None
             };
@@ -163,6 +165,8 @@ mod tests {
         let mut raw = json!({"type":"neoforge:components","fluids":["water","minecraft:lava"],"components":{},"strict":true});
         let marked = fastnbt::to_value(json!({"test:colour":"red","test:other": 3})).unwrap();
         let parse = |raw: &Json| SizedFluidInput::parse(raw, |_| panic!("direct holders")).unwrap();
+        let legacy = json!({"type":"fluid_stack","fluid":"water","amount":25,"components":{}});
+        assert!(parse(&legacy).matches_kind("minecraft:water", Some(&marked)));
         let plain = parse(&raw);
         assert_eq!(plain.plain_ids_at(1000).count(), 2);
         assert!(!plain.matches_kind("minecraft:water", Some(&marked)));

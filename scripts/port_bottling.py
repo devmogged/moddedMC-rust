@@ -33,10 +33,7 @@ def normalize(value, bucket=1000):
     if len(items) != 1 or items[0].get("chance", 1) != 1 or items[0].get("count", 1) != 1:
         raise ValueError("expected one deterministic container or product")
     if fill:
-        fluid = convert_fluid(inputs[1], bucket=bucket)
-        inputs = [source, fluid]
-    else:
-        fluid = next(row for row in products if "amount" in row)
+        inputs = [source, convert_fluid(inputs[1], bucket=bucket)]
     return dict(value, ingredients=inputs, results=products)
 
 

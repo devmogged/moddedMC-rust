@@ -103,22 +103,28 @@ def machine_fluid_resources(release, rules):
     if "fluid_recipes" not in rules:
         return {}
     policy = rules["fluid_recipes"]
-    if (not isinstance(policy, dict) or not {"namespace", "serializer", "conditions"} <= policy.keys() <= {"namespace", "serializer", "conditions", "exclude_prefix"}
+    allowed = BASIN_TYPES | {"create:filling", "createaddition:liquid_burning"}
+    if (not isinstance(policy, dict) or not {"namespace", "serializers", "conditions"} <= policy.keys()
+            <= {"namespace", "serializers", "conditions", "exclude_prefix"}
             or not isinstance(policy["namespace"], str) or not re.fullmatch("[a-z0-9_.-]+", policy["namespace"])
             or ("exclude_prefix" in policy and not (isinstance(policy["exclude_prefix"], str)
                 and re.fullmatch(r"[a-z0-9_-]+(?:/[a-z0-9_-]+)*/", policy["exclude_prefix"])))
-            or not isinstance(policy["serializer"], str) or policy["serializer"] not in {"create:mixing", "create:compacting", "create:filling",
-                                            "createaddition:liquid_burning"}
+            or not isinstance(policy["serializers"], list) or not policy["serializers"]
+            or not all(isinstance(k, str) and k in allowed for k in policy["serializers"])
+            or len(set(policy["serializers"])) != len(policy["serializers"])
             or policy["conditions"] not in ("unconditional", "preserve")):
-        raise ValueError("expected an exact namespace, supported fluid consumer and loader condition policy")
-    resources = {}
-    namespace, kind = policy["namespace"], policy["serializer"]
+        raise ValueError("expected an exact namespace, supported fluid consumers and loader condition policy")
+    resources, represented = {}, set()
+    namespace, kinds = policy["namespace"], set(policy["serializers"])
     for name, (value, source) in sorted(release.data.items()):
-        if not name.startswith(namespace + "/recipe/") or not isinstance(value, dict) or value.get("type") != kind:
+        if not name.startswith(namespace + "/recipe/") or not isinstance(value, dict):
             continue
-        if prefix := policy.get("exclude_prefix"):
-            if name.startswith(f"{namespace}/recipe/{prefix}"):
-                continue  # Reviewed release resources only, never a native lookup filter.
+        kind = value.get("type")
+        if not isinstance(kind, str) or kind not in kinds:
+            continue
+        prefix = policy.get("exclude_prefix")
+        if prefix and name.startswith(f"{namespace}/recipe/{prefix}"):
+            continue  # Reviewed release resources only, never a native lookup filter.
         conditions = {k: v for k, v in value.items() if k in CONDITIONS}
         if conditions and policy["conditions"] == "unconditional":
             continue
@@ -137,8 +143,9 @@ def machine_fluid_resources(release, rules):
         # an omitted 1,000 mB default) go through the same normalized writer as other recipes.
         raw = source if target == value else (json.dumps(target, indent=2, ensure_ascii=False) + "\n").encode()
         resources["resources/data/" + name] = raw
-    if not resources:
-        raise ValueError(f"no {namespace} sized-fluid recipes for {kind} in the pinned release")
+        represented.add(kind)
+    if missing := kinds - represented:
+        raise ValueError(f"no {namespace} sized-fluid recipes for {min(missing)} in the pinned release")
     return resources
 
 
