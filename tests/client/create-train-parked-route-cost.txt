@@ -1,0 +1,181 @@
+# Ordinary Java station labels and paid wildcard route around a parked train.
+seed 12345
+area 2432 98 2434 2459 108 2455
+gamerules deterministic
+start
+bot join Builder
+cmd difficulty peaceful
+cmd time set noon
+cmd op Builder
+cmd gamemode creative Builder
+cmd tp Builder 2446.5 101 2447.5 90 35
+cmd execute if loaded 2432 99 2434 if loaded 2459 99 2434 if loaded 2432 99 2455 if loaded 2459 99 2455 run say cross_signal_room_loaded
+expect \bcross_signal_room_loaded$
+cmd fill 2432 100 2434 2459 106 2455 minecraft:air
+cmd fill 2432 99 2434 2459 99 2455 minecraft:stone
+cmd fill 2436 100 2449 2456 100 2449 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill 2436 100 2435 2436 100 2441 create:track[shape=zo,turn=false,waterlogged=false]
+cmd railway 2444 100 2449
+expect Create railway: Graphs=2
+cmd item replace entity Builder weapon.mainhand with create:track 16
+cmd tp Builder 2444.5 101 2447.5 90 35
+bot Builder await-teleport
+bot Builder use 2444 100 2449 up
+cmd data get entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
+cmd tp Builder 2436.5 101 2443.5 180 35
+bot Builder await-teleport
+bot Builder use 2436 100 2441 up
+cmd railway 2444 100 2449
+expect Create railway: Graphs=1 .* Curves=1$
+cmd gamemode survival Builder
+cmd item replace entity Builder weapon.mainhand with create:track_station 4
+cmd tp Builder 2440.5 101 2447.5 90 35
+tick 15
+bot Builder use 2439 100 2449
+tick 10
+bot Builder use 2440 99 2450
+cmd station 2440 100 2450
+expect Track Station targets 2439 100 2449 Connected
+cmd tp Builder 2438.5 101 2439.5 180 35
+tick 15
+bot Builder use 2436 100 2438
+tick 10
+bot Builder use 2438 99 2438
+cmd station 2438 100 2438
+expect Track Station targets 2436 100 2438 Connected
+cmd tp Builder 2443.5 101 2447.5 90 35
+tick 15
+bot Builder use 2442 100 2449
+tick 10
+bot Builder use 2443 99 2450
+cmd station 2443 100 2450
+expect Track Station targets 2442 100 2449 Connected
+cmd item replace entity Builder weapon.mainhand with minecraft:air
+tick 10
+bot Builder use 2443 100 2450
+cmd station 2443 100 2450
+expect Assembling$
+cmd item replace entity Builder weapon.mainhand with create:railway_casing
+tick 10
+bot Builder use 2443 100 2449
+cmd execute if block 2443 101 2449 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 2443 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity Builder weapon.mainhand with create:super_glue
+tick 10
+bot Builder use 2443 101 2449 south
+tick 10
+bot Builder use 2443 102 2449 south
+cmd execute if entity @e[type=minecraft:marker,x=2443.5,y=101,z=2449.5,distance=..0.25] run say parked_train_glued
+expect \bparked_train_glued$
+cmd item replace entity Builder weapon.mainhand with minecraft:air
+bot Builder input sneak
+tick 10
+bot Builder use 2443 100 2450
+cmd station 2443 100 2450
+expect Docked Carriages=1 WheelPoints=2$
+bot Builder input none
+cmd item replace entity Builder weapon.mainhand with create:track_station
+cmd tp Builder 2451.5 101 2447.5 90 35
+tick 15
+bot Builder use 2449 100 2449
+tick 10
+bot Builder use 2451 99 2450
+cmd station 2451 100 2450
+expect Track Station targets 2449 100 2449 Connected
+cmd item replace entity Builder weapon.mainhand with minecraft:air
+tick 10
+bot Builder use 2451 100 2450
+cmd station 2451 100 2450
+expect Track Station targets 2449 100 2449 Connected .* Assembling$
+cmd item replace entity Builder weapon.mainhand with create:railway_casing
+tick 10
+bot Builder use 2450 100 2449
+cmd execute if block 2450 101 2449 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity Builder weapon.mainhand with create:super_glue
+tick 10
+bot Builder use 2450 101 2449 south
+tick 10
+bot Builder use 2450 102 2449 south
+cmd execute if entity @e[type=minecraft:marker,x=2450.5,y=101,z=2449.5,distance=..0.25] run say cross_train_glued
+expect \bcross_train_glued$
+cmd item replace entity Builder weapon.mainhand with minecraft:air
+bot Builder input sneak
+tick 10
+bot Builder use 2451 100 2450
+cmd station 2451 100 2450
+expect Docked Carriages=1 WheelPoints=2$
+bot Builder input none
+cmd tp Builder 2458.5 100 2454.5
+bot Builder await-teleport
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:wrench
+client camera {"pos":[2440.5,100,2451.5],"yaw":180,"pitch":35}
+client look_at {"pos":[2440.5,100.5,2450.5]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Station Name"}
+client type_text {"text":"Fork Near"}
+client screen_key {"key":"enter"}
+tick 8
+cmd station 2440 100 2450
+expect ^Fork Near targets
+client camera {"pos":[2439.5,100,2438.5],"yaw":90,"pitch":35}
+client look_at {"pos":[2438.5,100.5,2438.5]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Station Name"}
+client type_text {"text":"Fork Far"}
+client screen_key {"key":"enter"}
+tick 8
+cmd station 2438 100 2438
+expect ^Fork Far targets
+cmd item replace entity TestClient hotbar.0 with create:schedule 1
+client camera {"pos":[2451.5,100,2453.5],"yaw":0,"pitch":0}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client type_text {"text":"Fork *"}
+client screenshot {"name":"real-java-fork-wildcard"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 8
+client camera {"pos":[2451.5,100,2451.5],"yaw":180,"pitch":35}
+client look_at {"pos":[2451.5,100.5,2450.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:schedule 0
+expect No items were found
+tick 280
+cmd station 2438 100 2438
+expect ^Fork Far targets .* Docked Carriages=1 WheelPoints=2
+cmd station 2440 100 2450
+expect ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$
+cmd station 2443 100 2450
+expect ^Track Station targets 2442 100 2449 .* Docked Carriages=1 WheelPoints=2$
+client camera {"pos":[2439.5,100,2439.5],"yaw":104,"pitch":-5}
+client wait_chunks
+client look_at {"pos":[2436.5,101.5,2438.5]}
+client screenshot {"name":"clear-fork-far-arrival"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 100
+cmd station 2438 100 2438
+expect ^Fork Far targets .* Docked Carriages=1 WheelPoints=2
+cmd station 2443 100 2450
+expect ^Track Station targets 2442 100 2449 .* Docked Carriages=1 WheelPoints=2$
+client camera {"pos":[2439.5,100,2439.5],"yaw":104,"pitch":-5}
+client wait_chunks
+client look_at {"pos":[2436.5,101.5,2438.5]}
+client screenshot {"name":"clear-fork-far-after-reconnect"}
+client assert_no_render_errors
+stop
