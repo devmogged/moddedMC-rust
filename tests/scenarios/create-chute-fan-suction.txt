@@ -16,6 +16,8 @@ cmd setblock 2508 207 2508 create:encased_fan[facing=down]
 cmd setblock 2508 208 2508 create:creative_motor[facing=down]
 await-cmd 12 ^create:creative_motor\[facing=down\] at 2508 208 2508 Speed=64(?:\.0)? Stress= && kinetics 2508 208 2508 -64
 await-cmd 12 ^create:encased_fan\[.*\] at 2508 207 2508 Speed=64(?:\.0)? Stress= && kinetics 2508 207 2508
+# Let the dropped stack settle before measuring the lower edge of suction.
+await-cmd 12 ^create:creative_motor\[facing=down\] at 2508 208 2508 Speed=0(?:\.0)? Stress= && kinetics 2508 208 2508 0
 cmd gamemode survival tester
 cmd item replace entity tester weapon.mainhand with minecraft:amethyst_shard[minecraft:custom_data={fan_suction:1}]
 await 10 Replaced a slot on tester
@@ -24,10 +26,19 @@ wait 0.3
 bot drop-item
 wait 0.5
 cmd tp tester 2510.5 203 2506.5 0 0
+wait 2
+await-cmd 12 ^Test passed && execute if entity @e[type=minecraft:item,x=2508.5,y=203,z=2508.5,distance=..0.8,nbt={Item:{components:{"minecraft:custom_data":{fan_suction:1}}}}]
+await-cmd 12 ^create:creative_motor\[facing=down\] at 2508 208 2508 Speed=64(?:\.0)? Stress= && kinetics 2508 208 2508 -64
 wait 6
 await-cmd 12 ^Test passed && execute if entity @e[type=minecraft:item,x=2508.5,y=203,z=2508.5,distance=..0.9,nbt={Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{fan_suction:1}}}}] unless data block 2508 206 2508 Item.id unless data block 2509 209 2508 Items[0]
 await-cmd 12 ^create:creative_motor\[facing=down\] at 2508 208 2508 Speed=128(?:\.0)? Stress= && kinetics 2508 208 2508 -128
 await-cmd 12 ^create:encased_fan\[.*\] at 2508 207 2508 Speed=128(?:\.0)? Stress= && kinetics 2508 207 2508
+# A delivery leg with separate upward airflow accepts the captured stock.
+await-cmd 16 ^Test passed && execute if data block 2508 206 2508 Item{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{fan_suction:1}}} unless entity @e[type=minecraft:item,x=2508.5,y=203,z=2508.5,distance=..6,nbt={Item:{components:{"minecraft:custom_data":{fan_suction:1}}}}]
+cmd setblock 2509 205 2508 create:creative_motor[facing=up]
+cmd setblock 2509 206 2508 create:encased_fan[facing=up]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 2509 205 2508 Speed=128(?:\.0)? Stress= && kinetics 2509 205 2508 128
+await-cmd 12 ^create:encased_fan\[.*\] at 2509 206 2508 Speed=128(?:\.0)? Stress= && kinetics 2509 206 2508
 await-cmd 25 ^Test passed && execute if data block 2509 209 2508 Items[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{fan_suction:1}}}] unless data block 2509 209 2508 Items[1] unless data block 2508 206 2508 Item.id unless data block 2509 207 2508 Item.id unless data block 2509 208 2508 Item.id unless entity @e[type=minecraft:item,x=2508.5,y=203,z=2508.5,distance=..6,nbt={Item:{components:{"minecraft:custom_data":{fan_suction:1}}}}]
 
 # The same pull cannot pick through a newly placed solid block. Removing it releases the same stock.

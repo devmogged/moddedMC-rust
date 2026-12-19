@@ -16,7 +16,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CONTAINERS, DIRECTIONS, DISPLAYS, ENTITIES, STACKS, StateIds, WRENCH,
+    CONTAINERS, DIRECTIONS, DISPLAYS, EFFECTS, ENTITIES, STACKS, StateIds, WRENCH,
     belt_inventory::{
         self, TransportedItemStack, count, item_display, remove_display, render_stack, with_count,
     },
@@ -909,6 +909,72 @@ fn tick_suction(
     });
 }
 
+fn show_airflow(world: World<'_>, pos: Pos, chute: &ChuteBlockEntity) {
+    let Some(effects) = EFFECTS.get() else {
+        return;
+    };
+    if chute.air.push == 0.0 && chute.air.pull == 0.0 {
+        return;
+    }
+    let motion = chute.air.item_motion();
+    let rising = motion > 0.0;
+    let speed = motion.abs();
+    if speed == 0.0 {
+        return;
+    }
+    let clear = |face| {
+        world
+            .collision_shape(shift(pos, face))
+            .is_some_and(|shape| shape.is_empty())
+    };
+    let emit = |id, start: f64, end: f64| {
+        // Release particles start in the middle half of the opening and occur
+        // with probability twice the speed. The receiver uses this as a path.
+        const SAMPLE_COUNT: u32 = 1 << 24;
+        let random = || f64::from(belt_inventory::next_int(SAMPLE_COUNT)) / f64::from(SAMPLE_COUNT);
+        if random() >= f64::from(speed) * 2.0 {
+            return;
+        }
+        effects.custom_particles(
+            world,
+            id,
+            [
+                f64::from(pos.x) + 0.25 + random() / 2.0,
+                f64::from(pos.y) + start,
+                f64::from(pos.z) + 0.25 + random() / 2.0,
+            ],
+            [0.0, end - start, 0.0],
+            speed,
+            0,
+            32.0,
+        );
+    };
+    const OUTLET: &str = "create:chute_airflow_outlet";
+    const WINDOW: &str = "create:chute_airflow_window";
+    const SUCTION: &str = "create:chute_airflow_suction";
+    if rising && chute.state.is_open() && clear(UP) {
+        emit(OUTLET, 1.0, 2.0);
+    }
+    if chute.state.facing != DOWN {
+        return;
+    }
+    if chute.state.shape == Shape::Window {
+        if rising {
+            emit(WINDOW, 0.0, 1.0);
+        } else {
+            emit(WINDOW, 1.0, 0.0);
+        }
+    }
+    if !rising && clear(DOWN) {
+        emit(OUTLET, 0.0, -1.0);
+    }
+    if rising && chute.state.active() && chute.bottom_pull_distance > 0.0 {
+        let start = -f64::from(chute.bottom_pull_distance);
+        emit(SUCTION, start, 0.0);
+        emit(SUCTION, start, 0.0);
+    }
+}
+
 fn center(pos: Pos, y: f64) -> [f64; 3] {
     [
         f64::from(pos.x) + 0.5,
@@ -1651,6 +1717,7 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics, time: 
             continue;
         };
         tick_suction(world, states, pos, &mut chute, time);
+        show_airflow(world, pos, &chute);
         tick_items(world, states, kinetics, pos, &mut chute);
         flush(world, pos, &mut chute);
         kinetics.chutes.entries.insert(pos, chute);

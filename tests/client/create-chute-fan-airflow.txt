@@ -1,0 +1,64 @@
+# Real Java witnesses released Chute suction, window streams and direction reversal.
+seed 12345
+area -8 145 -8 15 162 15
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 15 160 15 minecraft:air
+cmd fill -8 148 -8 15 148 15 minecraft:smooth_stone
+cmd setblock 4 152 4 create:chute[facing=down,shape=window,waterlogged=false]
+cmd setblock 4 153 4 create:encased_fan[facing=down]
+cmd setblock 4 154 4 create:creative_motor[facing=down]
+cmd setblock 5 153 4 create:chute[facing=east,shape=normal,waterlogged=false]
+cmd setblock 5 154 4 create:chute
+cmd setblock 5 155 4 minecraft:barrel[facing=up,open=false]
+cmd setblock 5 151 4 create:creative_motor[facing=up]
+cmd setblock 5 152 4 create:encased_fan[facing=up]
+tick 20
+cmd kinetics 4 154 4 0
+cmd kinetics 5 151 4 0
+tick 20
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 149 1.5
+client hotbar_select {"slot":8}
+client camera {"pos":[4.5,149,1.5],"yaw":0,"pitch":-28}
+client-step 20 wait_ticks {"ticks":20}
+client assert_particle {"id":"create:chute_airflow_suction","count":0}
+cmd item replace entity TestClient hotbar.8 with minecraft:amethyst_shard[minecraft:custom_data={client_fan_suction:1}]
+cmd tp TestClient 4.5 149 4.5 0 90
+client-step 8 wait_ticks {"ticks":6}
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 149 1.5 0 -28
+tick 35
+cmd execute if entity @e[type=minecraft:item,x=4.5,y=149,z=4.5,distance=..0.8,nbt={Item:{components:{"minecraft:custom_data":{client_fan_suction:1}}}}]
+expect ^Test passed\. Count: 1$
+cmd kinetics 4 154 4 -256
+client-step 20 assert_particle {"id":"create:chute_airflow_suction"}
+client-step 20 assert_particle {"id":"create:chute_airflow_window"}
+client look_at {"pos":[4.5,151.9,4.5]}
+client screenshot {"name":"chute-suction-window-stream","hide_hud":true}
+tick 110
+cmd execute if data block 4 152 4 Item{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{client_fan_suction:1}}} unless entity @e[type=minecraft:item,x=4.5,y=149,z=4.5,distance=..6,nbt={Item:{components:{"minecraft:custom_data":{client_fan_suction:1}}}}]
+expect ^Test passed$
+cmd kinetics 5 151 4 128
+tick 180
+cmd execute if data block 5 155 4 Items[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{client_fan_suction:1}}}] unless data block 5 155 4 Items[1]
+expect ^Test passed$
+# The receiving fan can stop before the opposite-flow scene.
+cmd kinetics 5 151 4 0
+cmd kinetics 4 154 4 256
+tick 75
+client-step 20 wait_ticks {"ticks":20}
+client assert_particle {"id":"create:chute_airflow_suction","count":0}
+client-step 20 assert_particle {"id":"create:chute_airflow_window"}
+client-step 20 assert_particle {"id":"create:chute_airflow_outlet"}
+client look_at {"pos":[4.5,152.0,4.5]}
+client screenshot {"name":"chute-downward-window-stream","hide_hud":true}
+client assert_no_render_errors
+stop
