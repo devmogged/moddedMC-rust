@@ -47,10 +47,16 @@ bot place 3005 299 3005 up
 await-cmd 8 ^Test passed && execute if block 3005 300 3005 sophisticatedbackpacks:iron_backpack_block if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1}]
 bot input none
 cmd gamemode survival tester
+bot quit
+await 15 tester lost connection|tester left the game
+cmd forceload remove all
+await-cmd 12 ^Test passed && execute unless entity @a
+wait 5
 cmd save-all flush
 await 40 Saved the game
-bot quit
+wait 2
 stop
+reject-log (?i)Timed out waiting for threads|unreleased nodes
 
 start
 expect sophisticated_backpacks ready
@@ -96,4 +102,12 @@ await-cmd 8 Found 14 matching item && clear tester minecraft:diamond 0
 await-cmd 8 No items were found && clear tester sophisticatedbackpacks:copper_backpack 0
 reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
+await 15 tester lost connection|tester left the game
+cmd forceload remove all
+await-cmd 12 ^Test passed && execute unless entity @a
+wait 5
+cmd save-all flush
+await 40 Saved the game
+wait 2
 stop
+reject-log (?i)Timed out waiting for threads|unreleased nodes
