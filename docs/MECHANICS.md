@@ -126,6 +126,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Real-client checks
 
 ## Create
+- [ ] Create processing outputs roll each member of a chance stack independently, including Tesla charging and a New Age energiser scaling the rolled count by the paid input stack.
 - [x] Crushing wheels crush living entities
 - [x] Crushing wheels transfer outputs directly into a Basin at their release output position and retain the unpaid amount when it is full.
   - Downward output: [full Basin and cold restart](../tests/scenarios/create-crusher-to-basin.txt) and [stock Java collection](../tests/client/create-crusher-to-basin.txt). The same native case verifies horizontal output reaches the forward-and-down Basin, not the one directly below.

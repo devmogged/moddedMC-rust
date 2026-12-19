@@ -54,13 +54,37 @@ impl Recipe {
         }
     }
 
-    pub fn roll(&self, mut random: impl FnMut() -> f64) -> Vec<Vec<u8>> {
-        self.outputs
-            .iter()
-            .filter(|(_, chance)| *chance >= 1.0 || random() < *chance)
-            .map(|(stack, _)| stack.clone())
-            .collect()
+    pub fn roll(&self, mut random: impl FnMut() -> f32) -> Option<Vec<Vec<u8>>> {
+        let mut outputs = Vec::new();
+        for (bytes, chance) in &self.outputs {
+            if *chance >= 1.0 {
+                outputs.push(bytes.clone());
+            } else {
+                let stack = fastnbt::from_bytes::<Tag>(bytes).ok()?;
+                append_rolled(&mut outputs, &stack, *chance, &mut random)?;
+            }
+        }
+        Some(outputs)
     }
+}
+
+fn append_rolled(
+    outputs: &mut Vec<Vec<u8>>,
+    stack: &Tag,
+    chance: f64,
+    random: &mut impl FnMut() -> f32,
+) -> Option<()> {
+    let Value::Int(count) = stack.get("count")? else {
+        return None;
+    };
+    let units =
+        crate::release_machine_recipes::roll_processing_count(*count, chance as f32, random);
+    if units != 0 {
+        let mut stack = stack.clone();
+        stack.insert("count".into(), Value::Int(units));
+        outputs.push(fastnbt::to_bytes(&stack).ok()?);
+    }
+    Some(())
 }
 
 struct SavedQuote<'a> {
@@ -126,13 +150,11 @@ impl<'a> SavedQuote<'a> {
     }
 
     // Only an already-paid conversion using the fallback needs wire bytes.
-    fn roll(&self, mut random: impl FnMut() -> f64) -> Option<Vec<Vec<u8>>> {
+    fn roll(&self, mut random: impl FnMut() -> f32) -> Option<Vec<Vec<u8>>> {
         let mut outputs = Vec::new();
         for result in self.results {
             let (stack, chance) = Self::result(result)?;
-            if chance >= 1.0 || random() < chance {
-                outputs.push(fastnbt::to_bytes(stack).ok()?);
-            }
+            append_rolled(&mut outputs, stack, chance, &mut random)?;
         }
         Some(outputs)
     }
@@ -367,23 +389,23 @@ pub fn process(offer: Offer<'_>, mut tag: Tag, stack: Tag, stored: i32) -> Propo
         stored,
         recipe.plan(),
         ChargeContract::Standalone(&quote),
-        || Some(recipe.roll(|| charge_random(position))),
+        || recipe.roll(|| charge_random(position)),
     )
 }
 
-fn charge_random(position: moddedmc_api::Pos) -> f64 {
-    let bits = RandomState::new().hash_one(position) >> 11;
-    bits as f64 / (1u64 << 53) as f64
+fn charge_random(position: moddedmc_api::Pos) -> f32 {
+    let bits = RandomState::new().hash_one(position) >> 40;
+    bits as f32 / (1u32 << 24) as f32
 }
 
 fn finish_standalone(
     book: &Book,
     item: &str,
     cached: &SavedQuote<'_>,
-    roll: impl FnMut() -> f64,
+    roll: impl FnMut() -> f32,
 ) -> Option<Vec<Vec<u8>>> {
     if let Some(live) = book.matching(item) {
-        Some(live.roll(roll))
+        live.roll(roll)
     } else {
         cached.roll(roll)
     }
@@ -560,7 +582,9 @@ mod ingredient_tests {
         .unwrap();
         let recipe = book.matching("minecraft:gold_nugget").unwrap();
         assert_eq!((recipe.energy, recipe.rate), (4000, 360));
-        let output = recipe.roll(|| panic!("certain output must not roll"));
+        let output = recipe
+            .roll(|| panic!("certain output must not roll"))
+            .unwrap();
         let [data] = output.as_slice() else {
             panic!("expected exactly one result");
         };
@@ -615,6 +639,43 @@ mod ingredient_tests {
                 "components": {"minecraft:stored_enchantments": {"minecraft:channeling": 1i32}}
             })
         );
+    }
+
+    #[test]
+    fn tesla_pays_partial_marked_stacks_from_live_or_saved_recipe() {
+        let mut book = super::Book::default();
+        let data = serde_json::json!({"type":"createaddition:charging","ingredients":[{"item":"minecraft:book"}],
+            "energy":100,"max_charge_rate":50,"results":[{"id":"minecraft:enchanted_book","count":4,
+            "chance":0.5,"components":{"minecraft:stored_enchantments":{"levels":{"minecraft:channeling":1}}}}]});
+        book.add(
+            "test:mixed".into(),
+            data.to_string().as_bytes(),
+            |_| vec![],
+            |_| true,
+        )
+        .unwrap();
+        let quote = book.matching("minecraft:book").unwrap().quote().unwrap();
+        let cached = super::SavedQuote::decode(&quote).unwrap();
+        for current in [&book, &super::Book::default()] {
+            let mut draws = [0.99, 0.5, 0.25, 0.75].into_iter();
+            let out = super::finish_standalone(current, "minecraft:book", &cached, || {
+                draws.next().unwrap()
+            })
+            .unwrap();
+            assert_eq!(draws.next(), None);
+            assert_eq!(out.len(), 1);
+            assert_eq!(
+                fastnbt::from_bytes::<super::Value>(&out[0]).unwrap(),
+                fastnbt::nbt!({
+                "id":"minecraft:enchanted_book","count":2i32,
+                "components":{"minecraft:stored_enchantments":{"minecraft:channeling":1i32}}})
+            );
+            assert!(
+                super::finish_standalone(current, "minecraft:book", &cached, || 0.99)
+                    .unwrap()
+                    .is_empty()
+            );
+        }
     }
 
     #[test]
@@ -706,7 +767,7 @@ mod ingredient_tests {
                 stored,
                 recipe.plan(),
                 ChargeContract::Standalone(&quote),
-                || ready.then(|| recipe.roll(|| 0.)),
+                || ready.then(|| recipe.roll(|| 0.)).flatten(),
             )
         };
         let Proposal::Hold {
