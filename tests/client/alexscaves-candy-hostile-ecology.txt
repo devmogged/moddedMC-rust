@@ -1,0 +1,45 @@
+# A stock Survival explorer admits the three actual Candy Cavity hostiles.
+# Only the player shelter is authored. Mob births and cave terrain are natural.
+seed 12345
+area -2256 -39 -1570 -2161 8 -1505
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -2256 -1570 -2161 -1505
+tick 30
+cmd execute if loaded -2237 -24 -1535 if loaded -2181 -24 -1535 if biome -2208 -26 -1536 alexscaves:candy_cavity
+expect ^Test passed$
+cmd execute if block -2208 -26 -1536 alexscaves:block_of_frosted_chocolate if block -2208 -25 -1536 minecraft:cave_air
+expect ^Test passed$
+cmd fill -2245 -25 -1539 -2239 -18 -1533 minecraft:stone
+cmd fill -2244 -24 -1538 -2240 -19 -1534 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client teleport {"pos":[-2242.5,-24,-1535.5]}
+client wait_chunks
+cmd execute unless entity @e[type=alexscaves:caniac] unless entity @e[type=alexscaves:gumbeeper] unless entity @e[type=alexscaves:caramel_cube]
+expect ^Test passed$
+cmd gamerule minecraft:spawn_mobs true
+tick 2400
+cmd gamerule minecraft:spawn_mobs false
+cmd execute positioned -2242.5 -24 -1535.5 as @e[type=alexscaves:caniac,distance=..128] at @s if biome ~ ~ ~ alexscaves:candy_cavity
+expect ^Test passed(?:\. Count: [1-9][0-9]*)?$
+cmd execute positioned -2242.5 -24 -1535.5 as @e[type=alexscaves:gumbeeper,distance=..128] at @s if biome ~ ~ ~ alexscaves:candy_cavity
+expect ^Test passed(?:\. Count: [1-9][0-9]*)?$
+cmd execute positioned -2242.5 -24 -1535.5 as @e[type=alexscaves:caramel_cube,distance=..128] at @s if biome ~ ~ ~ alexscaves:candy_cavity
+expect ^Test passed(?:\. Count: [1-9][0-9]*)?$
+cmd execute positioned -2242.5 -24 -1535.5 run data get entity @e[type=alexscaves:caramel_cube,distance=..128,sort=nearest,limit=1] Health
+expect data: (?:4|10|16)(?:\.0)?f$
+# Spectator camera only after witnessing the genuine births as Survival.
+cmd effect give TestClient minecraft:night_vision 90 0 true
+cmd gamemode spectator TestClient
+cmd execute positioned -2242.5 -24 -1535.5 run tag @e[type=alexscaves:gumbeeper,distance=..128,sort=nearest,limit=1] add candy_gumbeeper_seen
+cmd execute at @e[tag=candy_gumbeeper_seen,limit=1] run tp TestClient ~ ~0.25 ~-2.5 facing entity @e[tag=candy_gumbeeper_seen,limit=1] eyes
+client wait_chunks
+client screenshot {"name":"candy-cavity-naturally-born-gumbeeper"}
+client assert_no_render_errors
+stop
+
