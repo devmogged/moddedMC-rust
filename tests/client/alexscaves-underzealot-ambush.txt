@@ -1,0 +1,64 @@
+# Released Underzealot wind-up, native strike, and delayed idle re-emergence.
+seed 12345
+area 1024 148 1024 1055 253 1039
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1039
+cmd fill 1025 149 1027 1054 149 1036 minecraft:smooth_stone
+cmd fill 1026 150 1028 1053 155 1035 minecraft:air
+cmd execute if block 1032 149 1029 minecraft:smooth_stone
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 150 1029.75 0 8
+client wait_position {"pos":[1032.5,150,1029.75],"tolerance":0.2}
+client wait_chunks
+client look_at {"pos":[1032.5,149.9,1029.75]}
+client assert_result {"pointer":"/target/block_pos","equals":[1032,149,1029]}
+cmd gamemode survival TestClient
+cmd summon alexscaves:underzealot 1032.5 150 1031.5 {Tags:["ambush_stock_hit"],PersistenceRequired:1b,NoAI:1b}
+cmd attribute @e[tag=ambush_stock_hit,limit=1] minecraft:knockback_resistance base set 1
+# Deliver the actual tracked entity before aiming. Arm its real goals before
+# the attack input rather than spending the measured windup to stream it.
+client-step 6 wait_ticks {"ticks":4}
+# The 2.0.2 Underzealot is only 1.2 blocks high, even on its Zombie carrier.
+client look_at {"pos":[1032.5,150.60,1031.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+cmd data merge entity @e[tag=ambush_stock_hit,limit=1] {NoAI:0b}
+client-step 4 attack {"ticks":1}
+cmd data get entity @e[tag=ambush_stock_hit,limit=1] Health
+expect data: 19(?:\.\d+)?f$
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+tick 16
+client assert_sound {"id":"alexscaves:underzealot_attack","since_tick":0}
+cmd data get entity TestClient Health
+expect data: 16(?:\.0)?f$
+cmd effect give TestClient minecraft:night_vision 120 0 true
+client screenshot {"name":"underzealot-windup-strike-survival"}
+cmd kill @e[tag=ambush_stock_hit]
+cmd gamemode spectator TestClient
+cmd tp TestClient 1030.5 241 1031.5 270 8
+client wait_position {"pos":[1030.5,241,1031.5],"tolerance":0.2}
+client wait_chunks
+cmd setblock 1032 239 1031 minecraft:stone
+cmd fill 1034 239 1028 1036 239 1034 minecraft:stone
+cmd fill 1033 230 1024 1033 253 1039 minecraft:stone
+cmd summon alexscaves:underzealot 1032.5 240 1031.5 {Tags:["underzealot_stock_dig"],PersistenceRequired:1b}
+cmd execute positioned 1032.5 240 1031.5 if entity @e[tag=underzealot_stock_dig,distance=..0.35]
+expect ^Test passed\. Count: 1$
+tick 1700
+client assert_sound {"id":"alexscaves:underzealot_dig","since_tick":0}
+cmd execute if entity @e[tag=underzealot_stock_dig,x=1034,y=239,z=1028,dx=2,dy=3,dz=6]
+expect ^Test passed\. Count: 1$
+cmd execute at @e[tag=underzealot_stock_dig,limit=1] run tp TestClient ~2.3 ~0.15 ~ facing entity @e[tag=underzealot_stock_dig,limit=1] eyes
+client wait_chunks
+client screenshot {"name":"underzealot-reemerged-across-solid-wall"}
+client assert_no_render_errors
+stop
