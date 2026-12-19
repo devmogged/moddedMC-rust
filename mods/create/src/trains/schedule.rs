@@ -23,7 +23,7 @@ use super::{
     schedule_groups::Waits,
     schedule_instructions::Instruction,
     schedule_mail::{ItemData, Program, StopWait},
-    signal::SignalPlan,
+    signal::{ForcedEdges, SignalPlan},
     station,
     targeting::{Selection, directed_edge, locate, pos, state_at},
     travelling_point::{TravellingPoint, next_edges},
@@ -1120,7 +1120,6 @@ type EdgeIndex<T> = HashMap<TrackNodeLocation, HashMap<TrackNodeLocation, Vec<T>
 #[derive(Default)]
 pub(super) struct RouteTrafficCosts {
     endpoints: EdgeIndex<(i32, u16)>,
-    forced: EdgeIndex<f64>,
 }
 
 impl RouteTrafficCosts {
@@ -1129,21 +1128,8 @@ impl RouteTrafficCosts {
         trains: &[Train],
         manual: impl Fn(i32) -> bool,
         scheduled: &HashMap<i32, ScheduleRunner>,
-        signals: &SignalPlan<'_>,
     ) -> Self {
         let mut costs = Self::default();
-        // Several physical boxes on one side represent just one release SignalBoundary.
-        for (edge, at) in signals.forced_boundaries() {
-            let points = costs
-                .forced
-                .entry(edge.from.clone())
-                .or_default()
-                .entry(edge.to.clone())
-                .or_default();
-            if !points.iter().any(|p| (p - at).abs() < EPSILON) {
-                points.push(at);
-            }
-        }
         for train in trains {
             let runner = scheduled.get(&train.id);
             let destination = runner.and_then(|runner| runner.distance_to_destination);
@@ -1187,20 +1173,15 @@ impl RouteTrafficCosts {
         costs
     }
 
-    fn passage(&self, edge: &TrackEdge, start: f64, end: f64, own: i32) -> f64 {
-        // Navigation.search charges 400 for each *facing*, redstone-forced boundary
-        // passed before the station. A red signal can still be the only route;
-        // the existing signal plan decides whether the train can actually enter.
-        let forced: f64 = self
-            .forced
-            .get(&edge.from)
-            .and_then(|out| out.get(&edge.to))
-            .into_iter()
-            .flatten()
-            .filter(|at| (start..=end).contains(at))
-            .map(|_| 400.0)
-            .sum();
-        self.cost(&edge.from, &edge.to, own) + forced
+    fn passage(
+        &self,
+        forced: &ForcedEdges<'_>,
+        edge: &TrackEdge,
+        start: f64,
+        end: f64,
+        own: i32,
+    ) -> f64 {
+        self.cost(&edge.from, &edge.to, own) + forced.cost(edge, start, end)
     }
 
     fn cost(&self, from: &TrackNodeLocation, to: &TrackNodeLocation, own: i32) -> f64 {
@@ -1217,7 +1198,9 @@ impl RouteTrafficCosts {
     }
 }
 
-pub(super) struct NamedRouteTraffic<'a> {
+#[derive(Clone, Copy)]
+pub(super) struct NamedRouteTraffic<'a, 'g> {
+    pub(super) signals: &'a SignalPlan<'g>,
     pub(super) docks: &'a HashMap<Selection, i32>,
     pub(super) endpoints: &'a RouteTrafficCosts,
 }
@@ -1283,12 +1266,11 @@ mod traffic_tests {
             .insert(nodes[4].clone(), vec![(42, 350), (42, 350)]);
         let direct = graph.edge(&nodes[1], &nodes[4]).unwrap();
         let reverse = graph.edge(&nodes[4], &nodes[1]).unwrap();
-        let mut red = RouteTrafficCosts::default();
-        red.forced
-            .entry(nodes[1].clone())
-            .or_default()
-            .insert(nodes[4].clone(), vec![6.0, 18.0]);
-        assert_eq!(red.passage(reverse, 0.0, reverse.length(), 17), 0.0);
+        let mut red = ForcedEdges::default();
+        red.insert(direct, 6.0);
+        red.insert(direct, 18.0);
+        red.insert(direct, 18.0); // A second box on the same boundary.
+        assert_eq!(red.cost(reverse, 0.0, reverse.length()), 0.0);
         let here = TravellingPoint::new(direct, 8.0);
         let priced = |destination| {
             Route::search(
@@ -1297,7 +1279,7 @@ mod traffic_tests {
                 direct,
                 destination,
                 |_| true,
-                |edge, a, b| red.passage(edge, a, b, 17),
+                |edge, a, b| red.cost(edge, a, b),
             )
             .unwrap()
             .search_cost
@@ -1310,7 +1292,7 @@ mod traffic_tests {
             target,
             5.0,
             |_| true,
-            |edge, a, b| red.passage(edge, a, b, 17),
+            |edge, a, b| red.cost(edge, a, b),
         )
         .unwrap();
         assert_eq!(detour.path[1], (nodes[1].clone(), nodes[2].clone()));
@@ -1320,7 +1302,7 @@ mod traffic_tests {
             target,
             5.0,
             |_| true,
-            |edge, a, b| weights.passage(edge, a, b, 42),
+            |edge, _, _| weights.cost(&edge.from, &edge.to, 42),
         )
         .unwrap();
         let other = Route::search(
@@ -1329,7 +1311,7 @@ mod traffic_tests {
             target,
             5.0,
             |_| true,
-            |edge, a, b| weights.passage(edge, a, b, 17),
+            |edge, _, _| weights.cost(&edge.from, &edge.to, 17),
         )
         .unwrap();
         assert_eq!(own.path[1], (nodes[1].clone(), nodes[4].clone()));
@@ -1350,7 +1332,7 @@ mod traffic_tests {
                 target,
                 5.0,
                 |_| true,
-                |edge, a, b| weights.passage(edge, a, b, 17),
+                |edge, _, _| weights.cost(&edge.from, &edge.to, 17),
             )
             .unwrap();
             assert_eq!(route.path[1], (nodes[1].clone(), nodes[2].clone()));
@@ -1626,7 +1608,7 @@ impl ScheduleRunner {
         time: u64,
         network: &RailwayData,
         train: &mut Train,
-        traffic: NamedRouteTraffic<'_>,
+        traffic: NamedRouteTraffic<'_, '_>,
     ) -> bool {
         let Some(schedule) = train
             .schedule
@@ -1667,7 +1649,13 @@ impl ScheduleRunner {
                 let (edge, offset) = station_point(world, content, network, &station)?;
                 let route =
                     Route::with_cost(graph, wheel, edge, offset, content, gauges, |edge, a, b| {
-                        traffic.endpoints.passage(edge, a, b, train.id)
+                        traffic.endpoints.passage(
+                            traffic.signals.forced_boundaries(),
+                            edge,
+                            a,
+                            b,
+                            train.id,
+                        )
                     })?;
                 Some((route.search_cost, station))
             })
@@ -1700,7 +1688,7 @@ impl ScheduleRunner {
         time: u64,
         network: &RailwayData,
         train: &mut Train,
-        traffic: &RouteTrafficCosts,
+        traffic: NamedRouteTraffic<'_, '_>,
     ) -> bool {
         let Some(schedule) = train.schedule.as_ref().filter(|schedule| {
             !schedule.finished
@@ -1766,7 +1754,13 @@ impl ScheduleRunner {
                 let (edge, offset) = station_point(world, content, network, &candidate)?;
                 let route =
                     Route::with_cost(graph, wheel, edge, offset, content, gauges, |edge, a, b| {
-                        traffic.passage(edge, a, b, train.id)
+                        traffic.endpoints.passage(
+                            traffic.signals.forced_boundaries(),
+                            edge,
+                            a,
+                            b,
+                            train.id,
+                        )
                     })?;
                 Some((route.search_cost, candidate))
             })
@@ -1796,13 +1790,13 @@ impl ScheduleRunner {
 
     /// Returns whether the timetable changed and whether the train moved.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn tick(
+    pub(super) fn tick<'g>(
         &mut self,
         world: World<'_>,
         content: Content,
         time: u64,
-        network: &RailwayData,
-        signals: &SignalPlan<'_>,
+        network: &'g RailwayData,
+        signals: &SignalPlan<'g>,
         train: &mut Train,
         available: bool,
         station: Option<Pos>,
@@ -1932,7 +1926,9 @@ impl ScheduleRunner {
                         distance,
                         content,
                         gauges,
-                        |edge, a, b| parked.passage(edge, a, b, train.id),
+                        |edge, a, b| {
+                            parked.passage(signals.forced_boundaries(), edge, a, b, train.id)
+                        },
                     )
                 },
             );

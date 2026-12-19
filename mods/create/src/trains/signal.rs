@@ -1,7 +1,7 @@
 //! Train Signal block state and its boundary on a directed railway edge.
 use super::{
     carriage::Train,
-    graph::{TrackEdge, TrackGraph},
+    graph::{TrackEdge, TrackGraph, TrackNodeLocation},
     math::Vec3,
     railway, runtime,
     save::RailwayData,
@@ -21,6 +21,7 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    cell::OnceCell,
     collections::{HashMap, HashSet},
     sync::OnceLock,
 };
@@ -449,9 +450,37 @@ impl GraphSignals<'_> {
     }
 }
 
+/// Facing redstone boundaries on a directed edge. Built on the first route
+/// search in a network snapshot, not on each tick of an already moving train.
+#[derive(Default)]
+pub(super) struct ForcedEdges<'a>(
+    HashMap<(&'a TrackNodeLocation, &'a TrackNodeLocation), Vec<f64>>,
+);
+
+impl<'a> ForcedEdges<'a> {
+    pub(super) fn insert(&mut self, edge: &'a TrackEdge, at: f64) {
+        // Co-located signal boxes drive a single logical boundary.
+        let cuts = self.0.entry((&edge.from, &edge.to)).or_default();
+        if !cuts.iter().any(|&other| (other - at).abs() < 1.0e-6) {
+            cuts.push(at);
+        }
+    }
+
+    pub(super) fn cost(&self, edge: &TrackEdge, start: f64, end: f64) -> f64 {
+        self.0
+            .get(&(&edge.from, &edge.to))
+            .into_iter()
+            .flatten()
+            .filter(|at| (start..=end).contains(at))
+            .map(|_| 400.0)
+            .sum()
+    }
+}
+
 pub(super) struct SignalPlan<'a> {
     graphs: Vec<GraphSignals<'a>>,
     crossing: Links,
+    forced: OnceCell<ForcedEdges<'a>>,
 }
 
 #[derive(Default)]
@@ -473,6 +502,7 @@ impl<'a> SignalPlan<'a> {
             return Self {
                 graphs: Vec::new(),
                 crossing: Links::default(),
+                forced: OnceCell::new(),
             };
         };
         let mut groups = HashMap::<_, Vec<_>>::new();
@@ -501,6 +531,7 @@ impl<'a> SignalPlan<'a> {
             return Self {
                 graphs: Vec::new(),
                 crossing: Links::default(),
+                forced: OnceCell::new(),
             };
         }
 
@@ -592,7 +623,11 @@ impl<'a> SignalPlan<'a> {
             left.into_iter()
                 .flat_map(move |a| right.clone().into_iter().map(move |b| [a, b]))
         }));
-        Self { graphs, crossing }
+        Self {
+            graphs,
+            crossing,
+            forced: OnceCell::new(),
+        }
     }
 
     fn section_closed(&self, graph: usize, index: usize, ignore: Option<i32>) -> bool {
@@ -642,14 +677,17 @@ impl<'a> SignalPlan<'a> {
 
     /// Native directed cuts facing an arriving train. Opposing signal boxes use
     /// the reverse edge; a red aspect caused by traffic is not redstone power.
-    pub(super) fn forced_boundaries(&self) -> impl Iterator<Item = (&TrackEdge, f64)> {
-        self.graphs.iter().flat_map(|graph| {
-            graph
-                .cuts
-                .iter()
-                .zip(&graph.powered)
-                .filter(|(_, powered)| **powered)
-                .map(|(cut, _)| (cut.edge, cut.distance))
+    pub(super) fn forced_boundaries(&self) -> &ForcedEdges<'a> {
+        self.forced.get_or_init(|| {
+            let mut forced = ForcedEdges::default();
+            for graph in &self.graphs {
+                for (cut, powered) in graph.cuts.iter().zip(&graph.powered) {
+                    if *powered {
+                        forced.insert(cut.edge, cut.distance);
+                    }
+                }
+            }
+            forced
         })
     }
 
@@ -1017,6 +1055,7 @@ mod tests {
                 chained: vec![Some(vec![1, 2]), None, None, None],
             }],
             crossing: Links::default(),
+            forced: OnceCell::new(),
         };
         let full = |edge: &TrackEdge| (0.0, edge.length());
         let (start, end) = full(approach);

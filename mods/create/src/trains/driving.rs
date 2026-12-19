@@ -1312,7 +1312,6 @@ impl TrainRuntime {
                     trains,
                     |id| self.drivers.contains_key(&id),
                     &self.schedules,
-                    signals,
                 );
                 let mut docks: HashMap<_, _> = trains
                     .iter()
@@ -1332,18 +1331,21 @@ impl TrainRuntime {
                     }
                     let before = train.dock().cloned();
                     let runner = self.schedules.entry(train.id).or_default();
-                    let prepared = runner.prepare_named(
-                        world,
-                        content,
-                        time,
-                        network,
-                        train,
-                        super::schedule::NamedRouteTraffic {
-                            docks: &docks,
-                            endpoints: &traffic,
-                        },
-                    ) || runner
-                        .prepare_mail(world, content, time, network, train, &traffic);
+                    let route_traffic = super::schedule::NamedRouteTraffic {
+                        signals,
+                        docks: &docks,
+                        endpoints: &traffic,
+                    };
+                    let prepared =
+                        runner.prepare_named(world, content, time, network, train, route_traffic)
+                            || runner.prepare_mail(
+                                world,
+                                content,
+                                time,
+                                network,
+                                train,
+                                route_traffic,
+                            );
                     let available = train
                         .schedule
                         .as_ref()
