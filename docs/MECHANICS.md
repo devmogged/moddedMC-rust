@@ -634,6 +634,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Save, preview and apply personal backpack settings templates, including numbered and named templates.
   A [stock Survival check](../tests/client/sophisticated-backpacks-personal-templates.txt) saves both kinds, previews a far page, clips a preset when applying it to a smaller backpack after restart, and confirms another player cannot see either template.
 - [ ] Use datapack-provided Backpack settings templates and export personal settings templates in the original format.
+  A [real Core-format datapack](../tests/client/sophisticated-datapack-templates.txt) adds a public Memory and No Sort preview without exposing personal templates. The Survival player can apply an exact remembered component match to an empty Backpack slot, keep incompatible marked cargo untouched, and use the same settings after restart. Other settings categories, overlay colors and personal export remain open.
 - [ ] Client parity
 
 ## Sophisticated Storage
@@ -691,6 +692,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Save, preview and apply personal Storage Memory and No Sort templates (numbered and named).
   The [stock Survival case](../tests/client/sophisticated-storage-personal-templates.txt) previews both halves, checks that templates are private to each player, and applies a saved preset to a smaller paired chest after restart without moving cargo.
 - [ ] Load the original datapack Storage settings templates and export personal templates in the original format.
+  The [shared Core-format loader](../tests/client/sophisticated-datapack-templates.txt) applies Memory and No Sort from an enabled datapack; an incompatible occupied stack is not selected or moved, and out-of-range targets are clipped. The [native case](../tests/scenarios/sophisticated-datapack-templates.txt) also verifies that a preview from a disabled resource generation cannot apply. Other settings categories, overlay colors and personal export remain open.
 - [ ] Original No Sort slot-color overlays and template preview in Storage settings.
   [No Sort selections](../tests/client/sophisticated-storage-no-sort.txt) keep occupied and empty slots in place, retain selections through restart, and can be selected or cleared in bulk. They are independent of Memory filters. An [empty Survival shulker](../tests/scenarios/sophisticated-storage-no-sort-shulker.txt) keeps its selected slot through mining, pickup and placement.
 - [ ] Installed Hopper Upgrades transfer items to and from eligible adjacent automation entities as well as block inventories.

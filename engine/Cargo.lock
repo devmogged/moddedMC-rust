@@ -1443,6 +1443,7 @@ dependencies = [
  "libloading",
  "moddedmc-api",
  "png",
+ "pumpkin-command",
  "pumpkin-config",
  "pumpkin-core",
  "pumpkin-data",

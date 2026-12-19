@@ -5071,6 +5071,8 @@ pub const RESOURCES: &str = "moddedmc:resources";
 
 /// The largest datapack file `ResourcesV1::read` returns.
 pub const MAX_RESOURCE_BYTES: usize = 4 << 20;
+/// Largest source accepted by the data-only SNBT compound decoder.
+pub const MAX_RESOURCE_SNBT_BYTES: usize = 32 << 10;
 /// Maximum entries and total payload bytes in one ordered resource stack.
 pub const MAX_RESOURCE_STACK_ENTRIES: usize = 256;
 pub const MAX_RESOURCE_STACK_BYTES: usize = 16 << 20;
@@ -5103,6 +5105,9 @@ pub struct ResourcesV1 {
     pub disable_pack_resource: unsafe extern "C" fn(Reg, Str) -> i32,
     /// Whether native mod discovery found a valid package manifest with this ID.
     pub packaged_mod_present: unsafe extern "C" fn(Str) -> bool,
+    /// Parse one entire UTF-8 SNBT compound to ordinary binary NBT, with
+    /// source and nesting bounds. It cannot read files or execute commands.
+    pub parse_snbt_compound: unsafe extern "C" fn(source: Str, out: Sink) -> bool,
 }
 
 pub const CONTAINERS: &str = "moddedmc:containers";

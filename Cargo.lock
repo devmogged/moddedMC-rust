@@ -1733,6 +1733,7 @@ dependencies = [
  "moddedmc-api",
  "serde",
  "serde_json",
+ "sophisticated-template-data",
 ]
 
 [[package]]
@@ -1742,6 +1743,15 @@ dependencies = [
  "fastnbt",
  "moddedmc-api",
  "serde_json",
+ "sophisticated-template-data",
+]
+
+[[package]]
+name = "sophisticated-template-data"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
 ]
 
 [[package]]
