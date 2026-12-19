@@ -214,6 +214,15 @@ mod result_tests {
             "ingredients": [{"item":"minecraft:diamond"}],
             "results": vec![result.clone(); 4]
         });
+        let stage = serde_json::json!({"parameters":{}});
+        assert_eq!(RecipeEnvelope::assembly(&stage).unwrap().energy(), Some(0));
+        let malformed = serde_json::json!({"parameters":{"energy_needed":"500"}});
+        assert!(
+            RecipeEnvelope::assembly(&malformed)
+                .unwrap()
+                .energy()
+                .is_none()
+        );
         let parsed = RecipeEnvelope::decode(&raw).unwrap();
         assert_eq!(parsed.energy(), Some(0));
         assert_eq!(parsed.results().unwrap().len(), 4);

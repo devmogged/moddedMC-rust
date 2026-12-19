@@ -111,7 +111,7 @@ def convert_fluid(stack, output=False, bucket=1000):
     return result
 
 
-def convert_result(stack, *, bucket=1000):
+def convert_result(stack, *, bucket=1000, weighted=False, item_components=False):
     if not isinstance(stack, dict):
         raise ValueError("expected an item or fluid result")
     if stack.keys() & {"amount", "railways:amount", "fluid"}:
@@ -127,12 +127,17 @@ def convert_result(stack, *, bucket=1000):
             raise ValueError("ambiguous result stack")
         result.update(wrapped)
     item(result.get("id"))
-    if result.keys() - {"id", "count", "chance"}:
+    allowed = {"id", "count", "chance"}
+    if item_components:
+        allowed.add("components")
+        if "components" in result and not isinstance(result["components"], dict):
+            raise ValueError("expected an item component patch")
+    if result.keys() - allowed:
         raise ValueError("unrecognized item result fields")
     count = result.get("count", 1)
     chance = result.get("chance", 1)
     if (type(count) is not int or not 1 <= count <= 99
-            or type(chance) not in (int, float) or not 0 <= chance <= 1):
+            or type(chance) not in (int, float) or not 0 <= chance <= (3.40282346e38 if weighted else 1)):
         raise ValueError("invalid item result count or chance")
     return result
 

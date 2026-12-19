@@ -309,6 +309,29 @@ def machine_envelope_module(codec, family):
     if codec == "create_processing":
         return '''
 #[derive(serde::Deserialize)]
+pub(crate) struct AssemblyDefinition {
+    pub(crate) ingredient: serde_json::Value,
+    pub(crate) transitional_item: ResultStack,
+    #[serde(default = "one")]
+    pub(crate) loops: i32,
+    pub(crate) sequence: Vec<AssemblyStage>,
+    pub(crate) results: Vec<ResultStack>,
+}
+
+#[derive(serde::Deserialize)]
+pub(crate) struct AssemblyStage {
+    #[serde(rename = "type")]
+    pub(crate) kind: String,
+    pub(crate) ingredients: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub(crate) keep_held_item: bool,
+    #[serde(default)]
+    pub(crate) processing_time: i32,
+    #[serde(flatten)]
+    pub(crate) parameters: serde_json::Map<String, serde_json::Value>,
+}
+
+#[derive(serde::Deserialize)]
 pub(crate) struct RawRecipe {
     #[serde(flatten)]
     pub(crate) conditions: moddedmc_recipe_conditions::Fields,
@@ -364,6 +387,13 @@ impl<'a> RecipeEnvelope<'a> {{
         (raw.get("type")?.as_str()? == "{family}"
             && moddedmc_recipe_conditions::enabled(raw))
         .then_some(Self {{ raw }})
+    }}
+
+    // Create already matched this processor's registered type; a stage contains its own
+    // processor parameters rather than the outer recipe envelope.
+    pub(crate) fn assembly(stage: &'a serde_json::Value) -> Option<Self> {{
+        let raw = stage.get("parameters")?;
+        raw.is_object().then_some(Self {{ raw }})
     }}
 
     pub(crate) fn energy(&self) -> Option<i32> {{
