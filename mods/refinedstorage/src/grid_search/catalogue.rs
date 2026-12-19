@@ -163,6 +163,7 @@ pub(crate) fn open(
     };
     let layout = view.draw(api, world, player)?;
     let searchable = view.searchable();
+    let portable_withdrawal = matches!(&view.target, Target::Portable(grid) if !grid.deposit);
     let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     {
         let mut views = VIEWS.lock().ok()?;
@@ -183,6 +184,11 @@ pub(crate) fn open(
         },
         || Some(layout.slots),
     );
+    let opened = opened
+        && (!portable_withdrawal
+            || api
+                .result_actions
+                .allow(player, api.matrix_kind, id, (1 << CAPACITY) - 1));
     if opened && searchable {
         // Attaching the search field validates the menu a second time, still
         // before the server writes a held Grid's opening debit to its slot.

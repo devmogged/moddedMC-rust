@@ -497,6 +497,17 @@ impl Grid {
         shown: &Page,
     ) -> Option<()> {
         let world = ctx.world;
+        // ResultActions admits Shift but also allows occupied cursors. Preserve
+        // the existing empty-cursor boundary for this portable inventory route.
+        if !self.deposit
+            && ctx.tag >= CONTENT
+            && !api
+                .cursor
+                .get(&ctx.player, api.matrix_kind, ctx.inventory)?
+                .is_empty()
+        {
+            return None;
+        }
         let carrier = self.carrier.live(api, world, entity, &ctx.player)?;
         let mut state = carrier.state()?;
         let mut deposit = self.deposit;
@@ -605,6 +616,9 @@ impl Grid {
                     deliver(api, world, entity, &carrier, &state, &item, true)?
                 }
                 Entry::Fluid(record) => {
+                    if ctx.quick_move {
+                        return None;
+                    }
                     withdraw_bucket(api, world, entity, &carrier, state, &record.resource)?
                 }
             },
