@@ -37,6 +37,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::aquatic_goals::TRILOCARIS) => crate::aquatic_goals::trilocaris_tick(world, mob),
         Some(crate::deep_one_knight::ID) => crate::deep_one_knight::idle_retrieval(world, mob),
         Some(crate::deep_one_mage::ID) => crate::deep_one_mage::tick_living(world, mob),
+        Some(crate::mine_guardian::ID) => crate::mine_guardian::tick(world, mob),
         _ => {}
     }
 }
@@ -57,6 +58,7 @@ pub(crate) fn move_control(
         {
             crate::aquatic_goals::vertical_move(mob, wanted, 0.8, 10.)
         }
+        crate::mine_guardian::ID => crate::aquatic_goals::vertical_move(mob, wanted, 0.7, 30.),
         _ => false,
     }
 }

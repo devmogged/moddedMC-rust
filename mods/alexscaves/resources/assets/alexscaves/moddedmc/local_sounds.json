@@ -83,6 +83,7 @@
   "magnetron_death",
   "magnetron_hurt",
   "magnetron_idle",
+  "mine_guardian_scan",
   "notor_death",
   "notor_hurt",
   "notor_idle",
