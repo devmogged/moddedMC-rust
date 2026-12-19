@@ -293,7 +293,12 @@ struct Machines<'a, 'w> {
 }
 
 impl Machines<'_, '_> {
-    fn predict(&self, root: Pos, inputs: &[(Resource, u64)]) -> Option<Staged> {
+    fn predict(
+        &self,
+        root: Pos,
+        inputs: &[(Resource, u64)],
+        lock: autocrafting::LockMode,
+    ) -> Option<Staged> {
         let api = self.patterns.api;
         let world = self.patterns.world;
         let node = loaded_node(api, world, root).ok()??;
@@ -327,14 +332,35 @@ impl Machines<'_, '_> {
             },
         };
         if let Some(before) = world.entity_snapshot(pos) {
-            let after = fluid_world::require_provider_plans().ok()?.plan(
-                world,
-                (pos, side, &before),
-                &fluid,
-                qty,
-                true,
-            )?;
-            return Some(Staged::Storage(Cell { pos, before, after }));
+            // Only the handler exposed by this actual face can receive the
+            // batch. The owner's pure planner also serves other block types.
+            let tanks = fluid_handlers::require().ok()?.tanks(world, pos, side)?;
+            if tanks.is_empty() {
+                return None;
+            }
+            let plans = fluid_world::require_provider_plans().ok()?;
+            let filled = EntitySnapshot {
+                state: before.state,
+                incarnation: before.incarnation,
+                nbt: plans.plan(world, (pos, side, &before), &fluid, qty, true)?,
+            };
+            if lock == autocrafting::LockMode::UntilConnectedMachineIsEmpty {
+                // A successful offer alone might be a voiding policy. Starting
+                // with an actually empty machine, make the provider demonstrate
+                // that the full exact resource remains in its proposed state.
+                // The inverse is purely a simulation; only the fill is paid.
+                if tanks.iter().any(|tank| tank.amount != 0)
+                    || crate::machine_empty(api, world, root) != Some(true)
+                    || plans.plan(world, (pos, side, &filled), &fluid, qty, false)? == filled.nbt
+                {
+                    return None;
+                }
+            }
+            return Some(Staged::Storage(Cell {
+                pos,
+                before,
+                after: filled.nbt,
+            }));
         }
         // The existing mixed world port admits stable cauldron fills; it does
         // not admit the separate source-placement strategy in a free world cell.
@@ -381,17 +407,9 @@ impl Machines<'_, '_> {
         if crafter.locked {
             return SinkResult::Locked;
         }
-        let Some(prepared) = self.predict(root, resources) else {
+        let Some(prepared) = self.predict(root, resources, crafter.lock_mode) else {
             return SinkResult::Rejected;
         };
-        // The Interface and vanilla vessel retain every accepted input.
-        // An unrelated custom policy may consume the input immediately;
-        // its post-payment emptiness cannot be predicted by this strategy.
-        if crafter.lock_mode == autocrafting::LockMode::UntilConnectedMachineIsEmpty
-            && matches!(prepared, Staged::Storage(_))
-        {
-            return SinkResult::Rejected;
-        }
         if !simulate {
             if crafter.lock_mode != autocrafting::LockMode::Never {
                 crafter.accepted(|| Some(false));
