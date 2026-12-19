@@ -3,7 +3,7 @@ mods target/mods/alexscaves.mmc
 start
 cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false
-cmd gamerule minecraft:do_daylight_cycle false
+cmd gamerule minecraft:advance_time false
 cmd time set midnight
 cmd forceload add 4240 4240 4290 4270
 await-cmd 30 ^Test passed$ && execute if loaded 4250 82 4250
