@@ -18,6 +18,13 @@
       },
       "sha256": "80bd4fc53fbbbc3be841372318e3d35013481a8b6ee082cd24cb849234f1d54f"
     },
+    "layouts": {
+      "path": "src/release_layouts.rs",
+      "rules": {
+        "layouts-rules.json": "b365619209ff893dfb19f6378c16d2fa3b81170b4db60b8c94bbfac2efc2a994"
+      },
+      "sha256": "31743754ddb84691b361fcc0724237dd4e0425170c9597a9b7f05b0ed6d6a6c1"
+    },
     "machine": {
       "path": "src/release_machine_recipes.rs",
       "resources": {

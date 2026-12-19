@@ -4,6 +4,13 @@
     "create_new_age"
   ],
   "modules": {
+    "layouts": {
+      "path": "src/release_layouts.rs",
+      "rules": {
+        "layouts-rules.json": "894e63cb61d286336949c94d2e0f7947bc1c38e3f613f3f1fb0e6093f9f55983"
+      },
+      "sha256": "601d00db4f6f1d241b4882a77e305a54d56458dc27c343f4a2dfcf514a86eebf"
+    },
     "machine": {
       "path": "src/release_machine_recipes.rs",
       "resources": {

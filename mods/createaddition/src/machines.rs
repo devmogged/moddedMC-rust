@@ -19,6 +19,7 @@ use moddedmc_api::{
     services::create_contraption,
     services::create_fluid_pumps::{self, Pumps},
     services::create_kinetics::{self, Drive, Kinetics},
+    services::create_value_settings as api,
     services::stationary_energy::{
         self, BOTH, EXTRACT, RECEIVE, Sink, StationaryEnergy, StoreQuote, settlement,
     },
@@ -27,6 +28,7 @@ use moddedmc_api::{
 use crate::{
     electricity::{Motor, alternator_production, motor_consumption, stress_at_max_rpm},
     energy_storage::EnergyStore,
+    release_layouts::{ELECTRIC_MOTOR_SCROLL, ELECTRIC_PUMP_SCROLL},
     wire_graph::{BlockPos, NodeRotation},
 };
 
@@ -70,35 +72,32 @@ enum Kind {
 }
 
 impl Kind {
-    /// The release has a rear value box on the motor and perpendicular boxes
-    /// on the pump. Stock clients use the two halves of those faces.
-    fn speed_adjustment(self, face: u8, hit: [f32; 3]) -> Option<bool> {
-        if face > 5 {
-            return None;
+    fn scroll(self) -> Option<(api::ScrollBoard, i32)> {
+        let cfg = crate::config::get();
+        match self {
+            Self::Motor { .. } => Some((ELECTRIC_MOTOR_SCROLL, cfg.motor_rpm_range)),
+            Self::Pump { .. } => Some((ELECTRIC_PUMP_SCROLL, cfg.pump_rpm_range)),
+            _ => None,
         }
-        let facing = match self {
-            Self::Motor { facing, .. } if face == facing ^ 1 => facing,
-            Self::Pump { facing, .. } if axis(face) != axis(facing) => facing,
-            _ => return None,
-        };
-        let (coordinate, positive) = match face {
-            0 | 1 => (hit[if axis(facing) == 0 { 2 } else { 0 }], face == 1),
-            2 | 3 => (hit[0], face == 3),
-            _ => (hit[2], face == 4),
-        };
-        coordinate
-            .is_finite()
-            .then_some((coordinate >= 0.5) == positive)
     }
 
-    fn adjusted_rpm(self, current: i32, increase: bool, coarse: bool) -> i32 {
-        let direction = if increase { 1 } else { -1 };
-        let step = if coarse { 16 } else { 1 };
-        let pump = matches!(self, Self::Pump { .. });
-        let next = self.clamp_rpm(current.saturating_add(direction * step));
-        // KineticScrollValueBehaviour selects a magnitude of at least one;
-        // the pump uses the ordinary unsigned ScrollValueBehaviour instead.
-        if !pump && next == 0 { direction } else { next }
+    // CenteredSideValueBoxTransform: voxel (8,8,15.5) rotated to the
+    // active side, hit radius half of the released half-block scale.
+    fn scroll_hit(self, face: u8, hit: [f32; 3]) -> bool {
+        if face >= 6
+            || !match self {
+                Self::Motor { facing, .. } => face == facing ^ 1,
+                Self::Pump { facing, .. } => axis(face) != axis(facing),
+                _ => false,
+            }
+        {
+            return false;
+        }
+        hit.into_iter()
+            .zip(OFFSETS[usize::from(face)])
+            .map(|(a, n)| (a - (0.5 + n as f32 * 7.5 / 16.)).powi(2))
+            .sum::<f32>()
+            < 0.25_f32.powi(2)
     }
 
     fn clamp_rpm(self, rpm: i32) -> i32 {
@@ -303,7 +302,7 @@ impl Machine {
             kind,
             energy,
             active: false,
-            rpm: kind.clamp_rpm(32),
+            rpm: kind.clamp_rpm(kind.scroll().map_or(32, |(s, _)| s.default)),
             incarnation,
             dirty: true,
             registered: false,
@@ -541,6 +540,7 @@ impl Machines {
 }
 
 static CONTENT: OnceLock<Content> = OnceLock::new();
+static SETTINGS: OnceLock<api::ValueSettingsV2> = OnceLock::new();
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static PUMPS: OnceLock<Pumps> = OnceLock::new();
@@ -559,6 +559,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(api);
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = PUMPS.set(create_fluid_pumps::require()?);
+    let _ = SETTINGS.set(api::require_v2()?);
     let _ = STATIONARY.set(stationary_energy::require_extraction()?);
     let _ = BEARINGS.set(moddedmc_api::services::create_bearings::require()?);
     let _ = COMMANDS.set(commands::require()?);
@@ -987,6 +988,22 @@ fn register_pump(content: &Content, registry: &mut Registry<'_>) -> Result<(), R
 
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let settings = SETTINGS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    for (id, spec) in [(MOTOR, ELECTRIC_MOTOR_SCROLL), (PUMP, ELECTRIC_PUMP_SCROLL)] {
+        settings.register(
+            registry,
+            id,
+            spec.clipboard_key,
+            "Speed",
+            if spec.requires_wrench {
+                api::REQUIRE_WRENCH
+            } else {
+                0
+            },
+            api::read_board::<SettingsOwner>,
+            api::write_board::<SettingsOwner>,
+        )?;
+    }
     for (id, display, motor) in [
         (MOTOR, "Electric Motor", true),
         (ALTERNATOR, "Alternator", false),
@@ -1324,6 +1341,69 @@ fn attach(world: World<'_>, machines: &mut Machines, pos: Pos, kind: Kind, resto
 
 /// Stationary machine wrench handling. The state-change event reattaches the
 /// existing energy owner and changes its kinetic/pipe connections.
+fn board_state(
+    machine: &Machine,
+    snapshot: &EntitySnapshot,
+    ctx: &api::Context,
+) -> Option<(api::ScrollBoard, i32, api::Reading)> {
+    if ctx.size < std::mem::size_of::<api::Context>()
+        || snapshot.state != ctx.state
+        || snapshot.incarnation != ctx.incarnation
+        || machine.incarnation != ctx.incarnation
+        || states().get(&ctx.state) != Some(&machine.kind)
+        || (ctx.purpose == api::EDIT && !machine.kind.scroll_hit(ctx.face, ctx.hit))
+    {
+        return None;
+    }
+    let (spec, limit) = machine.kind.scroll()?;
+    Some((spec, limit, spec.reading(machine.rpm, limit, ctx.purpose)?))
+}
+
+struct SettingsOwner;
+impl api::BoardOwner for SettingsOwner {
+    fn read(world: World<'_>, ctx: &api::Context) -> Option<api::Reading> {
+        let snapshot = world.entity_snapshot(ctx.position)?;
+        with_world(world, |machines| {
+            board_state(machines.by_pos.get(&ctx.position)?, &snapshot, ctx).map(|(_, _, r)| r)
+        })
+    }
+
+    fn write(
+        world: World<'_>,
+        ctx: &api::Context,
+        expected: api::Reading,
+        row: i32,
+        value: i32,
+    ) -> Option<bool> {
+        let snapshot = world.entity_snapshot(ctx.position)?;
+        with_world(world, |machines| {
+            let machine = machines.by_pos.get_mut(&ctx.position)?;
+            let (spec, limit, actual) = board_state(machine, &snapshot, ctx)?;
+            if actual != expected {
+                return None;
+            }
+            let next = spec.selection(limit, ctx.purpose, row, value)?;
+            if matches!(machine.kind, Kind::Pump { .. }) {
+                return Some(request_pump_rpm(world, ctx.position, machine, next));
+            }
+            // No energy is generated by a setting write. Persist the requested
+            // speed on the exact entity before notifying the existing kinetic owner.
+            let mut tag = fastnbt::from_bytes::<HashMap<String, Value>>(&snapshot.nbt).ok()?;
+            let mut proposal = *machine;
+            proposal.rpm = next;
+            proposal.save_fields(&mut tag);
+            let nbt = fastnbt::to_bytes(&tag).ok()?;
+            if !world.compare_entity(ctx.position, &snapshot, &nbt) {
+                return Some(false);
+            }
+            machine.rpm = next;
+            machine.dirty = false;
+            machine.update_kinetics(world, ctx.position, *KINETICS.get()?);
+            Some(true)
+        })
+    }
+}
+
 pub(crate) fn use_machine(
     args: &mut moddedmc_api::interaction::UseBlock<'_>,
 ) -> moddedmc_api::interaction::BlockUseResult {
@@ -1332,38 +1412,11 @@ pub(crate) fn use_machine(
         return BlockUseResult::Pass;
     };
     if args.stack.read().is_none() {
-        if !args.main_hand || !args.player.is_some_and(|p| p.may_build()) {
-            return BlockUseResult::Pass;
-        }
-        let Some(increase) = kind.speed_adjustment(args.face, args.hit) else {
-            return BlockUseResult::Pass;
-        };
-        return with_world(args.world, |machines| {
-            let Some(machine) = machines.by_pos.get_mut(&args.position) else {
-                return BlockUseResult::Fail;
-            };
-            if !args
-                .world
-                .entity_snapshot(args.position)
-                .is_some_and(|s| s.incarnation == machine.incarnation && s.state == args.state)
-                || machine.kind != kind
-            {
-                return BlockUseResult::Fail;
-            }
-            let rpm = kind.adjusted_rpm(machine.rpm, increase, args.sneaking);
-            if matches!(kind, Kind::Pump { .. }) {
-                if !request_pump_rpm(args.world, args.position, machine, rpm) {
-                    return BlockUseResult::Fail;
-                }
-            } else {
-                machine.rpm = rpm;
-                machine.dirty = true;
-                machine.update_kinetics(args.world, args.position, *KINETICS.get().unwrap());
-                flush(args.world, args.position, machine);
-            }
-            args.action_bar(&format!("Rotation speed {} RPM", machine.rpm));
+        return if SETTINGS.get().is_some_and(|s| s.open_empty(args)) {
             BlockUseResult::Success
-        });
+        } else {
+            BlockUseResult::Pass
+        };
     }
     let Some(next) = kind.wrenched(args.face) else {
         return BlockUseResult::Pass;
