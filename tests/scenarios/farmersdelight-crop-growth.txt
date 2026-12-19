@@ -3,8 +3,9 @@
 mods target\mods\farmersdelight.mmc target\fixtures\host_sky_light_fixture.dll
 start
 expect registered content block farmersdelight:onions
-cmd forceload add 1024 1024 1058 1038
-wait 6
+# Load both sides of the chunk boundary: the bot stands at z=1023.
+cmd forceload add 1024 1021 1058 1038
+await-cmd 45 ^Test passed$ && execute if loaded 1024 299 1021 if loaded 1032 299 1032 if loaded 1038 299 1030
 cmd gamerule minecraft:random_tick_speed 0
 cmd fill 1024 299 1021 1032 299 1032 minecraft:dirt
 cmd fill 1024 299 1024 1026 299 1026 minecraft:farmland[moisture=7]
@@ -20,48 +21,41 @@ cmd setblock 1029 300 1024 minecraft:dirt
 cmd setblock 1029 300 1026 minecraft:dirt
 cmd setblock 1029 300 1025 minecraft:water
 botstart tester
-wait 3
+await 30 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 1026.5 300 1023.5 0 60
-wait 1
+await 15 \[bot\] teleported to .*1026\.5.*1023\.5
+# The teleport packet can precede the floor and inventory packets.
+bot expect block-within 25 1026 299 1023 minecraft:dirt
+await 27 ^\[bot\] expect block ok 1026 299 1023 dirt$
 cmd item replace entity tester hotbar.0 with farmersdelight:onion 2
-wait 0.5
+bot expect inventory-within 8 slot 36 farmersdelight:onion 2
+await 10 \[bot\] expect inventory ok slot 36 farmersdelight:onion 2$
 bot use 1025 299 1025 up
-wait 0.5
-cmd execute if block 1025 300 1025 farmersdelight:onions[age=0]
-wait 0.5
-expect Test passed
-cmd clear tester farmersdelight:onion 0
-wait 0.5
-expect Found 1 matching item
+await-cmd 10 ^Test passed$ && execute if block 1025 300 1025 farmersdelight:onions[age=0]
+await-cmd 10 Found 1 matching item && clear tester farmersdelight:onion 0
 cmd item replace entity tester hotbar.0 with farmersdelight:cabbage_seeds
-wait 0.5
+bot expect inventory-within 8 slot 36 farmersdelight:cabbage_seeds 1
+await 10 \[bot\] expect inventory ok slot 36 farmersdelight:cabbage_seeds 1$
 bot use 1027 299 1025 up
-wait 0.5
-cmd execute if block 1027 300 1025 farmersdelight:cabbages[age=0]
-wait 0.5
-expect Test passed
+await-cmd 10 ^Test passed$ && execute if block 1027 300 1025 farmersdelight:cabbages[age=0]
 cmd item replace entity tester hotbar.0 with farmersdelight:rice
-wait 0.5
+bot expect inventory-within 8 slot 36 farmersdelight:rice 1
+await 10 \[bot\] expect inventory ok slot 36 farmersdelight:rice 1$
 bot use 1029 299 1025 up
-wait 1
-cmd execute if block 1029 300 1025 farmersdelight:rice[age=0,supporting=false]
-wait 0.5
-expect Test passed
+await-cmd 10 ^Test passed$ && execute if block 1029 300 1025 farmersdelight:rice[age=0,supporting=false]
 cmd tp tester 1031.5 300 1023.5 0 60
-wait 1
+await 15 \[bot\] teleported to .*1031\.5.*1023\.5
 cmd item replace entity tester hotbar.0 with farmersdelight:tomato_seeds
-wait 0.5
+bot expect inventory-within 8 slot 36 farmersdelight:tomato_seeds 1
+await 10 \[bot\] expect inventory ok slot 36 farmersdelight:tomato_seeds 1$
 bot use 1031 299 1025 up
-wait 0.5
-cmd execute if block 1031 300 1025 farmersdelight:budding_tomatoes[age=0]
-wait 0.5
-expect Test passed
+await-cmd 10 ^Test passed$ && execute if block 1031 300 1025 farmersdelight:budding_tomatoes[age=0]
 cmd execute if block 1025 300 1025 farmersdelight:onions[age=0]
 wait 0.5
 expect Test passed
 cmd tp tester 1031.5 300 1030.5 0 60
-wait 4
+await 15 \[bot\] teleported to .*1031\.5.*1030\.5
 await-cmd 60 ^Test passed$ && execute if loaded 1042 302 1022 if loaded 1058 302 1022 if loaded 1042 302 1038 if loaded 1058 302 1038
 cmd fill 1042 299 1022 1058 299 1038 minecraft:dirt
 await 60 ^Successfully filled 289 block\(s\)$
@@ -114,12 +108,9 @@ cmd execute if block 1031 300 1025 farmersdelight:tomatoes[age=3,ropelogged=fals
 wait 0.5
 expect Test passed
 cmd tp tester 1031.5 300 1023.5 0 60
-wait 1
+await 15 \[bot\] teleported to .*1031\.5.*1023\.5
 bot use 1031 300 1025 up
-wait 0.5
-cmd execute if block 1031 300 1025 farmersdelight:tomatoes[age=0,ropelogged=false]
-wait 0.5
-expect Test passed
+await-cmd 10 ^Test passed$ && execute if block 1031 300 1025 farmersdelight:tomatoes[age=0,ropelogged=false]
 cmd execute if entity @e[type=minecraft:item,x=1031,y=300,z=1025,distance=..2,nbt={Item:{id:"farmersdelight:tomato"}}]
 wait 0.5
 expect Test passed
@@ -137,7 +128,7 @@ bot quit
 stop
 start
 cmd forceload add 1024 1024
-wait 5
+await-cmd 45 ^Test passed$ && execute if loaded 1029 301 1025
 cmd execute if block 1029 301 1025 farmersdelight:rice_panicles[age=3]
 wait 0.5
 expect Test passed

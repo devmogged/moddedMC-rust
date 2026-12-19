@@ -1,0 +1,36 @@
+# Model a structure built in stages across a chunk edge. A change to the
+# north must not break a head or reset a paired block facing the other way.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content block farmersdelight:tatami
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 Test passed && execute if loaded 1039 300 1026 if loaded 1040 300 1032
+cmd fill 1038 299 1025 1041 299 1035 minecraft:stone
+await-cmd 8 Test passed && execute if block 1041 299 1035 minecraft:stone
+cmd setblock 1039 300 1026 farmersdelight:tatami[facing=east,paired=true]
+cmd setblock 1040 300 1029 farmersdelight:full_tatami_mat[facing=east,part=head]
+cmd setblock 1039 300 1032 farmersdelight:full_tatami_mat[facing=east,part=foot]
+cmd setblock 1039 300 1025 minecraft:stone
+cmd setblock 1040 300 1028 minecraft:stone
+cmd setblock 1039 300 1031 minecraft:stone
+wait 1
+await-cmd 5 Test passed && execute if block 1039 300 1026 farmersdelight:tatami[facing=east,paired=true] if block 1040 300 1029 farmersdelight:full_tatami_mat[facing=east,part=head] if block 1039 300 1032 farmersdelight:full_tatami_mat[facing=east,part=foot]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"farmersdelight:full_tatami_mat"}}]
+# Finish the pairs; an actual partner removal must still propagate and drop once.
+cmd setblock 1040 300 1026 farmersdelight:tatami[facing=west,paired=true]
+cmd setblock 1039 300 1029 farmersdelight:full_tatami_mat[facing=east,part=foot]
+cmd setblock 1040 300 1032 farmersdelight:full_tatami_mat[facing=east,part=head]
+await-cmd 5 Test passed && execute if block 1040 300 1026 farmersdelight:tatami[paired=true] if block 1039 300 1029 farmersdelight:full_tatami_mat[part=foot] if block 1040 300 1032 farmersdelight:full_tatami_mat[part=head]
+stop
+start
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 Test passed && execute if loaded 1039 300 1026 if loaded 1040 300 1032
+await-cmd 8 Test passed && execute if block 1039 300 1026 farmersdelight:tatami[paired=true] if block 1040 300 1029 farmersdelight:full_tatami_mat[part=head] if block 1039 300 1032 farmersdelight:full_tatami_mat[part=foot]
+cmd setblock 1040 300 1026 minecraft:air
+cmd setblock 1039 300 1029 minecraft:air
+cmd setblock 1040 300 1032 minecraft:air
+await-cmd 5 Test passed && execute if block 1039 300 1026 farmersdelight:tatami[facing=east,paired=false] if block 1040 300 1029 minecraft:air if block 1039 300 1032 minecraft:air
+await-cmd 5 Test passed\. Count: 1 && execute if entity @e[type=minecraft:item,nbt={Item:{id:"farmersdelight:full_tatami_mat",count:1}}]
+reject-log (?i)panicked|trapped|failed to register
+stop

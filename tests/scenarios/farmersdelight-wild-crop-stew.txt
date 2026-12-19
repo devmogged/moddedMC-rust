@@ -1,0 +1,180 @@
+# 1.21.1: a bowl, one mushroom of each colour and exactly one tagged flower.
+# Use the player's inventory grid. Swap the crafted stews into separate hotbar slots.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024
+await-cmd 20 Test passed && execute if loaded 1025 104 1025
+cmd fill 1024 105 1024 1029 110 1029 minecraft:air
+cmd fill 1024 104 1024 1029 104 1029 minecraft:stone
+botstart tester
+await-all 45 \[bot\] joined as tester && INFO tester joined the game
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+cmd item replace entity tester hotbar.0 with minecraft:brown_mushroom 7
+bot expect inventory-within 8 slot 36 minecraft:brown_mushroom 7
+cmd item replace entity tester hotbar.1 with minecraft:red_mushroom 7
+bot expect inventory-within 8 slot 37 minecraft:red_mushroom 7
+cmd item replace entity tester hotbar.2 with minecraft:bowl 7
+bot expect inventory-within 8 slot 38 minecraft:bowl 7
+bot inventory-click 1 swap-0
+bot expect inventory-within 8 slot 1 minecraft:brown_mushroom 7
+bot inventory-click 2 swap-1
+bot expect inventory-within 8 slot 2 minecraft:red_mushroom 7
+bot inventory-click 3 swap-2
+bot expect inventory-within 8 slot 3 minecraft:bowl 7
+# An unlisted plant invalidates the ordinary three-ingredient mushroom stew.
+bot expect inventory-within 8 slot 0 minecraft:mushroom_stew 1
+await 10 expect inventory ok slot 0 mushroom_stew 1
+cmd item replace entity tester hotbar.0 with farmersdelight:wild_rice 1
+bot expect inventory-within 8 slot 36 farmersdelight:wild_rice 1
+bot inventory-click 4 swap-0
+bot expect inventory-within 8 slot 4 farmersdelight:wild_rice 1
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+bot inventory-click 4 swap-0
+bot expect inventory-within 8 slot 4 minecraft:air 0
+bot expect inventory-within 8 slot 36 farmersdelight:wild_rice 1
+await 10 expect inventory ok slot 36 farmersdelight:wild_rice 1
+
+# Vanilla control, with its own effect. It must remain vanilla.
+cmd item replace entity tester hotbar.2 with minecraft:poppy 1
+bot expect inventory-within 8 slot 38 minecraft:poppy 1
+bot inventory-click 4 swap-2
+bot expect inventory-within 8 slot 4 minecraft:poppy 1
+bot expect inventory-within 8 slot 0 minecraft:suspicious_stew 1
+await 10 ^\[bot\] expect inventory ok slot 0 suspicious_stew 1$
+bot inventory-click 0 swap-2
+bot expect inventory-within 8 slot 38 minecraft:suspicious_stew 1
+await 10 expect inventory ok slot 38 suspicious_stew 1
+await-cmd 8 entity data: "minecraft:night_vision"$ && data get entity tester Inventory[{Slot:2b,id:"minecraft:suspicious_stew",count:1}].components."minecraft:suspicious_stew_effects"[{duration:100}].id
+bot expect inventory-within 8 slot 4 minecraft:air 0
+
+# Two red mushrooms cannot replace the red/brown pair for the wild crop.
+cmd item replace entity tester hotbar.1 with minecraft:red_mushroom 1
+bot expect inventory-within 8 slot 37 minecraft:red_mushroom 1
+bot inventory-click 1 swap-1
+bot expect inventory-within 8 slot 1 minecraft:red_mushroom 1
+cmd item replace entity tester hotbar.3 with farmersdelight:wild_cabbages 1
+bot expect inventory-within 8 slot 39 farmersdelight:wild_cabbages 1
+bot inventory-click 4 swap-3
+bot expect inventory-within 8 slot 4 farmersdelight:wild_cabbages 1
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+bot inventory-click 1 swap-1
+bot expect inventory-within 8 slot 1 minecraft:brown_mushroom 6
+bot expect inventory-within 8 slot 37 minecraft:red_mushroom 1
+await 10 expect inventory ok slot 37 red_mushroom 1
+bot expect inventory-within 8 slot 0 minecraft:suspicious_stew 1
+await 10 ^\[bot\] expect inventory ok slot 0 suspicious_stew 1$
+bot inventory-click 0 swap-3
+bot expect inventory-within 8 slot 39 minecraft:suspicious_stew 1
+await 10 expect inventory ok slot 39 suspicious_stew 1
+await-cmd 8 entity data: "minecraft:strength"$ && data get entity tester Inventory[{Slot:3b,id:"minecraft:suspicious_stew",count:1}].components."minecraft:suspicious_stew_effects"[{duration:120}].id
+bot expect inventory-within 8 slot 4 minecraft:air 0
+
+cmd item replace entity tester hotbar.4 with farmersdelight:wild_onions 1
+bot expect inventory-within 8 slot 40 farmersdelight:wild_onions 1
+bot inventory-click 4 swap-4
+bot expect inventory-within 8 slot 4 farmersdelight:wild_onions 1
+bot expect inventory-within 8 slot 0 minecraft:suspicious_stew 1
+await 10 ^\[bot\] expect inventory ok slot 0 suspicious_stew 1$
+bot inventory-click 0 swap-4
+bot expect inventory-within 8 slot 40 minecraft:suspicious_stew 1
+await 10 expect inventory ok slot 40 suspicious_stew 1
+await-cmd 8 entity data: "minecraft:fire_resistance"$ && data get entity tester Inventory[{Slot:4b,id:"minecraft:suspicious_stew",count:1}].components."minecraft:suspicious_stew_effects"[{duration:120}].id
+bot expect inventory-within 8 slot 4 minecraft:air 0
+
+cmd item replace entity tester hotbar.5 with farmersdelight:wild_tomatoes 1
+bot expect inventory-within 8 slot 41 farmersdelight:wild_tomatoes 1
+bot inventory-click 4 swap-5
+bot expect inventory-within 8 slot 4 farmersdelight:wild_tomatoes 1
+bot expect inventory-within 8 slot 0 minecraft:suspicious_stew 1
+await 10 ^\[bot\] expect inventory ok slot 0 suspicious_stew 1$
+bot inventory-click 0 swap-5
+bot expect inventory-within 8 slot 41 minecraft:suspicious_stew 1
+await 10 expect inventory ok slot 41 suspicious_stew 1
+await-cmd 8 entity data: "minecraft:poison"$ && data get entity tester Inventory[{Slot:5b,id:"minecraft:suspicious_stew",count:1}].components."minecraft:suspicious_stew_effects"[{duration:200}].id
+bot expect inventory-within 8 slot 4 minecraft:air 0
+
+cmd item replace entity tester hotbar.6 with farmersdelight:wild_carrots 1
+bot expect inventory-within 8 slot 42 farmersdelight:wild_carrots 1
+bot inventory-click 4 swap-6
+bot expect inventory-within 8 slot 4 farmersdelight:wild_carrots 1
+bot expect inventory-within 8 slot 0 minecraft:suspicious_stew 1
+await 10 ^\[bot\] expect inventory ok slot 0 suspicious_stew 1$
+bot inventory-click 0 swap-6
+bot expect inventory-within 8 slot 42 minecraft:suspicious_stew 1
+await 10 expect inventory ok slot 42 suspicious_stew 1
+await-cmd 8 entity data: "minecraft:mining_fatigue"$ && data get entity tester Inventory[{Slot:6b,id:"minecraft:suspicious_stew",count:1}].components."minecraft:suspicious_stew_effects"[{duration:120}].id
+bot expect inventory-within 8 slot 4 minecraft:air 0
+
+cmd item replace entity tester hotbar.7 with farmersdelight:wild_potatoes 1
+bot expect inventory-within 8 slot 43 farmersdelight:wild_potatoes 1
+bot inventory-click 4 swap-7
+bot expect inventory-within 8 slot 4 farmersdelight:wild_potatoes 1
+bot expect inventory-within 8 slot 0 minecraft:suspicious_stew 1
+await 10 ^\[bot\] expect inventory ok slot 0 suspicious_stew 1$
+bot inventory-click 0 swap-7
+bot expect inventory-within 8 slot 43 minecraft:suspicious_stew 1
+await 10 expect inventory ok slot 43 suspicious_stew 1
+await-cmd 8 entity data: "minecraft:nausea"$ && data get entity tester Inventory[{Slot:7b,id:"minecraft:suspicious_stew",count:1}].components."minecraft:suspicious_stew_effects"[{duration:160}].id
+bot expect inventory-within 8 slot 4 minecraft:air 0
+
+cmd item replace entity tester hotbar.8 with farmersdelight:wild_beetroots 1
+bot expect inventory-within 8 slot 44 farmersdelight:wild_beetroots 1
+bot inventory-click 4 swap-8
+bot expect inventory-within 8 slot 4 farmersdelight:wild_beetroots 1
+bot expect inventory-within 8 slot 0 minecraft:suspicious_stew 1
+await 10 ^\[bot\] expect inventory ok slot 0 suspicious_stew 1$
+bot inventory-click 0 swap-8
+bot expect inventory-within 8 slot 44 minecraft:suspicious_stew 1
+await 10 expect inventory ok slot 44 suspicious_stew 1
+await-cmd 8 entity data: "minecraft:water_breathing"$ && data get entity tester Inventory[{Slot:8b,id:"minecraft:suspicious_stew",count:1}].components."minecraft:suspicious_stew_effects"[{duration:160}].id
+bot expect inventory-within 8 slot 4 minecraft:air 0
+
+bot expect inventory-within 8 slot 1 minecraft:air 0
+bot expect inventory-within 8 slot 2 minecraft:air 0
+bot expect inventory-within 8 slot 3 minecraft:air 0
+bot expect inventory-within 8 slot 0 minecraft:air 0
+# The 2×2 crafting grid belongs to the player inventory, not a separate menu.
+await 10 ^\[bot\] expect inventory ok slot 0 air 0$
+await-cmd 8 Found 7 matching item && clear tester minecraft:suspicious_stew 0
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:wild_rice 0
+await-cmd 8 No items were found && clear tester minecraft:brown_mushroom 0
+await-cmd 8 Found 1 matching item && clear tester minecraft:red_mushroom 0
+await-cmd 8 No items were found && clear tester minecraft:bowl 0
+bot quit
+stop
+
+# All six effect payloads must survive. Drink one crafted stew from the offhand.
+start
+botstart tester
+await-all 45 \[bot\] joined as tester && INFO tester joined the game
+await-cmd 8 Found 7 matching item && clear tester minecraft:suspicious_stew 0
+await-cmd 8 entity data: "minecraft:night_vision"$ && data get entity tester Inventory[{Slot:2b,id:"minecraft:suspicious_stew",count:1}].components."minecraft:suspicious_stew_effects"[{duration:100}].id
+await-cmd 8 entity data: "minecraft:strength"$ && data get entity tester Inventory[{Slot:3b,id:"minecraft:suspicious_stew",count:1}].components."minecraft:suspicious_stew_effects"[{duration:120}].id
+await-cmd 8 entity data: "minecraft:fire_resistance"$ && data get entity tester Inventory[{Slot:4b,id:"minecraft:suspicious_stew",count:1}].components."minecraft:suspicious_stew_effects"[{duration:120}].id
+await-cmd 8 entity data: "minecraft:poison"$ && data get entity tester Inventory[{Slot:5b,id:"minecraft:suspicious_stew",count:1}].components."minecraft:suspicious_stew_effects"[{duration:200}].id
+await-cmd 8 entity data: "minecraft:mining_fatigue"$ && data get entity tester Inventory[{Slot:6b,id:"minecraft:suspicious_stew",count:1}].components."minecraft:suspicious_stew_effects"[{duration:120}].id
+await-cmd 8 entity data: "minecraft:nausea"$ && data get entity tester Inventory[{Slot:7b,id:"minecraft:suspicious_stew",count:1}].components."minecraft:suspicious_stew_effects"[{duration:160}].id
+await-cmd 8 entity data: "minecraft:water_breathing"$ && data get entity tester Inventory[{Slot:8b,id:"minecraft:suspicious_stew",count:1}].components."minecraft:suspicious_stew_effects"[{duration:160}].id
+cmd effect give tester minecraft:hunger 15 255 true
+await-cmd 18 entity data: 0$ && data get entity tester foodLevel
+cmd effect clear tester minecraft:hunger
+bot hotbar 3
+bot swap-hands
+bot expect inventory-within 8 slot 45 minecraft:suspicious_stew 1
+await 10 expect inventory ok slot 45 suspicious_stew 1
+bot use-item off
+bot expect inventory-within 8 slot 45 minecraft:bowl 1
+await 10 expect inventory ok slot 45 bowl 1
+await-cmd 5 ^Test passed && execute if data entity tester active_effects[{id:"minecraft:strength"}]
+await-cmd 5 entity data: 6$ && data get entity tester foodLevel
+await-cmd 5 Found 1 matching item && clear tester minecraft:bowl 0
+await-cmd 5 Found 6 matching item && clear tester minecraft:suspicious_stew 0
+reject (?i)panicked|trapped|invalid definition|failed to register|\[bot\] error
+bot quit
+stop

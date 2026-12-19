@@ -1,0 +1,78 @@
+# NourishmentAlwaysEatMixin is a player check, not a main-hand-only rule.
+# Use two servings from one offhand stack; the main hand is an unrelated control.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024
+await-cmd 20 ^Test passed && execute if loaded 1025 104 1025
+cmd fill 1024 105 1024 1030 109 1030 minecraft:air
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+botstart tester
+await-all 45 \[bot\] joined as tester && INFO tester joined the game
+cmd op tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+cmd item replace entity tester hotbar.0 with minecraft:carrot 3
+cmd item replace entity tester weapon.offhand with farmersdelight:bone_broth 2
+bot expect inventory-within 8 slot 36 minecraft:carrot 3
+bot expect inventory-within 8 slot 45 farmersdelight:bone_broth 2
+await 10 expect inventory ok slot 45 farmersdelight:bone_broth 2
+await-cmd 5 entity data: 20$ && data get entity tester foodLevel
+
+# A full player without the effect cannot drink this meal.
+bot use-item off
+await 8 ^\[bot\] did: use-item off$
+cmd tick sprint 44t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 6 Found 2 matching item && clear tester farmersdelight:bone_broth 0
+await-cmd 6 No items were found && clear tester minecraft:bowl 0
+await-cmd 6 ^Test passed && execute unless data entity tester active_effects[{id:"farmersdelight:nourishment"}]
+
+# Interrupt a permitted drink. No bowl, nourishment or food should be granted.
+cmd effect give tester minecraft:hunger 15 255 true
+await-cmd 15 entity data: 1[5-8]$ && data get entity tester foodLevel
+cmd effect clear tester minecraft:hunger
+await-cmd 6 ^Test passed && execute unless data entity tester active_effects[{id:"minecraft:hunger"}]
+bot use-item off
+wait 0.25
+bot release-item
+await 8 ^\[bot\] did: release-item$
+cmd tick sprint 44t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 6 Found 2 matching item && clear tester farmersdelight:bone_broth 0
+await-cmd 6 No items were found && clear tester minecraft:bowl 0
+await-cmd 6 entity data: 1[2-8]$ && data get entity tester foodLevel
+await-cmd 6 ^Test passed && execute unless data entity tester active_effects[{id:"farmersdelight:nourishment"}]
+
+# One complete drink refills hunger. The next is permitted *because* of Nourishment.
+bot use-item off
+bot expect inventory-within 8 slot 45 farmersdelight:bone_broth 1
+await 10 expect inventory ok slot 45 farmersdelight:bone_broth 1
+await-cmd 6 Found 1 matching item && clear tester minecraft:bowl 0
+await-cmd 6 entity data: 20$ && data get entity tester foodLevel
+await-cmd 6 entity data: 1[01][0-9][0-9]$ && data get entity tester active_effects[{id:"farmersdelight:nourishment"}].duration
+bot use-item off
+bot expect inventory-within 8 slot 45 minecraft:bowl 1
+await 10 expect inventory ok slot 45 bowl 1
+await-cmd 6 Found 2 matching item && clear tester minecraft:bowl 0
+await-cmd 6 No items were found && clear tester farmersdelight:bone_broth 0
+await-cmd 6 entity data: 20$ && data get entity tester foodLevel
+await-cmd 6 entity data: 3$ && data get entity tester Inventory[{Slot:0b,id:"minecraft:carrot"}].count
+bot quit
+stop
+
+start
+botstart tester
+await-all 45 \[bot\] joined as tester && INFO tester joined the game
+bot expect inventory-within 8 slot 45 minecraft:bowl 1
+await 10 expect inventory ok slot 45 bowl 1
+await-cmd 6 Found 2 matching item && clear tester minecraft:bowl 0
+await-cmd 6 No items were found && clear tester farmersdelight:bone_broth 0
+await-cmd 6 entity data: 3$ && data get entity tester Inventory[{Slot:0b,id:"minecraft:carrot"}].count
+await-cmd 6 entity data: 20$ && data get entity tester foodLevel
+await-cmd 6 ^Test passed && execute if data entity tester active_effects[{id:"farmersdelight:nourishment"}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

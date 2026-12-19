@@ -2,10 +2,17 @@
   "star": {
     "lifetime": 16,
     "start_size": 0.15,
-    "end_size": 0.15,
+    "end_size": 0.3,
     "fade_in_ticks": 0.5,
     "fade_out_fraction": 0.0625,
-    "flat": false
+    "flat": false,
+    "trail": {
+      "ticks_per_frame": 1,
+      "color": [1, 1, 1],
+      "alpha": 1,
+      "friction": 0.86,
+      "growth": 0
+    }
   },
   "steam": {
     "lifetime": 80,
@@ -25,7 +32,14 @@
       "rise_acceleration": -0.000003,
       "rise_limit": 0.017,
       "vertical_boost": 0.001,
-      "random_sprite": true
+      "random_sprite": true,
+      "tick_drift": {
+        "horizontal_jitter": 0.0002,
+        "rise_jitter": 0.001,
+        "fade_before_end_ticks": 60,
+        "fade_duration_ticks": 30,
+        "collision_size": 0.25
+      }
     }
   }
 }

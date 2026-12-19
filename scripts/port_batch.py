@@ -247,6 +247,8 @@ def parse_args(argv):
     mode.add_argument("--verify-recipes", type=Path, metavar="MODS",
                       help="run release recipe inputs against trusted .mmc packages")
     parser.add_argument("--select", action="append", default=[], help="glob for a path, ID, goal helper or Java hook")
+    parser.add_argument("--factory-strength", action="store_true",
+                        help="also check literal strength overrides from block factories still under review")
     parser.add_argument("--loaded-mods", help="comma-separated Java mod IDs for recipe loader conditions")
     parser.add_argument("--ingredient-tags", type=Path, metavar="JAR",
                         help="also check direct alternatives and required members of this JAR's item tags")
@@ -263,6 +265,8 @@ def parse_args(argv):
     args = parser.parse_args(argv)
     if args.limit < 1:
         parser.error("--limit must be positive")
+    if args.factory_strength and not args.verify_materials:
+        parser.error("--factory-strength requires --verify-blocks")
     if (args.blocks or args.eat) and not args.trial:
         parser.error("--blocks and --eat require --trial")
     verifying = (args.verify_actions or args.verify_client or args.verify_art or args.verify_items or args.verify_mobs or args.verify_materials

@@ -18,6 +18,7 @@ cmd setblock 1025 150 1026 minecraft:composter
 cmd setblock 1041 150 1026 minecraft:composter
 cmd setblock 1026 149 1027 minecraft:farmland[moisture=7]
 cmd setblock 1042 149 1027 farmersdelight:rich_soil_farmland[moisture=7]
+await-cmd 10 Test passed && execute if block 1042 149 1027 #neoforge:villager_farmlands
 botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode spectator tester

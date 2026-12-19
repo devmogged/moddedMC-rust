@@ -2,26 +2,31 @@
 # Each test places nine source crops individually, takes the output, then unpacks a crate.
 mods target\mods\farmersdelight.mmc
 start
-expect Loaded built-in datapack 'mod/farmersdelight': 68 recipe\(s\), 19 loot table\(s\), 49 tag\(s\)
+expect Loaded built-in datapack 'mod/farmersdelight': 179 recipe\(s\), 123 loot table\(s\), 201 tag\(s\), 218 advancement\(s\), 0 function\(s\)
+cmd forceload add 1020 1018 1032 1030
+await-cmd 30 Test passed && execute if loaded 1020 100 1018
+await-cmd 30 Test passed && execute if loaded 1032 100 1018
+await-cmd 30 Test passed && execute if loaded 1020 100 1030
+await-cmd 30 Test passed && execute if loaded 1032 100 1030
+cmd fill 1020 99 1018 1030 105 1030 minecraft:air
+cmd setblock 1025 100 1023 minecraft:stone
+cmd setblock 1025 100 1025 minecraft:crafting_table
+await-cmd 8 Test passed && execute if block 1025 100 1023 minecraft:stone
 botstart tester
-wait 3
-expect \[bot\] joined as tester
+await 30 \[bot\] joined as tester
 cmd op tester
 cmd gamemode survival tester
 cmd tp tester 1025.5 101 1023.5 0 90
-wait 3
-cmd fill 1020 99 1018 1030 105 1030 minecraft:air
-cmd setblock 1025 100 1025 minecraft:crafting_table
-wait 1
+await 12 \[bot\] teleported to .*1025\.5.*1023\.5
 # Nine carrots into one crate, and one crate back into nine carrots.
 cmd item replace entity tester hotbar.0 with minecraft:carrot 9
 wait 0.5
 bot use 1025 100 1025
-wait 0.5
+bot expect inventory-within 8 slot 37 minecraft:carrot 9
+await 10 expect inventory ok slot 37 carrot 9
 bot inventory-click 37 left
-wait 0.5
-bot expect cursor minecraft:carrot 9
-wait 0.5
+bot expect inventory-within 8 cursor minecraft:carrot 9
+await 10 expect inventory ok cursor carrot 9
 bot inventory-click 1 right
 wait 0.25
 bot inventory-click 2 right
@@ -39,52 +44,48 @@ wait 0.25
 bot inventory-click 8 right
 wait 0.25
 bot inventory-click 9 right
-wait 0.25
-bot expect cursor minecraft:air 0
-wait 0.5
+bot expect inventory-within 5 slot 9 minecraft:carrot 1
+await 8 expect inventory ok slot 9 carrot 1
+bot expect inventory-within 5 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+bot expect inventory-within 8 slot 0 farmersdelight:carrot_crate 1
+await 10 expect inventory ok slot 0 farmersdelight:carrot_crate 1
 bot inventory-click 0 shift-left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
 bot inventory-close
-wait 0.5
-cmd clear tester farmersdelight:carrot_crate 0
-wait 0.5
-expect Found 1 matching item
-cmd clear tester minecraft:carrot 0
-wait 0.5
-expect No items were found
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:carrot_crate 0
+await-cmd 8 No items were found && clear tester minecraft:carrot 0
 cmd clear tester farmersdelight:carrot_crate 1
-wait 0.5
-expect Removed 1
+await 8 Removed 1
 cmd item replace entity tester hotbar.0 with farmersdelight:carrot_crate 1
 wait 0.5
 bot use 1025 100 1025
-wait 0.5
+bot expect inventory-within 8 slot 37 farmersdelight:carrot_crate 1
+await 10 expect inventory ok slot 37 farmersdelight:carrot_crate 1
 bot inventory-click 37 left
-wait 0.5
+bot expect inventory-within 8 cursor farmersdelight:carrot_crate 1
+await 10 expect inventory ok cursor farmersdelight:carrot_crate 1
 bot inventory-click 1 left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:carrot 9
+await 10 expect inventory ok slot 0 carrot 9
 bot inventory-click 0 shift-left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
 bot inventory-close
-wait 0.5
-cmd clear tester minecraft:carrot 0
-wait 0.5
-expect Found 9 matching item
-cmd clear tester farmersdelight:carrot_crate 0
-wait 0.5
-expect No items were found
+await-cmd 8 Found 9 matching item && clear tester minecraft:carrot 0
+await-cmd 8 No items were found && clear tester farmersdelight:carrot_crate 0
 cmd clear tester minecraft:carrot 9
-wait 0.5
-expect Removed 9
+await 8 Removed 9
 # Nine potatos into one crate, and one crate back into nine potatos.
 cmd item replace entity tester hotbar.0 with minecraft:potato 9
 wait 0.5
 bot use 1025 100 1025
-wait 0.5
+bot expect inventory-within 8 slot 37 minecraft:potato 9
+await 10 expect inventory ok slot 37 potato 9
 bot inventory-click 37 left
-wait 0.5
-bot expect cursor minecraft:potato 9
-wait 0.5
+bot expect inventory-within 8 cursor minecraft:potato 9
+await 10 expect inventory ok cursor potato 9
 bot inventory-click 1 right
 wait 0.25
 bot inventory-click 2 right
@@ -102,52 +103,48 @@ wait 0.25
 bot inventory-click 8 right
 wait 0.25
 bot inventory-click 9 right
-wait 0.25
-bot expect cursor minecraft:air 0
-wait 0.5
+bot expect inventory-within 5 slot 9 minecraft:potato 1
+await 8 expect inventory ok slot 9 potato 1
+bot expect inventory-within 5 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+bot expect inventory-within 8 slot 0 farmersdelight:potato_crate 1
+await 10 expect inventory ok slot 0 farmersdelight:potato_crate 1
 bot inventory-click 0 shift-left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
 bot inventory-close
-wait 0.5
-cmd clear tester farmersdelight:potato_crate 0
-wait 0.5
-expect Found 1 matching item
-cmd clear tester minecraft:potato 0
-wait 0.5
-expect No items were found
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:potato_crate 0
+await-cmd 8 No items were found && clear tester minecraft:potato 0
 cmd clear tester farmersdelight:potato_crate 1
-wait 0.5
-expect Removed 1
+await 8 Removed 1
 cmd item replace entity tester hotbar.0 with farmersdelight:potato_crate 1
 wait 0.5
 bot use 1025 100 1025
-wait 0.5
+bot expect inventory-within 8 slot 37 farmersdelight:potato_crate 1
+await 10 expect inventory ok slot 37 farmersdelight:potato_crate 1
 bot inventory-click 37 left
-wait 0.5
+bot expect inventory-within 8 cursor farmersdelight:potato_crate 1
+await 10 expect inventory ok cursor farmersdelight:potato_crate 1
 bot inventory-click 1 left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:potato 9
+await 10 expect inventory ok slot 0 potato 9
 bot inventory-click 0 shift-left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
 bot inventory-close
-wait 0.5
-cmd clear tester minecraft:potato 0
-wait 0.5
-expect Found 9 matching item
-cmd clear tester farmersdelight:potato_crate 0
-wait 0.5
-expect No items were found
+await-cmd 8 Found 9 matching item && clear tester minecraft:potato 0
+await-cmd 8 No items were found && clear tester farmersdelight:potato_crate 0
 cmd clear tester minecraft:potato 9
-wait 0.5
-expect Removed 9
+await 8 Removed 9
 # Nine beetroots into one crate, and one crate back into nine beetroots.
 cmd item replace entity tester hotbar.0 with minecraft:beetroot 9
 wait 0.5
 bot use 1025 100 1025
-wait 0.5
+bot expect inventory-within 8 slot 37 minecraft:beetroot 9
+await 10 expect inventory ok slot 37 beetroot 9
 bot inventory-click 37 left
-wait 0.5
-bot expect cursor minecraft:beetroot 9
-wait 0.5
+bot expect inventory-within 8 cursor minecraft:beetroot 9
+await 10 expect inventory ok cursor beetroot 9
 bot inventory-click 1 right
 wait 0.25
 bot inventory-click 2 right
@@ -165,43 +162,39 @@ wait 0.25
 bot inventory-click 8 right
 wait 0.25
 bot inventory-click 9 right
-wait 0.25
-bot expect cursor minecraft:air 0
-wait 0.5
+bot expect inventory-within 5 slot 9 minecraft:beetroot 1
+await 8 expect inventory ok slot 9 beetroot 1
+bot expect inventory-within 5 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+bot expect inventory-within 8 slot 0 farmersdelight:beetroot_crate 1
+await 10 expect inventory ok slot 0 farmersdelight:beetroot_crate 1
 bot inventory-click 0 shift-left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
 bot inventory-close
-wait 0.5
-cmd clear tester farmersdelight:beetroot_crate 0
-wait 0.5
-expect Found 1 matching item
-cmd clear tester minecraft:beetroot 0
-wait 0.5
-expect No items were found
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:beetroot_crate 0
+await-cmd 8 No items were found && clear tester minecraft:beetroot 0
 cmd clear tester farmersdelight:beetroot_crate 1
-wait 0.5
-expect Removed 1
+await 8 Removed 1
 cmd item replace entity tester hotbar.0 with farmersdelight:beetroot_crate 1
 wait 0.5
 bot use 1025 100 1025
-wait 0.5
+bot expect inventory-within 8 slot 37 farmersdelight:beetroot_crate 1
+await 10 expect inventory ok slot 37 farmersdelight:beetroot_crate 1
 bot inventory-click 37 left
-wait 0.5
+bot expect inventory-within 8 cursor farmersdelight:beetroot_crate 1
+await 10 expect inventory ok cursor farmersdelight:beetroot_crate 1
 bot inventory-click 1 left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:beetroot 9
+await 10 expect inventory ok slot 0 beetroot 9
 bot inventory-click 0 shift-left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
 bot inventory-close
-wait 0.5
-cmd clear tester minecraft:beetroot 0
-wait 0.5
-expect Found 9 matching item
-cmd clear tester farmersdelight:beetroot_crate 0
-wait 0.5
-expect No items were found
+await-cmd 8 Found 9 matching item && clear tester minecraft:beetroot 0
+await-cmd 8 No items were found && clear tester farmersdelight:beetroot_crate 0
 cmd clear tester minecraft:beetroot 9
-wait 0.5
-expect Removed 9
+await 8 Removed 9
 reject (?i)panicked|trapped|invalid definition|failed to load|\[bot\] error
 bot quit
 stop

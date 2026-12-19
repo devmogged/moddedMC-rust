@@ -1,0 +1,58 @@
+# A structure can supply the two halves in either order. A side update
+# must not uproot either unfinished half or drop an extra item.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content block farmersdelight:wild_rice
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 45 ^Test passed$ && execute if loaded 1026 299 1026
+cmd fill 1025 299 1025 1033 299 1027 minecraft:dirt
+cmd fill 1025 300 1025 1033 300 1027 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 1026 300 1025 minecraft:stone if block 1032 300 1025 minecraft:stone
+cmd setblock 1026 300 1026 farmersdelight:wild_rice[half=lower,waterlogged=true]
+cmd setblock 1029 300 1026 minecraft:water
+cmd setblock 1029 301 1026 farmersdelight:wild_rice[half=upper,waterlogged=false]
+cmd setblock 1032 300 1026 farmersdelight:wild_rice[half=lower,waterlogged=true]
+cmd setblock 1032 301 1026 farmersdelight:wild_rice[half=upper,waterlogged=false]
+await-cmd 8 ^Test passed$ && execute if block 1026 300 1026 farmersdelight:wild_rice[half=lower] if block 1029 301 1026 farmersdelight:wild_rice[half=upper]
+cmd setblock 1026 300 1025 minecraft:glass
+cmd setblock 1029 301 1025 minecraft:glass
+cmd setblock 1032 300 1025 minecraft:glass
+await-cmd 8 ^Test passed$ && execute if block 1026 300 1025 minecraft:glass if block 1029 301 1025 minecraft:glass if block 1032 300 1025 minecraft:glass
+wait 1
+await-cmd 5 ^Test passed$ && execute if block 1032 300 1026 farmersdelight:wild_rice[half=lower] if block 1032 301 1026 farmersdelight:wild_rice[half=upper]
+await-cmd 5 ^Test passed$ && execute if block 1026 300 1026 farmersdelight:wild_rice[half=lower,waterlogged=true] if block 1029 301 1026 farmersdelight:wild_rice[half=upper,waterlogged=false]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item]
+cmd setblock 1026 301 1026 farmersdelight:wild_rice[half=upper,waterlogged=false]
+cmd setblock 1029 300 1026 farmersdelight:wild_rice[half=lower,waterlogged=true]
+await-cmd 8 ^Test passed$ && execute if block 1026 301 1026 farmersdelight:wild_rice[half=upper] if block 1029 300 1026 farmersdelight:wild_rice[half=lower]
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 45 ^Test passed$ && execute if loaded 1026 299 1026
+await-cmd 8 ^Test passed$ && execute if block 1026 300 1026 farmersdelight:wild_rice[half=lower,waterlogged=true] if block 1026 301 1026 farmersdelight:wild_rice[half=upper,waterlogged=false]
+await-cmd 8 ^Test passed$ && execute if block 1029 300 1026 farmersdelight:wild_rice[half=lower,waterlogged=true] if block 1029 301 1026 farmersdelight:wild_rice[half=upper,waterlogged=false]
+await-cmd 8 ^Test passed$ && execute if block 1032 300 1026 farmersdelight:wild_rice[half=lower] if block 1032 301 1026 farmersdelight:wild_rice[half=upper]
+# Replacing either half without a harvest must clear the partner, not pay it.
+cmd setblock 1026 301 1026 minecraft:air
+cmd setblock 1029 300 1026 minecraft:water
+await-cmd 8 ^Test passed$ && execute if block 1026 300 1026 minecraft:water[level=0] if block 1026 301 1026 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 1029 300 1026 minecraft:water[level=0] if block 1029 301 1026 minecraft:air
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item]
+# Losing the bottom support of an intact pair drops one rice and restores water.
+cmd setblock 1032 299 1026 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 1032 300 1026 minecraft:water[level=0] if block 1032 301 1026 minecraft:air
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"farmersdelight:rice",count:1}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
+# The release reports source water by half, not by the waterlogged flag.
+# Imported structures can have the opposite flags; verify both cells.
+cmd tick freeze
+cmd setblock 1026 300 1026 farmersdelight:wild_rice[half=lower,waterlogged=false]
+cmd setblock 1026 301 1026 farmersdelight:wild_rice[half=upper,waterlogged=true]
+await-cmd 8 ^Test passed$ && execute if block 1026 300 1026 farmersdelight:wild_rice[half=lower,waterlogged=false] if block 1026 301 1026 farmersdelight:wild_rice[half=upper,waterlogged=true]
+cmd setblock 1026 299 1026 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 1026 300 1026 minecraft:water[level=0] if block 1026 301 1026 minecraft:air
+cmd tick unfreeze
+reject-log (?i)panicked|trapped|failed to register
+stop

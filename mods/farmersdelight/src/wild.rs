@@ -1,10 +1,12 @@
+mod stew;
+
 use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{CollisionBox, ContentEvent, NEIGHBOR_CHANGED},
-    block_fire,
-    content::{Block, Content, Placement, State, World},
+    abi::{CollisionBox, ContentEvent, NEIGHBOR_CHANGED, UNLOADED_STATE},
+    block_fire, block_physics,
+    content::{Block, Content, NeighborShape, Placement, State, World},
     fluid_world::{self, FluidWorld},
     interaction::BlockItemPlaced,
     stacks::{self, ItemStacks},
@@ -43,7 +45,7 @@ static HOST: OnceLock<Host> = OnceLock::new();
 
 struct States {
     air: u32,
-    water: u32,
+    other_air: [Option<u32>; 2],
     plants: [Option<u32>; PLANTS.len()],
     rice: [[Option<u32>; 2]; 2],
 }
@@ -52,6 +54,7 @@ static STATES: OnceLock<States> = OnceLock::new();
 pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_state_shapes()?;
     block_fire::require()?;
+    block_physics::require()?;
     let _ = HOST.set(Host {
         tags: tags::require()?,
         fluids: fluid_world::require()?,
@@ -67,7 +70,7 @@ fn states() -> Option<&'static States> {
     let content = crate::CONTENT.get()?;
     let states = States {
         air: content.state("minecraft:air")?,
-        water: content.state("minecraft:water[level=0]")?,
+        other_air: ["minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id)),
         plants: PLANTS.map(|(id, _)| content.state(id)),
         rice: ["lower", "upper"].map(|half| {
             [false, true].map(|waterlogged| {
@@ -95,6 +98,7 @@ pub(super) fn register(
     content: Content,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    stew::register(registry)?;
     let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (id, display_name) in PLANTS {
         let path = id
@@ -126,25 +130,30 @@ pub(super) fn register(
             fire.set(registry, id, 60, 100, false, false)?;
         }
     }
+    // WildRiceBlock#getFluidState depends on HALF alone, even if a
+    // structure placed a nonstandard WATERLOGGED value. Keep all four
+    // selectors distinct. Unlike seagrass and tall grass, these two
+    // collision-free templates also reject placing another block into
+    // their cells (WildRiceBlock#canBeReplaced returns false).
     let states = [
         state(
             "half=lower,waterlogged=true",
-            "minecraft:seagrass",
+            "minecraft:kelp_plant",
             "farmersdelight:block/wild_rice_bottom",
         ),
         state(
             "half=lower,waterlogged=false",
-            "minecraft:tall_grass[half=lower]",
+            "minecraft:kelp_plant",
             "farmersdelight:block/wild_rice_bottom",
         ),
         state(
             "half=upper,waterlogged=false",
-            "minecraft:tall_grass[half=upper]",
+            "minecraft:rose_bush[half=upper]",
             "farmersdelight:block/wild_rice_top",
         ),
         state(
             "half=upper,waterlogged=true",
-            "minecraft:seagrass",
+            "minecraft:rose_bush[half=upper]",
             "farmersdelight:block/wild_rice_top",
         ),
     ];
@@ -158,7 +167,11 @@ pub(super) fn register(
             states: &states,
         },
         Some(crate::place_block),
-    )
+    )?;
+    // The release copies TALL_GRASS, including its sounds on both halves.
+    block_physics::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(registry, RICE, 0.0, 0.0, false, "minecraft:tall_grass")
 }
 
 fn soil(state: u32, tag: &str) -> bool {
@@ -191,11 +204,63 @@ pub(super) fn place_rice(context: Placement<'_>) -> Option<u32> {
         .inspect(context.world, context.position)?;
     if source.source
         && source.fluid.as_deref() == Some("minecraft:water")
-        && at(context.world, upper(context.position)) == Some(ids.air)
+        && at(context.world, upper(context.position)).is_some_and(|top| ids.is_air(top))
     {
         return ids.rice[0][1];
     }
     None
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RiceHalf {
+    Lower,
+    Upper,
+}
+
+impl States {
+    // WildRiceBlock.getStateForPlacement uses BlockState.isAir, not
+    // replaceability. Only loaded cells reach this predicate.
+    fn is_air(&self, state: u32) -> bool {
+        state == self.air || self.other_air.contains(&Some(state))
+    }
+
+    // WildCropBlock uses LevelReader.isEmptyBlock. The sandy shrub's
+    // patch_sandy_shrub feature instead matches minecraft:air explicitly.
+    fn can_spread_into(&self, state: u32, sandy: bool) -> bool {
+        if sandy {
+            state == self.air
+        } else {
+            self.is_air(state)
+        }
+    }
+
+    fn rice_half(&self, state: u32) -> Option<RiceHalf> {
+        if self.rice[0].contains(&Some(state)) {
+            Some(RiceHalf::Lower)
+        } else if self.rice[1].contains(&Some(state)) {
+            Some(RiceHalf::Upper)
+        } else {
+            None
+        }
+    }
+}
+
+impl RiceHalf {
+    fn survives_update(
+        self,
+        direction: u8,
+        neighbor: Option<Self>,
+        ground: impl FnOnce() -> bool,
+    ) -> bool {
+        const DOWN: u8 = 0;
+        const UP: u8 = 1;
+        match (self, direction) {
+            (Self::Lower, UP) => neighbor == Some(Self::Upper),
+            (Self::Upper, DOWN) => neighbor == Some(Self::Lower),
+            (Self::Lower, DOWN) => ground(),
+            _ => true,
+        }
+    }
 }
 
 pub(super) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
@@ -206,22 +271,45 @@ pub(super) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> Option<bool
                 .is_some_and(|base| floor_supported(base, Some(state) == ids.plants[0])),
         );
     }
-    if ids.rice[0].contains(&Some(state)) {
-        let below = at(world, lower(pos)).is_some_and(|base| floor_supported(base, false));
-        let upper_fits = at(world, upper(pos))
-            .is_some_and(|top| top == ids.air || ids.rice[1].contains(&Some(top)));
-        let water =
-            HOST.get()?.fluids.inspect(world, pos).is_some_and(|fluid| {
-                fluid.source && fluid.fluid.as_deref() == Some("minecraft:water")
-            });
-        return Some(below && upper_fits && water);
+    let half = ids.rice_half(state)?;
+    // The host calls this placement check before *every* neighbor update.
+    // The installed plant must instead check only the face that changed.
+    if at(world, pos) == Some(state) {
+        return Some(true);
     }
-    if ids.rice[1].contains(&Some(state)) {
+    if half == RiceHalf::Upper {
         return Some(
             at(world, lower(pos)).is_some_and(|bottom| ids.rice[0].contains(&Some(bottom))),
         );
     }
-    None
+    let below = at(world, lower(pos)).is_some_and(|base| floor_supported(base, false));
+    let upper_fits = at(world, upper(pos))
+        .is_some_and(|top| ids.is_air(top) || ids.rice[1].contains(&Some(top)));
+    let water = HOST
+        .get()?
+        .fluids
+        .inspect(world, pos)
+        .is_some_and(|fluid| fluid.source && fluid.fluid.as_deref() == Some("minecraft:water"));
+    Some(below && upper_fits && water)
+}
+
+pub(super) fn neighbor_shape(query: &NeighborShape<'_>) -> Option<u32> {
+    let ids = states()?;
+    let half = ids.rice_half(query.state)?;
+    if query.neighbor_state == UNLOADED_STATE {
+        return Some(query.state);
+    }
+    if !half.survives_update(query.direction, ids.rice_half(query.neighbor_state), || {
+        floor_supported(query.neighbor_state, false)
+    }) {
+        // Use the host break path: restore the source water and let the
+        // paired-half predicate in the release loot table decide the drop.
+        return Some(ids.air);
+    }
+    HOST.get()?
+        .fluids
+        .schedule_default_tick(query.world, query.position, "minecraft:water");
+    Some(query.state)
 }
 
 pub(super) fn placed(context: &BlockItemPlaced<'_>) -> Option<()> {
@@ -229,55 +317,31 @@ pub(super) fn placed(context: &BlockItemPlaced<'_>) -> Option<()> {
     if !ids.rice[0].contains(&Some(context.state)) {
         return None;
     }
+    let top = upper(context.position);
+    let previous = at(context.world, top).filter(|&state| ids.is_air(state))?;
     context
         .world
-        .compare_transition(
-            update(upper(context.position), ids.rice[1][0]?),
-            ids.air,
-            None,
-        )
+        .compare_transition(update(top, ids.rice[1][0]?), previous, None)
         .then_some(())
 }
 
 pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
     let Some(ids) = states() else { return };
     for event in events {
-        if event.reason != NEIGHBOR_CHANGED {
-            continue;
-        }
         let pos = event.position;
-        let rice = ids
-            .rice
-            .iter()
-            .any(|half| half.contains(&Some(event.state)));
-        if (!rice && !ids.plants.contains(&Some(event.state)))
-            || at(world, pos) != Some(event.state)
+        if event.reason == NEIGHBOR_CHANGED
+            && ids.plants.contains(&Some(event.state))
+            && at(world, pos) == Some(event.state)
+            && can_survive(world, pos, event.state) == Some(false)
         {
-            continue;
-        }
-        if ids.rice[0].contains(&Some(event.state)) {
-            let can_live = can_survive(world, pos, event.state) == Some(true);
-            if !can_live
-                || !at(world, upper(pos)).is_some_and(|top| ids.rice[1].contains(&Some(top)))
-            {
-                world.compare_transition(update(pos, ids.water), event.state, None);
-            } else if let Some(host) = HOST.get() {
-                host.fluids
-                    .schedule_default_tick(world, pos, "minecraft:water");
-            }
-        } else if ids.rice[1].contains(&Some(event.state)) {
-            if can_survive(world, pos, event.state) == Some(false) {
-                world.compare_transition(update(pos, ids.air), event.state, None);
-            }
-        } else if can_survive(world, pos, event.state) == Some(false) {
             world.destroy(pos, true);
         }
     }
 }
 
-fn valid_site(world: World<'_>, pos: Pos, air: u32, sandy: bool) -> bool {
-    at(world, pos) == Some(air)
-        && at(world, lower(pos)).is_some_and(|state| floor_supported(state, sandy))
+fn spread_site(world: World<'_>, pos: Pos, ids: &States, sandy: bool) -> Option<u32> {
+    let previous = at(world, pos).filter(|&state| ids.can_spread_into(state, sandy))?;
+    floor_supported(at(world, lower(pos))?, sandy).then_some(previous)
 }
 
 pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
@@ -305,8 +369,8 @@ pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
             let dy = rng.random_range(0..4) - rng.random_range(0..4);
             let dz = rng.random_range(0..3) - rng.random_range(0..3);
             let candidate = offset(upper(pos), dx, dy, dz);
-            if valid_site(world, candidate, ids.air, true) {
-                world.compare_transition(update(candidate, state), ids.air, None);
+            if let Some(previous) = spread_site(world, candidate, ids, true) {
+                world.compare_transition(update(candidate, state), previous, None);
             }
         }
         return Some(true);
@@ -338,13 +402,66 @@ pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
     let mut origin = pos;
     let mut next = adjacent(origin, &mut rng);
     for _ in 0..4 {
-        if valid_site(world, next, ids.air, false) {
+        if spread_site(world, next, ids, false).is_some() {
             origin = next;
         }
         next = adjacent(origin, &mut rng);
     }
-    if valid_site(world, next, ids.air, false) {
-        world.compare_transition(update(next, state), ids.air, None);
+    if let Some(previous) = spread_site(world, next, ids, false) {
+        world.compare_transition(update(next, state), previous, None);
     }
     Some(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RiceHalf::{Lower, Upper};
+
+    #[test]
+    fn rice_and_wild_crops_accept_all_resolved_air_variants_but_shrubs_do_not() {
+        let ids = super::States {
+            air: 0,
+            other_air: [Some(17), Some(27)],
+            plants: [None; super::PLANTS.len()],
+            rice: [[None; 2]; 2],
+        };
+        for air in [0, 17, 27] {
+            assert!(ids.is_air(air));
+            assert!(ids.can_spread_into(air, false));
+            assert_eq!(ids.can_spread_into(air, true), air == 0);
+        }
+        for blocked in [8, super::UNLOADED_STATE] {
+            assert!(!ids.is_air(blocked));
+            assert!(!ids.can_spread_into(blocked, false));
+            assert!(!ids.can_spread_into(blocked, true));
+        }
+        let partial = super::States {
+            other_air: [None, Some(27)],
+            ..ids
+        };
+        assert!(!partial.is_air(17));
+        assert!(partial.is_air(27));
+    }
+
+    #[test]
+    fn rice_rechecks_only_the_changed_vertical_face() {
+        for half in [Lower, Upper] {
+            for direction in 2..6 {
+                assert!(half.survives_update(direction, None, || panic!("side checked ground")));
+            }
+        }
+        assert!(Upper.survives_update(1, None, || false));
+        assert!(Lower.survives_update(0, None, || true));
+        assert!(!Lower.survives_update(0, None, || false));
+        for neighbor in [None, Some(Lower), Some(Upper)] {
+            assert_eq!(
+                Lower.survives_update(1, neighbor, || false),
+                neighbor == Some(Upper)
+            );
+            assert_eq!(
+                Upper.survives_update(0, neighbor, || false),
+                neighbor == Some(Lower)
+            );
+        }
+    }
 }

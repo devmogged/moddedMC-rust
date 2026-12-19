@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
-    effects::{self, Effects},
+    effects::{self, EffectCategory, Effects},
     entities::{self, EntitiesExtension},
     interaction::{
         self, Interaction, InteractionExtension, ItemUse, ItemUseResult, ItemUseStagePhase,
@@ -155,7 +155,7 @@ fn use_item(context: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemU
                 .and_then(|effects| effects.active_effects(player))
                 && let Some((_, effect)) = active
                     .into_iter()
-                    .filter(|(_, effect)| context.item == MILK_BOTTLE || harmful(effect))
+                    .filter(|(category, _)| clears_category(context.item, *category))
                     .collect::<Vec<_>>()
                     .choose(&mut rand::rng())
             {
@@ -168,27 +168,31 @@ fn use_item(context: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemU
     ItemUseResult::Pass
 }
 
-fn harmful(effect: &str) -> bool {
-    matches!(
-        effect,
-        "minecraft:slowness"
-            | "minecraft:mining_fatigue"
-            | "minecraft:instant_damage"
-            | "minecraft:nausea"
-            | "minecraft:blindness"
-            | "minecraft:hunger"
-            | "minecraft:weakness"
-            | "minecraft:poison"
-            | "minecraft:wither"
-            | "minecraft:levitation"
-            | "minecraft:unluck"
-            | "minecraft:bad_omen"
-            | "minecraft:darkness"
-            | "minecraft:trial_omen"
-            | "minecraft:raid_omen"
-            | "minecraft:wind_charged"
-            | "minecraft:weaving"
-            | "minecraft:oozing"
-            | "minecraft:infested"
-    )
+// The SDK exposes the host's effect category, not NeoForge's per-effect MILK
+// cure list or its removal event. Preserve the current milk-bottle scope.
+fn clears_category(drink: &str, category: u64) -> bool {
+    drink == MILK_BOTTLE || (drink == HOT_COCOA && category == EffectCategory::Harmful as u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{EffectCategory, HOT_COCOA, MILK_BOTTLE, clears_category};
+
+    #[test]
+    fn cocoa_uses_the_host_category_but_milk_keeps_its_existing_scope() {
+        for category in [
+            EffectCategory::Beneficial,
+            EffectCategory::Harmful,
+            EffectCategory::Neutral,
+        ] {
+            let ordinal = category as u64;
+            assert_eq!(
+                clears_category(HOT_COCOA, ordinal),
+                ordinal == EffectCategory::Harmful as u64
+            );
+            assert!(clears_category(MILK_BOTTLE, ordinal));
+            assert!(!clears_category("farmersdelight:melon_juice", ordinal));
+        }
+        assert!(!clears_category(HOT_COCOA, u64::MAX));
+    }
 }

@@ -24,8 +24,7 @@ wait 0.25
 bot use 1027 105 1025 west
 bot input none
 await-cmd 5 Test passed && execute if block 1027 106 1025 farmersdelight:tomatoes_on_rope[age=0]
-cmd clear tester minecraft:bone_meal 0
-expect No items were found
+await-cmd 5 No items were found && clear tester minecraft:bone_meal 0
 cmd setblock 1027 106 1025 minecraft:stone
 await-cmd 5 Test passed && execute if block 1027 106 1025 farmersdelight:rope
 cmd setblock 1027 106 1025 minecraft:stone

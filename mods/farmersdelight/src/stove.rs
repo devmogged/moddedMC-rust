@@ -242,6 +242,17 @@ fn update_active(world: World<'_>, pos: Pos, active: bool) {
     }
 }
 
+// The release scales each horizontal draw by a widened Java float.
+fn stove_drop_motion(cooked: bool, mut gaussian: impl FnMut() -> Option<f64>) -> [f64; 3] {
+    if !cooked {
+        return [0.0, 0.1, 0.0];
+    }
+    let scale = f64::from(0.01_f32);
+    let x = gaussian().unwrap_or(0.0) * scale;
+    let z = gaussian().unwrap_or(0.0) * scale;
+    [x, 0.1, z]
+}
+
 fn position(pos: Pos) -> [f64; 3] {
     [
         f64::from(pos.x) + 0.5,
@@ -352,7 +363,7 @@ fn cook(world: World<'_>, pos: Pos) -> Option<()> {
     stove.inventory.items.retain(|item| {
         let slot = item.slot;
         if covered {
-            dropped.push(item.stack.clone());
+            dropped.push((item.stack.clone(), false));
             return false;
         }
         let progress = &mut stove.progress[slot];
@@ -369,22 +380,24 @@ fn cook(world: World<'_>, pos: Pos) -> Option<()> {
         if *progress < stove.total[slot] {
             return true;
         }
-        let stack = campfire_recipe(host.resources, host.tags, &item.stack.id)
-            .and_then(|recipe| Stack::result(&recipe.result))
-            .unwrap_or_else(|| item.stack.clone());
+        let result = campfire_recipe(host.resources, host.tags, &item.stack.id)
+            .and_then(|recipe| Stack::result(&recipe.result));
+        let cooked = result.is_some();
+        let stack = result.unwrap_or_else(|| item.stack.clone());
         if host.stacks.registry_id(&stack.id).is_none() {
             return true;
         }
-        dropped.push(stack);
+        dropped.push((stack, cooked));
         false
     });
     if (changed || !dropped.is_empty()) && !stove.commit(world, pos, &snapshot) {
         return None;
     }
     if !dropped.is_empty() {
-        for item in dropped {
-            host.stacks
-                .spawn(world, position(pos), [0.0, 0.1, 0.0], &item.bytes()?);
+        for (item, cooked) in dropped {
+            let bytes = item.bytes()?;
+            let motion = stove_drop_motion(cooked, || world.random_gaussian());
+            host.stacks.spawn(world, position(pos), motion, &bytes);
         }
         display(world, pos, direction, Some(&stove));
     }
@@ -560,5 +573,37 @@ pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
             host.stacks
                 .spawn(world, position(event.position), [0.0, 0.1, 0.0], &bytes);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stove_drop_motion;
+
+    #[test]
+    fn cooked_output_maps_independent_draws_to_x_then_z() {
+        let mut draws = [Some(-2.0), Some(3.0)].into_iter();
+        let motion = stove_drop_motion(true, || draws.next().expect("two horizontal samples"));
+        let scale = f64::from(0.01_f32);
+        assert_eq!(motion, [-2.0 * scale, 0.1, 3.0 * scale]);
+        assert_eq!(draws.next(), None);
+    }
+
+    #[test]
+    fn uncooked_ejection_preserves_motion_without_sampling() {
+        assert_eq!(
+            stove_drop_motion(false, || panic!("raw ejection must not draw")),
+            [0.0, 0.1, 0.0]
+        );
+    }
+
+    #[test]
+    fn missing_sampler_keeps_vertical_motion_and_does_not_reuse_other_axis() {
+        let mut draws = [None, Some(-1.0)].into_iter();
+        assert_eq!(
+            stove_drop_motion(true, || draws.next().expect("two horizontal samples")),
+            [0.0, 0.1, -f64::from(0.01_f32)]
+        );
+        assert_eq!(stove_drop_motion(true, || None), [0.0, 0.1, 0.0]);
     }
 }
