@@ -1,0 +1,32 @@
+# Exact fitted timer boundary for the pinned 1.22.9 Banana Slug, not natural-duration or RNG sequence proof.
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 40 ^Test passed && execute if loaded 1025 150 1025
+cmd fill 1024 149 1024 1039 149 1039 minecraft:stone
+cmd fill 1024 150 1024 1039 155 1039 minecraft:air
+botstart observer
+await 30 ^[[]bot[]] joined as observer
+cmd gamemode spectator observer
+cmd tp observer 1032.5 151 1029.5
+await 15 Teleported observer
+cmd tick freeze
+await 15 The game is frozen
+cmd summon minecraft:pig 1027.5 150 1027.5 {Age:0,NoAI:1b,PersistenceRequired:1b,Tags:["SlugAdult"],data:{moddedmc:{mob:"alexsmobs:banana_slug",state:[B;123b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,44b,34b,115b,108b,105b,109b,101b,95b,116b,105b,109b,101b,34b,58b,50b,44b,34b,116b,101b,109b,112b,116b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,48b,125b]}}}
+cmd summon minecraft:pig 1035.5 150 1027.5 {Age:-12000,NoAI:1b,PersistenceRequired:1b,Tags:["SlugBaby"],data:{moddedmc:{mob:"alexsmobs:banana_slug",state:[B;123b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,44b,34b,115b,108b,105b,109b,101b,95b,116b,105b,109b,101b,34b,58b,50b,44b,34b,116b,101b,109b,112b,116b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,48b,125b]}}}
+await-cmd 15 ^Test passed && execute if entity @e[tag=SlugAdult,type=alexsmobs:banana_slug,nbt={Age:0}] if entity @e[tag=SlugBaby,type=alexsmobs:banana_slug,nbt={Age:-12000}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:banana_slug_slime"}}]
+cmd tick sprint 1t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:banana_slug_slime"}}]
+cmd tick sprint 1t
+await 30 commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1027.5 150 1027.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"alexsmobs:banana_slug_slime",count:1}}]
+await-cmd 5 ^Test passed && execute positioned 1035.5 150 1027.5 unless entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"alexsmobs:banana_slug_slime"}}]
+cmd tick sprint 20t
+await 30 commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:banana_slug_slime",count:1}}]
+reject (?i)panicked|trapped|failed to register
+bot quit
+stop
