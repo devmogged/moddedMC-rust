@@ -172,9 +172,9 @@ pub unsafe extern "C" fn compare_menu_player(
         return false;
     };
     let storage = &server.player_data_storage;
-    if !storage
+    if storage
         .save_root()
-        .is_some_and(|root| root == world.level.level_folder.root_folder)
+        .is_none_or(|root| root != world.level.level_folder.root_folder)
     {
         return false;
     }
