@@ -18,6 +18,9 @@ cmd summon alexscaves:underzealot 4250.5 82 4250.5 {PersistenceRequired:1b,Tags:
 cmd summon alexscaves:gloomoth 4253.5 82 4250.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ritual_prey"]}
 await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:underzealot,tag=ritual_leader]
 await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gloomoth,tag=ritual_prey]
+# Measure simulation ticks, not wall time under other builds.
+cmd tick sprint 950t
+await 30 commands.tick.sprint.report
 await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=ritual_leader,nbt={Passengers:[{Tags:["ritual_prey"]}]}]
 # One leader does not transform its captive, even after both released clocks.
 cmd tick sprint 580t

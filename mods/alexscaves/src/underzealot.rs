@@ -293,8 +293,8 @@ impl StatefulGoal for Pack {
             return;
         }
         if node.after.is_some()
-            || !mobs.passengers(mob).is_empty()
             || world.random_int(60) != Some(0)
+            || !mobs.passengers(mob).is_empty()
         {
             return;
         }
@@ -306,11 +306,19 @@ impl StatefulGoal for Pack {
                         return None;
                     }
                     let uuid = mobs.uuid(other)?;
-                    let can_join = packs(|packs| {
-                        packs.0.get(&uuid).is_some_and(|node| node.after.is_none())
-                            && packs.chain(uuid).len() < MAX_PACK
-                    });
-                    can_join.then_some((uuid, d2(here.position, other.view()?.position)))
+                    let leader = packs(|packs| {
+                        if !packs.0.get(&uuid).is_some_and(|node| node.after.is_none()) {
+                            return None;
+                        }
+                        let chain = packs.chain(uuid);
+                        (chain.len() < MAX_PACK).then(|| chain[0])
+                    })?;
+                    let bearing_prey = if leader == uuid {
+                        carried(world, other).is_some()
+                    } else {
+                        by_member(world, leader, |lead| carried(world, lead)) .is_some()
+                    };
+                    bearing_prey.then_some((uuid, d2(here.position, other.view()?.position)))
                 })
                 .flatten()
             })
@@ -470,6 +478,16 @@ fn find_site(world: World<'_>, mob: Entity<'_>, here: [f64; 3]) -> Option<Pos> {
     None
 }
 
+// Full goal selection runs on alternating ticks keyed by entity id. A
+// modulo gate on absolute world time can starve every odd-phase selector.
+fn due(next: &mut i64, now: i64, period: i64) -> bool {
+    if now < *next {
+        return false;
+    }
+    *next = now + period;
+    true
+}
+
 fn at_tick(mob: Entity<'_>, key: &str) -> Option<i64> {
     Some(i64::from_le_bytes(mob.opaque_data(key)?.try_into().ok()?))
 }
@@ -480,15 +498,15 @@ struct Ritual {
     site: Option<Pos>,
     worship_since: Option<i64>,
     next_route: i64,
-    last_scan: i64,
+    next_scan: i64,
+    next_site: i64,
 }
 
 impl Ritual {
     fn seek_prey(&mut self, world: World<'_>, mob: Entity<'_>, here: [f64; 3], now: i64) -> bool {
-        if self.last_scan == now || now.rem_euclid(10) != 0 {
+        if !due(&mut self.next_scan, now, 10) {
             return false;
         }
-        self.last_scan = now;
         let threatened = mob_ai::require_goal_control()
             .ok()
             .and_then(|ai| ai.target(mob))
@@ -504,6 +522,9 @@ impl Ritual {
             .filter_map(|id| {
                 es.with_entity(world, id, |moth| {
                     let at = valid_prey(world, moth)?;
+                    if logical_entity_id(moth) == GLOOMOTH && world.random_int(4) != Some(0) {
+                        return None;
+                    }
                     Some((id, d2(here, at)))
                 })
                 .flatten()
@@ -627,7 +648,7 @@ impl StatefulGoal for Ritual {
                     if praying {
                         ai.stop(mob);
                         ai.look_at(mob, center);
-                        if now.rem_euclid(10) == 0 {
+                        if !node.praying {
                             sound(world, mob, CHANT, 1.);
                         }
                     } else {
@@ -651,7 +672,9 @@ impl StatefulGoal for Ritual {
             return;
         }
         if let Some(rider) = carried(world, mob) {
-            if now.rem_euclid(10) == 0 && self.site.is_none_or(|site| !safe_site(world, site)) {
+            if due(&mut self.next_site, now, 10)
+                && self.site.is_none_or(|site| !safe_site(world, site))
+            {
                 self.site = find_site(world, mob, here.position);
                 packs(|packs| {
                     if let Some(node) = packs.0.get_mut(&own) {
@@ -749,6 +772,16 @@ pub(crate) fn tick_prey(world: World<'_>, prey: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capture_deadline_admits_both_native_selector_tick_phases() {
+        for phase in [0, 1] {
+            let mut next = 0;
+            let checks: Vec<_> = (phase..32).step_by(2)
+                .filter(|&now| due(&mut next, now, 10)).collect();
+            assert_eq!(checks, [phase, phase + 10, phase + 20, phase + 30]);
+        }
+    }
 
     #[test]
     fn prey_height_matches_release_strict_bounds() {
