@@ -62,6 +62,8 @@ impl MenuPlayerSettlement {
     /// Include the selected slot as a guard, even if unchanged. Physical
     /// slots 0–35 and the explicit offhand are allowed; equipment is not.
     /// The caller owns resource accounting inside these stack images.
+    /// A managed catalogue may call from its current registered gesture; a
+    /// catalogue view alone is not a player-result authorization.
     pub fn compare(
         self,
         world: World<'_>,
