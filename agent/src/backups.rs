@@ -1098,7 +1098,7 @@ mod tests {
     fn a_damaged_manifest_is_set_aside_and_frees_nothing() {
         let home = std::env::temp_dir().join(format!("mmc-agent-gc-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
-        // SAFETY: the only test in this crate, so no other thread reads the environment.
+        // SAFETY: no other test in this crate reads or writes the environment.
         unsafe { std::env::set_var("MODDEDMC_HOME", &home) };
         let snaps = root().join("snapshots").join("a");
         let blobs = root().join("blobs").join("ab");
