@@ -74,6 +74,19 @@ pub struct PlacementMatch {
     pub cells: Vec<PlacementCell>,
 }
 
+/// A positioned match plus the original source identity of a compiled vanilla recipe.
+pub struct SourcedPlacementMatch {
+    pub placement: PlacementMatch,
+    /// None for datapack recipes, older hosts, or unavailable/ambiguous vanilla provenance.
+    /// Existing synthetic selection IDs are still in `placement.recipe.id`.
+    pub vanilla_source_id: Option<String>,
+}
+
+struct PlacementReadback {
+    result: SourcedPlacementMatch,
+    source_seen: bool,
+}
+
 /// A discovered recipe's canonical ingredient order, before consumer-specific
 /// positioning in a crafting grid. Shapeless recipes use a packed row-major layout.
 pub struct DiscoveredRecipe {
@@ -390,7 +403,31 @@ unsafe extern "C" fn matched(ctx: *mut std::ffi::c_void, key: u64, value: abi::S
 
 unsafe extern "C" fn matched_placement(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
     // SAFETY: the caller owns this record for the duration of the synchronous call.
-    let placement = unsafe { &mut *ctx.cast::<PlacementMatch>() };
+    let readback = unsafe { &mut *ctx.cast::<PlacementReadback>() };
+    if key == abi::CRAFTING_PLACEMENT_VANILLA_SOURCE_KEY {
+        // SAFETY: bytes are borrowed only for this synchronous sink call.
+        let bytes = unsafe { value.bytes() };
+        readback.result.vanilla_source_id = if !readback.source_seen
+            && (1..=256).contains(&bytes.len())
+        {
+            std::str::from_utf8(bytes)
+                .ok()
+                .filter(|id| {
+                    id.strip_prefix("minecraft:").is_some_and(|path| {
+                        !path.is_empty()
+                            && path.bytes().all(|b| {
+                                b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-/".contains(&b)
+                            })
+                    })
+                })
+                .map(str::to_owned)
+        } else {
+            None
+        };
+        readback.source_seen = true;
+        return;
+    }
+    let placement = &mut readback.result.placement;
     if key < 3 {
         // SAFETY: the recipe field and host buffer are live until the sink returns.
         unsafe { matched((&raw mut placement.recipe).cast(), key, value) };
@@ -411,6 +448,55 @@ unsafe extern "C" fn matched_placement(ctx: *mut std::ffi::c_void, key: u64, val
     } else {
         cell.remainder = Some(bytes.to_vec());
     }
+}
+
+#[test]
+fn positioned_source_is_optional_and_refuses_duplicate_rows() {
+    let mut readback = PlacementReadback {
+        result: SourcedPlacementMatch {
+            placement: PlacementMatch {
+                recipe: RecipeMatch::default(),
+                cells: vec![PlacementCell::default()],
+            },
+            vanilla_source_id: None,
+        },
+        source_seen: false,
+    };
+    let context = (&raw mut readback).cast();
+    let vanilla = abi::CRAFTING_PLACEMENT_VANILLA_SOURCE_KEY;
+    // SAFETY: local test record and static values remain live for every sink call.
+    unsafe {
+        matched_placement(
+            context,
+            1,
+            abi::Str::from("moddedmc:generated_crafting/v2/example"),
+        );
+        matched_placement(context, 3, abi::Str::from("minecraft:red_dye"));
+    }
+    assert!(readback.result.vanilla_source_id.is_none());
+    // SAFETY: same local record and static value.
+    unsafe {
+        matched_placement(
+            context,
+            vanilla,
+            abi::Str::from("minecraft:orange_dye_from_red_yellow"),
+        )
+    };
+    assert_eq!(
+        readback.result.vanilla_source_id.as_deref(),
+        Some("minecraft:orange_dye_from_red_yellow")
+    );
+    // SAFETY: same local record and static value.
+    unsafe { matched_placement(context, vanilla, abi::Str::from("minecraft:orange_dye")) };
+    assert!(readback.result.vanilla_source_id.is_none());
+    assert_eq!(
+        readback.result.placement.recipe.id.as_deref(),
+        Some("moddedmc:generated_crafting/v2/example")
+    );
+    assert_eq!(
+        readback.result.placement.cells[0].alternatives,
+        ["minecraft:red_dye"]
+    );
 }
 
 unsafe extern "C" fn discovered(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
@@ -951,6 +1037,20 @@ impl Crafting {
         height: u8,
         grid: &[Vec<u8>],
     ) -> Option<PlacementMatch> {
+        self.match_sourced_placement(world, width, height, grid)
+            .map(|matched| matched.placement)
+    }
+
+    /// Like `match_placement`, with optional source identity for the actual
+    /// matched vanilla definition. Policies keyed to the vanilla catalog
+    /// should refuse when this source is unavailable, not infer it by output.
+    pub fn match_sourced_placement(
+        self,
+        world: World<'_>,
+        width: u8,
+        height: u8,
+        grid: &[Vec<u8>],
+    ) -> Option<SourcedPlacementMatch> {
         self.placement(world, width, height, grid, None)
     }
 
@@ -1048,6 +1148,7 @@ impl Crafting {
         selected: &RecipeMatch,
     ) -> Option<PlacementMatch> {
         self.placement(world, width, height, grid, Some(selected))
+            .map(|matched| matched.placement)
     }
 
     fn placement(
@@ -1057,20 +1158,26 @@ impl Crafting {
         height: u8,
         grid: &[Vec<u8>],
         selected: Option<&RecipeMatch>,
-    ) -> Option<PlacementMatch> {
+    ) -> Option<SourcedPlacementMatch> {
         if !(1..=MAX_CRAFTING_SIDE).contains(&width)
             || !(1..=MAX_CRAFTING_SIDE).contains(&height)
             || grid.len() != usize::from(width) * usize::from(height)
         {
             return None;
         }
-        let mut placement = PlacementMatch {
-            recipe: RecipeMatch::default(),
-            cells: vec![PlacementCell::default(); grid.len()],
+        let mut readback = PlacementReadback {
+            result: SourcedPlacementMatch {
+                placement: PlacementMatch {
+                    recipe: RecipeMatch::default(),
+                    cells: vec![PlacementCell::default(); grid.len()],
+                },
+                vanilla_source_id: None,
+            },
+            source_seen: false,
         };
         let views: Vec<_> = grid.iter().map(|stack| abi::Str::new(stack)).collect();
         let sink = abi::Sink {
-            ctx: (&raw mut placement).cast(),
+            ctx: (&raw mut readback).cast(),
             put: matched_placement,
         };
         let found = if let Some(selected) = selected {
@@ -1107,6 +1214,7 @@ impl Crafting {
                 )
             }
         };
+        let placement = &readback.result.placement;
         (found
             && !placement.recipe.result.is_empty()
             && !placement.recipe.serializer.is_empty()
@@ -1122,7 +1230,7 @@ impl Crafting {
                     !cell.alternatives.is_empty()
                 }
             }))
-        .then_some(placement)
+        .then_some(readback.result)
     }
 
     /// Enumerate real built-in and datapack recipe conflicts without changing

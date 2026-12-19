@@ -213,14 +213,18 @@ impl Basin {
     }
 
     pub fn consume(&mut self, matches: impl Fn(&str) -> bool) -> bool {
+        self.take_ingredient(matches).is_some()
+    }
+
+    pub(crate) fn take_ingredient(&mut self, matches: impl Fn(&str) -> bool) -> Option<BasinStack> {
         for inventory in &mut self.inventories {
             let slot = (0..BASIN_SLOTS)
                 .find(|&slot| inventory.slot(slot).is_some_and(|item| matches(&item.id)));
             if let Some(slot) = slot {
-                return inventory.extract(slot, 1, false).is_some();
+                return inventory.extract(slot, 1, false);
             }
         }
-        false
+        None
     }
 
     pub fn put_result(&mut self, item: &Value) -> bool {

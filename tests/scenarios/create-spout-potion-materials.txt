@@ -1,0 +1,120 @@
+# Three pinned cinder-flour recipes, exact fluid payment, and a wrong bottle-kind refusal.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 1027.5 105 1024.5 0 35
+await-cmd 30 ^Test passed && execute if loaded 1020 97 1018 if loaded 1032 108 1031
+cmd fill 1020 98 1018 1032 108 1031 minecraft:air
+cmd fill 1020 101 1020 1028 101 1022 minecraft:stone
+cmd fill 1020 104 1020 1028 104 1022 minecraft:stone
+cmd setblock 1021 102 1023 create:creative_motor[facing=east]
+cmd setblock 1022 102 1023 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1023 102 1023 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1023 103 1024 create:cogwheel[axis=x,waterlogged=false]
+cmd gamemode survival tester
+cmd setblock 1022 104 1024 create:item_drain
+cmd setblock 1023 104 1024 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 1024 104 1024 create:fluid_tank
+cmd setblock 1022 102 1024 create:depot
+cmd tp tester 1022.5 105 1022.5 0 35
+cmd item replace entity tester hotbar.0 with minecraft:splash_potion[minecraft:potion_contents={potion:"minecraft:night_vision"}]
+await 10 Replaced a slot on tester
+bot use 1022 104 1024 up main 0.5 0.5 0.5
+await-cmd 30 block data: 250$ && data get block 1024 104 1024 TankContent.Fluid.amount
+await-cmd 10 block data: "minecraft:night_vision"$ && data get block 1024 104 1024 TankContent.Fluid.components."minecraft:potion_contents".potion
+cmd setblock 1022 104 1024 create:spout
+cmd setblock 1023 104 1024 create:mechanical_pump[facing=west,waterlogged=false]
+await-cmd 30 block data: 250$ && data get block 1022 104 1024 Tanks[0].TankContent.Fluid.amount
+cmd tp tester 1022.5 102 1022.5 0 35
+cmd item replace entity tester hotbar.0 with create:cinder_flour
+await 10 Replaced a slot on tester
+bot use 1022 102 1024 up
+wait 2
+await-cmd 10 block data: "create:cinder_flour"$ && data get block 1022 102 1024 HeldItem.Item.id
+await-cmd 10 block data: 250$ && data get block 1022 104 1024 Tanks[0].TankContent.Fluid.amount
+bot use 1022 102 1024 up
+await-cmd 10 Found 1 matching item && clear tester create:cinder_flour 0
+await-cmd 10 ^Test passed$ && execute unless data block 1022 102 1024 HeldItem.Item
+cmd setblock 1022 104 1024 minecraft:air
+cmd setblock 1024 104 1024 minecraft:air
+cmd setblock 1022 102 1024 minecraft:air
+cmd setblock 1022 104 1024 create:item_drain
+cmd setblock 1023 104 1024 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 1024 104 1024 create:fluid_tank
+cmd setblock 1022 102 1024 create:depot
+cmd tp tester 1022.5 105 1022.5 0 35
+cmd item replace entity tester hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:night_vision"}]
+await 10 Replaced a slot on tester
+bot use 1022 104 1024 up main 0.5 0.5 0.5
+await-cmd 30 block data: 250$ && data get block 1024 104 1024 TankContent.Fluid.amount
+await-cmd 10 block data: "minecraft:night_vision"$ && data get block 1024 104 1024 TankContent.Fluid.components."minecraft:potion_contents".potion
+cmd setblock 1022 104 1024 create:spout
+cmd setblock 1023 104 1024 create:mechanical_pump[facing=west,waterlogged=false]
+await-cmd 30 block data: 250$ && data get block 1022 104 1024 Tanks[0].TankContent.Fluid.amount
+cmd tp tester 1022.5 102 1022.5 0 35
+cmd item replace entity tester hotbar.0 with create:cinder_flour
+await 10 Replaced a slot on tester
+bot use 1022 102 1024 up
+await-cmd 18 block data: "minecraft:glowstone_dust"$ && data get block 1022 102 1024 HeldItem.Item.id
+await-cmd 10 block data: 225$ && data get block 1022 104 1024 Tanks[0].TankContent.Fluid.amount
+bot use 1022 102 1024 up
+await-cmd 12 Found 1 matching item && clear tester minecraft:glowstone_dust 0
+await-cmd 10 ^Test passed$ && execute unless data block 1022 102 1024 HeldItem.Item
+cmd setblock 1022 104 1024 minecraft:air
+cmd setblock 1024 104 1024 minecraft:air
+cmd setblock 1022 102 1024 minecraft:air
+cmd setblock 1022 104 1024 create:item_drain
+cmd setblock 1023 104 1024 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 1024 104 1024 create:fluid_tank
+cmd setblock 1022 102 1024 create:depot
+cmd tp tester 1022.5 105 1022.5 0 35
+cmd item replace entity tester hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:harming"}]
+await 10 Replaced a slot on tester
+bot use 1022 104 1024 up main 0.5 0.5 0.5
+await-cmd 30 block data: 250$ && data get block 1024 104 1024 TankContent.Fluid.amount
+await-cmd 10 block data: "minecraft:harming"$ && data get block 1024 104 1024 TankContent.Fluid.components."minecraft:potion_contents".potion
+cmd setblock 1022 104 1024 create:spout
+cmd setblock 1023 104 1024 create:mechanical_pump[facing=west,waterlogged=false]
+await-cmd 30 block data: 250$ && data get block 1022 104 1024 Tanks[0].TankContent.Fluid.amount
+cmd tp tester 1022.5 102 1022.5 0 35
+cmd item replace entity tester hotbar.0 with create:cinder_flour
+await 10 Replaced a slot on tester
+bot use 1022 102 1024 up
+await-cmd 18 block data: "minecraft:gunpowder"$ && data get block 1022 102 1024 HeldItem.Item.id
+await-cmd 10 block data: 225$ && data get block 1022 104 1024 Tanks[0].TankContent.Fluid.amount
+bot use 1022 102 1024 up
+await-cmd 12 Found 1 matching item && clear tester minecraft:gunpowder 0
+await-cmd 10 ^Test passed$ && execute unless data block 1022 102 1024 HeldItem.Item
+cmd setblock 1022 104 1024 minecraft:air
+cmd setblock 1024 104 1024 minecraft:air
+cmd setblock 1022 102 1024 minecraft:air
+cmd setblock 1022 104 1024 create:item_drain
+cmd setblock 1023 104 1024 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 1024 104 1024 create:fluid_tank
+cmd setblock 1022 102 1024 create:depot
+cmd tp tester 1022.5 105 1022.5 0 35
+cmd item replace entity tester hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:strength"}]
+await 10 Replaced a slot on tester
+bot use 1022 104 1024 up main 0.5 0.5 0.5
+await-cmd 30 block data: 250$ && data get block 1024 104 1024 TankContent.Fluid.amount
+await-cmd 10 block data: "minecraft:strength"$ && data get block 1024 104 1024 TankContent.Fluid.components."minecraft:potion_contents".potion
+cmd setblock 1022 104 1024 create:spout
+cmd setblock 1023 104 1024 create:mechanical_pump[facing=west,waterlogged=false]
+await-cmd 30 block data: 250$ && data get block 1022 104 1024 Tanks[0].TankContent.Fluid.amount
+cmd tp tester 1022.5 102 1022.5 0 35
+cmd item replace entity tester hotbar.0 with create:cinder_flour
+await 10 Replaced a slot on tester
+bot use 1022 102 1024 up
+await-cmd 18 block data: "minecraft:redstone"$ && data get block 1022 102 1024 HeldItem.Item.id
+await-cmd 10 block data: 225$ && data get block 1022 104 1024 Tanks[0].TankContent.Fluid.amount
+bot use 1022 102 1024 up
+await-cmd 12 Found 1 matching item && clear tester minecraft:redstone 0
+await-cmd 10 ^Test passed$ && execute unless data block 1022 102 1024 HeldItem.Item
+cmd setblock 1022 104 1024 minecraft:air
+cmd setblock 1024 104 1024 minecraft:air
+cmd setblock 1022 102 1024 minecraft:air
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -15,7 +15,7 @@ def trace(code, owner, spec, fields, writes, define):
     builder = spec + "$Builder"
     builder_kind = f"L{builder};"
     root_kind = f"L{spec};"
-    scalar_kinds = (f"L{spec}$BooleanValue;", f"L{spec}$IntValue;")
+    scalar_kinds = (f"L{spec}$BooleanValue;", f"L{spec}$IntValue;", f"L{spec}$DoubleValue;")
     names = {name: kind for name, kind in fields if kind in (*scalar_kinds, builder_kind, root_kind)}
     if len(names) != len(fields) or not 3 <= len(names) <= 258:
         raise ValueError("expected unique, bounded static settings fields")
@@ -34,6 +34,7 @@ def trace(code, owner, spec, fields, writes, define):
         raise ValueError("expected a direct builder constructor and final build")
     push = ("INVOKEVIRTUAL", builder, "push", f"({STRING}){builder_kind}")
     pop = ("INVOKEVIRTUAL", builder, "pop", f"(){builder_kind}")
+    comment = ("INVOKEVIRTUAL", builder, "comment", f"({STRING}){builder_kind}")
     path, sections, seen, result = [], set(), set(), {}
     start = 5
     for i in range(start, len(code) - 4):
@@ -42,10 +43,18 @@ def trace(code, owner, spec, fields, writes, define):
             continue
         step = code[start:i + 1]
         start = i + 1
-        if len(step) == 4 and step[0] == receiver and step[1][0] == "STRING" and step[2:] == [push, ("POP",)]:
+        if (len(step) >= 4 and step[0] == receiver and step[-1] == ("POP",)
+                and len(step) % 2 == 0
+                and all(step[n][0] in ("STRING", "TEXT") and step[n+1] == comment
+                        for n in range(1, len(step)-1, 2))):
+            continue
+        if (len(step) >= 4 and step[0] == receiver and step[-3][0] == "STRING"
+                and step[-2:] == [push, ("POP",)] and (len(step) - 4) % 2 == 0
+                and all(step[n][0] in ("STRING", "TEXT") and step[n+1] == comment
+                        for n in range(1, len(step)-3, 2))):
             if len(path) >= 16:
                 raise ValueError("overly deep settings sections")
-            label = " ".join(step[1][1:])
+            label = " ".join(step[-3][1:])
             if not re.fullmatch("[A-Za-z0-9_ -]+", label) or (*path, label) in seen:
                 raise ValueError("ambiguous or conflicting section path")
             path.append(label)
@@ -70,20 +79,25 @@ def trace(code, owner, spec, fields, writes, define):
 
 def attach(owners, jar, digest, reg, methods, define):
     import port_config_fields
-    candidates = {}
-    for (owner, method, _), body in methods.items():
-        if method != "<fields>":
-            continue
-        for spec in SPECS:
-            allowed = {f"L{spec}{suffix};" for suffix in ("", "$Builder", "$IntValue", "$BooleanValue")}
-            fields = [(name, kind) for storage, name, kind in body if storage == "STATIC" and kind in allowed]
-            if (any(kind == f"L{spec}$Builder;" for _, kind in fields)
-                    and any(kind in (f"L{spec}$BooleanValue;", f"L{spec}$IntValue;") for _, kind in fields)):
-                candidates.setdefault(owner, []).append((spec, fields))
-    if not candidates:
+    if not any(len(field) == 3 and field[0] == "STATIC" and field[2].endswith("$Builder;")
+               for (_, method, _), body in methods.items() if method == "<fields>" for field in body):
         return
     inits = next(method_groups([reg], "--config-static-spec"))
-    names = {name for rows in candidates.values() for _, fields in rows for name, _ in fields}
+    candidates = {}
+    for (owner, method, _), body in inits.items():
+        if method != "<static-config-fields>":
+            continue
+        for spec in SPECS:
+            allowed = {f"L{spec}{suffix};" for suffix in ("", "$Builder", "$IntValue", "$BooleanValue", "$DoubleValue")}
+            fields = [(name, kind) for storage, name, kind in body if kind in allowed]
+            mutable = any(storage == "MUTABLE_STATIC" and kind in allowed for storage, _, kind in body)
+            if (any(kind == f"L{spec}$Builder;" for _, kind in fields)
+                    and any(kind in (f"L{spec}$BooleanValue;", f"L{spec}$IntValue;", f"L{spec}$DoubleValue;")
+                            for _, kind in fields)):
+                candidates.setdefault(owner, []).append((spec, fields, mutable))
+    if not candidates:
+        return
+    names = {name for rows in candidates.values() for _, fields, _ in rows for name, _ in fields}
     writes = port_config_fields.references(jar, digest, names)
     for owner, rows in sorted(candidates.items()):
         row = owners.setdefault(owner, dict(descriptor="<clinit>()V", groups={}, forwarded={},
@@ -91,15 +105,22 @@ def attach(owners, jar, digest, reg, methods, define):
         try:
             if len(rows) != 1:
                 raise ValueError("ambiguous static configuration builders")
-            spec, fields = rows[0]
-            row["static_specs"] = trace(inits.get((owner, "<clinit>", "()V"), []), owner, spec, fields, writes, define)
+            spec, fields, mutable = rows[0]
+            if mutable and not any(kind == f"L{spec}$DoubleValue;" for _, kind in fields):
+                raise ValueError("mutable static settings require a reviewed ranged-double initializer")
+            proved = trace(inits.get((owner, "<clinit>", "()V"), []), owner, spec, fields, writes, define)
+            if mutable:
+                row["ranged_static_specs"] = {name: val for name, val in proved.items()
+                                              if type(val["operand"]) is float}
+            else:
+                row["static_specs"] = proved
         except ValueError as error:
             row["review"]["<clinit>"] = dict(type="static_spec", reason=str(error))
 
 
-def select(owner, row, fields, native_type):
+def select(owner, row, fields, native_type, *, source="static_specs"):
     for name, policy in fields.items():
-        value = row.get("static_specs", {}).get(name)
+        value = row.get(source, {}).get(name)
         if not value:
             reason = row["review"].get("<clinit>", {}).get("reason", "missing static spec")
             raise ValueError(f"{owner}.{name}: {reason}")
@@ -108,4 +129,5 @@ def select(owner, row, fields, native_type):
             raise ValueError(f"{owner}.{name}: review exact section path and key")
         yield name, dict(group=None, keys=[name], types=[native_type(value, policy["rule"])],
                          defaults=[value["operand"]], declaring=owner, config_path=value["path"],
-                         builder=value["builder"], spec=value["spec"], descriptor="STATIC:" + value["descriptor"])
+                         builder=value["builder"], spec=value["spec"], descriptor="STATIC:" + value["descriptor"],
+                         **({"bounds": value["bounds"]} if type(value["operand"]) is float else {}))
