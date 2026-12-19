@@ -43,23 +43,18 @@ client assert_result {"pointer":"/cursor/count","equals":1}
 client assert_result {"pointer":"/slots/0/count","equals":0}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:0L}}}] unless data entity TestClient Inventory[{Slot:2b,id:"railways:red_paint_pitcher"}] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint"}]
 expect ^Test passed$
-# Leave the actual paid filled pitcher on the cursor through ordinary disconnect.
+# Ordinary disconnect closes the real menu and returns the outstanding paid
+# cursor to the first free physical slot. Reconnect without moving anything.
 client disconnect
 client reconnect {"timeout_ms":60000}
-client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":-30}
-client hotbar_select {"slot":0}
-client look_at {"pos":[0.5,156,-4.5]}
-client-step 12 use {"ticks":1}
-client read_screen
-client assert_result {"pointer":"/cursor/count","equals":1}
-client assert_result {"pointer":"/slots/0/count","equals":0}
-client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
-client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/83/properties/model","equals":"railways:red_paint_pitcher"}
-client assert_result {"pointer":"/cursor/count","equals":0}
-client screenshot {"name":"held-portable-grid-paid-pitcher-after-disconnect"}
 cmd execute if data entity TestClient Inventory[{Slot:2b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:3,Marker:72}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:46},"minecraft:block_entity_data":{stored:0L}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"minecraft:lava",amount:63607L}]
 expect ^Test passed$
+cmd clear TestClient railways:red_paint_pitcher 0
+expect Found 2 matching item
+client open_screen {"screen":"inventory","include_item_properties":true}
+client assert_result {"pointer":"/slots/38/properties/model","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client screenshot {"name":"held-portable-grid-paid-pitcher-after-disconnect"}
 client close_screen
 client disconnect
 restart
