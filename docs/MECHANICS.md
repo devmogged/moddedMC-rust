@@ -32,6 +32,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Acid contact armor attenuation, corrosion and related effects
 - [ ] Purple Soda resets accumulated fall distance on living contact
 - [ ] Toxic Caves generation and nuclear machines. [Underweed](../tests/scenarios/alexscaves-biome-patches.txt) grows on Radrock and breaks when support is removed.
+- [x] [Raycat radiation aid](../tests/scenarios/alexscaves-raycat-radiation-transfer.txt): after the two released waits and charge, a tamed Raycat chooses its irradiated owner over a nearer creature; a wild Raycat ignores the player and clears the eligible cow's dose. Absorption lowers an existing amplifier by one without restarting its duration, heals the cat, and allows its separate irradiation healing pulse. The reduced dose and native pet health survive ordinary restart; [stock Java](../tests/client/alexscaves-raycat-radiation-transfer.txt) hears the original absorb sound and displays the native cat carrier and irradiated HUD.
+- [ ] Raycat's original absorption-beam presentation and posture transitions. Mid-charge target disappearance and recapture were not verified by the radiation-aid scenarios.
 - [ ] Geothermal vent neighbor-derived smoke state
 - [ ] Geothermal vent Radon bottling
 - [ ] Toxic Caves acid mixing and adjacent corrosion
