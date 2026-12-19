@@ -40,6 +40,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::melted_caramel::actor_event(&event) {
             return false;
         }
+        if crate::sugar_staff::actor_event(&event) {
+            return false;
+        }
         crate::abyssal_waves::actor_event(&event);
         crate::abyssal_water_bolt::actor_event(&event)
     })?;
@@ -54,6 +57,18 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         }
         if definition.id == crate::melted_caramel::ID {
             crate::melted_caramel::register(registry, definition.width, definition.height)?;
+            continue;
+        }
+        if matches!(
+            definition.id.as_str(),
+            crate::sugar_staff::HEX | crate::sugar_staff::PEPPERMINT
+        ) {
+            crate::sugar_staff::register_actor(
+                registry,
+                &definition.id,
+                definition.width,
+                definition.height,
+            )?;
             continue;
         }
         types.register::<Spawn>(
