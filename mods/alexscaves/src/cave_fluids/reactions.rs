@@ -1,3 +1,4 @@
+use crate::release_triggers::{self, ARMORED_ACID, RUST};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     block_ticks::{self, ScheduledBlock},
@@ -6,7 +7,7 @@ use moddedmc_api::{
     entities::{self, EntitiesExtension, Entity},
     equipment,
     fluid_world::{self, VaporizeBucket},
-    loaded_volume, stacks, tags,
+    loaded_volume, mobs, stacks, tags,
 };
 
 const ACID: &str = "alexscaves:acid";
@@ -30,6 +31,8 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     fluid_world::require_bucket_vaporize()?;
     fluid_world::require_geometry()?;
     equipment::require()?.require_living_armor()?;
+    mobs::require()?.require_extension(mobs::MobsExtension::CriterionTriggers)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::Taming)?;
     stacks::require()?.require_extension(stacks::StacksExtension::Component)?;
     tags::require()?;
     effects::require()?.require_custom_particles()
@@ -37,6 +40,8 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
 
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
+    let advancement = mobs::require().map_err(missing)?;
+    release_triggers::register(registry, &advancement)?;
     let ticks = block_ticks::require().map_err(missing)?;
     ticks.register::<Acid>(registry, ACID)?;
     ticks.register::<Soda>(registry, SODA)?;
@@ -114,10 +119,45 @@ fn react(world: World<'_>, pos: Pos, state: u32, acid: bool) {
                 .describe_state(state)
                 .and_then(|id| corroded(&id))
                 .and_then(|id| content.state(&id))
+                && cells.replace_state(world, position, state, next)
             {
-                cells.replace_state(world, position, state, next);
+                rust_advancement(world, position);
             }
         }
+    }
+}
+
+fn rust_advancement(world: World<'_>, rust: Pos) {
+    let (Ok(entities), Ok(mobs)) = (entities::require(), mobs::require()) else {
+        return;
+    };
+    // AcidBlock.tickCorrosion uses the nearest non-spectating player within
+    // eight blocks of the newly corroded block, not the acid cell or its placer.
+    let center = [rust.x, rust.y, rust.z].map(|axis| f64::from(axis) + 0.5);
+    let mut nearest = None;
+    let mut closest_squared = 64.0;
+    for id in entities.players(world) {
+        entities.with_entity(world, id, |player| {
+            if !matches!(mobs.game_mode(player), Some(0..=2)) {
+                return;
+            }
+            let Some(view) = player.view() else { return };
+            let distance: f64 = view
+                .position
+                .into_iter()
+                .zip(center)
+                .map(|(a, b)| (a - b).powi(2))
+                .sum();
+            if distance < closest_squared {
+                nearest = Some(id);
+                closest_squared = distance;
+            }
+        });
+    }
+    if let Some(id) = nearest {
+        entities.with_entity(world, id, |player| {
+            mobs.fire_criterion_trigger(player, RUST, "{}");
+        });
     }
 }
 
@@ -246,18 +286,23 @@ fn acid_contact(world: World<'_>, pos: Pos, entity: Entity<'_>) {
             .count()
     });
     let scale = 1.0 - 0.25 * hazmat as f32;
+    let protected = armor.as_ref().is_some_and(|slots| {
+        slots
+            .iter()
+            .any(|id| id != "minecraft:air" && !HAZMAT.contains(&id.as_str()))
+            && player_has_damageable_non_hazmat(entity)
+    });
+    // In 2.0.2 the criterion observes immersion with eligible armor, not a
+    // successful damage or durability roll. Acid immunity/depth are above it.
+    if protected && let Ok(mobs) = mobs::require() {
+        mobs.fire_criterion_trigger(entity, ARMORED_ACID, "{}");
+    }
     if world.random_float().is_some_and(|roll| roll < scale) {
         let extra = if tags.contains("entity_type", "alexscaves:weak_to_acid", id) {
             10.0
         } else {
             0.0
         };
-        let protected = armor.as_ref().is_some_and(|slots| {
-            slots
-                .iter()
-                .any(|id| id != "minecraft:air" && !HAZMAT.contains(&id.as_str()))
-                && player_has_damageable_non_hazmat(entity)
-        });
         if entity.hurt(ACID, acid_damage(scale, extra, protected))
             && let (Ok(effects), Some(view)) = (effects::require(), entity.view())
         {

@@ -1,0 +1,105 @@
+# Game world inputs: -Seed 12345
+# A Survival visitor earns the four Toxic Caves milestones through released
+# predicates and paid actions. The biome is generated; the lined room separates
+# the bath, corrosion and vent and does not overwrite biome data.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 2512 2208 2543 2239
+await-cmd 70 ^Test passed$ && execute if biome 2524 -32 2224 alexscaves:toxic_caves if loaded 2534 -30 2231
+cmd fill 2521 -34 2220 2537 -27 2236 minecraft:smooth_stone
+cmd fill 2522 -32 2221 2536 -28 2235 minecraft:air
+cmd setblock 2526 -32 2224 alexscaves:acid
+cmd setblock 2525 -32 2224 minecraft:smooth_stone
+cmd setblock 2527 -32 2224 minecraft:smooth_stone
+cmd setblock 2526 -32 2223 minecraft:smooth_stone
+cmd setblock 2526 -32 2225 minecraft:smooth_stone
+cmd setblock 2532 -32 2231 alexscaves:acid
+cmd setblock 2531 -32 2231 minecraft:smooth_stone
+cmd setblock 2533 -32 2231 minecraft:smooth_stone
+cmd setblock 2532 -32 2230 minecraft:smooth_stone
+cmd setblock 2532 -32 2232 minecraft:smooth_stone
+cmd setblock 2532 -30 2231 minecraft:smooth_stone
+cmd setblock 2532 -31 2231 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false]
+botstart spelunker
+await 30 \[bot\] joined as spelunker
+bot physics manual
+cmd gamemode survival spelunker
+cmd tp spelunker 2524.5 -32 2224.5
+await 15 \[bot\] teleported to .*2524\.5.*2224\.5
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @a[name=spelunker,advancements={alexscaves:alexscaves/discover_toxic_caves=true,alexscaves:alexscaves/enter_acid_with_armor=false,alexscaves:alexscaves/acid_create_rust=false,alexscaves:alexscaves/radon_bottle=false}]
+cmd item replace entity spelunker armor.feet with alexscaves:hazmat_boots
+cmd tp spelunker 2526.5 -32 2224.5
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=spelunker,advancements={alexscaves:alexscaves/enter_acid_with_armor=false}]
+cmd tp spelunker 2524.5 -32 2224.5
+cmd item replace entity spelunker armor.feet with minecraft:leather_boots
+cmd effect give spelunker minecraft:instant_health 1 4 true
+cmd tp spelunker 2526.5 -32 2224.5
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=spelunker,advancements={alexscaves:alexscaves/enter_acid_with_armor=true}]
+await-cmd 5 following entity data: 19\.9[0-9]*f$ && data get entity spelunker Health
+cmd tp spelunker 2524.5 -32 2224.5
+# A real bucket placement alongside metal. The rust witness measures from the
+# converted block; a distant corrosion can convert but cannot pay this player.
+cmd setblock 2535 -32 2227 alexscaves:metal_barrel[facing=south]
+cmd setblock 2536 -32 2227 alexscaves:acid
+await-cmd 8 ^Test passed$ && execute if block 2535 -32 2227 alexscaves:rusty_barrel[facing=south]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=spelunker,advancements={alexscaves:alexscaves/acid_create_rust=false}]
+cmd setblock 2536 -32 2227 minecraft:smooth_stone
+botstart spectator
+await 25 \[bot\] joined as spectator
+cmd gamemode spectator spectator
+cmd tp spectator 2528.5 -32 2228.5
+botstart companion
+await 25 \[bot\] joined as companion
+bot physics manual
+cmd gamemode survival companion
+cmd tp companion 2534.5 -32 2228.5
+botselect spelunker
+cmd setblock 2528 -32 2228 alexscaves:metal_barrel[facing=east]
+cmd setblock 2529 -32 2227 minecraft:smooth_stone
+cmd setblock 2529 -32 2229 minecraft:smooth_stone
+cmd setblock 2530 -32 2228 minecraft:smooth_stone
+cmd tp spelunker 2530.5 -31 2228.5
+await 15 \[bot\] teleported to .*2530\.5.*2228\.5
+cmd item replace entity spelunker hotbar.0 with alexscaves:acid_bucket
+bot hotbar 0
+bot look 90 69.1
+bot use-item main
+await-cmd 12 ^Test passed$ && execute if block 2529 -32 2228 alexscaves:acid if block 2528 -32 2228 alexscaves:rusty_barrel[facing=east]
+await-cmd 8 ^Found 1 matching item && clear spelunker minecraft:bucket 0
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=spelunker,advancements={alexscaves:alexscaves/acid_create_rust=true}]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @a[name=!spelunker,advancements={alexscaves:alexscaves/acid_create_rust=false}]
+botselect companion
+bot quit
+botselect spectator
+bot quit
+botselect spelunker
+cmd tp spelunker 2532.5 -32 2233.5 180 3
+await 15 \[bot\] teleported to .*2532\.5.*2233\.5
+bot look 180 3
+cmd item replace entity spelunker hotbar.0 with minecraft:glass_bottle[minecraft:custom_data={ToxicVisit:1}] 2
+bot use 2532 -31 2231 south main 0.5 0.5 1.0
+bot cmd say CAPPED_RADON
+await 10 executed command /say CAPPED_RADON
+await-cmd 8 ^Found 2 matching item && clear spelunker minecraft:glass_bottle 0
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=spelunker,advancements={alexscaves:alexscaves/radon_bottle=false}]
+cmd setblock 2532 -30 2231 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2532 -31 2231 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false]
+bot use 2532 -31 2231 south main 0.5 0.5 1.0
+await 12 \[bot\] (?:entity )?sound: (?:minecraft:)?item\.bottle\.fill$
+await-cmd 8 ^Test passed$ && execute if data entity spelunker Inventory[{Slot:0b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{ToxicVisit:1}}}]
+await-cmd 8 ^Found 1 matching item && clear spelunker alexscaves:radon_bottle 0
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=spelunker,advancements={alexscaves:alexscaves/radon_bottle=true}]
+bot quit
+stop
+
+start
+botstart spelunker
+await 30 \[bot\] joined as spelunker
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @a[name=spelunker,advancements={alexscaves:alexscaves/discover_toxic_caves=true,alexscaves:alexscaves/enter_acid_with_armor=true,alexscaves:alexscaves/acid_create_rust=true,alexscaves:alexscaves/radon_bottle=true}]
+await-cmd 8 ^Found 1 matching item && clear spelunker alexscaves:radon_bottle 0
+await-cmd 8 ^Test passed$ && execute if block 2528 -32 2228 alexscaves:rusty_barrel[facing=east] if block 2532 -31 2231 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false]
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
