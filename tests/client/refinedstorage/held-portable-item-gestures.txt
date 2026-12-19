@@ -37,7 +37,9 @@ client assert_result {"pointer":"/title","equals":"Portable Grid - 25 / 1000 FE"
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:25L}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{Marker:206}}},amount:7L}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}]
 expect ^Test passed$
 client screenshot {"name":"held-portable-items-right-half-on-cursor"}
-client-step 10 slot_click {"slot":1,"button":1,"mode":"pickup"}
+# A carried stack is still inserted (one for right) while Shift is down.
+# Shift redirects only extraction with an empty cursor.
+client-step 10 slot_click {"slot":1,"button":1,"mode":"quick_move"}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":5}
 client assert_result {"pointer":"/slots/1/count","equals":8}

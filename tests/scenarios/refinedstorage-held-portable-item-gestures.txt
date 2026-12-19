@@ -90,6 +90,21 @@ await 8 \[bot\] expect inventory ok cursor air 0
 await-cmd 8 ^Test passed$ && execute if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:177},"minecraft:block_entity_data":{stored:31L}}}] if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{Marker:214}}},amount:11L}] unless data entity full Inventory[{id:"minecraft:diamond"}] unless data entity full Inventory[{id:"minecraft:emerald"}]
 cmd tick unfreeze
 await 8 The game is running normally
+# Even a full inventory may take the last single resource on the cursor.
+# A Shift-left from that occupied cursor returns it to stock, not inventory.
+bot inventory-close
+cmd item replace entity full hotbar.0 with refinedstorage:portable_grid[minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:15L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:redstone",count:1,components:{"minecraft:custom_data":{Marker:215}}},amount:1L}]}}}}}]
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:redstone 1
+await 8 \[bot\] expect inventory ok slot 0 redstone 1
+bot inventory-click 0 right
+bot expect inventory-within 8 cursor minecraft:redstone 1
+await 8 \[bot\] expect inventory ok cursor redstone 1
+await-cmd 8 ^Test passed$ && execute if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:5L}}}] unless data entity full Inventory[{id:"minecraft:redstone"}] unless data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[0]
+bot inventory-click 0 shift-left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0
+await-cmd 8 ^Test passed$ && execute if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:0L}}}] if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:redstone",components:{"minecraft:custom_data":{Marker:215}}},amount:1L}] unless data entity full Inventory[{id:"minecraft:redstone"}]
 reject-log (?i)panicked|failed.*recovery|\[bot\] error:
 bot quit
 stop

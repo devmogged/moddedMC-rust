@@ -509,8 +509,10 @@ impl Grid {
                 let before = saved.slots.get(source)?.as_slice();
                 (ctx.stack? == before).then_some(before)?
             } else {
+                // Release Grid.canInsert checks the mouse button and carried
+                // item, not Shift. Shift only routes an empty-cursor extraction.
                 if row.is_none()
-                    || ctx.kind != GhostClickKind::Pickup
+                    || !matches!(ctx.kind, GhostClickKind::Pickup | GhostClickKind::QuickMove)
                     || !matches!(ctx.button, 0 | 1)
                 {
                     return None;
