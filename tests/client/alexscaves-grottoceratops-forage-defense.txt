@@ -39,6 +39,7 @@ tick 230
 cmd gamerule minecraft:random_tick_speed 0
 cmd execute if block 1347 150 1511 alexscaves:curly_fern[half=lower] if block 1347 151 1511 alexscaves:curly_fern[half=upper]
 expect ^Test passed$
+client look_at {"pos":[1347.5,151.1,1511.5]}
 client screenshot {"name":"grottoceratops-player-grown-curly-fern"}
 cmd setblock 1342 150 1511 minecraft:dispenser[facing=east]
 cmd item replace block 1342 150 1511 container.0 with alexscaves:spawn_egg_grottoceratops
@@ -51,6 +52,7 @@ tick 380
 cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if block 1347 150 1511 alexscaves:fiddlehead if block 1347 151 1511 minecraft:air if block 1345 150 1513 minecraft:poppy
 expect ^Test passed$
 client assert_sound {"id":"alexscaves:grottoceratops_graze","since_tick":0}
+client look_at {"pos":[1347.5,150.4,1511.5]}
 client screenshot {"name":"grottoceratops-grazed-fiddlehead"}
 # Reposition, do not set a target or force damage. The same neutral marked adult
 # now responds to an actual Survival hit, with both cameras still on the floor.
@@ -61,8 +63,15 @@ cmd tp TestClient 1347.5 150 1514.1 180 12
 cmd item replace entity TestClient hotbar.0 with minecraft:wooden_sword
 client hotbar_select {"slot":0}
 client wait_position {"pos":[1347.5,150,1514.1],"tolerance":0.3}
+# A player teleport reaches its own client immediately; the mob's new position
+# must pass one real tracking update plus ordinary client interpolation first.
+tick 3
+client wait_ticks {"ticks":5}
+cmd execute positioned 1347.5 150 1511.5 if entity @e[tag=stock_grott,distance=..1.2]
+expect ^Test passed\. Count: 1$
 client look_at {"pos":[1347.5,151.2,1511.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
+client screenshot {"name":"grottoceratops-neutral-before-hit"}
 client attack {"ticks":1}
 tick 4
 cmd data get entity @e[tag=stock_grott,limit=1] Health
