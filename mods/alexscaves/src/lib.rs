@@ -82,6 +82,7 @@ mod sea_staff;
 mod spire;
 mod static_materials;
 mod submarine;
+mod submarine_assembly;
 mod submarine_visual;
 mod sweets;
 mod tesla_bulb;
@@ -157,6 +158,7 @@ impl Mod for AlexsCaves {
         actor_catalog::require()?;
         vessels::require()?;
         submarine::require()?;
+        submarine_assembly::require(content)?;
         drowned_diving_gear::require(content)?;
         diving_helmet::require(content)?;
         muck::require(content)?;
@@ -283,6 +285,7 @@ impl Mod for AlexsCaves {
         actor_catalog::register(registry)?;
         vessels::register(registry)?;
         submarine::register(registry)?;
+        submarine_assembly::register(registry)?;
         radiation::register(registry)?;
         content.on_tick(registry, tick)?;
         interaction::require()
@@ -325,6 +328,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     nuclear_siren::tick(world, events);
     discovery::tick(world);
     diving_helmet::tick(world);
+    submarine_assembly::on_changes(world, events);
 }
 
 fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {

@@ -5,7 +5,7 @@
     "textures/mob_effect/heart_overlay/irradiated.png": "textures/misc/potion_effect_hud_overlays.png"
   },
   "textures": [
-    "textures/entity/submarine/submarine_new.png",
+    "textures/entity/submarine/submarine.png",
     "textures/entity/submarine/submarine_exposed.png",
     "textures/entity/submarine/submarine_weathered.png",
     "textures/entity/submarine/submarine_oxidized.png",

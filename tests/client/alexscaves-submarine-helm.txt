@@ -10,6 +10,10 @@ cmd gamerule minecraft:spawn_mobs false
 cmd forceload add -16 -16 15 15
 cmd fill -8 199 -8 8 210 8 minecraft:glass hollow
 cmd fill -7 200 -7 7 209 7 minecraft:water
+cmd setblock 0 204 -3 minecraft:glass
+cmd setblock 0 204 -5 minecraft:glass
+cmd setblock 4 205 2 minecraft:glass
+cmd setblock 4 202 2 minecraft:glass
 cmd execute if block 0 205 0 minecraft:water[level=0] if block 0 205 8 minecraft:glass
 expect ^Test passed$
 client join
@@ -36,16 +40,20 @@ client look_at {"pos":[0.5,206.9,-2]}
 client-step 8 use {"ticks":1}
 cmd execute as TestClient on vehicle if entity @s[type=alexscaves:submarine,tag=stock_helm]
 expect ^Test passed\. Count: 1$
+cmd setblock 0 204 -3 minecraft:water
+cmd setblock 0 204 -5 minecraft:water
 cmd execute at TestClient positioned ~ ~1.5 ~ if block ~ ~ ~ minecraft:water[level=0]
 expect ^Test passed$
 cmd data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
 expect data: (?:80[7-9]|810)$
-client bind_key {"mapping":"Toggle submarine floodlights","key":"key.keyboard.r","expected":"key.keyboard.r"}
+client bind_key {"mapping":"Toggle submarine floodlights","key":"key.keyboard.g","expected":"key.keyboard.g"}
 client-step 8 key_press {"mapping":"Toggle submarine floodlights","ticks":2}
 client assert_sound {"id":"alexscaves:submarine_light_on","since_tick":0}
 client assert_item_displays {"pos":[0.5,208,-2],"display_radius":4,"model":"alexscaves:submarine_display_glow","count":1,"rig":false}
 client key_press {"mapping":"key.togglePerspective"}
+client key_press {"mapping":"key.togglePerspective"}
 client screenshot {"name":"submarine-stock-lamps"}
+client bind_key {"mapping":"Dive submarine","key":"key.keyboard.left.control","expected":"key.keyboard.left.control"}
 client-step 12 key_press {"mapping":"Dive submarine","ticks":2}
 tick 12
 cmd data get entity @e[tag=stock_helm,limit=1] Pos[1]

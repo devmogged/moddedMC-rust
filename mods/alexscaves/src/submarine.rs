@@ -204,13 +204,13 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         (
             DIVE,
             "Dive submarine",
-            "key.keyboard.c",
+            "key.keyboard.left.control",
             ACTION_PRESSED | ACTION_HELD,
         ),
         (
             LIGHTS,
             "Toggle submarine floodlights",
-            "key.keyboard.r",
+            "key.keyboard.g",
             ACTION_PRESSED,
         ),
     ] {
@@ -282,6 +282,29 @@ fn world_uuid(world: World<'_>) -> Option<[u8; 16]> {
     bytes[6] = (bytes[6] & 15) | 64;
     bytes[8] = (bytes[8] & 63) | 128;
     Some(bytes)
+}
+
+pub(crate) fn from_assembly(world: World<'_>, position: [f64; 3], yaw: f32) -> bool {
+    let (Some(api), Some(kind), Some(uuid), Ok(data)) = (
+        API.get(),
+        KIND.get(),
+        world_uuid(world),
+        serde_json::to_vec(&Hull::new(Some(yaw))),
+    ) else {
+        return false;
+    };
+    api.actors.spawn(
+        &world,
+        *kind,
+        &Spawn {
+            uuid,
+            position,
+            width: WIDTH,
+            height: HEIGHT,
+            physics: true,
+            data: &data,
+        },
+    )
 }
 
 fn sound(api: &Api, world: World<'_>, at: [f64; 3], id: &str) {
