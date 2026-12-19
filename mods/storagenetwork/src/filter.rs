@@ -1174,7 +1174,11 @@ pub fn update(
     let Ok(new_nbt) = fastnbt::to_bytes(&root) else {
         return false;
     };
-    world.compare_entity(cable, &snapshot, &new_nbt)
+    let changed = world.compare_entity(cable, &snapshot, &new_nbt);
+    if changed && block == "storagenetwork:drawer" {
+        crate::drawer_front::mark(world, cable);
+    }
+    changed
 }
 
 /// Build a replacement block-entity image for one durable native-slot

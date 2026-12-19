@@ -12,6 +12,7 @@ mod cradle;
 mod craft;
 mod drawer;
 mod drawer_carry;
+mod drawer_front;
 mod exchange;
 mod filter;
 mod filter_panel;
@@ -178,6 +179,7 @@ impl Mod for StorageNetwork {
         craft::require()?;
         panel::start();
         cradle::require()?;
+        drawer_front::require()?;
         containers::require_guarded_item_debit()?;
         moddedmc_api::block_output::require()?.require_multi_cell_break()?;
         // The rest of the runtime is installed after the host freezes the registered menu kind.
@@ -2732,6 +2734,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     cable::refresh(api, world, events);
     cradle::tick(api, world, events);
     receiver::tick(api, world, tick, events);
+    drawer_front::tick(api, world, tick, events);
     holder_menu::tick(api, world);
     craft::tick(world);
     comparator::tick(api, world, tick, events);

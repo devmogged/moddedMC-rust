@@ -426,8 +426,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] [Drawer attack withdrawals](../tests/scenarios/storagenetwork-drawer-attack-custody.txt): tap for one, sneak-tap for up to one stack of the imprinted item, six-tick cooldown per player, and no instant creative break while imprinted.
 - [ ] Drawer right-click deposits: deposit the matching held stack, or double-click within ten ticks to deposit matching inventory stacks.
 - [x] Drawer Silk Touch pickup and placement restore the saved item imprint without moving network contents.
-- [ ] Drawer front renders the imprinted item and the live network total for that item.
+- [x] Drawer front renders the imprinted item and the live network total for that item.
 - [ ] A Silk Touch Drawer item shows its saved imprint in the inventory tooltip.
+- [ ] Drawer count polling supports the released drawerPollInterval setting (default 10 ticks, range 1-4096).
+- [ ] The Drawer casing shows the release model and its original front, side and top textures.
 
 ## Small Ships
 - [x] Helm and zoom
