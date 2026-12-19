@@ -5365,13 +5365,14 @@ fn pattern_layout(
                 .chain(&pattern.outputs)
                 .flatten()
                 .any(|sample| sample.item().is_none());
-            if uses_fluid {
-                let mut inputs = pattern.inputs.iter().flatten();
-                if !matches!(inputs.next(), Some(processing::Sample::Fluid { .. }))
-                    || inputs.next().is_some()
-                {
-                    return None;
-                }
+            if uses_fluid
+                && !pattern
+                    .inputs
+                    .iter()
+                    .flatten()
+                    .any(|sample| matches!(sample, processing::Sample::Fluid { .. }))
+            {
+                return None;
             }
             Some(task::Layout {
                 ingredients: pattern
