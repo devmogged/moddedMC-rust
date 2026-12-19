@@ -160,6 +160,13 @@ impl Cell {
 enum Staged {
     Storage(Cell),
     Interface(Cell),
+    Inventory {
+        target: crate::transfer::Endpoint,
+        state: u32,
+        slot: u32,
+        expected: Vec<u8>,
+        moved: Vec<u8>,
+    },
     Vessel {
         pos: Pos,
         side: u8,
@@ -317,8 +324,20 @@ impl Machines<'_, '_> {
             let after = interface::Interface::plan_processing_batch(&before.nbt, inputs)?;
             return Some(Staged::Interface(Cell { pos, before, after }));
         }
-        // Unrelated providers still need to admit the whole batch. The shared
-        // generic handler is exact for just one typed fluid, never a subset.
+        // An item-only step is still part of a measured task when another
+        // recipe supplies its ingredient. Do not route that paid return to a
+        // disk or pay it in part if an ordinary native machine cannot accept it.
+        if let [(Resource::Item(item), amount)] = inputs {
+            return native_item_input(
+                api,
+                world,
+                crate::transfer::Endpoint { pos, face: side },
+                state[0],
+                item,
+                *amount,
+            );
+        }
+        // A foreign fluid handler must also accept its whole batch.
         let [(Resource::Fluid(resource), amount)] = inputs else {
             return None;
         };
@@ -419,6 +438,58 @@ impl Machines<'_, '_> {
         }
         SinkResult::Accepted
     }
+}
+
+/// Ordinary one-cell machines with the v2 guarded inventory contract. A
+/// compound chest, deferred loot and a batch spread over multiple slots have
+/// no corresponding one-slot preimage here.
+fn native_item_input(
+    api: Runtime,
+    world: World<'_>,
+    target: crate::transfer::Endpoint,
+    state: u32,
+    item: &crate::stack::Stack,
+    amount: u64,
+) -> Option<Staged> {
+    let saved: crate::settings::Compound =
+        fastnbt::from_bytes(&world.block_entity(target.pos)?).ok()?;
+    let Some(fastnbt::Value::String(kind)) = saved.get("id") else {
+        return None;
+    };
+    if !matches!(
+        kind.as_str(),
+        "minecraft:furnace"
+            | "minecraft:blast_furnace"
+            | "minecraft:smoker"
+            | "minecraft:barrel"
+            | "minecraft:dropper"
+            | "minecraft:dispenser"
+            | "minecraft:hopper"
+            | "minecraft:shulker_box"
+    ) || ["LootTable", "PumpkinCustomData", "BukkitValues"]
+        .iter()
+        .any(|key| saved.contains_key(*key))
+    {
+        return None;
+    }
+    let moved = crate::mixed_export::native_stack(item, u32::try_from(amount).ok()?)?;
+    let container = api.containers.at(world, target.pos, target.face)?;
+    for slot in 0..container.slots()?.min(256) {
+        let expected = container.stack(slot).unwrap_or_default();
+        if container
+            .insert(slot, &moved, true)
+            .is_some_and(|rest| rest.is_empty())
+        {
+            return Some(Staged::Inventory {
+                target,
+                state,
+                slot,
+                expected,
+                moved,
+            });
+        }
+    }
+    None
 }
 
 impl Sinks<Resource> for Machines<'_, '_> {
@@ -543,6 +614,27 @@ fn settle(api: Runtime, world: World<'_>, task: &Cell, locks: &[Cell], target: O
                 && matches!(target, Some(Staged::Interface(_)))
             {
                 interface::menu::queue(world, cell.pos);
+            }
+        }
+        Some(Staged::Inventory {
+            target,
+            state,
+            slot,
+            expected,
+            moved,
+        }) if !edits.iter().any(|edit| edit.position == target.pos) => {
+            if let Ok(native) = moddedmc_api::containers::require_ticking_mixed_item_transfer() {
+                let _ = native.compare_at(
+                    world,
+                    target.pos,
+                    target.face,
+                    *slot,
+                    *state,
+                    expected,
+                    moved,
+                    true,
+                    &edits,
+                );
             }
         }
         Some(Staged::Vessel {
