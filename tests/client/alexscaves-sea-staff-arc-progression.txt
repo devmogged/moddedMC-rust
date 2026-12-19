@@ -1,0 +1,87 @@
+# Alex's Caves 2.0.2: a carried Soak Seeking III Sea Staff accepts a
+# Bouncing Bolt book at a real Survival anvil and then pays for one rebound.
+seed 12345
+area 3713 126 3713 3742 140 3739
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd forceload add 3712 3712 3743 3743
+cmd fill 3714 128 3714 3740 128 3737 minecraft:stone
+cmd fill 3714 129 3714 3740 138 3737 minecraft:air
+cmd fill 3714 129 3729 3740 138 3729 minecraft:stone
+cmd setblock 3717 129 3717 minecraft:anvil[facing=north]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 3717.5 129 3720.5 180 24
+client wait_position {"pos":[3717.5,129,3720.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":4}
+cmd experience set TestClient 35 levels
+cmd item replace entity TestClient hotbar.2 with alexscaves:sea_staff[minecraft:enchantments={"alexscaves:triple_splash":1},minecraft:custom_data={Marker:727}]
+cmd item replace entity TestClient hotbar.4 with alexscaves:sea_staff[minecraft:enchantments={"alexscaves:soak_seeking":3},minecraft:custom_data={Marker:728}]
+cmd item replace entity TestClient hotbar.5 with minecraft:enchanted_book[minecraft:stored_enchantments={"alexscaves:bouncing_bolt":1}]
+client look_at {"pos":[3717.5,129.6,3717.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3717,129,3717]}
+client-step 8 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":32,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":35,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+cmd experience query TestClient levels
+expect TestClient has 35 experience levels
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":32,"button":0}
+client-step 5 slot_click {"slot":34,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client screenshot {"name":"sea-staff-seeking-and-bouncing-anvil"}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":36,"button":0}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:enchantments"."alexscaves:bouncing_bolt"
+expect data: 1$
+cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:enchantments"."alexscaves:soak_seeking"
+expect data: 3$
+cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data".Marker
+expect data: 728$
+cmd experience query TestClient levels
+expect TestClient has (?:[0-9]|[12][0-9]|3[0-4]) experience levels
+cmd execute unless entity @a[name=TestClient,nbt={Inventory:[{id:"minecraft:enchanted_book"}]}]
+expect ^Test passed$
+cmd summon minecraft:cow 3720.5 129 3727.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["arc_primary"]}
+cmd summon minecraft:cow 3725.0 129 3727.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["arc_ally"]}
+cmd summon minecraft:cow 3729.0 129 3727.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["arc_secondary"]}
+cmd summon minecraft:cow 3739.0 129 3727.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["arc_distant"]}
+cmd team add arc_keepers
+cmd team join arc_keepers TestClient
+cmd team join arc_keepers @e[tag=arc_ally,limit=1]
+cmd tp TestClient 3720.5 129 3720.5 0 0
+client wait_position {"pos":[3720.5,129,3720.5],"tolerance":0.3}
+client-step 7 hotbar_select {"slot":6}
+client-step 6 wait_ticks {"ticks":4}
+client look_at {"pos":[3720.5,130.62,3728.95]}
+client-step 4 use {"ticks":1}
+tick 60
+cmd data get entity @e[tag=arc_primary,limit=1] Health
+expect following entity data: 7(?:\.0)?f$
+cmd data get entity @e[tag=arc_secondary,limit=1] Health
+expect following entity data: 7(?:\.0)?f$
+cmd execute if entity @e[tag=arc_ally,nbt={Health:10f}] if entity @e[tag=arc_distant,nbt={Health:10f}]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:damage"
+expect following entity data: 1$
+client assert_sound {"id":"alexscaves:sea_staff_cast","since_tick":0}
+client assert_sound {"id":"alexscaves:sea_staff_hit","since_tick":0}
+client look_at {"pos":[3724.5,130,3727.5]}
+client screenshot {"name":"sea-staff-one-paid-rebound"}
+client assert_no_render_errors
+stop
