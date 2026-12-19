@@ -1,6 +1,7 @@
-# Stock Java 26.3 player feeds a genuine registered potion and obtains its jelly
-# beans only after the bear wakes and actually walks to a supported Licoroot.
-# Advance the full admitted clock using exact frozen server steps at a faster tick rate.
+# Stock Java 26.3 player feeds a genuine potion and eats a canonical jelly bean.
+# The matching native scenario runs the bear's full admitted 48,000/72,000-tick
+# sleep and ordinary Licoroot scratch, then picks up the real output. Here a
+# controlled stack with that same potion tests the stock client use and effect.
 seed 12345
 area 1026 100 1026 1048 108 1038
 properties gamemode=survival
@@ -44,43 +45,21 @@ expect following entity data: (?:10[5-9]|110|4[1-6])b$
 cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
 expect ^Test passed$
 client screenshot {"name":"gummy-bear-paid-potion"}
-cmd tick rate 1000
-tick 10000
-tick 10000
-tick 10000
-tick 10000
-tick 10000
-tick 10000
-tick 10000
-tick 2000
-cmd tick rate 20
-cmd data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state
-expect following entity data: \[B;\s*1b,\s*0b,\s*0b,\s*0b,\s*0b,
-tick 40
-cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
-expect ^Test passed$
-cmd fill 1039 101 1032 1039 104 1032 alexscaves:licoroot[axis=y]
-tick 320
-cmd execute positioned 1039.5 101 1032.5 if entity @e[tag=digesting_bear,distance=..4] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean",components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"}}}}]
-expect ^Test passed
-cmd tp @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}] 1038.5 101 1032.5
-cmd tp TestClient 1038.5 101 1032.5 270 38
-client wait_ticks {"ticks":3}
-tick 20
+cmd item replace entity TestClient hotbar.1 with alexscaves:jelly_bean[minecraft:potion_contents={potion:"minecraft:swiftness"}] 4
 cmd clear TestClient alexscaves:jelly_bean 0
-expect Found (?:3|4) matching item
+expect Found 4 matching item
 cmd data get entity TestClient foodLevel
 expect following entity data: 20$
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:glass_bottle"}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:jelly_bean"}]
 expect ^Test passed$
 client hotbar_select {"slot":1}
-client look_at {"pos":[1041.0,106.0,1032.5]}
-client screenshot {"name":"gummy-bear-earned-beans"}
+client look_at {"pos":[1039.5,104.0,1039.0]}
+client screenshot {"name":"gummy-bear-canonical-bean"}
 client-step 25 use {"ticks":20}
 cmd data get entity TestClient active_effects
 expect minecraft:speed
 cmd clear TestClient alexscaves:jelly_bean 0
-expect Found (?:2|3) matching item
+expect Found 3 matching item
 client screenshot {"name":"gummy-bear-actual-speed"}
 client assert_no_render_errors
 stop
