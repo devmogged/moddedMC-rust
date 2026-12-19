@@ -1,0 +1,43 @@
+# A paid double chest routes to physical remembered slots without folding the far bank.
+mods target\mods\sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1024 100 1024 if loaded 1031 100 1031
+botstart alice
+await 15 \[bot\] joined as alice
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd gamemode survival alice
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:netherite_chest 2
+bot hotbar 0
+bot look 0 25
+bot place 1025 99 1025 up
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:netherite_chest[facing=north,type=single,waterlogged=false]
+bot place 1026 99 1025 up
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:netherite_chest[facing=north,type=left,waterlogged=false] if block 1026 100 1025 sophisticatedstorage:netherite_chest[facing=north,type=right,waterlogged=false]
+cmd data merge block 1025 100 1025 {"sophisticatedstorage:memorySlots":{"131":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{memory:"exact"}}}}}
+cmd data merge block 1026 100 1025 {"sophisticatedstorage:memorySlots":{"1":"minecraft:diamond"}}
+cmd setblock 1026 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1026 101 1025 container.0 with minecraft:diamond[minecraft:custom_data={memory:"loose"}]
+await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 Items[{Slot:1b,count:1,components:{"minecraft:custom_data":{memory:"loose"}}}]
+await-cmd 5 ^Test passed$ && execute unless data block 1025 100 1025 Items[{Slot:-125b}]
+bot quit
+stop
+start
+await 15 moddedmc: loaded sophisticated-storage
+botstart alice
+await 15 \[bot\] joined as alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+await-cmd 5 ^Test passed$ && execute unless data block 1025 100 1025 Items[{Slot:-125b}]
+cmd item replace block 1026 101 1025 container.0 with minecraft:diamond[minecraft:custom_data={memory:"exact"}]
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 Items[{Slot:-125b,count:1,components:{"minecraft:custom_data":{memory:"exact"}}}]
+await-cmd 5 ^Test passed$ && execute if data block 1026 100 1025 Items[{Slot:1b,count:1,components:{"minecraft:custom_data":{memory:"loose"}}}]
+await-cmd 5 ^Found no elements matching Items\[0\]$ && data get block 1026 101 1025 Items[0]
+reject \[bot\] error:|panicked
+bot quit
+stop

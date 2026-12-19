@@ -342,8 +342,8 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 return;
             }
             if crate::memory::is_editor(current_id) {
-                if entity.flags() & ENTITY_ALIVE != 0 && !quick {
-                    let _ = crate::memory::action(world, &player, current_id, tag);
+                if entity.flags() & ENTITY_ALIVE != 0 {
+                    let _ = crate::memory::action(world, &player, current_id, tag, quick);
                 }
                 return;
             }
@@ -375,22 +375,22 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 }
                 return;
             }
-            for slot in 0..crate::compression::DEFAULT_MAX {
-                let pos = unpack_position(tag ^ crate::compression::action_mask(slot));
-                if let Some(container) = Container::load(world, pos)
-                    && let Some(page) = container.page(0)
-                    && container.view(page).compression
-                    && container.view(page).menu_id() == current_id
-                {
-                    if !quick {
-                        let _ = crate::compression::exchange_cursor(
-                            world, &player, entity, &container, page, slot,
-                        );
-                    }
-                    return;
-                }
-            }
             let Some((container, page, action)) = target(world, tag, current_id) else {
+                for slot in 0..crate::compression::MAX_BANK {
+                    let pos = unpack_position(tag ^ crate::compression::action_mask(slot));
+                    if let Some(container) = Container::load(world, pos)
+                        && let Some(page) = container.page(0)
+                        && container.view(page).compression
+                        && container.view(page).menu_id() == current_id
+                    {
+                        if !quick {
+                            let _ = crate::compression::exchange_cursor(
+                                world, &player, entity, &container, page, slot,
+                            );
+                        }
+                        return;
+                    }
+                }
                 return;
             };
             match action {

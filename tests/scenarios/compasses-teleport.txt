@@ -34,13 +34,16 @@ bot use-item main
 await 10 \[bot\] dialog button: Teleport
 cmd deop tester
 cmd gamemode creative tester
+# Require revocation before clicking; otherwise the in-flight cancellation path can win.
+await-all 10 ^Made tester no longer a server operator$ && ^Set tester's game mode to Creative Mode$
 bot click-label Teleport
 await 10 Compass teleport is unavailable for this player or target
 bot use-item main
-await 10 \[bot\] dialog: .*Nature's Compass
+await 10 \[bot\] dialog: (?!.*compasses:teleport/).*Nature's Compass
 reject \[bot\] dialog button: Teleport
 # The exact stack must remain in hand, even if it is elsewhere in the inventory.
 cmd op tester
+await 10 ^Made tester a server operator$
 bot use-item main
 await 10 \[bot\] dialog button: Teleport
 bot hotbar 1
@@ -53,7 +56,8 @@ start
 expect moddedmc: loaded compasses
 botstart tester
 await 25 \[bot\] joined as tester
-bot expect tracker 36 minecraft:overworld -287 6
+bot expect inventory-within 10 tracker 36 minecraft:overworld -287 6
+await 15 \[bot\] expect inventory ok tracker 36 minecraft:overworld -287 6
 bot hotbar 0
 bot use-item main
 await 10 \[bot\] dialog button: Teleport

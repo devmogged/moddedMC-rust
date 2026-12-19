@@ -393,6 +393,7 @@ impl ItemApplication {
 struct FillingRecipe {
     items: HashSet<String>,
     fluids: HashSet<String>,
+    components: Option<(Value, bool)>,
     amount: u32,
     output: Value,
 }
@@ -813,7 +814,23 @@ impl RecipeBook {
         let [result] = raw.results.as_slice() else {
             return;
         };
-        let Some((fluids, amount)) = read_fluid_ingredient(fluid, tag_api) else {
+        let components = if fluid.get("type").and_then(Json::as_str) == Some("neoforge:components")
+        {
+            let Some(components) = fluid_components(fluid.get("components")).flatten() else {
+                return;
+            };
+            let strict = match fluid.get("strict") {
+                None => false,
+                Some(Json::Bool(strict)) => *strict,
+                _ => return,
+            };
+            Some((components, strict))
+        } else {
+            None
+        };
+        let Some((fluids, amount)) =
+            parse_fluid_ingredient(fluid, |tag| tag_api.values("fluid", tag))
+        else {
             return;
         };
         let Some(output) = result.clone().into_nbt() else {
@@ -825,6 +842,7 @@ impl RecipeBook {
             self.filling.push(FillingRecipe {
                 items,
                 fluids,
+                components,
                 amount,
                 output,
             });
@@ -964,8 +982,12 @@ impl RecipeBook {
         }
         let id = item_id(item)?;
         self.filling.iter().find_map(|recipe| {
-            (recipe.items.contains(id) && recipe.fluids.contains(&fluid.id))
-                .then(|| (recipe.amount, FillingResult::Item(recipe.output.clone())))
+            (recipe.items.contains(id)
+                && recipe.fluids.contains(&fluid.id)
+                && recipe.components.as_ref().is_none_or(|(expected, strict)| {
+                    fluid_matches_components(fluid.components.as_ref(), expected, *strict)
+                }))
+            .then(|| (recipe.amount, FillingResult::Item(recipe.output.clone())))
         })
     }
 
@@ -1101,7 +1123,20 @@ fn is_registered_output(output: &Value) -> bool {
         .is_some_and(|info| info.count > 0)
 }
 
+fn fluid_matches_components(actual: Option<&Value>, expected: &Value, strict: bool) -> bool {
+    let (Some(Value::Compound(actual)), Value::Compound(expected)) = (actual, expected) else {
+        return false;
+    };
+    (!strict || actual.len() == expected.len())
+        && expected
+            .iter()
+            .all(|(key, value)| actual.get(key) == Some(value))
+}
+
 fn read_fluid_ingredient(ingredient: &Json, tags: Tags) -> Option<(HashSet<String>, u32)> {
+    if ingredient.get("type")?.as_str()? == "neoforge:components" {
+        return None;
+    }
     parse_fluid_ingredient(ingredient, |tag| tags.values("fluid", tag))
 }
 
@@ -1123,6 +1158,14 @@ fn parse_fluid_ingredient(
     let ids: HashSet<_> = match kind {
         "neoforge:single" | "fluid_stack" => {
             HashSet::from([canonical_id(ingredient.get("fluid")?.as_str()?)])
+        }
+        "neoforge:components" => {
+            let id = ingredient.get("fluids")?.as_str()?;
+            if let Some(tag) = id.strip_prefix('#') {
+                tags(tag)?.into_iter().collect()
+            } else {
+                HashSet::from([canonical_id(id)])
+            }
         }
         "neoforge:tag" | "fluid_tag" => tags(ingredient.get("tag")?.as_str()?)?
             .into_iter()
@@ -1252,6 +1295,48 @@ pub(crate) fn json_to_nbt(value: &Json) -> Option<Value> {
 #[cfg(test)]
 mod ingredient_tests {
     use super::*;
+
+    #[test]
+    fn spout_potion_components_require_the_full_potion_value_and_bottle_kind() {
+        let raw: RawRecipe = serde_json::from_slice(include_bytes!(
+            "../resources/data/create/recipe/filling/glowstone.json"
+        ))
+        .unwrap();
+        let ingredient = &raw.ingredients[1];
+        let expected = fluid_components(ingredient.get("components"))
+            .unwrap()
+            .unwrap();
+        let (ids, amount) =
+            parse_fluid_ingredient(ingredient, |_| panic!("literal fluid")).unwrap();
+        assert_eq!(ids, HashSet::from(["create:potion".into()]));
+        assert_eq!(amount, 25);
+        assert!(fluid_matches_components(Some(&expected), &expected, false));
+        let Value::Compound(mut fields) = expected.clone() else {
+            panic!("expected component map");
+        };
+        fields.insert("test:extra".into(), Value::Int(1));
+        let actual = Value::Compound(fields.clone());
+        assert!(fluid_matches_components(Some(&actual), &expected, false));
+        assert!(!fluid_matches_components(Some(&actual), &expected, true));
+        for kind in ["splash", "lingering"] {
+            fields.insert(
+                "create:potion_fluid_bottle_type".into(),
+                Value::String(kind.into()),
+            );
+            let actual = Value::Compound(fields.clone());
+            assert!(!fluid_matches_components(Some(&actual), &expected, false));
+        }
+        fields.insert(
+            "create:potion_fluid_bottle_type".into(),
+            Value::String("regular".into()),
+        );
+        let Some(Value::Compound(contents)) = fields.get_mut("minecraft:potion_contents") else {
+            panic!("expected potion contents");
+        };
+        contents.insert("custom_color".into(), Value::Int(137));
+        let actual = Value::Compound(fields);
+        assert!(!fluid_matches_components(Some(&actual), &expected, false));
+    }
 
     #[test]
     fn reload_override_reaches_the_native_legacy_codec() {
