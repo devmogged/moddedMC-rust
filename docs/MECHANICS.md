@@ -444,6 +444,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Fluid disks
 - [x] [Network bridge](../tests/client/refinedstorage/network-bridge.txt), constructor and exporter. A dyed transmitter keeps its color through inactive, error and active states and restart.
 - [x] [Fluid and Portable Grid search](../tests/client/refinedstorage/portable-fluid-search.txt) across item and fluid disks with sorting, saved activity and filtered bucket extraction
+- [x] [Bind a Wireless Grid to a wired Grid or Crafting Grid](../tests/client/refinedstorage/wireless-device-anchors.txt) without a fee or depositing the remote itself. It resolves that device on each use; [disconnecting the anchor](../tests/scenarios/refinedstorage-wireless-grid-device-anchor.txt) blocks old requests even while the original Controller stays powered.
+- [ ] Wireless access can resolve a bound device in another dimension through a connected, powered Wireless Transmitter in the player's dimension.
 - [x] Relay pass-through
 - [x] Autocrafter Manager menus
 - [x] Interface item and fluid requests, automation and restart recovery

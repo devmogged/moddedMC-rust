@@ -289,7 +289,7 @@ impl Session {
             && world.dimension_id() == Some(self.dimension.as_str())
             && moddedmc_api::tick_count().saturating_sub(self.created) <= SESSION_TTL
             && if self.opened.wireless() {
-                wireless_access(api, world, player, self.site)
+                wireless_access(api, world, player, self.site, self.opened)
                     && self.opened.valid(player, &self.dimension, self.site)
             } else {
                 within_reach(player, &self.dimension, self.site)
@@ -1184,32 +1184,47 @@ fn graph(api: Runtime, world: World<'_>, start: Pos) -> Result<Network, network:
     energy::usable(api, world, raw_graph(api, world, start)?, start)
 }
 
-fn wireless_reachable(api: Runtime, world: World<'_>, player: &Player<'_>, root: Pos) -> bool {
-    if world.dimension_id() != Some(player.dimension())
-        || !current_block(api, world, root, Role::Controller)
-    {
-        return false;
+/// The released wireless items save a live network-device position, not the
+/// current Controller. Resolve its exact loaded graph at use and on every paid
+/// action, so a disconnected Grid cannot keep reaching a still-powered root.
+fn wireless_root(api: Runtime, world: World<'_>, player: &Player<'_>, anchor: Pos) -> Option<Pos> {
+    if world.dimension_id() != Some(player.dimension()) {
+        return None;
     }
-    let Ok(net) = graph(api, world, root) else {
-        return false;
-    };
-    if net.controller != root {
-        return false;
-    }
+    let snapshot = world.entity_snapshot(anchor)?;
+    // All registered Refined Storage network-node entities implement the
+    // released binding target. Standalone Portable Grids are not network nodes.
+    blocks::node(api.content, snapshot.state)?;
+    let net = raw_graph(api, world, anchor).ok()?;
+    let root = net.controller;
+    let net = energy::usable(api, world, net, root).ok()?;
     let position = player.position();
-    net.transmitters.into_iter().any(|at| {
-        wireless::load(world, at).is_some_and(|transmitter| {
-            wireless::in_range(
-                [position.x, position.y, position.z],
-                at,
-                transmitter.range(),
-            )
+    net.transmitters
+        .into_iter()
+        .any(|at| {
+            wireless::load(world, at).is_some_and(|transmitter| {
+                wireless::in_range(
+                    [position.x, position.y, position.z],
+                    at,
+                    transmitter.range(),
+                )
+            })
         })
-    })
+        .then_some(root)
 }
 
-fn wireless_access(api: Runtime, world: World<'_>, player: &Player<'_>, root: Pos) -> bool {
-    wireless_reachable(api, world, player, root)
+fn wireless_access(
+    api: Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    root: Pos,
+    opened: Opened,
+) -> bool {
+    opened
+        .remote()
+        .and_then(|(remote, _)| remote.anchor)
+        .and_then(|anchor| wireless_root(api, world, player, anchor))
+        == Some(root)
         && security_manager::allowed(api, world, root, player, security_manager::Permission::Open)
 }
 /// Match each physical container at most once, even if two external storage
@@ -1376,7 +1391,7 @@ fn show_view(
         return false;
     };
     if !(if opened.wireless() {
-        wireless_access(api, world, player, site)
+        wireless_access(api, world, player, site, opened)
     } else {
         within_reach(player, dim, site)
     }) {
@@ -2736,6 +2751,50 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some((definition, _)) = blocks::kind(api.content, ctx.state) else {
         return BlockUseResult::Pass;
     };
+    let held = if ctx.with_item && ctx.stack.count() > 0 {
+        ctx.stack.read().and_then(|bytes| Stack::parse(&bytes))
+    } else {
+        None
+    };
+    if let Some((opened, item)) = held.as_ref().and_then(|item| {
+        Opened::item(&item.id, wireless_energy::Remote::default()).map(|opened| (opened, item))
+    }) {
+        // Binding itself does not open storage or spend FE. Every later use
+        // still validates the live controller, range and all player permissions.
+        let Ok(_guard) = OPERATIONS.lock() else {
+            return BlockUseResult::Fail;
+        };
+        if !ctx
+            .world
+            .entity_snapshot(ctx.position)
+            .is_some_and(|view| view.state == ctx.state)
+        {
+            return BlockUseResult::Pass;
+        }
+        if item.count != 1 {
+            return BlockUseResult::Consume;
+        }
+        let Some(binding) = ctx
+            .world
+            .dimension_id()
+            .and_then(|dim| wireless::bind(dim, ctx.position))
+        else {
+            return BlockUseResult::Fail;
+        };
+        let Some(updated) = wireless_energy::rebind(&item.raw, &binding) else {
+            return BlockUseResult::Fail;
+        };
+        if !ctx.stack.write(&updated) {
+            return BlockUseResult::Fail;
+        }
+        let target = if definition.role == Role::Controller {
+            "Controller"
+        } else {
+            "network device"
+        };
+        ctx.action_bar(&format!("{} bound to this {target}", opened.label()));
+        return BlockUseResult::Success;
+    }
     if ctx.sneaking && ctx.with_item && colors::has_palette(definition.base()) {
         return colors::recolor(api.content, api.stacks, definition, ctx)
             .unwrap_or(BlockUseResult::Pass);
@@ -2752,11 +2811,6 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Fail;
     };
     let role = definition.role;
-    let held = if ctx.with_item && ctx.stack.count() > 0 {
-        ctx.stack.read().and_then(|bytes| Stack::parse(&bytes))
-    } else {
-        None
-    };
     let Ok(_guard) = OPERATIONS.lock() else {
         return BlockUseResult::Fail;
     };
@@ -3202,31 +3256,6 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Success
         }
         Role::Controller => {
-            if let Some(item) = held
-                && let Some(opened) = Opened::item(&item.id, wireless_energy::Remote::default())
-            {
-                if item.count != 1 {
-                    ctx.action_bar(&format!("Bind one {} at a time", opened.label()));
-                    return BlockUseResult::Success;
-                }
-                let Some(dim) = ctx.world.dimension_id() else {
-                    return BlockUseResult::Fail;
-                };
-                let Some(binding) = wireless::bind(dim, ctx.position) else {
-                    return BlockUseResult::Fail;
-                };
-                if ctx
-                    .stack
-                    .read()
-                    .and_then(|raw| wireless_energy::rebind(&raw, &binding))
-                    .is_some_and(|raw| ctx.stack.write(&raw))
-                {
-                    ctx.action_bar(&format!("{} bound to this Controller", opened.label()));
-                } else {
-                    ctx.action_bar(&format!("{} binding unavailable", opened.label()));
-                }
-                return BlockUseResult::Success;
-            }
             if !ctx.with_item || ctx.stack.count() == 0 {
                 if !show(&player, ctx.world, ctx.position, 0, Opened::AtBlock) {
                     ctx.action_bar("Controller network incomplete or conflicting");
@@ -3426,13 +3455,16 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     } else {
         40
     };
-    let remote = wireless_energy::Remote::new(slot);
+    let bound = ctx.stack.data().as_deref().and_then(wireless::bound);
+    let remote = wireless_energy::Remote::new(slot, bound.as_ref().map(|(_, at)| *at));
     let Some(opened) = Opened::item(ctx.item, remote) else {
         return ItemUseResult::Handled;
     };
-    let root = match ctx.stack.data().as_deref().and_then(wireless::bound) {
+    let root = match bound {
         None => {
-            moddedmc_api::info("refinedstorage: use the wireless item on a Controller to bind it");
+            moddedmc_api::info(
+                "refinedstorage: use the wireless item on a network device to bind it",
+            );
             None
         }
         Some((dimension, _))
@@ -3442,18 +3474,20 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
             moddedmc_api::info("refinedstorage: wireless item bound to a different dimension");
             None
         }
-        Some((_, root)) if !wireless_reachable(api, ctx.world, &player, root) => {
-            moddedmc_api::info(
-                "refinedstorage: controller unavailable or outside powered transmitter range",
-            );
-            None
-        }
-        Some((_, root)) => {
-            if !security_manager::can_open(api, ctx.world, root, Role::Controller, &player) {
-                player.action_bar("No permission to open this network device");
-                return ItemUseResult::Handled;
+        Some((_, anchor)) => {
+            let root = wireless_root(api, ctx.world, &player, anchor);
+            if let Some(root) = root {
+                if !security_manager::can_open(api, ctx.world, root, Role::Controller, &player) {
+                    player.action_bar("No permission to open this network device");
+                    return ItemUseResult::Handled;
+                }
+                Some(root)
+            } else {
+                moddedmc_api::info(
+                    "refinedstorage: controller unavailable or outside powered transmitter range",
+                );
+                None
             }
-            Some(root)
         }
     };
     let Some(before) = ctx.stack.read() else {
