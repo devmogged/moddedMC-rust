@@ -45,6 +45,7 @@ mod storage_io;
 mod storage_tool;
 mod tanks;
 mod tape_visual;
+mod templates;
 mod tier_visual;
 mod tiers;
 mod upgrade_limits;
@@ -153,6 +154,7 @@ impl Mod for SophisticatedStorage {
         limited_visual::require()?;
         tier_visual::require()?;
         pages::require()?;
+        templates::require()?;
         controller::require(content)?;
         links::require(interaction)?;
         storage_tool::require()?;
@@ -219,6 +221,7 @@ impl Mod for SophisticatedStorage {
         api.interaction
             .on_player_block_permission(registry, packing::allow_break)?;
         api.routes.register(upgrade_limits::destinations)?;
+        templates::register(registry)?;
         let menu = api.menus.register(
             registry,
             change_inventory,
@@ -255,6 +258,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     upgrade_menu::tick(world, time);
     workstation::tick(world, time);
     pages::tick(world, time, events);
+    templates::tick(world);
     decoration::tick(world, time);
     tape_visual::tick(world, events);
     limited_visual::tick(world, events);
@@ -639,6 +643,9 @@ fn valid_menu(event: Validity<'_>) -> bool {
     if upgrade_menu::is_editor(event.inventory) {
         return upgrade_menu::valid(&event);
     }
+    if templates::is_editor(event.inventory) {
+        return templates::valid(&event);
+    }
     if memory::is_editor(event.inventory) {
         return memory::valid(&event);
     }
@@ -668,7 +675,7 @@ fn valid_menu(event: Validity<'_>) -> bool {
 }
 
 fn change_inventory(mut event: ManagedChange<'_>) {
-    if memory::is_editor(event.change.inventory) {
+    if memory::is_editor(event.change.inventory) || templates::is_editor(event.change.inventory) {
         return;
     }
     if decoration::is_menu(event.change.inventory) {

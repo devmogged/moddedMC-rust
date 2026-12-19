@@ -483,6 +483,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Storage Memory Settings supports selecting and clearing slot ranges in bulk, the release?s original settings tab, and the memory editor on paired storage.
   The [stock Survival editor](../tests/client/sophisticated-storage-unlocked-slot-memory.txt) already remembers an occupied slot in unlocked single-cell storage by item or exact components. [Hopper checks](../tests/scenarios/sophisticated-storage-unlocked-slot-memory.txt) cover exact matching and saved empty slots.
   [Bulk editing across both halves](../tests/client/sophisticated-storage-paired-bulk-memory.txt) remembers actual stock and clears both banks without moving the items. A [Survival-placed double chest](../tests/scenarios/sophisticated-storage-paired-bulk-memory.txt) routes items to its far remembered slot after restart.
+- [x] Save, preview and apply personal Storage Memory and No Sort templates (numbered and named).
+  The [stock Survival case](../tests/client/sophisticated-storage-personal-templates.txt) previews both halves, checks that templates are private to each player, and applies a saved preset to a smaller paired chest after restart without moving cargo.
+- [ ] Load the original datapack Storage settings templates and export personal templates in the original format.
 - [ ] Original No Sort slot-color overlays and template preview in Storage settings.
   [No Sort selections](../tests/client/sophisticated-storage-no-sort.txt) keep occupied and empty slots in place, retain selections through restart, and can be selected or cleared in bulk. They are independent of Memory filters. An [empty Survival shulker](../tests/scenarios/sophisticated-storage-no-sort-shulker.txt) keeps its selected slot through mining, pickup and placement.
 - [ ] Installed Hopper Upgrades transfer items to and from eligible adjacent automation entities as well as block inventories.

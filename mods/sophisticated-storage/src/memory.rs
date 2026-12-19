@@ -197,6 +197,7 @@ use crate::{
 use moddedmc_api::{
     Player,
     content::World,
+    entities::Entity,
     inventory_menu::{self, Access, Control, ManagedSlots, Validity},
 };
 use std::{
@@ -217,10 +218,11 @@ const MODE: usize = 52;
 const NEXT: usize = 51;
 const REMEMBER_ALL: usize = 49;
 const CLEAR_ALL: usize = 50;
+const TEMPLATES: usize = 47;
 const STRICT: &str = "sophisticatedstorage:memoryExact";
 
 /// A personal preset carries only authored settings, not stock or upgrade data.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct PersonalPreset {
     memory: Compound,
     no_sort: Vec<usize>,
@@ -249,6 +251,32 @@ impl PersonalPreset {
             no_sort,
             exact,
         }
+    }
+
+    pub(crate) fn from_value(value: Value) -> Option<Self> {
+        let Value::Compound(data) = value else {
+            return None;
+        };
+        // A double storage cell is the largest addressable template.
+        Some(Self::capture(&data, 360))
+    }
+
+    pub(crate) fn into_value(self) -> Value {
+        let mut data = Compound::new();
+        self.apply(&mut data, 360);
+        Value::Compound(data)
+    }
+
+    pub(crate) fn sample_id(&self, slot: usize) -> Option<&str> {
+        match self.memory.get(&slot.to_string())? {
+            Value::String(id) => Some(id),
+            Value::Compound(stack) => item_id(stack),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn keeps(&self, slot: usize) -> bool {
+        self.no_sort.contains(&slot)
     }
 
     pub(crate) fn apply(self, data: &mut Compound, capacity: usize) {
@@ -281,7 +309,7 @@ fn key(world: World<'_>, player: &Player<'_>) -> (usize, String) {
     (world.id(), player.name().to_owned())
 }
 
-fn load(world: World<'_>, player: &Player<'_>, view: View) -> Option<(Container, Page)> {
+pub(crate) fn load(world: World<'_>, player: &Player<'_>, view: View) -> Option<(Container, Page)> {
     let container = Container::load(world, view.position)?;
     let page = container.page(view.page)?;
     (view.reachable(player)
@@ -343,6 +371,7 @@ fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) ->
     }
     let controls = (0..page.range().len())
         .chain((REMEMBER_ALL..=BACK).filter(|&slot| slot != MODE || (can_sort && !protect)))
+        .chain((can_sort && page.item_count() <= TEMPLATES).then_some(TEMPLATES))
         .chain(
             can_sort
                 .then_some(tab_slot(page))
@@ -443,7 +472,20 @@ fn settings_stacks(
         "minecraft:paper",
         "Clear all remembered slots",
     )?);
-    stacks[NEXT] = Some(control_stack("minecraft:arrow", "Next storage page")?);
+    stacks[NEXT] = Some(control_stack(
+        "minecraft:arrow",
+        if !limited && page.item_count() > TEMPLATES {
+            "Next storage page (shift-click for personal templates)"
+        } else {
+            "Next storage page"
+        },
+    )?);
+    if !limited && page.item_count() <= TEMPLATES {
+        stacks[TEMPLATES] = Some(control_stack(
+            "minecraft:bookshelf",
+            "Personal storage templates",
+        )?);
+    }
     if !limited {
         stacks[MODE] = Some(control_stack(
             "minecraft:comparator",
@@ -507,6 +549,7 @@ fn remember_all(inv: &mut Inventory, match_components: bool) -> Option<bool> {
 pub(crate) fn action(
     world: World<'_>,
     player: &Player<'_>,
+    entity: Entity<'_>,
     id: u64,
     slot: u64,
     quick: bool,
@@ -526,6 +569,12 @@ pub(crate) fn action(
     let (container, page) = load(world, player, view)?;
     let mut inv = container.inventory()?;
     let match_components = container.storage.is_limited() || exact(&inv);
+    if !container.storage.is_limited()
+        && ((!quick && slot == TEMPLATES as u64 && page.item_count() <= TEMPLATES)
+            || (quick && slot == NEXT as u64 && page.item_count() > TEMPLATES))
+    {
+        return crate::templates::open(world, player, entity, view);
+    }
     if quick {
         return None;
     }
