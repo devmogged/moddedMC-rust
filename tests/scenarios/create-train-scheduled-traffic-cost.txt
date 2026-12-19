@@ -171,9 +171,9 @@ bot input sneak
 bot use 2438 100 2438
 await 8 Reclaimed the Train Schedule
 bot input none
-await-cmd 8 Found 2 matching items && clear tester create:schedule 0
-bot use-item main
-await-all 8 \[bot\] dialog: .*Current: Destination: Fork \* && \[bot\] dialog: .*Current: Run once
+await-cmd 8 Found 2 matching item\(s\) on player tester$ && clear tester create:schedule 0
+# The second exact stack retains the named wildcard and explicit noncyclic flag.
+await-cmd 8 entity data: \[B;.*8b, 0b, 14b, 115b, 116b, 97b, 116b, 105b, 111b, 110b, 95b, 102b, 105b, 108b, 116b, 101b, 114b, 0b, 6b, 70b, 111b, 114b, 107b, 32b, 42b.*1b, 0b, 12b, 99b, 121b, 99b, 108b, 101b, 95b, 99b, 104b, 111b, 105b, 99b, 101b, 0b && data get entity tester Inventory[{Slot:1b,id:"create:schedule"}].components."minecraft:custom_data"."moddedmc:data"
 bot quit
 stop
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
