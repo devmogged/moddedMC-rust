@@ -218,6 +218,50 @@ const NEXT: usize = 51;
 const REMEMBER_ALL: usize = 49;
 const CLEAR_ALL: usize = 50;
 const STRICT: &str = "sophisticatedstorage:memoryExact";
+
+/// A personal preset carries only authored settings, not stock or upgrade data.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PersonalPreset {
+    memory: Compound,
+    no_sort: Vec<usize>,
+    exact: bool,
+}
+
+impl PersonalPreset {
+    pub(crate) fn capture(data: &Compound, capacity: usize) -> Self {
+        let memory = slots(data)
+            .into_iter()
+            .flatten()
+            .filter(|(key, value)| {
+                key.parse::<usize>().is_ok_and(|i| i < capacity)
+                    && match value {
+                        Value::String(id) => !id.is_empty(),
+                        Value::Compound(stack) => item_id(stack).is_some(),
+                        _ => false,
+                    }
+            })
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        let no_sort = no_sort_slots(data).filter(|&i| i < capacity).collect();
+        let exact = matches!(data.get(STRICT), Some(Value::Byte(1)));
+        Self {
+            memory,
+            no_sort,
+            exact,
+        }
+    }
+
+    pub(crate) fn apply(self, data: &mut Compound, capacity: usize) {
+        let memory = self
+            .memory
+            .into_iter()
+            .filter(|(key, _)| key.parse::<usize>().is_ok_and(|i| i < capacity))
+            .collect();
+        data.insert(KEY.into(), Value::Compound(memory));
+        data.insert(STRICT.into(), Value::Byte(i8::from(self.exact)));
+        set_no_sort(data, self.no_sort.into_iter().filter(|&i| i < capacity));
+    }
+}
 type Open = HashMap<(usize, String), (View, bool)>;
 static OPEN: LazyLock<Mutex<Open>> = LazyLock::new(Mutex::default);
 
@@ -752,5 +796,48 @@ mod tests {
         assert_eq!(slots(&tail), slots(cold.entity_data()));
         assert!(reserved(&data, 1));
         assert!(!reserved(&data, 4));
+    }
+}
+
+#[cfg(test)]
+mod personal_preset_tests {
+    use super::*;
+
+    #[test]
+    fn clips_slots_and_preserves_destination_cargo_and_extensions() {
+        let sample = Compound::from([
+            ("id".into(), Value::String("minecraft:paper".into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        let source = Compound::from([
+            (
+                KEY.into(),
+                Value::Compound(Compound::from([
+                    ("0".into(), Value::Compound(sample.clone())),
+                    ("32".into(), Value::String("minecraft:stone".into())),
+                ])),
+            ),
+            (
+                NO_SORT.into(),
+                Value::IntArray(fastnbt::IntArray::new(vec![1, 35])),
+            ),
+            (STRICT.into(), Value::Byte(1)),
+        ]);
+        let mut destination = Compound::from([
+            ("Items".into(), Value::Int(12)),
+            ("Extension".into(), Value::String("keep".into())),
+        ]);
+        PersonalPreset::capture(&source, 54).apply(&mut destination, 27);
+        assert_eq!(
+            slots(&destination),
+            Some(&Compound::from([("0".into(), Value::Compound(sample)),]))
+        );
+        assert_eq!(no_sort_slots(&destination).collect::<Vec<_>>(), vec![1]);
+        assert_eq!(destination.get(STRICT), Some(&Value::Byte(1)));
+        assert_eq!(destination.get("Items"), Some(&Value::Int(12)));
+        assert_eq!(
+            destination.get("Extension"),
+            Some(&Value::String("keep".into()))
+        );
     }
 }
