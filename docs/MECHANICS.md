@@ -711,7 +711,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   In a [stock Survival check](../tests/client/sophisticated-storage-limited-unlocked-memory.txt), the side menu remembers exact components without locking the barrel. An empty compartment can then restock from the matching carried stack, leaving the other variant alone. [Native checks](../tests/scenarios/sophisticated-storage-limited-unlocked-memory.txt) cover the front gesture and a component-matching hopper offer across restart.
 - [x] Controllers and storage I/O
 - [x] Packing Tape and Storage Tool
-- [ ] A stationary Mechanical Drill returns a stocked barrel as one portable item when automatic packing is enabled, preserving the paid inventory and upgrades without also spilling them.
+- [x] A stationary Mechanical Drill returns a stocked barrel as one portable item when automatic packing is enabled, preserving the paid inventory and upgrades without also spilling them.
+  [Stock Survival](../tests/client/create-drill-packed-storage.txt) pays the marked cargo and upgrade, collects and re-places the packed shell, and withdraws the same eleven diamonds after restart. [Native checks](../tests/scenarios/create-drill-packed-storage.txt) also cover ordinary mining and denied breaks.
 - [ ] Placed barrels render the material assigned to each of their seven individual surfaces.
 - [x] Stack and filter upgrades
   [Filter by Storage](../tests/client/sophisticated-storage-filter-remembered-contents.txt) admits remembered variants even while the inventory is empty. This lets the matching hopper refill a compartment after a restart without accepting a different marked variant. The [installed Hopper](../tests/scenarios/sophisticated-storage-hopper-remembered-contents.txt) and [Magnet](../tests/scenarios/sophisticated-storage-magnet-remembered-contents.txt) use the same contents rule.
