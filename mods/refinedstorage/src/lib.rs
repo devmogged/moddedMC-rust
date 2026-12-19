@@ -1189,17 +1189,26 @@ fn graph(api: Runtime, world: World<'_>, start: Pos) -> Result<Network, network:
 /// The released wireless items save a live network-device position, not the
 /// current Controller. Resolve its exact loaded graph at use and on every paid
 /// action, so a disconnected Grid cannot keep reaching a still-powered root.
-fn wireless_root(api: Runtime, world: World<'_>, player: &Player<'_>, anchor: Pos) -> Option<Pos> {
+fn wireless_root(
+    api: Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    anchor: Pos,
+    foreign: Option<bridge::WorldKey>,
+) -> Option<Pos> {
     if world.dimension_id() != Some(player.dimension()) {
         return None;
     }
-    let snapshot = world.entity_snapshot(anchor)?;
-    // All registered Refined Storage network-node entities implement the
-    // released binding target. Standalone Portable Grids are not network nodes.
-    blocks::node(api.content, snapshot.state)?;
-    let net = raw_graph(api, world, anchor).ok()?;
+    let net = if let Some(foreign) = foreign {
+        bridge::local_access_network(api, world, foreign, anchor)?
+    } else {
+        let snapshot = world.entity_snapshot(anchor)?;
+        blocks::node(api.content, snapshot.state)?;
+        let net = raw_graph(api, world, anchor).ok()?;
+        let controller = net.controller;
+        energy::usable(api, world, net, controller).ok()?
+    };
     let root = net.controller;
-    let net = energy::usable(api, world, net, root).ok()?;
     let position = player.position();
     net.transmitters
         .into_iter()
@@ -1224,8 +1233,7 @@ fn wireless_access(
 ) -> bool {
     opened
         .remote()
-        .and_then(|(remote, _)| remote.anchor)
-        .and_then(|anchor| wireless_root(api, world, player, anchor))
+        .and_then(|(remote, _)| wireless_root(api, world, player, remote.anchor?, remote.foreign))
         == Some(root)
         && security_manager::allowed(api, world, root, player, security_manager::Permission::Open)
 }
@@ -3490,7 +3498,11 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
         40
     };
     let bound = ctx.stack.data().as_deref().and_then(wireless::bound);
-    let remote = wireless_energy::Remote::new(slot, bound.as_ref().map(|(_, at)| *at));
+    let foreign = bound
+        .as_ref()
+        .filter(|(dimension, _)| dimension != player.dimension())
+        .and_then(|(dimension, _)| bridge::WorldKey::find(dimension));
+    let remote = wireless_energy::Remote::new(slot, bound.as_ref().map(|(_, at)| *at), foreign);
     let Some(opened) = Opened::item(ctx.item, remote) else {
         return ItemUseResult::Handled;
     };
@@ -3502,14 +3514,14 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
             None
         }
         Some((dimension, _))
-            if player.dimension() != dimension
-                || ctx.world.dimension_id() != Some(dimension.as_str()) =>
+            if (player.dimension() != dimension && foreign.is_none())
+                || ctx.world.dimension_id() != Some(player.dimension()) =>
         {
             moddedmc_api::info("refinedstorage: wireless item bound to a different dimension");
             None
         }
         Some((_, anchor)) => {
-            let root = wireless_root(api, ctx.world, &player, anchor);
+            let root = wireless_root(api, ctx.world, &player, anchor, foreign);
             if let Some(root) = root {
                 if !security_manager::can_open(api, ctx.world, root, Role::Controller, &player) {
                     player.action_bar("No permission to open this network device");
