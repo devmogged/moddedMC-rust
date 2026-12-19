@@ -50,7 +50,25 @@ bot hotbar 0
 bot use 1029 100 1025 north
 await 10 Could not link this storage
 await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}] if data block 1029 100 1025 Items[{Slot:0b,id:"minecraft:emerald",count:2}] unless data block 1030 100 1025 "sophisticatedstorage:shared_bank"
-cmd data remove block 1029 100 1025 Items
+# Remove the obstruction by physically withdrawing the exact marked emeralds.
+bot hotbar 8
+bot use 1029 100 1025 north
+bot expect inventory-within 10 slot 53 minecraft:arrow 1
+await 12 expect inventory ok slot 53 arrow 1
+bot inventory-click 53 left
+bot expect inventory-within 10 slot 9 minecraft:emerald 2
+bot inventory-click 9 swap-4
+bot expect inventory-within 10 slot 9 minecraft:air 0
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{OtherBank:1}}}] unless data block 1029 100 1025 Items[0]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# Do not erase a paid upgrade left on a noncanonical half in an older save.
+cmd data merge block 1029 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{OrphanUpgrade:4}}}]}
+bot hotbar 0
+bot use 1029 100 1025 north
+await 10 Could not link this storage
+await-cmd 10 ^Test passed$ && execute if data block 1029 100 1025 UpgradeItems[{id:"sophisticatedstorage:filter_upgrade",components:{"minecraft:custom_data":{OrphanUpgrade:4}}}] if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}] unless data block 1030 100 1025 "sophisticatedstorage:shared_bank"
+cmd data remove block 1029 100 1025 UpgradeItems
 bot use 1029 100 1025 north
 await-cmd 10 ^Test passed$ && execute unless data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}] if data block 1030 100 1025 "sophisticatedstorage:shared_bank" if data block 1029 100 1025 "sophisticatedstorage:paired_bank_side"
 bot hotbar 8

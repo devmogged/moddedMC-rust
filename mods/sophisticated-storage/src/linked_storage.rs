@@ -482,11 +482,15 @@ pub(crate) fn split_pair(
 fn body_is_empty(data: &Compound) -> bool {
     ["Items", "UpgradeItems"]
         .into_iter()
-        .all(|key| match data.get(key) {
-            None => true,
-            Some(Value::List(items)) => items.is_empty(),
-            Some(_) => false,
-        })
+        .all(|key| empty_list(data, key))
+}
+
+fn empty_list(data: &Compound, key: &str) -> bool {
+    match data.get(key) {
+        None => true,
+        Some(Value::List(items)) => items.is_empty(),
+        Some(_) => false,
+    }
 }
 
 impl SharedBank {
@@ -1115,6 +1119,15 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
     let endpoint =
         Endpoint::at(world, container.position)?.paired(container.other.as_ref().map(|(p, _)| *p));
     let other = container.other.as_ref();
+    if let Some((_, cell)) = other {
+        // Joining normally moves physical upgrades to the main half. An older
+        // or incomplete pair may still have a paid upgrade on its tail; merging
+        // its stock must never erase that separately owned upgrade.
+        let tail: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
+        if !empty_list(&tail, "UpgradeItems") {
+            return None;
+        }
+    }
     let mark = match (kind, existing) {
         (Linker::Blank, Some(mark)) => {
             if !archive

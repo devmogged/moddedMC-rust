@@ -125,14 +125,31 @@ client close_screen
 # non-instant side through the real input path; no server command breaks it.
 client assert_model {"pos":[3,150,3]}
 client assert_model {"pos":[4,150,3]}
-cmd item replace entity TestClient hotbar.7 with minecraft:netherite_axe
+cmd item replace entity TestClient hotbar.7 with minecraft:netherite_axe[minecraft:custom_data={PairAxe:7}]
+client camera {"pos":[9.5,150,1.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":7}
+client look_at {"pos":[9.5,150.53,3.08]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,3]}
+client-step 95 attack {"ticks":65}
+tick 20
+cmd execute if block 9 150 3 minecraft:air if block 8 150 3 sophisticatedstorage:iron_chest[type=single] if data block 8 150 3 "sophisticatedstorage:shared_bank" if data entity TestClient Inventory[{Slot:7b,id:"minecraft:netherite_axe",components:{"minecraft:custom_data":{PairAxe:7},"minecraft:damage":1}}]
+expect ^Test passed$
+client camera {"pos":[8.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[8.5,150.53,3.08]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client-step 20 slot_click {"slot":53,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/9/count","equals":6}
+client close_screen
 client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
 client hotbar_select {"slot":7}
 client look_at {"pos":[4.5,150.53,3.08]}
 client assert_result {"pointer":"/target/block_pos","equals":[4,150,3]}
 client-step 95 attack {"ticks":65}
 tick 20
-cmd execute if block 3 150 3 minecraft:air if block 4 150 3 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}]
+cmd execute if block 3 150 3 minecraft:air if block 4 150 3 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:netherite_axe",components:{"minecraft:custom_data":{PairAxe:7},"minecraft:damage":2}}]
 expect ^Test passed$
 client assert_no_render_errors
 client disconnect
