@@ -25,7 +25,7 @@ pub(crate) fn access(storage: &Storage, data: &Compound) -> Access {
         && data.get(PHYSICAL_MODE) == Some(&Value::Byte(2))
         && !data.contains_key(BANK_SIZE)
         && let Some(slots) = stack_upgrades::read_slots(data, upgrade_slots::count(storage, data))
-        && validate(data, &slots, upgrade_slots::inventory_count(storage, data)).is_some()
+        && paid_ranges(data, &slots, upgrade_slots::inventory_count(storage, data)).is_some()
     {
         Access::ReadOnly
     } else {
@@ -33,7 +33,26 @@ pub(crate) fn access(storage: &Storage, data: &Compound) -> Access {
     }
 }
 
-fn validate(data: &Compound, slots: &[Option<Compound>], capacity: usize) -> Option<()> {
+/// Both natural break callbacks already hold this loaded snapshot. Refusal must not
+/// consume a physical cell or run the native drop twice, regardless of the breaker.
+pub(crate) fn blocks_break(state: u32, snapshot: &[u8]) -> bool {
+    crate::blocks::storage(state).is_some_and(|storage| {
+        fastnbt::from_bytes::<Compound>(snapshot)
+            .is_ok_and(|data| access(storage, &data) == Access::Invalid)
+    })
+}
+
+pub(super) fn paid_ranges(
+    data: &Compound,
+    slots: &[Option<Compound>],
+    capacity: usize,
+) -> Option<Vec<(usize, std::ops::Range<usize>)>> {
+    // Unlike legacy upgrade lists, the versioned writer always emits an exact Slot
+    // and a paid count. Do not infer either from list order or a default count.
+    let Value::List(items) = data.get("UpgradeItems")? else {
+        return None;
+    };
+    if !items.iter().all(|item| matches!(item, Value::Compound(item) if matches!(item.get("Slot"),Some(Value::Byte(_))) && item.get("count")==Some(&Value::Int(1)))) {return None;}
     let Value::List(parts) = data.get(PARTS)? else {
         return None;
     };
@@ -53,7 +72,7 @@ fn validate(data: &Compound, slots: &[Option<Compound>], capacity: usize) -> Opt
             owners |= 1 << index;
         }
     }
-    let mut ranges = Vec::with_capacity(parts.len());
+    let mut ranges: Vec<(usize, std::ops::Range<usize>)> = Vec::with_capacity(parts.len());
     for part in parts {
         let Value::Compound(part) = part else {
             return None;
@@ -75,13 +94,13 @@ fn validate(data: &Compound, slots: &[Option<Compound>], capacity: usize) -> Opt
         if end > capacity
             || ranges
                 .iter()
-                .any(|&(start, stop)| first < stop && start < end)
+                .any(|(_, range)| first < range.end && range.start < end)
         {
             return None;
         }
-        ranges.push((first, end));
+        ranges.push((owner, first..end));
     }
-    (owners == 0).then_some(())
+    (owners == 0).then_some(ranges)
 }
 
 #[cfg(test)]
