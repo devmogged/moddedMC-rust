@@ -504,6 +504,7 @@ pub fn collide_rotating(
 
 fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
     blocks.harvest(world, before, after);
+    blocks.tick_dispensing(world, before, after);
     for local in blocks.seats() {
         let point = seat::position(local);
         seat::move_carrier(world, before.to_world(point), after.to_world(point));

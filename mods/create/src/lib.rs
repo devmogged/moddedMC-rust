@@ -105,6 +105,7 @@ mod linked_controller;
 mod mounted_bells;
 mod mounted_burners;
 mod mounted_contacts;
+mod mounted_dispensing;
 mod nixie_tube;
 mod placard;
 mod redstone_link;

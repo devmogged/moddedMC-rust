@@ -1,0 +1,109 @@
+# Rust port of Create 6.0.10 moving Dropper and ordinary Dispenser use.
+# The Survival player loads real GUI slots and opens the final physical receiver.
+seed 12345
+area 0 148 5 15 159 22
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill 0 149 5 15 149 22 minecraft:stone
+cmd fill 0 150 5 15 158 22 minecraft:air
+cmd setblock 5 150 10 create:creative_motor[facing=up]
+cmd setblock 5 150 18 create:creative_motor[facing=up]
+tick 8
+cmd kinetics 5 150 10 0
+cmd kinetics 5 150 18 0
+cmd setblock 5 151 10 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2 151 10 4 151 10 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 6 151 10 minecraft:slime_block
+cmd setblock 6 152 10 minecraft:dropper[facing=south,triggered=false]
+cmd setblock 6 151 9 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd setblock 6 152 11 minecraft:hopper[facing=down,enabled=true]
+cmd item replace block 6 152 11 container.0 with minecraft:iron_ingot 64
+cmd item replace block 6 152 11 container.1 with minecraft:iron_ingot 64
+cmd item replace block 6 152 11 container.2 with minecraft:iron_ingot 64
+cmd item replace block 6 152 11 container.3 with minecraft:iron_ingot 64
+cmd item replace block 6 152 11 container.4 with minecraft:iron_ingot 64
+cmd fill 7 152 11 9 152 11 minecraft:barrel[facing=up,open=false]
+cmd setblock 5 151 18 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2 151 18 4 151 18 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 6 151 18 minecraft:slime_block
+cmd setblock 6 152 18 minecraft:dispenser[facing=up,triggered=false]
+tick 8
+client join
+client wait_resource_pack {"required":true}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:copper_ingot[minecraft:custom_data={DispenseMark:77}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:copper_ingot[minecraft:custom_data={DispenseMark:77}] 3
+cmd item replace entity TestClient hotbar.2 with minecraft:copper_ingot[minecraft:custom_data={DispenseMark:79}] 5
+cmd item replace entity TestClient hotbar.3 with minecraft:wooden_hoe[minecraft:custom_data={DispenseMark:82}] 1
+client camera {"pos":[6.5,150,7.4],"yaw":0,"pitch":-22}
+client look_at {"pos":[6.5,152.65,10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,152,10]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Dropper"}
+client-step 4 slot_click {"slot":36,"button":0}
+client-step 4 slot_click {"slot":8,"button":0}
+client close_screen
+client look_at {"pos":[6.5,151.5,9.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,9]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client-step 4 slot_click {"slot":55,"button":0}
+client-step 4 slot_click {"slot":3,"button":0}
+client-step 4 slot_click {"slot":56,"button":0}
+client-step 4 slot_click {"slot":4,"button":0}
+client close_screen
+client camera {"pos":[8.5,150,15.0],"yaw":30,"pitch":-18}
+client look_at {"pos":[6.5,152.5,18.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,152,18]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Dispenser"}
+client-step 4 slot_click {"slot":39,"button":0}
+client-step 4 slot_click {"slot":4,"button":0}
+client close_screen
+cmd execute if data block 6 152 10 {Items:[{Slot:8b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DispenseMark:77}}}]} if data block 6 151 9 {Items:[{Slot:3b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{DispenseMark:77}}},{Slot:4b,id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{DispenseMark:79}}}]} if data block 6 152 18 {Items:[{Slot:4b,id:"minecraft:wooden_hoe",count:1,components:{"minecraft:custom_data":{DispenseMark:82}}}]} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}]
+expect ^Test passed$
+cmd kinetics 5 150 10 -128
+tick 45
+cmd execute if block 9 152 10 minecraft:dropper[facing=south,triggered=false] if block 6 152 10 minecraft:air if data block 7 152 11 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DispenseMark:77}}}]} if data block 8 152 11 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DispenseMark:77}}}]} if data block 9 152 11 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DispenseMark:77}}}]} if data block 9 152 10 {Items:[{Slot:8b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DispenseMark:77}}}]} if data block 9 151 9 {Items:[{Slot:4b,id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{DispenseMark:79}}}]} unless data block 9 151 9 Items[{Slot:3b}] if data block 6 152 11 Items[{Slot:4b,id:"minecraft:iron_ingot",count:64}] unless entity @e[type=minecraft:item,x=8.5,y=152.5,z=10.5,distance=..4]
+expect ^Test passed$
+client look_at {"pos":[7.0,153.0,18.5]}
+cmd kinetics 5 150 18 -128
+client-step 20 assert_sound {"id":"minecraft:block.dispenser.dispense","since_tick":0}
+tick 24
+cmd execute if block 9 152 18 minecraft:dispenser[facing=up,triggered=false] unless data block 9 152 18 Items[0] if data entity @e[type=minecraft:item,x=7.5,y=153.5,z=18.5,distance=..7,limit=1] {Item:{id:"minecraft:wooden_hoe",count:1,components:{"minecraft:custom_data":{DispenseMark:82}}}}
+expect ^Test passed$
+client assert_model {"pos":[9,152,18],"expected":"minecraft:block/dispenser_vertical"}
+client camera {"pos":[11.5,150,14.5],"yaw":32,"pitch":0}
+client look_at {"pos":[9,151.2,18.5]}
+client screenshot {"name":"mounted-dispenser-output"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[9.5,150,13.1],"yaw":180,"pitch":-20}
+client look_at {"pos":[9.5,152.5,11.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,152,11]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+cmd execute if data block 9 152 11 {Items:[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DispenseMark:77}}}]} if data block 9 152 10 {Items:[{Slot:8b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DispenseMark:77}}}]} unless data block 9 152 18 Items[0] if data entity @e[type=minecraft:item,x=7.5,y=153.5,z=18.5,distance=..7,limit=1] {Item:{id:"minecraft:wooden_hoe",count:1,components:{"minecraft:custom_data":{DispenseMark:82}}}}
+expect ^Test passed$
+client screenshot {"name":"dropper-paid-one-ingot-after-reconnect"}
+client close_screen
+cmd execute at @e[type=minecraft:item,x=7.5,y=153.5,z=18.5,distance=..7,limit=1] run tp TestClient ~ ~ ~
+tick 20
+cmd execute if data entity TestClient Inventory[{id:"minecraft:wooden_hoe",count:1,components:{"minecraft:custom_data":{DispenseMark:82}}}] unless entity @e[type=minecraft:item,x=7.5,y=153.5,z=18.5,distance=..7]
+expect ^Test passed$
+client look_at {"pos":[9.5,152.8,18.5]}
+client screenshot {"name":"dispenser-tool-picked-up-in-survival"}
+client assert_no_render_errors
+stop
