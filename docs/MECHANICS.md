@@ -45,6 +45,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Drivable Submarine: underwater steering and floodlight, with Diving Helmet reserve refreshing for submerged passengers.
 - [ ] Hullbreaker: examines submerged glowing prey before hunting, with timed bite and bash. The [native light checkpoint](../tests/scenarios/alexscaves-hullbreaker-light-combat.txt) uses an unlit control and a real newly glowing Survival diver; illuminators on Submarines, original terrain breaking, delayed death, the linked body and rendering, and natural spawning remain open.
   The [real Java client checkpoint](../tests/client/alexscaves-hullbreaker-light-combat.txt) verifies that the player is not immediately attacked, later takes live damage, and hears the original attack sound. The visual witness is the native Guardian carrier.
+- [ ] Enigmatic Engine: assemble an original Submarine from the central Engine, twenty tagged copper blocks and the six-block Depth Glass front.
+  The [Survival assembly case](../tests/scenarios/alexscaves-submarine-engine-assembly.txt) rejects an incorrect block, places the last Depth Glass from the real hand, boards the assembled hull and finds one hull after restart. It does not seed or summon the vehicle. Natural wrecks are separate and remain open.
+- [ ] Submarine maintenance: repair damage with copper, wax with honeycomb, scrape wax or oxidation with an axe, and handle original hull damage and aging.
+  The [native helm case](../tests/scenarios/alexscaves-submarine-helm.txt) proves paid repair of a critical hull plus submerged reserve, thrust, commanded descent and restart. The [predator case](../tests/scenarios/alexscaves-submarine-predator.txt) toggles the occupied Submarine's actual lights instead of giving the diver Glowing, and observes the original Hullbreaker hunt.
 
 ## Alex's Mobs
 - [x] Crow, raccoon and mimic octopus
