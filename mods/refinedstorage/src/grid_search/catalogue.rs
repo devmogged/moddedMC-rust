@@ -174,7 +174,7 @@ pub(crate) fn open(
     let searchable = view.searchable();
     let fluids = match &view.target {
         Target::Fluid(_) => true,
-        Target::Portable(grid) => grid.placed_fluid(),
+        Target::Portable(grid) => grid.container_fluid(),
     };
     let portable_withdrawal = matches!(&view.target, Target::Portable(grid) if !grid.deposit);
     let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
@@ -397,7 +397,7 @@ pub(super) fn fluid_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
     };
     let accepts = match &view.target {
         Target::Fluid(grid) => !grid.depleted(&ctx.player, &view.dimension),
-        Target::Portable(grid) => grid.placed_fluid(),
+        Target::Portable(grid) => grid.container_fluid(),
     };
     if accepts
         && ctx.context == matrix_menu::context(ctx.inventory)

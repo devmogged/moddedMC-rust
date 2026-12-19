@@ -435,9 +435,9 @@ impl Grid {
         })
     }
 
-    pub(crate) fn placed_fluid(&self) -> bool {
+    pub(crate) fn container_fluid(&self) -> bool {
         !self.deposit
-            && matches!(self.carrier, Carrier::Block { .. })
+            && (self.is_placed() || moddedmc_api::multi_entity_cas::require_menu_player().is_ok())
             && self
                 .carrier
                 .state()
@@ -471,9 +471,6 @@ impl Grid {
     ) -> Option<()> {
         let world = ctx.world;
         let carrier = self.carrier.live(api, world, entity, &ctx.player)?;
-        let Carrier::Block { site, ref snapshot } = carrier else {
-            return None;
-        };
         let mut state = carrier.state()?;
         let creative = carrier.creative(api);
         if !state.active(creative, carrier.signal(world)) {
@@ -506,32 +503,56 @@ impl Grid {
                 costs.extract
             },
         );
-        let bytes = block_replacement(api, snapshot, &state)?;
-        fluid_storage::settle_container_menu(
-            api,
-            ctx,
-            entity,
-            source,
-            &replacement,
-            &[Participant {
-                position: site,
-                expected: snapshot,
-                replacement: &bytes,
-            }],
-            None,
-        )?;
+        let mut next = self.clone();
+        next.carrier = match carrier {
+            Carrier::Block { site, snapshot } => {
+                let bytes = block_replacement(api, &snapshot, &state)?;
+                fluid_storage::settle_container_menu(
+                    api,
+                    ctx,
+                    entity,
+                    source,
+                    &replacement,
+                    &[Participant {
+                        position: site,
+                        expected: &snapshot,
+                        replacement: &bytes,
+                    }],
+                    None,
+                )?;
+                let current = world.entity_snapshot(site)?;
+                refresh(api, world, site, &current, &state);
+                Carrier::Block {
+                    site,
+                    snapshot: world.entity_snapshot(site)?,
+                }
+            }
+            Carrier::Item { slot, stack } => {
+                let bytes = item_with_state(&stack, &state)?;
+                let updated = Stack::parse(&bytes)?;
+                fluid_storage::settle_held_container_menu(
+                    api,
+                    ctx,
+                    entity,
+                    source,
+                    &replacement,
+                    SlotEdit {
+                        slot,
+                        expected: &stack.raw,
+                        replacement: &bytes,
+                    },
+                )?;
+                Carrier::Item {
+                    slot,
+                    stack: updated,
+                }
+            }
+        };
         ctx.player.action_bar(&if movement.into_grid {
             format!("Stored {amount} mB in fluid storage")
         } else {
             format!("Extracted {amount} mB from fluid storage")
         });
-        let current = world.entity_snapshot(site)?;
-        refresh(api, world, site, &current, &state);
-        let mut next = self.clone();
-        next.carrier = Carrier::Block {
-            site,
-            snapshot: world.entity_snapshot(site)?,
-        };
         catalogue::redraw_portable(api, ctx, next)
     }
 
@@ -680,7 +701,7 @@ impl Grid {
         } else {
             Vec::new()
         };
-        if self.placed_fluid() && !cursor.is_empty() {
+        if self.container_fluid() && !cursor.is_empty() {
             if !ctx.quick_move
                 && let Some(index) = ctx.tag.checked_sub(CONTENT).map(|index| index as usize)
                 && index < catalogue::CAPACITY
