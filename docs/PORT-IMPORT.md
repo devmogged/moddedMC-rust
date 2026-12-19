@@ -2439,6 +2439,18 @@ python scripts/port_jar.py cache/cei.jar --port mods/create-enchantment-industry
 
 The suite also checks the selected machine inputs and outputs against available registrations. In a joint trial, different Deployer tools and different saw filter outputs can select distinct recipes. When stonecutting and Create cutting share a tested input and filter, the saw cycles through both. The trial checks each delivery on a fresh depot without resetting the saw. Competing Create recipes for the same selection go to review.
 
+## Import sequenced assembly recipes
+
+Select the released `create:sequenced_assembly` serializer, not just a directory name. The recipe importer translates the old `transitionalItem` and nested `{item: ...}` result spellings along with modern stacks. It keeps weighted final outputs (for example 120, not a 100% roll), stage order, whole item predicates, the source's tool-retention flag, fluid units and the declared external stage parameters. Unknown processors, ambiguous field aliases and unsupported item NBT stay in review. Ordinary loader conditions still apply; optional track materials are not made unconditional.
+
+For example, run against an existing exact local archive:
+
+```sh
+python scripts/port_jar.py cache/railways.jar --port mods/railways --select 'railways/recipe/sequenced_assembly/*' --recipe-type create:sequenced_assembly
+```
+
+The installed Create runtime executes the common steps. An external machine must still register its own processor and make its own payment. A passing import does not establish that the item's release, the external machine or its energy network is available in the pack.
+
 ## Check Create basins
 
 ```sh

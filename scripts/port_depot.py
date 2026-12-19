@@ -3,7 +3,7 @@
 import re
 from collections import defaultdict
 
-from port_basin import convert_result
+from port_basin import convert_fluid, convert_result
 from port_cooking import sprint
 from port_crafting import ingredient, item
 from port_processing import stack_limits
@@ -11,6 +11,63 @@ from port_processing import stack_limits
 HELD = {"create:deploying", "create:item_application"}
 POLISH = "create:sandpaper_polishing"
 TYPES = HELD | {"create:pressing", "create:cutting", POLISH}
+
+
+def normalize_assembly(value, bucket, conditions):
+    """Convert nested 1.20/1.21 assembly fields without flattening final result weights or stage ownership."""
+    fields = value.copy()
+
+    def rename(source, old, new):
+        if old in source:
+            if new in source:
+                raise ValueError(f"ambiguous assembly field {new}")
+            source[new] = source.pop(old)
+
+    def item_stack(raw, *, final=False):
+        out = convert_result(raw, weighted=final, item_components=True)
+        if "amount" in out or not final and out.get("chance", 1) != 1:
+            raise ValueError("expected a deterministic assembly stage item")
+        return out
+
+    rename(fields, "transitionalItem", "transitional_item")
+    if (fields.keys() - conditions - {"type", "ingredient", "loops", "sequence", "transitional_item", "results"}
+            or not {"ingredient", "sequence", "transitional_item", "results"} <= fields.keys()
+            or type(fields.get("loops", 1)) is not int or fields.get("loops", 1) <= 0
+            or not isinstance(fields["sequence"], list) or not 1 <= len(fields["sequence"]) <= 256
+            or len(fields["sequence"]) * fields.get("loops", 1) > 2**31 - 1
+            or not isinstance(fields["results"], list) or not 1 <= len(fields["results"]) <= 256):
+        raise ValueError("review sequenced assembly fields, steps or loops")
+    fields["transitional_item"] = item_stack(fields["transitional_item"])
+    fields["results"] = [item_stack(raw, final=True) for raw in fields["results"]]
+    if not any(stack.get("chance", 1) > 0 for stack in fields["results"]):
+        raise ValueError("no positive assembly output weight")
+
+    shapes = {"create:pressing": (1, set()), "create:cutting": (1, {"processing_time"}),
+              "create:deploying": (2, {"keep_held_item"}), "create:filling": (2, set()),
+              "create_new_age:energising": (1, {"energy_needed"})}
+    sequence = []
+    for raw in fields["sequence"]:
+        if not isinstance(raw, dict) or not isinstance(raw.get("type"), str) or raw["type"] not in shapes:
+            raise ValueError("review unknown assembly processor")
+        row = raw.copy()
+        rename(row, "processingTime", "processing_time")
+        rename(row, "keepHeldItem", "keep_held_item")
+        inputs, extra = shapes[row["type"]]
+        if (row.keys() - {"type", "ingredients", "results"} - extra
+                or not isinstance(row.get("ingredients"), list) or len(row["ingredients"]) != inputs
+                or not isinstance(row.get("results"), list) or len(row["results"]) != 1
+                or type(row.get("keep_held_item", False)) is not bool
+                or type(row.get("processing_time", 0)) is not int or not 0 <= row.get("processing_time", 0) <= 32767
+                or row["type"] == "create_new_age:energising" and (
+                    type(row.get("energy_needed")) is not int or not 0 < row["energy_needed"] <= 2**31 - 1)):
+            raise ValueError("review assembly processor inputs, outputs or parameters")
+        # Preserve full item selectors including alternatives/components. The associated native
+        # processor is responsible for admitting these; a fluid selector has its own loader units.
+        if row["type"] == "create:filling":
+            row["ingredients"] = [row["ingredients"][0], convert_fluid(row["ingredients"][1], bucket=bucket)]
+        row["results"] = [item_stack(row["results"][0])]
+        sequence.append(row)
+    return dict(fields, sequence=sequence)
 
 
 def normalize(value):

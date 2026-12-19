@@ -1034,7 +1034,8 @@ impl RecipeBook {
         }
     }
 
-    pub fn deploy(&self, item: &Value, held_item: &str) -> Option<Deployment<'_>> {
+    pub fn deploy(&self, item: &Value, physical_tool: &Value) -> Option<Deployment<'_>> {
+        let held_item = item_id(physical_tool)?;
         if crate::sandpaper::is_sandpaper(held_item)
             && let Some(recipe) = self.find(Process::Polishing, item)
         {
@@ -1048,7 +1049,7 @@ impl RecipeBook {
                 },
                 advance,
             )) = assembly.next(item)
-                && held.contains(held_item)
+                && held.matches_stack(held_item, || fastnbt::to_bytes(physical_tool).ok())
             {
                 return Some(Deployment::Assembly(advance, *keep_held_item));
             }

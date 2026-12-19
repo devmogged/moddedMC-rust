@@ -21,7 +21,7 @@ from port_crafting import CRAFT_MENUS
 import port_mechanical
 from port_basin import BASIN_TYPES, convert_fluid, normalize as normalize_basin
 from port_cooking import STATIONS, station
-from port_depot import TYPES as DEPOT_TYPES, normalize as normalize_depot
+from port_depot import TYPES as DEPOT_TYPES, normalize as normalize_depot, normalize_assembly
 from port_processing import FAN_TYPES, GRIND_TYPES, normalize as normalize_processing
 
 # Read entries in memory, never run loader code or extract a ZIP tree.
@@ -173,6 +173,8 @@ def target_recipe(value, basin_bucket=None, *, inline_bucket=1000):
         if kind == "minecraft:smithing_transform":
             value = {key: convert(v) if key in {"template", "base", "addition"} else v
                      for key, v in value.items()}
+    if kind == "create:sequenced_assembly":
+        return normalize_assembly(value, inline_bucket, CONDITIONS)
     if kind == "createaddition:liquid_burning":
         # The native burner selects by serializer, not path. Preserve loader
         # conditions for reload; the virtual bucket is not the amount debited.

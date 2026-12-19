@@ -488,6 +488,22 @@ impl RecipeInput {
         ids.dedup();
         Self { ids, guard: None }
     }
+    pub fn is_empty(&self) -> bool {
+        self.ids.is_empty()
+    }
+
+    /// Check one physical stack without encoding it for the ordinary item/tag case.
+    pub fn matches_stack(&self, id: &str, saved: impl FnOnce() -> Option<Vec<u8>>) -> bool {
+        self.ids
+            .binary_search_by(|candidate| candidate.as_str().cmp(id))
+            .is_ok()
+            && self.guard.as_ref().is_none_or(|rule| {
+                saved().is_some_and(|bytes| {
+                    moddedmc_api::stacks::require().is_ok_and(|api| rule.matches(id, &bytes, api))
+                })
+            })
+    }
+
     pub fn compile<F: FnMut(&str) -> Vec<String>>(
         raw: &Json,
         tags: &mut F,
@@ -507,10 +523,9 @@ impl RecipeInput {
             encode,
             project,
         )?);
-        Some(Self {
-            ids: guard.ids().cloned().collect(),
-            guard: Some(guard),
-        })
+        let mut result = Self::plain(guard.ids().cloned());
+        result.guard = Some(guard);
+        Some(result)
     }
 }
 /// A given ID may have several differently marked recipes, in release-resource order.
