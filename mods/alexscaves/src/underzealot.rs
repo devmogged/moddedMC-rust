@@ -27,6 +27,7 @@ const WATCHER: &str = "alexscaves:watcher";
 const FORSAKEN: &str = "alexscaves:forsaken";
 const CHANT: &str = "alexscaves:underzealot_chant";
 const TRANSFORM: &str = "alexscaves:underzealot_transformation";
+const SACRIFICE_ADVANCEMENT: &str = "alexscaves:underzealot_sacrifice";
 const CONVERSION: &str = "alexscaves:ritual_conversion";
 const COOLDOWN: &str = "alexscaves:ritual_cooldown";
 const WORSHIP_TICKS: i64 = 200;
@@ -133,12 +134,16 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mob_ai::require_timed_goals()?;
     mobs::require_behavior()?;
     mobs::require_lifecycle()?;
+    mobs::require()?.require_extension(mobs::MobsExtension::CriterionTriggers)?;
     effects::require()?.require_entity_sound()
 }
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let ai = mob_ai::require().map_err(missing)?;
+    mobs::require()
+        .map_err(missing)?
+        .register_criterion_trigger(reg, SACRIFICE_ADVANCEMENT)?;
     ai.replace_goals(reg, ID)?;
     ai.configure_navigator(reg, ID, MobNavigator::Ground)?;
     let native = mob_ai::require_goals().map_err(missing)?;
@@ -921,6 +926,20 @@ pub(crate) fn tick_prey(world: World<'_>, prey: Entity<'_>) {
                 let cooldown = 6000 + i64::from(world.random_int(6000).unwrap_or(0));
                 leader.set_opaque_data(COOLDOWN, &(now + cooldown).to_le_bytes());
                 sound(world, leader, TRANSFORM, 8.);
+                if let Some(origin) = leader.view().map(|view| view.position) {
+                    for player in es.players(world) {
+                        es.with_entity(world, player, |witness| {
+                            // postSacrifice measures actual 3D distance from the
+                            // leader, strictly below 64; no sight or mode filter.
+                            if witness
+                                .view()
+                                .is_some_and(|view| (d2(view.position, origin).sqrt() as f32) < 64.)
+                            {
+                                mobs.fire_criterion_trigger(witness, SACRIFICE_ADVANCEMENT, "{}");
+                            }
+                        });
+                    }
+                }
             }
         });
     }

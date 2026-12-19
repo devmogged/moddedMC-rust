@@ -14,6 +14,13 @@ await 30 \[bot\] joined as observer
 cmd gamemode spectator observer
 cmd tp observer 4250.5 85 4255.5
 await 15 \[bot\] teleported to .*4250\.5.*4255\.5
+botstart out_of_range
+await 30 \[bot\] joined as out_of_range
+cmd gamemode spectator out_of_range
+cmd tp out_of_range 4492.5 85 4255.5
+await 15 \[bot\] teleported to .*4492\.5.*4255\.5
+botselect observer
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=observer,advancements={alexscaves:alexscaves/underzealot_sacrifice=false}] if entity @a[name=out_of_range,advancements={alexscaves:alexscaves/underzealot_sacrifice=false}]
 cmd summon alexscaves:underzealot 4250.5 82 4250.5 {PersistenceRequired:1b,Tags:["ritual_leader"]}
 cmd summon alexscaves:gloomoth 4253.5 82 4250.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ritual_prey"]}
 await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:underzealot,tag=ritual_leader]
@@ -27,6 +34,7 @@ cmd tick sprint 580t
 await 90 commands.tick.sprint.report
 await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[tag=ritual_leader,nbt={Passengers:[{Tags:["ritual_prey"]}]}]
 await-cmd 6 ^Test passed$ && execute unless entity @e[type=alexscaves:watcher,x=4242,y=81,z=4242,dx=33,dy=13,dz=24]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=observer,advancements={alexscaves:alexscaves/underzealot_sacrifice=false}]
 # Other members arrive apart; they must connect and gather without commands
 # assigning a leader, a site, a pose, or a captive.
 cmd summon alexscaves:underzealot 4247.5 82 4256.5 {PersistenceRequired:1b,Tags:["ritual_follower"]}
@@ -40,6 +48,7 @@ await 90 commands.tick.sprint.report
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:watcher,x=4242,y=81,z=4242,dx=33,dy=13,dz=24]
 await-cmd 6 ^Test passed$ && execute unless entity @e[tag=ritual_prey]
 await-cmd 6 ^Test passed\. Count: 4$ && execute if entity @e[type=alexscaves:underzealot,x=4242,y=81,z=4242,dx=33,dy=13,dz=24]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @a[name=observer,advancements={alexscaves:alexscaves/underzealot_sacrifice=true}] if entity @a[name=out_of_range,advancements={alexscaves:alexscaves/underzealot_sacrifice=false}]
 # In a different loaded courtyard, a Vesper replaces itself with a Forsaken.
 # The first pack and Watcher stay alive; they cannot satisfy this assertion.
 cmd forceload add 4336 4240 4370 4266
@@ -61,6 +70,9 @@ await 90 commands.tick.sprint.report
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:forsaken,x=4338,y=81,z=4242,dx=33,dy=13,dz=24]
 await-cmd 6 ^Test passed$ && execute unless entity @e[tag=ritual_vesper]
 await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:watcher,x=4242,y=81,z=4242,dx=33,dy=13,dz=24]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=out_of_range,advancements={alexscaves:alexscaves/underzealot_sacrifice=false}]
+bot quit
+botselect out_of_range
 bot quit
 reject (?i)panicked|failed to register|\[bot\] error
 stop
