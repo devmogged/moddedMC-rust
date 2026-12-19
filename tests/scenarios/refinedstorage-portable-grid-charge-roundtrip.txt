@@ -1,0 +1,75 @@
+# An actual released Tesla/Depot charges a Portable Grid item before it is used in Survival.
+# The marked disk and source FE are distinct accounting witnesses before and after cold start.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add 2156 2148 2171 2162
+await-cmd 40 ^Test passed$ && execute if loaded 2161 100 2152 if loaded 2167 100 2153
+cmd fill 2156 99 2148 2171 99 2160 minecraft:stone
+cmd fill 2156 100 2148 2171 105 2160 minecraft:air
+cmd setblock 2161 100 2152 create:depot
+cmd setblock 2161 102 2152 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2161 102 2152 {energy:70}
+cmd setblock 2164 100 2152 create:depot
+cmd setblock 2164 102 2152 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2164 102 2152 {energy:70}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2161.5 100 2150.5 0 0
+await 12 \[bot\] teleported to .*2161\.5.*2150\.5
+cmd summon minecraft:item 2161.5 101.5 2152.5 {Item:{id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GridChargeMark:46},"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:950L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskChargeMark:47,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{StockChargeMark:48}}},amount:7L}]}}}}}}},PickupDelay:32767s}
+bot hotbar 0
+await-cmd 10 following block data: 46$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:custom_data".GridChargeMark
+await-cmd 12 following block data: 1000L$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:block_entity_data".stored
+await-cmd 10 following block data: 20$ && data get block 2161 102 2152 energy
+await-cmd 8 following block data: 47$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:block_entity_data".inv.components."minecraft:custom_data".DiskChargeMark
+await-cmd 8 following block data: 7L$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[0].amount
+# Creative Portable Grid does not turn into an ordinary FE sink.
+cmd summon minecraft:item 2164.5 101.5 2152.5 {Item:{id:"refinedstorage:creative_portable_grid",count:1,components:{"minecraft:custom_data":{GridChargeMark:49}}},PickupDelay:32767s}
+await-cmd 12 following block data: 49$ && data get block 2164 100 2152 HeldItem.Item.components."minecraft:custom_data".GridChargeMark
+await-cmd 8 following block data: 70$ && data get block 2164 102 2152 energy
+
+# Take the one physical item from the machine, place it, and mine its full cartridge back.
+bot use 2161 100 2152
+await-cmd 12 following entity data: 1000L$ && data get entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".stored
+cmd tp tester 2167.5 100 2150.5 0 0
+await 12 \[bot\] teleported to .*2167\.5.*2150\.5
+bot input sneak
+await 8 \[bot\] did: input sneak
+bot use 2167 99 2152 up
+bot input none
+await-cmd 15 following block data: 1000L$ && data get block 2167 100 2152 stored
+await-cmd 8 following block data: 7L$ && data get block 2167 100 2152 inv.components."minecraft:custom_data".refinedstorage_disk.items[0].amount
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+wait 0.5
+bot dig start 2167 100 2152 north
+wait 2
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 2167 100 2152 minecraft:air
+cmd execute positioned 2167.5 100.5 2152.5 run tp @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:portable_grid"}},distance=..3,limit=1] tester
+await-cmd 12 following entity data: 1000L$ && data get entity tester Inventory[{Slot:1b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".stored
+await-cmd 8 following entity data: 47$ && data get entity tester Inventory[{Slot:1b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".DiskChargeMark
+bot quit
+stop
+
+start
+cmd forceload add 2156 2148 2171 2162
+await-cmd 30 following block data: 20$ && data get block 2161 102 2152 energy
+await-cmd 8 following block data: 70$ && data get block 2164 102 2152 energy
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 following entity data: 1000L$ && data get entity tester Inventory[{Slot:1b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".stored
+bot hotbar 1
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:diamond 7
+bot inventory-click 0 left
+wait 1
+bot inventory-close
+await-cmd 8 \bRS_PORTABLE_ORIGINAL_CARGO$ && execute if data entity tester Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{StockChargeMark:48}}}] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[0] run say RS_PORTABLE_ORIGINAL_CARGO
+await-cmd 8 following entity data: 990L$ && data get entity tester Inventory[{Slot:1b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".stored
+reject-log (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop
