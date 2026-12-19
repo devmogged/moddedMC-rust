@@ -116,6 +116,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [cold Survival case](../tests/scenarios/create-basin-routing-belt.txt) preserves both items across restart and runs the paid alloy to a Depot. The [direction case](../tests/scenarios/create-basin-belt-opposing.txt) confirms that a belt moving toward the outlet refuses the result until it stops. The [stock Java case](../tests/client/create-basin-routing-belt.txt) builds the belt, powers it, and collects the alloy.
 - [x] Item batches paid through an open Basin outlet wait in a separate queue. If every outlet closes, the pending batches are released as items.
   The [cold Survival case](../tests/scenarios/create-basin-item-overflow.txt) preserves two independent paid batches until a Depot has room. The [native close case](../tests/scenarios/create-basin-item-overflow-eject.txt) also exercises an outlet with a saved queue but no remembered runtime route. The [stock Java case](../tests/client/create-basin-item-overflow.txt) collects the queued alloy from the Depot.
+- [x] A funnel in the horizontal Basin outlet blocks delivery to the lower Depot only when it faces in the outlet direction. Other orientations allow paid output to reach the Depot without using the funnel as its destination.
+  The [cold Survival case](../tests/scenarios/create-basin-funnel-aperture.txt) rejects a parallel outlet, preserves the paid queue and occupied Depot across restart, and releases one alloy after clearing the Depot. The [stock Java case](../tests/client/create-basin-funnel-aperture.txt) picks up that single visible output.
+- [x] A belt below a funnel-occupied Basin outlet uses direct-input rules: it must be moving and not moving back toward the Basin.
+  The [cold Survival case](../tests/scenarios/create-basin-funnel-covered-belt.txt) holds one paid alloy upstream while stopped and delivers it after power. The [stock Java case](../tests/client/create-basin-funnel-covered-belt.txt) builds the line and collects the single rendered alloy.
 - [x] Contraptions
 - [x] Boilers and steam engines
 - [x] Packages, chain conveyors and mail
