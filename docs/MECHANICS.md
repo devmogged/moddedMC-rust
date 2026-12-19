@@ -147,6 +147,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Real-client checks
 
 ## Create
+- [x] A real player's first attack picks up the Toolbox with its name, UUID and contents; equipped compartment items return first, a full inventory gets exactly one dropped Toolbox and waterlogged placement leaves water behind. [Equipped Toolbox](../tests/scenarios/create-toolbox-portable.txt) · [Full inventory and protected pickup](../tests/scenarios/create-toolbox-attack-pickup.txt).
 - [x] Create processing outputs roll each member of a chance stack independently, including Tesla charging and a New Age energiser scaling the rolled count by the paid input stack.
   The [three-machine Survival case](../tests/client/create-processing-unit-rolls.txt) checks the press pickup, paid Tesla and energiser depots, preserved result data and collection.
 - [x] The mechanical press, Tesla Coil and energiser deliver recipe outputs with their custom data, explicit glint overrides, removed components and released enchantment tooltip policy intact.
@@ -602,6 +603,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Device recoloring uses the live recipe input tag and copies only the source's block-entity data, including when a datapack adds another eligible input.
   [Native tag extension](../tests/scenarios/refinedstorage-finisher-tag.txt) · [Stock Java three-mod crafting](../tests/client/released-crafting-finishers.txt).
 - [ ] A Storage Block whose combined saved resources exceed the native portable-item limit can still be moved and upgraded without losing any contents.
+- [ ] A named Controller or Grid opens with its original styled custom text as the device title rather than an ordinary device label.
+- [x] Renamed Controller and Grid-family blocks keep the original styled item name through Survival placement, restart, mining and pickup without losing Controller charge. [Native variants](../tests/scenarios/refinedstorage-released-block-names.txt) · [Stock Java](../tests/client/released-block-components.txt).
 - [x] Controller, disks and grids. [Controller indicators](../tests/client/refinedstorage/controller-state.txt) change at 1%, 30% and 40% charge and recover after a network conflict or restart.
 - [x] [Grid item controls](../tests/scenarios/refinedstorage-grid-clicks.txt) for cursor pickup, half and single stacks, deposits to empty cells, shift transfers and the final wireless charge
 - [x] [Pattern Grid samples](../tests/scenarios/refinedstorage-request-screen.txt) keep the cursor while building a multi-slot autocrafting recipe
