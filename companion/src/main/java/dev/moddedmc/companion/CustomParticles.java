@@ -55,7 +55,13 @@ final class CustomParticles {
                 var profile = profile(client, id);
                 if (profile == null || profile.attraction != null) return;
                 var random = client.level.getRandom();
-                if (count == 0) {
+                if (profile.travel != null) {
+                    double distance = spread.length();
+                    if (count == 0 && distance > 0 && distance <= 32 && speed > 0 && speed <= 4
+                            && distance >= speed) {
+                        client.particleEngine.add(new Animated(client.level, origin, spread, profile, 1, speed));
+                    }
+                } else if (count == 0) {
                     client.particleEngine.add(new Animated(client.level, origin, spread.scale(speed), profile));
                 } else {
                     for (int i = 0; i < count; i++) {
@@ -79,7 +85,8 @@ final class CustomParticles {
         if (client.level == null || !at.isFinite() || !velocity.isFinite()) return;
         try {
             var profile = profile(client, id);
-            if (profile != null && profile.attraction == null) client.particleEngine.add(new Animated(client.level, at, velocity, profile, size));
+            if (profile != null && profile.attraction == null && profile.travel == null)
+                client.particleEngine.add(new Animated(client.level, at, velocity, profile, size));
         } catch (IOException | RuntimeException ignored) {}
     }
 
@@ -111,7 +118,29 @@ final class CustomParticles {
 
     private record Profile(Identifier id, List<TextureAtlasSprite> frames, int lifetime, float startSize, float endSize,
                            boolean flat, float fadeIn, float fadeOut, int radialQuads, RisingSmoke smoke,
-                           Burst burst, Trail trail, boolean alignMotion, Spin spin, int verticalFrames, DriftingPuff puff, Wave wave, EntityAttraction attraction, float uprightBounds) {}
+                           Burst burst, Trail trail, boolean alignMotion, Spin spin, int verticalFrames, DriftingPuff puff, Wave wave, EntityAttraction attraction,
+                           float uprightBounds, Travel travel) {}
+
+    /** An authored path: directional packet spread is displacement, not velocity. */
+    private record Travel(double exponent, float alpha, double radius, int twirls) {
+        static Travel read(com.google.gson.JsonObject json) {
+            var travel = new Travel(json.get("exponent").getAsDouble(), json.get("alpha").getAsFloat(),
+                    json.get("twirl_radius").getAsDouble(), json.get("twirls").getAsInt());
+            if (!Double.isFinite(travel.exponent) || travel.exponent <= 0 || travel.exponent > 4
+                    || !unit(travel.alpha) || !unit(travel.radius) || travel.twirls < 0 || travel.twirls > 8)
+                throw new IllegalArgumentException("Invalid particle travel");
+            return travel;
+        }
+    }
+
+    private record Flight(Vec3 origin, Vec3 displacement, double radius, double phase, boolean aroundX) {
+        Vec3 sample(double progress, int twirls) {
+            double angle = phase + progress * twirls * Math.PI * 2;
+            double transverse = radius * Math.sin(angle);
+            return origin.add(displacement.scale(progress))
+                    .add(aroundX ? 0 : transverse, radius * Math.cos(angle), aroundX ? transverse : 0);
+        }
+    }
 
     record Wave(float acceleration, float accelerationDecay, float dragGrowth, int collideAfter,
                 int fadeColor, float colorRate) {
@@ -338,6 +367,13 @@ final class CustomParticles {
                 || startSize != endSize || entry.has("flat") || radialQuads != 0 || wave != null || spin != null
                 || puff != null || trail != null || smoke != null || burst != null || attraction != null
                 || entry.has("vertical_strip"))) return null;
+        Travel travel = null;
+        if (entry.has("travel")) {
+            if (flat || radialQuads != 0 || wave != null || spin != null || puff != null || trail != null
+                    || smoke != null || burst != null || attraction != null || upright || entry.has("vertical_strip"))
+                return null;
+            travel = Travel.read(entry.getAsJsonObject("travel"));
+        }
         var textures = JsonParser.parseString(definition.get().readAllAsString()).getAsJsonObject().getAsJsonArray("textures");
         if (textures.isEmpty() || textures.size() > 256) return null;
         var atlas = client.getAtlasManager().getAtlasOrThrow(AtlasIds.PARTICLES);
@@ -357,7 +393,8 @@ final class CustomParticles {
             if (verticalFrames < 2 || verticalFrames > 256) return null;
         }
         var profile = new Profile(id, List.copyOf(sprites), lifetime, startSize, endSize, flat, fadeIn,
-                fadeOut, radialQuads, smoke, burst, trail, alignMotion, spin, verticalFrames, puff, wave, attraction, uprightBounds);
+                fadeOut, radialQuads, smoke, burst, trail, alignMotion, spin, verticalFrames, puff, wave, attraction,
+                uprightBounds, travel);
         PROFILES.put(id, profile);
         return profile;
     }
@@ -419,6 +456,7 @@ final class CustomParticles {
         private final int baseLifetime;
         private final float randomizedSize;
         private final double puffRise;
+        private final Flight flight;
 
         public Identifier effectId() {
             return profile.id();
@@ -429,12 +467,20 @@ final class CustomParticles {
         }
 
         Animated(ClientLevel level, Vec3 at, Vec3 velocity, Profile profile, float size) {
+            this(level, at, velocity, profile, size, 0);
+        }
+
+        Animated(ClientLevel level, Vec3 at, Vec3 velocity, Profile profile, float size, float travelSpeed) {
             super(level, at.x, at.y, at.z, profile.frames.getFirst());
             this.profile = profile;
+            flight = profile.travel == null ? null
+                    : new Flight(at, velocity, profile.travel.radius * random.nextDouble(),
+                            Math.PI * 2 * random.nextDouble(), random.nextBoolean());
             int lifetimeVariation = profile.smoke != null ? profile.smoke.lifetimeVariation
                     : profile.burst != null ? profile.burst.lifetimeVariation
                     : profile.spin != null ? profile.spin.lifetimeChoices : 1;
-            baseLifetime = profile.puff != null ? profile.puff.lifetime(profile.lifetime, level.getRandom().nextFloat())
+            baseLifetime = flight != null ? Math.min(profile.lifetime, (int) (velocity.length() / travelSpeed))
+                    : profile.puff != null ? profile.puff.lifetime(profile.lifetime, level.getRandom().nextFloat())
                     : profile.lifetime + (lifetimeVariation == 1 ? 0 : random.nextInt(lifetimeVariation));
             lifetime = profile.smoke == null ? baseLifetime : profile.smoke.totalLifetime(baseLifetime);
             hasPhysics = false;
@@ -480,6 +526,13 @@ final class CustomParticles {
                 setColor((float) color.x, (float) color.y, (float) color.z);
                 setSprite(profile.frames.get(random.nextInt(profile.frames.size())));
             }
+            if (flight != null) {
+                setAlpha(profile.travel.alpha);
+                quadSize = profile.startSize + random.nextFloat() * (profile.endSize - profile.startSize);
+                setSize(.2f, .2f);
+                setSprite(profile.frames.get((profile.frames.size() - 1) * 7 / 8));
+                return;
+            }
             if (profile.uprightBounds > 0) {
                 setSize(profile.uprightBounds * size, profile.uprightBounds * size);
                 quadSize = profile.startSize * size;
@@ -497,6 +550,14 @@ final class CustomParticles {
 
         @Override public void tick() {
             xo = x; yo = y; zo = z;
+            if (flight != null) {
+                if (age++ >= lifetime) { remove(); return; }
+                double progress = Math.pow((double) age / lifetime, profile.travel.exponent);
+                var point = flight.sample(progress, profile.travel.twirls);
+                setSprite(profile.frames.get(age * (profile.frames.size() - 1) / lifetime));
+                move(point.x - x, point.y - y, point.z - z);
+                return;
+            }
             if (profile.uprightBounds > 0) {
                 // Legacy setSpriteFromAge runs before age increments, including the last tick.
                 setSprite(profile.frames.get(age * (profile.frames.size() - 1) / lifetime));
@@ -579,6 +640,10 @@ final class CustomParticles {
         }
 
         @Override public void extract(QuadParticleRenderState state, Camera camera, float partial) {
+            if (flight != null) {
+                super.extract(state, camera, partial);
+                return;
+            }
             if (profile.uprightBounds > 0) {
                 var rotation = new Quaternionf().rotationY((float) Math.toRadians(-camera.yRot()));
                 extractRotatedQuad(state, camera, rotation, partial);
@@ -656,6 +721,7 @@ final class CustomParticles {
         @Override protected Layer getLayer() { return radialRotation == null ? Layer.TRANSLUCENT : Layer.OPAQUE; }
 
         @Override protected int getLightCoords(float partial) {
+            if (flight != null) return super.getLightCoords(partial);
             if (profile.wave != null || profile.uprightBounds > 0) return LightCoordsUtil.pack(15, 0);
             if (profile.puff != null) return profile.puff.blockLight() << 4;
             if (profile.smoke != null) return super.getLightCoords(partial);
