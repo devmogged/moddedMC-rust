@@ -126,7 +126,7 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Door Control"}
 client-step 8 screen_click {"label":"Rename station"}
 client read_screen
-client assert_result {"pointer":"/title","equals":"Station Name"}
+client assert_result {"pointer":"/title","equals":"Train Name"}
 client type_text {"text":"Fork Near"}
 client screen_key {"key":"enter"}
 tick 8
@@ -139,7 +139,7 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Door Control"}
 client-step 8 screen_click {"label":"Rename station"}
 client read_screen
-client assert_result {"pointer":"/title","equals":"Station Name"}
+client assert_result {"pointer":"/title","equals":"Train Name"}
 client type_text {"text":"Fork Far"}
 client screen_key {"key":"enter"}
 tick 8
