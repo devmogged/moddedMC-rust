@@ -45,26 +45,82 @@ pub(crate) fn supports(task: &Task<Resource>) -> bool {
                 .iter()
                 .any(|ingredient| matches!(&ingredient.inputs[..], [Resource::Fluid(_)]))
     };
-    match &task.patterns[..] {
-        [root] => root.root && supported(root),
-        [first, second] if first.root != second.root && supported(first) && supported(second) => {
-            let (root, child) = if first.root {
-                (first, second)
-            } else {
-                (second, first)
-            };
-            // The staged single-operation executor handles two external
-            // providers joined by an exact typed intermediate, not arbitrary
-            // fluid task trees or intermediate item receipts.
-            child.layout.outputs.iter().any(|(resource, _)| {
-                matches!(resource, Resource::Fluid(_))
-                    && root.layout.ingredients.iter().any(
-                        |ingredient| matches!(&ingredient.inputs[..], [input] if input == resource),
-                    )
-            })
-        }
-        _ => false,
+    let patterns = &task.patterns;
+    let mut roots = patterns
+        .iter()
+        .enumerate()
+        .filter_map(|(i, pattern)| pattern.root.then_some(i));
+    let Some(root) = roots.next() else {
+        return false;
+    };
+    if roots.next().is_some() || !patterns.iter().all(supported) {
+        return false;
     }
+    if patterns.len() == 1 {
+        return true;
+    }
+    // Every non-root provider must feed exactly one next provider through
+    // an exact typed fluid. Existing before_insert/after_insert, not ordinary
+    // disk free space, owns each dispatched intermediate across restarts.
+    linear_intermediates(root, patterns.len(), patterns.iter().map(|p| &p.layout))
+}
+
+fn linear_intermediates<'a>(
+    root: usize,
+    count: usize,
+    layouts: impl Iterator<Item = &'a Layout<Resource>> + Clone,
+) -> bool {
+    fn identity(key: &Resource) -> (bool, &str) {
+        match key {
+            Resource::Fluid(fluid) => (true, &fluid.id),
+            Resource::Item(item) => (false, &item.id),
+        }
+    }
+    let mut outputs = std::collections::HashMap::<_, Vec<_>>::new();
+    for (provider, layout) in layouts.clone().enumerate() {
+        for (resource, _) in &layout.outputs {
+            outputs
+                .entry(identity(resource))
+                .or_default()
+                .push((provider, resource));
+        }
+    }
+    let mut source = vec![None; count];
+    let mut destination = vec![None; count];
+    for (consumer, layout) in layouts.enumerate() {
+        for ingredient in &layout.ingredients {
+            for wanted in &ingredient.inputs {
+                for &(provider, produced) in outputs.get(&identity(wanted)).into_iter().flatten() {
+                    if produced != wanted {
+                        continue;
+                    }
+                    // Only exact, unambiguous fluid intermediates have the
+                    // in-task receipt path. Items may still be drawn from disk.
+                    if !matches!(wanted, Resource::Fluid(_))
+                        || ingredient.inputs.len() != 1
+                        || provider == consumer
+                        || provider == root
+                        || source[consumer].is_some_and(|known| known != provider)
+                        || destination[provider].is_some_and(|known| known != consumer)
+                    {
+                        return false;
+                    }
+                    source[consumer] = Some(provider);
+                    destination[provider] = Some(consumer);
+                }
+            }
+        }
+    }
+    let mut visited = 1;
+    let mut at = root;
+    while let Some(next) = source[at] {
+        if visited == count {
+            return false;
+        }
+        visited += 1;
+        at = next;
+    }
+    visited == count
 }
 
 struct Cell {
@@ -487,5 +543,72 @@ impl FluidReceipts {
             });
         }
         Some(edits)
+    }
+}
+
+#[cfg(test)]
+mod chain_admission {
+    use super::*;
+    use crate::{Stack, fluid_storage, task::Ingredient};
+
+    fn fluid(id: &str) -> Resource {
+        Resource::Fluid(fluid_storage::Resource::vanilla(id))
+    }
+    fn stage(input: Resource, output: Resource) -> Layout<Resource> {
+        Layout {
+            external: true,
+            ingredients: vec![Ingredient {
+                amount: 1,
+                inputs: vec![input],
+            }],
+            outputs: vec![(output, 1)],
+            byproducts: vec![],
+        }
+    }
+
+    #[test]
+    fn links_three_external_providers_by_exact_intermediates_not_listing_order() {
+        let water = fluid("minecraft:water");
+        let lava = fluid("minecraft:lava");
+        let honey = fluid("create:honey");
+        let result = Resource::Item(Stack::of("minecraft:water_bucket").unwrap());
+        let mut layouts = [
+            stage(water.clone(), result),
+            stage(honey, lava.clone()),
+            stage(lava, water.clone()),
+        ];
+        assert!(linear_intermediates(0, 3, layouts.iter()));
+        let Resource::Fluid(typed) = &mut layouts[0].ingredients[0].inputs[0] else {
+            unreachable!()
+        };
+        typed
+            .components
+            .insert("test:variant".into(), fastnbt::Value::Int(1));
+        assert!(!linear_intermediates(0, 3, layouts.iter()));
+    }
+
+    #[test]
+    fn does_not_admit_an_ambiguous_fork_or_an_item_intermediate() {
+        let water = fluid("minecraft:water");
+        let lava = fluid("minecraft:lava");
+        let honey = fluid("create:honey");
+        let item = Resource::Item(Stack::of("minecraft:bucket").unwrap());
+        let mut layouts = [
+            stage(water.clone(), item.clone()),
+            stage(honey, lava.clone()),
+            stage(lava.clone(), water.clone()),
+        ];
+        layouts[0].ingredients.push(Ingredient {
+            amount: 1,
+            inputs: vec![lava],
+        });
+        assert!(!linear_intermediates(0, 3, layouts.iter()));
+        layouts[0].ingredients.pop();
+        layouts[1].outputs.push((item.clone(), 1));
+        layouts[2].ingredients.push(Ingredient {
+            amount: 1,
+            inputs: vec![item],
+        });
+        assert!(!linear_intermediates(0, 3, layouts.iter()));
     }
 }
