@@ -45,6 +45,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Drivable Submarine: underwater steering and floodlight, with Diving Helmet reserve refreshing for submerged passengers.
 - [ ] Hullbreaker: examines submerged glowing prey before hunting, with timed bite and bash. The [native light checkpoint](../tests/scenarios/alexscaves-hullbreaker-light-combat.txt) uses an unlit control and a real newly glowing Survival diver; illuminators on Submarines, original terrain breaking, delayed death, the linked body and rendering, and natural spawning remain open.
   The [real Java client checkpoint](../tests/client/alexscaves-hullbreaker-light-combat.txt) verifies that the player is not immediately attacked, later takes live damage, and hears the original attack sound. The visual witness is the native Guardian carrier.
+- [ ] Forsaken combat: timed melee and carried prey, grounded leaps, long-range and area sonic attacks, and shadow healing. The authored [Survival combat](../tests/scenarios/alexscaves-forsaken-survival-combat.txt) and [line-of-sight](../tests/scenarios/alexscaves-forsaken-sonic.txt) cases use the native Warden carrier; that is not the original model, shadow render, or sonic particles. Natural combat movement, accepting the full original non-player prey set, and tolerances against the complete set of original damage sources remain open.
+- [ ] Underzealot procession: capture appropriate prey, gather at a viable site, pray as a group, and convert the captured Vesper into a Forsaken. The Forlorn Hollows Underzealot and Vesper pools have release spawn costs; the encounter cases above do not establish natural progression.
 
 ## Alex's Mobs
 - [x] Crow, raccoon and mimic octopus

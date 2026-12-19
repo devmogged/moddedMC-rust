@@ -44,6 +44,7 @@ mod diving_helmet;
 mod drowned_diving_gear;
 mod face_decor;
 mod ferrouslime;
+mod forsaken;
 mod formations;
 mod galena;
 mod heart;
