@@ -110,32 +110,31 @@ pub(super) fn ordinary_collisions(
             continue;
         };
         let active = spans(moving, graph);
-        let counterpart = trains
-            .iter()
-            .filter_map(|other| {
-                if other.id == moving.id
-                    || hit.contains(&other.id)
-                    || other.station.dimension != moving.station.dimension
-                    || other.portable_definition().is_some()
-                {
-                    return None;
-                }
-                let other_spans = spans(other, other.graph(network)?);
-                let point = active.iter().find_map(|&a| {
-                    other_spans.iter().find_map(|&b| {
-                        let point = intersect(a, b)?;
-                        // Use a physical contact in the resident world, not an
-                        // overlap against a virtual/unloaded carriage.
-                        super::targeting::state_at(
-                            world,
-                            crate::pos([point.x, point.y, point.z].map(|p| p.floor() as i32)),
-                        )?;
-                        Some(point)
-                    })
-                })?;
-                Some((other.id, point))
-            })
-            .next();
+        let counterpart = trains.iter().find_map(|other| {
+            if other.id == moving.id
+                || hit.contains(&other.id)
+                || other.station.dimension != moving.station.dimension
+                || other.portable_definition().is_some()
+            {
+                return None;
+            }
+            let other_spans = spans(other, other.graph(network)?);
+            let point = active.iter().find_map(|&a| {
+                other_spans.iter().find_map(|&b| {
+                    let point = intersect(a, b)?;
+                    // Use a physical contact in the resident world, not an
+                    // overlap against a virtual/unloaded carriage.
+                    super::targeting::state_at(
+                        world,
+                        super::targeting::pos(
+                            [point.x, point.y, point.z].map(|p| p.floor() as i32),
+                        ),
+                    )?;
+                    Some(point)
+                })
+            })?;
+            Some((other.id, point))
+        });
         if let Some((id, point)) = counterpart {
             hit.extend([moving.id, id]);
             collisions.push(([moving.id, id], point));

@@ -948,6 +948,7 @@ impl TrainRuntime {
         let mut occupancy_changed = reload;
         let mut changed_blocks = Vec::new();
         let mut crash_effects = Vec::new();
+        let mut crash_players = Vec::new();
         for train in trains.iter_mut() {
             let Some(shown) = self.shown.get_mut(&train.id) else {
                 continue;
@@ -1224,6 +1225,9 @@ impl TrainRuntime {
                 ));
                 for train in trains.iter_mut().filter(|train| ids.contains(&train.id)) {
                     if let Some(mut driver) = self.drivers.remove(&train.id) {
+                        if driver.remote.is_none() {
+                            crash_players.push(driver.player);
+                        }
                         driver.stop_driving(world);
                     }
                     self.schedules.remove(&train.id);
@@ -1299,6 +1303,13 @@ impl TrainRuntime {
             self.drivers.clear();
             self.schedules.clear();
             return false;
+        }
+        if let Some(entities) = ENTITIES.get() {
+            for player in crash_players {
+                entities.with_entity(world, player, |player| {
+                    message(player, "Train derailed in a collision");
+                });
+            }
         }
         for (point, power) in crash_effects {
             if let Some(power) = power {
