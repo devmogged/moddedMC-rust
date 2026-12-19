@@ -89,6 +89,8 @@ client-step 5 slot_click {"slot":33,"button":0}
 client-step 5 slot_click {"slot":0,"button":0}
 client read_screen {"tooltip_slot":2}
 client assert_result {"pointer":"/slots/2/count","equals":0}
+cmd experience query TestClient levels
+expect TestClient has 35 experience levels
 client-step 5 slot_click {"slot":0,"button":0}
 client-step 5 slot_click {"slot":33,"button":0}
 client-step 5 slot_click {"slot":34,"button":0}
@@ -101,5 +103,9 @@ client-step 5 slot_click {"slot":36,"button":0}
 client close_screen
 cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:enchantments"."alexscaves:taxing_bellow"
 expect data: 1$
+cmd experience query TestClient levels
+expect TestClient has (?:[0-9]|[12][0-9]|3[0-4]) experience levels
+cmd execute unless entity @a[name=TestClient,nbt={Inventory:[{id:"minecraft:enchanted_book"}]}]
+expect ^Test passed$
 client assert_no_render_errors
 stop

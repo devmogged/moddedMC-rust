@@ -25,7 +25,15 @@ cmd damage @e[tag=tax_witness,limit=1] 1 minecraft:player_attack by diver
 await 8 ^Applied 1 damage to Drowned$
 cmd data modify block 3764 129 3768 Caller set from entity diver UUID
 await-cmd 8 ^Test passed$ && execute if data block 3764 129 3768 Caller
-# The actual Survival anvil compatibility workflow is covered by the client scenario.
+# Direct native admin operation matches the same compatibility rule as the Survival anvil.
+cmd item replace entity diver weapon.mainhand with alexscaves:magic_conch[minecraft:damage=17,minecraft:enchantments={"minecraft:unbreaking":1}]
+cmd enchant diver alexscaves:taxing_bellow 1
+await 8 cannot support that enchantment|commands.enchant.failed.incompatible
+await-cmd 8 ^Test passed$ && execute unless data entity diver Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:taxing_bellow"
+cmd item replace entity diver weapon.mainhand with alexscaves:magic_conch[minecraft:damage=17,minecraft:enchantments={"minecraft:mending":1}]
+cmd enchant diver alexscaves:taxing_bellow 1
+await 8 cannot support that enchantment|commands.enchant.failed.incompatible
+await-cmd 8 ^Test passed$ && execute unless data entity diver Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:taxing_bellow"
 cmd item replace entity diver weapon.mainhand with alexscaves:magic_conch[minecraft:damage=17,minecraft:custom_data={Marker:6201}]
 cmd enchant diver alexscaves:charting_call 4
 cmd enchant diver alexscaves:lasting_morale 2
