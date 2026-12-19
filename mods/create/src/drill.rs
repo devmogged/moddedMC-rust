@@ -213,23 +213,28 @@ impl Stationary {
             return;
         }
 
-        // Vanilla and ordinary mod blocks retain centered, zero-velocity hopper drops.
-        if !saw
-            && !block.starts_with("minecraft:")
-            && world
-                .block_movement_properties(target)
-                .is_none_or(|state| state.has_block_entity)
-        {
-            // A stationary drill can leave the real block entity break in charge
-            // of its loot. A pre-roll followed by destruction without drops loses
-            // cargo when the owning block packs its inventory on removal.
-            world.destroy(target, true);
-        } else if break_and_drop(world, target, [0.0; 3]) && saw {
-            saw::cut_tree(world, target, facing, &block);
-        }
+        finish_stationary_break(world, target, &block, saw, facing);
         self.overlay.clear(world);
         self.progress = 0;
         self.next_tick = IDLE;
+    }
+}
+
+fn finish_stationary_break(world: World<'_>, target: Pos, block: &str, saw: bool, facing: u8) {
+    if !saw && !block.starts_with("minecraft:") {
+        let Some(properties) = world.block_movement_properties(target) else {
+            // Do not roll or destroy a target that is no longer loaded.
+            return;
+        };
+        if properties.has_block_entity {
+            // The owning block may return its inventory inside the drop.
+            world.destroy(target, true);
+            return;
+        }
+    }
+    // Vanilla and ordinary mod blocks retain centered, zero-velocity hopper drops.
+    if break_and_drop(world, target, [0.0; 3]) && saw {
+        saw::cut_tree(world, target, facing, block);
     }
 }
 
