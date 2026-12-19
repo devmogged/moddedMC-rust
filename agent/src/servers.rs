@@ -994,9 +994,11 @@ impl Servers {
                 let mut buf = Vec::new();
                 // Bytes, not `lines()`: one non-UTF-8 byte would end the reader and drop the pipe.
                 while matches!(reader.read_until(b'\n', &mut buf).await, Ok(n) if n > 0) {
-                    let line = String::from_utf8_lossy(&buf)
-                        .trim_end_matches(['\r', '\n'])
-                        .to_owned();
+                    // Drop only the terminator, as `lines()` did: one LF, then one CR before it.
+                    let text = buf
+                        .strip_suffix(b"\n")
+                        .map_or(&buf[..], |t| t.strip_suffix(b"\r").unwrap_or(t));
+                    let line = String::from_utf8_lossy(text).into_owned();
                     buf.clear();
                     let mut managed = managed.lock().await;
                     // Pumpkin logs this once it accepts players.
