@@ -208,10 +208,23 @@ class Options {
     }
 }
 """
-        scan = port_settings.scan(self.archive({"shop": instance}))
+        escaped = instance.replace(
+            'builder.push("Motor settings");',
+            'builder.push("Motor settings"); redirect(builder);',
+        ).replace(
+            "    Options(Builder builder) {",
+            '    static void redirect(Builder builder) { builder.pop().push("Hidden"); }\n'
+            "    Options(Builder builder) {",
+        ).replace("heaterRate", "redirectedHeaterRate").replace("remoteRange", "redirectedRemoteRange")
+        scan = port_settings.scan(self.archive({"shop": instance, "redirected": escaped}))
         for i in range(len(port_settings.SPECS)):
             owner = f"demo{i}/shop/Options"
             binding = {"path": ["Motor settings", "heatOutput"], "rule": ["i32", 0, 600]}
+            with self.subTest(spec=owner), self.assertRaisesRegex(ValueError, "builder receiver"):
+                port_settings.select(scan, {
+                    "owner": f"demo{i}/redirected/Options",
+                    "startup_scalars": {"redirectedHeaterRate": binding},
+                })
             chosen = port_settings.select(scan, {"owner": owner, "startup_scalars": {"heaterRate": binding}})
             self.assertEqual(chosen["heaterRate"]["defaults"], [30])
             rust = port_settings.module(chosen)

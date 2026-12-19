@@ -70,7 +70,7 @@ def constructor(methods, owner, desc):
     return code, {name: kind for name, kind in fields if writes[name] == 1}
 
 
-def definition(code, i, spec, *, parameter=False, receiver=None, review_key=False):
+def definition(code, i, spec, *, parameter=False, receiver=None, review_key=False, exact_instance=False):
     """Match the entire assignment, including the builder receiver and the default operand."""
     builder = spec + "$Builder"
     name, kind = code[i][2:]
@@ -134,6 +134,8 @@ def definition(code, i, spec, *, parameter=False, receiver=None, review_key=Fals
     if receiver is not None:
         if code[:start] != [receiver]:
             raise ValueError(f"{name}: expected original static builder")
+    elif exact_instance and start != 2:
+        raise ValueError(f"{name}: expected exact startup builder receiver prefix")
     elif start < 2 or code[start-2:start] != [("LOAD", "0"), ("LOAD", "1")]:
         raise ValueError(f"{name}: unknown builder")
     if not parameter and not (bounds[0] <= value <= bounds[1] if bounds else value in (0, 1)):
@@ -173,7 +175,7 @@ def startup_constructor(code, owner, spec, fields, writes):
             scopes.append(section)
             sections.add(tuple(scopes))
         elif op[:2] == ("PUTFIELD", owner) and fields.get(op[2]) == op[3] and writes[op[2:]] == 1:
-            row = definition(step, len(step)-1, spec, review_key=True)
+            row = definition(step, len(step)-1, spec, review_key=True, exact_instance=True)
             key = (*scopes, row["key"])
             if not port_config_static.ID.fullmatch(key[-1]) or key in seen or key in sections:
                 raise ValueError("ambiguous instance setting")
