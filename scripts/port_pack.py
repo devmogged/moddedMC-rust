@@ -159,7 +159,7 @@ def machines(cases):
             yield "\n".join(steps(groups[family])) + "\n"
 
 
-def combine(directory, dependencies, reports, selected):
+def combine(directory, dependencies, reports, selected, *, native_pins=None):
     grouped = port_project.Selection({}, {}, [], {})
     shared = dict(items={}, blocks={}, crops={}, creatures={}, unlocks=[], cases=[], filters=[], materials=[],
                   recipe_unions={}, dependencies={k: v.sha256 for k, v in dependencies.items()})
@@ -192,13 +192,13 @@ def combine(directory, dependencies, reports, selected):
     if len(selected) > 1:
         grouped.steps.extend(machines(shared["cases"]))
     port_jar.write_files(grouped.files)
-    trial = port_project.finish(directory, selected, dependencies, shared, grouped)
+    trial = port_project.finish(directory, selected, dependencies, shared, grouped, native_pins=native_pins)
     shared["tag_preflight"] = port_tags.preflight(shared, reports, dependencies.values())
     port_trial.workspace(directory, members=trial.packages)
     return shared, trial
 
 
-def generate(root, releases, paths, excluded, *, all_stations=False, creative=False):
+def generate(root, releases, paths, excluded, *, all_stations=False, creative=False, native_pins=None):
     """Resolve presence again if a release has no usable native output in this set."""
     active = frozenset(releases)
     seen, conflicts = set(), {}
@@ -207,7 +207,7 @@ def generate(root, releases, paths, excluded, *, all_stations=False, creative=Fa
         if len(seen) > 2 * len(releases) + 1:
             break
         directory = Path(tempfile.mkdtemp(prefix="pack-", dir=root))
-        dependencies = port_recipes.stage_dependencies(paths, directory, None)
+        dependencies = port_recipes.stage_dependencies(paths, directory, None, native_pins=native_pins)
         group = providers(releases, active, dependencies)
         blocked = overlaps(releases, group, dependencies) | conflicts
         reports, selected = {}, {}
@@ -226,7 +226,7 @@ def generate(root, releases, paths, excluded, *, all_stations=False, creative=Fa
             continue
         if not selected:
             return directory, reports, {}, {}, None
-        shared, trial = combine(directory, dependencies, reports, selected)
+        shared, trial = combine(directory, dependencies, reports, selected, native_pins=native_pins)
         members = {p: (reports[p], s.resources) for p, s in selected.items()}
         return directory, reports, members, shared, trial
     raise ValueError("unstable mod-presence conditions, review affected releases individually")
@@ -273,11 +273,11 @@ def exclude_failed(directory, members, shared, issues, excluded):
             paths[path] = "live check: " + detail
 
 
-def assemble(root, releases, args):
+def assemble(root, releases, args, *, native_pins=None):
     excluded, history = {}, []
     for _ in range(3):
         case = generate(root, releases, args.dependency, excluded, all_stations=args.all_stations,
-                        creative=args.catalog)
+                        creative=args.catalog, native_pins=native_pins)
         directory, reports, members, shared, trial = case
         attempt = dict(directory=directory.name, status="generated" if trial else "review",
                        releases={p: r["sha256"] for p, r in reports.items()},
@@ -344,13 +344,15 @@ def artifacts(root, directory, members, shared):
 
 def run(args):
     start = time.monotonic()
-    releases = catalog(port_suite.inputs(args.sources), args.basin_bucket, args.creatures,
-                       port_suite.dependency_effects(args))
+    entries = port_suite.inputs(args.sources)
+    effects = port_suite.dependency_effects(args)
+    releases = catalog(entries, args.basin_bucket, args.creatures, effects)
     parent = port_trial.ROOT / "cache/port-trials"
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="joint-", dir=parent))
     print(f"Output {root}", flush=True)
-    (directory, reports, members, shared, trial), history = assemble(root, releases, args)
+    (directory, reports, members, shared, trial), history = assemble(root, releases, args,
+                                                                     native_pins=effects.native_pins)
     rows = []
     status = "verified subset" if args.verify else "generated"
     for name, report in reports.items():
