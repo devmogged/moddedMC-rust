@@ -170,7 +170,6 @@ pub(crate) fn sneak_placement(p: &Placement<'_>, storage: &Storage, wet: bool) -
         || chest.facing % 2 == direction % 2
         || packing::is_packed_bytes(&neighbor.nbt)
         || crate::linked_storage::has_marker(&neighbor.nbt)
-        || crate::compression::blocks_fallback(&neighbor.nbt)
     {
         return None;
     }
@@ -231,7 +230,6 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
             || !chest.matches(other)
             || packing::is_packed_bytes(&neighbor.nbt)
             || crate::linked_storage::has_marker(&neighbor.nbt)
-            || crate::compression::blocks_fallback(&neighbor.nbt)
         {
             continue;
         }
@@ -240,7 +238,7 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
         } else {
             ((other_pos, &neighbor), (pos, &current))
         };
-        let Some((left_data, right_data)) = join_upgrades(left, right) else {
+        let Some((left_data, right_data)) = join_upgrades(world, left, right) else {
             continue;
         };
         let (Some(next), Some(next_other)) = (chest.with_half(half), other.with_half(other_half))
@@ -288,7 +286,11 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
     }
 }
 
-fn join_upgrades(left: &EntitySnapshot, right: &EntitySnapshot) -> Option<(Vec<u8>, Vec<u8>)> {
+fn join_upgrades(
+    world: World<'_>,
+    left: &EntitySnapshot,
+    right: &EntitySnapshot,
+) -> Option<(Vec<u8>, Vec<u8>)> {
     let storage = storage(right.state)?;
     let mut left: Compound = fastnbt::from_bytes(&left.nbt).ok()?;
     let mut right: Compound = fastnbt::from_bytes(&right.nbt).ok()?;
@@ -304,7 +306,14 @@ fn join_upgrades(left: &EntitySnapshot, right: &EntitySnapshot) -> Option<(Vec<u
     if tier_changed {
         locking::set_tier(&mut left, tier);
     }
-    if !moved && !synchronized && !tier_changed && !size_changed && !left_size_changed {
+    let compression = crate::compression::rebind_on_join(world, storage, &mut left, &mut right)?;
+    if !moved
+        && !synchronized
+        && !tier_changed
+        && !size_changed
+        && !left_size_changed
+        && !compression
+    {
         return Some((Vec::new(), Vec::new()));
     }
     if moved {
@@ -421,7 +430,17 @@ impl Container {
                 }) {
                     let other = world.entity_snapshot(other_pos)?;
                     let other_data: Compound = fastnbt::from_bytes(&other.nbt).ok()?;
-                    if other.state != other_state || packing::is_packed(&other_data) {
+                    let secondary = if chest.half == LEFT {
+                        &data
+                    } else {
+                        &other_data
+                    };
+                    if other.state != other_state
+                        || packing::is_packed(&other_data)
+                        || crate::compression::has_mode(secondary)
+                    {
+                        // A joined shape cannot expose the old left partition
+                        // while the paid upgrade is still being moved.
                         return None;
                     }
                     let other_slots = crate::upgrade_slots::inventory_count(storage, &other_data);

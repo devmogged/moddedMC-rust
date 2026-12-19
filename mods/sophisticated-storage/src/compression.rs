@@ -226,6 +226,53 @@ fn prepare(
     Some(())
 }
 
+/// The released join leaves each half's physical cargo in its own slot range.
+/// An upgrade moved from the left runs its add lifecycle on the new primary.
+pub(crate) fn rebind_on_join(
+    world: World<'_>,
+    storage: &crate::blocks::Storage,
+    left: &mut Compound,
+    right: &mut Compound,
+) -> Option<bool> {
+    let (left_mode, right_mode) = (has_mode(left), has_mode(right));
+    if !left_mode && !right_mode {
+        return Some(false);
+    }
+    if left_mode && right_mode
+        || crate::links::controller_in(left).is_some()
+        || crate::links::controller_in(right).is_some()
+    {
+        return None;
+    }
+    let installed_owner = if left_mode { &*left } else { &*right };
+    if !active(storage, installed_owner)
+        || width(installed_owner)? > crate::upgrade_slots::inventory_count(storage, installed_owner)
+    {
+        return None;
+    }
+    if !left_mode {
+        // The primary did not change, so neither its persisted width nor its
+        // exact Compression contents should be reinterpreted.
+        return Some(false);
+    }
+    let count = crate::upgrade_slots::count(storage, right);
+    let before = crate::stack_upgrades::read_slots(right, count)?;
+    let after = crate::stack_upgrades::read_slots(left, count)?;
+    let mut destination = Inventory::read_storage(&fastnbt::to_bytes(&*right).ok()?, storage)?;
+    prepare(world, storage, &mut destination, &before, &after)?;
+    right.insert(
+        PHYSICAL_MODE.into(),
+        destination.entity_data().get(PHYSICAL_MODE)?.clone(),
+    );
+    right.insert(
+        BANK_SIZE.into(),
+        destination.entity_data().get(BANK_SIZE)?.clone(),
+    );
+    left.remove(PHYSICAL_MODE)?;
+    left.remove(BANK_SIZE);
+    Some(true)
+}
+
 /// A partition belongs entirely to the ordinary primary's physical slots.
 fn owns_partition(container: &crate::double_chests::Container, width: usize) -> bool {
     container.shared_bank().is_none()

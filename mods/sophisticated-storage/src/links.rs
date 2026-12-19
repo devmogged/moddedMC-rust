@@ -156,8 +156,11 @@ pub(crate) fn placement(p: Placement<'_>) -> Option<u32> {
 }
 
 pub(crate) fn controller_of(saved: &[u8]) -> Option<Pos> {
-    let saved: Compound = fastnbt::from_bytes(saved).ok()?;
-    read_pos(saved.get(ROOT)?)
+    controller_in(&fastnbt::from_bytes(saved).ok()?)
+}
+
+pub(crate) fn controller_in(data: &Compound) -> Option<Pos> {
+    read_pos(data.get(ROOT)?)
 }
 
 pub(crate) fn seeds(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<(Pos, bool)> {
