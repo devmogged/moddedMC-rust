@@ -203,7 +203,8 @@ def discrepancies(report, checks, log):
 
 
 def dependency_effects(args):
-    providers = port_effects.providers(args.dependency_jar, args.dependency)
+    providers = port_effects.providers(args.dependency_jar, args.dependency,
+                                      plain_pins=getattr(args, "plain_properties_provider", ()))
     args.asset_jar.extend(p for p in args.dependency_jar if p not in args.asset_jar)
     return providers
 
@@ -211,6 +212,9 @@ def dependency_effects(args):
 def asset_options(parser):
     parser.add_argument("--dependency-jar", type=Path, action="append", default=[],
                         help="Java release for a trusted --dependency, supplying item profiles, effects and assets")
+    parser.add_argument("--plain-properties-provider", action="append", default=[],
+                        metavar="MOD_ID:JAVA_SHA256:MMC_SHA256",
+                        help="explicitly pin both canonical dependency artifacts before importing plain block items")
     parser.add_argument("--asset-jar", type=Path, action="append", default=[], help="local assets of a dependency")
     parser.add_argument("--asset-library", type=Path, action="append", default=[],
                         help="search a local directory or release manifest for referenced textures and models")

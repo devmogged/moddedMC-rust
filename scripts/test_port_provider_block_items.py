@@ -38,19 +38,46 @@ class PlainDependencyProperties(JavaFixture):
                 jar.writestr("META-INF/neoforge.mods.toml", f'[[mods]]\nmodId="{path.stem}"\n')
                 jar.write(self.root / "demo/Provider.class", "demo/Provider.class")
         native = [self.root / "demo.mmc", self.root / "other.mmc"]
+        java_hash = port_effects.sha256_file(provider)
+        with self.assertRaisesRegex(ValueError, "missing"):
+            port_effects.providers([provider], native, plain_pins=[f"demo:{java_hash}:" + "1"*64])
+        for package in native:
+            with ZipFile(package, "w") as archive:
+                archive.writestr("mod.json", '{"id":"' + package.stem + '"}')
+        native_hash = port_effects.sha256_file(native[0])
+        pin = f"demo:{java_hash}:{native_hash}"
         with self.assertRaisesRegex(ValueError, "matching native"):
             port_effects.providers([provider], [])
-        linked = port_effects.providers([provider], native)
-        self.assertEqual(list(linked.plain_properties), [("demo/Provider", "fresh", f"()L{PROPS};")])
+        self.assertFalse(port_effects.providers([provider], native).plain_properties)
+        with self.assertRaisesRegex(ValueError, "Java release"):
+            port_effects.providers([provider], native, plain_pins=[f"demo:{'0'*64}:{native_hash}"])
+        with self.assertRaisesRegex(ValueError, "native package"):
+            port_effects.providers([provider], native, plain_pins=[f"demo:{java_hash}:{'0'*64}"])
+        renamed = self.root / "forged.mmc"
+        native[0].rename(renamed)
+        with self.assertRaisesRegex(ValueError, "canonical"):
+            port_effects.providers([provider], [renamed], plain_pins=[pin])
+        renamed.rename(native[0])
+        linked = port_effects.providers([provider], native, plain_pins=[pin])
+        method, = linked.plain_properties
+        self.assertEqual(method, ("demo/Provider", "fresh", f"()L{PROPS};"))
+        self.assertEqual(linked.plain_properties[method]["native_sha256"], native_hash)
         self.assertFalse(port_effects.plain_property_bindings(linked, SimpleNamespace(
             hashes={("class", "demo/Provider.class"): "shadowed"})))
-        self.assertFalse(port_effects.providers([provider, other], native).plain_properties)
+        self.assertFalse(port_effects.providers([provider, other], native, plain_pins=[pin]).plain_properties)
         versioned = "META-INF/versions/25/demo/Provider.class"
         self.assertFalse(port_effects.plain_property_bindings(linked, SimpleNamespace(
             hashes={("class", versioned): "alternate"})))
         with ZipFile(provider, "a") as jar:
             jar.write(self.root / "demo/Provider.class", versioned)
-        self.assertFalse(port_effects.providers([provider], native).plain_properties)
+        java_hash = port_effects.sha256_file(provider)
+        self.assertFalse(port_effects.providers(
+            [provider], native, plain_pins=[f"demo:{java_hash}:{native_hash}"]).plain_properties)
+        with ZipFile(native[0], "w") as archive:
+            archive.writestr("mod.json", '{"id":"imposter"}')
+        forged_package = port_effects.sha256_file(native[0])
+        with self.assertRaisesRegex(ValueError, "named after its package ID"):
+            port_effects.providers([provider], native, plain_pins=[f"demo:{java_hash}:{forged_package}"])
 
 
 class PlainDependencyBlock(unittest.TestCase):
