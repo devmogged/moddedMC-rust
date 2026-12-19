@@ -31,7 +31,7 @@ struct ServerSettings {
 struct Settings {
     max_track_placement_length: Option<i32>,
     max_assembly_length: Option<i32>,
-    max_bogey_count: Option<usize>,
+    max_bogey_count: Option<i32>,
 }
 
 impl From<Settings> for BuildLimits {
@@ -49,6 +49,7 @@ impl From<Settings> for BuildLimits {
             bogeys: settings
                 .max_bogey_count
                 .filter(|v| (1..=200).contains(v))
+                .and_then(|v| usize::try_from(v).ok())
                 .unwrap_or(default.bogeys),
         }
     }
@@ -117,7 +118,7 @@ mod tests {
     #[test]
     fn invalid_bound_does_not_discard_valid_sibling() {
         let value =
-            limits("[trains]\nmaxTrackPlacementLength=129\nmaxAssemblyLength=9\nmaxBogeyCount=0");
+            limits("[trains]\nmaxTrackPlacementLength=129\nmaxAssemblyLength=9\nmaxBogeyCount=-1");
         assert_eq!((value.track, value.assembly, value.bogeys), (32, 9, 20));
     }
 }
