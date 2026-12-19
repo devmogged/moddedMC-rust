@@ -34,6 +34,8 @@ serde_json.workspace = true
 serde = { version = "1", features = ["derive"] }
 tempfile = "3"
 rayon = { version = "1.12", default-features = false }
+arc-swap = { version = "1.9", default-features = false }
+rustc-hash = "2.1"
 
 [lints]
 workspace = true

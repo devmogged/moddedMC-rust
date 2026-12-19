@@ -1,5 +1,5 @@
 # A Survival player brews the 2.0.2 Magnetizing recipe and becomes susceptible to a live magnet.
-mods target\mods\alexscaves.mmc
+mods target/mods/alexscaves.mmc
 start
 cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 0 0 15 15
