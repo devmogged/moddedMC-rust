@@ -119,7 +119,9 @@ bot inventory-click 0 left
 wait 0.3
 bot inventory-close
 # The powered low-signal feeder must not dispatch. Its sibling is independent.
-await-cmd 20 ^Test passed$ && execute unless data block 3 150 -2 refinedstorage_interface.stock."0" if data block 3 150 -1 refinedstorage_autocrafting{locked:1b} if data block 2 150 0 refinedstorage_interface.stock."0"{id:"minecraft:stick",count:1} if data block 1 150 0 refinedstorage_autocrafting{lm:2,locked:1b}
+await-cmd 8 ^Test passed$ && execute unless data block 3 150 -2 refinedstorage_interface.stock."0" if data block 3 150 -1 refinedstorage_autocrafting{lm:5,locked:1b}
+await-cmd 15 ^Test passed$ && execute if data block 2 150 0 refinedstorage_interface.stock."0"{id:"minecraft:stick",count:1}
+await-cmd 10 ^Test passed$ && execute if data block 1 150 0 refinedstorage_autocrafting{lm:2,locked:1b}
 cmd setblock 3 151 -1 minecraft:air
 await-cmd 25 ^Test passed$ && execute if data block 3 150 -2 refinedstorage_interface.stock."0"{id:"minecraft:stick",count:1} if data block 2 150 0 refinedstorage_interface.stock."0"{id:"minecraft:stick",count:1} unless data block -2 150 0 refinedstorage_interface.stock."0" if data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0]
 cmd tp tester -2.5 150 -2.5 0 0

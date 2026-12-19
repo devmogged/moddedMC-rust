@@ -5280,6 +5280,16 @@ fn sink_container<'w>(
 fn machine_empty(api: Runtime, world: World<'_>, site: Pos) -> Option<bool> {
     let node = loaded_node(api, world, site).ok()??;
     let target = transfer::endpoint(site, node.face)?;
+    if loaded_node(api, world, target.pos)
+        .ok()
+        .flatten()
+        .is_some_and(|node| node.role == Role::Interface)
+    {
+        // Fabric exposes the Interface's same nine real export cells to its
+        // item and fluid handlers; ghost requests and upgrades aren't stock.
+        return settings::load::<interface::Interface>(world, target.pos)
+            .map(|interface| interface.stock.iter().all(Option::is_none));
+    }
     let item_empty = api
         .containers
         .at(world, target.pos, target.face)
