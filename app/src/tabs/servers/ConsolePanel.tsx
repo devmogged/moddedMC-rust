@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SendHorizontal } from "lucide-react";
 import { api, type Device, type ServerInfo } from "~/api";
 import { Button } from "~/components/ui/button";
@@ -9,8 +9,29 @@ import { cn } from "~/lib/utils";
 
 const MAX_LINES = 2000;
 
+type Line = { seq: number; text: string };
+
+/** One console row; memoized so a new line renders only itself. */
+const Row = memo(function Row({ text }: { text: string }) {
+  return (
+    <div
+      className={cn(
+        "whitespace-pre-wrap break-all",
+        /\b(ERROR|panicked)\b/.test(text) && "text-destructive-foreground",
+        /\bWARN\b/.test(text) && "text-warning-foreground",
+      )}
+    >
+      {text}
+    </div>
+  );
+});
+
 export function ConsolePanel({ device, server }: { device: Device; server: ServerInfo }) {
-  const [lines, setLines] = useState<string[]>([]);
+  const [lines, setLines] = useState<Line[]>([]);
+  // Lines that arrived since the last frame: a flood or the backlog replay is one update per frame.
+  const pending = useRef<Line[]>([]);
+  const frame = useRef<number | null>(null);
+  const seq = useRef(0);
   const [connected, setConnected] = useState(false);
   const [command, setCommand] = useState("");
   const [history, setHistory] = useState<string[]>([]);
@@ -30,7 +51,16 @@ export function ConsolePanel({ device, server }: { device: Device; server: Serve
         retry = window.setTimeout(open, 2000);
         return;
       }
-      setLines((l) => (l.length >= MAX_LINES ? [...l.slice(-MAX_LINES + 1), line] : [...l, line]));
+      pending.current.push({ seq: seq.current++, text: line });
+      frame.current ??= requestAnimationFrame(() => {
+        frame.current = null;
+        const batch = pending.current;
+        pending.current = [];
+        setLines((l) => {
+          const next = l.concat(batch);
+          return next.length > MAX_LINES ? next.slice(-MAX_LINES) : next;
+        });
+      });
     });
     const open = async () => {
       try {
@@ -40,6 +70,7 @@ export function ConsolePanel({ device, server }: { device: Device; server: Serve
           return;
         }
         // The agent replays its backlog on every connect.
+        pending.current = [];
         setLines([]);
         idRef.current = id;
         setConnected(true);
@@ -59,6 +90,8 @@ export function ConsolePanel({ device, server }: { device: Device; server: Serve
     return () => {
       alive = false;
       window.clearTimeout(retry);
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+      frame.current = null;
       unlisten.then((f) => f());
       if (idRef.current !== null) api.consoleClose(idRef.current);
       idRef.current = null;
@@ -96,18 +129,7 @@ export function ConsolePanel({ device, server }: { device: Device; server: Serve
         {lines.length === 0 ? (
           <span className="text-muted-foreground">{connected ? "No output yet." : "Connecting…"}</span>
         ) : (
-          lines.map((line, i) => (
-            <div
-              key={i}
-              className={cn(
-                "whitespace-pre-wrap break-all",
-                /\b(ERROR|panicked)\b/.test(line) && "text-destructive-foreground",
-                /\bWARN\b/.test(line) && "text-warning-foreground",
-              )}
-            >
-              {line}
-            </div>
-          ))
+          lines.map((line) => <Row key={line.seq} text={line.text} />)
         )}
       </div>
       <form

@@ -20,7 +20,7 @@ Follow [Build from source](README.md#build-from-source) for the Windows setup an
 
 ## Verify your change
 
-Use `.\scripts\check.ps1 -Changed` locally for root formatting, strict Clippy and tests. For host or engine changes, also run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets` and `cargo test --workspace` in `engine/`.
+Use `.\scripts\check.ps1 -Changed` locally for root formatting, strict Clippy and tests. For host or engine changes, also run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets` and `cargo test --workspace` in `engine/`. For the desktop app, run `npm run check` in `app/`, and `cargo clippy --all-targets` and `cargo test` in `app/src-tauri/`. CI runs these on Windows when `app/` changes.
 
 | Change | Evidence to include |
 | --- | --- |
