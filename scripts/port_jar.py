@@ -733,6 +733,8 @@ def main(argv=None):
     action.add_argument("--cook", type=Path, help="check cooking time, consumption and outputs in ticking stations")
     action.add_argument("--pot", type=Path, help="check cooking time, consumption and output in Farmer's Delight pots")
     action.add_argument("--board", type=Path, help="check cutting board tools, ingredient debit, wear and outputs")
+    parser.add_argument("--board-random", action="store_true",
+                        help="also sample mixed guaranteed and single-item chance outputs with --board")
     action.add_argument("--basin", type=Path, help="check powered Create mixing and compacting recipes")
     action.add_argument("--bottling", type=Path, help="check Create spout and item drain transfers")
     action.add_argument("--grind", type=Path, help="check powered Create millstones and crushing wheels")
@@ -763,6 +765,8 @@ def main(argv=None):
         parser.error("--methods requires --against")
     scenario = (args.craft or args.stonecut or args.smith or args.cook or args.basin or args.grind
                 or args.bottling or args.fan or args.depot or args.apply_block or args.mechanical or args.pot or args.board)
+    if args.board_random and not args.board:
+        parser.error("--board-random requires --board")
     if args.shared_state is not None and not args.apply_block:
         parser.error("--shared-state requires --apply-block")
     if args.extend_tags and (not args.port or not args.select or args.init or scenario or args.wear):
