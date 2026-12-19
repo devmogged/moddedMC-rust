@@ -560,7 +560,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                 raise ValueError("loader conditions")
             if board or pot or args.basin or bottling or depot or mechanical or args.grind or args.fan:
                 if board:
-                    case = port_board.case_for(value, tags, competing)
+                    case = port_board.case_for(value, tags, competing,
+                                               random_outputs=getattr(args, "board_random", False))
                 elif pot:
                     case = port_pot.case_for(value, tags)
                     case["recipe"] = item(recipe_id)
