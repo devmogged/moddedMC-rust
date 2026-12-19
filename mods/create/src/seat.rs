@@ -230,6 +230,7 @@ pub(crate) fn board_train(
         {
             return None;
         }
+        let rider = leashed_passenger(world, player);
         if let Some(id) = saved {
             let uuid = entities.with_entity(world, id, |entity| {
                 is_train_carrier(entity)
@@ -242,9 +243,23 @@ pub(crate) fn board_train(
                 }
                 entities.with_entity(world, rider, |rider| rider.stop_riding());
             }
-            return player.start_riding(id, true).then_some(uuid);
+            let mounted = rider.map_or_else(
+                || player.start_riding(id, true),
+                |rider| {
+                    entities.with_entity(world, rider, |mob| mob.start_riding(id, true))
+                        == Some(true)
+                },
+            );
+            return mounted.then_some(uuid);
         }
-        let id = sit_down(world, position, player)?;
+        let id = rider.map_or_else(
+            || sit_down(world, position, player),
+            |rider| {
+                entities
+                    .with_entity(world, rider, |mob| sit_down(world, position, mob))
+                    .flatten()
+            },
+        )?;
         let uuid = entities
             .with_entity(world, id, |entity| {
                 let uuid = mobs.uuid(entity)?;
@@ -252,7 +267,11 @@ pub(crate) fn board_train(
             })
             .flatten();
         if uuid.is_none() {
-            player.stop_riding();
+            if let Some(rider) = rider {
+                entities.with_entity(world, rider, |mob| mob.stop_riding());
+            } else {
+                player.stop_riding();
+            }
             entities.with_entity(world, id, |entity| entity.discard());
         }
         uuid
@@ -319,6 +338,42 @@ struct ItemId {
     id: String,
 }
 
+/// SeatBlock.getLeashed under the released default (seatHostileMobs=true).
+/// Read the host's actual leash holder; proximity or merely holding a lead
+/// does not authorize moving a mob.
+fn leashed_passenger(world: World<'_>, player: Entity<'_>) -> Option<i32> {
+    let entities = ENTITIES.get()?;
+    let mobs = moddedmc_api::mobs::require().ok()?;
+    let body = player.body()?;
+    entities
+        .entities_matching(
+            world,
+            body.min.map(|n| n - 10.0),
+            body.max.map(|n| n + 10.0),
+            player.id(),
+            0,
+        )
+        .into_iter()
+        .find(|&id| {
+            entities.with_entity(world, id, |mob| {
+                let kind = mob.type_id();
+                kind != "shulker"
+                    && mob.view().is_some_and(|view| {
+                        view.kind & (ENTITY_PLAYER | ENTITY_LIVING) == ENTITY_LIVING
+                    })
+                    && mobs.health(mob).is_some_and(|(health, _)| health > 0.0)
+                    && mobs.leash_holder(mob) == Some(player.id())
+                    && !TAGS.get().is_some_and(|tags| {
+                        tags.contains(
+                            "entity_type",
+                            "create:ignore_seat",
+                            &format!("minecraft:{kind}"),
+                        )
+                    })
+            }) == Some(true)
+        })
+}
+
 pub fn use_item_on(context: &UseBlock<'_>, selector: &str) -> BlockUseResult {
     let Some(player) = context.player else {
         return BlockUseResult::Pass;
@@ -378,7 +433,16 @@ pub fn use_item_on(context: &UseBlock<'_>, selector: &str) -> BlockUseResult {
             BlockUseResult::Fail
         };
     }
-    if sit_down(world, pos, player).is_some() {
+    let seated = leashed_passenger(world, player).map_or_else(
+        || sit_down(world, pos, player).is_some(),
+        |rider| {
+            ENTITIES.get().is_some_and(|entities| {
+                entities.with_entity(world, rider, |mob| sit_down(world, pos, mob).is_some())
+                    == Some(true)
+            })
+        },
+    );
+    if seated {
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail
