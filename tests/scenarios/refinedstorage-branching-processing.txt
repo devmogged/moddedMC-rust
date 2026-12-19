@@ -90,12 +90,12 @@ wait 0.25
 bot inventory-click 0 left
 wait 0.3
 bot inventory-close
-await-cmd 25 ^Test passed$ && execute unless data block -2 150 0 refinedstorage_interface.stock."0" if data block -1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PatternSeal:111}}}}] unless data block -1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:stick",components:{"minecraft:custom_data":{PatternSeal:111}}}}]
+await-cmd 25 ^Test passed$ && execute unless data block -2 150 0 refinedstorage_interface.stock."0" if data block -1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:stick",components:{"minecraft:custom_data":{PatternSeal:111}}}}] unless data block -1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:stick",components:{"minecraft:custom_data":{PatternSeal:111}}}}]
 bot quit
 stop
 start
 cmd forceload add -7 -7 7 7
-await-cmd 30 ^Test passed$ && execute unless data block -2 150 0 refinedstorage_interface.stock."0" if data block -1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PatternSeal:111}}}}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:0b}].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}]
+await-cmd 30 ^Test passed$ && execute unless data block -2 150 0 refinedstorage_interface.stock."0" if data block -1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:stick",components:{"minecraft:custom_data":{PatternSeal:111}}}}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:0b}].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}]
 cmd setblock 3 150 1 minecraft:cauldron
 botstart tester
 await 30 \[bot\] joined as tester
