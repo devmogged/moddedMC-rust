@@ -1,0 +1,48 @@
+# Alex's Caves 2.0.2 registers the released FallingBlock subclasses also seen by a moving Create Drill.
+mods target/mods/create.mmc target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2650.5 100 2654.5
+cmd forceload add 2639 2639 2658 2658
+await-cmd 24 ^Test passed$ && execute if loaded 2639 100 2639 if loaded 2658 104 2658
+cmd fill 2640 98 2640 2658 98 2658 minecraft:stone
+cmd fill 2640 99 2640 2658 108 2658 minecraft:air
+cmd setblock 2645 100 2645 create:creative_motor[facing=up]
+await-cmd 10 Speed=0 Stress= && kinetics 2645 100 2645 0
+cmd setblock 2645 101 2645 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2642 101 2645 2644 101 2645 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2646 101 2645 minecraft:slime_block
+cmd setblock 2646 102 2645 create:mechanical_drill[facing=east]
+cmd setblock 2646 101 2644 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd setblock 2648 102 2645 minecraft:oak_planks
+cmd setblock 2648 103 2645 alexscaves:unrefined_waste
+cmd setblock 2648 104 2645 alexscaves:guano_block
+cmd setblock 2648 105 2645 alexscaves:metal_swarf
+cmd setblock 2648 106 2645 minecraft:sandstone
+await-cmd 12 \bregistered_column_ready$ && execute if block 2648 102 2645 minecraft:oak_planks if block 2648 103 2645 alexscaves:unrefined_waste if block 2648 104 2645 alexscaves:guano_block if block 2648 105 2645 alexscaves:metal_swarf if block 2648 106 2645 minecraft:sandstone run say registered_column_ready
+cmd tick rate 5
+cmd kinetics 2645 100 2645 -128
+# Confirm the released top member of the column, not the lower supported aim, drops first.
+await-cmd 35 \bregistered_column_takes_swarf_first$ && execute if block 2648 102 2645 minecraft:oak_planks if block 2648 103 2645 alexscaves:unrefined_waste if block 2648 104 2645 alexscaves:guano_block unless block 2648 105 2645 alexscaves:metal_swarf if data block 2645 101 2645 Piston.Contraption.Blocks.BlockList[{Data:{Items:[{id:"alexscaves:metal_swarf",count:1}]}}] run say registered_column_takes_swarf_first
+cmd tick rate 20
+await-cmd 35 \bregistered_column_exact_payout$ && execute if data block 2649 101 2644 {Items:[{id:"alexscaves:metal_swarf",count:1},{id:"alexscaves:guano",count:4},{id:"alexscaves:unrefined_waste",count:1},{id:"minecraft:oak_planks",count:1}]} unless data block 2649 101 2644 Items[{id:"alexscaves:guano_layer"}] unless entity @e[type=minecraft:item,x=2648.5,y=102.5,z=2645.5,distance=..5] run say registered_column_exact_payout
+# Guano Layer has native falling physics but is only Java Fallable, not FallingBlock.
+cmd setblock 2645 100 2651 create:creative_motor[facing=up]
+await-cmd 10 Speed=0 Stress= && kinetics 2645 100 2651 0
+cmd setblock 2645 101 2651 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2642 101 2651 2644 101 2651 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2646 101 2651 minecraft:slime_block
+cmd setblock 2646 102 2651 create:mechanical_drill[facing=east]
+cmd setblock 2646 101 2650 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd setblock 2648 102 2651 minecraft:oak_planks
+cmd setblock 2648 103 2651 alexscaves:metal_swarf
+cmd setblock 2648 104 2651 alexscaves:guano_layer[layers=3]
+await-cmd 12 \bfallable_layer_ready$ && execute if block 2648 102 2651 minecraft:oak_planks if block 2648 103 2651 alexscaves:metal_swarf if block 2648 104 2651 alexscaves:guano_layer[layers=3] run say fallable_layer_ready
+cmd tick rate 5
+cmd kinetics 2645 100 2651 -128
+await-cmd 35 \bfallable_layer_not_targeted$ && execute if block 2648 102 2651 minecraft:oak_planks unless block 2648 103 2651 alexscaves:metal_swarf if data block 2645 101 2651 Piston.Contraption.Blocks.BlockList[{Data:{Items:[{id:"alexscaves:metal_swarf",count:1}]}}] run say fallable_layer_not_targeted
+reject-log (?i)panicked|trapped|dependencies missing|\[bot\] error
+bot quit
+stop
