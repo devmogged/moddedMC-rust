@@ -904,7 +904,7 @@ impl Grid {
         dimension: &str,
     ) -> bool {
         (if self.opened.wireless() {
-            crate::wireless_access(api, world, player, self.site)
+            crate::wireless_access(api, world, player, self.site, self.opened)
                 && self.opened.valid(player, dimension, self.site)
         } else {
             crate::within_reach(player, dimension, self.site)

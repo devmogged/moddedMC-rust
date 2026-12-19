@@ -196,13 +196,15 @@ fn config() -> Config {
 pub struct Remote {
     pub slot: u32,
     pub nonce: i64,
+    pub anchor: Option<Pos>,
 }
 
 impl Remote {
-    pub fn new(slot: u32) -> Self {
+    pub fn new(slot: u32, anchor: Option<Pos>) -> Self {
         Self {
             slot,
             nonce: NONCE.fetch_add(1, Ordering::Relaxed) as i64,
+            anchor,
         }
     }
 
@@ -345,7 +347,7 @@ fn charge_bytes(
     };
     let binding: Vec<u8> = binding.iter().map(|b| *b as u8).collect();
     let (bound_dimension, bound_site) = crate::wireless::bound(&binding)?;
-    if bound_dimension != dimension || bound_site != site {
+    if bound_dimension != dimension || bound_site != remote.anchor.unwrap_or(site) {
         return None;
     }
     let after = if creative(id) {
