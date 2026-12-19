@@ -15,6 +15,7 @@ cmd fill 3585 99 3585 3598 99 3598 minecraft:stone
 cmd fill 3585 100 3585 3598 108 3598 minecraft:air
 cmd fill 3589 100 3585 3589 103 3598 minecraft:stone
 cmd fill 3594 100 3585 3594 103 3598 minecraft:stone
+cmd fill 3585 100 3598 3588 103 3598 minecraft:stone
 cmd execute if block 3587 99 3589 minecraft:stone if block 3587 100 3589 minecraft:air
 expect ^Test passed$
 client join
@@ -67,10 +68,15 @@ cmd execute as @e[type=minecraft:drowned,tag=observed_deep_one,limit=1] at @s ru
 cmd execute as @e[type=minecraft:drowned,tag=observed_deep_one,limit=1] at @s if entity @a[name=TestClient,gamemode=survival,distance=7.7..8.3]
 expect ^Test passed\. Count: 1$
 tick 84
-cmd execute as @e[type=minecraft:drowned,tag=observed_deep_one,limit=1] at @s if entity @a[name=TestClient,gamemode=survival,distance=2.5..6.0]
+# Measure the mob's actual displacement, not a lower-bound on how close it
+# can get. The backstop keeps real knockback from walking the player off the platform.
+cmd data get entity @e[type=minecraft:drowned,tag=observed_deep_one,limit=1] Pos
+expect ^Drowned has the following entity data:
+cmd execute if entity @e[type=minecraft:drowned,tag=observed_deep_one,x=3585,y=99,z=3591,dx=3,dy=2,dz=6]
 expect ^Test passed\. Count: 1$
-cmd execute as @e[type=minecraft:drowned,tag=observed_deep_one,limit=1] at @s run tp TestClient ~ ~ ~1.5 180 12
-tick 48
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=3585,y=99,z=3595,dx=3,dy=2,dz=3]
+expect ^Test passed\. Count: 1$
+tick 20
 cmd data get entity TestClient Health
 expect data: (?:17|14|11|8|5|2)(?:\.0)?f$
 cmd data get entity @e[type=minecraft:drowned,tag=observed_deep_one,limit=1] Health
