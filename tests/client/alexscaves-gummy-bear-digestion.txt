@@ -63,6 +63,7 @@ cmd fill 1039 101 1032 1039 104 1032 alexscaves:licoroot[axis=y]
 tick 320
 cmd execute positioned 1039.5 101 1032.5 if entity @e[tag=digesting_bear,distance=..4] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean",components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"}}}}]
 expect ^Test passed
+cmd tp @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}] 1038.5 101 1032.5
 cmd tp TestClient 1038.5 101 1032.5 270 38
 client wait_ticks {"ticks":3}
 tick 20

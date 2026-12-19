@@ -64,6 +64,10 @@ await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={I
 cmd fill 1039 101 1032 1039 104 1032 alexscaves:licoroot[axis=y]
 await-cmd 25 ^Test passed && execute positioned 1039.5 101 1032.5 if entity @e[tag=digesting_bear,distance=..3] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean",components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"}}}}]
 wait 4
+cmd data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state
+# Gather only already emitted, mature drops onto the test pad so random drop
+# velocities don't make manual-bot pickup conflate with the actual payout count.
+cmd tp @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}] 1038.5 101 1032.5
 cmd tp baker 1038.5 101 1032.5
 await 15 \[bot\] teleported to .*1038\.5.*1032\.5
 await-cmd 12 Found (?:3|4) matching item && clear baker alexscaves:jelly_bean 0
