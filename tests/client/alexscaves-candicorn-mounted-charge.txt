@@ -27,6 +27,7 @@ client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 6 use {"ticks":1}
 cmd execute if data entity @e[tag=stock_mount,limit=1] equipment.saddle unless data entity TestClient Inventory[{id:"minecraft:saddle"}]
 expect ^Test passed$
+client look_at {"pos":[1032.5,151.3,1031.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 6 use {"ticks":1}
 cmd execute as TestClient on vehicle if entity @s[type=alexscaves:candicorn,tag=stock_mount]
@@ -40,7 +41,7 @@ expect data: 10(?:\.0)?f$
 cmd kill @e[tag=stock_early]
 client-step 6 key_press {"mapping":"key.forward","phase":"hold"}
 tick 235
-cmd execute positioned 1032.5 150 1031.5 if entity @e[tag=stock_mount,distance=8..]
+cmd execute if entity @e[tag=stock_mount,x=1029,y=149,z=1040,dx=6,dy=4,dz=351]
 expect ^Test passed\. Count: 1$
 cmd attribute @e[tag=stock_mount,limit=1] minecraft:movement_speed get
 expect is 0\.5$
@@ -64,6 +65,13 @@ cmd attribute @e[tag=stock_mount,limit=1] minecraft:movement_speed get
 expect is 0\.15(?:000000596046448)?$
 client-step 8 key_press {"mapping":"key.sneak","ticks":4}
 cmd execute unless data entity @e[tag=stock_mount,limit=1] Passengers
+expect ^Test passed$
+cmd execute at @e[tag=stock_mount,limit=1] run tp TestClient ~ ~ ~-1.8 facing entity @e[tag=stock_mount,limit=1] eyes
+cmd item replace entity TestClient hotbar.0 with minecraft:shears
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:entity.sheep.shear","since_tick":0}
+cmd execute unless data entity @e[tag=stock_mount,limit=1] equipment.saddle if data entity TestClient Inventory[{id:"minecraft:shears",components:{"minecraft:damage":1}}]
 expect ^Test passed$
 client assert_no_render_errors
 stop
