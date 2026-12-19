@@ -1,0 +1,143 @@
+# Create 6.0.10: a moving Dispenser places a paid bucket one cell along its real facing.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2707.5 130 2718.5
+cmd forceload add 2695 2715 2710 2752
+await-cmd 24 ^Test passed$ && execute if loaded 2695 130 2715 if loaded 2710 132 2752
+cmd fill 2695 129 2715 2710 129 2752 minecraft:stone
+cmd fill 2695 130 2715 2710 138 2752 minecraft:air
+cmd setblock 2700 130 2720 create:creative_motor[facing=up]
+await-cmd 10 Speed=0 Stress= && kinetics 2700 130 2720 0
+cmd setblock 2700 131 2720 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2697 131 2720 2699 131 2720 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2701 131 2720 minecraft:slime_block
+cmd setblock 2701 132 2720 minecraft:dispenser[facing=south,triggered=false]
+cmd item replace block 2701 132 2720 container.4 with minecraft:water_bucket
+cmd setblock 2700 132 2721 minecraft:glass
+cmd setblock 2702 132 2721 minecraft:glass
+cmd setblock 2701 132 2722 minecraft:glass
+cmd setblock 2701 131 2721 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if data block 2701 132 2720 Items[{Slot:4b,id:"minecraft:water_bucket",count:1}] if block 2701 132 2721 minecraft:air
+cmd kinetics 2700 130 2720 -128
+await-cmd 16 ^Test passed$ && execute if block 2700 131 2720 create:sticky_mechanical_piston[state=extended] if block 2704 132 2720 minecraft:dispenser[facing=south,triggered=false]
+await-cmd 10 ^Test passed$ && execute if block 2701 132 2721 minecraft:water[level=0] if data block 2704 132 2720 Items[{Slot:4b,id:"minecraft:bucket",count:1}] unless data block 2704 132 2720 Items[{id:"minecraft:water_bucket"}]
+
+# Draw from a waterlogged slab, keep the original sample, then wrap and
+# eject the filled return when its next visited outlet is blocked.
+cmd setblock 2700 130 2726 create:creative_motor[facing=up]
+await-cmd 10 Speed=0 Stress= && kinetics 2700 130 2726 0
+cmd setblock 2700 131 2726 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2697 131 2726 2699 131 2726 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2701 131 2726 minecraft:slime_block
+cmd setblock 2701 132 2726 minecraft:dispenser[facing=south,triggered=false]
+cmd item replace block 2701 132 2726 container.4 with minecraft:bucket 2
+cmd setblock 2701 132 2727 minecraft:oak_slab[type=top,waterlogged=true]
+cmd setblock 2702 132 2727 minecraft:stone
+cmd fill 2701 130 2727 2704 130 2727 minecraft:stone
+cmd fill 2701 132 2728 2704 132 2728 minecraft:glass
+await-cmd 8 ^Test passed$ && execute if block 2701 132 2727 minecraft:oak_slab[type=top,waterlogged=true] if block 2702 132 2727 minecraft:stone
+cmd kinetics 2700 130 2726 -128
+await-cmd 16 ^Test passed$ && execute if block 2700 131 2726 create:sticky_mechanical_piston[state=extended] if block 2704 132 2726 minecraft:dispenser[facing=south,triggered=false]
+await-cmd 12 ^Test passed$ && execute if block 2701 132 2727 minecraft:oak_slab[type=top,waterlogged=false] if block 2702 132 2727 minecraft:stone if data block 2704 132 2726 Items[{Slot:4b,id:"minecraft:bucket",count:1}] unless data block 2704 132 2726 Items[{id:"minecraft:water_bucket"}] if data entity @e[type=minecraft:item,x=2702.5,y=132.5,z=2727.5,distance=..5,limit=1] {Item:{id:"minecraft:water_bucket",count:1}}
+
+# Glass fills a returned water potion without disturbing the source. A later
+# dry cell cannot consume the remaining glass exemplar.
+cmd setblock 2700 130 2732 create:creative_motor[facing=up]
+await-cmd 10 Speed=0 Stress= && kinetics 2700 130 2732 0
+cmd setblock 2700 131 2732 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2697 131 2732 2699 131 2732 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2701 131 2732 minecraft:slime_block
+cmd setblock 2701 132 2732 minecraft:dispenser[facing=south,triggered=false]
+cmd item replace block 2701 132 2732 container.4 with minecraft:glass_bottle 2
+cmd setblock 2700 132 2733 minecraft:glass
+cmd setblock 2702 132 2733 minecraft:glass
+cmd setblock 2701 132 2734 minecraft:glass
+cmd setblock 2701 130 2733 minecraft:stone
+cmd setblock 2701 132 2733 minecraft:oak_slab[type=top,waterlogged=true]
+cmd kinetics 2700 130 2732 -128
+wait 2
+cmd tick freeze
+cmd execute if data block 2704 132 2732 {id:"minecraft:dispenser",Items:[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}},{Slot:4b,id:"minecraft:glass_bottle",count:1}]} run tag tester add mounted_return_private
+cmd execute if data block 2700 131 2732 Piston.Contraption.Blocks.BlockList[{Data:{id:"minecraft:dispenser",Items:[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}},{Slot:4b,id:"minecraft:glass_bottle",count:1}]}}] run tag tester add mounted_return_private
+await-cmd 8 ^Test passed$ && execute if entity @a[tag=mounted_return_private] if block 2701 132 2733 minecraft:oak_slab[type=top,waterlogged=true]
+cmd tick unfreeze
+
+# A solid target refuses the full bucket and triggers the original ordinary
+# ejection fallback. Its marked paid stack survives, not an empty substitute.
+cmd setblock 2700 130 2738 create:creative_motor[facing=up]
+await-cmd 10 Speed=0 Stress= && kinetics 2700 130 2738 0
+cmd setblock 2700 131 2738 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2697 131 2738 2699 131 2738 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2701 131 2738 minecraft:slime_block
+cmd setblock 2701 132 2738 minecraft:dispenser[facing=south,triggered=false]
+cmd item replace block 2701 132 2738 container.4 with minecraft:water_bucket[minecraft:custom_data={CarriedWater:1}]
+cmd setblock 2701 132 2739 minecraft:stone
+cmd kinetics 2700 130 2738 -128
+await-cmd 16 ^Test passed$ && execute if block 2700 131 2738 create:sticky_mechanical_piston[state=extended] if block 2704 132 2738 minecraft:dispenser[facing=south,triggered=false]
+await-cmd 10 ^Test passed$ && execute if block 2701 132 2739 minecraft:stone unless data block 2704 132 2738 Items[0] if data entity @e[type=minecraft:item,x=2701.5,y=132.5,z=2739.5,distance=..6,limit=1] {Item:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{CarriedWater:1}}}}
+
+# All nine private slots are occupied; the one filled bottle goes to carried cargo.
+cmd setblock 2700 130 2744 create:creative_motor[facing=up]
+await-cmd 10 Speed=0 Stress= && kinetics 2700 130 2744 0
+cmd setblock 2700 131 2744 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2697 131 2744 2699 131 2744 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2701 131 2744 minecraft:slime_block
+cmd setblock 2701 132 2744 minecraft:dispenser[facing=south,triggered=false]
+cmd item replace block 2701 132 2744 container.4 with minecraft:glass_bottle 2
+cmd item replace block 2701 132 2744 container.0 with minecraft:glass_bottle[minecraft:custom_data={OnlySample:0}] 1
+cmd item replace block 2701 132 2744 container.1 with minecraft:glass_bottle[minecraft:custom_data={OnlySample:1}] 1
+cmd item replace block 2701 132 2744 container.2 with minecraft:glass_bottle[minecraft:custom_data={OnlySample:2}] 1
+cmd item replace block 2701 132 2744 container.3 with minecraft:glass_bottle[minecraft:custom_data={OnlySample:3}] 1
+cmd item replace block 2701 132 2744 container.5 with minecraft:glass_bottle[minecraft:custom_data={OnlySample:5}] 1
+cmd item replace block 2701 132 2744 container.6 with minecraft:glass_bottle[minecraft:custom_data={OnlySample:6}] 1
+cmd item replace block 2701 132 2744 container.7 with minecraft:glass_bottle[minecraft:custom_data={OnlySample:7}] 1
+cmd item replace block 2701 132 2744 container.8 with minecraft:glass_bottle[minecraft:custom_data={OnlySample:8}] 1
+cmd setblock 2701 131 2743 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd setblock 2700 132 2745 minecraft:glass
+cmd setblock 2702 132 2745 minecraft:glass
+cmd setblock 2701 132 2746 minecraft:glass
+cmd setblock 2701 130 2745 minecraft:stone
+cmd setblock 2701 132 2745 minecraft:oak_slab[type=top,waterlogged=true]
+cmd kinetics 2700 130 2744 -128
+wait 2
+cmd tick freeze
+cmd execute if data block 2704 132 2744 {id:"minecraft:dispenser",Items:[{Slot:4b,id:"minecraft:glass_bottle",count:1},{Slot:8b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{OnlySample:8}}}]} if data block 2704 131 2743 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] run tag tester add mounted_return_cargo
+cmd execute if data block 2700 131 2744 Piston.Contraption.Blocks.BlockList[{Data:{id:"minecraft:dispenser",Items:[{Slot:4b,id:"minecraft:glass_bottle",count:1},{Slot:8b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{OnlySample:8}}}]}}] if data block 2700 131 2744 Piston.Contraption.Blocks.BlockList[{Data:{id:"minecraft:chest",Items:[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}]}}] run tag tester add mounted_return_cargo
+await-cmd 8 ^Test passed$ && execute if entity @a[tag=mounted_return_cargo] if block 2701 132 2745 minecraft:oak_slab[type=top,waterlogged=true]
+cmd tick unfreeze
+
+# All nine private slots are occupied; the one filled bottle is ejected when no carried cargo accepts it.
+cmd setblock 2700 130 2750 create:creative_motor[facing=up]
+await-cmd 10 Speed=0 Stress= && kinetics 2700 130 2750 0
+cmd setblock 2700 131 2750 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2697 131 2750 2699 131 2750 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2701 131 2750 minecraft:slime_block
+cmd setblock 2701 132 2750 minecraft:dispenser[facing=south,triggered=false]
+cmd item replace block 2701 132 2750 container.4 with minecraft:glass_bottle 2
+cmd item replace block 2701 132 2750 container.0 with minecraft:glass_bottle[minecraft:custom_data={OnlySample:0}] 1
+cmd item replace block 2701 132 2750 container.1 with minecraft:glass_bottle[minecraft:custom_data={OnlySample:1}] 1
+cmd item replace block 2701 132 2750 container.2 with minecraft:glass_bottle[minecraft:custom_data={OnlySample:2}] 1
+cmd item replace block 2701 132 2750 container.3 with minecraft:glass_bottle[minecraft:custom_data={OnlySample:3}] 1
+cmd item replace block 2701 132 2750 container.5 with minecraft:glass_bottle[minecraft:custom_data={OnlySample:5}] 1
+cmd item replace block 2701 132 2750 container.6 with minecraft:glass_bottle[minecraft:custom_data={OnlySample:6}] 1
+cmd item replace block 2701 132 2750 container.7 with minecraft:glass_bottle[minecraft:custom_data={OnlySample:7}] 1
+cmd item replace block 2701 132 2750 container.8 with minecraft:glass_bottle[minecraft:custom_data={OnlySample:8}] 1
+cmd setblock 2700 132 2751 minecraft:glass
+cmd setblock 2702 132 2751 minecraft:glass
+cmd setblock 2701 132 2752 minecraft:glass
+cmd setblock 2701 130 2751 minecraft:stone
+cmd setblock 2701 132 2751 minecraft:oak_slab[type=top,waterlogged=true]
+cmd kinetics 2700 130 2750 -128
+wait 2
+cmd tick freeze
+cmd execute if data block 2704 132 2750 {id:"minecraft:dispenser",Items:[{Slot:4b,id:"minecraft:glass_bottle",count:1},{Slot:8b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{OnlySample:8}}}]} if data entity @e[type=minecraft:item,x=2701.5,y=132.5,z=2751.5,distance=..5,limit=1] {Item:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}} run tag tester add mounted_return_eject
+cmd execute if data block 2700 131 2750 Piston.Contraption.Blocks.BlockList[{Data:{id:"minecraft:dispenser",Items:[{Slot:4b,id:"minecraft:glass_bottle",count:1},{Slot:8b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{OnlySample:8}}}]}}] if data entity @e[type=minecraft:item,x=2701.5,y=132.5,z=2751.5,distance=..5,limit=1] {Item:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}} run tag tester add mounted_return_eject
+await-cmd 8 ^Test passed$ && execute if entity @a[tag=mounted_return_eject] if block 2701 132 2751 minecraft:oak_slab[type=top,waterlogged=true]
+cmd tick unfreeze
+reject-log (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop
