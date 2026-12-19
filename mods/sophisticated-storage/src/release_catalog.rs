@@ -42,7 +42,6 @@ const TABLE_SHAPE: &[ShapeBox] = &[
     },
 ];
 
-
 const ITEMS: &[(&str, &str, &str, u8)] = &[
     (
         "sophisticatedstorage:advanced_alchemy_upgrade",

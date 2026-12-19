@@ -12,6 +12,8 @@ start
 cmd difficulty peaceful
 cmd fill 1 148 1 15 148 15 minecraft:smooth_stone
 cmd fill 1 149 1 15 156 15 minecraft:air
+cmd setblock 6 151 5 create:depot
+cmd fill 6 150 2 6 150 3 minecraft:smooth_stone
 cmd setblock 5 152 5 create:crushing_wheel[axis=z]
 cmd setblock 7 152 5 create:crushing_wheel[axis=z]
 cmd setblock 5 152 4 create:creative_motor[facing=south]
@@ -36,8 +38,12 @@ cmd execute if block 6 152 5 create:crushing_wheel_controller[facing=down,valid=
 expect Test passed
 cmd summon minecraft:item 6.5 154 5.5 {Item:{id:"minecraft:diamond",count:1},PickupDelay:32767s}
 tick 450
-cmd tp TestClient 6.5 149 5.5
-tick 35
+cmd data get block 6 151 5 HeldItem.Item.id
+expect block data: "minecraft:clay_ball"$
+client camera {"pos":[6.5,151,3.5],"yaw":0,"pitch":23}
+client look_at {"pos":[6.5,151.78,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,5]}
+client-step 5 use
 cmd clear TestClient minecraft:clay_ball
 expect Removed 1 item
 cmd clear TestClient createaddition:diamond_grit 0
@@ -50,8 +56,12 @@ expect Removed 1 item
 cmd tp TestClient 6.5 149 8.5
 cmd summon minecraft:item 6.5 154 5.5 {Item:{id:"minecraft:diamond",count:1},PickupDelay:32767s}
 tick 450
-cmd tp TestClient 6.5 149 5.5
-tick 35
+cmd data get block 6 151 5 HeldItem.Item.id
+expect block data: "createaddition:diamond_grit"$
+client camera {"pos":[6.5,151,3.5],"yaw":0,"pitch":23}
+client look_at {"pos":[6.5,151.78,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,5]}
+client-step 5 use
 cmd clear TestClient createaddition:diamond_grit
 expect Removed 1 item
 cmd clear TestClient minecraft:clay_ball 0

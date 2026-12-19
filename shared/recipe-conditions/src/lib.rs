@@ -110,7 +110,10 @@ impl<'a> Node<'a> {
 }
 fn package_id(id: &str) -> bool {
     (1..=64).contains(&id.len())
-        && !matches!(id, "java" | "forge" | "neoforge" | "fabricloader" | "fabric-api")
+        && !matches!(
+            id,
+            "java" | "forge" | "neoforge" | "fabricloader" | "fabric-api"
+        )
         && id.as_bytes()[0].is_ascii_lowercase()
         && id
             .bytes()
@@ -247,6 +250,9 @@ impl Fields {
     }
 }
 pub fn enabled(raw: &Value) -> bool {
+    if !raw.is_object() {
+        return false;
+    }
     decide(
         [
             (Loader::Forge, raw.get("conditions")),
@@ -301,6 +307,13 @@ mod tests {
                 .enabled()
         );
         assert_eq!(decision(&json!({})), Some(true));
+        assert!(!enabled(&json!(null)));
+        assert_eq!(
+            decision(
+                &json!({"neoforge:conditions":[{"type":"neoforge:not","value":{"type":"neoforge:mod_loaded","modid":"java"}}]})
+            ),
+            None
+        );
     }
     #[test]
     fn empty_item_tags_and_nonempty_fluid_tags_remain_independent() {

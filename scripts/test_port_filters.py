@@ -178,6 +178,28 @@ class FilterTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "different loader"):
             port_filters.packaged_prerequisites(together, {"demo:enabled"})
 
+    def test_prerequisite_update_recovers_removed_paths_but_never_writes_over_an_edited_gate(self):
+        old_path, new_path = "data/demo/recipe/old.json", "data/demo/recipe/new.json"
+        old = self.archive(self.root / "old.jar", {old_path: recipe(ADDON)})
+        new = self.archive(self.root / "new.jar", {new_path: recipe(DEMO)})
+        local = self.root / "resources" / old_path
+        local.parent.mkdir(parents=True)
+        local.write_text(json.dumps(PAPER))
+        args = ["--port", str(self.root), "--package-prerequisites"]
+        rust = self.root / port_filters.OUTPUT
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(port_filters.main([str(old), *args, "--write"]), 0)
+            previous = rust.read_bytes()
+            local.rename(self.root / "resources" / new_path)
+            update = [str(new), *args, "--against", str(old), "--write"]
+            rust.write_bytes(previous.replace(b'present("addon")', b'present("wrong")'))
+            self.assertEqual(port_filters.main(update), 2)
+            rust.write_bytes(previous)
+            self.assertEqual(port_filters.main(update), 0)
+            self.assertIn('present("demo")', rust.read_text())
+            self.assertNotIn('recipe/old.json', rust.read_text())
+            self.assertIn('recipe/new.json', rust.read_text())
+
     def test_alias_change_requires_matching_previous_native_manifests(self):
         def port(root, slug, *java):
             folder = root / slug

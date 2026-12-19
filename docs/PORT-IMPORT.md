@@ -18,6 +18,8 @@ module locks and manifests. Static crafting prerequisites already migrated from 
 recipe can be generated with `port_filters.py <release.jar> --port <port> --package-prerequisites`.
 A mod-specific `--defer namespace:condition` leaves a separate *top-level conjunct* to its
 owner; it does not implement a config, or make an unknown OR/NOT safe to simplify.
+Use `--against <old-release.jar>` to update an existing switch: the complete previous Rust
+output must reproduce even if the new release removed or renamed a recipe.
 
 ## Prepare releases from Modrinth
 

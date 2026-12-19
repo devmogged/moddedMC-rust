@@ -71,7 +71,7 @@ def packaged_prerequisites(value, deferred):
         return None
     if skipped and len(fields) != 1:
         raise ValueError("do not project different loader conditions when a leaf is deferred")
-    return port_features.condition(known, {})
+    return bind(port_features.condition(known, {}), {})
 
 
 def prerequisite_paths(release, port, deferred):
@@ -91,18 +91,41 @@ def prerequisite_paths(release, port, deferred):
         if not isinstance(native, dict) or native.get("type") != raw.get("type"):
             raise ValueError(f"{name}: release and port recipe serializers differ")
         local_guard = packaged_prerequisites(native, deferred)
-        if native.keys() & CONDITIONS and local_guard != guard:
-            raise ValueError(f"{name}: staged package predicates differ from release")
+        if native.keys() & CONDITIONS:
+            retained = {k: native[k] for k in native.keys() & CONDITIONS}
+            source = {k: raw[k] for k in raw.keys() & CONDITIONS}
+            if local_guard != guard or (deferred and retained != source):
+                raise ValueError(f"{name}: staged release predicates differ, including deferred controls")
         if not native.keys() & CONDITIONS:
             # Existing migrated recipe data may place the release gate in Rust instead.
             # Do not let an unrelated same-path JSON silently inherit such a switch.
             if not isinstance(raw.get("result"), dict) or not isinstance(native.get("result"), dict):
                 raise ValueError(f"{name}: cannot identify the staged recipe result")
             original, current = raw["result"], native["result"]
-            if not original.get("id", original.get("item")) or original.get("id", original.get("item")) != current.get("id", current.get("item")):
+            output = original.get("id", original.get("item"))
+            if not isinstance(output, str) or not output or output != current.get("id", current.get("item")):
                 raise ValueError(f"{name}: migrated recipe result differs from release")
         paths[name] = guard
     return paths
+
+
+def previous_prerequisites(release, path, deferred):
+    # The Java archive knows its original guard, not which subset of recipes had been staged.
+    # Extract only candidate ids, then re-render and compare the ENTIRE old Rust module
+    # in changed_files before a write; no edited gate or unrelated code is trusted.
+    prior = {}
+    text = safe_path(path).read_text(encoding="utf-8")
+    for ns, resource in re.findall(r'"([a-z0-9_.-]+):(recipe/[a-z0-9_./-]+\.json)"', text):
+        name = f"{ns}/{resource}"
+        source = release.data.get(name, (None,))[0]
+        if canonical(name) != name or name in release.issues or not isinstance(source, dict):
+            raise ValueError(f"{name}: previous release cannot reproduce the old recipe switch")
+        guard = packaged_prerequisites(source, deferred)
+        if not guard:
+            raise ValueError(f"{name}: previous recipe has no package prerequisite")
+        prior[name] = guard
+    return module(prior, shared_presence=True)
+
 
 
 def expression(node):
@@ -257,7 +280,7 @@ def main(argv=None):
         release = Release(args.jar, normalize=False, basin_bucket=args.basin_bucket)
         include, types = set(args.include), set(args.recipe_type)
         if args.package_prerequisites:
-            if args.against or args.include or args.recipe_type or args.basin_bucket:
+            if args.include or args.recipe_type or args.basin_bucket:
                 raise ValueError("--package-prerequisites only handles recipes already staged in a port")
             if any(not re.fullmatch(r"[a-z][a-z0-9_]*:[a-z][a-z0-9_]*", k)
                    or k.split(":")[0] in {"minecraft", "fabric", "forge", "neoforge"}
@@ -275,10 +298,14 @@ def main(argv=None):
         previous = {path: module(selected)} if args.package_prerequisites and path.exists() else {}
         if args.against:
             before = Release(args.against, normalize=False, basin_bucket=args.basin_bucket)
-            old, _ = staged(before, args.port, baseline=True)
-            if old:
-                previous[path] = module(old)
-                previous.update(recipes(before, args.port, include & old.keys(), types))
+            if args.package_prerequisites:
+                if path.exists():
+                    previous[path] = previous_prerequisites(before, path, set(args.defer))
+            else:
+                old, _ = staged(before, args.port, baseline=True)
+                if old:
+                    previous[path] = module(old)
+                    previous.update(recipes(before, args.port, include & old.keys(), types))
         changes = changed_files(files, previous, args.write)
         if args.write:
             write_files(changes)
