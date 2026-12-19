@@ -389,7 +389,7 @@ impl Container {
             return None;
         }
         if crate::linked_storage::is_marked(&data) {
-            let bank = crate::linked_storage::SharedBank::read(world, pos, &data)?;
+            let bank = crate::linked_storage::SharedBank::read(world, pos, storage, &data)?;
             let slots = bank.inventory()?.capacity();
             return Some(Self {
                 position: pos,

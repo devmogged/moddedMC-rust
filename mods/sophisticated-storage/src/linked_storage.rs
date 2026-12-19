@@ -322,7 +322,15 @@ pub(crate) fn is_marked(data: &Compound) -> bool {
 }
 
 impl SharedBank {
-    pub(crate) fn read(world: World<'_>, position: Pos, data: &Compound) -> Option<Self> {
+    pub(crate) fn read(
+        world: World<'_>,
+        position: Pos,
+        shell: &Storage,
+        data: &Compound,
+    ) -> Option<Self> {
+        if !standard(shell) {
+            return None;
+        }
         let mark = Mark::read(data)?;
         let id = mark.group;
         let before = SAVED.get()?.read(&world, *KEY.get()?)?;
@@ -714,7 +722,13 @@ fn destination(
 }
 
 fn standard(storage: &Storage) -> bool {
-    matches!(storage.family, Family::Barrel | Family::Chest) && !storage.is_limited()
+    // StorageLinkedStorageHostWrapper uses one standard key for these
+    // carriers. Its primary profile, not the physical shell, controls the
+    // canonical bank's nesting rules.
+    matches!(
+        storage.family,
+        Family::Barrel | Family::Chest | Family::Shulker
+    ) && !storage.is_limited()
 }
 
 fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()> {
