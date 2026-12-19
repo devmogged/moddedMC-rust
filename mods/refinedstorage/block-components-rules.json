@@ -1,0 +1,44 @@
+{
+  "sha256": "b4cfc44ebb3253256901cea7e82b9f48d50c915009a7c166c458be727af9252e",
+  "namespace": "refinedstorage",
+  "fields": {
+    "minecraft:custom_name": "CustomName"
+  },
+  "groups": [
+    {
+      "templates": [
+        "{}controller",
+        "{}creative_controller",
+        "{}grid",
+        "{}crafting_grid",
+        "{}pattern_grid",
+        "{}autocrafter",
+        "{}autocrafter_manager",
+        "{}autocrafting_monitor"
+      ],
+      "values": [
+        "",
+        "white_",
+        "orange_",
+        "magenta_",
+        "yellow_",
+        "lime_",
+        "pink_",
+        "gray_",
+        "light_gray_",
+        "cyan_",
+        "purple_",
+        "blue_",
+        "brown_",
+        "green_",
+        "red_",
+        "black_"
+      ]
+    }
+  ],
+  "native_functions": [
+    {
+      "function": "refinedstorage:energy"
+    }
+  ]
+}

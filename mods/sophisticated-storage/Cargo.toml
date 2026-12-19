@@ -9,6 +9,7 @@ description = "Independent Sophisticated Storage 26.3-1.5.137.2257 port with 26.
 crate-type = ["cdylib"]
 
 [dependencies]
+moddedmc-block-components = { path = "../../shared/block-components" }
 moddedmc-recipe-conditions = { path = "../../shared/recipe-conditions" }
 fastnbt = "2.6.3"
 moddedmc-api.workspace = true

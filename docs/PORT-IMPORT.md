@@ -1276,7 +1276,9 @@ The same dependency enables `farmersdelight:cutting` in add-ons. Use `--board` f
 python scripts/port_jar.py cache/FarmersDelight.jar --port mods/farmersdelight --select "farmersdelight/recipe/cutting/*.json" --select "farmersdelight/recipe/salvaging/*.json" --recipe-type farmersdelight:cutting --board cache/board.txt --partial
 ```
 
-The bot deposits one item, tries a wrong tool, checks that the board kept its input, then uses the selected tool. It checks wear, the emptied board and each collected item count. The reader accepts a single tool ingredient or alternatives. An ability alone cannot supply a tool. A separately declared tag or item can. Chance results and unsupported ingredients stay in review. A board stores no recipe ID, so the suites also report matching input and tool examples from dependencies and leave those paths out. Overlap through untested tag members is still possible.
+The bot deposits one item, tries a wrong tool, checks that the board kept its input, then uses the selected tool. It checks wear, the emptied board and each collected item count. The reader accepts a single tool ingredient or alternatives. An ability alone cannot supply a tool. A separately declared tag or item can. Chance results and unsupported ingredients stay in review by default. A board stores no recipe ID, so the suites also report matching input and tool examples from dependencies and leave those paths out. Overlap through untested tag members is still possible.
+
+Add `--board-random` to a focused `--board` selection to sample recipes with at least one guaranteed output and distinct one-item bonuses. Use an isolated pack with the selected recipes and their required board provider. Each cut checks ingredient debit, one tool wear, exact guaranteed drops and no extra items; the sample must include both a hit and a miss for each bonus. The declared chances bound the number of cuts, not an expected frequency range. Drop accounting covers the player and items collected within six blocks of the board; it cannot rule out escaped or delayed drops. Generating the script is not a gameplay result. Multi-item bonuses, all-random recipes, and samples over the 256-per-recipe or 512-per-scenario budget stay in review; narrow larger selections. The default suites and generated resources are unchanged.
 
 The board converter moves legacy flat item IDs and counts into the stack and
 keeps any chance on the result. Mixed formats and legacy NBT need review.
@@ -2485,3 +2487,19 @@ A released serializer can use an ordinary crafting grid but still need native co
 - A storage upgrade declares its allowed source items, the paid part, and the destination. Its port retains the contents and returns the **source** tier's part. Enchanted-book upgrades carry the exact released enchantment and level, including zero.
 
 Run `python scripts/port_recipe_shapes.py PATH_TO_EXACT_GAMEPLAY_JAR --port mods/PORT` to compare, or add `--write` to update only `src/release_finishers.rs`. A port's `finish-rules.json` records the gameplay source separately when its ordinary `module-lock.json` deliberately tracks a different release's configuration. For a shared release the standard `port_batch.py --modules --adopt finish` and `--regenerate finish` flow also works. Ambiguous inputs and unknown conditions are not generalized. The native port still owns duplicate-input protection, disabled recipes, contents transfer and slot remainders.
+
+### Released block item components
+
+A committed `block-components-rules.json` identifies one exact gameplay JAR, reviewed block
+families, block-entity save keys, and the remaining functions implemented by the port. To
+regenerate `src/release_block_components.rs`, pass the local release and that policy to
+`python scripts/port_loot_injections.py <jar> --block-components <policy>`. It emits the
+Rust allow-list to stdout; pass `--check <module>` to compare without writing. It does not
+redistribute release tables. The same selector handles
+entry-level Forge-style `copy_name`, pool modifier `copy_components`, and table functions.
+Only ordinary, single, same-item drops are eligible; the normal loot roll (including
+survives-explosion) happens first. A condition on the function, an alternative item, a
+changed release, or an unowned function stops generation. The Rust operation only projects
+explicit fields onto an existing item/placement. Storage packing, Toolbox inventory and
+Controller energy remain separate native operations. Placement is enabled only after
+checking the original block entity's item-component reader, not inferred from loot alone.

@@ -40,6 +40,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::deep_one_mage::ID) => crate::deep_one_mage::tick_living(world, mob),
         Some(crate::mine_guardian::ID) => crate::mine_guardian::tick(world, mob),
         Some(crate::licowitch::ID) => crate::licowitch::tick(world, mob),
+        Some(crate::candicorn::ID) => crate::candicorn::tick_ridden(world, mob),
         Some(crate::underzealot::GLOOMOTH | crate::underzealot::VESPER) => {
             crate::underzealot::tick_prey(world, mob)
         }
@@ -123,6 +124,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::forsaken::require(content)?;
     crate::gammaroach::require(content)?;
     crate::gumbeeper::require(content)?;
+    crate::candy_spawns::require(content)?;
     crate::licowitch::require(content)?;
     crate::underzealot::require(content)?;
     crate::forlorn_spawns::require(content)?;
@@ -142,6 +144,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::forsaken::register(registry)?;
     crate::gammaroach::register(registry, natural_spawn)?;
     crate::gumbeeper::register(registry)?;
+    crate::candy_spawns::register(registry, natural_spawn)?;
     crate::licowitch::register(registry)?;
     crate::underzealot::register(registry)?;
     crate::forlorn_spawns::register(registry, natural_spawn)?;
@@ -154,6 +157,8 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 fn natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {
     if check.kind == crate::worldgen::abyssal_ruins::MINE_GUARDIAN {
         crate::worldgen::abyssal_ruins::guardian_spawn(world, check.position)
+    } else if crate::candy_spawns::owns(check.kind) {
+        crate::candy_spawns::allows(world, check)
     } else if check.kind == crate::gammaroach::ID {
         crate::gammaroach::natural_spawn(world, check)
     } else if crate::forlorn_spawns::owns(check.kind) {

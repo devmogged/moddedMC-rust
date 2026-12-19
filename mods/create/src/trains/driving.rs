@@ -1321,6 +1321,20 @@ impl TrainRuntime {
                 for train in trains.iter_mut() {
                     if self.drivers.contains_key(&train.id) {
                         self.schedules.remove(&train.id);
+                        // A schedule taken over by a driver stays paused. A new
+                        // automatic Depot visit may instead have a live dwell;
+                        // observe it at the dock, without moving the train twice.
+                        if train
+                            .schedule
+                            .as_ref()
+                            .is_some_and(|s| s.automatic && s.running())
+                            && let Some(station) =
+                                train.dock().and_then(|dock| self.stations.get(dock))
+                            && super::schedule::tick_dwell(world, content, train, Some(*station))
+                                == Some(true)
+                        {
+                            dirty.push(train.id);
+                        }
                         continue;
                     }
                     if !train

@@ -1318,11 +1318,9 @@ fn use_assembly(
             if !write(world, &data) {
                 return Err("Could not save the train");
             }
-            let drop = crate::STACKS.get().and_then(|stacks| {
-                let [x, y, z] = coords(context.position).map(f64::from);
-                stacks.spawn(world, [x + 0.5, y + 1.0, z + 0.5], [0.0, 0.1, 0.0], &stack)
-            });
-            if drop.is_none() {
+            // Return the paid program to the acting player, not onto the station's
+            // ground-intake surface. Native inventory placement drops only overflow.
+            if !context.give(&stack) {
                 data.trains[index].schedule = Some(schedule);
                 if !write(world, &data) {
                     moddedmc_api::warn(
@@ -1706,10 +1704,8 @@ fn apply_templates(world: World<'_>, content: Content, runtime: &mut TrainRuntim
             && (was_observed || train.schedule.is_none())
             && let Some(settings) = station.schedule_template.as_ref().and_then(schedule_item)
         {
-            if runtime.has_driver(world, train.id) {
-                retry = true;
-                continue;
-            }
+            // The matched dock, not whether a player already holds the controls,
+            // qualifies this Depot visit. Installing the copy does not remove the driver.
             // A route failure must not mutate the currently running train.
             // Compilation may recover its wheel paths, so use a detached image.
             let Some(mut updated) = fastnbt::to_bytes(train)

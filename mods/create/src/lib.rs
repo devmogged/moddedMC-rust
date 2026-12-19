@@ -113,6 +113,7 @@ mod placard;
 mod redstone_link;
 mod redstone_memory;
 mod release_armor;
+mod release_block_components;
 mod release_catalog;
 mod release_factories;
 mod release_fluids;
@@ -778,7 +779,9 @@ impl Mod for Create {
                 result
             }
         })?;
-        interaction.on_block_attack_start(registry, clipboard::attack_start)?;
+        interaction.on_block_attack_start(registry, |ctx| {
+            clipboard::attack_start(ctx) || toolbox::attack_start(ctx)
+        })?;
         interaction.on_pre_use_ray(registry, |context| {
             weighted_ejector::targeting::use_ray(context)
                 || cart_assembler_rail::pre_use(context)
