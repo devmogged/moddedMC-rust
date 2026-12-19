@@ -277,9 +277,7 @@ testing a custom layout.
 
 Run it from the repository root with `engine/target/pack/moddedmc-harness.exe client <scenario> [--json]`. The default subject is the sibling `pack-dev` executable. `--subject <exe>` selects another Pumpkin build, `--subject-mods <directory>` stages prebuilt `.mmc` packs, `--client-launcher <path>` selects a launcher, `--run-root <dir>` changes the report directory, and `--uncapped` removes the 60 FPS cap for a performance run. `--port` selects the isolated server port; the default is 25660. The report directory is under ignored `target/client-runs` by default, while disposable game files are removed after artifact collection. Only the latest three reports per scenario are retained.
 
-### Windows: world fails to open in a nested checkout
-
-If the server prints `Could not open world content` with Windows `os error 3` after registering content and the client run blocks before joining, retry the same scenario with a short, writable `--run-root` dedicated to this test. For example, append `--run-root "C:\moddedmc-test\runs"` to the same command. Do not point it at an existing world or the regular Minecraft game directory.
+**Windows: world fails to open in a nested checkout.** If the server prints `Could not open world content` with Windows `os error 3` after registering content and the client run blocks before joining, retry the same scenario with a short, writable `--run-root` dedicated to this test. For example, append `--run-root "C:\moddedmc-test\runs"` to the same command. Do not point it at an existing world or the regular Minecraft game directory.
 
 In [#3139](https://github.com/devmogged/moddedMC-rust/issues/3139), the default generated world path was 215 characters. The same binaries, mod archive, scenario, launcher and port passed all 95 steps with a shorter run root. That is a workaround for this symptom, not a general Windows path-length limit. If it still fails, keep both startup logs and the full run paths in the report.
 
