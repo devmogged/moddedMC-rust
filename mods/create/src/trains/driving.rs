@@ -32,11 +32,8 @@ use super::{
 };
 use crate::{DISPLAYS, ENTITIES, door_control::DoorControl, offset};
 
-// CTrains defaults, converted from metres per second (and per second squared) to blocks per tick.
-pub(super) const ACCELERATION: f64 = 3.0 / 400.0;
-pub(super) const TOP_SPEED: f64 = 28.0 / 20.0;
-pub(super) const TURN_SPEED: f64 = 14.0 / 20.0;
-const MANUAL_TOP_SPEED: f64 = TOP_SPEED * 0.75;
+// The stock driver's straight throttle is three quarters of train top speed.
+const MANUAL_SPEED_SCALE: f64 = 0.75;
 const ARRIVAL_EPSILON: f64 = 1.0e-6;
 const SWITCH_UPDATE_INTERVAL: u64 = 10;
 pub(super) const SIGNAL_CLEARANCE: f64 = 1.0 / 8.0;
@@ -298,7 +295,7 @@ impl Driver {
 
     fn accelerate(&mut self, train: &Train, target: f64) {
         let countering = self.speed * target < 0.0;
-        let acceleration = fuel::acceleration(train, target.abs() > self.speed.abs(), ACCELERATION);
+        let acceleration = fuel::acceleration(train, target.abs() > self.speed.abs());
         let step = acceleration * if countering { 2.0 } else { 1.0 };
         self.speed += (target - self.speed).clamp(-step, step);
     }
@@ -1626,9 +1623,9 @@ fn tick_driver(
         });
     }
     let mut top_speed = if on_turn {
-        fuel::speed_limit(train, true, TURN_SPEED)
+        fuel::speed_limit(train, true)
     } else {
-        fuel::speed_limit(train, false, TOP_SPEED) * (MANUAL_TOP_SPEED / TOP_SPEED)
+        fuel::speed_limit(train, false) * MANUAL_SPEED_SCALE
     };
     if driver
         .remote
@@ -1638,7 +1635,7 @@ fn tick_driver(
         driver.reversing =
             driver.remote.is_none() && !jump && driver.seat != 0 && driver.speed <= 0.0;
     }
-    let braking_distance = driver.speed.powi(2) / (2.0 * ACCELERATION);
+    let braking_distance = fuel::braking_distance(train, driver.speed);
     let stop = if jump {
         let stops =
             stations.get_or_insert_with(|| station::stops(world, train.station.dimension.as_str()));
@@ -1668,7 +1665,7 @@ fn tick_driver(
             wheel,
             forward,
             steer,
-            braking_distance.max(TOP_SPEED) + SIGNAL_CLEARANCE,
+            braking_distance.max(fuel::speed_limit(train, false)) + SIGNAL_CLEARANCE,
             &red,
         )
         .map(|(_, distance)| (distance - SIGNAL_CLEARANCE).max(0.0))
@@ -1679,7 +1676,11 @@ fn tick_driver(
         let room = train.buffer_room(forward);
         let at = braking_distance + room;
         let departure = if train.dock().is_some() { 4.5 } else { 0.0 };
-        let lookahead = (at + 3.0 - at % 3.0).clamp(departure, 500.0);
+        let lookahead = if at.is_finite() {
+            (at + 3.0 - at % 3.0).clamp(departure, 500.0)
+        } else {
+            500.0
+        };
         scan_ahead(
             graph,
             train.end_wheel(forward)?,
@@ -1716,7 +1717,7 @@ fn tick_driver(
         target = 0.0;
     }
     if let Some((_, distance)) = buffer {
-        let slowdown = MANUAL_TOP_SPEED * distance / 10.0;
+        let slowdown = fuel::speed_limit(train, false) * MANUAL_SPEED_SCALE * distance / 10.0;
         if distance < 10.0 && slowdown < driver.speed.abs() {
             driver.speed += (slowdown - driver.speed.abs()) * 0.5 * driver.speed.signum();
         } else if distance <= braking_distance {
@@ -1726,7 +1727,8 @@ fn tick_driver(
     driver.accelerate(train, target);
     let mut distance = driver.speed;
     if let Some((_, to_stop)) = &stop
-        && (distance.abs() >= *to_stop || (distance == 0.0 && *to_stop <= ACCELERATION))
+        && (distance.abs() >= *to_stop
+            || (distance == 0.0 && *to_stop <= fuel::acceleration(train, false)))
     {
         distance = if forward { *to_stop } else { -*to_stop };
     }
@@ -1836,7 +1838,19 @@ pub(super) fn scan_ahead<T: Copy>(
     let mut edge = wheel.edge(graph)?;
     let mut start = wheel.offset();
     let mut travelled = 0.0;
+    // A long configurable braking range can cover a complete loop. Once we
+    // return to an edge already scanned from its entrance, no new target can
+    // appear: graph, direction and steering are fixed for this read.
+    let mut full_edges = (max_distance > 500.0).then(HashSet::new);
+    let mut from_entrance = false;
     while travelled <= max_distance {
+        if from_entrance
+            && full_edges
+                .as_mut()
+                .is_some_and(|seen| !seen.insert(std::ptr::from_ref(edge)))
+        {
+            break;
+        }
         let next = points
             .iter()
             .filter_map(|&(point, target, offset)| {
@@ -1858,6 +1872,7 @@ pub(super) fn scan_ahead<T: Copy>(
         };
         edge = select_edge(graph, edge, forward, steer, None)?;
         start = if forward { 0.0 } else { edge.length() };
+        from_entrance = true;
     }
     None
 }

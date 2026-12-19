@@ -56,14 +56,12 @@ impl From<Settings> for BuildLimits {
 }
 
 const MAX_SETTINGS_BYTES: u64 = 64 * 1024;
-pub(super) static LIMITS: LazyLock<BuildLimits> = LazyLock::new(|| {
+static SETTINGS: LazyLock<String> = LazyLock::new(|| {
     let path = moddedmc_api::data_dir().join("server.toml");
     let result = (|| {
         let file = match File::open(&path) {
             Ok(file) => file,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(BuildLimits::default());
-            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
             Err(err) => return Err(err.to_string()),
         };
         let mut source = String::new();
@@ -73,22 +71,151 @@ pub(super) static LIMITS: LazyLock<BuildLimits> = LazyLock::new(|| {
         if source.len() as u64 > MAX_SETTINGS_BYTES {
             return Err("server.toml exceeds the configuration size limit".into());
         }
-        toml::from_str::<ServerSettings>(&source)
-            .map(|settings| settings.trains.into())
-            .map_err(|err| err.to_string())
+        Ok(source)
     })();
     result.unwrap_or_else(|error| {
         moddedmc_api::warn(&format!(
-            "Create: cannot read train limits from {}: {error}",
+            "Create: cannot read train configuration from {}: {error}",
             path.display()
         ));
-        BuildLimits::default()
+        String::new()
+    })
+});
+
+pub(super) static LIMITS: LazyLock<BuildLimits> =
+    LazyLock::new(|| match toml::from_str::<ServerSettings>(&SETTINGS) {
+        Ok(settings) => settings.trains.into(),
+        Err(error) => {
+            moddedmc_api::warn(&format!(
+                "Create: cannot parse train construction settings: {error}"
+            ));
+            BuildLimits::default()
+        }
+    });
+
+/// The released Train maxSpeed/maxTurnSpeed/acceleration units per tick.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct MotionLimits {
+    straight: f64,
+    turn: f64,
+    pub(super) acceleration: f64,
+}
+
+impl MotionLimits {
+    pub(super) const REGULAR: Self = Self::from_release(28.0, 14.0, 3.0);
+    const POWERED: Self = Self::from_release(40.0, 20.0, 3.0);
+
+    const fn from_release(straight: f64, turn: f64, acceleration: f64) -> Self {
+        Self {
+            straight: straight / 20.0,
+            turn: turn / 20.0,
+            acceleration: acceleration / 400.0,
+        }
+    }
+
+    pub(super) fn speed(self, turning: bool) -> f64 {
+        if turning { self.turn } else { self.straight }
+    }
+}
+
+pub(super) fn motion_limits(powered: bool) -> MotionLimits {
+    MOTION[usize::from(powered)]
+}
+
+fn parse_motion(source: &str) -> Option<[MotionLimits; 2]> {
+    let root: toml::Value = toml::from_str(source).ok()?;
+    let trains = root.get("trains");
+    let read = |group: &str, names: [&str; 3], defaults: MotionLimits| {
+        let group = trains.and_then(|t| t.get(group));
+        let value = |name, scale, fallback| {
+            group
+                .and_then(|g| g.get(name))
+                .and_then(|v| {
+                    v.as_float().or_else(|| {
+                        v.as_integer()
+                            .and_then(|n| i32::try_from(n).ok().map(f64::from))
+                    })
+                })
+                .filter(|v| v.is_finite() && *v >= 0.0 && *v <= f64::from(f32::MAX))
+                .map_or(fallback, |v| v / scale)
+        };
+        MotionLimits {
+            straight: value(names[0], 20.0, defaults.straight),
+            turn: value(names[1], 20.0, defaults.turn),
+            acceleration: value(names[2], 400.0, defaults.acceleration),
+        }
+    };
+    Some([
+        read(
+            "trainStats",
+            ["trainTopSpeed", "trainTurningTopSpeed", "trainAcceleration"],
+            MotionLimits::REGULAR,
+        ),
+        read(
+            "poweredTrainStats",
+            [
+                "poweredTrainTopSpeed",
+                "poweredTrainTurningTopSpeed",
+                "poweredTrainAcceleration",
+            ],
+            MotionLimits::POWERED,
+        ),
+    ])
+}
+
+static MOTION: LazyLock<[MotionLimits; 2]> = LazyLock::new(|| {
+    parse_motion(&SETTINGS).unwrap_or_else(|| {
+        moddedmc_api::warn("Create: cannot parse train motion settings");
+        [MotionLimits::REGULAR, MotionLimits::POWERED]
     })
 });
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn train_motion_release_defaults_and_powered_units() {
+        let [regular, powered] = parse_motion("").unwrap();
+        assert_eq!(regular, MotionLimits::from_release(28.0, 14.0, 3.0));
+        assert_eq!(powered, MotionLimits::from_release(40.0, 20.0, 3.0));
+        let [regular, powered] = parse_motion(
+            r#"
+            [trains.trainStats]
+            trainTopSpeed = 8
+            trainTurningTopSpeed = 2.5
+            trainAcceleration = 0
+
+            [trains.poweredTrainStats]
+            poweredTrainTopSpeed = 6.0
+            poweredTrainTurningTopSpeed = 3
+            poweredTrainAcceleration = 1.5
+        "#,
+        )
+        .unwrap();
+        assert_eq!(regular, MotionLimits::from_release(8.0, 2.5, 0.0));
+        assert_eq!(powered, MotionLimits::from_release(6.0, 3.0, 1.5));
+    }
+
+    #[test]
+    fn invalid_motion_siblings_do_not_erase_good_settings_or_construction() {
+        let settings = r#"
+            [trains]
+            maxTrackPlacementLength = 20
+            [trains.trainStats]
+            trainTopSpeed = -1
+            trainTurningTopSpeed = 4.5
+            trainAcceleration = "slow"
+            [trains.poweredTrainStats]
+            poweredTrainTopSpeed = 1.0e80
+            poweredTrainTurningTopSpeed = 0
+            poweredTrainAcceleration = 5
+        "#;
+        let [regular, powered] = parse_motion(settings).unwrap();
+        assert_eq!(regular, MotionLimits::from_release(28.0, 4.5, 3.0));
+        assert_eq!(powered, MotionLimits::from_release(40.0, 0.0, 5.0));
+        assert_eq!(limits(settings).track, 20);
+    }
 
     fn limits(text: &str) -> BuildLimits {
         toml::from_str::<ServerSettings>(text)

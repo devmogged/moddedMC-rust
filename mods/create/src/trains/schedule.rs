@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     carriage::Train,
-    driving::{ACCELERATION, SIGNAL_CLEARANCE, TOP_SPEED, TURN_SPEED},
+    driving::SIGNAL_CLEARANCE,
     fuel,
     graph::{TrackEdge, TrackGraph, TrackNodeLocation},
     math::Vec3,
@@ -1423,9 +1423,12 @@ impl ScheduleRunner {
             .route
             .as_ref()?
             .remaining(train.graph(network)?, train.end_wheel(true)?)?;
-        let top = fuel::speed_limit(train, false, TOP_SPEED);
-        let turn = fuel::speed_limit(train, true, TURN_SPEED);
+        let top = fuel::speed_limit(train, false);
+        let turn = fuel::speed_limit(train, true);
         let speed = (top * train.throttle).min((top + turn) / 2.0);
+        if speed == 0.0 {
+            return (distance <= EPSILON).then_some(0);
+        }
         let geometric = (distance / speed) as i32;
         let geometric = geometric.saturating_mul(2);
         if learned > 0 && self.started_distance > 0.0 {
@@ -1800,7 +1803,7 @@ impl ScheduleRunner {
                     };
                     Some((edge, start, end))
                 });
-        let braking = self.speed.powi(2) / (2.0 * ACCELERATION);
+        let braking = fuel::braking_distance(train, self.speed);
         let want_claim = available
             && train
                 .schedule
@@ -1811,7 +1814,7 @@ impl ScheduleRunner {
             train.id,
             spans,
             if want_claim {
-                braking.max(TOP_SPEED) + SIGNAL_CLEARANCE
+                braking.max(fuel::speed_limit(train, false)) + SIGNAL_CLEARANCE
             } else {
                 -1.0
             },
@@ -1856,15 +1859,21 @@ impl ScheduleRunner {
             0.0
         } else {
             fuel::burn(train, false);
-            let top = fuel::speed_limit(train, false, TOP_SPEED) * train.throttle;
-            let turning = fuel::speed_limit(train, true, TURN_SPEED).min(top);
-            if turn <= braking - turning.powi(2) / (2.0 * ACCELERATION) || turn == 0.0 {
+            let top = fuel::speed_limit(train, false) * train.throttle;
+            let turning = fuel::speed_limit(train, true).min(top);
+            if turn
+                <= fuel::braking_distance(
+                    train,
+                    (self.speed.powi(2) - turning.powi(2)).max(0.0).sqrt(),
+                )
+                || turn == 0.0
+            {
                 turning
             } else {
                 top
             }
         };
-        let acceleration = fuel::acceleration(train, target > self.speed, ACCELERATION);
+        let acceleration = fuel::acceleration(train, target > self.speed);
         self.speed += (target - self.speed).clamp(-acceleration, acceleration);
         let fuel_changed = train.fuel_ticks != fuel_before;
         let step = self.speed.min(stop);
