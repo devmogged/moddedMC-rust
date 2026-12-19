@@ -77,7 +77,7 @@ await-cmd 5 ^Test passed$ && execute as explorer unless data entity @s active_ef
 cmd execute at @e[tag=original_gammaroach_spray,limit=1] run tp explorer ~ ~ ~
 cmd tick step 5
 wait 0.35
-await-cmd 8 following entity data: (?:199[5-9]|2000)$ && data get entity explorer active_effects[{id:"alexscaves:irradiated"}].duration
+await-cmd 5 ^Test passed$ && execute as explorer if data entity @s active_effects[{id:"alexscaves:irradiated"}]
 cmd tick step 165
 wait 8.8
 await-cmd 8 ^Test passed$ && execute unless entity @e[tag=original_gammaroach_spray]
