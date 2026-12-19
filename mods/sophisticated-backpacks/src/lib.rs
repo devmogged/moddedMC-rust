@@ -26,6 +26,7 @@ mod pump;
 mod recipe_output;
 mod recovery;
 mod release_factories;
+mod release_finishers;
 mod release_settings;
 mod restock;
 mod settings;
@@ -180,101 +181,7 @@ const TIER_RECIPES: &[&str] = &[
     "sophisticated-backpacks:diamond_backpack",
 ];
 const NETHERITE_RECIPE: &str = "sophisticated-backpacks:netherite_backpack";
-// The core's next-tier recipes carry the source upgrade's component patch.
-// Entries are (recipe, input upgrade, output upgrade), without namespaces.
-const UPGRADE_TRANSITIONS: &[(&str, &str, &str)] = &[
-    (
-        "advanced_alchemy_upgrade",
-        "alchemy_upgrade",
-        "advanced_alchemy_upgrade",
-    ),
-    (
-        "advanced_compacting_upgrade",
-        "compacting_upgrade",
-        "advanced_compacting_upgrade",
-    ),
-    (
-        "advanced_deposit_upgrade",
-        "deposit_upgrade",
-        "advanced_deposit_upgrade",
-    ),
-    (
-        "advanced_feeding_upgrade",
-        "feeding_upgrade",
-        "advanced_feeding_upgrade",
-    ),
-    (
-        "advanced_filter_upgrade",
-        "filter_upgrade",
-        "advanced_filter_upgrade",
-    ),
-    (
-        "advanced_jukebox_upgrade",
-        "jukebox_upgrade",
-        "advanced_jukebox_upgrade",
-    ),
-    (
-        "advanced_magnet_upgrade",
-        "advanced_pickup_upgrade",
-        "advanced_magnet_upgrade",
-    ),
-    (
-        "advanced_magnet_upgrade_from_basic",
-        "magnet_upgrade",
-        "advanced_magnet_upgrade",
-    ),
-    (
-        "advanced_mob_catcher_upgrade",
-        "mob_catcher_upgrade",
-        "advanced_mob_catcher_upgrade",
-    ),
-    (
-        "advanced_pickup_upgrade",
-        "pickup_upgrade",
-        "advanced_pickup_upgrade",
-    ),
-    (
-        "advanced_pump_upgrade",
-        "pump_upgrade",
-        "advanced_pump_upgrade",
-    ),
-    (
-        "advanced_refill_upgrade",
-        "refill_upgrade",
-        "advanced_refill_upgrade",
-    ),
-    (
-        "advanced_restock_upgrade",
-        "restock_upgrade",
-        "advanced_restock_upgrade",
-    ),
-    (
-        "advanced_tool_swapper_upgrade",
-        "tool_swapper_upgrade",
-        "advanced_tool_swapper_upgrade",
-    ),
-    (
-        "advanced_void_upgrade",
-        "void_upgrade",
-        "advanced_void_upgrade",
-    ),
-    (
-        "auto_blasting_upgrade",
-        "blasting_upgrade",
-        "auto_blasting_upgrade",
-    ),
-    (
-        "auto_smelting_upgrade",
-        "smelting_upgrade",
-        "auto_smelting_upgrade",
-    ),
-    (
-        "auto_smoking_upgrade",
-        "smoking_upgrade",
-        "auto_smoking_upgrade",
-    ),
-    ("magnet_upgrade", "pickup_upgrade", "magnet_upgrade"),
-];
+
 const CONVERSION_ITEMS: &[&str] = &[
     "stack_upgrade_starter_tier_to_tier_1_conversion",
     "stack_upgrade_starter_tier_to_tier_2_conversion",
@@ -1974,16 +1881,15 @@ fn finish_recipe(finish: &Finish<'_>) -> Option<Finished> {
     if TIER_RECIPES.contains(&finish.recipe) {
         return finish_tier(finish);
     }
-    let name = finish.recipe.strip_prefix(RECIPE_NS)?;
-    let &(_, input, output) = UPGRADE_TRANSITIONS.iter().find(|entry| entry.0 == name)?;
+    let rule = release_finishers::FINISHERS.get(finish.recipe)?;
     let mut sources = finish
         .grid
         .iter()
         .filter(|raw| item_id(raw).is_some_and(|id| upgrade(&id)));
     let source = *sources.next()?;
     if sources.next().is_some()
-        || single_item_id(source)?.strip_prefix(NS) != Some(input)
-        || single_item_id(finish.result)?.strip_prefix(NS) != Some(output)
+        || !rule.accepts(&single_item_id(source)?, |_, _| false)
+        || single_item_id(finish.result)? != rule.output
     {
         return None;
     }
@@ -7920,19 +7826,12 @@ impl Mod for Backpacks {
             },
             &base_defaults,
         )?;
-        let upgrade_recipes: Vec<_> = UPGRADE_TRANSITIONS
-            .iter()
-            .map(|entry| format!("{RECIPE_NS}{}", entry.0))
-            .collect();
         let dye_recipes = TIERS.map(|(name, _, _, _)| format!("{}{name}", dye::RECIPE_PREFIX));
-        let recipe_ids: Vec<_> = TIER_RECIPES
-            .iter()
-            .copied()
-            .chain(std::iter::once(NETHERITE_RECIPE))
-            .chain(upgrade_recipes.iter().map(String::as_str))
-            .chain(dye_recipes.iter().map(String::as_str))
-            .chain(sleeping::RECIPES)
-            .collect();
+        let mut recipe_ids = TIER_RECIPES.to_vec();
+        recipe_ids.push(NETHERITE_RECIPE);
+        recipe_ids.extend(release_finishers::FINISHERS.ids());
+        recipe_ids.extend(dye_recipes.iter().map(String::as_str));
+        recipe_ids.extend(sleeping::RECIPES);
         crafting::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .finish_recipes(reg, &recipe_ids, finish_recipe)?;

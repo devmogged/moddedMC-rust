@@ -579,6 +579,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Release and client checks
 
 ## Refined Storage
+
+- [ ] Mining an item or fluid Storage Block whose cell fits in a carrying item returns its contents on the block itself; upgrading that block at a crafting table preserves its resources, returns the old storage part, and restores the cell when placed.
+- [ ] Device recoloring uses the live recipe input tag and copies only the source's block-entity data, including when a datapack adds another eligible input.
+- [ ] A Storage Block whose combined saved resources exceed the native portable-item limit can still be moved and upgraded without losing any contents.
 - [x] Controller, disks and grids. [Controller indicators](../tests/client/refinedstorage/controller-state.txt) change at 1%, 30% and 40% charge and recover after a network conflict or restart.
 - [x] [Grid item controls](../tests/scenarios/refinedstorage-grid-clicks.txt) for cursor pickup, half and single stacks, deposits to empty cells, shift transfers and the final wireless charge
 - [x] [Pattern Grid samples](../tests/scenarios/refinedstorage-request-screen.txt) keep the cursor while building a multi-slot autocrafting recipe
