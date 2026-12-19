@@ -412,6 +412,8 @@ const READ_ONLY: &str = "This playit sign-in can only use tunnels made on playit
 /// `POST /v1/playit/sign-out`: forget this machine's playit key (ours; playit's own app keeps
 /// its copy) and stop the playit we started.
 pub async fn sign_out() -> StatusCode {
+    replace_claim_task(None);
+    set_claim(None);
     stop_started();
     let _ = tokio::fs::create_dir_all(dir()).await;
     match tokio::fs::write(secret_path(), "").await {
@@ -428,6 +430,18 @@ struct Claim {
 }
 
 static CLAIM: Mutex<Option<Claim>> = Mutex::new(None);
+/// The one poller for the pending sign-in, so an older one can't overwrite a newer link.
+static CLAIM_TASK: Mutex<Option<tokio::task::AbortHandle>> = Mutex::new(None);
+
+fn replace_claim_task(task: Option<tokio::task::AbortHandle>) {
+    let old = std::mem::replace(
+        &mut *CLAIM_TASK.lock().unwrap_or_else(|e| e.into_inner()),
+        task,
+    );
+    if let Some(old) = old {
+        old.abort();
+    }
+}
 
 fn set_claim(claim: Option<Claim>) {
     *CLAIM.lock().unwrap_or_else(|e| e.into_inner()) = claim;
@@ -451,11 +465,12 @@ pub async fn claim() -> Response {
         RandomState::new().hash_one(std::process::id()) & 0xff_ffff_ffff
     );
     let url = format!("https://playit.gg/claim/{code}");
+    replace_claim_task(None);
     set_claim(Some(Claim {
         url: url.clone(),
         error: None,
     }));
-    tokio::spawn(async move {
+    let task = tokio::spawn(async move {
         let fail = |error: String| {
             set_claim(Some(Claim {
                 url: format!("https://playit.gg/claim/{code}"),
@@ -495,5 +510,6 @@ pub async fn claim() -> Response {
         }
         fail("The sign-in link expired. Try again.".into());
     });
+    replace_claim_task(Some(task.abort_handle()));
     Json(json!({ "url": url })).into_response()
 }

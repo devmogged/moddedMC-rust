@@ -101,10 +101,33 @@ pub enum ServerState {
     Crashed,
 }
 
+/// Feeds a child's stdin from a queue. A hung server that stops reading fills the queue, and
+/// further sends fail at once instead of blocking whoever holds the server's lock.
+fn console_writer(mut stdin: ChildStdin) -> mpsc::Sender<Vec<u8>> {
+    let (tx, mut rx) = mpsc::channel::<Vec<u8>>(256);
+    tokio::spawn(async move {
+        while let Some(bytes) = rx.recv().await {
+            if stdin.write_all(&bytes).await.is_err() || stdin.flush().await.is_err() {
+                break;
+            }
+        }
+    });
+    tx
+}
+
+impl Running {
+    fn send(&self, line: String) -> io::Result<()> {
+        self.stdin
+            .try_send(line.into_bytes())
+            .map_err(|_| io::Error::other("the server console is not accepting input"))
+    }
+}
+
 struct Running {
     pid: u32,
     program: Option<ProgramStamp>,
-    stdin: ChildStdin,
+    /// Lines for the console, written by its own task so no lock waits on a full pipe.
+    stdin: mpsc::Sender<Vec<u8>>,
     started: Instant,
     kill: mpsc::Sender<oneshot::Sender<io::Result<()>>>,
     exit: watch::Receiver<Option<Result<(), String>>>,
@@ -730,9 +753,7 @@ impl Servers {
             .as_mut()
             .ok_or((StatusCode::CONFLICT, format!("{name} isn't running")))?;
         running
-            .stdin
-            .write_all(format!("{line}\n").as_bytes())
-            .await
+            .send(format!("{line}\n"))
             .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
         Ok(lines)
     }
@@ -751,9 +772,7 @@ impl Servers {
         read_server_file(&dir).await.ok_or_else(|| missing(name))?;
         if let Some(running) = guard.running.as_mut() {
             running
-                .stdin
-                .write_all(format!("{}\n", action.command(body)).as_bytes())
-                .await
+                .send(format!("{}\n", action.command(body)))
                 .map_err(internal)?;
             return Ok(());
         }
@@ -976,7 +995,7 @@ impl Servers {
         guard.running = Some(Running {
             pid,
             program,
-            stdin,
+            stdin: console_writer(stdin),
             started: Instant::now(),
             kill,
             exit,
@@ -1098,7 +1117,7 @@ impl Servers {
                 }
                 return Ok(pending);
             };
-            if running.stdin.write_all(b"stop\n").await.is_err() {
+            if running.send("stop\n".to_owned()).is_err() {
                 warn!("{name}: console closed; waiting for exit");
             }
             let process = (running.pid, running.kill.clone(), running.exit.clone());
@@ -1643,7 +1662,7 @@ async fn console_session(mut socket: WebSocket, managed: Arc<Mutex<Managed>>) {
                     let mut managed = managed.lock().await;
                     if let Some(running) = managed.running.as_mut() {
                         let line = format!("{}\n", command.trim_end());
-                        let _ = running.stdin.write_all(line.as_bytes()).await;
+                        let _ = running.send(line);
                     }
                 }
                 Some(Ok(_)) => {}
