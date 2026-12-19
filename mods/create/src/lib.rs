@@ -3755,13 +3755,6 @@ fn entity_inside(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
         });
         return;
     }
-    if CONTENT
-        .get()
-        .is_some_and(|&content| trains::station::is_station_state(content, state))
-    {
-        trains::station::receive_landed_template(world, pos, state, entity);
-        return;
-    }
     let Some(states) = states() else { return };
     if basin::is_basin(states, state) {
         basin::on_landed(world, pos, entity);

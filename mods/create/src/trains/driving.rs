@@ -1097,6 +1097,9 @@ impl TrainRuntime {
                     .collect(),
             );
         }
+        for &position in self.stations.values() {
+            station::collect_landed_templates(world, position, content, time);
+        }
         let Some(trains) = self.trains.as_mut() else {
             return false;
         };
