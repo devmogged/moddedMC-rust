@@ -126,11 +126,20 @@ pub(crate) fn placed(ctx: Placement<'_>) -> Option<u32> {
         return crate::cable::place(ctx);
     }
     let def = kind(runtime.content, ctx.state)?.0;
-    runtime.content.state(&format!(
-        "{}[facing={}]",
-        def.id,
+    let face = if def.id == crate::drawer_carry::ID {
+        drawer_facing(ctx.yaw)?
+    } else {
         FACING.get(usize::from(ctx.face))?
-    ))
+    };
+    runtime.content.state(&format!("{}[facing={face}]", def.id))
+}
+
+fn drawer_facing(yaw: f32) -> Option<&'static str> {
+    // Java's horizontal player direction, flipped so the Drawer faces its placer.
+    yaw.is_finite().then(|| {
+        let quadrant = (yaw.rem_euclid(360.) / 90. + 0.5).floor() as usize % 4;
+        ["north", "east", "south", "west"][quadrant]
+    })
 }
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -150,13 +159,20 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         let states: Vec<_> = properties
             .iter()
             .zip(&physical)
-            .map(|(properties, physical)| State {
+            .enumerate()
+            .map(|(facing, (properties, physical))| State {
                 properties,
                 physical,
                 model: block.model,
                 rotating_model: "",
                 x: 0,
-                y: 0,
+                // Released Drawer blockstates supply yaw for its four cardinal faces.
+                // Keep the old vertical state IDs for saves, with the north fallback.
+                y: if block.id == crate::drawer_carry::ID {
+                    [0, 0, 0, 180, 270, 90][facing]
+                } else {
+                    0
+                },
                 orientation: [0., 0., 0., 1.],
                 shape: &[],
             })
@@ -238,4 +254,20 @@ pub fn node(content: Content, state: u32) -> Option<Node> {
 
 pub fn is_request(content: Content, state: u32) -> bool {
     kind(content, state).is_some_and(|(def, _)| def.role == Role::Request)
+}
+
+#[test]
+fn drawer_placement_follows_horizontal_yaw_not_the_hit_face() {
+    for (yaw, expected) in [
+        (0., "north"),
+        (44.99, "north"),
+        (45., "east"),
+        (90., "east"),
+        (180., "south"),
+        (-90., "west"),
+        (360., "north"),
+    ] {
+        assert_eq!(drawer_facing(yaw), Some(expected));
+    }
+    assert_eq!(drawer_facing(f32::NAN), None);
 }

@@ -443,11 +443,14 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Drawer right-click deposits: deposit the matching held stack, or double-click within ten ticks to deposit matching inventory stacks.
 - [x] Drawer Silk Touch pickup and placement restore the saved item imprint without moving network contents.
 - [x] Drawer front renders the imprinted item and the live network total for that item.
-- [ ] A Silk Touch Drawer item shows its saved imprint in the inventory tooltip.
-- [ ] Drawer count polling supports the released drawerPollInterval setting (default 10 ticks, range 1-4096).
+- [x] A Silk Touch Drawer item shows its saved imprint in the inventory tooltip.
+- [x] Drawer count polling supports the released drawerPollInterval setting (default 10 ticks, range 1-4096).
+  In the native server, set `drawerPollInterval` in the `[storagenetwork]` table of `config/storagenetwork/server.toml` and restart.
 - [ ] The Drawer casing shows the release model and its original front, side and top textures.
 - [x] [Craft and read the Network Guide Book](../tests/client/storagenetwork-network-guide.txt) from one Network Cable and one book, browse its five sections, and reopen it after a restart.
 - [ ] Network Guide Book presents the original Patchouli layout, artwork, localized pages and embedded recipe widgets.
+- [x] A Drawer placed from an item faces the player, not the clicked support face.
+- [ ] Cable facades disguise a cable with the selected block without consuming it, retain the exact appearance and outline through restart, and can be removed with the released Survival gesture.
 
 ## Small Ships
 - [x] Helm and zoom

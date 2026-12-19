@@ -1,0 +1,22 @@
+# A custom 64-tick release setting keeps a previous value through one default poll window.
+mods target/mods/storagenetwork.mmc
+config-file ../fixtures/storagenetwork-drawer-poll.toml storagenetwork/server.toml
+start frozen
+await 30 moddedmc: loaded storagenetwork
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1027 100 1025
+cmd setblock 1025 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 minecraft:barrel
+cmd setblock 1026 100 1025 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1025 100 1026 storagenetwork:drawer[facing=south]
+cmd item replace block 1027 100 1025 container.0 with minecraft:iron_ingot 4
+cmd data merge block 1025 100 1026 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:iron_ingot",count:1}]}}
+cmd tick step 4
+await-cmd 10 following entity data: .*\b4\b && data get entity @e[type=minecraft:text_display,x=1025.5,y=100.5,z=1027.01,distance=..0.05,limit=1] text
+cmd item replace block 1027 100 1025 container.0 with minecraft:iron_ingot 9
+cmd tick step 12
+wait 1.5
+await-cmd 8 following entity data: .*\b4\b && data get entity @e[type=minecraft:text_display,x=1025.5,y=100.5,z=1027.01,distance=..0.05,limit=1] text
+cmd tick step 64
+await-cmd 10 following entity data: .*\b9\b && data get entity @e[type=minecraft:text_display,x=1025.5,y=100.5,z=1027.01,distance=..0.05,limit=1] text
+stop

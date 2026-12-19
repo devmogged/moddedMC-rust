@@ -1,3 +1,4 @@
+# Provide the pinned 26.1.2-1.13.2 JAR through MODDEDMC_ASSET_JARS for its original casing.
 # An imprinted Drawer shows the live item-ID total on its proper face.
 seed 47
 area -8 145 -8 8 158 8
@@ -9,21 +10,39 @@ cmd time set noon
 cmd fill -7 150 -7 7 155 7 minecraft:air
 cmd fill -7 149 -7 7 149 7 minecraft:stone
 cmd setworldspawn 0 150 -3
-cmd setblock 0 150 0 storagenetwork:drawer[facing=north]
 cmd setblock 0 150 1 storagenetwork:master
-cmd setblock -1 150 1 storagenetwork:drawer[facing=west]
 cmd setblock 1 150 1 storagenetwork:storage_kabel[east=inventory]
 cmd setblock 2 150 1 minecraft:barrel
 cmd setblock 5 150 0 storagenetwork:drawer[facing=north]
 cmd item replace block 2 150 1 container.0 with minecraft:iron_ingot[minecraft:custom_data={DrawerStock:1}] 41
 cmd item replace block 2 150 1 container.1 with minecraft:iron_ingot[minecraft:custom_data={DrawerStock:2}] 32
 cmd item replace block 2 150 1 container.2 with minecraft:gold_ingot 12
-cmd data merge block -1 150 1 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:iron_ingot",count:1}]}}
 cmd data merge block 5 150 0 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:iron_ingot",count:1}]}}
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":26}
+# Place both Drawers on top of the floor. Each must face the actual placer, not up.
+cmd item replace entity TestClient hotbar.0 with storagenetwork:drawer 2
+client hotbar_select {"slot":0}
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 12 use {"ticks":1}
+client-step 12 wait_ticks {"ticks":10}
+cmd execute if block 0 150 0 storagenetwork:drawer[facing=north]
+expect ^Test passed$
+client camera {"pos":[-3.2,150,1.5],"yaw":-90,"pitch":38}
+client look_at {"pos":[-0.5,149.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,149,1]}
+client-step 12 use {"ticks":1}
+client-step 12 wait_ticks {"ticks":10}
+cmd execute if block -1 150 1 storagenetwork:drawer[facing=west] unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] run say DRAWERS_PLACED
+expect DRAWERS_PLACED
+client assert_model {"pos":[-1,150,1],"expected":"storagenetwork:block/drawer"}
+client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":26}
+client assert_model {"pos":[0,150,0],"expected":"storagenetwork:block/drawer"}
+cmd data merge block -1 150 1 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:iron_ingot",count:1}]}}
 client assert_item_displays {"pos":[0,150,-1],"model":"minecraft:iron_ingot","count":0}
 # Seed an existing imprint; the player-visible operation under test is the readout.
 cmd data merge block 0 150 0 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:iron_ingot",count:1}]}}
@@ -78,6 +97,33 @@ client-step 20 wait_ticks {"ticks":20}
 client assert_item_displays {"pos":[-2,150,1],"model":"minecraft:iron_ingot","count":0}
 cmd execute unless entity @e[type=minecraft:text_display,x=-1.01,y=150.5,z=1.5,distance=..0.05,limit=1] run say DRAWER_REMOVED_LABEL
 expect DRAWER_REMOVED_LABEL
+# The carried imprint has its aqua tooltip, and real re-placement restores a front.
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_axe[minecraft:enchantments={"minecraft:silk_touch":1}]
+client camera {"pos":[5.5,150,-2.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":0}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[5.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,0]}
+client-step 70 attack {"ticks":65}
+cmd execute if block 5 150 0 minecraft:air run say DRAWER_FRONT_CARRY_BROKE
+expect DRAWER_FRONT_CARRY_BROKE
+cmd execute positioned 5.5 150 0.5 run tp TestClient @e[type=minecraft:item,distance=..2,limit=1,nbt={Item:{id:"storagenetwork:drawer"}}]
+client-step 40 wait_ticks {"ticks":40}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/tooltip/1","equals":"Imprinted: Iron Ingot"}
+client screen_move {"dx":-54,"dy":67,"rendered":true}
+client screenshot {"name":"drawer-silk-imprint-tooltip"}
+client close_screen
+client camera {"pos":[5.5,150,-2.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":1}
+client look_at {"pos":[5.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,0]}
+client-step 12 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block 5 150 0 storagenetwork:drawer[facing=north] if data block 5 150 0 {storagenetwork_filter:{patterns:[{id:"minecraft:iron_ingot",count:1}]}} unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] run say DRAWER_FRONT_CARRY_RESUMED
+expect DRAWER_FRONT_CARRY_RESUMED
+client assert_item_displays {"pos":[5,150,-1],"model":"minecraft:iron_ingot","count":1,"min_sky_light":14}
 client assert_no_render_errors
 client disconnect
 stop
