@@ -2,15 +2,22 @@
 use std::collections::HashMap;
 
 use fastnbt::Value;
-use moddedmc_api::{Pos, containers::NO_FACE, content::World, effects::SOUND_BLOCKS};
+use moddedmc_api::{
+    Pos,
+    containers::NO_FACE,
+    content::{self, BlockUpdate, World},
+    effects::SOUND_BLOCKS,
+    fluid_world::{self, NativeFluidPlacementSource, NativeFluidPlacementStatus},
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CONTAINERS, DIRECTIONS, EFFECTS, STACKS,
+    CONTAINERS, CONTENT, DIRECTIONS, EFFECTS, STACKS, TAGS,
     belt_inventory::{count, with_count},
     collider::Frame,
     contraption::{Blocks, PaletteEntry},
     filtering::same_item,
+    fluids::{open_end_runtime::waterlogged_state, pipe_connection::FluidStack, potion_container},
     kinetics::{FACES, offset},
     portable_storage,
     processing_recipes::item_id,
@@ -170,12 +177,279 @@ fn closest_face(normal: [f64; 3]) -> usize {
     face
 }
 
-/// Only known ordinary native tool families fall back for Dispensers here.
-/// Wrapped special actions need their own release-semantic dispatcher, not a
-/// ground drop that silently consumes a bucket, glow ink, bone meal, etc.
-fn default_dispenser_stack(item: &Value) -> bool {
-    matches!(item_id(item).and_then(|id| id.strip_prefix("minecraft:")),
-        Some(path) if ["_hoe", "_pickaxe", "_axe", "_shovel"].iter().any(|suffix| path.ends_with(suffix)))
+enum Action {
+    Ordinary,
+    EmptyBucket,
+    Bottle,
+    FilledBucket(String),
+}
+
+impl Action {
+    fn dispenser(item: &Value) -> Option<Self> {
+        let id = item_id(item)?;
+        Some(match id {
+            "minecraft:bucket" => Self::EmptyBucket,
+            "minecraft:glass_bottle" => Self::Bottle,
+            "minecraft:water_bucket" => Self::FilledBucket("minecraft:water".into()),
+            "minecraft:lava_bucket" => Self::FilledBucket("minecraft:lava".into()),
+            _ => {
+                if let Some(identity) = fluid_world::require_registration()
+                    .ok()
+                    .and_then(|api| api.by_bucket(id))
+                    && fluid_world::require_native()
+                        .ok()
+                        .and_then(|api| api.definition(&identity.source))
+                        .is_some()
+                {
+                    return Some(Self::FilledBucket(identity.source));
+                }
+                // A registered vanilla-special item must not silently eject
+                // through the ordinary path merely because it is unsupported.
+                if !id.strip_prefix("minecraft:").is_some_and(|path| {
+                    ["_hoe", "_pickaxe", "_axe", "_shovel"]
+                        .iter()
+                        .any(|suffix| path.ends_with(suffix))
+                }) {
+                    return None;
+                }
+                Self::Ordinary
+            }
+        })
+    }
+}
+
+fn plain_stack(id: &str) -> Value {
+    fastnbt::nbt!({"id": id, "count": 1i32})
+}
+
+fn with_slot(mut item: Value, position: usize) -> Value {
+    if let Value::Compound(fields) = &mut item {
+        fields.insert("Slot".into(), Value::Byte(position as i8));
+    }
+    item
+}
+
+#[derive(Clone, Copy)]
+struct Outlet {
+    origin: Pos,
+    normal: [f64; 3],
+    motion: [f64; 3],
+}
+
+impl Outlet {
+    fn target(self) -> Pos {
+        offset(self.origin, FACES[closest_face(self.normal)])
+    }
+
+    fn eject(self, world: World<'_>, item: &Value) -> Option<()> {
+        world.block_state(self.target())?;
+        let bytes = fastnbt::to_bytes(item).ok()?;
+        eject(world, self.origin, self.normal, self.motion, &bytes).then_some(())
+    }
+}
+
+/// Create's explicit empty-bucket/bottle actions return to the private
+/// inventory first, then to carried storage, then eject from the mouth.
+fn return_container(
+    world: World<'_>,
+    body: &mut Blocks,
+    index: usize,
+    outlet: Outlet,
+    item: Value,
+) -> Option<()> {
+    let max = STACKS
+        .get()?
+        .info(&fastnbt::to_bytes(&item).ok()?)?
+        .max_count as i32;
+    let private = private_items_mut(body, index)?;
+    for position in 0..9 {
+        match private
+            .iter_mut()
+            .find(|stack| slot(stack) == Some(position))
+        {
+            Some(stack) if same_item(stack, &item, true) && count(stack) < max => {
+                *stack = with_count(stack, count(stack) + 1);
+                return Some(());
+            }
+            None => {
+                private.push(with_slot(item, position));
+                return Some(());
+            }
+            _ => {}
+        }
+    }
+    if body.insert_mounted_items(&item, max, false) == 0 {
+        return Some(());
+    }
+    outlet.eject(world, &item)
+}
+
+fn pickup_bucket(
+    world: World<'_>,
+    body: &mut Blocks,
+    index: usize,
+    outlet: Outlet,
+    empty: &Value,
+) -> Option<()> {
+    let target = outlet.target();
+    let cell = fluid_world::require().ok()?.inspect(world, target)?;
+    let content = CONTENT.get()?;
+    let air = content.state("minecraft:air")?;
+    let (state, filled) = if content.state("minecraft:powder_snow") == Some(cell.state) {
+        (air, "minecraft:powder_snow_bucket".to_owned())
+    } else if cell.source && (cell.liquid_block || cell.waterlogged) {
+        let fluid = cell.fluid.as_deref()?;
+        let filled = match fluid {
+            "minecraft:water" => "minecraft:water_bucket".to_owned(),
+            "minecraft:lava" => "minecraft:lava_bucket".to_owned(),
+            id => {
+                fluid_world::require_registration()
+                    .ok()?
+                    .by_fluid(id)?
+                    .bucket
+            }
+        };
+        (
+            if cell.waterlogged {
+                waterlogged_state(&cell, false)?
+            } else {
+                air
+            },
+            filled,
+        )
+    } else if cell.liquid_block {
+        // BucketPickup exists on a flowing LiquidBlock but returns empty.
+        // The released mounted action still shrinks the selected bucket.
+        return Some(());
+    } else {
+        return outlet.eject(world, empty);
+    };
+    let transition = |expected, next| {
+        world.compare_transition(
+            BlockUpdate {
+                position: target,
+                state: next,
+                flags: content::UPDATE_ALL,
+            },
+            expected,
+            None,
+        )
+    };
+    if !transition(cell.state, state) {
+        return None;
+    }
+    if return_container(world, body, index, outlet, plain_stack(&filled)).is_none() {
+        // Output may be refused if the destination disappears at the edge
+        // of loaded chunks. Never resurrect a separately changed cell.
+        let _ = transition(state, cell.state);
+        return None;
+    }
+    dispense_cue(world, outlet.origin, outlet.normal);
+    Some(())
+}
+
+fn bottle_water(world: World<'_>, body: &mut Blocks, index: usize, outlet: Outlet) -> Option<()> {
+    let cell = fluid_world::require()
+        .ok()?
+        .inspect(world, outlet.target())?;
+    let fluid = cell.fluid.as_deref()?;
+    if !matches!(fluid, "minecraft:water" | "minecraft:flowing_water")
+        && !TAGS.get()?.contains("fluid", "minecraft:water", fluid)
+    {
+        return None;
+    }
+    let potion = potion_container::brewing_input(&FluidStack {
+        id: "minecraft:water".into(),
+        amount: 250,
+        components: None,
+    })?;
+    return_container(world, body, index, outlet, potion)
+}
+
+// FluidWorld's appended placement call is intentionally for registered
+// fluid IDs only. The vanilla bucket block path uses an exact loaded
+// transition so a concurrent block or incompatible liquid wins the cell.
+fn place_vanilla_bucket(world: World<'_>, outlet: Outlet, fluid: &str) -> Option<bool> {
+    let target = outlet.target();
+    let content = CONTENT.get()?;
+    let fluids = fluid_world::require().ok()?;
+    let cell = fluids.inspect(world, target)?;
+    let water = fluid == "minecraft:water";
+    let same_liquid = cell.liquid_block
+        && match cell.fluid.as_deref() {
+            Some("minecraft:water" | "minecraft:flowing_water") => water,
+            Some("minecraft:lava" | "minecraft:flowing_lava") => !water,
+            _ => false,
+        };
+    let description = content.describe_state(cell.state)?;
+    let waterlog = water && cell.has_waterlogged_property && !description.contains("type=double");
+    let next = if waterlog {
+        let wet = waterlogged_state(&cell, true)?;
+        let selector = content.describe_state(wet)?;
+        content.state(&selector.replace("lit=true", "lit=false"))?
+    } else if same_liquid || content.state("minecraft:air") == Some(cell.state) {
+        content.state(&format!("{fluid}[level=0]"))?
+    } else {
+        return Some(false);
+    };
+    if water && fluids.water_evaporates(world, target) {
+        sound(world, target, "minecraft:block.fire.extinguish");
+        return Some(true);
+    }
+    // Native BucketItem can accept an already matching source.
+    if cell.state != next
+        && !world.compare_transition(
+            BlockUpdate {
+                position: target,
+                state: next,
+                flags: content::UPDATE_ALL,
+            },
+            cell.state,
+            None,
+        )
+    {
+        return None;
+    }
+    fluids.schedule_default_tick(world, target, fluid);
+    sound(
+        world,
+        target,
+        if water {
+            "minecraft:item.bucket.empty"
+        } else {
+            "minecraft:item.bucket.empty_lava"
+        },
+    );
+    Some(true)
+}
+
+fn place_registered_bucket(world: World<'_>, outlet: Outlet, fluid: &str) -> Option<bool> {
+    let placement = fluid_world::require_placement().ok()?;
+    let place = |simulate| {
+        placement.place(
+            world,
+            fluid,
+            outlet.target(),
+            1000,
+            NativeFluidPlacementSource::Dispenser,
+            simulate,
+        )
+    };
+    let plan = place(true)?;
+    if plan.amount != 1000 {
+        return (plan.status == NativeFluidPlacementStatus::Refused && plan.amount == 0)
+            .then_some(false);
+    }
+    let outcome = place(false)?;
+    if outcome.amount > 0
+        && matches!(
+            outcome.status,
+            NativeFluidPlacementStatus::Placed | NativeFluidPlacementStatus::Handled
+        )
+    {
+        return Some(true);
+    }
+    (outcome.status == NativeFluidPlacementStatus::Refused && outcome.amount == 0).then_some(false)
 }
 
 fn visit(
@@ -198,7 +472,14 @@ fn visit(
     for (slot_id, mut raw) in private {
         let amount = count(&raw);
         let sample = stack_without_slot(&raw, 1);
-        if amount <= 0 || (!dropper && !default_dispenser_stack(&sample)) {
+        let Some(action) = (if dropper {
+            Some(Action::Ordinary)
+        } else {
+            Action::dispenser(&sample)
+        }) else {
+            continue;
+        };
+        if amount <= 0 || (matches!(action, Action::FilledBucket(_)) && amount != 1) {
             continue;
         }
         let info = stacks.info(&fastnbt::to_bytes(&sample).ok()?)?;
@@ -218,9 +499,9 @@ fn visit(
             let item = items.iter_mut().find(|item| slot(item) == Some(slot_id))?;
             *item = raw.clone();
         }
-        candidates.push((slot_id, raw));
+        candidates.push((slot_id, raw, action));
     }
-    let (slot_id, raw) = match candidates.len() {
+    let (slot_id, raw, action) = match candidates.len() {
         0 => {
             sound(world, origin, "minecraft:block.dispenser.fail");
             return Some(());
@@ -228,9 +509,47 @@ fn visit(
         1 => candidates.pop()?,
         n => candidates.swap_remove(usize::try_from(world.random_int(n as i32)?).ok()?),
     };
-    let item = fastnbt::to_bytes(&stack_without_slot(&raw, 1)).ok()?;
-    if !deliver(world, origin, normal, motion, &item) {
-        return Some(());
+    let outlet = Outlet {
+        origin,
+        normal,
+        motion,
+    };
+    let paid = stack_without_slot(&raw, 1);
+    match action {
+        Action::Ordinary => {
+            let item = fastnbt::to_bytes(&paid).ok()?;
+            if !deliver(world, origin, normal, motion, &item) {
+                return Some(());
+            }
+        }
+        Action::EmptyBucket => {
+            pickup_bucket(world, body, index, outlet, &paid)?;
+        }
+        Action::Bottle => {
+            if bottle_water(world, body, index, outlet).is_none() {
+                sound(world, origin, "minecraft:block.dispenser.fail");
+                return Some(());
+            }
+            dispense_cue(world, origin, normal);
+        }
+        Action::FilledBucket(fluid) => {
+            // The wrapped vanilla unload action returns the surviving bucket
+            // directly to the selected slot, unlike explicit BucketPickup.
+            let placed = if matches!(fluid.as_str(), "minecraft:water" | "minecraft:lava") {
+                place_vanilla_bucket(world, outlet, &fluid)?
+            } else {
+                place_registered_bucket(world, outlet, &fluid)?
+            };
+            if placed {
+                let selected = private_items_mut(body, index)?
+                    .iter_mut()
+                    .find(|item| slot(item) == Some(slot_id))?;
+                *selected = with_slot(plain_stack("minecraft:bucket"), slot_id);
+                dispense_cue(world, origin, normal);
+                return Some(());
+            }
+            outlet.eject(world, &paid)?;
+        }
     }
     let private = private_items_mut(body, index)?;
     let i = private
@@ -263,6 +582,11 @@ fn deliver(world: World<'_>, pos: Pos, normal: [f64; 3], motion: [f64; 3], stack
             .is_some_and(|remainder| remainder.is_empty());
     }
 
+    eject(world, pos, normal, motion, stack)
+}
+
+fn eject(world: World<'_>, pos: Pos, normal: [f64; 3], motion: [f64; 3], stack: &[u8]) -> bool {
+    let face = closest_face(normal);
     let center = [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5);
     let mouth = std::array::from_fn(|i| center[i] + normal[i]);
     let mut at = mouth;
@@ -277,11 +601,17 @@ fn deliver(world: World<'_>, pos: Pos, normal: [f64; 3], motion: [f64; 3], stack
     {
         return false;
     }
+    dispense_cue(world, pos, normal);
+    true
+}
+
+fn dispense_cue(world: World<'_>, pos: Pos, normal: [f64; 3]) {
     sound(world, pos, "minecraft:block.dispenser.dispense");
     if let Some(effects) = EFFECTS.get() {
+        let center = [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5);
+        let mouth = std::array::from_fn(|i| center[i] + normal[i]);
         effects.particles(world, "minecraft:smoke", mouth, [0.10; 3], 0.04, 10);
     }
-    true
 }
 
 fn sound(world: World<'_>, pos: Pos, sound: &str) {
