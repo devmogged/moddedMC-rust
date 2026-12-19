@@ -49,6 +49,13 @@ wait 0.5
 bot expect riding none
 await 8 \[bot\] expect riding ok none
 bot input none
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Waiting for redstone Auto Schedule ready$ && station 2451 100 2450
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 20 Docked Carriages=1 WheelPoints=2 Waiting for redstone Auto Schedule ready$ && station 2451 100 2450
 cmd setblock 2451 99 2450 minecraft:redstone_block
 await-cmd 25 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
 cmd tp tester 2451.5 101 2452.5 180 30
