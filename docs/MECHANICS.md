@@ -158,7 +158,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [Survival case](../tests/scenarios/create-chute-fan-suction.txt) keeps a marked stack just outside 64 RPM range, collects and transfers it at 128 RPM, then refuses a second stack until a solid obstruction is removed.
 - [x] A Chute displays the released streams for upward and downward airflow.
   The [Java case](../tests/client/create-chute-fan-airflow.txt) collects real dropped stock and checks the original sprites under a suction opening, through a Window and at an open outlet. Reversing the fan stops suction particles and displays the downward stream.
-- [ ] A rising Chute collects a centered Belt or Depot item across the released gap below its opening.
+- [x] A rising Chute collects a centered Belt or Depot item across the released gap below its opening.
+  The [cold survival case](../tests/scenarios/create-chute-centered-input.txt) retains paid Depot shards and Belt flint outside the weaker pull, refuses the blocked Depot, then carries both marked batches through a restart and into separate Barrels. The [stock Java case](../tests/client/create-chute-centered-input.txt) supplies both handlers by hand and verifies the exact counts after delivery.
 - [x] A Basin sends eligible paid items into a lower Millstone regardless of its current speed. The Millstone processes the waiting stock when powered.
   The [cold Survival case](../tests/scenarios/create-basin-native-millstone.txt) pays for the andesite before the stopped Millstone takes it, preserves the loaded input and mills exactly one cobblestone after power returns. The [stock Java case](../tests/client/create-basin-native-receivers.txt) collects it empty-handed.
 - [x] A Basin recipe filter chooses the primary item result, or the first fluid when the recipe produces only fluids. A recipe that does not match leaves its inputs untouched.
