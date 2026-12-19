@@ -6,6 +6,8 @@ import dev.moddedmc.companion.NativeContainerPresentation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
@@ -21,6 +23,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /** A partial block on a full-cube carrier must not cull, shade or block like that cube. */
 @Mixin(BlockBehaviour.BlockStateBase.class)
 abstract class CarrierShapeMixin {
+    // Only change the stock client's normal hold duration for a matching logical chest.
+    // The server still independently validates mining, and no packet is synthesized here.
+    @Inject(method = "getDestroyProgress", at = @At("HEAD"), cancellable = true)
+    private void moddedmc$logicalChestMining(Player player, BlockGetter level, BlockPos pos,
+            CallbackInfoReturnable<Float> result) {
+        if (player.level() == level && LogicalBlockShapes.minesAsChest(level, pos, (BlockState)(Object)this)) {
+            result.setReturnValue(Blocks.CHEST.defaultBlockState().getDestroyProgress(player, level, pos));
+        }
+    }
+
     @Inject(method = {"getCollisionShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;"
             + "Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
             "getVisualShape"},
