@@ -1543,6 +1543,55 @@ fn guest_can_select_child(ctx: Context) -> bool {
     ctx.parent.is_none() && ctx.link.is_none() && ctx.inception && ctx.child_page().is_some()
 }
 
+fn workstation_page(page: u8) -> bool {
+    processing::craft_index(page).is_some()
+        || processing::stone_index(page).is_some()
+        || processing::smith_index(page).is_some()
+}
+
+/// These three upgrades use the same actual bag and result destination for
+/// a wearer and their guest. Special tabs not listed here stay private.
+fn workstation_navigation(ctx: Context, tag: u64, quick_move: bool) -> Option<Destination> {
+    Some(if ctx.page == UPGRADES {
+        let (start, page) = [
+            (processing::CRAFT_OPEN, processing::CRAFT_FIRST_PAGE),
+            (processing::STONE_OPEN, processing::STONE_FIRST_PAGE),
+            (processing::SMITH_OPEN, processing::SMITH_FIRST_PAGE),
+        ]
+        .into_iter()
+        .find(|(start, _)| (*start..*start + u64::from(MAX_UPGRADES)).contains(&tag))?;
+        Destination::Page(page + (tag - start) as u8)
+    } else if workstation_page(ctx.page) && tag == processing::RECIPE_SHIFT {
+        Destination::RecipeShift
+    } else if processing::stone_index(ctx.page).is_some() {
+        match tag {
+            processing::STONE_TAKE => Destination::StoneTake(recipe_output::target(quick_move)),
+            processing::STONE_REFILL => Destination::StoneRefill,
+            tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
+            tag if (processing::STONE_SELECT..processing::STONE_SELECT + 45).contains(&tag) => {
+                Destination::StoneSelect((tag - processing::STONE_SELECT) as usize)
+            }
+            _ => return None,
+        }
+    } else if processing::smith_index(ctx.page).is_some() {
+        match tag {
+            processing::SMITH_TAKE => Destination::SmithTake(recipe_output::target(quick_move)),
+            tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
+            _ => return None,
+        }
+    } else if processing::craft_index(ctx.page).is_some() {
+        match tag {
+            processing::CRAFT_TAKE => Destination::CraftTake(recipe_output::target(quick_move)),
+            processing::CRAFT_REFILL => Destination::CraftRefill,
+            processing::CRAFT_NEXT => Destination::CraftNext,
+            tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
+            _ => return None,
+        }
+    } else {
+        return None;
+    })
+}
+
 fn guest_filter_page(page: u8) -> bool {
     (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES).contains(&page)
 }
@@ -1559,8 +1608,19 @@ fn guest_destination_supported(ctx: Context, destination: Destination) -> bool {
                 || ctx.settings_page().is_some_and(|(_, back)| back == page)
         }
         Destination::Page(page) if page == UPGRADES => {
-            ctx.page <= UPGRADES || guest_filter_page(ctx.page)
+            ctx.page <= UPGRADES || guest_filter_page(ctx.page) || workstation_page(ctx.page)
         }
+        Destination::Page(page) if workstation_page(page) => {
+            ctx.page == UPGRADES || ctx.page == page
+        }
+        Destination::CraftTake(_) | Destination::CraftRefill | Destination::CraftNext => {
+            processing::craft_index(ctx.page).is_some()
+        }
+        Destination::StoneSelect(_) | Destination::StoneTake(_) | Destination::StoneRefill => {
+            processing::stone_index(ctx.page).is_some()
+        }
+        Destination::SmithTake(_) => processing::smith_index(ctx.page).is_some(),
+        Destination::RecipeShift => workstation_page(ctx.page),
         Destination::Page(page) if guest_filter_page(page) => {
             ctx.page == UPGRADES || ctx.page == page
         }
@@ -1620,8 +1680,10 @@ fn guest_filter_edit(ctx: Context, tag: u64) -> bool {
     guest_filter_page(ctx.page) && (GHOST..FILTER_TARGET + PAGE_SIZE as u64).contains(&tag)
 }
 
-fn guest_navigation(ctx: Context, tag: u64) -> Option<Destination> {
-    let destination = if tag == RETURN_PARENT && ctx.parent.is_some() {
+fn guest_navigation(ctx: Context, tag: u64, quick_move: bool) -> Option<Destination> {
+    let destination = if let Some(destination) = workstation_navigation(ctx, tag, quick_move) {
+        destination
+    } else if tag == RETURN_PARENT && ctx.parent.is_some() {
         Destination::Parent
     } else if let Some(slot) = ctx
         .selector_page()
@@ -2324,8 +2386,10 @@ fn active(context: Context) -> bool {
 fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> bool {
     if let Some(holder) = ctx.guest_holder {
         let cargo = ctx.page < UPGRADES;
-        let public_menu =
-            ctx.page == UPGRADES || ctx.settings_page().is_some() || guest_filter_page(ctx.page);
+        let public_menu = ctx.page == UPGRADES
+            || ctx.settings_page().is_some()
+            || guest_filter_page(ctx.page)
+            || workstation_page(ctx.page);
         return (cargo || guest_can_select_child(ctx) || public_menu)
             && worn::guest_can_view(world, entity, holder, ctx.root().0, ctx.root().1)
             && ((cargo && ctx.parent.is_none())
@@ -4598,7 +4662,7 @@ fn open(
     }
     if guest_holder.is_some() {
         for control in &controls {
-            if guest_navigation(ctx, control.tag).is_none()
+            if guest_navigation(ctx, control.tag, false).is_none()
                 && !guest_settings_edit(ctx, control.tag)
                 && !guest_filter_edit(ctx, control.tag)
             {
@@ -4606,7 +4670,7 @@ fn open(
             }
         }
         controls.retain(|control| {
-            guest_navigation(ctx, control.tag).is_some()
+            guest_navigation(ctx, control.tag, false).is_some()
                 || guest_settings_edit(ctx, control.tag)
                 || guest_filter_edit(ctx, control.tag)
         });
@@ -5402,7 +5466,7 @@ fn action(event: Action<'_>) {
             && guest_settings_edit(ctx, event.tag)
         {
             edit_settings(&event, ctx, memory, page);
-        } else if let Some(destination) = guest_navigation(ctx, event.tag) {
+        } else if let Some(destination) = guest_navigation(ctx, event.tag, event.quick_move) {
             queue(
                 event.world,
                 ctx.owner,
@@ -5753,36 +5817,10 @@ fn action(event: Action<'_>) {
     } else if event.tag == processing::RECIPE_SHIFT && processing::recipe_index(ctx.page).is_some()
     {
         Destination::RecipeShift
-    } else if processing::stone_index(ctx.page).is_some() {
-        match event.tag {
-            processing::STONE_TAKE => {
-                Destination::StoneTake(recipe_output::target(event.quick_move))
-            }
-            processing::STONE_REFILL => Destination::StoneRefill,
-            tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
-            tag if (processing::STONE_SELECT..processing::STONE_SELECT + 45).contains(&tag) => {
-                Destination::StoneSelect((tag - processing::STONE_SELECT) as usize)
-            }
-            _ => return,
-        }
-    } else if processing::smith_index(ctx.page).is_some() {
-        match event.tag {
-            processing::SMITH_TAKE => {
-                Destination::SmithTake(recipe_output::target(event.quick_move))
-            }
-            tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
-            _ => return,
-        }
-    } else if processing::craft_index(ctx.page).is_some() {
-        match event.tag {
-            processing::CRAFT_TAKE => {
-                Destination::CraftTake(recipe_output::target(event.quick_move))
-            }
-            processing::CRAFT_REFILL => Destination::CraftRefill,
-            processing::CRAFT_NEXT => Destination::CraftNext,
-            tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
-            _ => return,
-        }
+    } else if let Some(destination) = workstation_navigation(ctx, event.tag, event.quick_move) {
+        destination
+    } else if workstation_page(ctx.page) {
+        return;
     } else if processing::anvil_index(ctx.page).is_some() {
         match event.tag {
             processing::ANVIL_TAKE => {
@@ -5828,21 +5866,6 @@ fn action(event: Action<'_>) {
             .contains(&event.tag)
     {
         Destination::Page(processing::ANVIL_FIRST_PAGE + (event.tag - processing::ANVIL_OPEN) as u8)
-    } else if ctx.page == UPGRADES
-        && (processing::CRAFT_OPEN..processing::CRAFT_OPEN + u64::from(MAX_UPGRADES))
-            .contains(&event.tag)
-    {
-        Destination::Page(processing::CRAFT_FIRST_PAGE + (event.tag - processing::CRAFT_OPEN) as u8)
-    } else if ctx.page == UPGRADES
-        && (processing::STONE_OPEN..processing::STONE_OPEN + u64::from(MAX_UPGRADES))
-            .contains(&event.tag)
-    {
-        Destination::Page(processing::STONE_FIRST_PAGE + (event.tag - processing::STONE_OPEN) as u8)
-    } else if ctx.page == UPGRADES
-        && (processing::SMITH_OPEN..processing::SMITH_OPEN + u64::from(MAX_UPGRADES))
-            .contains(&event.tag)
-    {
-        Destination::Page(processing::SMITH_FIRST_PAGE + (event.tag - processing::SMITH_OPEN) as u8)
     } else if ctx.page == UPGRADES
         && (pump::OPEN..pump::OPEN + u64::from(MAX_UPGRADES)).contains(&event.tag)
     {
