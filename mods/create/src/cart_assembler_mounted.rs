@@ -618,11 +618,10 @@ impl MountedCarts {
             if shell.state != passage.state || shell.incarnation != passage.incarnation {
                 continue;
             }
-            let Some((axis, heading, powered)) = cart_assembler_rail::regular_passage(shell.state)
-            else {
+            let Some(rail) = cart_assembler_rail::passage_rail(shell.state) else {
                 continue;
             };
-            if axis != passage.axis {
+            if rail.axis() != passage.axis {
                 continue;
             }
             entities.with_entity_uuid(world, passage.cart, |actual_world, cart| {
@@ -631,14 +630,24 @@ impl MountedCarts {
                 }
                 self.next_action
                     .insert(pos, time.saturating_add(CART_UPDATE_DELAY));
-                if powered
-                    && cart.seat_occupant(0).is_none()
-                    && !self.rides.contains_key(&passage.cart)
-                {
-                    self.mount(world, cart, checks, kinetics, passage, heading);
-                } else if !powered {
-                    self.demount(world, cart, checks, passage, heading);
+                use cart_assembler_rail::CartAction;
+                // Mounted loads use the native cart as their carrier, so a
+                // Detector Rail sees that rider even without a physical seat.
+                let occupied =
+                    self.rides.contains_key(&passage.cart) || cart.seat_occupant(0).is_some();
+                let action = rail.action(occupied);
+                match action {
+                    CartAction::Mount | CartAction::MountAccelerate | CartAction::MountDirected
+                        if !occupied =>
+                    {
+                        self.mount(world, cart, checks, kinetics, passage, rail.heading());
+                    }
+                    CartAction::Demount | CartAction::DemountBrake => {
+                        self.demount(world, cart, checks, passage, rail.heading());
+                    }
+                    _ => {}
                 }
+                rail.apply_motion(world, pos, cart, action);
             });
         }
 
