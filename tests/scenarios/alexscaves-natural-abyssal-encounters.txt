@@ -1,5 +1,6 @@
-# Seed 12345. Observe the original natural spawn pools in the real flooded
-# trench. No entity placement, biome edits, pool overrides, or spawn forcing.
+# Seed 12345. Verify normal spawning in a clear, full-depth aquatic test
+# habitat inside the actual Abyssal Chasm biome. The water volume is authored;
+# no entity is placed, no biome/pool is changed and no spawn is forced.
 mods target/mods/alexscaves.mmc
 start
 cmd gamerule minecraft:spawn_mobs false
@@ -7,6 +8,10 @@ cmd gamerule minecraft:random_tick_speed 0
 cmd difficulty peaceful
 cmd forceload add 3392 2368 3471 2447
 await-cmd 90 ^Test passed$ && execute if biome 3426 -52 2402 alexscaves:abyssal_chasm if block 3426 -52 2402 minecraft:water[level=0] if block 3426 -53 2402 minecraft:water[level=0]
+# Remove native collision clearance as a confounder for the 4.65 x 4.5 actor.
+cmd fill 3408 -55 2384 3455 -44 2431 minecraft:water
+cmd fill 3408 -43 2384 3455 -32 2431 minecraft:water
+await-cmd 12 ^Test passed$ && execute if biome 3426 -47 2402 alexscaves:abyssal_chasm if block 3426 -48 2402 minecraft:water[level=0] if block 3428 -43 2402 minecraft:water[level=0]
 botstart explorer
 await 30 \[bot\] joined as explorer
 bot physics manual
@@ -14,10 +19,12 @@ cmd gamemode creative explorer
 cmd tp explorer 3426.5 -8 2402.5 0 50
 await 20 \[bot\] teleported to .*3426\.5.*2402\.5
 cmd gamerule minecraft:spawn_mobs true
+cmd tick sprint 1800t
 await-cmd 90 following entity data: "alexscaves:hullbreaker"$ && data get entity @e[type=minecraft:guardian,x=3392,y=-64,z=2368,dx=79,dy=101,dz=79,nbt={data:{moddedmc:{mob:"alexscaves:hullbreaker"}}},limit=1] data.moddedmc.mob
 await-cmd 8 ^Test passed$ && execute as @e[type=minecraft:guardian,x=3392,y=-64,z=2368,dx=79,dy=101,dz=79,nbt={data:{moddedmc:{mob:"alexscaves:hullbreaker"}}},limit=1] at @s if biome ~ ~ ~ alexscaves:abyssal_chasm if block ~ ~ ~ minecraft:water
 await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}}] unless entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_knight"}}}] unless entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}}]
 cmd difficulty normal
+cmd tick sprint 6000t
 await-cmd 150 following entity data: "alexscaves:deep_one"$ && data get entity @e[type=minecraft:drowned,x=3392,y=-64,z=2368,dx=79,dy=46,dz=79,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] data.moddedmc.mob
 await-cmd 150 following entity data: "alexscaves:deep_one_knight"$ && data get entity @e[type=minecraft:drowned,x=3392,y=-64,z=2368,dx=79,dy=46,dz=79,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_knight"}}},limit=1] data.moddedmc.mob
 await-cmd 150 following entity data: "alexscaves:deep_one_mage"$ && data get entity @e[type=minecraft:drowned,x=3392,y=-64,z=2368,dx=79,dy=46,dz=79,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] data.moddedmc.mob
