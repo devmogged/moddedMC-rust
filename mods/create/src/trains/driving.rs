@@ -635,6 +635,9 @@ impl TrainRuntime {
             live_nonplayer(entity).then(|| entity.vehicle()).flatten()
         })??;
         let (train, carriage, cabs) = self.trains.as_ref()?.iter().find_map(|train| {
+            if train.derailed {
+                return None;
+            }
             if train
                 .schedule
                 .as_ref()
@@ -830,7 +833,7 @@ impl TrainRuntime {
         player: Entity<'_>,
         mounted: Option<(usize, MountedCab)>,
     ) -> bool {
-        if game_mode(player) == Some(3) || !self.flush_dock_cargo(world) {
+        if train.derailed || game_mode(player) == Some(3) || !self.flush_dock_cargo(world) {
             return false;
         }
         let take_over = train
@@ -1100,6 +1103,8 @@ impl TrainRuntime {
         let mut dirty = Vec::new();
         let mut occupancy_changed = reload;
         let mut changed_blocks = Vec::new();
+        let mut crash_effects = Vec::new();
+        let mut crash_players = Vec::new();
         let mut cab_uses = Vec::new();
         let seat_uses = std::mem::take(&mut self.leashed_seat_uses);
         for train in trains.iter_mut() {
@@ -1385,6 +1390,32 @@ impl TrainRuntime {
                 trains.retain(|train| !removed.contains(&train.id));
                 dirty.retain(|id| !removed.contains(id));
             }
+            for (ids, point) in
+                super::handcar_collision::ordinary_collisions(world, network, trains, &moved)
+            {
+                let [first, second] = ids.map(|id| {
+                    self.drivers.get(&id).map_or_else(
+                        || self.schedules.get(&id).map_or(0.0, ScheduleRunner::speed),
+                        |driver| driver.speed,
+                    )
+                });
+                crash_effects.push((
+                    point,
+                    super::handcar_collision::explosion_power(first, second),
+                ));
+                for train in trains.iter_mut().filter(|train| ids.contains(&train.id)) {
+                    if let Some(mut driver) = self.drivers.remove(&train.id) {
+                        if driver.remote.is_none() {
+                            crash_players.push(driver.player);
+                        }
+                        driver.stop_driving(world);
+                    }
+                    self.schedules.remove(&train.id);
+                    train.derail();
+                    dirty.push(train.id);
+                }
+                occupancy_changed = true;
+            }
         }
         for train in trains.iter_mut() {
             let shown = self.shown.entry(train.id).or_default();
@@ -1452,6 +1483,18 @@ impl TrainRuntime {
             self.drivers.clear();
             self.schedules.clear();
             return false;
+        }
+        if let Some(entities) = ENTITIES.get() {
+            for player in crash_players {
+                entities.with_entity(world, player, |player| {
+                    message(player, "Train derailed in a collision");
+                });
+            }
+        }
+        for (point, power) in crash_effects {
+            if let Some(power) = power {
+                super::handcar_collision::explode(world, point, power);
+            }
         }
         // The released train checks its station periodically and on arrival.
         // Do this after the position save so mail is never loaded in transit.
