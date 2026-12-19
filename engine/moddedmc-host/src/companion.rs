@@ -21,6 +21,7 @@ pub const COMPACT_ENTITY_ANIMATION: u32 = 0x1000;
 const LOGICAL_BLOCK_MODELS: u32 = 0x2000;
 pub const MOB_IDENTITY: u32 = 0x4000;
 pub const DISTANT_TERRAIN_LOD: u32 = 0x8000;
+const COMPACT_CHUNKS_V5: u32 = 0x0001_0000;
 const LEGACY_ENTITY_REFRESH_TICKS: u64 = 45;
 const EXTENDED_ENTITY_REFRESH_TICKS: u64 = 450;
 
@@ -81,6 +82,9 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
         == (COMPACT_CHUNKS | LOGICAL_BLOCK_MODELS)
     {
         supported |= COMPACT_CHUNKS;
+        if requested & COMPACT_CHUNKS_V5 != 0 {
+            supported |= COMPACT_CHUNKS_V5;
+        }
     }
     if crate::visibility_tags::enabled() {
         supported |= requested & DISPLAY_VISIBILITY_TAGS;
