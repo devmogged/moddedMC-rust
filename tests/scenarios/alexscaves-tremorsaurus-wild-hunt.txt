@@ -78,11 +78,15 @@ cmd setblock 1342 150 1511 minecraft:dispenser[facing=east]
 cmd item replace block 1342 150 1511 container.0 with alexscaves:spawn_egg_tremorsaurus
 cmd setblock 1342 151 1511 minecraft:redstone_block
 await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1343.5 150 1511.5 if entity @e[type=alexscaves:tremorsaurus,distance=..4]
+cmd execute positioned 1343.5 150 1511.5 run tag @e[type=alexscaves:tremorsaurus,sort=nearest,limit=1,distance=..4] add player_hunting_tremor
 cmd setblock 1342 151 1511 minecraft:air
 cmd setblock 1342 150 1511 minecraft:air
 cmd attribute witness minecraft:max_health base set 100
 cmd effect give witness minecraft:instant_health 1 5 true
 await-cmd 8 following entity data: 100(?:\.0)?f$ && data get entity witness Health
+# Approach the freely wandering new adult just before entering Survival.
+cmd execute at @e[tag=player_hunting_tremor,limit=1] run tp witness ~-2 ~ ~-2
+await-cmd 3 ^Test passed\. Count: 1$ && execute at @e[tag=player_hunting_tremor,limit=1] if entity @a[name=witness,distance=..4]
 cmd gamemode survival witness
 await-cmd 35 goals alexscaves:tremorsaurus .*running=\[[^\]]*custom:11329868928665571088 && moddedmc goals alexscaves:tremorsaurus
 await-cmd 18 following entity data: (?:9[0-5]|[1-8][0-9]|[1-9])(?:\.[0-9]+)?f$ && data get entity witness Health
