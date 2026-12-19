@@ -48,11 +48,11 @@ cmd fill 4117 167 4105 4117 185 4109 minecraft:air
 tick 520
 cmd execute if entity @a[name=TestClient,gamemode=survival,x=4129,y=180,z=4098,dx=11,dy=3,dz=15]
 expect ^Test passed\. Count: 1$
+client assert_sound {"id":"alexscaves:forsaken_screech","since_tick":0}
+client screenshot {"name":"forsaken-screech-survival"}
 # The shelves remain separated by over 20 blocks: no melee or fall accounts
 # for these four-HP pulses, and the client must hear the original event.
 cmd data get entity TestClient Health
 expect data: (?:36|40|44|48|52|56|60|64|68|72|76|80|84|88|92|96)(?:\.0)?f$
-client assert_sound {"id":"alexscaves:forsaken_screech","since_tick":0}
-client screenshot {"name":"forsaken-screech-survival"}
 client assert_no_render_errors
 stop
