@@ -77,8 +77,12 @@ client hotbar_select {"slot":0}
 client-step 24 use {"ticks":1}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
 expect Test passed
-client camera {"pos":[292.5,149,-2.5],"yaw":0,"pitch":24.13}
-client wait_chunks
+# First load the destination on the travelling Java client. Demanding a settled
+# camera before its distant collision chunks arrive lets it predict falling.
+cmd execute if block 292 148 -3 minecraft:smooth_stone if block 292 149 0 sophisticatedstorage:barrel
+expect ^Test passed$
+cmd tp TestClient 292.5 149 -2.5 0 24.13
+client-step 60 wait_chunks {"timeout_ms":30000}
 client assert_result {"pointer":"/ready","equals":true}
 client camera {"pos":[292.5,149,-2.5],"yaw":0,"pitch":24.13}
 client assert_result {"pointer":"/target/block_pos","equals":[292,149,0]}
@@ -109,6 +113,8 @@ client disconnect
 restart
 client reconnect
 client wait_resource_pack
+cmd tp TestClient 4.5 149 -2.5 0 24.13
+client-step 60 wait_chunks {"timeout_ms":30000}
 client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24.13}
 client hotbar_select {"slot":8}
 client-step 20 use {"ticks":1}
