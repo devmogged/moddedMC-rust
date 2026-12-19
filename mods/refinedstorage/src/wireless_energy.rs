@@ -475,9 +475,11 @@ unsafe extern "C" fn inspect(raw: abi::Str, out: *mut Energy) -> bool {
         return false;
     }
     std::panic::catch_unwind(|| {
+        // SAFETY: the caller lends a bounded stack descriptor for this synchronous call.
         let Some(item) = ServiceItem::read(unsafe { raw.bytes() }, config()) else {
             return false;
         };
+        // SAFETY: the caller lends a non-null Energy output for this call.
         unsafe {
             out.write(Energy {
                 stored: item.stored as i32,
@@ -502,6 +504,7 @@ unsafe extern "C" fn transfer(
         return 0;
     }
     std::panic::catch_unwind(|| {
+        // SAFETY: the caller lends a bounded stack descriptor for this synchronous call.
         let Some(item) = ServiceItem::read(unsafe { raw.bytes() }, config()) else {
             return 0;
         };
@@ -510,6 +513,7 @@ unsafe extern "C" fn transfer(
             let Some(after) = item.updated(accepted, receive) else {
                 return 0;
             };
+            // SAFETY: the caller supplies a synchronous sink; the bytes live through put.
             unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&after)) };
         }
         accepted
