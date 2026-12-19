@@ -11,7 +11,12 @@ cmd fill 2300 99 2300 2322 99 2322 minecraft:stone
 cmd fill 2300 100 2300 2322 106 2322 minecraft:air
 cmd setblock 2308 100 2317 create:blaze_burner[blaze=smouldering,facing=north]
 cmd setblock 2310 100 2317 create:item_drain
-cmd setblock 2311 100 2317 create:item_drain
+cmd setblock 2312 100 2317 create:item_drain
+# Keep the transported output on this Drain until its player collects it.
+cmd setblock 2309 100 2317 minecraft:stone
+cmd setblock 2311 100 2317 minecraft:stone
+cmd setblock 2310 100 2316 minecraft:stone
+cmd setblock 2310 100 2318 minecraft:stone
 cmd gamemode survival tester
 cmd item replace entity tester weapon.mainhand with createaddition:straw
 await 8 Replaced a slot on tester
@@ -26,18 +31,31 @@ await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:
 bot use 2308 100 2317 up
 wait 0.5
 await-cmd 8 ^Test passed && execute if data block 2308 100 2317 TankContent.Fluid{amount:900} if data entity tester Inventory[{Slot:0b,components:{"minecraft:custom_data":{FillLevel:16,Marker:71}}}]
+# A separate lightly filled burner has 850 mB free; only the wrong color can refuse.
+cmd setblock 2307 100 2317 create:blaze_burner[blaze=smouldering,facing=north]
+cmd item replace entity tester weapon.mainhand with createaddition:straw
+await 8 Replaced a slot on tester
+bot use 2307 100 2317 up
+await-cmd 8 ^Test passed && execute if block 2307 100 2317 createaddition:liquid_blaze_burner[blaze=smouldering]
+cmd item replace entity tester weapon.mainhand with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:2,Marker:74}]
+await 8 Replaced a slot on tester
+bot use 2307 100 2317 up
+await-cmd 8 ^Test passed && execute if data block 2307 100 2317 TankContent.Fluid{amount:150,components:{Color:"red"}} if data entity tester Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{Marker:74}}}]
 cmd item replace entity tester weapon.mainhand with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:4,Marker:72}]
 await 8 Replaced a slot on tester
-bot use 2308 100 2317 up
+bot use 2307 100 2317 up
 wait 0.5
-await-cmd 8 ^Test passed && execute if data block 2308 100 2317 TankContent.Fluid{amount:900,components:{Color:"red"}} if data entity tester Inventory[{Slot:0b,components:{"minecraft:custom_data":{FillLevel:4,Marker:72}}}]
+await-cmd 8 ^Test passed && execute if data block 2307 100 2317 TankContent.Fluid{amount:150,components:{Color:"red"}} if data entity tester Inventory[{Slot:0b,components:{"minecraft:custom_data":{FillLevel:4,Marker:72}}}]
 # The 1,500 mB drain cannot take a smaller payment if the quoted 1,000 mB won't fit.
 cmd data merge block 2310 100 2317 {Tanks:[{TankContent:{Fluid:{id:"railways:paint",amount:501,components:{Color:"blue"}}}}]}
 cmd item replace entity tester weapon.mainhand with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:12,Marker:73}]
 await 8 Replaced a slot on tester
 cmd tp tester 2310.5 102 2317.5 0 90
-await 8 Teleported tester
+await 8 \[bot\] teleported to .*2310\.5.*2317\.5
+wait 0.3
 bot drop-item
+await 8 \[bot\] did: drop-item
+wait 0.3
 cmd tp tester 2309.5 100 2319.5 180 20
 wait 2
 await-cmd 8 ^Test passed && execute if data block 2310 100 2317 Tanks[0].TankContent.Fluid{amount:501} if data block 2310 100 2317 HeldItem.Item{components:{"minecraft:custom_data":{FillLevel:12,Marker:73}}}
@@ -48,8 +66,8 @@ await-cmd 8 ^Test passed && execute if data entity tester Inventory[{id:"railway
 # A declared emptying recipe outranks that item's capability.
 cmd item replace entity tester weapon.mainhand with railways:yellow_paint_pitcher[minecraft:custom_data={FillLevel:12}]
 await 8 Replaced a slot on tester
-bot use 2311 100 2317 up
-await-cmd 12 ^Test passed && execute if data block 2311 100 2317 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} if data entity tester Inventory[{id:"minecraft:glass_bottle"}]
+bot use 2312 100 2317 up
+await-cmd 12 ^Test passed && execute if data block 2312 100 2317 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} if data entity tester Inventory[{id:"minecraft:glass_bottle"}]
 cmd save-all flush
 await 15 Saved the game
 bot quit

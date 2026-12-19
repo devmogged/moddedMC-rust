@@ -2,6 +2,16 @@
 
 Use Python 3.11 or newer. Point the importer at a local release you have verified. It never loads Java classes, copies art or writes to the port by default. Check redistribution rights before committing any data. Keep the JAR and reports under ignored `cache/`.
 
+## Porting held fluid handlers
+
+Use the SDK's `item_fluid::ItemFluid::first_drain` when the original requests a fluid
+by amount rather than by ID. The proposal contains the actual resource, amount and
+replacement item, not just the first occupied tank. Keep the original limit and order:
+Create calls its emptying recipe before its one-bucket handler fallback; the CAA burner
+simulates the whole container before checking fuel and requoting to fit; Refined's Fabric
+Fluid Grid finds an extractable resource before applying its click quantity. Return the
+provider's full replacement through the port's existing player or machine settlement.
+
 ## Loader conditions on machine recipes
 
 The existing machine codecs in `scripts/port_recipes.py` bind the released condition grammar
