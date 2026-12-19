@@ -18,6 +18,7 @@ pub(crate) struct Visuals(HashMap<Pos, BasinVisual>);
 #[derive(Default)]
 struct BasinVisual {
     snapshot: Option<Vec<u8>>,
+    managed_outlet: bool,
     stacks: Vec<BasinStack>,
     fluids: Vec<FluidStack>,
     fluid_units: u32,
@@ -48,10 +49,17 @@ impl Visuals {
     }
 
     pub(crate) fn tick(&mut self, world: World<'_>, kinetics: &Kinetics, time: u64) {
-        let Some(&displays) = DISPLAYS.get() else {
-            return;
-        };
         for (&pos, basin) in &mut self.0 {
+            if time
+                .wrapping_add(pos.x as u64)
+                .wrapping_add(pos.z as u64)
+                .is_multiple_of(8)
+            {
+                super::outlet::tick(world, pos, &mut basin.managed_outlet);
+            }
+            let Some(&displays) = DISPLAYS.get() else {
+                continue;
+            };
             let snapshot = world.entity(pos);
             let changed = snapshot != basin.snapshot;
             if changed {
