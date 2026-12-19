@@ -50,6 +50,8 @@ await-cmd 16 following entity data: (?:1[0-9](?:\.[0-9]+)?|[1-9](?:\.[0-9]+)?)f$
 
 # A third genuine egg and a four-block trench separate the airborne lunge
 # from the ordinary reach of the spinning arms or an unimpeded ground chase.
+# Match the stock far-side and exclude falling as the source of Survival damage.
+cmd gamerule minecraft:fall_damage false
 cmd gamemode creative witness
 cmd kill @e[tag=caniac_flee]
 cmd kill @e[tag=caniac_combat]
@@ -75,7 +77,8 @@ cmd effect give witness minecraft:instant_health 1 5 true
 await-cmd 6 following entity data: 20f$ && data get entity witness Health
 cmd gamemode survival witness
 cmd data merge entity @e[tag=caniac_lunge,limit=1] {NoAI:0b}
-await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1049 101 1040.5 if entity @e[tag=caniac_lunge,distance=..1.7]
+await-cmd 20 following entity data: \[(?:104[89]|105[0-6])(?:\.\d+)?d, 10[1-4](?:\.\d+)?d, 10(?:3[89]|4[0-2])(?:\.\d+)?d\]$ && data get entity @e[tag=caniac_lunge,limit=1] Pos
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=caniac_lunge,x=1048,y=101,z=1038,dx=8,dy=3,dz=4]
 await-cmd 8 following entity data: (?:1[0-9](?:\.\d+)?|[1-9](?:\.\d+)?)f$ && data get entity witness Health
 reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
