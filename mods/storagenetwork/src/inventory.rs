@@ -227,9 +227,9 @@ fn list_link<'a>(
     Some(())
 }
 
-/// The released root comparator counts occupied slots rather than item amounts.
+/// Linked occupancy, shared by the Root comparator and its empty-hand inspection.
 /// Ghost filters do not hide occupied slots from the fullness calculation.
-pub fn comparator_signal(store: &Live<'_>, net: &Network) -> Option<u8> {
+pub fn occupancy(store: &Live<'_>, net: &Network) -> Option<(u64, u64)> {
     let mut total = 0u64;
     let mut filled = 0u64;
     let mut visited = 0usize;
@@ -257,6 +257,11 @@ pub fn comparator_signal(store: &Live<'_>, net: &Network) -> Option<u8> {
             Some(())
         })??;
     }
+    Some((filled, total))
+}
+
+pub fn comparator_signal(store: &Live<'_>, net: &Network) -> Option<u8> {
+    let (filled, total) = occupancy(store, net)?;
     Some(if total == 0 || filled == 0 {
         0
     } else {
