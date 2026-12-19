@@ -1,0 +1,273 @@
+# Actual Survival schedules contend for the same diamond without joining rails.
+# One redstone input vetoes the selected westbound exit and releases the unentered chain lease.
+seed 20261207
+area -13 145 -13 15 160 13
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -12 151 -12 14 158 12 minecraft:air
+cmd fill -12 150 -12 14 150 12 minecraft:smooth_stone
+cmd fill -8 151 0 12 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill 0 151 -9 0 151 10 create:track[shape=zo,turn=false,waterlogged=false]
+cmd setblock 0 151 0 create:track[shape=cr_o,turn=false,waterlogged=false]
+tick 20
+cmd railway 0 151 0
+expect Create railway: Graphs=2 .* Curves=0$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:track_signal 4
+client hotbar_select {"slot":0}
+client camera {"pos":[5.3,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[3.5,151.1,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,151,0]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[3.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,150,2]}
+client-step 8 use {"ticks":1}
+cmd trainsignal 3 151 2
+expect Train Signal targets 3 151 0 Entry Green Powered=false$
+client camera {"pos":[-0.7000000000000002,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[-2.5,151.1,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,151,0]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[-2.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,150,2]}
+client-step 8 use {"ticks":1}
+cmd trainsignal -3 151 2
+expect Train Signal targets -3 151 0 Entry Green Powered=false$
+client camera {"pos":[2.1,151,7],"yaw":180,"pitch":35}
+client look_at {"pos":[0.5,151.1,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,4]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[2.5,150.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,4]}
+client-step 8 use {"ticks":1}
+cmd trainsignal 2 151 4
+expect Train Signal targets 0 151 4 Entry Green Powered=false$
+client camera {"pos":[2.1,151,-2],"yaw":180,"pitch":35}
+client look_at {"pos":[0.5,151.1,-4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,-5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[2.5,150.99,-4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,-5]}
+client-step 8 use {"ticks":1}
+cmd trainsignal 2 151 -5
+expect Train Signal targets 0 151 -5 Entry Green Powered=false$
+cmd clear TestClient create:track_signal 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:wrench
+client camera {"pos":[3.5,151,4.5],"yaw":180,"pitch":31}
+client look_at {"pos":[3.5,151.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,151,2]}
+client-step 8 use {"ticks":1}
+cmd trainsignal 3 151 2
+expect Train Signal targets 3 151 0 Cross Green Powered=false$
+cmd setblock -3 151 3 minecraft:redstone_block
+cmd setblock 2 151 3 minecraft:redstone_block
+tick 12
+cmd trainsignal -3 151 2
+expect Train Signal targets -3 151 0 Entry Red Powered=true$
+cmd trainsignal 2 151 4
+expect Train Signal targets 0 151 4 Entry Red Powered=true$
+cmd item replace entity TestClient hotbar.0 with create:track_station 4
+client camera {"pos":[2.2,151,8.9],"yaw":180,"pitch":34}
+client look_at {"pos":[0.5,151.1,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,6]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[1.5,150.99,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,8]}
+client-step 8 use {"ticks":1}
+cmd station 1 151 8
+expect Track Station targets 0 151 6 Connected
+client camera {"pos":[1.6,151,-4.1],"yaw":180,"pitch":34}
+client look_at {"pos":[0.5,151.1,-7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,-8]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[1.5,150.99,-6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,-7]}
+client-step 8 use {"ticks":1}
+cmd station 1 151 -7
+expect Track Station targets 0 151 -8 Connected
+client camera {"pos":[-2.6,151,-0.5],"yaw":90,"pitch":33}
+client look_at {"pos":[-5.5,151.1,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,0]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[-3.5,150.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-4,150,1]}
+client-step 8 use {"ticks":1}
+cmd station -4 151 1
+expect Track Station targets -6 151 0 Connected
+client camera {"pos":[7.4,151,-0.5],"yaw":90,"pitch":33}
+client look_at {"pos":[5.5,151.1,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,0]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[7.5,150.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,1]}
+client-step 8 use {"ticks":1}
+cmd station 7 151 1
+expect Track Station targets 5 151 0 Connected
+cmd clear TestClient create:track_station 0
+expect No items were found
+# Pay for the northbound train well outside its protected crossing.
+client camera {"pos":[3.3,151,8.5],"yaw":90,"pitch":25}
+client look_at {"pos":[1.5,151.5,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,151,8]}
+client-step 8 use {"ticks":1}
+cmd station 1 151 8
+expect Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client camera {"pos":[2.4,151,5.6],"yaw":68,"pitch":36}
+client look_at {"pos":[0.5,151.1,7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,7]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 152 7 create:small_bogey[axis=z]
+expect ^Test passed$
+cmd setblock 0 153 7 create:controls[facing=south,open=false,waterlogged=false]
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[2.6,151,7.5],"yaw":90,"pitch":15}
+client look_at {"pos":[0.98,152.5,7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,152,7]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[0.98,153.5,7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,153,7]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=0.5,y=152,z=7.5,distance=..0.25]
+expect ^Test passed\. Count: 1$
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[3.3,151,8.5],"yaw":90,"pitch":25}
+client look_at {"pos":[1.5,151.5,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,151,8]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 1 151 8
+expect Docked Carriages=1 WheelPoints=2$
+# The westbound train is assembled and takes the paid schedule.
+client camera {"pos":[7.5,151,-0.5],"yaw":90,"pitch":32}
+client look_at {"pos":[7.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,151,1]}
+client-step 8 use {"ticks":1}
+cmd station 7 151 1
+expect Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[6.5,151.1,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 6 152 0 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 6 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[6.5,151,2.5],"yaw":180,"pitch":10}
+client look_at {"pos":[6.5,152.5,0.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,152,0]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[6.5,153.5,0.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,153,0]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=6.5,y=152,z=0.5,distance=..0.25]
+expect ^Test passed\. Count: 1$
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[7.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,151,1]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 7 151 1
+expect Docked Carriages=1 WheelPoints=2$
+cmd item replace entity TestClient hotbar.0 with create:schedule[minecraft:custom_data={DiamondWest:51}] 1
+client camera {"pos":[-3.5,151,3.5],"yaw":180,"pitch":34}
+client look_at {"pos":[-3.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-4,151,1]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[7.5,151,3.5],"yaw":180,"pitch":34}
+client look_at {"pos":[7.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,151,1]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:schedule 0
+expect No items were found
+# Start the other paid train as well; both must wait outside their own cuts.
+cmd item replace entity TestClient hotbar.0 with create:schedule[minecraft:custom_data={DiamondNorth:62}] 1
+client camera {"pos":[3.3,151,-6.5],"yaw":90,"pitch":29}
+client look_at {"pos":[1.5,151.5,-6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,151,-7]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[3.3,151,8.5],"yaw":90,"pitch":29}
+client look_at {"pos":[1.5,151.5,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,151,8]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:schedule 0
+expect No items were found
+tick 160
+cmd station 7 151 1
+expect ^Track Station targets 5 151 0 Connected at [0-9.]+/[0-9.]+$
+cmd station 1 151 8
+expect ^Track Station targets 0 151 6 Connected at [0-9.]+/[0-9.]+$
+cmd execute if entity @e[type=minecraft:item_display,x=3.75,y=150.5,z=0,dx=3.5,dy=1.25,dz=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=0,y=150.5,z=4.75,dx=1,dy=1.25,dz=3.5,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+expect ^Test passed\. Count: 1$
+
+# Stagger the unpowered transitions by two simulation ticks. The first
+# train owns the lease before it enters; the other signal is red without power.
+cmd setblock -3 151 3 minecraft:air
+tick 2
+cmd setblock 2 151 3 minecraft:air
+tick 7
+cmd trainsignal -3 151 2
+expect Train Signal targets -3 151 0 Entry Red Powered=false$
+cmd trainsignal 2 151 4
+expect Train Signal targets 0 151 4 Entry Red Powered=false$
+cmd execute if entity @e[type=minecraft:item_display,x=3.75,y=150.5,z=0,dx=3.5,dy=1.25,dz=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=0,y=150.5,z=4.75,dx=1,dy=1.25,dz=3.5,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+expect ^Test passed\. Count: 1$
+client camera {"pos":[5.7,151,7.5],"yaw":137,"pitch":13}
+client look_at {"pos":[1.8,151.8,3.9]}
+client assert_item_displays {"pos":[2,151,4],"model":"create:moddedmc/parts/track_signal/on","count":1}
+client screenshot {"name":"northbound-held-by-unentered-westbound-reservation"}
+
+# Forcing only the selected route's downstream signal red revokes its
+# lease. The northern service runs while the west is still held.
+cmd setblock -3 151 3 minecraft:redstone_block
+tick 5
+cmd trainsignal -3 151 2
+expect Train Signal targets -3 151 0 Entry Red Powered=true$
+cmd trainsignal 2 151 4
+expect Train Signal targets 0 151 4 Entry Green Powered=false$
+cmd execute if entity @e[type=minecraft:item_display,x=3.75,y=150.5,z=0,dx=3.5,dy=1.25,dz=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+expect ^Test passed\. Count: 1$
+client assert_item_displays {"pos":[2,151,4],"model":"create:moddedmc/parts/track_signal/off","count":1}
+client screenshot {"name":"northbound-released-with-westbound-exit-forced"}
+tick 220
+cmd station 1 151 -7
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd trainsignal -3 151 2
+expect Train Signal targets -3 151 0 Entry Red Powered=true$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+# The logical aspect is read from the loaded save before any explicit ticks.
+cmd station 1 151 -7
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd trainsignal 2 151 4
+expect Train Signal targets 0 151 4 Entry Green Powered=false$
+cmd trainsignal -3 151 2
+expect Train Signal targets -3 151 0 Entry Red Powered=true$
+# The harness freezes simulation during reconnect. Let the loaded signal's
+# normal content callback publish the render entity before checking its lamp.
+tick 6
+client camera {"pos":[5.7,151,7.5],"yaw":137,"pitch":13}
+client look_at {"pos":[1.8,151.8,3.9]}
+client assert_item_displays {"pos":[2,151,4],"model":"create:moddedmc/parts/track_signal/off","count":1}
+client screenshot {"name":"northbound-reservation-still-released-after-cold-reconnect"}
+cmd setblock -3 151 3 minecraft:air
+tick 240
+cmd station -4 151 1
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd railway 0 151 0
+expect Create railway: Graphs=2 .* Curves=0$
+client assert_no_render_errors
+stop
