@@ -422,6 +422,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Remaining upgrades, including direct roll and accessory-slot deployment. [Shared constructor arguments](../mods/sophisticated-backpacks/settings-rules.json) now supply tier-specific filter counts, row widths, magnet ranges and advanced Jukebox capacity. [Refill](../tests/scenarios/sophisticated-backpacks-linked-refill.txt), [Magnet](../tests/scenarios/sophisticated-backpacks-magnet-custody.txt) and [Alchemy](../tests/scenarios/sophisticated-backpacks-alchemy-native.txt) have server checks.
 - [ ] Ender Linker enrollment by secondary inventory click in either cursor direction, and by the original linker-plus-endpoint crafting recipe.
 - [ ] Stacked Ender Linkers split off one bound linker when targeting placed storage, with delivery to inventory or the ground when full.
+- [ ] Stash items without opening a backpack using a secondary inventory click, both with the backpack on the cursor and with it in a slot.
+- [ ] Open another player's worn backpack when both server and backpack access settings permit it.
 - [ ] Client parity
 
 ## Sophisticated Storage
@@ -452,6 +454,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Storage Memory Settings supports selecting and clearing slot ranges in bulk, the release?s original settings tab, and the memory editor on paired storage.
   The [stock Survival editor](../tests/client/sophisticated-storage-unlocked-slot-memory.txt) already remembers an occupied slot in unlocked single-cell storage by item or exact components. [Hopper checks](../tests/scenarios/sophisticated-storage-unlocked-slot-memory.txt) cover exact matching and saved empty slots.
   [Bulk editing across both halves](../tests/client/sophisticated-storage-paired-bulk-memory.txt) remembers actual stock and clears both banks without moving the items. A [Survival-placed double chest](../tests/scenarios/sophisticated-storage-paired-bulk-memory.txt) routes items to its far remembered slot after restart.
+- [ ] Original No Sort slot-color overlays and template preview in Storage settings.
+  [No Sort selections](../tests/client/sophisticated-storage-no-sort.txt) keep occupied and empty slots in place, retain selections through restart, and can be selected or cleared in bulk. They are independent of Memory filters. An [empty Survival shulker](../tests/scenarios/sophisticated-storage-no-sort-shulker.txt) keeps its selected slot through mining, pickup and placement.
 - [ ] Installed Hopper Upgrades transfer items to and from eligible adjacent automation entities as well as block inventories.
 - [ ] Remaining upgrades and settings. [Generated defaults](PORT-IMPORT.md#generate-release-settings-and-verify-saved-slots) cover all 48 block variants, six [filter families](../tests/scenarios/sophisticated-storage-filter-counts.txt) and [both magnet ranges](../tests/scenarios/sophisticated-storage-magnet-range-config.txt). [Inventory](../tests/scenarios/sophisticated-storage-item-inventory-slots.txt) and [upgrade](../tests/scenarios/sophisticated-storage-item-upgrade-slots.txt) checks cover overrides and existing saves.
 - [ ] Full client screens. The stock tank menu shows the column amount and capacity. The original fluid-container queues and cursor interaction with the gauge remain open.
