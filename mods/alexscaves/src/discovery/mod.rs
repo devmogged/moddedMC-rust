@@ -174,10 +174,7 @@ pub(crate) fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), 
         )?;
     crafting::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .finish_recipes(registry, &[CAVE_MAP], finish_map)?;
-    interaction::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_use_item(registry, use_item)
+        .finish_recipes(registry, &[CAVE_MAP], finish_map)
 }
 
 pub(crate) use codex::{book_click, use_research_item};
@@ -206,7 +203,7 @@ fn cave_biome(codex: &HashMap<String, Value>) -> Option<&str> {
     Some(target)
 }
 
-fn use_item(use_item: &mut UseItem<'_>) -> UseResult {
+pub(crate) fn use_item(use_item: &mut UseItem<'_>) -> UseResult {
     if use_item.item != CAVE_MAP {
         return UseResult::Pass;
     }

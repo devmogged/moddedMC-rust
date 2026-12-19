@@ -108,7 +108,12 @@ pub(crate) fn bulk_pressing() -> bool {
         .map_or(crate::release_settings::BULK_PRESSING, |s| s.bulk_pressing)
 }
 
-fn add_product(products: &mut Vec<Value>, output: &Value, max: i32, slots: usize) -> Option<()> {
+pub(crate) fn add_product(
+    products: &mut Vec<Value>,
+    output: &Value,
+    max: i32,
+    slots: usize,
+) -> Option<()> {
     let template = with_count(output, 1);
     let mut remaining = count(output);
     for existing in products.iter_mut() {

@@ -8461,7 +8461,11 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     // Parsing the saved ids takes about 0.2 s with the full pack, so it overlaps mod loading.
     let saved_ids = std::thread::spawn(move || content::SavedIds::read(&ids));
     load_mods();
-    crate::world_mods::check_and_record(path, crate::LOADED_MODS.get().unwrap_or(&HashSet::new()))?;
+    let no_mods = HashSet::new();
+    let loaded_mods = crate::LOADED_MODS.get().unwrap_or(&no_mods);
+    // Every check runs before the first world write, so a refused world stays byte-identical.
+    let locked = crate::pack_lock::check_packages(Path::new("."), loaded_mods)?;
+    crate::world_mods::check(path, loaded_mods)?;
     let Pending {
         mut blocks,
         block_ids: _,
@@ -8623,6 +8627,20 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let saved_ids = saved_ids
         .join()
         .map_err(|_| io::Error::other("saved registry id reader panicked"))??;
+    if locked {
+        let live: HashSet<&str> = blocks
+            .iter()
+            .map(|(_, block)| block.id.as_str())
+            .chain(item_definitions.iter().map(|item| item.name.as_str()))
+            .chain(
+                fluids
+                    .iter()
+                    .flat_map(|fluid| [fluid.source.as_str(), fluid.flowing.as_str()]),
+            )
+            .collect();
+        crate::pack_lock::check_saved_names(path, saved_ids.names(), &live)?;
+    }
+    crate::world_mods::record(path, loaded_mods)?;
     let registry = open_registry(path, saved_ids, &mut blocks, &item_definitions, &fluids)?;
     for item in &item_assets {
         tracing::info!("moddedmc: registered content item {}", item.id);

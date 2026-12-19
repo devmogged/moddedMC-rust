@@ -47,6 +47,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Drivable Submarine: underwater steering and floodlight, with Diving Helmet reserve refreshing for submerged passengers.
 - [ ] Hullbreaker: examines submerged glowing prey before hunting, with timed bite and bash. The [native light checkpoint](../tests/scenarios/alexscaves-hullbreaker-light-combat.txt) uses an unlit control and a real newly glowing Survival diver; illuminators on Submarines, original terrain breaking, delayed death, the linked body and rendering, and natural spawning remain open.
   The [real Java client checkpoint](../tests/client/alexscaves-hullbreaker-light-combat.txt) verifies that the player is not immediately attacked, later takes live damage, and hears the original attack sound. The visual witness is the native Guardian carrier.
+- [ ] Enigmatic Engine: assemble an original Submarine from the central Engine, twenty tagged copper blocks and the six-block Depth Glass front.
+  The [Survival assembly case](../tests/scenarios/alexscaves-submarine-engine-assembly.txt) rejects an incorrect block, places the last Depth Glass from the real hand, boards the assembled hull and finds one hull after restart. It does not seed or summon the vehicle. Natural wrecks are separate and remain open.
+- [ ] Submarine maintenance: repair damage with copper, wax with honeycomb, scrape wax or oxidation with an axe, and handle original hull damage and aging.
+  The [native helm case](../tests/scenarios/alexscaves-submarine-helm.txt) proves paid repair of a critical hull plus submerged reserve, thrust, commanded descent and restart. The [predator case](../tests/scenarios/alexscaves-submarine-predator.txt) toggles the occupied Submarine's actual lights instead of giving the diver Glowing, and observes the original Hullbreaker hunt.
 
 ## Alex's Mobs
 - [x] Crow, raccoon and mimic octopus
@@ -86,6 +90,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Create
 - [x] Crushing wheels crush living entities
+- [x] Crushing wheels return a processed input stack?s crafting remainder once alongside its recipe products.
+  - The [Survival recycling case](../tests/scenarios/create-crushing-container-return.txt) returns the empty bucket with magma and iron nuggets from the shipped lava-bucket recipe. The full depot keeps all three outputs pending across restart, then pays once.
 - [x] Deployers act as a native survival player
 - [x] Kinetics: shafts, cogs, gearboxes, motors
   - [Hand Crank effort](../tests/scenarios/create-hand-crank-grip.txt): the interacting Extendo Grip turns the crank without charging exhaustion. Holding it only in the unused hand still charges the ordinary cost.
@@ -111,7 +117,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   Newly editor-authored schedules default to repeat; existing serialized plans keep their existing mode. [Physical single-stop](../tests/scenarios/create-train-single-repeat.txt) and [named single-stop](../tests/scenarios/create-train-single-named-default-repeat.txt) routes repeat the wait at that stop without returning to the installation station.
 - [x] Reclaimed train schedule progress. The release carries the active itinerary entry on the returned item, resumes it when reinstalled, and lets the player reset to the first entry in the editor.
 - [ ] Train cross-signal route reservations. The release reserves the signal sections along the chosen path through a junction, releasing the claims as the train advances or cancels navigation.
-  A [scheduled train already waits at a cross signal for its selected exit](../tests/scenarios/create-train-cross-signal-selected-exit.txt), even when another exit is clear. This does not reserve the downstream sections.
+  A [scheduled train checks its selected exit](../tests/scenarios/create-train-cross-signal-selected-exit.txt) and reserves the sections leading to it, leaving the alternate exit's own signal green. The [Java case](../tests/client/create-train-cross-signal-selected-exit.txt) checks the visible reserved lamp, an ordinary restart, and arrival. Competing live trains and immediate cold rendering remain open verification cases.
 - [ ] Pause and resume a train schedule with manual takeover. The release pauses the schedule when a player takes the controls and resumes the retained itinerary when the player next uses the seated conductor.
 - [ ] Palettes and doors
   - Server checks cover [station direction and manual toggles](../tests/scenarios/create-train-door-controls.txt), [floor settings](../tests/scenarios/create-elevator-door-controls.txt) and [paired sliding doors](../tests/scenarios/create-moving-sliding-doors.txt) through assembly and restart.
@@ -398,6 +404,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] A placed backpack can [deploy a temporary bed, sleep without rebinding spawn and pack it again](../tests/scenarios/sophisticated-backpacks-sleeping.txt). The [crafting and dyeing](../tests/scenarios/sophisticated-backpacks-sleeping-crafting.txt), [teardown](../tests/scenarios/sophisticated-backpacks-sleeping-teardown.txt) and [deployment recovery](../tests/fixtures/sophisticated-backpacks-deploy.toml) checks cover the upgrade.
 - [x] A [carried backpack](../tests/scenarios/sophisticated-backpacks-sleeping-carried.txt) places itself and both bed halves together. Sneak pickup returns the backpack and removes both halves in one transaction. The [two-way recovery check](../tests/fixtures/sophisticated-backpacks-deploy-carried.toml) verifies the original slot and total inventory count against the three blocks.
 - [ ] Remaining upgrades, including direct roll and accessory-slot deployment. [Shared constructor arguments](../mods/sophisticated-backpacks/settings-rules.json) now supply tier-specific filter counts, row widths, magnet ranges and advanced Jukebox capacity. [Refill](../tests/scenarios/sophisticated-backpacks-linked-refill.txt), [Magnet](../tests/scenarios/sophisticated-backpacks-magnet-custody.txt) and [Alchemy](../tests/scenarios/sophisticated-backpacks-alchemy-native.txt) have server checks.
+- [ ] Ender Linker enrollment by secondary inventory click in either cursor direction, and by the original linker-plus-endpoint crafting recipe.
+- [ ] Stacked Ender Linkers split off one bound linker when targeting placed storage, with delivery to inventory or the ground when full.
 - [ ] Client parity
 
 ## Sophisticated Storage
@@ -419,6 +427,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Feeding respects [filters and hunger settings](../tests/scenarios/sophisticated-storage-feeding.txt), reads [both chest halves and returns containers](../tests/scenarios/sophisticated-storage-feeding-pair.txt). When storage rejects a bowl, [recovery checks](../tests/fixtures/sophisticated-storage-feeding-return.toml) keep the meal, stew effect and one bowl in the player inventory or on the ground.
 - [x] [Cooking profiles](../tests/scenarios/sophisticated-storage-cooking-provider-checkpoint.txt) use release defaults for six upgrades. Manual and automatic smelting resume a saved job with separate speed and fuel overrides.
 - [ ] [Basic and Advanced Jukeboxes](../tests/client/sophisticated-storage-jukebox.txt) on placed item storage. [Disc slots and controls](../tests/scenarios/sophisticated-storage-jukebox.txt) use managed inventory transactions. [Small profiles](../tests/scenarios/sophisticated-storage-jukebox-config.txt) keep older over-limit discs take-only. [Recovery](../tests/fixtures/sophisticated-storage-jukebox-disc.toml) checks both the marked upgrade and its nested item. Linked playback anchors and the original playback overlay remain open.
+- [ ] The Compression Upgrade presents equivalent quantities in neighboring compression tiers and supports the release's configurable slot ranges and memory filters.
+- [ ] An Ender Linker joins placed Storage endpoints to one shared inventory, settings and upgrades, including access when the primary is not loaded.
 - [ ] Remaining upgrades and settings. [Generated defaults](PORT-IMPORT.md#generate-release-settings-and-verify-saved-slots) cover all 48 block variants, six [filter families](../tests/scenarios/sophisticated-storage-filter-counts.txt) and [both magnet ranges](../tests/scenarios/sophisticated-storage-magnet-range-config.txt). [Inventory](../tests/scenarios/sophisticated-storage-item-inventory-slots.txt) and [upgrade](../tests/scenarios/sophisticated-storage-item-upgrade-slots.txt) checks cover overrides and existing saves.
 - [ ] Full client screens. The stock tank menu shows the column amount and capacity. The original fluid-container queues and cursor interaction with the gauge remain open.
 

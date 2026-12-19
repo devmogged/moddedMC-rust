@@ -192,7 +192,11 @@ pub fn build(options: &Options) -> Result<(), String> {
                 binary.display()
             )
         })?;
-        fs::write(out.join("pack.lock"), &lock).map_err(|e| e.to_string())?;
+        fs::write(
+            out.join("pack.lock"),
+            with_packages(&lock, &mods_dir, &mods)?,
+        )
+        .map_err(|e| e.to_string())?;
         fs::write(&key_file, &key).map_err(|e| e.to_string())?;
         println!(
             "{name}: built {} in {:.1}s ({} mods)",
@@ -281,6 +285,22 @@ fn lock_text(pack: &manifest::Pack, mods: &[Resolved], repo: &Path, profile: &st
         }
     }
     text
+}
+
+/// The lock plus each built `.mmc` file's digest. The server refuses to open a world when a
+/// required package is missing or differs. Every mod is required: packs have no optional mods.
+fn with_packages(lock: &str, mods_dir: &Path, mods: &[Resolved]) -> Result<String, String> {
+    let mut text = lock.to_owned();
+    for m in mods {
+        let file = format!("{}.mmc", m.id);
+        let bytes = fs::read(mods_dir.join(&file)).map_err(|e| format!("{}: {e}", m.id))?;
+        let _ = writeln!(text, "\n[[package]]");
+        let _ = writeln!(text, "id = {:?}", m.id);
+        let _ = writeln!(text, "file = {:?}", format!("mods/{file}"));
+        let _ = writeln!(text, "sha256 = {:?}", hex(&Sha256::digest(&bytes)));
+        let _ = writeln!(text, "required = true");
+    }
+    Ok(text)
 }
 
 /// `cargo build` for the host, `cargo zigbuild --target` for anything else (the Pi).
