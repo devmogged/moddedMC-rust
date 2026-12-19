@@ -19,6 +19,7 @@ pub(crate) struct Visuals(HashMap<Pos, BasinVisual>);
 struct BasinVisual {
     snapshot: Option<Vec<u8>>,
     managed_outlet: bool,
+    outlet_policy: super::outlet::Policy,
     stacks: Vec<BasinStack>,
     fluids: Vec<FluidStack>,
     fluid_units: u32,
@@ -50,14 +51,18 @@ impl Visuals {
 
     pub(crate) fn tick(&mut self, world: World<'_>, kinetics: &mut Kinetics, time: u64) {
         for (&pos, basin) in &mut self.0 {
-            if time
+            let outlet_due = time
                 .wrapping_add(pos.x as u64)
                 .wrapping_add(pos.z as u64)
-                .is_multiple_of(8)
-            {
-                super::outlet::tick(world, kinetics, pos, &mut basin.managed_outlet);
-            }
+                .is_multiple_of(8);
             let Some(&displays) = DISPLAYS.get() else {
+                if outlet_due {
+                    let policy = Basin::load(world, pos)
+                        .map_or_else(super::outlet::Policy::default, |basin| {
+                            super::outlet::Policy::load(&basin.data)
+                        });
+                    super::outlet::tick(world, kinetics, pos, &mut basin.managed_outlet, policy);
+                }
                 continue;
             };
             let snapshot = world.entity(pos);
@@ -66,7 +71,9 @@ impl Visuals {
                 basin.stacks.clear();
                 basin.fluid_units = 0;
                 let mut fluids = Vec::new();
+                basin.outlet_policy = super::outlet::Policy::default();
                 if let Some(data) = snapshot.as_deref().and_then(Basin::from_bytes) {
+                    basin.outlet_policy = super::outlet::Policy::load(&data.data);
                     basin.stacks.extend(data.inventories.iter().flat_map(|inv| {
                         (0..BASIN_SLOTS).filter_map(|slot| inv.slot(slot).cloned())
                     }));
@@ -86,6 +93,15 @@ impl Visuals {
                 let fluids = std::mem::take(&mut basin.fluids);
                 basin.sync_fluids(world, displays, pos, &fluids);
                 basin.fluids = fluids;
+            }
+            if outlet_due {
+                super::outlet::tick(
+                    world,
+                    kinetics,
+                    pos,
+                    &mut basin.managed_outlet,
+                    basin.outlet_policy,
+                );
             }
             let mixer = Pos {
                 y: pos.y + 2,

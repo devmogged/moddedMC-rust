@@ -8,6 +8,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos,
     content::{self, BlockUpdate, World},
+    interaction::{UseOnBlock, UseResult},
     multi_entity_cas::{self, Participant},
 };
 
@@ -25,6 +26,110 @@ const SIDES: [(&str, [i32; 3]); 4] = [
     ("north", [0, 0, -1]),
     ("east", [1, 0, 0]),
 ];
+
+const PREFERRED: &str = "PreferredSpoutput";
+const DISABLED: &str = "DisabledSpoutput";
+const CLICKED: [&str; 6] = ["DOWN", "UP", "NORTH", "SOUTH", "WEST", "EAST"];
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Policy {
+    preferred: Option<usize>,
+    disabled: u8,
+}
+
+fn face_index(face: &Value) -> Option<usize> {
+    let Value::String(face) = face else {
+        return None;
+    };
+    SIDES
+        .iter()
+        .position(|(name, _)| face.eq_ignore_ascii_case(name))
+}
+
+impl Policy {
+    pub(super) fn load(data: &HashMap<String, Value>) -> Self {
+        let mut policy = Self {
+            preferred: data.get(PREFERRED).and_then(face_index),
+            disabled: 0,
+        };
+        if let Some(Value::List(faces)) = data.get(DISABLED) {
+            for side in faces.iter().filter_map(face_index) {
+                policy.disabled |= 1 << side;
+            }
+        }
+        policy
+    }
+
+    fn choose<T>(self, mut test: impl FnMut(usize) -> Option<T>) -> Option<(usize, T)> {
+        if let Some(side) = self.preferred
+            && let Some(value) = test(side)
+        {
+            return Some((side, value));
+        }
+        (0..SIDES.len()).rev().find_map(|side| {
+            if self.disabled & (1 << side) != 0 || self.preferred == Some(side) {
+                return None;
+            }
+            Some((side, test(side)?))
+        })
+    }
+}
+
+pub(crate) fn wrench(
+    context: &UseOnBlock<'_>,
+    states: &StateIds,
+    original: u32,
+) -> Option<UseResult> {
+    let state = states.by_id.get(&original)?;
+    if state.block != ID {
+        return None;
+    }
+    let &face = CLICKED.get(usize::from(context.face))?;
+    let world = context.world;
+    let pos = context.position;
+    let Some(mut basin) = Basin::load(world, pos) else {
+        return Some(UseResult::Fail);
+    };
+    let preferred = Value::String(face.into());
+    let is_current = state
+        .selector
+        .strip_suffix(']')
+        .and_then(|key| key.rsplit_once('='))
+        .is_some_and(|(_, name)| name.eq_ignore_ascii_case(face));
+    let disabled = basin
+        .data
+        .entry(DISABLED.into())
+        .or_insert_with(|| Value::List(Vec::new()));
+    let Value::List(disabled) = disabled else {
+        return Some(UseResult::Fail);
+    };
+    disabled.retain(|value| value != &preferred);
+    if is_current {
+        disabled.push(preferred.clone());
+        if basin.data.get(PREFERRED) == Some(&preferred) {
+            basin.data.remove(PREFERRED);
+        }
+    } else {
+        basin.data.insert(PREFERRED.into(), preferred);
+    }
+    let policy = Policy::load(&basin.data);
+    if !basin.save(world, pos) {
+        return Some(UseResult::Fail);
+    }
+    let next = outlet_choice(world, states, pos, policy).map_or("down", |(face, _)| face);
+    set_facing(world, states, pos, original, next);
+    Some(UseResult::Success)
+}
+
+fn outlet_choice(
+    world: World<'_>,
+    states: &StateIds,
+    pos: Pos,
+    policy: Policy,
+) -> Option<(&'static str, Receiver)> {
+    let (side, target) = policy.choose(|side| receiver(world, states, pos, SIDES[side].1))?;
+    Some((SIDES[side].0, target))
+}
 
 fn receiver(world: World<'_>, states: &StateIds, pos: Pos, delta: [i32; 3]) -> Option<Receiver> {
     let across = offset(pos, delta);
@@ -56,7 +161,13 @@ enum Receiver {
     Depot(Pos),
 }
 
-pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics, pos: Pos, managed: &mut bool) {
+pub(super) fn tick(
+    world: World<'_>,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    managed: &mut bool,
+    policy: Policy,
+) {
     let Some(states) = crate::states() else {
         return;
     };
@@ -64,10 +175,7 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics, pos: Pos, managed:
     if !world.read(&[pos], &mut current) || !is_basin(states, current[0]) {
         return;
     }
-    let candidates = SIDES
-        .iter()
-        .rev()
-        .find_map(|&(face, delta)| Some((face, receiver(world, states, pos, delta)?)));
+    let candidates = outlet_choice(world, states, pos, policy);
     if let Some((face, target)) = candidates {
         *managed = true;
         if !set_facing(world, states, pos, current[0], face) {
@@ -77,7 +185,9 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics, pos: Pos, managed:
             Receiver::Basin(target) => forward_outputs(world, states, pos, target),
             Receiver::Depot(target) => forward_to_depot(world, states, kinetics, pos, target),
         }
-    } else if *managed && set_facing(world, states, pos, current[0], "down") {
+    } else if (*managed || policy.disabled != 0)
+        && set_facing(world, states, pos, current[0], "down")
+    {
         *managed = false;
     }
 }
@@ -176,7 +286,11 @@ fn forward_outputs(world: World<'_>, states: &StateIds, pos: Pos, target: Pos) {
 const FLUID_OVERFLOW: &str = "FluidOverflow";
 const QUEUE_LIMIT: usize = 64;
 
-pub(super) fn has_active_receiver(world: World<'_>, pos: Pos) -> bool {
+pub(super) fn has_active_receiver(
+    world: World<'_>,
+    pos: Pos,
+    data: &HashMap<String, Value>,
+) -> bool {
     let Some(states) = crate::states() else {
         return false;
     };
@@ -190,11 +304,13 @@ pub(super) fn has_active_receiver(world: World<'_>, pos: Pos) -> bool {
     if state.block != ID {
         return false;
     }
-    SIDES.iter().any(|&(face, delta)| {
-        state
-            .selector
-            .strip_suffix(']')
-            .is_some_and(|selector| selector.ends_with(face))
+    let policy = Policy::load(data);
+    SIDES.iter().enumerate().any(|(side, &(face, delta))| {
+        (policy.preferred == Some(side) || policy.disabled & (1 << side) == 0)
+            && state
+                .selector
+                .strip_suffix(']')
+                .is_some_and(|selector| selector.ends_with(face))
             && matches!(
                 receiver(world, states, pos, delta),
                 Some(Receiver::Basin(_))

@@ -106,6 +106,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [Survival case](../tests/scenarios/create-basin-fluid-routing-below.txt) follows separate 125 mB batches of Crafts & Additions bioethanol across a restart. The [Java client case](../tests/client/create-basin-fluid-routing-below.txt) collects a full bucket after the final batch fits.
 - [x] A Basin sends item outputs to a lower adjacent Depot via its open side outlet. An occupied Depot leaves the output upstream.
   The [Survival case](../tests/scenarios/create-basin-routing-depot.txt) keeps both the marked Depot item and the unpaid Basin output across restart. The [stock Java case](../tests/client/create-basin-routing-depot.txt) collects one alloy from the Depot.
+- [x] A player can choose or disable a Basin's horizontal outlet with a Wrench. An obstructed preferred outlet falls back and is restored when the obstruction clears.
+  The [cold Survival case](../tests/scenarios/create-basin-wrench-outlet.txt) routes one paid alloy, preserves a disabled face across restart, and restores the preferred route when an obstruction clears. The [stock Java case](../tests/client/create-basin-wrench-outlet.txt) selects and disables the west outlet.
 - [x] Contraptions
 - [x] Boilers and steam engines
 - [x] Packages, chain conveyors and mail
