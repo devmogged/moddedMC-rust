@@ -14,7 +14,7 @@ cmd setblock 2 150 2 create:creative_motor[facing=east]
 cmd setblock 3 150 2 create:shaft[axis=x,waterlogged=false]
 cmd setblock 4 150 2 createaddition:rolling_mill[facing=east]
 cmd setblock 5 150 2 create_new_age:generator_coil[axis=x]
-cmd kinetics 2 150 2 16
+# The Create motor starts at its released default of 16 RPM.
 client join
 client wait_resource_pack
 client wait_chunks

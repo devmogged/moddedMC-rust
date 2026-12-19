@@ -155,7 +155,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Create
 - [x] A real player's first attack picks up the Toolbox with its name, UUID and contents; equipped compartment items return first, a full inventory gets exactly one dropped Toolbox and waterlogged placement leaves water behind. [Equipped Toolbox](../tests/scenarios/create-toolbox-portable.txt) · [Full inventory and protected pickup](../tests/scenarios/create-toolbox-attack-pickup.txt).
-- [ ] A configured Create shaft can overload an otherwise working motor-driven line, stop a paid add-on Rolling Mill without consuming its input, and resume the same work when the load is removed. The motor and shaft use their separate per-block settings; the coil and mill use their own release providers.
+- [x] A configured Create shaft can overload an otherwise working motor-driven line, stop a paid add-on Rolling Mill without consuming its input, and resume the same work when the load is removed. The motor and shaft use their separate per-block settings; the coil and mill use their own release providers.
 - [ ] Create per-block stress overrides also reach helper-registered machinery and Belt controllers without charging the other segments of the same belt.
 - [ ] The released global Create `disableStress` setting lets an otherwise overloaded network operate and changes its stress gauge and tooltip presentation.
 - [x] Create processing outputs roll each member of a chance stack independently, including Tesla charging and a New Age energiser scaling the rolled count by the paid input stack.
