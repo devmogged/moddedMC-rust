@@ -12,12 +12,21 @@ pub(crate) fn logical_entity_id(entity: Entity<'_>) -> &'static str {
 }
 
 pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
-    match mobs::require().ok().and_then(|mobs| mobs.kind(mob)) {
+    let kind = mobs::require().ok().and_then(|mobs| mobs.kind(mob));
+    if matches!(
+        kind,
+        Some(crate::deep_one_combat::ID | crate::deep_one_knight::ID | crate::deep_one_mage::ID)
+    ) && crate::magic_conch::tick(world, mob)
+    {
+        return;
+    }
+    match kind {
         Some(crate::ferrouslime::ID) => crate::ferrouslime::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
         Some(crate::aquatic_goals::TRILOCARIS) => crate::aquatic_goals::trilocaris_tick(world, mob),
         Some(crate::deep_one_knight::ID) => crate::deep_one_knight::idle_retrieval(world, mob),
+        Some(crate::deep_one_mage::ID) => crate::deep_one_mage::tick_living(world, mob),
         _ => {}
     }
 }
@@ -31,6 +40,7 @@ pub(crate) fn move_control(
         crate::ferrouslime::ID => crate::ferrouslime::move_control(world, mob, wanted),
         crate::aquatic_life::RADGILL => crate::aquatic_goals::acid_move(world, mob, wanted),
         crate::aquatic_life::SWEETISH => crate::aquatic_goals::vertical_move(mob, wanted, 0.7, 10.),
+        crate::deep_one_mage::ID => crate::deep_one_mage::move_control(mob, wanted),
         crate::hullbreaker::ID => crate::aquatic_goals::vertical_move(mob, wanted, 0.7, 30.),
         crate::deep_one_combat::ID | crate::deep_one_knight::ID
             if mob.water_contact().is_some_and(|water| water.0) =>
@@ -90,6 +100,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::release_goals::require()?;
     crate::deep_one_combat::require()?;
     crate::deep_one_knight::require(content)?;
+    crate::deep_one_mage::require(content)?;
     crate::release_entities::require()
 }
 
@@ -100,6 +111,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::deep_one_barter::register(registry)?;
     crate::deep_one_combat::register(registry)?;
     crate::deep_one_knight::register(registry)?;
+    crate::deep_one_mage::register(registry)?;
     crate::release_spawns::register(registry, natural_spawn)?;
     crate::worldgen::abyssal_ruins::register_guardian_spawns(registry, natural_spawn)?;
     // A logical dinosaur must not hunt players like its ravager carrier.

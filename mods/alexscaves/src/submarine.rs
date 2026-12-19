@@ -466,7 +466,7 @@ fn placement_hit(api: &Api, world: World<'_>, player: Entity<'_>) -> Option<([f6
     Some((best?, view.yaw))
 }
 
-pub(crate) fn actor_event(event: Event<'_>) -> bool {
+pub(crate) fn actor_event(event: &Event<'_>) -> bool {
     let Some(api) = API.get() else { return false };
     let actor = event.actor;
     if matches!(event.phase, Phase::Unloaded | Phase::Removed) {
@@ -496,6 +496,7 @@ pub(crate) fn actor_event(event: Event<'_>) -> bool {
         }
         Phase::Used if hull.damage < 4 => event
             .player
+            .as_ref()
             .and_then(|player| {
                 player.with_entity_context(|_, rider| {
                     rider.vehicle().is_none()
