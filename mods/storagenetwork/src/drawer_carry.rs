@@ -11,10 +11,27 @@ use crate::{RUNTIME, blocks, filter, indicator, receiver, stack::Stack};
 pub(crate) const ID: &str = "storagenetwork:drawer";
 const LOCK: &str = "drawer_locked_item";
 
-fn stamped_drop(item_id: &str) -> Option<Vec<u8>> {
-    fastnbt::to_bytes(&fastnbt::nbt!({
+fn stamped_drop(item_id: &str, hover_name: &str, prefix: &str) -> Option<Vec<u8>> {
+    use fastnbt::nbt;
+    // The pinned host's exact drop codec strips translation fallbacks.
+    // Use the release's English prefix with a client-localized vanilla item
+    // name, or use the registered display name for a non-vanilla item.
+    let label = if item_id.starts_with("minecraft:") {
+        nbt!({"translate": format!("{prefix}.{}", item_id.replace([':', '/'], "."))})
+    } else {
+        nbt!({"text": hover_name})
+    };
+    fastnbt::to_bytes(&nbt!({
         "id": ID, "count": 1i32,
-        "components": {"minecraft:custom_data": {"drawer_locked_item": item_id}},
+        "components": {
+            "minecraft:custom_data": {"drawer_locked_item": item_id},
+            "minecraft:lore": [{
+                "text": "Imprinted: ",
+                "color": "aqua",
+                "italic": 0i8,
+                "extra": [label],
+            }],
+        },
     }))
     .ok()
 }
@@ -48,9 +65,25 @@ pub(crate) fn silk_break(event: &PlayerBreak<'_>) -> BreakDecision {
     let Some(imprint) = policy.patterns.first() else {
         return BreakDecision::Pass;
     };
+    let sample = indicator(&imprint.id);
+    let title = sample
+        .as_deref()
+        .and_then(|raw| api.text.resolve(raw, false));
+    let name = title.as_deref().unwrap_or(&imprint.id);
+    let prefix = if api
+        .content
+        .state(&imprint.id)
+        .and_then(|state| api.content.block_item(state))
+        .as_deref()
+        == Some(imprint.id.as_str())
+    {
+        "block"
+    } else {
+        "item"
+    };
     let (Some(air), Some(drop)) = (
         api.content.state("minecraft:air"),
-        stamped_drop(&imprint.id),
+        stamped_drop(&imprint.id, name, prefix),
     ) else {
         return BreakDecision::Denied;
     };
@@ -110,11 +143,18 @@ pub(crate) fn placed(event: &mut BlockItemPlaced<'_>) {
 
 #[test]
 fn silk_touch_drawer_carries_only_the_locked_item_id() {
-    let raw = stamped_drop("minecraft:emerald").unwrap();
+    let raw = stamped_drop("minecraft:emerald", "Emerald", "item").unwrap();
     let drawer = Stack::parse(&raw).unwrap();
     assert_eq!(drawer.id, ID);
     assert_eq!(drawer.count, 1);
     assert_eq!(carried_imprint(&raw).as_deref(), Some("minecraft:emerald"));
     assert!(carried_imprint(&indicator(ID).unwrap()).is_none());
-    assert!(carried_imprint(&stamped_drop("minecraft:air").unwrap()).is_none());
+    assert!(carried_imprint(&stamped_drop("minecraft:air", "Air", "block").unwrap()).is_none());
+    let Value::Compound(components) = &drawer.key["components"] else {
+        panic!("no components")
+    };
+    let Value::List(lore) = &components["minecraft:lore"] else {
+        panic!("no tooltip")
+    };
+    assert_eq!(lore.len(), 1);
 }

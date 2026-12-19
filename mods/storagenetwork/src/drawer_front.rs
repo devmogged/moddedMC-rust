@@ -12,13 +12,41 @@ use std::{
     collections::{HashMap, HashSet},
     f32::consts::FRAC_1_SQRT_2,
     sync::{
-        LazyLock, Mutex,
+        LazyLock, Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
 };
 
 const ID: &str = "storagenetwork:drawer";
-const POLL_TICKS: i64 = 10; // ConfigRegistry.drawerPollInterval default in 1.13.2.
+const DEFAULT_POLL_TICKS: i64 = 10;
+static POLL_TICKS: OnceLock<i64> = OnceLock::new();
+
+fn poll_ticks(config: &toml::Table) -> Option<i64> {
+    let Some(general) = config.get("storagenetwork") else {
+        return Some(DEFAULT_POLL_TICKS);
+    };
+    match general.as_table()?.get("drawerPollInterval") {
+        None => Some(DEFAULT_POLL_TICKS),
+        Some(value) => value
+            .as_integer()
+            .filter(|value| (1..=4096).contains(value)),
+    }
+}
+
+fn load_poll_ticks() -> i64 {
+    let path = moddedmc_api::data_dir().join("server.toml");
+    let config = match std::fs::read_to_string(&path) {
+        Ok(text) => toml::from_str::<toml::Table>(&text).ok(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return DEFAULT_POLL_TICKS,
+        Err(_) => None,
+    };
+    config.as_ref().and_then(poll_ticks).unwrap_or_else(|| {
+        moddedmc_api::warn(
+            "storagenetwork: invalid storagenetwork.drawerPollInterval in server.toml; using 10 ticks",
+        );
+        DEFAULT_POLL_TICKS
+    })
+}
 const WHITE: u32 = 0xffffff;
 const FIXED: u8 = 8;
 
@@ -42,6 +70,7 @@ static HAS_CHANGES: AtomicBool = AtomicBool::new(false);
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     stacks::require_displays()?;
     stacks::require_text_displays()?;
+    POLL_TICKS.get_or_init(load_poll_ticks);
     Ok(())
 }
 
@@ -57,10 +86,11 @@ pub(super) fn mark(world: World<'_>, site: Pos) {
 
 pub(super) fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) {
     let world_id = world.id();
+    let interval = *POLL_TICKS.get().unwrap_or(&DEFAULT_POLL_TICKS);
     let poll = world
         .game_time()
-        .unwrap_or((tick % POLL_TICKS as u64) as i64)
-        .rem_euclid(POLL_TICKS)
+        .unwrap_or((tick % interval as u64) as i64)
+        .rem_euclid(interval)
         == 0;
     if !poll && events.is_empty() && !HAS_CHANGES.load(Ordering::Acquire) {
         return;
@@ -202,9 +232,12 @@ pub(super) fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentE
 fn read(api: Runtime, world: World<'_>, site: Pos) -> Option<(u8, Stack, bool)> {
     let (policy, snap) = filter::load_snapshot(world, site, ID)?;
     let (block, face) = blocks::kind(api.content, snap.state)?;
-    if block.id != ID || !matches!(face, 2..=5) {
+    if block.id != ID {
         return None;
     }
+    // Older saves could record a vertical hit face. Keep that state readable
+    // without rewriting the save; use the released block's default north front.
+    let face = if matches!(face, 2..=5) { face } else { 2 };
     let ghost = policy.patterns.into_iter().next()?;
     let front = neighbor(site, face)?;
     let crosses_chunk = (site.x >> 4, site.z >> 4) != (front.x >> 4, front.z >> 4);
@@ -280,6 +313,25 @@ fn face_poses(site: Pos, face: u8) -> (ItemDisplay, TextDisplay) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drawer_poll_configuration_obeys_release_limits() {
+        for (source, expected) in [
+            ("", Some(10)),
+            ("[storagenetwork]", Some(10)),
+            ("storagenetwork = false", None),
+            ("[storagenetwork]\ndrawerPollInterval = 1", Some(1)),
+            ("[storagenetwork]\ndrawerPollInterval = 64", Some(64)),
+            ("[storagenetwork]\ndrawerPollInterval = 4096", Some(4096)),
+            ("[storagenetwork]\ndrawerPollInterval = 4097", None),
+            ("[storagenetwork]\ndrawerPollInterval = 0", None),
+            ("[storagenetwork]\ndrawerPollInterval = -1", None),
+            ("[storagenetwork]\ndrawerPollInterval = '10'", None),
+        ] {
+            let config = toml::from_str::<toml::Table>(source).unwrap();
+            assert_eq!(poll_ticks(&config), expected, "{source}");
+        }
+    }
 
     #[test]
     fn release_count_uses_the_original_thresholds_and_rounds_whole_units() {
