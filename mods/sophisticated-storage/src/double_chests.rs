@@ -203,10 +203,9 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
     let Some(chest) = Chest::read(&description) else {
         return;
     };
-    if packing::is_packed_bytes(&current.nbt)
-        || crate::linked_storage::has_marker(&current.nbt)
-        || crate::compression::blocks_fallback(&current.nbt)
-    {
+    // A re-placed portable chest has already restored its physical upgrades.
+    // Validate/move it through the same owner-aware join as an upgraded neighbor.
+    if packing::is_packed_bytes(&current.nbt) || crate::linked_storage::has_marker(&current.nbt) {
         return;
     }
 

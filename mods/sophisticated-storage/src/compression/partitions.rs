@@ -82,6 +82,9 @@ impl Layout {
     }
 
     pub(super) fn save(&self, data: &mut Compound) {
+        // A previously joined chest can now be a single. Only the live paired
+        // caller may stamp this layout as belonging to a validated primary.
+        data.remove(super::DOUBLE);
         data.remove(BANK_SIZE);
         data.remove(PARTS);
         if self.0.is_empty() {

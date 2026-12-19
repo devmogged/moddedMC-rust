@@ -255,6 +255,53 @@ pub(crate) fn pack(
     Some(result)
 }
 
+/// Packing a Chest is a physical action on its real cells, not a click in the
+/// virtual Compression menu. Refuse unknown pairs and invalid saved layouts
+/// before spending tape on either half.
+pub(crate) fn pack_chest(
+    event: &UseBlock<'_>,
+    storage: &Storage,
+    clicked: &EntitySnapshot,
+) -> Option<BlockUseResult> {
+    if storage.family != Family::Chest || !event.with_item || !event.main_hand {
+        return None;
+    }
+    let held = crate::inventory::decode_stack(&event.stack.read()?)?;
+    let id = crate::filters::item_id(&held)?;
+    if !TAPE.iter().any(|(tape, _, _)| *tape == id) {
+        return None;
+    }
+    let permitted = event.player.is_some_and(|actor| {
+        actor.may_build()
+            && actor
+                .as_player()
+                .is_some_and(|p| crate::within_storage_reach(&p, event.position))
+    });
+    let result = || {
+        if !permitted || clicked.state != event.state {
+            return None;
+        }
+        let container = Container::from_snapshot(event.world, event.position, clicked.clone())?;
+        let double = crate::double_chests::is_double(clicked.state);
+        if double != container.other.is_some() || container.shared_bank().is_some() {
+            return None;
+        }
+        if crate::compression::blocks_fallback(container.data())
+            && !crate::compression::admits_view(&container, &container.inventory()?)
+        {
+            return None;
+        }
+        if double {
+            crate::group_packing::seal(event, clicked)
+        } else {
+            let result = pack(event, storage, clicked)?;
+            crate::upgrade_visual::refresh(event.world, event.position);
+            Some(result)
+        }
+    };
+    Some(result().unwrap_or(BlockUseResult::Fail))
+}
+
 pub(crate) fn disabled_wood_tape(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     if !crate::general_config::drop_packed() || !event.with_item {
         return None;

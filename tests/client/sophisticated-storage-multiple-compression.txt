@@ -102,6 +102,17 @@ client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/3)"}
 client assert_result {"pointer":"/slots/2/count","equals":27}
 client assert_result {"pointer":"/slots/6/count","equals":18}
 client screenshot {"name":"paired-independent-ice-and-gold"}
+# Replacing the second marked upgrade on a formed pair is a real player payment, not side-join metadata.
+client-step 20 slot_click {"slot":46,"button":1,"mode":"swap"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:22}}}] if data block 5 150 3 {"sophisticatedstorage:compression_physical_v1":1b} unless data block 5 150 3 UpgradeItems[{Slot:1b}] unless data block 4 150 3 UpgradeItems[0]
+expect ^Test passed$
+client close_screen
+client look_at {"pos":[4.5,150.53,3.08]}
+client-step 22 use {"ticks":1}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":46,"button":0,"mode":"pickup"}
+cmd execute if data block 5 150 3 UpgradeItems[{Slot:1b,components:{"minecraft:custom_data":{Bank:22}}}] if data block 5 150 3 Items[{Slot:5b,id:"minecraft:gold_block",count:2}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}]
+expect ^Test passed$
 client close_screen
 client disconnect
 restart
@@ -132,6 +143,18 @@ client assert_result {"pointer":"/cursor/count","equals":27}
 client-step 20 slot_click {"slot":83,"button":0,"mode":"pickup"}
 client close_screen
 cmd execute if data block 5 150 3 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:21}}}] if data block 5 150 3 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:22}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:18}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:ice",count:27}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:7,components:{"minecraft:custom_data":{Bank:23}}}] unless data block 5 150 3 Items[0]
+expect ^Test passed$
+# Packing through the left half must spend one wear per real chest, never in Adventure.
+cmd item replace entity TestClient hotbar.7 with sophisticatedstorage:packing_tape[minecraft:custom_data={Bank:24}]
+client hotbar_select {"slot":7}
+client look_at {"pos":[4.5,150.53,3.08]}
+cmd gamemode adventure TestClient
+client-step 20 use {"ticks":1}
+cmd execute unless data block 4 150 3 {packed:1b} unless data block 5 150 3 {packed:1b} if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedstorage:packing_tape",components:{"minecraft:custom_data":{Bank:24}}}] unless data entity TestClient Inventory[{Slot:7b,components:{"minecraft:damage":2}}]
+expect ^Test passed$
+cmd gamemode survival TestClient
+client-step 20 use {"ticks":1}
+cmd execute if data block 4 150 3 {packed:1b} if data block 5 150 3 {packed:1b} if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedstorage:packing_tape",components:{"minecraft:damage":2,"minecraft:custom_data":{Bank:24}}}] if data block 5 150 3 UpgradeItems[{Slot:1b,components:{"minecraft:custom_data":{Bank:22}}}]
 expect ^Test passed$
 client assert_no_render_errors
 client disconnect
