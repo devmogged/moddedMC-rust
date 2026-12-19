@@ -54,7 +54,9 @@ await-cmd 12 Auto Schedule ready$ && station 2451 100 2450
 cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe
 bot hotbar 0
 wait 0.5
-bot break 2451 100 2450
+bot dig start 2451 100 2450 south
+wait 2.5
+bot dig finish
 await-cmd 12 ^Test passed$ && execute if block 2451 100 2450 minecraft:air
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2451.5,y=101,z=2450.5,distance=..2,nbt={Item:{id:"create:schedule"}}]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2451.5,y=101,z=2450.5,distance=..2,nbt={Item:{id:"create:schedule",count:1,components:{"minecraft:custom_data":{TemplateMarker:3979}}}}]
