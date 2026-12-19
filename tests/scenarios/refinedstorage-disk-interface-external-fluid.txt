@@ -1,0 +1,64 @@
+# A single registered tank fills a marked real disk and receives the same fluid after cold restart.
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc
+start
+expect moddedmc: loaded refinedstorage
+expect moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed && execute if loaded 1021 99 1021 if loaded 1021 99 1030 if loaded 1031 105 1021 if loaded 1031 105 1030
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1026 refinedstorage:disk_interface
+await Changed the block at 1025, 100, 1026
+cmd setblock 1026 100 1025 refinedstorage:external_storage[facing=east]
+await Changed the block at 1026, 100, 1025
+cmd setblock 1027 100 1025 sophisticatedstorage:tank[facing=north]
+await Changed the block at 1027, 100, 1025
+cmd data merge block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:2300}}
+await Modified block data
+cmd data merge block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,disks:[{},{},{},{},{},{}]}}
+await Modified block data of 1025, 100, 1026
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with refinedstorage:64b_fluid_storage_disk[minecraft:custom_data={mark:81}] 1
+bot hotbar 0
+bot use 1025 100 1026
+await 5 Disk Interface item installed
+await-cmd 10 \brs_disk_tank_input_paid$ && execute if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data" if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:2300}} unless data entity tester Inventory[{Slot:0b}] run say rs_disk_tank_input_paid
+await-cmd 5 following block data: 81$ && data get block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".mark
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block at 1025, 100, 1025
+await-cmd 15 following block data: 81$ && data get block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".mark
+await-cmd 10 \brs_disk_tank_filled$ && execute if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{mark:81,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:2300L}]}}}}]}} unless data block 1027 100 1025 tankFluid run say rs_disk_tank_filled
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed && execute if loaded 1021 99 1021 if loaded 1021 99 1030 if loaded 1031 105 1021 if loaded 1031 105 1030
+await-cmd 10 following block data: 2300L$ && data get block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.fluids[0].amount
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+bot hotbar 8
+bot use 1025 100 1026
+wait 0.5
+bot inventory-click 3 left
+wait 1
+bot inventory-close
+await-cmd 5 \brs_disk_tank_carried$ && execute if data entity tester {Inventory:[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{mark:81,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:2300L}]}}}}]} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id run say rs_disk_tank_carried
+cmd data merge block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b}}
+await Modified block data
+bot hotbar 0
+bot use 1025 100 1026
+await 5 Disk Interface item installed
+await-cmd 15 following block data: 81$ && data get block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".mark
+await-cmd 10 \brs_disk_tank_drained$ && execute if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:2300}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.fluids[0] unless data entity tester Inventory[{Slot:0b}] run say rs_disk_tank_drained
+reject (?i)panicked|trapped|\[bot\] error:
+bot quit
+stop

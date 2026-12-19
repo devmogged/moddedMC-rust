@@ -1,0 +1,64 @@
+# Paid marked Curios cells -> one ground batch -> ordinary pickup -> no cold repeat.
+mods target/mods/curios.mmc
+datapack tests/fixtures/curios-test-slots curios-test-slots
+config-file ../fixtures/curios-grants.json curios/curios.json
+start
+await 30 moddedmc: loaded curios
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd curios set charm tester 2
+await 8 Curios slots for tester: charm = 2$
+cmd item replace entity tester hotbar.1 with minecraft:emerald[minecraft:custom_data={operator_drop:61}]
+cmd item replace entity tester hotbar.2 with minecraft:emerald[minecraft:custom_data={operator_drop:62}]
+await-cmd 8 \bCURIOS_DROP_BOTH_MARKED_INPUTS$ && execute if data entity tester {Inventory:[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{operator_drop:61}}},{Slot:2b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{operator_drop:62}}}]} run say CURIOS_DROP_BOTH_MARKED_INPUTS
+bot action curios:open_curios pressed
+bot expect inventory-within 6 menu 45
+await 8 expect inventory ok menu 45$
+bot expect inventory-within 6 slot 37 minecraft:emerald 1
+await 8 expect inventory ok slot 37 emerald 1
+bot expect inventory-within 6 slot 38 minecraft:emerald 1
+await 8 expect inventory ok slot 38 emerald 1
+bot inventory-click 37 shift-left
+bot inventory-click 38 shift-left
+bot expect inventory-within 6 slot 1 minecraft:emerald 1
+await 8 expect inventory ok slot 1 emerald 1
+bot expect inventory-within 6 slot 2 minecraft:emerald 1
+await 8 expect inventory ok slot 2 emerald 1
+await-cmd 8 No items were found on player tester$ && clear tester minecraft:emerald 0
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+cmd execute at tester run fill ~-1 ~-1 ~-1 ~1 ~-1 ~1 minecraft:stone
+cmd gamemode spectator tester
+await-cmd 8 \bCURIOS_DROP_SPECTATOR_READY$ && execute if entity @a[name=tester,gamemode=spectator] run say CURIOS_DROP_SPECTATOR_READY
+cmd curios drop tester charm
+await 8 Curios dropped for tester: 2$
+await-cmd 8 \bCURIOS_DROP_TWO_MARKED_OUTPUTS$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{operator_drop:61}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{operator_drop:62}}}}] run say CURIOS_DROP_TWO_MARKED_OUTPUTS
+cmd gamemode survival tester
+await-cmd 8 \bCURIOS_DROP_BOTH_PICKED_UP$ && execute if data entity tester {Inventory:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{operator_drop:61}}},{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{operator_drop:62}}}]} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say CURIOS_DROP_BOTH_PICKED_UP
+await-cmd 8 Found 2 matching item && clear tester minecraft:emerald 0
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded curios
+botstart tester
+await 20 \[bot\] joined as tester
+cmd curios drop tester
+await 8 Curios dropped for tester: 0$
+bot action curios:open_curios pressed
+bot expect inventory-within 6 menu 45
+await 8 expect inventory ok menu 45$
+bot expect inventory-within 6 slot 1 minecraft:air 0
+await 8 expect inventory ok slot 1 air 0
+bot expect inventory-within 6 slot 2 minecraft:air 0
+await 8 expect inventory ok slot 2 air 0
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+await-cmd 8 \bCURIOS_DROP_COLD_NO_REPEAT$ && execute if data entity tester {Inventory:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{operator_drop:61}}},{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{operator_drop:62}}}]} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say CURIOS_DROP_COLD_NO_REPEAT
+await-cmd 8 Found 2 matching item && clear tester minecraft:emerald 0
+bot quit
+stop
+reject-log (?i)panicked|failed to register|failed.*recovery|\[bot\] error:

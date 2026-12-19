@@ -87,6 +87,8 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 // playit directly (same console).
                 thread::spawn(move || io::copy(&mut io::stdin(), &mut console));
             }
+            // After the spawn, so Pumpkin keeps its own Ctrl+C: the launcher waits for it to save.
+            ignore_ctrl_c();
             pumpkin.wait().map_err(|e| e.to_string())
         });
     // The tunnel agent never outlives the server, including one that failed to start.
@@ -195,5 +197,27 @@ fn playit_address(list: &str, port: u16) -> Result<String, String> {
         (Some(domain), Some(ip), Some(port)) => Ok(format!("{domain} (or {ip}:{port})")),
         (Some(domain), ..) => Ok(domain.to_owned()),
         _ => Err("playit tunnel has no address yet".into()),
+    }
+}
+
+/// Stops Ctrl+C from ending this process. Children spawned before the call are unaffected.
+fn ignore_ctrl_c() {
+    #[cfg(windows)]
+    {
+        unsafe extern "system" {
+            fn SetConsoleCtrlHandler(handler: usize, add: i32) -> i32;
+        }
+        // SAFETY: a null handler with TRUE only sets this process's ignore flag.
+        unsafe { SetConsoleCtrlHandler(0, 1) };
+    }
+    #[cfg(unix)]
+    {
+        unsafe extern "C" {
+            fn signal(signum: i32, handler: usize) -> usize;
+        }
+        const SIGINT: i32 = 2;
+        const SIG_IGN: usize = 1;
+        // SAFETY: SIG_IGN installs no handler code.
+        unsafe { signal(SIGINT, SIG_IGN) };
     }
 }

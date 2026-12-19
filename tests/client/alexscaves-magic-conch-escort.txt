@@ -1,0 +1,78 @@
+# Real Survival hand input: a short draw refuses, a full draw calls the six
+# living escorts, and the cooldown makes an immediate second draw free.
+seed 12345
+area 3754 127 3754 3781 140 3781
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 3744 3744 3791 3791
+cmd fill 3754 128 3754 3781 128 3781 minecraft:stone
+cmd fill 3754 129 3754 3781 138 3781 minecraft:air
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 3768.5 129 3768.5 0 0
+client wait_ticks {"ticks":8}
+client wait_chunks
+client camera {"pos":[3768.5,129,3768.5],"yaw":0,"pitch":0}
+client wait_chunks
+# Stock Survival joins before the teleport. Snapshot the settled arena
+# baseline, not damage from the default world spawn or client onboarding.
+cmd effect give TestClient minecraft:instant_health 1 5 true
+tick 1
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+cmd item replace entity TestClient hotbar.0 with alexscaves:magic_conch[minecraft:damage=1,minecraft:custom_data={Marker:587}]
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":8}
+client screenshot {"name":"magic-conch-release-item-in-hand"}
+client-step 9 use {"phase":"hold","ticks":6}
+client-step 4 use {"phase":"release"}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect data: 1$
+cmd execute unless entity @e[type=alexscaves:deep_one] unless entity @e[type=alexscaves:deep_one_knight] unless entity @e[type=alexscaves:deep_one_mage]
+expect ^Test passed$
+client-step 36 use {"phase":"hold","ticks":32}
+client-step 9 use {"phase":"release"}
+client assert_sound {"id":"alexscaves:magic_conch_cast","since_tick":0}
+client assert_sound {"id":"alexscaves:magic_conch_summon","since_tick":0}
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 3$
+cmd execute if entity @e[type=alexscaves:deep_one_knight]
+expect ^Test passed\. Count: 2$
+cmd execute if entity @e[type=alexscaves:deep_one_mage]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect data: 2$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+expect data: 587$
+client-step 36 use {"phase":"hold","ticks":32}
+client-step 6 use {"phase":"release"}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect data: 2$
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+cmd gamemode creative TestClient
+# The logical Deep Ones are not undead. Compare actual open sunlight with a
+# vanilla Drowned (at the same height, behind the final witness camera).
+cmd summon minecraft:drowned 3756.5 129 3755.5 {Tags:["vanilla_sun"]}
+tick 100
+cmd data get entity @e[tag=vanilla_sun,limit=1] Fire
+expect data: [1-9][0-9]*s$
+cmd data get entity @e[type=alexscaves:deep_one,limit=1] Fire
+expect data: (?:0|-\d+)s$
+cmd data get entity @e[type=alexscaves:deep_one_knight,limit=1] Fire
+expect data: (?:0|-\d+)s$
+cmd data get entity @e[type=alexscaves:deep_one_mage,limit=1] Fire
+expect data: (?:0|-\d+)s$
+cmd setblock 3768 133 3758 minecraft:stone
+cmd tp TestClient 3768.5 134 3758.5 0 25
+client camera {"pos":[3768.5,134,3758.5],"yaw":0,"pitch":25}
+client wait_chunks
+client screenshot {"name":"magic-conch-real-escort-carriers"}
+client assert_no_render_errors
+stop

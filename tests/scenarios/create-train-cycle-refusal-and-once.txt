@@ -1,0 +1,93 @@
+# -Seed 20261126
+# A disconnected return leg cannot consume the schedule; explicit one-shot can.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-train
+cmd fill 2444 100 2446 2446 100 2447 minecraft:stone
+cmd setblock 2445 100 2451 minecraft:stone
+cmd tp tester 2445.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2445\.5.*2447\.5
+cmd item replace entity tester weapon.mainhand with create:track_station
+await 6 Replaced a slot on tester with \[Train Station\]
+bot use 2444 100 2449
+wait 0.5
+bot use 2445 99 2450
+await-cmd 8 Track Station targets 2444 100 2449 Connected && station 2445 100 2450
+steps create-open-schedule
+await 8 \[bot\] dialog button: Travel to Station
+bot click-label Travel to Station
+await 8 Use the schedule on a station to add a destination
+cmd tp tester 2445.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2445\.5.*2451\.5
+bot use 2445 100 2450
+await 8 Destination selected
+# Reselect the middle station as the first stop before assigning indexed waits.
+bot use 2445 100 2450
+await 8 Destination selected
+bot use-item main
+await 8 \[bot\] dialog button: Travel to Station
+bot click-label Travel to Station
+await 8 Use the schedule on a station to add a destination
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot use 2440 100 2450
+await 8 Destination selected
+# Edit destination 1 explicitly after both stops have been selected.
+bot use-item main
+await 8 \[bot\] dialog button: Wait at destination 2 -> create:mail_schedule/5/stop_groups$
+bot click create:mail_schedule/5/stop_groups/1: powered
+await 8 Destination wait saved
+bot use-item main
+await 8 \[bot\] dialog button: Wait at destination 2 -> create:mail_schedule/7/stop_groups$
+bot click create:mail_schedule/7/stop_groups/powered & delay 8s
+await 8 Destination wait saved
+bot use-item main
+await 8 \[bot\] dialog button: Repeat authored stops
+bot click-label Repeat authored stops
+await 8 Schedule will repeat authored stops
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await 8 There is no route from the last destination back to the first
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 ^Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+bot use-item main
+await 8 \[bot\] dialog button: Run itinerary once
+bot click-label Run itinerary once
+await 8 Schedule will run once
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await-cmd 25 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2445 100 2450
+await-cmd 8 No items were found on player tester && clear tester create:schedule 0
+# Power at the last destination cannot release the first destination.
+cmd setblock 2440 99 2450 minecraft:redstone_block
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2445 100 2450
+cmd setblock 2440 99 2450 minecraft:stone
+cmd setblock 2445 99 2450 minecraft:redstone_block
+await-cmd 30 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2440 100 2450
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+await-cmd 20 \btrain_distinct_waits_cold_terminal_loaded$ && execute if loaded 2440 99 2450 if loaded 2440 100 2449 run say train_distinct_waits_cold_terminal_loaded
+await-cmd 20 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2440 100 2450
+cmd setblock 2440 99 2450 minecraft:redstone_block
+await-cmd 10 Docked Carriages=1 WheelPoints=2 .*seconds$ && station 2440 100 2450
+await-cmd 18 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot input sneak
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+bot use-item main
+await-all 8 \[bot\] dialog button: Clear destination 2 wait && \[bot\] dialog: .*Current: Run once
+bot quit
+stop
+reject-log (?i)panicked|failed to register|could not save|\[bot\] error:

@@ -563,8 +563,20 @@ const EXPORT_TIME: i32 = 1000;
 const CRAFT_TIME: i32 = 2000;
 const INSERT_INTERVAL: u64 = 10;
 
-// Create's CRecipes.maxFireworkIngredientsInCrafter default.
-const MAX_FIREWORK_INGREDIENTS: usize = 9;
+pub(crate) fn match_automation_recipe(
+    world: World<'_>,
+    width: u8,
+    height: u8,
+    grid: &[Vec<u8>],
+) -> Option<moddedmc_api::crafting::SourcedPlacementMatch> {
+    CRAFTING
+        .get()?
+        .match_sourced_placement(world, width, height, grid)
+}
+
+pub(crate) fn automation_catalog() -> Option<Vec<moddedmc_api::crafting::RecipeCatalogEntry>> {
+    CRAFTING.get()?.recipe_catalog_with_outputs()
+}
 
 fn result(world: World<'_>, items: &[GridItem]) -> Option<Vec<Value>> {
     let [mut left, mut bottom] = items.first()?.position;
@@ -597,20 +609,24 @@ fn result(world: World<'_>, items: &[GridItem]) -> Option<Vec<Value>> {
         .collect::<Result<Vec<_>, _>>()
         .ok()?;
     let crafting = *CRAFTING.get()?;
-    let ordinary = crafting
-        .match_recipe(
-            world,
-            u8::try_from(width).ok()?,
-            u8::try_from(height).ok()?,
-            &input,
-        )
-        .filter(|recipe| {
+    let ordinary = processing_recipes::allow_regular_crafting_in_crafter()
+        .then(|| {
+            crafting.match_placement(
+                world,
+                u8::try_from(width).ok()?,
+                u8::try_from(height).ok()?,
+                &input,
+            )
+        })
+        .flatten()
+        .filter(|matched| {
+            let recipe = &matched.recipe;
             !recipe
                 .id
                 .as_ref()
                 .is_some_and(|id| id.ends_with("_manual_only"))
                 && (recipe.serializer != "minecraft:crafting_special_firework_rocket"
-                    || items.len() <= MAX_FIREWORK_INGREDIENTS)
+                    || items.len() <= processing_recipes::max_firework_ingredients_in_crafter())
                 && !TAGS.get().is_some_and(|tags| {
                     tags.contains(
                         "recipe_serializer",
@@ -619,9 +635,13 @@ fn result(world: World<'_>, items: &[GridItem]) -> Option<Vec<Value>> {
                     )
                 })
         });
-    let product = if let Some(recipe) = ordinary {
-        fastnbt::from_bytes(&recipe.result).ok()?
-    } else {
+    if let Some(matched) = ordinary {
+        return std::iter::once(matched.recipe.result)
+            .chain(matched.cells.into_iter().filter_map(|cell| cell.remainder))
+            .map(|stack| fastnbt::from_bytes(&stack).ok())
+            .collect();
+    }
+    let product = {
         let ids: Vec<_> = grid
             .chunks_exact(width)
             .map(|row| {

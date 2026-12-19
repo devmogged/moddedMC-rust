@@ -1,0 +1,38 @@
+# A real, aimed long-distance 2.0.2 screech against Survival and the matching
+# line-of-sight block control. No command inflicts damage or assigns a target.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 4096 4096 4143 4127
+await-cmd 30 ^Test passed$ && execute if loaded 4120 185 4107
+cmd fill 4096 166 4096 4142 189 4115 minecraft:deepslate hollow
+cmd fill 4100 167 4103 4108 174 4111 minecraft:stone
+cmd fill 4133 167 4105 4137 179 4109 minecraft:stone
+cmd fill 4117 167 4105 4117 185 4109 minecraft:stone
+botstart explorer
+await 20 \[bot\] joined as explorer
+bot physics manual
+cmd gamemode spectator explorer
+cmd tp explorer 4134.5 180 4107.5 90 0
+cmd setblock 4103 175 4107 minecraft:dispenser[facing=east]
+cmd item replace block 4103 175 4107 container.0 with alexscaves:spawn_egg_forsaken
+cmd setblock 4103 176 4107 minecraft:redstone_block
+await-cmd 12 following entity data: "alexscaves:forsaken"$ && data get entity @e[type=minecraft:warden,nbt={data:{moddedmc:{mob:"alexscaves:forsaken"}}},limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:warden,nbt={data:{moddedmc:{mob:"alexscaves:forsaken"}}},limit=1] add sonic_forsaken
+cmd data merge entity @e[tag=sonic_forsaken,limit=1] {Pos:[4105.5d,175d,4107.5d],Motion:[0d,0d,0d],PersistenceRequired:1b}
+cmd setblock 4103 176 4107 minecraft:air
+cmd setblock 4103 175 4107 minecraft:air
+cmd gamemode survival explorer
+cmd attribute explorer minecraft:max_health base set 100
+cmd effect give explorer minecraft:instant_health 1 5 true
+wait 10
+await-cmd 8 following entity data: 100(?:\.0)?f$ && data get entity explorer Health
+cmd fill 4117 167 4105 4117 185 4109 minecraft:air
+# The player remains on the remote column and cannot be reached by melee.
+await 55 \[bot\] entity sound: alexscaves:forsaken_screech
+await-cmd 12 following entity data: 96(?:\.0)?f$ && data get entity explorer Health
+reject-log (?i)minecraft:entity\.warden\.(?:sonic_boom|attack_impact)|panicked|failed to register|\[bot\] error
+bot quit
+stop

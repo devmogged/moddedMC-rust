@@ -446,6 +446,16 @@ class ReadRegistrations {
             if (model.fields().stream().noneMatch(f -> f.flags().has(java.lang.reflect.AccessFlag.STATIC)
                     && f.flags().has(java.lang.reflect.AccessFlag.FINAL)
                     && f.fieldType().stringValue().endsWith("$Builder;"))) return;
+            var fields = new StringBuilder(owner).append("\t<static-config-fields>\t-");
+            for (var field : model.fields()) {
+                if (!field.flags().has(java.lang.reflect.AccessFlag.STATIC)) continue;
+                fields.append(field.flags().has(java.lang.reflect.AccessFlag.FINAL)
+                        ? "\tSTATIC " : "\tMUTABLE_STATIC ")
+                        .append(symbol(field.fieldName().stringValue())).append(' ')
+                        .append(symbol(field.fieldType().stringValue()));
+                if (fields.length() > 4 * 1024 * 1024) throw new IOException("Oversized static config field table");
+            }
+            emitGoal(fields);
             for (var method : model.methods()) {
                 if (method.methodName().equalsString("<clinit>"))
                     tableMethod(owner, method, "<clinit>", symbol(method.methodType().stringValue()), true);

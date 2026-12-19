@@ -54,7 +54,12 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         None,
     )?;
     let physics = mobs::require_physics().map_err(missing)?;
-    for kind in [crate::sea_pig::ID, TRILOCARIS, SWEETISH] {
+    for kind in [
+        crate::sea_pig::ID,
+        TRILOCARIS,
+        SWEETISH,
+        crate::hullbreaker::ID,
+    ] {
         physics.configure(registry, kind, travel)?;
     }
     Ok(())
@@ -87,6 +92,84 @@ fn delta(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 
 fn squared(v: [f64; 3]) -> f64 {
     v.into_iter().map(|x| x * x).sum()
+}
+
+// AnimalRandomlySwimGoal. The constructor sets per-species chance, spread and
+// depth bias; it is not the native carrier's interval-only swimming goal.
+#[derive(Default)]
+pub(crate) struct AnimalRandomSwim<const CHANCE: i32, const RANGE: i32, const DEPTH: i32> {
+    destination: Option<Pos>,
+}
+
+impl<const CHANCE: i32, const RANGE: i32, const DEPTH: i32> AnimalRandomSwim<CHANCE, RANGE, DEPTH> {
+    fn find(world: World<'_>, mob: Entity<'_>) -> Option<Pos> {
+        let view = mob.view()?;
+        let origin = Pos::from_coords(view.position);
+        let sea_level = world.sea_level()?;
+        let floor = world.min_y()?.saturating_add(1);
+        let mut surface = origin;
+        while surface.y < sea_level && water(world, surface) {
+            surface = surface.offset(0, 5, 0);
+        }
+        let origin = Pos {
+            y: origin.y.min(surface.y.saturating_sub(DEPTH)),
+            ..origin
+        };
+        let mut from = view.position;
+        from[1] += mob.eye_height()?;
+        for _ in 0..15 {
+            let pos = origin.offset(
+                world.random_int(RANGE)? - RANGE / 2,
+                world.random_int(RANGE)? - RANGE / 2,
+                world.random_int(RANGE)? - RANGE / 2,
+            );
+            if pos.y > floor
+                && water(world, pos)
+                && world
+                    .clip_colliders(from, pos.center())
+                    .is_some_and(|hit| !hit.hit)
+            {
+                return Some(pos);
+            }
+        }
+        None
+    }
+}
+
+impl<const CHANCE: i32, const RANGE: i32, const DEPTH: i32> StatefulGoal
+    for AnimalRandomSwim<CHANCE, RANGE, DEPTH>
+{
+    fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        if !in_water(mob) || (CHANCE != 0 && world.random_int(CHANCE) != Some(0)) {
+            return false;
+        }
+        if mob_ai::require().is_ok_and(|ai| ai.target(mob).is_some()) {
+            return false;
+        }
+        self.destination = Self::find(world, mob);
+        self.destination.is_some()
+    }
+
+    fn start(&mut self, _: World<'_>, mob: Entity<'_>) {
+        if let (Ok(ai), Some(pos)) = (mob_ai::require(), self.destination) {
+            ai.walk_to(
+                mob,
+                [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)],
+                1.0,
+            );
+        }
+    }
+
+    fn should_continue(&mut self, _: World<'_>, mob: Entity<'_>) -> bool {
+        self.destination.is_some_and(|pos| {
+            mob.view()
+                .is_some_and(|view| squared(delta(view.position, pos.center())) > 30.0)
+        }) && mob_ai::require().is_ok_and(|ai| ai.navigating(mob))
+    }
+
+    fn stop(&mut self, _: World<'_>, _: Entity<'_>) {
+        self.destination = None;
+    }
 }
 
 // Both bottom feeders use the last qualifying sample, even when an earlier
@@ -337,8 +420,8 @@ fn travel(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
     let Some(view) = mob.view() else { return true };
     mob.move_by(view.motion);
     let mut motion = view.motion;
-    if kind == SWEETISH {
-        if mob.view().is_some_and(|v| !v.on_ground) {
+    if matches!(kind, SWEETISH | crate::hullbreaker::ID) {
+        if kind == SWEETISH && mob.view().is_some_and(|v| !v.on_ground) {
             motion[1] -= 0.009;
         }
         motion = motion.map(|v| v * 0.9);

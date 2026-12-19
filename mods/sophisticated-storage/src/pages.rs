@@ -164,7 +164,10 @@ impl Page {
             stacks[slot - 1] = Some(control_stack(item, label)?);
         }
         if let Some(slot) = self.filter_slot() {
-            stacks[slot] = Some(control_stack("minecraft:redstone", "Upgrade Settings")?);
+            stacks[slot] = Some(control_stack(
+                "minecraft:redstone",
+                "Upgrade Settings (shift-click for Slot Memory)",
+            )?);
         }
         Some(stacks)
     }
@@ -188,21 +191,32 @@ impl Page {
             .then(|| self.menu_slots() - 1 - usize::from(self.count() > 1))
     }
 
-    fn filter_slot(self) -> Option<usize> {
+    pub(crate) fn filter_slot(self) -> Option<usize> {
         (self.upgrades != 0).then(|| {
             self.menu_slots() - 1 - usize::from(self.count() > 1) - 2 * usize::from(self.sortable)
         })
     }
 
+    pub(crate) fn next_control(self, pos: Pos) -> Option<Control> {
+        (self.count() > 1).then(|| Control {
+            slot: NEXT_SLOT as u8,
+            tag: pack_position(pos),
+        })
+    }
+
+    pub(crate) fn clear_unavailable_controls(self, stacks: &mut [Option<Vec<u8>>]) {
+        if let Some(slot) = self.sort_slot() {
+            stacks[slot - 1..=slot].fill(None);
+        }
+        if let Some(slot) = self.filter_slot() {
+            stacks[slot] = None;
+        }
+    }
+
     pub(crate) fn controls(self, pos: Pos) -> Vec<Control> {
         let tag = pack_position(pos);
         let mut controls = Vec::with_capacity(4);
-        if self.count() > 1 {
-            controls.push(Control {
-                slot: NEXT_SLOT as u8,
-                tag,
-            });
-        }
+        controls.extend(self.next_control(pos));
         if let Some(slot) = self.sort_slot() {
             controls.push(Control {
                 slot: slot as u8,
@@ -338,6 +352,12 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 let _ = crate::upgrade_menu::action(world, &player, tag, current_id);
                 return;
             }
+            if crate::memory::is_editor(current_id) {
+                if entity.flags() & ENTITY_ALIVE != 0 {
+                    let _ = crate::memory::action(world, &player, current_id, tag, quick);
+                }
+                return;
+            }
             if filter_menu::is_editor(current_id) {
                 let _ = filter_menu::action(world, &player, tag, current_id);
                 return;
@@ -367,6 +387,21 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 return;
             }
             let Some((container, page, action)) = target(world, tag, current_id) else {
+                for slot in 0..crate::compression::MAX_BANK {
+                    let pos = unpack_position(tag ^ crate::compression::action_mask(slot));
+                    if let Some(container) = Container::load(world, pos)
+                        && let Some(page) = container.page(0)
+                        && container.view(page).compression
+                        && container.view(page).menu_id() == current_id
+                    {
+                        if !quick {
+                            let _ = crate::compression::exchange_cursor(
+                                world, &player, entity, &container, page, slot,
+                            );
+                        }
+                        return;
+                    }
+                }
                 return;
             };
             match action {
@@ -381,7 +416,17 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                     let _ = apply_sort_action(world, &container, page, action);
                 }
                 ControlAction::EditFilters => {
-                    filter_menu::open_from_storage(world, &player, &container, page);
+                    if cursor
+                        .get(&player, menu, current_id)
+                        .is_none_or(|stack| !stack.is_empty())
+                    {
+                        return;
+                    }
+                    if quick {
+                        let _ = crate::memory::open(world, &player, container.view(page));
+                    } else {
+                        filter_menu::open_from_storage(world, &player, &container, page);
+                    }
                 }
             }
         });
@@ -405,13 +450,13 @@ fn target(world: World<'_>, tag: u64, current: u64) -> Option<(Container, Page, 
         let position = unpack_position(tag ^ mask);
         let container = Container::load(world, position)?;
         let page = container.page((current % PAIR_PAGE_OFFSET) as u8)?;
+        let view = container.view(page);
         let available = match action {
             ControlAction::NextPage => page.count() > 1,
-            ControlAction::Sort | ControlAction::ChangeOrder => page.sortable,
-            ControlAction::EditFilters => page.filter_slot().is_some(),
+            ControlAction::Sort | ControlAction::ChangeOrder => page.sortable && !view.compression,
+            ControlAction::EditFilters => page.filter_slot().is_some() && !view.compression,
         };
-        (available && container.view(page).menu_id() == current)
-            .then_some((container, page, action))
+        (available && view.menu_id() == current).then_some((container, page, action))
     })
 }
 
@@ -466,7 +511,7 @@ fn refresh(world: World<'_>, position: Pos) {
     };
     for page in (0..).map_while(|index| container.page(index)) {
         let view = container.view(page);
-        let Some(stacks) = view.menu_stacks(page, &inventory) else {
+        let Some(stacks) = view.menu_stacks(Some(world), page, &inventory) else {
             return;
         };
         if automation::refresh_page(

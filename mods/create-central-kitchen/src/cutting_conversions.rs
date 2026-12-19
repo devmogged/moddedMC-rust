@@ -8,6 +8,8 @@ use moddedmc_api::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::release_settings;
+
 const IRON_KNIFE: &str = "farmersdelight:iron_knife";
 const SAWING_TICKS: u32 = 50;
 const STRIP_SAWING: &str = "create_central_kitchen:strip_sawing";
@@ -31,9 +33,11 @@ struct RecipeConfig {
 impl Default for RecipeConfig {
     fn default() -> Self {
         Self {
-            add_tree_bark_to_sawing_recipes: true,
-            convert_cutting_board_recipes_to_sawing_recipes: true,
-            convert_cutting_board_recipes_to_deploying_recipes: true,
+            add_tree_bark_to_sawing_recipes: release_settings::ADD_TREE_BARK_TO_SAWING_RECIPES,
+            convert_cutting_board_recipes_to_sawing_recipes:
+                release_settings::CONVERT_CUTTING_BOARD_RECIPES_TO_SAWING_RECIPES,
+            convert_cutting_board_recipes_to_deploying_recipes:
+                release_settings::CONVERT_CUTTING_BOARD_RECIPES_TO_DEPLOYING_RECIPES,
         }
     }
 }

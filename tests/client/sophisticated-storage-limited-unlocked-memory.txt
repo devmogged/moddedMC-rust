@@ -1,0 +1,59 @@
+# Set an unlocked exact compartment filter; front-use refusal and rapid named-stack deposit after cold restart.
+seed 2091
+area 1 148 0 12 156 12
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 2
+cmd setblock 5 150 4 sophisticatedstorage:limited_barrel_1[facing=north,vertical_facing=no]
+cmd data merge block 5 150 4 {Items:[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Marker:7}}}]}
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.1}
+cmd gamemode survival TestClient
+client hotbar_select {"slot":8}
+client camera {"pos":[2.5,150,4.5],"yaw":-90,"pitch":25}
+client look_at {"pos":[5.01,150.5,4.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"tooltip_slot":8}
+client assert_result {"pointer":"/slots/8/tooltip/0","equals":"Upgrade Settings (shift-click for Slot Memory)"}
+client-step 12 slot_click {"slot":8,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+cmd execute if data block 5 150 4 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",components:{"minecraft:custom_data":{Marker:7}}}}}
+expect ^Test passed$
+cmd execute unless data block 5 150 4 {locked:1b}
+expect ^Test passed$
+client-step 12 slot_click {"slot":53,"button":0,"mode":"pickup"}
+client close_screen
+client camera {"pos":[5.5,150,2.5],"yaw":0,"pitch":25}
+client look_at {"pos":[5.5,150.5,4.01]}
+client-step 12 attack {"ticks":1}
+cmd execute unless data block 5 150 4 Items[0] if data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Marker:7}}}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[5.5,150,2.5],"yaw":0,"pitch":25}
+client-step 24 wait_ticks {"ticks":20}
+client look_at {"pos":[5.5,150.5,4.01]}
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={Marker:8}] 2
+client hotbar_select {"slot":3}
+client-step 2 use {"ticks":1}
+cmd execute unless data block 5 150 4 Items[0] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Marker:8}}}]
+expect ^Test passed$
+client wait_ticks {"ticks":6}
+client-step 2 use {"ticks":1}
+cmd execute if data block 5 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Marker:7}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Marker:8}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{Marker:7}}}]
+expect ^Test passed$
+client screenshot {"name":"limited-barrel-unlocked-exact-bulk"}
+client assert_no_render_errors
+client disconnect
+stop
