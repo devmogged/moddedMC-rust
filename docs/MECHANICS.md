@@ -462,6 +462,12 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Network Guide Book presents the original Patchouli layout, artwork, localized pages and embedded recipe widgets.
 - [x] A Drawer placed from an item faces the player, not the clicked support face.
 - [ ] Cable facades disguise a cable with the selected block without consuming it, retain the exact appearance and outline through restart, and can be removed with the released Survival gesture.
+- [x] A finite remoteMaxRange prevents Inventory, Expanded and Crafting Remotes opening outside the released squared-distance limit; -1 remains unlimited.
+- [x] Import and export cable scheduling uses the configurable ioDefaultSpeed base and the released Speed and Slow upgrade ratios.
+- [ ] Import and export cables align their tick phases to the shared world clock as in the release.
+- [x] The Exchange item-handler view obeys the configured exchangeBufferSize; a hopper cannot take a compatible stack beyond the visible slots.
+- [ ] Native hopper output can enumerate Exchange slots above its current 256-slot limit.
+  Set these options in the same [storagenetwork] table as the Drawer interval. The [network settings scenario](../tests/scenarios/storagenetwork-network-settings.txt) exercises the restricted remote, an actual hopper and timed cable transfers.
 
 ## Small Ships
 - [x] Helm and zoom

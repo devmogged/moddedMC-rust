@@ -12,41 +12,12 @@ use std::{
     collections::{HashMap, HashSet},
     f32::consts::FRAC_1_SQRT_2,
     sync::{
-        LazyLock, Mutex, OnceLock,
+        LazyLock, Mutex,
         atomic::{AtomicBool, Ordering},
     },
 };
 
 const ID: &str = "storagenetwork:drawer";
-const DEFAULT_POLL_TICKS: i64 = 10;
-static POLL_TICKS: OnceLock<i64> = OnceLock::new();
-
-fn poll_ticks(config: &toml::Table) -> Option<i64> {
-    let Some(general) = config.get("storagenetwork") else {
-        return Some(DEFAULT_POLL_TICKS);
-    };
-    match general.as_table()?.get("drawerPollInterval") {
-        None => Some(DEFAULT_POLL_TICKS),
-        Some(value) => value
-            .as_integer()
-            .filter(|value| (1..=4096).contains(value)),
-    }
-}
-
-fn load_poll_ticks() -> i64 {
-    let path = moddedmc_api::data_dir().join("server.toml");
-    let config = match std::fs::read_to_string(&path) {
-        Ok(text) => toml::from_str::<toml::Table>(&text).ok(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return DEFAULT_POLL_TICKS,
-        Err(_) => None,
-    };
-    config.as_ref().and_then(poll_ticks).unwrap_or_else(|| {
-        moddedmc_api::warn(
-            "storagenetwork: invalid storagenetwork.drawerPollInterval in server.toml; using 10 ticks",
-        );
-        DEFAULT_POLL_TICKS
-    })
-}
 const WHITE: u32 = 0xffffff;
 const FIXED: u8 = 8;
 
@@ -70,7 +41,6 @@ static HAS_CHANGES: AtomicBool = AtomicBool::new(false);
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     stacks::require_displays()?;
     stacks::require_text_displays()?;
-    POLL_TICKS.get_or_init(load_poll_ticks);
     Ok(())
 }
 
@@ -86,7 +56,7 @@ pub(super) fn mark(world: World<'_>, site: Pos) {
 
 pub(super) fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) {
     let world_id = world.id();
-    let interval = *POLL_TICKS.get().unwrap_or(&DEFAULT_POLL_TICKS);
+    let interval = crate::settings::active().drawer_poll;
     let poll = world
         .game_time()
         .unwrap_or((tick % interval as u64) as i64)
@@ -313,25 +283,6 @@ fn face_poses(site: Pos, face: u8) -> (ItemDisplay, TextDisplay) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn drawer_poll_configuration_obeys_release_limits() {
-        for (source, expected) in [
-            ("", Some(10)),
-            ("[storagenetwork]", Some(10)),
-            ("storagenetwork = false", None),
-            ("[storagenetwork]\ndrawerPollInterval = 1", Some(1)),
-            ("[storagenetwork]\ndrawerPollInterval = 64", Some(64)),
-            ("[storagenetwork]\ndrawerPollInterval = 4096", Some(4096)),
-            ("[storagenetwork]\ndrawerPollInterval = 4097", None),
-            ("[storagenetwork]\ndrawerPollInterval = 0", None),
-            ("[storagenetwork]\ndrawerPollInterval = -1", None),
-            ("[storagenetwork]\ndrawerPollInterval = '10'", None),
-        ] {
-            let config = toml::from_str::<toml::Table>(source).unwrap();
-            assert_eq!(poll_ticks(&config), expected, "{source}");
-        }
-    }
 
     #[test]
     fn release_count_uses_the_original_thresholds_and_rounds_whole_units() {
