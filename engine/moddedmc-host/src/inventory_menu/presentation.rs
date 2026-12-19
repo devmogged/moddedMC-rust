@@ -49,6 +49,14 @@ pub static SEARCH_TABLE: abi::NativeScreenSearchV1 = abi::NativeScreenSearchV1 {
     attach: attach_search,
 };
 
+pub static WHEEL_TABLE: abi::NativeScreenSearchV2 = abi::NativeScreenSearchV2 {
+    v1: abi::NativeScreenSearchV1 {
+        size: size_of::<abi::NativeScreenSearchV2>(),
+        attach: attach_search,
+    },
+    enable_catalogue_wheel: panel::enable_wheel,
+};
+
 pub static TEXT_TABLE: abi::NativeScreenTextV1 = abi::NativeScreenTextV1 {
     size: size_of::<abi::NativeScreenTextV1>(),
     attach: attach_text,
@@ -445,6 +453,7 @@ fn checked_text(bytes: &[u8], limit: u16) -> Option<&str> {
 
 pub(super) struct Search {
     panel: Option<panel::Page>,
+    wheel: Option<panel::Wheel>,
     token: u64,
     last_input: u32,
     inventory: u64,
@@ -494,6 +503,7 @@ unsafe extern "C" fn attach_search(
         }
         menu.search = Some(Search {
             panel: None,
+            wheel: None,
             token,
             last_input: 0,
             inventory,
@@ -736,7 +746,13 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
                 panel::join(player);
                 return;
             }
-            if bytes.starts_with(&[VERSION, panel::CLICK]) {
+            if bytes == [VERSION, panel::WHEEL_HELLO] {
+                panel::wheel_join(player);
+                return;
+            }
+            if bytes.starts_with(&[VERSION, panel::CLICK])
+                || bytes.starts_with(&[VERSION, panel::WHEEL_INPUT])
+            {
                 panel::dispatch(server, player, bytes).await;
                 return;
             }

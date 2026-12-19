@@ -10497,6 +10497,10 @@ pub const MENU_GHOST_PICKUP: u8 = 0;
 pub const MENU_GHOST_QUICK_MOVE: u8 = 1;
 /// Catalogue-only single-item request, delivered as a pickup with this button.
 pub const MENU_CATALOGUE_SINGLE: i32 = 2;
+/// Emitted only to a registered catalogue which explicitly enables modified wheel input.
+pub const MENU_CATALOGUE_WHEEL_FROM_INVENTORY: i32 = 3;
+pub const MENU_CATALOGUE_WHEEL_TO_INVENTORY: i32 = 4;
+pub const MENU_CATALOGUE_WHEEL_TO_CURSOR: i32 = 5;
 pub const MENU_GHOST_DRAG: u8 = 2;
 
 #[repr(C)]
@@ -12321,6 +12325,13 @@ const _: () = {
     assert!(std::mem::offset_of!(NativeScreenSearchV1, attach) == word);
     assert!(std::mem::size_of::<NativeScreenSearchV1>() == 2 * word);
 };
+
+/// The V1 search field is unchanged; V2 may additionally enable physical wheel input on this catalogue.
+#[repr(C)]
+pub struct NativeScreenSearchV2 {
+    pub v1: NativeScreenSearchV1,
+    pub enable_catalogue_wheel: unsafe extern "C" fn(PlayerRef, u64, u64) -> bool,
+}
 
 pub const NATIVE_SCREEN_TEXT: &str = "moddedmc:native_screen_text";
 pub type NativeScreenTextFn = unsafe extern "C" fn(WorldRef, Str, Str);

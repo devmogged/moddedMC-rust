@@ -247,6 +247,9 @@ pub(crate) fn open(
         // Attaching the search field validates the menu a second time, still
         // before the server writes a held Grid's opening debit to its slot.
         super::attach(api, player, id, query);
+        if portable_items {
+            moddedmc_api::native_screen::enable_catalogue_wheel(player, api.matrix_kind, id);
+        }
     }
     OPENING.set(previous);
     if !opened {

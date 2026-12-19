@@ -1,5 +1,7 @@
 //! A Portable Grid owns one disk and its charge, wherever it is used.
 
+mod wheel;
+
 use std::{
     collections::{HashMap, HashSet},
     sync::{
@@ -500,8 +502,14 @@ impl Grid {
         let mut carried_edits = Vec::new();
         let source = ctx.player_slot;
         let row = ctx.slot.filter(|&row| row < catalogue::CAPACITY);
-        let insertion = source.is_some() || !cursor.is_empty();
-        let touched = if insertion {
+        let wheel = wheel::Mode::from_button(ctx.button);
+        let insertion = wheel.map_or(source.is_some() || !cursor.is_empty(), wheel::Mode::inserts);
+        let touched = if let Some(mode) = wheel {
+            let moved = self.held_wheel(mode, ctx, &saved, &mut disk, device, api)?;
+            cursor_after = moved.cursor;
+            carried_edits = moved.slots;
+            moved.resource
+        } else if insertion {
             let before = if let Some(source) = source {
                 if !action.quick_move || source >= 36 || source as u32 == device {
                     return None;
