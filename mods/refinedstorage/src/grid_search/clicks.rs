@@ -106,7 +106,7 @@ pub(crate) fn click(ctx: GhostClick<'_>) {
     let (Some(api), Ok(_guard)) = (RUNTIME.get().copied(), OPERATIONS.lock()) else {
         return;
     };
-    if super::catalogue::fluid_click(api, &ctx) {
+    if super::catalogue::catalogue_click(api, &ctx) {
         return;
     }
     let Some(session) = SESSIONS
