@@ -107,6 +107,7 @@ pub(crate) fn turn(yaw: f32, target: f32, limit: f32) -> f32 {
 
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
     crate::dinosaur_breeding::require(content)?;
+    crate::tremorsaurus_hunt::require()?;
     crate::release_spawns::require(content)?;
     crate::worldgen::abyssal_ruins::require_guardian_spawns(content)?;
     crate::release_goals::require()?;
@@ -122,6 +123,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::release_entities::register(registry)?;
     crate::dinosaur_breeding::register(registry)?;
+    crate::tremorsaurus_hunt::register(registry)?;
     crate::pet_commands::register(registry)?;
     crate::deep_one_barter::register(registry)?;
     crate::deep_one_combat::register(registry)?;
@@ -132,7 +134,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::gumbeeper::register(registry)?;
     crate::release_spawns::register(registry, natural_spawn)?;
     crate::worldgen::abyssal_ruins::register_guardian_spawns(registry, natural_spawn)?;
-    // A logical dinosaur must not hunt players like its ravager carrier.
+    // Discard the ravager's default goals; the Tremorsaurus has its own targeting.
     crate::release_goals::register_replacements(registry)
 }
 

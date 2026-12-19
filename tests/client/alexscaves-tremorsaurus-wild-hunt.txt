@@ -1,0 +1,95 @@
+# Alex's Caves 2.0.2: controlled real encounter with original logical prey.
+# Health buffs only keep the prey alive through the audio and camera checkpoints.
+seed 12345
+area 1333 147 1501 1374 159 1526
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:fall_damage false
+cmd time set midnight
+cmd gamerule minecraft:respawn_radius 0
+cmd forceload add 1328 1488 1375 1535
+cmd fill 1334 149 1502 1373 149 1525 minecraft:stone
+cmd fill 1334 150 1502 1373 157 1525 minecraft:air
+cmd fill 1334 150 1502 1334 156 1525 minecraft:stone
+cmd fill 1373 150 1502 1373 156 1525 minecraft:stone
+cmd fill 1334 150 1502 1373 156 1502 minecraft:stone
+cmd fill 1334 150 1525 1373 156 1525 minecraft:stone
+cmd setworldspawn 1347 150 1511
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode creative TestClient
+cmd effect give TestClient minecraft:night_vision 180 0 true
+client teleport {"pos":[1347.5,150,1511.5],"tolerance":0.2}
+client wait_chunks
+cmd setblock 1342 150 1511 minecraft:dispenser[facing=east]
+cmd item replace block 1342 150 1511 container.0 with alexscaves:spawn_egg_tremorsaurus
+cmd setblock 1342 151 1511 minecraft:redstone_block
+tick 4
+cmd tag @e[type=alexscaves:tremorsaurus,sort=nearest,limit=1] add tremor_stock_bite
+cmd setblock 1342 151 1511 minecraft:air
+cmd setblock 1342 150 1511 minecraft:air
+tick 120
+cmd execute if entity @a[name=TestClient,gamemode=creative,nbt={Health:20f}] if entity @e[tag=tremor_stock_bite,limit=1]
+expect ^Test passed\. Count: 1$
+cmd setblock 1351 150 1511 minecraft:dispenser[facing=east]
+cmd item replace block 1351 150 1511 container.0 with alexscaves:spawn_egg_grottoceratops
+cmd setblock 1351 151 1511 minecraft:redstone_block
+tick 4
+cmd tag @e[type=alexscaves:grottoceratops,sort=nearest,limit=1] add grott_stock
+cmd setblock 1351 151 1511 minecraft:air
+cmd setblock 1351 150 1511 minecraft:air
+cmd attribute @e[tag=grott_stock,limit=1] minecraft:max_health base set 500
+cmd data merge entity @e[tag=grott_stock,limit=1] {Health:500f}
+cmd data get entity @e[tag=grott_stock,limit=1] Health
+expect following entity data: 500(?:\.0)?f$
+tick 415
+cmd data get entity @e[tag=grott_stock,limit=1] Health
+expect following entity data: (?:48[0-7]|4[0-7][0-9]|[1-3][0-9][0-9]|[1-9][0-9]?)(?:\.[0-9]+)?f$
+cmd execute if block 1345 149 1511 minecraft:stone if entity @a[name=TestClient,nbt={Health:20f}]
+expect ^Test passed\. Count: 1$
+client assert_sound {"id":"alexscaves:tremorsaurus_roar","since_tick":0}
+client assert_sound {"id":"alexscaves:tremorsaurus_bite","since_tick":0}
+# The overhead framing is only for presentation after the actual health loss.
+cmd gamemode spectator TestClient
+client camera {"pos":[1353.5,171.0,1513.5],"yaw":0,"pitch":90}
+client wait_position {"pos":[1353.5,171.0,1513.5],"tolerance":0.2}
+client wait_chunks
+client screenshot {"name":"tremorsaurus-wild-roar-and-bite"}
+cmd kill @e[tag=tremor_stock_bite]
+cmd kill @e[tag=grott_stock]
+cmd gamemode creative TestClient
+client teleport {"pos":[1365.5,150,1518.5],"tolerance":0.2}
+cmd setblock 1360 150 1518 minecraft:dispenser[facing=east]
+cmd item replace block 1360 150 1518 container.0 with alexscaves:spawn_egg_tremorsaurus
+cmd setblock 1360 151 1518 minecraft:redstone_block
+tick 4
+cmd tag @e[type=alexscaves:tremorsaurus,sort=nearest,limit=1] add tremor_stock_shake
+cmd setblock 1360 151 1518 minecraft:air
+cmd setblock 1360 150 1518 minecraft:air
+cmd setblock 1368 150 1518 minecraft:dispenser[facing=east]
+cmd item replace block 1368 150 1518 container.0 with alexscaves:spawn_egg_subterranodon
+cmd setblock 1368 151 1518 minecraft:redstone_block
+tick 4
+cmd tag @e[type=alexscaves:subterranodon,sort=nearest,limit=1] add flying_stock
+cmd setblock 1368 151 1518 minecraft:air
+cmd setblock 1368 150 1518 minecraft:air
+cmd attribute @e[tag=flying_stock,limit=1] minecraft:max_health base set 500
+cmd data merge entity @e[tag=flying_stock,limit=1] {Health:500f}
+cmd data get entity @e[tag=flying_stock,limit=1] Health
+expect following entity data: 500(?:\.0)?f$
+tick 335
+cmd data get entity @e[tag=flying_stock,limit=1] Health
+expect following entity data: (?:49[0-5]|4[0-8][0-9]|[1-3][0-9][0-9]|[1-9][0-9]?)(?:\.[0-9]+)?f$
+cmd execute if entity @e[type=alexscaves:tremorsaurus,tag=tremor_stock_shake] if block 1369 149 1518 minecraft:stone
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:tremorsaurus_throw","since_tick":0}
+cmd gamemode spectator TestClient
+client camera {"pos":[1353.5,171.0,1513.5],"yaw":0,"pitch":90}
+client wait_position {"pos":[1353.5,171.0,1513.5],"tolerance":0.2}
+client wait_chunks
+client screenshot {"name":"tremorsaurus-flying-prey-after-shake"}
+client assert_no_render_errors
+stop
