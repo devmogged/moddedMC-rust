@@ -4,8 +4,10 @@ use std::{collections::BTreeMap, sync::OnceLock};
 use fastnbt::{Value, nbt};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::SOUND_NEUTRAL,
     block_output::{self, ArchiveEdit},
     content::{Content, World},
+    effects,
     entities::Entity,
     fluid_world,
     interaction::{self, InteractionExtension, UseMob, UseResult},
@@ -21,6 +23,7 @@ pub(crate) const ID: &str = "alexscaves:gummy_bear";
 const PAIRED: &str = "minecraft:potion_contents";
 const PREFIX: u8 = 1;
 static DROPS: OnceLock<Key> = OnceLock::new();
+static LICOROOT: OnceLock<[u32; 3]> = OnceLock::new();
 
 #[derive(Default, serde::Deserialize, serde::Serialize)]
 struct Batch {
@@ -36,6 +39,14 @@ struct State {
 }
 
 impl State {
+    fn sleep_ticks(raw: &[u8]) -> Option<u32> {
+        if *raw.first()? != PREFIX {
+            return None;
+        }
+        let sleep = u32::from_le_bytes(raw.get(1..5)?.try_into().ok()?);
+        (sleep <= 72_000).then_some(sleep)
+    }
+
     fn read(raw: &[u8]) -> Option<Self> {
         if raw.is_empty() {
             return Some(Self {
@@ -43,13 +54,9 @@ impl State {
                 batch: Batch::default(),
             });
         }
-        if *raw.first()? != PREFIX {
-            return None;
-        }
-        let sleep = u32::from_le_bytes(raw.get(1..5)?.try_into().ok()?);
+        let sleep = Self::sleep_ticks(raw)?;
         let batch: Batch = serde_json::from_slice(raw.get(5..)?).ok()?;
-        (sleep <= 72000 && batch.count <= 4 && batch.emitted <= batch.count)
-            .then_some(Self { sleep, batch })
+        (batch.count <= 4 && batch.emitted <= batch.count).then_some(Self { sleep, batch })
     }
     fn bytes(&self) -> Option<Vec<u8>> {
         let mut out = vec![PREFIX];
@@ -226,7 +233,19 @@ pub(crate) fn feed(ctx: &UseMob<'_>) -> UseResult {
         ))
     })();
     match result {
-        Some(true) => UseResult::Success,
+        Some(true) => {
+            if let (Some(bear), Ok(sound)) = (ctx.mob, effects::require()) {
+                sound.play_entity_sound(
+                    ctx.world,
+                    bear.id(),
+                    "alexscaves:gummy_bear_eat",
+                    SOUND_NEUTRAL,
+                    1.,
+                    1.,
+                );
+            }
+            UseResult::Success
+        }
         Some(false) => UseResult::Fail,
         None => UseResult::Pass,
     }
@@ -237,14 +256,17 @@ fn state(mob: Entity<'_>) -> Option<State> {
 }
 
 pub(crate) fn tick(_: World<'_>, mob: Entity<'_>) {
-    let Some(mut state) = state(mob) else {
+    let Some((mobs, mut raw)) = mobs::require()
+        .ok()
+        .and_then(|mobs| mobs.state(mob).map(|state| (mobs, state)))
+    else {
         return;
     };
-    if state.sleep > 0 {
-        state.sleep -= 1;
-        if let (Ok(mobs), Some(bytes)) = (mobs::require(), state.bytes()) {
-            mobs.set_state(mob, &bytes);
-        }
+    if let Some(sleep) = State::sleep_ticks(&raw).filter(|&ticks| ticks > 0) {
+        // The sleep clock is the binary header, not another JSON serialization
+        // per mob per tick for 48,000–72,000 genuine loaded ticks.
+        raw[1..5].copy_from_slice(&(sleep - 1).to_le_bytes());
+        mobs.set_state(mob, &raw);
     }
 }
 
@@ -252,7 +274,11 @@ pub(crate) fn tick(_: World<'_>, mob: Entity<'_>) {
 struct Sleep;
 impl StatefulGoal for Sleep {
     fn can_start(&mut self, _: World<'_>, mob: Entity<'_>) -> bool {
-        state(mob).is_some_and(|state| state.sleep > 0)
+        mobs::require()
+            .ok()
+            .and_then(|mobs| mobs.state(mob))
+            .and_then(|state| State::sleep_ticks(&state))
+            .is_some_and(|sleep| sleep > 0)
     }
     fn start(&mut self, _: World<'_>, mob: Entity<'_>) {
         if let Ok(ai) = mob_ai::require() {
@@ -283,6 +309,19 @@ fn center(pos: Pos) -> [f64; 3] {
     ]
 }
 
+fn licoroot() -> Option<&'static [u32; 3]> {
+    if let Some(states) = LICOROOT.get() {
+        return Some(states);
+    }
+    let content = crate::CONTENT.get()?;
+    let [Some(x), Some(y), Some(z)] =
+        ["x", "y", "z"].map(|axis| content.state(&format!("alexscaves:licoroot[axis={axis}]")))
+    else {
+        return None;
+    };
+    Some(LICOROOT.get_or_init(|| [x, y, z]))
+}
+
 fn valid(world: World<'_>, site: Site) -> bool {
     let (Ok(fluid), Some(content)) = (fluid_world::require(), crate::CONTENT.get()) else {
         return false;
@@ -290,10 +329,7 @@ fn valid(world: World<'_>, site: Site) -> bool {
     let Some(tree) = fluid.inspect(world, site.tree) else {
         return false;
     };
-    if !content
-        .describe_state(tree.state)
-        .is_some_and(|id| id.starts_with("alexscaves:licoroot["))
-    {
+    if !licoroot().is_some_and(|roots| roots.contains(&tree.state)) {
         return false;
     }
     let Some(feet) = fluid.inspect(world, site.feet) else {
@@ -320,35 +356,42 @@ fn near(mob: Entity<'_>, site: Site) -> bool {
 
 fn find(world: World<'_>, mob: Entity<'_>) -> Option<Site> {
     let ai = mob_ai::require().ok()?;
+    let roots = licoroot()?;
     let around = Pos::from_coords(mob.view()?.position);
+    let mut perimeter = Vec::with_capacity(160);
+    let mut loaded = [moddedmc_api::abi::UNLOADED_STATE; 160];
     for radius in 0i32..=20 {
         for dy in [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6] {
+            perimeter.clear();
             for x in -radius..=radius {
-                for z in -radius..=radius {
-                    if x.abs().max(z.abs()) != radius {
-                        continue;
+                if x.abs() == radius {
+                    for z in -radius..=radius {
+                        perimeter.push(around.offset(x, dy, z));
                     }
-                    let tree = around.offset(x, dy, z);
-                    let content = crate::CONTENT.get()?;
-                    let mut block = [moddedmc_api::abi::UNLOADED_STATE];
-                    if !world.read(&[tree], &mut block)
-                        || !content
-                            .describe_state(block[0])
-                            .is_some_and(|id| id.starts_with("alexscaves:licoroot["))
+                } else {
+                    perimeter.push(around.offset(x, dy, -radius));
+                    perimeter.push(around.offset(x, dy, radius));
+                }
+            }
+            // Loaded-world batch query and numeric family comparison; unloaded
+            // sentinels never count as a tree and do not load chunks as a side effect.
+            if !world.read(&perimeter, &mut loaded[..perimeter.len()]) {
+                return None;
+            }
+            for (&tree, &block) in perimeter.iter().zip(&loaded) {
+                if !roots.contains(&block) {
+                    continue;
+                }
+                for [dx, dz] in [[0, -1], [1, 0], [0, 1], [-1, 0]] {
+                    let site = Site {
+                        tree,
+                        feet: tree.offset(dx, 0, dz),
+                    };
+                    if valid(world, site)
+                        && (near(mob, site)
+                            || ai.navigation_reaches(mob, center(site.feet), 0.0) == Some(true))
                     {
-                        continue;
-                    }
-                    for [dx, dz] in [[0, -1], [1, 0], [0, 1], [-1, 0]] {
-                        let site = Site {
-                            tree,
-                            feet: tree.offset(dx, 0, dz),
-                        };
-                        if valid(world, site)
-                            && (near(mob, site)
-                                || ai.navigation_reaches(mob, center(site.feet), 0.0) == Some(true))
-                        {
-                            return Some(site);
-                        }
+                        return Some(site);
                     }
                 }
             }

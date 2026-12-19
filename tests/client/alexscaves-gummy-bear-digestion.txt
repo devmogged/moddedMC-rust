@@ -1,0 +1,85 @@
+# Stock Java 26.3 player feeds a genuine registered potion and obtains its jelly
+# beans only after the bear wakes and actually walks to a supported Licoroot.
+# Advance the full admitted clock using exact frozen server steps at a faster tick rate.
+seed 12345
+area 1026 100 1026 1048 108 1038
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd forceload add 1024 1024 1055 1039
+cmd fill 1026 100 1026 1048 100 1038 minecraft:smooth_quartz
+cmd fill 1026 101 1026 1048 108 1038 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1032.5 101 1035.25 180 30
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_gummy_bear
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,100.99,1032.5]}
+client-step 4 use {"ticks":1}
+cmd tag @e[type=alexscaves:gummy_bear,limit=1] add digesting_bear
+cmd data merge entity @e[tag=digesting_bear,limit=1] {NoAI:1b,PersistenceRequired:1b,Pos:[1032.5d,101d,1032.5d],Motion:[0d,0d,0d]}
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_gummy_bear"}] if entity @e[tag=digesting_bear]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient 1032.5 101 1034.65 180 25
+client wait_ticks {"ticks":3}
+client look_at {"pos":[1032.5,101.75,1032.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+cmd item replace entity TestClient hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:swiftness"}]
+client-step 4 use {"ticks":1}
+cmd clear TestClient minecraft:potion 0
+expect No items were found
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 1 matching item
+client assert_sound {"id":"alexscaves:gummy_bear_eat","since_tick":0}
+cmd data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[2]
+expect following entity data: (?:-69|25)b$
+cmd data merge entity @e[tag=digesting_bear,limit=1] {NoAI:0b}
+tick 18
+cmd data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[1]
+expect following entity data: (?:10[5-9]|110|4[1-6])b$
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
+expect ^Test passed$
+client screenshot {"name":"gummy-bear-paid-potion"}
+cmd tick rate 1000
+tick 10000
+tick 10000
+tick 10000
+tick 10000
+tick 10000
+tick 10000
+tick 10000
+tick 2000
+cmd tick rate 20
+cmd data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state
+expect following entity data: \[B;\s*1b,\s*0b,\s*0b,\s*0b,\s*0b,
+tick 40
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
+expect ^Test passed$
+cmd fill 1039 101 1032 1039 104 1032 alexscaves:licoroot[axis=y]
+tick 320
+cmd execute positioned 1039.5 101 1032.5 if entity @e[tag=digesting_bear,distance=..4] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean",components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"}}}}]
+expect ^Test passed
+cmd tp TestClient 1038.5 101 1032.5 270 38
+client wait_ticks {"ticks":3}
+tick 20
+cmd clear TestClient alexscaves:jelly_bean 0
+expect Found (?:3|4) matching item
+cmd data get entity TestClient foodLevel
+expect following entity data: 20$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:glass_bottle"}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:jelly_bean"}]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1041.0,106.0,1032.5]}
+client screenshot {"name":"gummy-bear-earned-beans"}
+client-step 25 use {"ticks":20}
+cmd data get entity TestClient active_effects
+expect minecraft:speed
+cmd clear TestClient alexscaves:jelly_bean 0
+expect Found (?:2|3) matching item
+client screenshot {"name":"gummy-bear-actual-speed"}
+client assert_no_render_errors
+stop
