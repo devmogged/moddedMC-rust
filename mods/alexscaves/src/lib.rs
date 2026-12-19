@@ -77,6 +77,7 @@ mod sea_pig;
 mod spire;
 mod static_materials;
 mod submarine;
+mod submarine_visual;
 mod sweets;
 mod tesla_bulb;
 mod toxic_materials;

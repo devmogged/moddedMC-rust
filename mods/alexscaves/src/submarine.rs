@@ -163,6 +163,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     interact.require_extension(InteractionExtension::ActorUse)?;
     let tools = stacks::require()?;
     tools.require_damage()?;
+    crate::submarine_visual::require()?;
     let _ = API.set(Api {
         actors,
         named: projectile_world::require_named_actors()?,
@@ -192,6 +193,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .register_physical::<HullFactory>(registry, ID, WIDTH, HEIGHT)?;
     let interact = interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     interact.on_use_actor(registry, maintain)?;
+    crate::submarine_visual::register(registry)?;
     for (id, label, key, phases) in [
         (
             SURFACE,
@@ -468,6 +470,7 @@ pub(crate) fn actor_event(event: Event<'_>) -> bool {
     let Some(api) = API.get() else { return false };
     let actor = event.actor;
     if matches!(event.phase, Phase::Unloaded | Phase::Removed) {
+        crate::submarine_visual::unload(event.world, actor.uuid);
         let _ = MAINTENANCE.lock().unwrap().remove(&actor.uuid);
         return DRIVING.lock().unwrap().remove(&actor.uuid).is_some();
     }
@@ -505,6 +508,15 @@ pub(crate) fn actor_event(event: Event<'_>) -> bool {
         Phase::Tick => {
             settle_maintenance(api, event.world, actor);
             tick(api, event.world, actor, &hull);
+            if let Some(view) = actor.entity.view() {
+                crate::submarine_visual::draw(
+                    event.world,
+                    actor.uuid,
+                    view,
+                    hull.oxidation,
+                    hull.lights && actor.entity.seat_occupant(HELM).is_some(),
+                );
+            }
             true
         }
         _ => false,
@@ -661,18 +673,22 @@ impl Drive {
 }
 
 pub(crate) fn is_helm_rider(world: World<'_>, rider: Entity<'_>) -> bool {
-    let Some(api) = API.get() else { return false };
-    rider.vehicle().and_then(|id| {
-        api.entities.with_entity(world, id, |actor| {
-            api.actors.passenger_seat(actor, rider.id()) == Some(HELM)
-                && api
-                    .actors
-                    .data(actor)
-                    .as_deref()
-                    .and_then(Hull::read)
-                    .is_some()
-        })
-    }) == Some(true)
+    ridden_hull(world, rider).is_some()
+}
+
+pub(crate) fn rider_lights(world: World<'_>, rider: Entity<'_>) -> bool {
+    ridden_hull(world, rider).is_some_and(|hull| hull.lights)
+}
+
+fn ridden_hull(world: World<'_>, rider: Entity<'_>) -> Option<Hull> {
+    let api = API.get()?;
+    let id = rider.vehicle()?;
+    api.entities.with_entity(world, id, |actor| {
+        if api.actors.passenger_seat(actor, rider.id()) != Some(HELM) {
+            return None;
+        }
+        Hull::read(&api.actors.data(actor)?)
+    })?
 }
 
 #[cfg(test)]

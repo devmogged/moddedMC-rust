@@ -52,5 +52,28 @@ bot quit
 stop
 start
 await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[tag=abyssal_helm,type=alexscaves:submarine]
-reject-log (?i)panicked|failed to register
+botstart pilot
+await 25 \[bot\] joined as pilot
+bot physics manual
+# A critical real vanilla-converted release hull cannot be boarded.
+cmd summon alexscaves:submarine 1030.5 200 1026.5 {DamageLevel:4,Oxidization:3}
+cmd tag @e[type=alexscaves:submarine,x=1030.5,y=200,z=1026.5,distance=..1,limit=1,sort=nearest] add critical_hull
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:submarine,tag=critical_hull]
+cmd tp pilot 1030.5 201 1029.25
+await 15 \[bot\] teleported to .*1030\.5.*201\.0.*1029\.25
+bot use-entity interaction 1030.5 200 1026.5 main
+wait 1
+bot expect riding none
+await 10 \[bot\] expect riding ok none
+# One copper repairs one damage tier, not the whole hull; actual hand pays.
+cmd item replace entity pilot hotbar.0 with minecraft:copper_ingot[minecraft:custom_data={repair:"marked"}] 2
+bot hotbar 0
+bot use-entity interaction 1030.5 200 1026.5 main
+await 15 \[bot\] sound: alexscaves:submarine_repair
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=pilot,nbt={Inventory:[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{repair:"marked"}}}]}]
+bot hotbar 1
+bot use-entity interaction 1030.5 200 1026.5 main
+await-cmd 10 ^Test passed\. Count: 1$ && execute as pilot on vehicle if entity @s[tag=critical_hull,type=alexscaves:submarine]
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
 stop

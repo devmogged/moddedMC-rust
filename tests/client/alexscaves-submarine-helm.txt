@@ -1,0 +1,69 @@
+# Real 26.3 client, ordinary approved 2.0.2 resource pack art, no diagnostic overlay.
+seed 12345
+area -9 199 -9 9 211 9
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -16 -16 15 15
+cmd fill -8 199 -8 8 210 8 minecraft:glass hollow
+cmd fill -7 200 -7 7 209 7 minecraft:water
+cmd execute if block 0 205 0 minecraft:water[level=0] if block 0 205 8 minecraft:glass
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd item replace entity TestClient armor.head with alexscaves:diving_helmet
+cmd effect clear TestClient minecraft:water_breathing
+cmd item replace entity TestClient hotbar.0 with alexscaves:submarine
+cmd tp TestClient 0.5 205 -2.5 0 0
+client wait_chunks
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,205,-2.5],"yaw":0,"pitch":0}
+client-step 8 use {"ticks":1}
+cmd execute unless entity @a[name=TestClient,nbt={Inventory:[{Slot:0b,id:"alexscaves:submarine"}]}] if entity @e[type=alexscaves:submarine,x=0.5,y=206,z=-2,distance=..5,limit=1]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:submarine,limit=1] add stock_helm
+client assert_item_displays {"pos":[0.5,208,-2],"display_radius":4,"model":"alexscaves:submarine_display_new","count":1,"rig":false}
+client assert_item_displays {"pos":[0.5,208,-2],"display_radius":4,"model":"alexscaves:submarine_display_glow","count":0,"rig":false}
+client camera {"pos":[4.5,206,2.5],"yaw":137,"pitch":4}
+client screenshot {"name":"submarine-stock-off"}
+cmd tp TestClient 0.5 205 -4.3 0 4
+client wait_chunks
+client look_at {"pos":[0.5,206.9,-2]}
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:submarine,tag=stock_helm]
+expect ^Test passed\. Count: 1$
+cmd execute at TestClient positioned ~ ~1.5 ~ if block ~ ~ ~ minecraft:water[level=0]
+expect ^Test passed$
+cmd data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
+expect data: (?:80[7-9]|810)$
+client bind_key {"mapping":"Toggle submarine floodlights","key":"key.keyboard.r","expected":"key.keyboard.r"}
+client-step 8 key_press {"mapping":"Toggle submarine floodlights","ticks":2}
+client assert_sound {"id":"alexscaves:submarine_light_on","since_tick":0}
+client assert_item_displays {"pos":[0.5,208,-2],"display_radius":4,"model":"alexscaves:submarine_display_glow","count":1,"rig":false}
+client key_press {"mapping":"key.togglePerspective"}
+client screenshot {"name":"submarine-stock-lamps"}
+client-step 12 key_press {"mapping":"Dive submarine","ticks":2}
+tick 12
+cmd data get entity @e[tag=stock_helm,limit=1] Pos[1]
+expect data: 20[0-4](?:\.\d+)?d$
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+cmd ride TestClient dismount
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+tick 5
+cmd execute if entity @e[tag=stock_helm,type=alexscaves:submarine]
+expect ^Test passed\. Count: 1$
+client assert_item_displays {"pos":[0.5,204,-2],"display_radius":5,"model":"alexscaves:submarine_display_new","count":1,"rig":false}
+client assert_item_displays {"pos":[0.5,204,-2],"display_radius":5,"model":"alexscaves:submarine_display_glow","count":0,"rig":false}
+client camera {"pos":[4.5,203,2.5],"yaw":137,"pitch":4}
+client screenshot {"name":"submarine-stock-cold"}
+client assert_no_render_errors
+stop
