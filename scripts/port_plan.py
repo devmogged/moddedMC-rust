@@ -412,7 +412,9 @@ def factory_checks(outputs, events):
             elif sdk_review:
                 status = "unmapped"
             else:
-                status = evidence
+                # --link-check expects an exact candidate without a current scenario
+                # to be unlinked. Its independent evidence may still be unobserved.
+                status = "linked" if evidence == "linked" else "unlinked"
             action = (events.get("actions", {}).get(handler, {})
                       if evidence != "stale" and status != "ambiguous" and not sdk_review else {})
             module = events.get("modules", {}).get(hook["owner"])

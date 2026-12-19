@@ -57,7 +57,11 @@ class FactoryTriageTest(unittest.TestCase):
         self.assertEqual(self.check([dict(self.hook, phase="play")], module={"enabledByDefault": False})["status"],
                          "disabled")
         self.assertEqual(self.check([dict(self.hook, client_only=True)])["status"], "client_only")
-        self.assertEqual(self.check([self.hook], action=False)["status"], "unobserved")
+        prospective = self.check([self.hook], action=False)
+        self.assertEqual(prospective["status"], "unlinked")
+        self.assertEqual(prospective["evidence"], "unobserved")
+        self.assertEqual(prospective["sdk"], [self.candidate])
+        self.assertNotIn("scenarios", prospective)
         self.assertEqual(self.check([])["status"], "unobserved")
 
     def test_disabled_and_client_activity_do_not_hide_ambiguous_sdk_evidence(self):
