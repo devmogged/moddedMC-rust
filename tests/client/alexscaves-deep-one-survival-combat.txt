@@ -1,0 +1,73 @@
+# Real stock client witness: the ordinary Deep One was never attacked. Two
+# accepting Mages lower the real player's reputation across the same wall.
+# No claim is made about the original Forge renderer or the other two attacks.
+seed 12345
+area 3585 98 3585 3598 108 3598
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set midnight
+cmd forceload add 3584 3584 3599 3599
+cmd fill 3585 99 3585 3598 99 3598 minecraft:stone
+cmd fill 3585 100 3585 3598 108 3598 minecraft:air
+cmd fill 3589 100 3585 3589 103 3598 minecraft:stone
+cmd fill 3594 100 3585 3594 103 3598 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[3587.5,100,3589.9],"yaw":180,"pitch":9}
+client wait_chunks
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd effect give TestClient minecraft:instant_health 1 0 true
+tick 1
+cmd gamemode survival TestClient
+cmd setblock 3586 100 3588 minecraft:dispenser[facing=east]
+cmd item replace block 3586 100 3588 container.0 with alexscaves:spawn_egg_deep_one
+cmd setblock 3586 101 3588 minecraft:redstone_block
+tick 10
+cmd execute if entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}}]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] add observed_deep_one
+cmd setblock 3586 101 3588 minecraft:air
+cmd setblock 3586 100 3588 minecraft:air
+tick 60
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+client screenshot {"name":"deep-one-neutral-stock-survival"}
+cmd tp TestClient 3590.5 100 3588.5
+cmd setblock 3597 100 3595 minecraft:dispenser[facing=west]
+cmd item replace block 3597 100 3595 container.0 with alexscaves:spawn_egg_deep_one_mage
+cmd setblock 3597 101 3595 minecraft:redstone_block
+tick 10
+cmd data merge entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] {NoAI:1b}
+cmd tag @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] add first_mage
+cmd damage @e[type=minecraft:drowned,tag=first_mage,limit=1] 1 minecraft:player_attack by TestClient
+expect ^Applied 1 damage to Drowned$
+cmd setblock 3597 100 3597 minecraft:dispenser[facing=west]
+cmd item replace block 3597 100 3597 container.0 with alexscaves:spawn_egg_deep_one_mage
+cmd setblock 3597 101 3597 minecraft:redstone_block
+tick 10
+cmd data merge entity @e[type=minecraft:drowned,tag=!first_mage,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] {NoAI:1b}
+cmd damage @e[type=minecraft:drowned,tag=!first_mage,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] 1 minecraft:player_attack by TestClient
+expect ^Applied 1 damage to Drowned$
+tick 60
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+cmd execute as @e[type=minecraft:drowned,tag=observed_deep_one,limit=1] at @s run tp TestClient ~ ~ ~8 180 9
+cmd execute as @e[type=minecraft:drowned,tag=observed_deep_one,limit=1] at @s if entity @a[name=TestClient,gamemode=survival,distance=7.7..8.3]
+expect ^Test passed\. Count: 1$
+tick 84
+cmd execute as @e[type=minecraft:drowned,tag=observed_deep_one,limit=1] at @s if entity @a[name=TestClient,gamemode=survival,distance=2.5..6.0]
+expect ^Test passed\. Count: 1$
+cmd execute as @e[type=minecraft:drowned,tag=observed_deep_one,limit=1] at @s run tp TestClient ~ ~ ~1.5 180 12
+tick 48
+cmd data get entity TestClient Health
+expect data: (?:17|14|11|8|5|2)(?:\.0)?f$
+cmd data get entity @e[type=minecraft:drowned,tag=observed_deep_one,limit=1] Health
+expect data: 30(?:\.0)?f$
+client assert_sound {"id":"alexscaves:deep_one_attack","since_tick":0}
+client screenshot {"name":"deep-one-aggressive-stock-survival"}
+client assert_no_render_errors
+stop
