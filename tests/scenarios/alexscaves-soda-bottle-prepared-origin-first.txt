@@ -1,0 +1,18 @@
+# Alex's Caves 2.0.2 natural sideways Soda after original raw Cake terrain.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+await-cmd 12 ^Test passed$ && execute unless loaded -2292 -13 -1467 unless loaded -2272 -13 -1467
+cmd execute positioned -2256 -26 -1466 run locate structure alexscaves:soda_bottle
+await 30 alexscaves:soda_bottle is at \[-2272, ~, -1472\]
+await-cmd 12 ^Test passed$ && execute unless loaded -2292 -13 -1467 unless loaded -2272 -13 -1467
+# Cold-independent reverse request order; do not request far until origin is full.
+cmd forceload add -2272 -1472
+await-cmd 60 ^Test passed$ && execute if loaded -2272 -13 -1467
+await-cmd 4 ^Test passed$ && execute unless loaded -2292 -13 -1467
+cmd forceload add -2292 -1467
+cmd forceload add -2285 -1467
+steps alexscaves-soda-prepared-side
+stop

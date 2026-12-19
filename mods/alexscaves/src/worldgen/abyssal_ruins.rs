@@ -1,14 +1,14 @@
 //! Native placement of the four large Alex's Caves 2.0.2 Abyssal Ruins.
 //! Template bytes come from a local datapack, never from the native library.
 
-use std::{
-    collections::{BTreeMap, HashMap},
-    io::Read,
-    sync::Arc,
-};
+#[cfg(test)]
+use std::collections::HashMap;
+use std::{collections::BTreeMap, sync::Arc};
 
+#[cfg(test)]
+use super::templates::matches_digest;
+use super::templates::{Cell, RawTemplate, State};
 use fastnbt::Value;
-use flate2::read::GzDecoder;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::ProceduralStructureStart,
@@ -19,8 +19,6 @@ use moddedmc_api::{
     tags,
     worldgen_procedural_structures::{Piece, PieceContext, Start},
 };
-use serde::Deserialize;
-use sha2::{Digest, Sha256};
 
 pub(super) const ID: &str = "alexscaves:abyssal_ruins";
 pub(crate) const MINE_GUARDIAN: &str = "alexscaves:mine_guardian";
@@ -45,29 +43,6 @@ const DIGESTS: [&str; 4] = [
     "2024f57e32abf6d95def076c17509856ffb2325c62be35deb88d7ff3c1daea0c",
 ];
 
-#[derive(Deserialize)]
-struct RawTemplate {
-    size: [i32; 3],
-    palette: Vec<State>,
-    blocks: Vec<Cell>,
-    entities: Vec<Value>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct State {
-    name: String,
-    #[serde(default)]
-    properties: BTreeMap<String, String>,
-}
-
-#[derive(Deserialize)]
-struct Cell {
-    pos: [i32; 3],
-    state: usize,
-    nbt: Option<HashMap<String, Value>>,
-}
-
 struct Template {
     raw: RawTemplate,
     loot: Vec<[i32; 3]>,
@@ -75,23 +50,7 @@ struct Template {
 
 impl Template {
     fn decode(bytes: &[u8], digest: &str) -> Option<Self> {
-        if bytes.len() > MAX_TEMPLATE_BYTES {
-            return None;
-        }
-        let mut plain = Vec::new();
-        let decoded = if bytes.starts_with(&[0x1f, 0x8b]) {
-            GzDecoder::new(bytes)
-                .take((MAX_TEMPLATE_BYTES + 1) as u64)
-                .read_to_end(&mut plain)
-                .ok()?;
-            &plain
-        } else {
-            bytes
-        };
-        if decoded.len() > MAX_TEMPLATE_BYTES || !matches_digest(decoded, digest) {
-            return None;
-        }
-        Self::new(fastnbt::from_bytes(decoded).ok()?)
+        Self::new(RawTemplate::decode(bytes, digest, MAX_TEMPLATE_BYTES)?)
     }
 
     fn new(raw: RawTemplate) -> Option<Self> {
@@ -158,17 +117,6 @@ impl Cell {
             Some(Value::String(kind)) if kind == "alexscaves:metal_barrel"
         )
     }
-}
-
-fn matches_digest(bytes: &[u8], expected: &str) -> bool {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let (expected, tail) = expected.as_bytes().as_chunks::<2>();
-    let digest: [u8; 32] = Sha256::digest(bytes).into();
-    tail.is_empty()
-        && expected.len() == digest.len()
-        && digest.iter().zip(expected).all(|(&byte, &pair)| {
-            pair == [HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 15)]]
-        })
 }
 
 type Catalog = [Template; DIGESTS.len()];

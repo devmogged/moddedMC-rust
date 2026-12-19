@@ -343,6 +343,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
 | [moddedmc:worldgen_piece_chests](#piece-loot-chests-moddedmcworldgen_piece_chests-v1) | v1 | `register` |
+| [moddedmc:worldgen_prepared_floors](#prepared-structure-floors-moddedmcworldgen_prepared_floors-v1) | v1 | `register`, `add_piece`, `sample`, `ocean_floor`, `next_int`, `register_raw_terrain`, `add_piece_after_raw` |
 | [moddedmc:worldgen_procedural_structures](#native-procedural-structures-moddedmcworldgen_procedural_structures-v1) | v1, v2 | `replace_with_block_entity`, `next_i64` |
 | [moddedmc:worldgen_sampling](#generation-sampling-moddedmcworldgen_sampling-v1) | v1 | `create_simplex`, `sample_simplex`, `release_simplex`, `terrain_state` |
 | [moddedmc:worldgen_spring_filters](#spring-filters-moddedmcworldgen_spring_filters-v1) | v1 | `exclude` |
@@ -5940,6 +5941,35 @@ Before writing, use `floor` to reuse the resolved minimum Y, or `align_floor`
 to set it once. The piece keeps its height and must fit the dimension. Subsequent
 callbacks sharing the piece see the resolved bounds. The current callback's
 copied context retains its original bounds. Writes remain chunk-local.
+
+### Prepared structure floors (`moddedmc:worldgen_prepared_floors` v1)
+
+Call `Structures::require_prepared_floors()` before registering an opt-in
+structure. Its start may add a prepared piece with ordinary inclusive geometry,
+a separate inclusive Y sampling band, a layout revision, and copied payload.
+The band and piece must fit the dimension. A piece covers at most 512 X/Z
+columns, at most three chunks per horizontal axis, and at most 131,072 block
+samples per start. An over-budget or incomplete footprint is not filled with
+air. Existing opt-outs continue to use their current placement path.
+
+`FloorPlan` reads immutable post-Carvers states and pre-decoration ocean-floor
+heights for its declared footprint. A piece may also require one named
+chunk-local writer registered with `register_raw_terrain` in its own namespace.
+The writer must be a RAW structure independent of other earlier decorations.
+It runs on intersecting source chunks once with its normal structure seed;
+its biome painting stays at the original RAW boundary. No writer is advanced
+in chunks that no such reader needs. Its random stream
+is seeded by the structure start and piece ordinal, not by target chunk order.
+Return the chosen absolute floor Y or `None` to omit the whole piece. A resolved
+piece reaches each placement callback already aligned, with the existing
+chunk-local write clip. No extra Features stage or mutable radius is added.
+
+A partial save retains the floor decision for its exact layout revision and
+payload. If a required RAW writer already ran in a saved partial terrain chunk,
+its completion and deferred biome work are resumed without rerunning it. Existing completed terrain without such a decision is not a source of
+original terrain, and is not retroactively rebuilt. An opt-in footprint crossing
+such a boundary without a compatible decision is skipped. Bump the layout
+revision when changing the floor algorithm or payload interpretation.
 
 ### Native procedural structures (`moddedmc:worldgen_procedural_structures` v1)
 
