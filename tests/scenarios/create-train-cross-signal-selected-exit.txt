@@ -108,7 +108,17 @@ await-cmd 20 \bcross_signal_cold_loaded$ && execute if loaded 2447 100 2451 if l
 await-cmd 20 \bcross_train_held_cold$ && execute if entity @e[type=minecraft:item_display,x=2448.625,y=101.5,z=2449.5,distance=..0.1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say cross_train_held_cold
 await-cmd 8 Train Signal targets 2441 100 2449 Entry Red Powered=true$ && trainsignal 2441 100 2451
 await-cmd 8 Train Signal targets 2447 100 2449 Cross Yellow Powered=false$ && trainsignal 2447 100 2451
+# Advance only a few real simulation ticks after removing power. The train
+# cannot have reached the exit, so only the advance reservation can be red.
+cmd tick freeze
+await 5 The game is frozen
 cmd setblock 2441 100 2452 minecraft:air
+cmd tick sprint 9t
+await 10 \[bot\].*commands.tick.sprint.report
+await-cmd 8 Train Signal targets 2441 100 2449 Entry Red Powered=false$ && trainsignal 2441 100 2451
+await-cmd 8 Train Signal targets 2436 100 2438 Entry Green Powered=false$ && trainsignal 2438 100 2438
+await-cmd 8 \bcross_train_has_not_entered_exit$ && execute if entity @e[type=minecraft:item_display,x=2448.625,y=101.5,z=2449.5,distance=..0.75,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say cross_train_has_not_entered_exit
+cmd tick unfreeze
 await-cmd 20 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
 cmd tp tester 2440.5 101 2451.5 180 35
 await 8 \[bot\] teleported to .*2440\.5.*2451\.5
