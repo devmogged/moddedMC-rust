@@ -523,7 +523,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                     case = port_pot.case_for(value, tags)
                     case["recipe"] = item(recipe_id)
                 elif args.basin:
-                    case = case_for(value, tags, fluid_tags, block_tags)
+                    case = case_for(value, tags, fluid_tags, block_tags,
+                                    thermal=getattr(args, "basin_thermal_sources", None))
                 elif bottling:
                     case = port_bottling.case_for(value, tags, fluid_tags)
                 elif depot:
