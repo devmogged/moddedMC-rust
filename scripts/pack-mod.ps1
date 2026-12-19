@@ -17,6 +17,7 @@ param(
     [string[]] $Features = @(),
     [string[]] $ReplaceSoundDefinitions = @(),
     [string[]] $ReplaceItemDefinitions = @(),
+    [string[]] $ReplaceGuiTextures = @(),
     # Fat-LTO build for distribution. The default pack profile skips LTO and stays incremental.
     [switch] $Release,
     # Build an isolated generated crate without enrolling it in mods/*.
@@ -100,6 +101,11 @@ foreach ($name in $ReplaceSoundDefinitions) {
 foreach ($name in $ReplaceItemDefinitions) {
     if (!$AssetPack -or $name -cnotmatch '^assets/[a-z0-9_.-]+/moddedmc/item_definitions/[a-z0-9_.-]+\.json$' -or !$assetOverrides.Add($name)) {
         throw "Invalid or duplicate item definition override: $name"
+    }
+}
+foreach ($name in $ReplaceGuiTextures) {
+    if (!$AssetPack -or $name -cnotmatch '^assets/[a-z0-9_.-]+/textures/gui/[a-z0-9_-]+\.png$' -or !$assetOverrides.Add($name)) {
+        throw "Invalid or duplicate GUI texture override: $name"
     }
 }
 $pendingOverrides = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
