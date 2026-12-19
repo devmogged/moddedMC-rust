@@ -416,7 +416,7 @@ impl Ride {
             let tangent = self.tangent(world, point);
             orientation.update(mode, view.motion, delta, tangent, self.width)
         } else {
-            false
+            mode != Mode::Locked && orientation.unfinished_turn()
         };
         let anchor = above(cart_cell(point));
         let angle = orientation.display_angle(self.load.from_heading);
@@ -466,15 +466,9 @@ impl Ride {
             return false;
         };
         let owner = crate::mounted_contacts::Owner::Minecart(self.load.cart);
-        if paused {
-            // The release skips tickActors while rotating in ROTATE_PAUSED:
-            // don't manufacture new visits; an earlier trackside pulse still expires.
-            if contacts.has_active_visit() {
-                crate::mounted_contacts::clear_owner(world, owner);
-            }
-            return false;
-        }
-        if !changed && !contacts.has_active_visit() {
+        // ROTATE_PAUSED skips tickActors, including ContactMovementBehaviour's
+        // deactivation of the last visit. The next real visit or a stop releases it.
+        if paused || !changed && !contacts.has_active_visit() {
             return false;
         }
         let frame = crate::collider::Frame::rotating(anchor, 1, angle).with_offset(offset);

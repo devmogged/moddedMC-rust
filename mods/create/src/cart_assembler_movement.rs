@@ -170,6 +170,9 @@ impl Orientation {
         let yaw = ((2.0 - f32::from(heading)) * 90.0).rem_euclid(360.0);
         Self { yaw, target: yaw }
     }
+    pub(super) fn unfinished_turn(self) -> bool {
+        wrap(self.target - self.yaw).abs() >= 1.0
+    }
     pub(super) fn display_angle(self, heading: u8) -> f32 {
         Self::new(heading).yaw - self.yaw
     }
@@ -186,7 +189,8 @@ impl Orientation {
         }
         let speed = motion[0].hypot(motion[1]).hypot(motion[2]);
         if !speed.is_finite() || speed < 1.0e-4 {
-            return false;
+            // Zero rail speed means zero angular step, not that a partial turn is finished.
+            return self.unfinished_turn();
         }
         let mut direction = motion.map(|value| value / speed);
         if let Some([x, z]) = tangent {
@@ -295,6 +299,22 @@ mod rotation_tests {
             );
         }
         assert_eq!(wrap(rotating.display_angle(3)), -90.);
+    }
+
+    #[test]
+    fn a_stopped_half_turn_keeps_actors_paused_without_drifting() {
+        let mut turn = Orientation::new(3);
+        assert!(turn.update(
+            Mode::PauseActors,
+            [0., 0., 0.3],
+            [0., 0., 0.3],
+            Some([0., 1.]),
+            3.
+        ));
+        let before = turn;
+        assert!(turn.update(Mode::PauseActors, [0.; 3], [0.; 3], None, 3.));
+        assert_eq!(turn, before);
+        assert!(!Orientation::new(3).unfinished_turn());
     }
 
     #[test]
