@@ -23,7 +23,7 @@ unsafe extern "C" fn dispatch_destroy(world: abi::WorldRef, cart: abi::EntityRef
     ) else {
         return false;
     };
-    callback(world, cart)
+    crate::guard("native cart pre-destroy", false, || callback(world, cart))
 }
 
 #[derive(Clone, Copy)]
