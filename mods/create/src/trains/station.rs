@@ -1210,8 +1210,12 @@ fn use_held_at_station(context: &UseBlock<'_>, row: usize) -> BlockUseResult {
     let Some(item) = crate::processing_recipes::item_id(&stack) else {
         return BlockUseResult::Pass;
     };
-    // The wrench uses the controls above; a map acts on shared map data.
-    if matches!(item, "create:wrench" | "minecraft:filled_map") {
+    // The wrench uses the controls above, the map acts on shared map data,
+    // and a native schedule selects this station or pays its docked train.
+    if matches!(
+        item,
+        "create:wrench" | "minecraft:filled_map" | schedule::ID
+    ) {
         return BlockUseResult::Pass;
     }
     if !context.creative && context.player.is_none_or(|player| !player.may_build()) {
