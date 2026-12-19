@@ -108,9 +108,36 @@ enum Gesture {
     Limited(crate::limited::FrontGesture),
 }
 
+/// The delayed gesture belongs to the exact pair and archive membership seen
+/// on click. Removing and re-placing the other half cannot redirect a purchase.
+#[derive(PartialEq, Eq)]
+pub(crate) struct TierTarget {
+    position: Pos,
+    primary: u64,
+    other: Option<(Pos, u64)>,
+    bank: u64,
+    member: u64,
+}
+
+impl TierTarget {
+    pub(crate) fn from(container: &Container) -> Option<Self> {
+        let bank = container.shared_bank()?;
+        Some(Self {
+            position: container.position,
+            primary: container.snapshot.incarnation,
+            other: container
+                .other
+                .as_ref()
+                .map(|(pos, cell)| (*pos, cell.incarnation)),
+            bank: bank.id,
+            member: bank.member,
+        })
+    }
+}
+
 struct Request {
     gesture: Gesture,
-    linked_targets: Vec<(Pos, u64)>,
+    linked_targets: Vec<TierTarget>,
     uuid: [u8; 16],
     position: Pos,
     state: u32,
@@ -893,14 +920,22 @@ fn enqueue(
     gesture: Gesture,
     raw: Vec<u8>,
 ) -> Option<()> {
-    queue(event, snapshot, gesture, raw, Vec::new())
+    let targets = if matches!(gesture, Gesture::Tier) {
+        vec![TierTarget::from(&Container::load(
+            event.world,
+            event.position,
+        )?)?]
+    } else {
+        Vec::new()
+    };
+    queue(event, snapshot, gesture, raw, targets)
 }
 
 pub(crate) fn queue_controller(
     event: &UseBlock<'_>,
     clicked: &EntitySnapshot,
     raw: Vec<u8>,
-    linked_targets: Vec<(Pos, u64)>,
+    linked_targets: Vec<TierTarget>,
 ) -> Option<()> {
     queue(event, clicked, Gesture::ControllerTier, raw, linked_targets)
 }
@@ -910,7 +945,7 @@ fn queue(
     snapshot: &EntitySnapshot,
     gesture: Gesture,
     raw: Vec<u8>,
-    linked_targets: Vec<(Pos, u64)>,
+    linked_targets: Vec<TierTarget>,
 ) -> Option<()> {
     let actor = event.player?;
     if !actor.may_build() || !in_reach(actor, event.position) {
@@ -1092,17 +1127,15 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             return None;
         }
         let reachable = crate::controller::network(world, position, &clicked.nbt);
-        for (pos, expected) in linked_targets {
+        for target in linked_targets {
+            let pos = target.position;
             if !reachable.contains(&pos) {
                 continue;
             }
             let Some(container) = Container::load(world, pos) else {
                 continue;
             };
-            if container.position != pos
-                || container.snapshot.incarnation != expected
-                || container.other.is_some()
-                || crate::double_chests::is_double(container.snapshot.state)
+            if TierTarget::from(&container).as_ref() != Some(&target)
                 || !container.shared_bank().is_some_and(SharedBank::is_primary)
                 || crate::compression::blocks_fallback(&container.snapshot.nbt)
                 || tiers::has_viewer(world, &container)
@@ -1135,7 +1168,7 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
         || clicked.incarnation != incarnation
         || compatibility(container.storage).is_none()
         || crate::compression::blocks_fallback(&container.snapshot.nbt)
-        || (container.other.is_some() && !matches!(gesture, Gesture::Linker))
+        || (container.other.is_some() && !matches!(gesture, Gesture::Linker | Gesture::Tier))
     {
         return None;
     }
@@ -1160,6 +1193,9 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
         return None;
     }
     if matches!(gesture, Gesture::Tier) {
+        if linked_targets.first() != Some(&TierTarget::from(&container)?) {
+            return None;
+        }
         return grow(
             world,
             actor,
@@ -1363,57 +1399,118 @@ fn grow(
     if !matches!(mode, 0 | 1) {
         return None;
     }
-    let next_hand = tiers::paid_hand(hand.raw, hand.stack, 1, mode == 1)?;
+    let paired = container.other.is_some();
+    if paired != crate::double_chests::is_double(cell.state)
+        || bank.bank().endpoints.get(&bank.member)?
+            != &Endpoint::at(world, position)?.paired(container.other.as_ref().map(|(pos, _)| *pos))
+        || tiers::has_viewer(world, container)
+    {
+        return None;
+    }
+    let cells = 1 + usize::from(paired);
+    let next_hand = tiers::paid_hand(hand.raw, hand.stack, cells as i32, mode == 1)?;
     let destination = tiers::upgrade_state(cell.state, current, next)?;
 
     // The shared inventory grows separately from the empty physical shell.
     // Both receive the new profile, but only the bank ever owns the cargo.
     let mut canonical = bank.inventory()?;
-    tiers::resize_inventory(&mut canonical, current, next, 1)?;
+    let per_cell = tiers::resize_inventory(&mut canonical, current, next, cells)?;
+    // The bank has one contiguous slot space, while each body retains only its
+    // local profile. Never reopen a truncated bank under a saved one-cell width.
+    let total = per_cell.checked_mul(cells)?;
+    if total > crate::upgrade_slots::MAX_INVENTORY {
+        return None;
+    }
+    crate::upgrade_slots::save_inventory(next, canonical.entity_data_mut(), total);
     let mut archive = bank.archive.clone();
     let stored = archive.banks.get_mut(&bank.id)?;
     stored.profile = next;
     stored.data = canonical.encode_at(next.id, position)?;
     let replacement = archive.encode()?;
 
-    let mut physical = Inventory::read_storage(&cell.nbt, current)?;
-    if physical.occupied().next().is_some()
-        || !crate::stack_upgrades::installed(physical.entity_data()).is_empty()
-    {
-        return None;
+    let shell = |position, snapshot: &EntitySnapshot| -> Option<Vec<u8>> {
+        let mut physical = Inventory::read_storage(&snapshot.nbt, current)?;
+        if physical.occupied().next().is_some()
+            || !crate::stack_upgrades::installed(physical.entity_data()).is_empty()
+        {
+            return None;
+        }
+        tiers::resize_inventory(&mut physical, current, next, 1)?;
+        physical.encode_at(next.id, position)
+    };
+    let primary = shell(position, cell)?;
+    let slots = [SlotEdit {
+        slot: u32::from(hand.slot),
+        expected: hand.raw,
+        replacement: &next_hand,
+    }];
+    let key = *KEY.get()?;
+    if let Some((other, side)) = &container.other {
+        if actor.player_selected_slot()? != u32::from(hand.selected) {
+            return None;
+        }
+        let tail = shell(*other, side)?;
+        multi_entity_cas::require_player_replacement()
+            .ok()?
+            .replace(
+                world,
+                actor,
+                &slots,
+                &[
+                    moddedmc_api::block_output::CellEdit {
+                        position,
+                        state: cell.state,
+                        incarnation: cell.incarnation,
+                        expected: Some(&cell.nbt),
+                        replacement_state: destination,
+                        replacement: Some(&primary),
+                    },
+                    moddedmc_api::block_output::CellEdit {
+                        position: *other,
+                        state: side.state,
+                        incarnation: side.incarnation,
+                        expected: Some(&side.nbt),
+                        replacement_state: tiers::upgrade_state(side.state, current, next)?,
+                        replacement: Some(&tail),
+                    },
+                ],
+                Some(OutputArchive {
+                    key,
+                    expected: Some(&bank.before),
+                    replacement: &replacement,
+                }),
+            )
+            .then_some(())?;
+        world.update_comparator_output(*other);
+        crate::hopper_upgrades::changed(world, *other);
+        crate::tier_visual::refresh(world, *other);
+    } else {
+        player_transactions::require_archive_cell_transfers()
+            .ok()?
+            .compare(
+                world,
+                actor,
+                ArchiveEdit {
+                    key,
+                    expected: Some(&bank.before),
+                    replacement: &replacement,
+                    slots: &slots,
+                    selected: Some(hand.selected),
+                    selected_after: None,
+                    cursor: None,
+                    item: None,
+                },
+                CellEdit {
+                    position,
+                    state: cell.state,
+                    incarnation: cell.incarnation,
+                    expected: Some(&cell.nbt),
+                    replacement_state: destination,
+                    replacement: Some(&primary),
+                },
+            )
+            .then_some(())?;
     }
-    tiers::resize_inventory(&mut physical, current, next, 1)?;
-    let physical = physical.encode_at(next.id, position)?;
-    player_transactions::require_archive_cell_transfers()
-        .ok()?
-        .compare(
-            world,
-            actor,
-            ArchiveEdit {
-                key: *KEY.get()?,
-                expected: Some(&bank.before),
-                replacement: &replacement,
-                slots: &[SlotEdit {
-                    slot: u32::from(hand.slot),
-                    expected: hand.raw,
-                    replacement: &next_hand,
-                }],
-                selected: Some(hand.selected),
-                selected_after: None,
-                cursor: None,
-                item: None,
-            },
-            CellEdit {
-                position,
-                state: cell.state,
-                incarnation: cell.incarnation,
-                expected: Some(&cell.nbt),
-                replacement_state: destination,
-                replacement: Some(&physical),
-            },
-        )
-        .then_some(())?;
-
     world.update_comparator_output(position);
     crate::hopper_upgrades::changed(world, position);
     crate::tier_visual::refresh(world, position);

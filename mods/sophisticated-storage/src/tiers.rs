@@ -63,6 +63,14 @@ pub(crate) fn apply(
     let hand = event.stack.read()?;
     let stack: Compound = fastnbt::from_bytes(&hand).ok()?;
     let next_storage = target(storage, &stack)?;
+    if !event.player.is_some_and(|actor| {
+        actor.may_build()
+            && actor
+                .as_player()
+                .is_some_and(|player| crate::within_storage_reach(&player, event.position))
+    }) {
+        return Some(BlockUseResult::Fail);
+    }
     let container = Container::load(event.world, event.position)?;
     let clicked = if container.position == event.position {
         &container.snapshot
@@ -142,6 +150,7 @@ impl Replacement<'_> {
 }
 
 fn replacements<'a>(
+    world: World<'_>,
     container: &'a Container,
     storage: &Storage,
     target: &Storage,
@@ -151,12 +160,31 @@ fn replacements<'a>(
         return None;
     }
     let mut inventory = container.inventory()?;
+    let partition = if crate::compression::has_mode(inventory.entity_data()) {
+        if !crate::compression::active(storage, inventory.entity_data()) {
+            return None;
+        }
+        Some(crate::stack_upgrades::base_limit(
+            storage,
+            inventory.entity_data(),
+        ))
+    } else {
+        None
+    };
     let slots = resize_inventory(
         &mut inventory,
         storage,
         target,
         1 + usize::from(container.other.is_some()),
     )?;
+    if let Some(previous_limit) = partition {
+        if !crate::compression::active(target, inventory.entity_data()) {
+            return None;
+        }
+        let next_limit = crate::stack_upgrades::base_limit(target, inventory.entity_data());
+        // Retier actual denomination piles, never their virtual menu quantities.
+        crate::compression::resize(world, &mut inventory, previous_limit, next_limit)?;
+    }
     let mut cells = Vec::with_capacity(2);
     if let Some((pos, old)) = &container.other {
         let mut tail = Inventory::read_storage(&old.nbt, storage)?;
@@ -203,7 +231,7 @@ fn apply_to(
     let Some(remainder) = paid_hand(hand, stack.clone(), cost, event.creative) else {
         return insufficient(&stack, cost);
     };
-    let Some(cells) = replacements(container, storage, next) else {
+    let Some(cells) = replacements(event.world, container, storage, next) else {
         return Attempt::NotApplied;
     };
     let committed = if direct && cells.len() == 1 {
@@ -292,10 +320,9 @@ pub(crate) fn controller(event: &UseBlock<'_>, clicked: &EntitySnapshot) -> Opti
             let storage = container.storage;
             if let Some(bank) = container.shared_bank() {
                 // Secondary endpoints are not upgrade targets in the release's
-                // getStorageTierUpgradePositions filter. Neither a joined pair
-                // nor a compressed shell is a one-cell archive transaction.
+                // getStorageTierUpgradePositions filter. Normalize the two
+                // physical halves into one purchase; only the primary owns stock.
                 if !bank.is_primary()
-                    || container.other.is_some()
                     || crate::compression::blocks_fallback(&container.snapshot.nbt)
                 {
                     continue;
@@ -308,17 +335,23 @@ pub(crate) fn controller(event: &UseBlock<'_>, clicked: &EntitySnapshot) -> Opti
                 }
                 if has_viewer(event.world, &container) {
                     Attempt::Refused("Close the storage before upgrading its tier".into())
+                } else if container.other.is_some()
+                    && !event.creative
+                    && stack.get("count") == Some(&Value::Int(1))
+                {
+                    insufficient(&stack, 2)
                 } else {
-                    linked.push((container.position, container.snapshot.incarnation));
+                    if let Some(key) = crate::linked_storage::TierTarget::from(&container)
+                        && !linked.contains(&key)
+                    {
+                        linked.push(key);
+                    }
                     continue;
                 }
             } else {
                 let Some(next) = target(storage, &stack) else {
                     continue;
                 };
-                if crate::compression::blocks_fallback(&container.snapshot.nbt) {
-                    continue;
-                }
                 apply_to(event, &container, storage, next, &raw, stack, false)
             }
         } else if let Some(result) = crate::tanks::controller_tier(event, pos, &raw, &stack) {
