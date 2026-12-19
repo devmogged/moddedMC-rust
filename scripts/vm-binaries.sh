@@ -16,15 +16,28 @@ commit=$(git log -1 --format=%H "$rev" -- "${inputs[@]}")
 # Check the published digest before opening an archive. The GitHub release is
 # rolling: a missing or replaced asset is a cache miss, not a usable build.
 fail() { echo "no verified prebuilt binaries for $commit: $*" >&2; exit 1; }
+# Bound connection time and total wall time, including curl's retries and waits.
+# A blocked release must become a useful cache miss rather than stall the runner.
+fetch_bounded() {
+  local purpose=$1 seconds=$2 status=0
+  shift 2
+  timeout --kill-after=5s "${seconds}s" curl -fsSL --connect-timeout 10 --retry 3 "$@" || status=$?
+  case $status in
+    0) return 0 ;;
+    124) fail "$purpose timed out (${seconds}s network limit)" ;;
+    *) fail "$purpose failed (exit $status, ${seconds}s network limit)" ;;
+  esac
+}
 asset="linux-x86_64-$commit.tar.gz"
 url="https://github.com/devmogged/moddedMC-rust/releases/download/linux-binaries/$asset"
 release="https://api.github.com/repos/devmogged/moddedMC-rust/releases/tags/linux-binaries"
-metadata=$(curl -fsSL --retry 3 "$release" | jq -er --arg name "$asset" --arg url "$url" '
+release_json=$(fetch_bounded 'release metadata' 45 "$release")
+metadata=$(jq -er --arg name "$asset" --arg url "$url" '
   select(.tag_name == "linux-binaries" and .draft == false)
   | [.assets[] | select(.name == $name)] | select(length == 1) | .[0]
   | select(.state == "uploaded" and .browser_download_url == $url)
   | select((.size | type) == "number" and .size > 0 and (.digest | test("^sha256:[0-9a-f]{64}$")))
-  | [.size, .digest[7:]] | @tsv') || fail 'missing or invalid release metadata'
+  | [.size, .digest[7:]] | @tsv' <<< "$release_json") || fail 'missing or invalid release metadata'
 read -r size digest <<< "$metadata"
 
 [[ ! -L "$out" ]] || fail 'output directory is a symlink'
@@ -32,7 +45,7 @@ mkdir -p -- "$out"
 stage=$(mktemp -d -- "$out/.vm-binaries.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 archive="$stage/archive.tgz"
-curl -fsSL --retry 3 --max-filesize "$size" "$url" > "$archive" || fail 'download failed'
+fetch_bounded 'archive download' 120 --max-filesize "$size" "$url" > "$archive"
 [[ $(stat -c %s -- "$archive") == "$size" ]] || fail 'size mismatch'
 actual=$(sha256sum < "$archive")
 [[ ${actual%% *} == "$digest" ]] || fail 'SHA-256 mismatch'
