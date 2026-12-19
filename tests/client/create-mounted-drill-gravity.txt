@@ -1,0 +1,62 @@
+# Create 6.0.10 mounted drill, gravity column, break overlay and carried output.
+seed 12345
+area -1 148 4 16 159 15
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -1 150 4 16 158 15 minecraft:air
+cmd fill -1 149 4 16 149 15 minecraft:stone
+cmd setblock 5 150 11 create:creative_motor[facing=up]
+tick 5
+cmd kinetics 5 150 11 0
+cmd setblock 5 151 11 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2 151 11 4 151 11 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 6 151 11 minecraft:slime_block
+cmd setblock 6 152 11 create:mechanical_drill[facing=east]
+cmd setblock 6 151 10 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block 6 151 10 container.26 with minecraft:emerald[minecraft:custom_data={MountedHarvestMark:29}] 13
+cmd setblock 8 152 11 minecraft:oak_planks
+cmd setblock 8 153 11 minecraft:sand
+cmd setblock 8 154 11 minecraft:red_sand
+cmd setblock 8 155 11 minecraft:yellow_concrete_powder
+cmd setblock 8 156 11 minecraft:sandstone
+tick 8
+client join
+client wait_resource_pack {"required":true}
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[10.7,150,8.3],"yaw":29,"pitch":-12}
+client look_at {"pos":[8.5,152.7,11.5]}
+client assert_break_stage {"pos":[8,152,11],"stage":-1}
+cmd execute if block 8 152 11 minecraft:oak_planks if block 8 155 11 minecraft:yellow_concrete_powder if data block 6 151 10 Items[{id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{MountedHarvestMark:29}}}]
+expect ^Test passed$
+cmd kinetics 5 150 11 -128
+client-step 32 assert_sound {"id":"minecraft:block.wood.hit","since_tick":0}
+client assert_break_stage {"pos":[8,152,11],"stage":1,"max_stage":9}
+client screenshot {"name":"mounted-drill-stalls-on-gravity-column"}
+tick 240
+client assert_break_stage {"pos":[8,152,11],"stage":-1}
+cmd execute if block 5 151 11 create:sticky_mechanical_piston[state=extended] if block 8 152 11 minecraft:air if block 8 155 11 minecraft:air if block 8 156 11 minecraft:sandstone if block 6 151 10 minecraft:air
+expect ^Test passed$
+cmd execute if data block 9 151 10 Items[{id:"minecraft:yellow_concrete_powder",count:1}] if data block 9 151 10 Items[{id:"minecraft:red_sand",count:1}] if data block 9 151 10 Items[{id:"minecraft:sand",count:1}] if data block 9 151 10 Items[{id:"minecraft:oak_planks",count:1}] if data block 9 151 10 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{MountedHarvestMark:29}}}] unless entity @e[type=minecraft:item,x=8.5,y=152.5,z=11.5,distance=..5]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 20
+cmd execute if block 8 153 11 minecraft:air if block 8 154 11 minecraft:air if block 8 156 11 minecraft:sandstone if data block 9 151 10 Items[{id:"minecraft:yellow_concrete_powder",count:1}] if data block 9 151 10 Items[{id:"minecraft:red_sand",count:1}] if data block 9 151 10 Items[{id:"minecraft:sand",count:1}] if data block 9 151 10 Items[{id:"minecraft:oak_planks",count:1}] if data block 9 151 10 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{MountedHarvestMark:29}}}]
+expect ^Test passed$
+client camera {"pos":[9.5,150,7.9],"yaw":0,"pitch":17}
+client look_at {"pos":[9.5,151.5,10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,151,10]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client screenshot {"name":"harvested-column-restored-in-one-chest"}
+client close_screen
+client assert_no_render_errors
+stop

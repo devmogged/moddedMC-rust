@@ -485,7 +485,7 @@ impl Blocks {
 
     pub fn tick_breakers(&mut self, world: World<'_>, before: Frame, after: Frame) -> (bool, bool) {
         let mut breakers = std::mem::take(&mut self.breakers);
-        let (mut stalled, storage_changed) =
+        let (mut stalled, mut storage_changed) =
             crate::addon_mounted_energy::tick_docks(self, world, before, after);
         for actor in &mut breakers {
             if self.disabled_actors.disables(actor.block_id()) {
@@ -494,9 +494,11 @@ impl Blocks {
             }
             match actor.tick(world, before, after) {
                 drill::Tick::Stalled => stalled = true,
-                drill::Tick::Broke(blocks) => {
-                    for (pos, drops) in blocks {
-                        self.collect_or_drop_items(world, pos, drops);
+                drill::Tick::Broke { drops, settling } => {
+                    stalled |= settling;
+                    storage_changed |= settling;
+                    for (pos, drops) in drops {
+                        storage_changed |= self.collect_or_drop_items(world, pos, drops);
                     }
                 }
                 drill::Tick::Travel => {}
@@ -548,8 +550,16 @@ impl Blocks {
         }
     }
 
-    fn collect_or_drop_items(&mut self, world: World<'_>, position: Pos, drops: Vec<Vec<u8>>) {
-        let Some(stacks) = STACKS.get() else { return };
+    fn collect_or_drop_items(
+        &mut self,
+        world: World<'_>,
+        position: Pos,
+        drops: Vec<Vec<u8>>,
+    ) -> bool {
+        let Some(stacks) = STACKS.get() else {
+            return false;
+        };
+        let mut stored = false;
         let at = [position.x, position.y, position.z].map(|n| f64::from(n) + 0.5);
         for drop in drops {
             let Some(info) = stacks.info(&drop) else {
@@ -559,6 +569,7 @@ impl Blocks {
                 continue;
             };
             let remaining = self.insert_mounted_items(&item, info.max_count as i32, false);
+            stored |= remaining < info.count as i32;
             if remaining == info.count as i32 {
                 stacks.spawn(world, at, [0.0; 3], &drop);
             } else if remaining > 0
@@ -567,6 +578,7 @@ impl Blocks {
                 stacks.spawn(world, at, [0.0; 3], &rest);
             }
         }
+        stored
     }
 
     pub(crate) fn insert_mounted_items(
