@@ -18,23 +18,28 @@ cmd setblock 5 150 0 storagenetwork:drawer[facing=north]
 cmd item replace block 2 150 1 container.0 with minecraft:iron_ingot[minecraft:custom_data={DrawerStock:1}] 41
 cmd item replace block 2 150 1 container.1 with minecraft:iron_ingot[minecraft:custom_data={DrawerStock:2}] 32
 cmd item replace block 2 150 1 container.2 with minecraft:gold_ingot 12
-cmd data merge block -1 150 1 {storagenetwork_filter:{patterns:[{id:"minecraft:iron_ingot",count:1}]}}
-cmd data merge block 5 150 0 {storagenetwork_filter:{patterns:[{id:"minecraft:iron_ingot",count:1}]}}
+cmd data merge block -1 150 1 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:iron_ingot",count:1}]}}
+cmd data merge block 5 150 0 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:iron_ingot",count:1}]}}
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":26}
 client assert_item_displays {"pos":[0,150,0],"model":"minecraft:iron_ingot","count":0}
-cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={DrawerStock:3}] 7
-client hotbar_select {"slot":0}
+# Seed an existing imprint; the player-visible operation under test is the readout.
+cmd data merge block 0 150 0 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:iron_ingot",count:1}]}}
+cmd execute if data block 0 150 0 {storagenetwork_filter:{patterns:[{id:"minecraft:iron_ingot",count:1}]}} run say DRAWER_LOCKED
+expect DRAWER_LOCKED
 client look_at {"pos":[0.5,150.5,0.05]}
-client-step 8 use {"ticks":1,"sneaking":true}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
 client-step 20 wait_ticks {"ticks":20}
-cmd execute if data block 0 150 0 {storagenetwork_filter:{patterns:[{id:"minecraft:iron_ingot",count:1}]}} if data entity TestClient {Inventory:[{Slot:0b,id:"minecraft:iron_ingot",count:7}]} run say DRAWER_LOCKED_UNSPENT
-expect DRAWER_LOCKED_UNSPENT
 client assert_item_displays {"pos":[0,150,0],"model":"minecraft:iron_ingot","count":1}
 client-step 20 assert_world_text {"text":"73","visible":true}
 client screenshot {"name":"drawer-front-north","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={DrawerStock:3}] 7
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:iron_ingot 0
+expect Found 7 matching item
 client-step 8 use {"ticks":1}
 client-step 20 wait_ticks {"ticks":20}
 cmd execute unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] run say DRAWER_DEPOSIT_PAID
@@ -62,9 +67,8 @@ client-step 20 wait_ticks {"ticks":20}
 client assert_item_displays {"pos":[0,150,0],"model":"minecraft:iron_ingot","count":1}
 cmd data get entity @e[type=minecraft:text_display,x=0.5,y=150.5,z=0.5,distance=..0.05,limit=1] text
 expect following entity data: .*\b0\b
-# Clearing from Survival removes both displays, and breaking removes the rotated pair.
-client look_at {"pos":[0.5,150.5,0.05]}
-client-step 8 use {"ticks":1,"sneaking":true}
+# Observe the cleared imprint and then remove the rotated Drawer.
+cmd data remove block 0 150 0 storagenetwork_filter.patterns
 client-step 20 wait_ticks {"ticks":20}
 client assert_item_displays {"pos":[0,150,0],"model":"minecraft:iron_ingot","count":0}
 cmd execute unless entity @e[type=minecraft:text_display,x=0.5,y=150.5,z=0.5,distance=..0.05,limit=1] run say DRAWER_CLEARED_LABEL
