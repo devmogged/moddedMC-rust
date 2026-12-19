@@ -9,11 +9,19 @@ cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:natural_health_regeneration false
 cmd time set midnight
 cmd forceload add 1024 1024 1055 1039
-client join
-client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd fill 1025 149 1027 1054 149 1036 minecraft:smooth_stone
 cmd fill 1026 150 1028 1053 155 1035 minecraft:air
-client camera {"pos":[1032.5,150,1029.75],"yaw":0,"pitch":8}
+cmd execute if block 1032 149 1029 minecraft:smooth_stone
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 150 1029.75 0 8
+client wait_position {"pos":[1032.5,150,1029.75],"tolerance":0.2}
+client wait_chunks
+client look_at {"pos":[1032.5,149.9,1029.75]}
+client assert_result {"pointer":"/target/block_pos","equals":[1032,149,1029]}
+cmd gamemode survival TestClient
 cmd summon alexscaves:underzealot 1032.5 150 1031.5 {Tags:["ambush_stock_hit"],PersistenceRequired:1b}
 cmd attribute @e[tag=ambush_stock_hit,limit=1] minecraft:knockback_resistance base set 1
 client look_at {"pos":[1032.5,151.4,1031.5]}
@@ -30,7 +38,9 @@ expect data: 16(?:\.0)?f$
 client screenshot {"name":"underzealot-windup-strike-survival"}
 cmd kill @e[tag=ambush_stock_hit]
 cmd gamemode spectator TestClient
-client camera {"pos":[1030.5,241,1031.5],"yaw":270,"pitch":8}
+cmd tp TestClient 1030.5 241 1031.5 270 8
+client wait_position {"pos":[1030.5,241,1031.5],"tolerance":0.2}
+client wait_chunks
 cmd setblock 1032 239 1031 minecraft:stone
 cmd fill 1034 239 1028 1036 239 1034 minecraft:stone
 cmd fill 1033 230 1024 1033 253 1039 minecraft:stone
