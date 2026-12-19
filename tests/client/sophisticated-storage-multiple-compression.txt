@@ -69,8 +69,8 @@ client assert_result {"pointer":"/slots/5/count","equals":2}
 client assert_result {"pointer":"/slots/6/item","equals":"minecraft:gold_ingot"}
 client assert_result {"pointer":"/slots/6/count","equals":18}
 client screenshot {"name":"two-paid-compression-families"}
-client-step 20 slot_click {"slot":45,"button":7,"mode":"swap"}
-cmd execute if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:21}}}] if data block 5 150 3 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:22}}}] unless data block 5 150 3 UpgradeItems[{Slot:0b}]
+client-step 20 slot_click {"slot":45,"button":1,"mode":"swap"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:21}}}] if data block 5 150 3 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:22}}}] unless data block 5 150 3 UpgradeItems[{Slot:0b}]
 expect ^Test passed$
 client close_screen
 client hotbar_select {"slot":8}
@@ -82,7 +82,7 @@ client assert_result {"pointer":"/slots/1/count","equals":3}
 client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/slots/6/item","equals":"minecraft:gold_ingot"}
 client assert_result {"pointer":"/slots/6/count","equals":18}
-client-step 20 slot_click {"slot":88,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"pickup"}
 client-step 20 slot_click {"slot":45,"button":0,"mode":"pickup"}
 cmd execute if data block 5 150 3 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:21}}}] if data block 5 150 3 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:22}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}]
 expect ^Test passed$
