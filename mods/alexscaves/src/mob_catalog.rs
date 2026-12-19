@@ -83,6 +83,9 @@ pub(crate) fn turn(yaw: f32, target: f32, limit: f32) -> f32 {
 }
 
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
+    use moddedmc_api::content::WorldExtension;
+    content.require_extension(WorldExtension::Random)?;
+    content.require_extension(WorldExtension::MobWorldQueries)?;
     crate::dinosaur_breeding::require(content)?;
     crate::release_spawns::require(content)?;
     crate::worldgen::abyssal_ruins::require_guardian_spawns(content)?;
@@ -108,9 +111,35 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 fn natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {
     if check.kind == crate::worldgen::abyssal_ruins::MINE_GUARDIAN {
         crate::worldgen::abyssal_ruins::guardian_spawn(world, check.position)
+    } else if matches!(
+        check.kind,
+        "alexscaves:deep_one" | "alexscaves:deep_one_knight" | "alexscaves:deep_one_mage"
+    ) {
+        deep_one_natural_spawn(world, check)
     } else {
         crate::release_spawns::allows(world, check)
     }
+}
+
+fn deep_one_natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {
+    use moddedmc_api::{content::Difficulty, tags};
+
+    // DeepOneBaseEntity.checkDeepOneSpawnRules first requires water below the
+    // offered cell. Preserve its shared monster darkness test and independent
+    // one-in-110 roll; the same generated pool rules supply the cell and depth.
+    if !world
+        .fluid_id(check.position.offset(0, -1, 0))
+        .is_some_and(|fluid| {
+            tags::require().is_ok_and(|api| api.contains("fluid", crate::WATER, &fluid))
+        })
+    {
+        return false;
+    }
+    let dark = world
+        .difficulty()
+        .is_some_and(|mode| mode != Difficulty::Peaceful)
+        && world.monster_spawn_dark(check.position) == Some(true);
+    world.random_int(110) == Some(0) && dark && crate::release_spawns::allows(world, check)
 }
 
 pub(crate) fn interact(

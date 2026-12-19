@@ -6,6 +6,46 @@ use moddedmc_api::{
 
 pub(crate) const SPAWNS: &[Spawn<'static>] = &[
     Spawn {
+        kind: "alexscaves:deep_one",
+        biomes: "alexscaves:abyssal_chasm",
+        category: SpawnCategory::Monster,
+        weight: 8,
+        min_count: 1,
+        max_count: 1,
+        location: SpawnLocation::InWater,
+        carrier_rules: false,
+    },
+    Spawn {
+        kind: "alexscaves:deep_one_knight",
+        biomes: "alexscaves:abyssal_chasm",
+        category: SpawnCategory::Monster,
+        weight: 4,
+        min_count: 1,
+        max_count: 1,
+        location: SpawnLocation::InWater,
+        carrier_rules: false,
+    },
+    Spawn {
+        kind: "alexscaves:deep_one_mage",
+        biomes: "alexscaves:abyssal_chasm",
+        category: SpawnCategory::Monster,
+        weight: 2,
+        min_count: 1,
+        max_count: 1,
+        location: SpawnLocation::InWater,
+        carrier_rules: false,
+    },
+    Spawn {
+        kind: "alexscaves:hullbreaker",
+        biomes: "alexscaves:abyssal_chasm",
+        category: SpawnCategory::UndergroundWaterCreature,
+        weight: 20,
+        min_count: 1,
+        max_count: 1,
+        location: SpawnLocation::InWater,
+        carrier_rules: false,
+    },
+    Spawn {
         kind: "alexscaves:lanternfish",
         biomes: "alexscaves:abyssal_chasm",
         category: SpawnCategory::WaterAmbient,
@@ -123,7 +163,15 @@ pub(crate) fn allows(world: content::World<'_>, spawn: &mobs::SpawnCheck<'_>) ->
     match spawn.kind {
         "alexscaves:boundroid" => world.monster_spawn_dark(spawn.position) == Some(true),
         "alexscaves:brainiac" => world.monster_spawn_dark(spawn.position) == Some(true),
+        "alexscaves:deep_one" => world.sea_level().is_some_and(|level| spawn.position.y < level.saturating_sub(80))
+            && world.fluid_id(spawn.position).is_some_and(|id| moddedmc_api::tags::require().is_ok_and(|tags| tags.contains("fluid", "minecraft:water", &id))),
+        "alexscaves:deep_one_knight" => world.sea_level().is_some_and(|level| spawn.position.y < level.saturating_sub(80))
+            && world.fluid_id(spawn.position).is_some_and(|id| moddedmc_api::tags::require().is_ok_and(|tags| tags.contains("fluid", "minecraft:water", &id))),
+        "alexscaves:deep_one_mage" => world.sea_level().is_some_and(|level| spawn.position.y < level.saturating_sub(80))
+            && world.fluid_id(spawn.position).is_some_and(|id| moddedmc_api::tags::require().is_ok_and(|tags| tags.contains("fluid", "minecraft:water", &id))),
         "alexscaves:ferrouslime" => world.monster_spawn_dark(spawn.position) == Some(true),
+        "alexscaves:hullbreaker" => world.sea_level().is_some_and(|level| spawn.position.y < level.saturating_sub(25))
+            && world.fluid_id(spawn.position).is_some_and(|id| moddedmc_api::tags::require().is_ok_and(|tags| tags.contains("fluid", "minecraft:water", &id))),
         "alexscaves:lanternfish" => world.sea_level().is_some_and(|level| spawn.position.y < level.saturating_sub(30))
             && world.fluid_id(spawn.position).is_some_and(|id| moddedmc_api::tags::require().is_ok_and(|tags| tags.contains("fluid", "minecraft:water", &id))),
         "alexscaves:nucleeper" => world.monster_spawn_dark(spawn.position) == Some(true),

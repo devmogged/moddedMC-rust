@@ -5,6 +5,19 @@
   "alexscaves:nucleeper": { "from_release": true },
   "alexscaves:ferrouslime": { "from_release": true },
   "alexscaves:lanternfish": { "from_release": true },
+  "alexscaves:hullbreaker": { "from_release": true },
+  "alexscaves:deep_one": {
+    "location": "in_water", "carrier_rules": false,
+    "fluid_tag": "minecraft:water", "below_sea_level": 80
+  },
+  "alexscaves:deep_one_knight": {
+    "location": "in_water", "carrier_rules": false,
+    "fluid_tag": "minecraft:water", "below_sea_level": 80
+  },
+  "alexscaves:deep_one_mage": {
+    "location": "in_water", "carrier_rules": false,
+    "fluid_tag": "minecraft:water", "below_sea_level": 80
+  },
   "alexscaves:trilocaris": {
     "location": "in_water", "carrier_rules": false,
     "fluid_tag": "minecraft:water", "full_water": true,
