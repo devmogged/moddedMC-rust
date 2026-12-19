@@ -21,6 +21,7 @@ import java.lang.constant.ClassDesc;
 import java.lang.constant.DirectMethodHandleDesc;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 class ReadRegistrations {
@@ -457,8 +458,15 @@ class ReadRegistrations {
             }
             emitGoal(fields);
             for (var method : model.methods()) {
-                if (method.methodName().equalsString("<clinit>"))
+                if (method.methodName().equalsString("<clinit>")) {
                     tableMethod(owner, method, "<clinit>", symbol(method.methodType().stringValue()), true);
+                } else if (method.flags().has(java.lang.reflect.AccessFlag.STATIC)
+                        && method.flags().has(java.lang.reflect.AccessFlag.PRIVATE)
+                        && Set.of("()V", "()Ljava/lang/String;", "(Ljava/lang/Object;)Z")
+                              .contains(method.methodType().stringValue())) {
+                    tableMethod(owner, method, symbol(method.methodName().stringValue()),
+                            symbol(method.methodType().stringValue()), true);
+                }
             }
             return;
         }
@@ -800,6 +808,9 @@ class ReadRegistrations {
                 case java.lang.classfile.instruction.LoadInstruction l -> "LOAD " + l.slot();
                 case java.lang.classfile.instruction.StoreInstruction s -> "STORE " + s.slot();
                 case java.lang.classfile.instruction.IncrementInstruction i -> "INC " + i.slot() + " " + i.constant();
+                case java.lang.classfile.instruction.TypeCheckInstruction t when settings
+                        && t.opcode() == java.lang.classfile.Opcode.INSTANCEOF ->
+                        "INSTANCEOF " + symbol(t.type().asInternalName());
                 case NewReferenceArrayInstruction a -> "ARRAY " + symbol(a.componentType().asInternalName());
                 // Keep display-label concatenation distinct from a computed key or default.
                 case InvokeDynamicInstruction d when settings

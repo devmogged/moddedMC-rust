@@ -182,6 +182,8 @@ Select the owner in `settings-rules.json`. For scalar fields, specify a native t
 
 Use `additional_values` when the release splits final settings across several builder classes. Map each exact JVM class name to the same field rules used in `values`. Check which builder the live configuration actually uses before adding an owner. The importer reads each selected field only from that class in the same release. An absent constructor, duplicate field, computed default or change to the reviewed bounds stops generation. For Backpacks this keeps tier sizes, Inception, mob loot, container rules and carry limits in one generated module.
 
+Use `startup_scalars` to generate the exact section path, key, default and bounds together. The generated Rust bindings replace the matching startup parser inputs, as in [Crafts & Additions](../mods/createaddition/settings-rules.json), [New Age](../mods/create-new-age/settings-rules.json) and [Simple Storage Network](../mods/storagenetwork/settings-rules.json). The reader follows balanced Forge/NeoForge builder sections in a straight-line builder constructor or static initializer, including a closed private startup helper. It checks single writers, refuses computed keys and supports exact signed bounds. It can prove literal list declarations alongside scalar settings without generating list policies. Keep custom fallbacks, warnings and saved data handling in the native port. An original setting no gameplay code reads need not have a native binding.
+
 For an upgrade configured through a shared library, inspect `forwarded` in
 the scan. It records the constructor, any local factory, the label and the
 literal arguments supplied by the mod. The path must match the final field
