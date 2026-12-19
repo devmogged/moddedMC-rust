@@ -59,7 +59,11 @@ await-cmd 15 ^Test passed$ && execute if data block 3012 301 3012 SawProcessing.
 cmd setblock 3012 301 3011 create:depot
 cmd setblock 3011 301 3012 create:creative_motor[facing=east]
 await-cmd 12 ^create:creative_motor\[facing=east\] at 3011 301 3012 Speed=128(?:\.0)? Stress= && kinetics 3011 301 3012 128
-await-cmd 20 ^Test passed$ && execute if data block 3012 301 3011 HeldItem.Item{id:"create:shaft",count:6} unless data block 3012 301 3012 SawProcessing.Items[0] unless data block 3011 302 3012 Overflow[0]
+# The default Saw advances to the released andesite-bars stonecutting alternative.
+await-cmd 20 block data: "create:andesite_bars"$ && data get block 3012 301 3011 HeldItem.Item.id
+await-cmd 8 block data: 4$ && data get block 3012 301 3011 HeldItem.Item.count
+await-cmd 8 ^Test passed$ && execute unless data block 3012 301 3012 SawProcessing.Items[0]
+await-cmd 8 ^Test passed$ && execute unless data block 3011 302 3012 Overflow[0]
 cmd setblock 3022 301 3013 minecraft:air
 await-cmd 20 ^Test passed$ && execute if data block 3023 301 3012 HeldItem.Item{id:"minecraft:orange_dye",count:2} unless data block 3022 301 3012 WeightedEjector.HeldItem unless data block 3021 302 3012 Overflow[0]
 cmd setblock 3013 301 3018 create:depot

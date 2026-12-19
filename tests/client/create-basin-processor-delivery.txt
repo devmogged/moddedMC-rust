@@ -59,21 +59,22 @@ cmd kinetics 3 150 3 128
 cmd setblock 14 150 2 create:creative_motor[facing=south]
 cmd kinetics 14 150 2 128
 tick 180
-cmd execute if data block 4 150 2 HeldItem.Item{id:"create:shaft",count:6} unless data block 4 150 3 SawProcessing.Items[0]
+cmd execute if data block 4 150 2 HeldItem.Item{id:"create:andesite_bars",count:4} unless data block 4 150 3 SawProcessing.Items[0]
 expect ^Test passed
 cmd execute if data block 14 150 3 WeightedEjector.HeldItem.Item{id:"minecraft:orange_dye",count:2} unless data block 13 151 3 Overflow[0]
 expect ^Test passed
-cmd tp TestClient 4.5 150 -0.5
-client camera {"pos":[4.5,150,-0.5],"yaw":0,"pitch":18}
+cmd tp TestClient 4.5 150 1.5
 client wait_chunks
 tick 10
-client assert_item_displays {"pos":[4,150,2],"model":"create:shaft","count":1}
-client look_at {"pos":[4.5,150.42,2.5]}
+client assert_item_displays {"pos":[4,150,2],"model":"create:andesite_bars","count":1}
+client look_at {"pos":[4.5,150.7,2.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[4,150,2]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client hotbar_select {"slot":8}
 client-step 5 use
-client-step 10 wait_ticks {"ticks":10}
-cmd clear TestClient create:shaft 0
-expect Found 6 matching item
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient create:andesite_bars 0
+expect Found 4 matching item
 cmd setblock 5 150 9 create:depot
 cmd setblock 14 150 4 minecraft:air
 tick 45
