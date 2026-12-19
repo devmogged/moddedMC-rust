@@ -282,6 +282,9 @@ impl FluidView {
             marker,
         })
     }
+    pub(crate) fn is_primary(&self) -> bool {
+        self.marker.group == self.marker.member
+    }
     pub(crate) fn data(&self) -> &[u8] {
         &self.archive.banks[&self.marker.group].data
     }

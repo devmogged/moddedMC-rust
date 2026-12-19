@@ -75,7 +75,8 @@ client-step 20 slot_click {"slot":16,"button":0}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
 client assert_result {"pointer":"/slots/16/item","equals":"minecraft:bucket"}
-client assert_sound {"id":"minecraft:item.bucket.fill"}
+client assert_sound {"id":"minecraft:item.bucket.fill","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
 client-step 20 slot_click {"slot":45,"button":0}
 client close_screen
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",components:{"minecraft:custom_data":{CampPail:71}}}]
@@ -91,6 +92,33 @@ cmd item replace entity TestClient hotbar.3 with minecraft:bucket
 client hotbar_select {"slot":3}
 client-step 24 use {"ticks":1}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}]
+expect Test passed
+# The primary updates the actual fluid host. A secondary updates only its local lock.
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK"}]
+client hotbar_select {"slot":4}
+client-step 24 use {"ticks":1}
+cmd execute if data block 8 151 8 {locked:1b}
+expect Test passed
+client camera {"pos":[10.5,151,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[10.5,151.5,8.1]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+expect Test passed
+client hotbar_select {"slot":4}
+client-step 24 use {"ticks":1}
+cmd execute if data block 10 151 8 {locked:1b} if data block 8 151 8 {locked:1b}
+expect Test passed
+client camera {"pos":[8.5,151,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,151.5,8.1]}
+client-step 24 use {"ticks":1}
+cmd execute if data block 8 151 8 {locked:0b} if data block 10 151 8 {locked:1b}
+expect Test passed
+client camera {"pos":[10.5,151,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[10.5,151.5,8.1]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data block 10 151 8 {locked:1b}
 expect Test passed
 client assert_no_render_errors
 client disconnect

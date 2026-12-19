@@ -1,0 +1,77 @@
+# A placed Tank owns its local tool flag; only the Ender primary updates the fluid host.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 20 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+botstart plumber
+await 15 joined as plumber
+cmd tp plumber 1028.5 100 1025.5 0 25
+await 10 teleported to .*1028
+cmd gamemode survival plumber
+cmd item replace entity plumber hotbar.0 with sophisticatedstorage:tank 2
+bot hotbar 0
+bot place 1028 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1028 sophisticatedstorage:tank
+bot place 1030 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1030 100 1028 sophisticatedstorage:tank unless data entity plumber Inventory[{id:"sophisticatedstorage:tank"}]
+# Both physical block entities must actually be installed by native placement.
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 {id:"sophisticatedstorage:tank"} if data block 1030 100 1028 {id:"sophisticatedstorage:tank"}
+cmd item replace entity plumber hotbar.1 with sophisticatedcore:ender_linker
+bot hotbar 1
+bot use 1028 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 tankFluid.Group unless data block 1030 100 1028 tankFluid
+bot use 1030 100 1028 north
+await-cmd 10 ^Test passed$ && execute unless data entity plumber Inventory[{id:"sophisticatedcore:ender_linker"}]
+cmd item replace entity plumber hotbar.2 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK"}]
+bot hotbar 2
+bot use 1030 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data block 1030 100 1028 {locked:1b} unless data block 1028 100 1028 {locked:1b}
+cmd item replace entity plumber hotbar.3 with minecraft:water_bucket
+bot hotbar 3
+bot use 1030 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:bucket"}]
+bot hotbar 2
+bot use 1028 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 {locked:1b}
+bot hotbar 3
+bot use 1030 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:water_bucket"}]
+bot use 1030 100 1028 north
+wait 1
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:water_bucket"}] if data block 1030 100 1028 {locked:1b}
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart plumber
+await 15 joined as plumber
+bot hotbar 2
+bot use 1028 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 {locked:0b} if data block 1030 100 1028 {locked:1b}
+bot hotbar 3
+bot use 1030 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:bucket"}]
+bot use 1028 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:water_bucket"}]
+# The Controller visits both Tank addresses in one operation. The second member
+# reads the revised group, rather than silently keeping the previous lock.
+cmd item replace entity plumber hotbar.6 with sophisticatedstorage:controller
+bot hotbar 6
+bot place 1029 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1029 100 1028 sophisticatedstorage:controller
+bot hotbar 2
+bot use 1029 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 {locked:1b} if data block 1030 100 1028 {locked:1b}
+bot use 1029 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 {locked:0b} if data block 1030 100 1028 {locked:0b}
+bot hotbar 3
+bot use 1030 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:bucket"}]
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop
