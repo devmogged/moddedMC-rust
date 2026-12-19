@@ -796,6 +796,10 @@ pub async fn restore_one(
     if !valid_name(&id) {
         return error(StatusCode::BAD_REQUEST, format!("bad backup id {id:?}"));
     }
+    // A restore replaces the current files, so they are snapshotted first, like any content change.
+    if let Err((status, message)) = before_change(&app, &name).await {
+        return error(status, message);
+    }
     match owned_operation(async move { restore_backup(&app, &name, &id).await }).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err((status, message)) => error(status, message),
