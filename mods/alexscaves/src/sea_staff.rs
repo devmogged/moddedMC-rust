@@ -3,32 +3,25 @@ use std::collections::HashMap;
 
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry,
+    InterfaceUnavailable,
     content::{Content, World, WorldExtension},
     effects::{self, SOUND_PLAYERS},
     entities::{self, ENTITY_ALIVE, ENTITY_LIVING, ENTITY_NON_LIVING, Entity, EntityView},
-    interaction::{self, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult},
+    interaction::{ItemUse, ItemUseResult, ItemUseStagePhase},
     mobs, player_swing, stacks,
 };
 
 use crate::abyssal_water_bolt::{self, StaffBolt};
 
-const ID: &str = "alexscaves:sea_staff";
+pub(crate) const ID: &str = "alexscaves:sea_staff";
 const SIGHT: f64 = 128.;
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::ClipColliders)?;
     content.require_extension(WorldExtension::Random)?;
-    interaction::require()?.require_extension(InteractionExtension::ItemUse)?;
     stacks::require()?.require_damage()?;
     player_swing::require()?;
     Ok(())
-}
-
-pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    interaction::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_item_use(reg, use_staff)
 }
 
 #[derive(Default)]
@@ -140,10 +133,7 @@ fn acquire_target(
         .map(|(_, uuid)| uuid)
 }
 
-fn use_staff(click: &mut ItemUse<'_>) -> ItemUseResult {
-    if click.item != ID || !matches!(click.phase, ItemUsePhase::Start) {
-        return ItemUseResult::Pass;
-    }
+pub(crate) fn use_staff(click: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseResult {
     let (Some(entity), Some(before), Ok(stacks)) =
         (click.player, click.stack.read(), stacks::require())
     else {

@@ -216,6 +216,9 @@ fn sugar_rush_chance(path: &str) -> Option<f32> {
 
 fn use_stage(context: &mut ItemUse<'_, ItemUseStagePhase>, _: u16) -> ItemUseResult {
     if context.phase == ItemUseStagePhase::Start {
+        if context.item == crate::sea_staff::ID {
+            return crate::sea_staff::use_staff(context);
+        }
         return crate::discovery::use_research_item(context);
     }
     if context.phase == ItemUseStagePhase::Finish
