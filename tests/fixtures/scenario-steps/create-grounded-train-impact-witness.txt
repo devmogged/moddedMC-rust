@@ -1,0 +1,12 @@
+# Leave enough level ground for real train knockback without introducing unrelated fall damage.
+await-cmd 15 ^Test passed$ && execute if loaded 2408 99 2446
+cmd fill 2408 100 2446 2433 107 2454 minecraft:air
+cmd fill 2408 99 2446 2433 99 2454 minecraft:stone
+cmd gamemode survival tester
+cmd summon minecraft:iron_golem 2445.5 100 2449.5 {Tags:["train_impact_grounded"],OnGround:1b,NoAI:1b,Silent:1b,PersistenceRequired:1b}
+cmd summon minecraft:iron_golem 2445.5 100 2451.5 {Tags:["train_impact_side"],OnGround:1b,NoAI:1b,Silent:1b,PersistenceRequired:1b}
+cmd summon minecraft:iron_golem 2445.5 101.6 2449.5 {Tags:["train_impact_air"],NoAI:1b,NoGravity:1b,Silent:1b,PersistenceRequired:1b}
+await-cmd 8 following entity data: 1b$ && data get entity @e[tag=train_impact_grounded,limit=1] OnGround
+await-cmd 8 following entity data: 1b$ && data get entity @e[tag=train_impact_side,limit=1] OnGround
+await-cmd 8 following entity data: 0b$ && data get entity @e[tag=train_impact_air,limit=1] OnGround
+await-cmd 8 following entity data: 100(?:\.0+)?f$ && data get entity @e[tag=train_impact_grounded,limit=1] Health

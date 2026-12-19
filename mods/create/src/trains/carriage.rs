@@ -1177,13 +1177,24 @@ impl Carriage {
     ) -> Option<(f64, [i32; 3])> {
         let (transform, translation) = self.transform();
         super::targeting::state_at(world, offset(transform.anchor, [0, -1, 0]))?;
-        let frame =
-            crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
-                .with_offset(translation.map(f64::from));
+        let frame = Self::collision_frame_for(transform, translation);
         let (index, distance) = self
             .blocks
             .first_hit_distance(frame.to_local(from), frame.to_local(to))?;
         Some((distance, self.blocks.block_list.get(index)?.local_pos()))
+    }
+
+    pub(super) fn collision_frame(&self) -> crate::collider::Frame {
+        let (transform, translation) = self.transform();
+        Self::collision_frame_for(transform, translation)
+    }
+
+    fn collision_frame_for(
+        transform: StructureTransform,
+        translation: [f32; 3],
+    ) -> crate::collider::Frame {
+        crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
+            .with_offset(translation.map(f64::from))
     }
 
     pub(super) fn driver_position(&self) -> [f64; 3] {

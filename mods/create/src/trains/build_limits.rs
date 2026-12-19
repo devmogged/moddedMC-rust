@@ -56,6 +56,29 @@ impl From<Settings> for BuildLimits {
 }
 
 const MAX_SETTINGS_BYTES: u64 = 64 * 1024;
+
+pub(super) fn train_impacts_enabled() -> bool {
+    static ENABLED: LazyLock<bool> = LazyLock::new(|| parse_impacts(&SETTINGS));
+    *ENABLED
+}
+
+fn parse_impacts(source: &str) -> bool {
+    toml::from_str::<toml::Value>(source)
+        .ok()
+        .and_then(|root| root.get("trains")?.get("trainsCauseDamage")?.as_bool())
+        .unwrap_or(true)
+}
+
+#[cfg(test)]
+#[test]
+fn train_impacts_default_on_and_obey_the_released_server_switch() {
+    assert!(parse_impacts(""));
+    assert!(!parse_impacts("[trains]\ntrainsCauseDamage = false"));
+    assert!(parse_impacts(
+        "[trains.trainStats]\ntrainsCauseDamage = false"
+    ));
+}
+
 static SETTINGS: LazyLock<String> = LazyLock::new(|| {
     let path = moddedmc_api::data_dir().join("server.toml");
     let result = (|| {
