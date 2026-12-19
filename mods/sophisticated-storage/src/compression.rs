@@ -216,7 +216,6 @@ fn prepare(
     after: &[Option<Compound>],
 ) -> Option<()> {
     if storage.is_limited()
-        || crate::locking::is_locked(inventory.entity_data())
         || before.len() != after.len()
         || after
             .iter()
@@ -255,6 +254,9 @@ fn prepare(
     for (owner, stack) in after.iter().enumerate() {
         if !stack.as_ref().is_some_and(is_upgrade) || parts.0.iter().any(|p| p.owner == owner) {
             continue;
+        }
+        if crate::locking::is_locked(inventory.entity_data()) {
+            return None;
         }
         let part = parts.first_space(owner, config().width, primary)?;
         if part
