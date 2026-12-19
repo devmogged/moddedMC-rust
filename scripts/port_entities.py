@@ -174,6 +174,19 @@ def attribute_events(methods):
     return events
 
 
+class SourceAttributes(ValueError):
+    """The whole literal table is proven, but not every operand is suitable for native bindings."""
+
+    def __init__(self, values, blocked):
+        super().__init__("source-only attribute: " + ", ".join(sorted(blocked)))
+        self.values = values
+        self.blocked = blocked
+
+
+# Keep these exact Java 1.21+ operands separate from the native attribute allowlist.
+SOURCE_ONLY = {"WATER_MOVEMENT_EFFICIENCY"}
+
+
 def attributes(code):
     """Only explicit overrides belong to the release. Carrier defaults are a separate review."""
     if (len(code) < 2 or code[0][0] != "INVOKESTATIC" or code[0][3] != CREATE
@@ -182,7 +195,7 @@ def attributes(code):
             or code[0][2] not in {"createLivingAttributes", "createMobAttributes", "createMonsterAttributes",
                                   "m_33035_", "m_21552_"} or code[-1] != ("ARETURN",)):
         raise ValueError("review inherited, conditional or custom attribute builder")
-    values = {}
+    values, blocked = {}, {}
     index = 1
     while index < len(code) - 1:
         field = code[index]
@@ -194,7 +207,7 @@ def attributes(code):
                 f"L{ATTR}Attribute;", "Lnet/minecraft/core/Holder;"}:
             raise ValueError("custom or computed attribute")
         key = SRG.get(field[2], field[2])
-        if key not in ATTRIBUTES or key in values or index + 3 >= len(code):
+        if (key not in ATTRIBUTES and key not in SOURCE_ONLY) or key in values or index + 3 >= len(code):
             raise ValueError("unknown or repeated attribute")
         number, call = code[index+1:index+3]
         if (number[0] != "DOUBLE" or not math.isfinite(float(number[1]))
@@ -202,10 +215,17 @@ def attributes(code):
                 or call[3] != f"({field[3]}D)L{ATTR_BUILDER};"):
             raise ValueError(f"nonliteral or custom attribute {key}")
         values[key] = float(number[1])
+        if key in SOURCE_ONLY:
+            if field[3] != "Lnet/minecraft/core/Holder;":
+                raise ValueError(f"unexpected source attribute descriptor {key}")
+            blocked["minecraft:" + key.lower()] = values[key]
         index += 3
     if not values:
         raise ValueError("no literal attribute overrides")
-    return {"minecraft:" + k.lower(): v for k, v in values.items()}
+    source = {"minecraft:" + k.lower(): v for k, v in values.items()}
+    if blocked:
+        raise SourceAttributes(source, blocked)
+    return source
 
 
 def finish(code, methods):
@@ -320,7 +340,7 @@ def lineage(row, parents):
 def catalog(methods):
     events = attribute_events(methods)
     parents = {owner: (parent, code) for (owner, name, parent), code in methods.items() if name == "<parent>"}
-    entities, review = {}, {}
+    entities, review, factory_review = {}, {}, {}
     declared, fields = set(), {}
     for key, field, supplier in declarations(methods):
         if key in declared or field in fields:
@@ -348,9 +368,16 @@ def catalog(methods):
             row["attribute_builder"] = ".".join(builder[:2])
             row["attributes"] = attributes(methods.get(builder, []))
             entities[key] = row
+        except SourceAttributes as error:
+            factory_review[key] = dict(row, supplier=supplier[1:], source_attributes=error.values,
+                                       blocked_attributes=error.blocked)
+            review[key] = str(error)
         except ValueError as error:
             review[key] = str(error)
-    return dict(supported=entities, review=review, eggs=port_eggs.analyze(methods, fields))
+    result = dict(supported=entities, review=review, eggs=port_eggs.analyze(methods, fields))
+    if factory_review:
+        result["factory_review"] = factory_review
+    return result
 
 
 def scan(path):
