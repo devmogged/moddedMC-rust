@@ -1,0 +1,64 @@
+# Open the released cargo screen and exercise the chest attachment transition.
+seed 201
+area -8 145 -8 8 160 8
+properties gamemode=creative
+properties save-player-data=true
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 157 6 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":3}
+cmd saintsdragons spawn cindervane 0 150 0
+cmd tag @e[type=minecraft:ravager,limit=1,sort=nearest] add cargo_mount
+cmd data merge entity @e[tag=cargo_mount,limit=1] {NoAI:1b}
+cmd tp @e[tag=cargo_mount,limit=1] 0.5 150 0.5 0 0
+cmd item replace entity TestClient weapon.offhand with saintsdragons:creative_dragon_tame_meal
+client-step 6 use {"ticks":1}
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+cmd gamemode survival TestClient
+cmd item replace entity TestClient weapon.mainhand with minecraft:saddle
+client-step 6 use {"ticks":1}
+cmd item replace entity TestClient weapon.mainhand with minecraft:chest
+client-step 6 use {"ticks":1}
+client-step 6 use {"ticks":1}
+# Read-only discriminator: mounted actor must be this Cindervane and the original player its only passenger.
+cmd execute as TestClient on vehicle if entity @s[tag=cargo_mount,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}}]
+expect ^Test passed
+cmd execute as @e[tag=cargo_mount,limit=1] on passengers if entity @s[name=TestClient]
+expect ^Test passed
+# Exact Tamed encoding: version/order/saddle, sixteen owner bytes, four auxiliary bytes, attached chest.
+cmd data get entity @e[tag=cargo_mount,limit=1] data.moddedmc.state
+expect (?i)following entity data: \[B;\s*1b,\s*[012]b,\s*1b(?:,\s*-?\d+b){20},\s*1b\]
+client-step 12 key_press {"mapping":"key.saintsdragons.open_inventory","ticks":1}
+client wait_ticks {"ticks":5}
+client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen","tooltip_slot":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:saddle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client screenshot {"name":"rider-cargo-attached","wait_chunks":false}
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\]$
+client-step 10 slot_click {"slot":1,"button":0,"mode":"pickup"}
+tick 8
+cmd data get entity @e[tag=cargo_mount,limit=1] data.moddedmc.state
+expect (?i)following entity data: \[B;\s*1b,\s*[012]b,\s*1b(?:,\s*-?\d+b){20},\s*0b\]
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: 0b, components: \{\}, count: 1, id: "minecraft:chest"\}\]$
+cmd execute positioned 0 150 0 unless entity @e[type=minecraft:item,distance=..8]
+expect ^Test passed
+client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen","tooltip_slot":1}
+client assert_result {"pointer":"/container_id","equals":2}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:saddle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_no_render_errors
+client disconnect
+stop
