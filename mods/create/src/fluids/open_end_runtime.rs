@@ -19,7 +19,7 @@ use super::{
     tank::TankInventory,
     vanilla_targets::{self, Fluid, Target},
 };
-use crate::{CONTENT, DIRECTIONS, EFFECTS, TAGS, belt_inventory::next_int};
+use crate::{CONTENT, DIRECTIONS, EFFECTS, ENTITIES, TAGS, belt_inventory::next_int};
 
 const BUCKET: u32 = 1_000;
 static FLUID_WORLD: OnceLock<FluidWorld> = OnceLock::new();
@@ -288,7 +288,42 @@ pub struct OpenEnd {
     before: TankInventory,
     change: Change,
     pulling: bool,
-    effect: Option<Consume>,
+    effect: Option<OutletEffect>,
+}
+
+#[derive(Clone, Copy)]
+enum OutletEffect {
+    Tea,
+    Addon(Consume),
+}
+
+fn tea_effect(world: World<'_>, area: abi::CollisionBox) -> bool {
+    let (Some(time), Some(entities), Some(effects)) =
+        (world.game_time(), ENTITIES.get(), EFFECTS.get())
+    else {
+        return false;
+    };
+    if time % 5 == 0 {
+        for id in entities.entities_in(world, area.min, area.max, -1) {
+            entities.with_entity(world, id, |entity| {
+                if entity
+                    .view()
+                    .is_some_and(|view| view.kind & (abi::ENTITY_PLAYER | abi::ENTITY_LIVING) != 0)
+                {
+                    effects.add_effect_with_flags(
+                        entity,
+                        "minecraft:haste",
+                        21,
+                        0,
+                        false,
+                        false,
+                        false,
+                    );
+                }
+            });
+        }
+    }
+    true
 }
 
 impl OpenEnd {
@@ -325,23 +360,34 @@ impl OpenEnd {
         cell: &FluidCell,
         fluid: &FluidStack,
     ) -> Option<(Self, TankInventory)> {
-        let effect = super::addon_open_pipe::effect(&fluid.id);
+        let effect = if fluid.id == "create:tea" {
+            EFFECTS.get()?.require_effect_flags().ok()?;
+            Some(OutletEffect::Tea)
+        } else {
+            super::addon_open_pipe::effect(&fluid.id).map(OutletEffect::Addon)
+        };
         let change = if effect.is_some() {
             Change::Keep
         } else {
             target_plan(world, face, cell, fluid)?
         };
         let before = read_buffer(world, face)?;
+        let available = if matches!(effect, Some(OutletEffect::Tea)) {
+            // Create caps accepted non-placeable effect fluid to one mB per fill.
+            TankInventory::new(1, 1).ok()?
+        } else {
+            before.clone()
+        };
         Some((
             Self {
                 face,
                 expected: cell.state,
-                before: before.clone(),
+                before,
                 change,
                 pulling: false,
                 effect,
             },
-            before,
+            available,
         ))
     }
 
@@ -373,7 +419,7 @@ impl OpenEnd {
         false
     }
 
-    fn consume(&self, world: World<'_>, tank: &TankInventory, effect: Consume) -> bool {
+    fn consume(&self, world: World<'_>, tank: &TankInventory, effect: OutletEffect) -> bool {
         let pos = self.face.connected_pos();
         if !matches_state(world, pos, self.expected) {
             return false;
@@ -394,8 +440,12 @@ impl OpenEnd {
             min: [x, y - down, z],
             max: [x + 1., y + 1., z + 1.],
         };
-        // SAFETY: the add-on registered a process-lifetime effect and the world is borrowed.
-        if unsafe { effect(world.as_raw(), area, tank.amount()) } {
+        let consumed = match effect {
+            OutletEffect::Tea => tea_effect(world, area),
+            // SAFETY: registered for the process lifetime, with the world borrowed.
+            OutletEffect::Addon(run) => unsafe { run(world.as_raw(), area, tank.amount()) },
+        };
+        if consumed {
             return true;
         }
         if had_buffer {

@@ -139,6 +139,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] The Spout turns cinder flour into glowstone dust, gunpowder, or redstone with 25 mB of regular Night Vision, Harming, or Strength potion, respectively; splash and lingering fluid do not match those recipes.
   The [Survival processing case](../tests/scenarios/create-spout-potion-materials.txt) drains and pumps the potions without injecting fluid and pays the three outputs. The [Java client case](../tests/client/create-spout-potion-materials.txt) checks loading and collecting each output from a Depot.
 
+- [x] A powered open pipe can use Builder's Tea to give a nearby player brief Haste I without particles or a status icon. Leaving the outlet's area lets Haste expire.
+  The [Survival case](../tests/scenarios/create-builder-tea-shower.txt) feeds a bottle to an Item Drain, and the [Java client case](../tests/client/create-builder-tea-shower.txt) checks the outlet and that the effect does not follow the player.
+
 ## Create More Recipes
 - [x] Snow golem capture with the empty cooler
 - [x] Snowman cooler, block spout and smithing press
