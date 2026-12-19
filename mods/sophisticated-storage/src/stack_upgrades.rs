@@ -371,7 +371,7 @@ fn supported_menu(stack: &Compound) -> bool {
 pub(crate) fn accepts(view: View, bytes: &[u8]) -> bool {
     decode_stack(bytes).as_ref().is_some_and(|stack| {
         if view.compression {
-            factor(stack).is_some()
+            factor(stack).is_some() || crate::compression::accepts(view, stack)
         } else {
             supported(stack) || crate::compression::accepts(view, stack)
         }

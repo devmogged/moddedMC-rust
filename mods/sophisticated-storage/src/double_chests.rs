@@ -593,10 +593,9 @@ impl Container {
             primary_slots: self.primary_slots as u16,
             secondary_slots: self.secondary_slots as u8,
             compression,
-            compression_width: if compression {
+            compression_mask: if compression {
                 data.as_ref()
-                    .and_then(crate::compression::width)
-                    .unwrap_or(0) as u8
+                    .map_or(u64::MAX, |d| crate::compression::page_mask(d, page.range()))
             } else {
                 0
             },
