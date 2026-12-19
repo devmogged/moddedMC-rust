@@ -167,6 +167,7 @@ mod potato_cannon;
 mod press;
 mod processing_recipes;
 mod pulley;
+mod release_models;
 mod sail;
 mod sandpaper;
 mod saw;
@@ -190,6 +191,7 @@ mod worldgen;
 mod wrench_rotate;
 mod wrenchable;
 mod zinc;
+
 use kinetics::{Be, FACES, Kind, Kinetics, Level, face_axis, offset};
 
 const AXES: [&str; 3] = ["x", "y", "z"];

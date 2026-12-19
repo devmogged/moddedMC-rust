@@ -18,6 +18,13 @@
       },
       "sha256": "1f4333133b015e406543611b2634516f2b30141c949bb402f0268804afacced3"
     },
+    "models": {
+      "path": "src/release_models.rs",
+      "rules": {
+        "models-rules.json": "eced309a35eb05e0ce109274cf70eba988b7d0a0160fd7757e05ba0f703187cf"
+      },
+      "sha256": "af6747b6def9b04a0354adbf0dc8414e3b12041df2ed84791527abc9d68e7d99"
+    },
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {

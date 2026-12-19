@@ -27,10 +27,14 @@
     },
     "models": {
       "path": "src/release_models.rs",
-      "rules": {
-        "models-rules.json": "eccbc3fb59288ccbdc0cfa320119e790fdc2218ec562f9f086679b87fe031522"
+      "resources": {
+        "resources/assets/createaddition/moddedmc/block_model_fallbacks.json": "5e5f7306b216bf965923710b0dad34f5830c9341b63f5fff346f6dd433b290b1",
+        "resources/assets/createaddition/moddedmc/multipart_native.json": "88cfda98460883bed99f21730f1d519e8d356e29b7a0d296238f1ebe6dfb1a9a"
       },
-      "sha256": "d674ec17896b7752f3f0fbe43e015153e83f013a4d774b5220f4084ca64c5ad8"
+      "rules": {
+        "models-rules.json": "1638a8a8ec5249344d8182cefb19158f45526bc50baedec3842d2322ac776a54"
+      },
+      "sha256": "8c2e65c3a7dcd04bf9b53cbdd93df88e7e85385c971c8de86ce8bad3254994d7"
     },
     "settings": {
       "path": "src/release_settings.rs",

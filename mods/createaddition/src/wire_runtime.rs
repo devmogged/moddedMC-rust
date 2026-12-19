@@ -420,7 +420,19 @@ pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), Reg
     for block in 0..4 {
         let specs = specs(block);
         let props: Vec<_> = specs.iter().map(|s| s.props()).collect();
-        let models: Vec<_> = specs.iter().map(|s| s.model()).collect();
+        let models: Vec<_> = specs
+            .iter()
+            .map(|s| {
+                let model = if s.block < 3 && MODES[s.mode as usize] != "passive" {
+                    crate::release_models::local_multipart_model(s.id())
+                        .ok_or(RegistrationError::InvalidDefinition)?
+                        .into()
+                } else {
+                    s.model()
+                };
+                Ok((model, s.model_rotation()))
+            })
+            .collect::<Result<_, _>>()?;
         let shapes: Vec<_> = specs.iter().map(|s| s.shape()).collect();
         let item_model = match block {
             0 => "createaddition:block/connector/small/item",
@@ -432,7 +444,7 @@ pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), Reg
             .iter()
             .enumerate()
             .map(|(i, s)| {
-                let (x, y) = s.model_rotation();
+                let (model, (x, y)) = &models[i];
                 State {
                     properties: &props[i],
                     physical: if s.block == 1 && s.powered {
@@ -440,10 +452,10 @@ pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), Reg
                     } else {
                         "minecraft:andesite"
                     },
-                    model: &models[i],
+                    model,
                     rotating_model: "",
-                    x,
-                    y,
+                    x: *x,
+                    y: *y,
                     orientation: [0.0, 0.0, 0.0, 1.0],
                     shape: &shapes[i],
                 }
@@ -472,6 +484,7 @@ pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), Reg
             },
         )?;
     }
+    crate::release_models::register_local_multipart(*api, reg)?;
     let interaction = INTERACTION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;

@@ -889,12 +889,12 @@ For a new binding, compare the suggested `rules` with the states the port
 registers. Put the reviewed entries in the port's `models-rules.json`.
 Each key is a block ID with at most one `*` in its path. Its value lists all
 selectors for one property, or `[""]` for a fixed model. A release may specify
-direct variants or mutually exclusive multipart conditions. Rotations, weights,
-multiple axes and overlapping layers require a separate implementation.
+direct variants or mutually exclusive multipart conditions. The ordinary
+selector list does not flatten overlapping layers or guess a multi-axis domain.
 
 Run `--port mods/NAME --write` to create `src/release_models.rs`. This step
-also traces model parents and textures in the release alone. No release art
-is copied. Call `release_models::model(id, properties)` when registering states.
+also traces model parents and textures in the release alone. These selector
+rules reference rather than copy release art. Call `release_models::model(id, properties)` when registering states.
 Use `{"states":[...],"domain":"numeric"}` to generate a `VALUES` list of
 released `u8` values and a checked property lookup, as with Create Crafts &
 Additions cake bites and New Age street-light levels. Use `"domain":"enum"`
@@ -906,6 +906,36 @@ Handle missing matches explicitly. A property used only by the native port can
 be omitted from the lookup when it has no bearing on the release model.
 For example, a New Age street light uses its light level in both wiring modes.
 The port still owns the interaction, state transitions, physical shape and drops.
+
+For actual multipart assemblies, set
+`"multipart":{"axes":{"facing":["north","south"],"lit":["false","true"]},"local":"minecraft:block/stone"}`
+with the complete, reviewed domain and a vanilla fallback. This importer checks exact
+conditions, cardinal rotations and inherited assets in the pinned source. It emits
+Rust registration and optional fallback metadata, never release elements or textures.
+Weighted choices, unsigned or signed noncardinal angles, UV locking, custom loaders
+and empty selections are not guessed. A port may supply `"native":{"mode":["passive"]}`
+for explicit compatibility-only properties. With local art present, those states
+keep their registered old model and orientation instead of matching a partial set of
+unrelated source layers. A valid source with no matching layer also keeps the
+registered model. The art check lists reviewed native extension states as unbound.
+A broken installed archive is not the same as an absent one.
+
+When original artwork is absent, the stock resource pack instead uses a registered
+per-state fallback. Optional `"missing_models":["block/connector/large/passive"]`
+provides a vanilla replacement for exact source model IDs only when their release
+is absent. A renderer with access to the local release can assemble the real layers
+as it builds that installation's resource pack. Create encased pipes, New Age heat
+pipes and Crafts & Additions connectors use this opt-in. The package does not contain
+these assemblies' original model geometry. Keep Create's
+[separate asset license](https://github.com/Creators-of-Create/Create/blob/mc1.21.1-6.0.10/LICENSE.md)
+and [BUJA's other asset holds](BUJA.md) distinct from the ports' code license notices.
+A host can send its generated resource pack to players: keeping the source JAR or
+cache out of Git does not grant redistribution rights. Use withheld files only
+for isolated, private validation. Keep them off shared hosts unless you have
+the relevant permission; `MODDEDMC_PACKAGED_ASSETS_ONLY=1` disables local JAR reads.
+Existing unrelated models are outside this conversion. Adopt the Rust and optional
+fallback metadata using `--modules --adopt models --write`. Block shapes, energy,
+fluid behavior and interactions still belong to the native port.
 
 For portable blocks with a saved integer amount, first check the release's
 item property and its helpers. If the property divides the amount by capacity,

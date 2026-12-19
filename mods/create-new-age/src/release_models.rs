@@ -33,6 +33,21 @@ pub(crate) fn model(id: &str, properties: &str) -> Option<&'static str> {
     })
 }
 
+pub(crate) fn local_multipart_model(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "create_new_age:heat_pipe" => "minecraft:block/iron_block",
+        _ => return None,
+    })
+}
+
+pub(crate) fn register_local_multipart(
+    content: moddedmc_api::content::Content,
+    registry: &mut moddedmc_api::Registry<'_>,
+) -> Result<(), moddedmc_api::RegistrationError> {
+    content.set_multipart_model(registry, "create_new_age:heat_pipe")?;
+    Ok(())
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Blaze {
     None,
