@@ -39,6 +39,8 @@ await-cmd 30 \bcrusher_basin_cold$ && execute if data block 2247 102 2244 Invent
 bot use 2247 101 2244
 await-cmd 8 Found 64 matching item && clear tester minecraft:tuff 0
 await-cmd 15 \bcrusher_basin_paid_direct$ && execute if data block 2247 101 2244 InputItems.Items[{id:"minecraft:bucket",count:1}] if data block 2247 101 2244 InputItems.Items[{id:"minecraft:magma_block",count:1}] if data block 2247 101 2244 InputItems.Items[{id:"minecraft:iron_nugget"}] unless data block 2247 102 2244 Inventory.Items[0] unless entity @e[type=minecraft:item,x=2247.5,y=102,z=2244.5,distance=..3] run say crusher_basin_paid_direct
+# Collecting nine full blocker stacks occupied every hotbar cell; clear the setup holds.
+cmd clear tester
 bot use 2247 101 2244
 await-cmd 8 Found 1 matching item && clear tester minecraft:bucket 0
 await-cmd 8 Found 1 matching item && clear tester minecraft:magma_block 0
