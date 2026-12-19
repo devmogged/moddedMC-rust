@@ -133,39 +133,28 @@ async fn main() {
         ))
         .with_state(app.clone());
 
-    let mut addrs = vec![SocketAddr::from(([127, 0, 0, 1], app.config.port))];
-    match auth::tailnet_ipv4().await {
-        Some(ip) => addrs.push(SocketAddr::new(ip.into(), app.config.port)),
-        None => info!(
-            "no Tailscale address; listening on loopback only (use SSH to reach this machine)"
-        ),
-    }
-
     tokio::spawn(backups::run_schedules(app.clone()));
     tokio::spawn(servers::run_restart_policies(app.clone()));
 
-    let mut tasks = Vec::new();
-    for addr in addrs {
-        let listener = match TcpListener::bind(addr).await {
-            Ok(listener) => listener,
-            Err(err) => {
-                warn!("cannot listen on {addr}: {err}");
-                continue;
-            }
-        };
-        info!("listening on http://{addr}");
-        let service = router
-            .clone()
-            .into_make_service_with_connect_info::<SocketAddr>();
-        tasks.push(tokio::spawn(async move {
-            if let Err(err) = axum::serve(listener, service).await {
-                error!("listener {addr} stopped: {err}");
-            }
-        }));
-    }
-    if tasks.is_empty() {
+    if serve(SocketAddr::from(([127, 0, 0, 1], app.config.port)), &router)
+        .await
+        .is_none()
+    {
         error!("no address to listen on");
         std::process::exit(1);
+    }
+    if !join_tailnet(&app, &router).await {
+        info!("no Tailscale address yet; listening on loopback only and checking every 30 s");
+        let (app, router) = (app.clone(), router.clone());
+        // At boot Tailscale often comes up after the agent; a user service can't wait for it.
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                if join_tailnet(&app, &router).await {
+                    break;
+                }
+            }
+        });
     }
 
     // systemd stops and restarts the Linux agent with SIGTERM.
@@ -186,6 +175,45 @@ async fn main() {
     }
     info!("stopping managed servers");
     app.servers.stop_all().await;
+}
+
+async fn serve(addr: SocketAddr, router: &axum::Router) -> Option<()> {
+    let listener = match TcpListener::bind(addr).await {
+        Ok(listener) => listener,
+        Err(err) => {
+            warn!("cannot listen on {addr}: {err}");
+            return None;
+        }
+    };
+    info!("listening on http://{addr}");
+    let service = router
+        .clone()
+        .into_make_service_with_connect_info::<SocketAddr>();
+    tokio::spawn(async move {
+        if let Err(err) = axum::serve(listener, service).await {
+            error!("listener {addr} stopped: {err}");
+        }
+    });
+    Some(())
+}
+
+/// Listens on the Tailscale address once there is one, filling in a missing owner first.
+/// Returns false while Tailscale has no address, so the caller can try again.
+async fn join_tailnet(app: &Arc<App>, router: &axum::Router) -> bool {
+    let Some(ip) = auth::tailnet_ipv4().await else {
+        return false;
+    };
+    if !app.auth.has_owner()
+        && let Some(login) = auth::self_login().await
+        && app.auth.set_owner(login.clone())
+    {
+        info!("owner is now {login}");
+        if let Err(err) = config::Config::save_owner(&login).await {
+            warn!("could not save the owner: {err}");
+        }
+    }
+    serve(SocketAddr::new(ip.into(), app.config.port), router).await;
+    true
 }
 
 /// `POST /v1/shutdown`, from the app on this machine when it quits: stop every server and the

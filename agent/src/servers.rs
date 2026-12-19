@@ -1335,7 +1335,17 @@ pub async fn deploy(
         crate::backups::before_change(&app, &name).await?;
         app.servers
             .deploy(&name, &build, exe, format!("{pack} {version}"))
-            .await
+            .await?;
+        let servers = app.config.servers_root.clone();
+        // Old builds hold a whole server and its mods; failing to remove one only costs disk.
+        if let Ok(Err(err)) = tokio::task::spawn_blocking(move || {
+            crate::builds::prune(&crate::builds::root(), &servers)
+        })
+        .await
+        {
+            tracing::warn!("removing unused builds: {err}");
+        }
+        Ok::<_, (StatusCode, String)>(())
     })
     .await
     .map_err(internal)
