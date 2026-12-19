@@ -1,0 +1,92 @@
+# Real stock Java sees paid items leave a Basin for the lower Saw, Drain and Ejector.
+seed 4051
+area -8 144 -8 24 162 18
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 24 158 18 minecraft:air
+cmd fill -8 149 -8 24 149 18 minecraft:smooth_stone
+cmd setblock 3 151 3 create:basin
+cmd setblock 4 150 3 create:mechanical_saw[axis_along_first=true,facing=up,flipped=false]
+cmd setblock 3 153 3 create:mechanical_mixer
+cmd setblock 2 152 3 create:creative_motor[facing=up]
+cmd setblock 2 153 3 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 4 150 2 create:depot
+cmd setblock 3 151 9 create:basin
+cmd setblock 4 150 9 create:item_drain
+cmd setblock 5 150 9 minecraft:stone
+cmd setblock 3 153 9 create:mechanical_mixer
+cmd setblock 2 152 9 create:creative_motor[facing=up]
+cmd setblock 2 153 9 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 13 151 3 create:basin
+cmd setblock 14 150 3 create:weighted_ejector[facing=east]
+cmd setblock 15 150 3 create:depot
+cmd setblock 14 150 4 minecraft:redstone_block
+cmd setblock 13 153 3 create:mechanical_mixer
+cmd setblock 12 152 3 create:creative_motor[facing=up]
+cmd setblock 12 153 3 create:cogwheel[axis=y,waterlogged=false]
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 7.5 150 4.5
+client camera {"pos":[7.5,150,4.5],"yaw":87,"pitch":0}
+client wait_chunks
+tick 10
+cmd summon minecraft:item 3.5 152.4 3.5 {Item:{id:"minecraft:andesite",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 3.5 152.4 3.5 {Item:{id:"minecraft:iron_nugget",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 3.5 152.4 9.5 {Item:{id:"minecraft:honey_block",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 3.5 152.4 9.5 {Item:{id:"minecraft:glass_bottle",count:4},PickupDelay:32767s}
+cmd summon minecraft:item 13.5 152.4 3.5 {Item:{id:"minecraft:red_dye",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 13.5 152.4 3.5 {Item:{id:"minecraft:yellow_dye",count:1},PickupDelay:32767s}
+tick 20
+cmd kinetics 2 152 3 128
+cmd kinetics 2 152 9 128
+cmd kinetics 12 152 3 128
+tick 240
+cmd execute if block 3 151 3 create:basin[facing=east] if data block 4 150 3 SawProcessing.Items[{id:"create:andesite_alloy",count:1}] unless data block 3 151 3 Overflow[0]
+expect ^Test passed
+client assert_item_displays {"pos":[4,150,3],"model":"create:andesite_alloy","count":1}
+cmd execute if block 3 151 9 create:basin[facing=east] if data block 3 151 9 Overflow[{id:"minecraft:honey_bottle",count:3}] if data block 4 150 9 HeldItem.Item{id:"minecraft:glass_bottle",count:1} if data block 4 150 9 {Tanks:[{TankContent:{Fluid:{id:"create:honey",amount:250}}}]}
+expect ^Test passed
+cmd execute if block 13 151 3 create:basin[facing=east] if data block 13 151 3 Overflow[{id:"minecraft:orange_dye",count:2}] unless data block 14 150 3 WeightedEjector.HeldItem
+expect ^Test passed
+cmd setblock 3 150 3 create:creative_motor[facing=east]
+cmd kinetics 3 150 3 128
+cmd setblock 14 150 2 create:creative_motor[facing=south]
+cmd kinetics 14 150 2 128
+tick 180
+cmd execute if data block 4 150 2 HeldItem.Item{id:"create:andesite_bars",count:4} unless data block 4 150 3 SawProcessing.Items[0]
+expect ^Test passed
+cmd execute if data block 14 150 3 WeightedEjector.HeldItem.Item{id:"minecraft:orange_dye",count:2} unless data block 13 151 3 Overflow[0]
+expect ^Test passed
+cmd tp TestClient 4.5 150 1.5
+client wait_chunks
+tick 10
+client assert_item_displays {"pos":[4,150,2],"model":"create:andesite_bars","count":1}
+client look_at {"pos":[4.5,150.7,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,2]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client hotbar_select {"slot":8}
+client-step 5 use
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient create:andesite_bars 0
+expect Found 4 matching item
+cmd setblock 5 150 9 create:depot
+cmd setblock 14 150 4 minecraft:air
+tick 45
+cmd tp TestClient 12.5 150 0.5
+client camera {"pos":[12.5,150,0.5],"yaw":-40,"pitch":20}
+client wait_chunks
+tick 15
+client assert_item_displays {"pos":[15,150,3],"model":"minecraft:orange_dye","count":1}
+client screenshot {"name":"basin-paid-processor-payouts","hide_hud":true}
+cmd execute if data block 15 150 3 HeldItem.Item{id:"minecraft:orange_dye",count:2} unless data block 14 150 3 WeightedEjector.HeldItem
+expect ^Test passed
+cmd execute if data block 5 150 9 HeldItem.Item{id:"minecraft:glass_bottle",count:1} if data block 4 150 9 HeldItem.Item{id:"minecraft:glass_bottle",count:1} if data block 4 150 9 {Tanks:[{TankContent:{Fluid:{id:"create:honey",amount:500}}}]} if data block 3 151 9 Overflow[{id:"minecraft:honey_bottle",count:2}]
+expect ^Test passed
+client assert_no_render_errors
+stop
