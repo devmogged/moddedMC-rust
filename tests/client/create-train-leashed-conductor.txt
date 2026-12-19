@@ -78,8 +78,12 @@ expect conductor_carriage_glued$
 cmd execute as @e[type=minecraft:pig,tag=TrainConductor] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say conductor_not_displaced_by_glue
 expect conductor_not_displaced_by_glue$
 cmd item replace entity TestClient hotbar.0 with minecraft:air
+cmd data get entity TestClient SelectedItem
+expect Found no elements matching SelectedItem
 client look_at {"pos":[5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
 client-step 8 use {"ticks":1,"sneaking":true}
+client screenshot {"name":"station-assembly-response"}
 cmd station 5 151 1
 expect Docked Carriages=1 WheelPoints=2$
 cmd item replace entity TestClient hotbar.0 with create:schedule 1
