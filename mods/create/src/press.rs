@@ -383,14 +383,15 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
                         .and_then(|id| recipes.restore_basin(BasinProcess::Compacting, id));
                 }
                 if let Some(recipe) = press.active_basin_recipe.as_ref()
-                    && let Some(mut basin) = basin::Basin::load(world, below).and_then(|basin| {
-                        recipe.apply(
-                            &recipes,
-                            world,
-                            &basin,
-                            crate::basin_heat::at(world, above(below, -1)),
-                        )
-                    })
+                    && let Some(mut basin) = basin::Basin::load_for_processing(world, below)
+                        .and_then(|basin| {
+                            recipe.apply(
+                                &recipes,
+                                world,
+                                &basin,
+                                crate::basin_heat::at(world, above(below, -1)),
+                            )
+                        })
                 {
                     basin.save(world, below);
                 }
@@ -426,7 +427,7 @@ fn start_basin(
     recipes: &Arc<RecipeBook>,
 ) -> bool {
     let heat = crate::basin_heat::at(world, above(pos, -1));
-    let Some(recipe) = basin::Basin::load(world, pos)
+    let Some(recipe) = basin::Basin::load_for_processing(world, pos)
         .and_then(|basin| recipes.matching_basin(world, BasinProcess::Compacting, &basin, heat))
     else {
         return false;

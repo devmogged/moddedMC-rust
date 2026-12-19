@@ -64,6 +64,73 @@ await 25 \[bot\] joined as tester
 await-cmd 10 ^Test passed$ && execute if data block 3011 302 3012 OutputTanks[0].TankContent.Fluid{id:"createaddition:bioethanol",amount:125} if data block 3012 301 3012 InputTanks[0].TankContent.Fluid{id:"createaddition:bioethanol",amount:900} unless data block 3012 301 3012 InputTanks[1].TankContent.Fluid
 cmd data modify block 3012 301 3012 InputTanks[0].TankContent.Fluid.amount set value 875
 await-cmd 15 ^Test passed$ && execute unless data block 3011 302 3012 OutputTanks[0].TankContent.Fluid if data block 3012 301 3012 InputTanks[0].TankContent.Fluid{id:"createaddition:bioethanol",amount:1000} unless data block 3012 301 3012 InputTanks[1].TankContent.Fluid
+# Two later recipes are generated with an already-open outlet and queue separately.
+cmd data modify block 3012 301 3012 InputTanks[0].TankContent.Fluid.amount set value 900
+cmd item replace entity tester weapon.mainhand with minecraft:sugar 2
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+await-cmd 8 No items were found && clear tester minecraft:sugar 0
+cmd item replace entity tester weapon.mainhand with create:cinder_flour 2
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+await-cmd 8 No items were found && clear tester create:cinder_flour 0
+cmd item replace entity tester weapon.mainhand with createaddition:biomass 4
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+await-cmd 8 No items were found && clear tester createaddition:biomass 0
+await-cmd 20 ^Test passed$ && execute if data block 3011 302 3012 FluidOverflow[{id:"createaddition:bioethanol",amount:125}] if data block 3011 302 3012 FluidOverflow[1] unless data block 3011 302 3012 FluidOverflow[2] unless data block 3011 302 3012 InputItems.Items[0]
+await-cmd 8 block data: 125$ && data get block 3011 302 3012 FluidOverflow[0].amount
+await-cmd 8 block data: 125$ && data get block 3011 302 3012 FluidOverflow[1].amount
+# Normal stop waits for orderly chunk and entity saves before the next boot.
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 20 ^Test passed$ && execute if data block 3011 302 3012 FluidOverflow[{id:"createaddition:bioethanol",amount:125}] if data block 3011 302 3012 FluidOverflow[1] unless data block 3011 302 3012 FluidOverflow[2] unless data block 3011 302 3012 InputItems.Items[0]
+await-cmd 8 block data: 125$ && data get block 3011 302 3012 FluidOverflow[0].amount
+await-cmd 8 block data: 125$ && data get block 3011 302 3012 FluidOverflow[1].amount
+cmd data modify block 3012 301 3012 InputTanks[0].TankContent.Fluid.amount set value 875
+await-cmd 15 ^Test passed$ && execute if data block 3011 302 3012 FluidOverflow[{id:"createaddition:bioethanol",amount:125}] unless data block 3011 302 3012 FluidOverflow[1] if data block 3012 301 3012 InputTanks[0].TankContent.Fluid{id:"createaddition:bioethanol",amount:1000}
+cmd data modify block 3012 301 3012 InputTanks[0].TankContent.Fluid.amount set value 875
+await-cmd 15 ^Test passed$ && execute unless data block 3011 302 3012 FluidOverflow[0] if data block 3012 301 3012 InputTanks[0].TankContent.Fluid{id:"createaddition:bioethanol",amount:1000}
 reject (?i)panicked|trapped|failed to register
 bot quit
 stop

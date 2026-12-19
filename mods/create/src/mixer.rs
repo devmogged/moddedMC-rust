@@ -252,7 +252,7 @@ impl MixerData {
         }
         let Some(recipe) = self.recipe.as_deref() else {
             let heat = crate::basin_heat::at(world, offset(basin_pos, [0, -1, 0]));
-            if let Some(recipe) = basin::Basin::load(world, basin_pos)
+            if let Some(recipe) = basin::Basin::load_for_processing(world, basin_pos)
                 .and_then(|basin| book.matching_basin(world, BasinProcess::Mixing, &basin, heat))
             {
                 self.recipe = Some(recipe.id().to_owned());
@@ -304,7 +304,7 @@ impl MixerData {
         }
         self.ticks += 1;
         let heat = crate::basin_heat::at(world, offset(basin_pos, [0, -1, 0]));
-        if let Some(mut basin) = basin::Basin::load(world, basin_pos)
+        if let Some(mut basin) = basin::Basin::load_for_processing(world, basin_pos)
             .and_then(|basin| bound.apply(book, world, &basin, heat))
             && basin.save(world, basin_pos)
             && bound.can_continue(book, world, &basin, heat)

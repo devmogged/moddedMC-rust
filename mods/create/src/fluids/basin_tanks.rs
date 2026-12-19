@@ -124,6 +124,14 @@ impl BasinTanks {
         moved
     }
 
+    /// Deposit exactly one independently admitted spillway dose.
+    pub(crate) fn offer_whole_input(&mut self, fluid: &FluidStack) -> bool {
+        let Some(target) = self.hatch_inlet(fluid) else {
+            return false;
+        };
+        target.fill(fluid, true) == fluid.amount && target.fill(fluid, false) == fluid.amount
+    }
+
     /// Unsided capability: insertion is input-only and enforces variety;
     /// extraction visits the two output segments before the input segments.
     pub(super) fn exchange(&mut self, fluid: &FluidStack, drain: bool) -> u32 {
