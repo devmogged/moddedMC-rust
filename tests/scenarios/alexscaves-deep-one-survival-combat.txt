@@ -50,6 +50,16 @@ await-all 8 Applied 1 damage to Drowned && \[bot\] chat: .*(reaction_aggressive|
 wait 3
 await-cmd 10 data: 20(?:\.0)?f$ && data get entity diver Health
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:drowned,tag=observed_deep_one,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}}]
+cmd execute as @e[type=minecraft:drowned,tag=observed_deep_one,limit=1] at @s run tp diver ~ ~ ~8
+await-cmd 10 ^Test passed\. Count: 1$ && execute as @e[type=minecraft:drowned,tag=observed_deep_one,limit=1] at @s if entity @a[name=diver,gamemode=survival,distance=7.7..8.3]
+wait 4.2
+cmd data get entity diver Pos
+await 6 ^diver has the following entity data:
+cmd data get entity @e[type=minecraft:drowned,tag=observed_deep_one,limit=1] Pos
+await 6 ^Drowned has the following entity data:
+cmd moddedmc goals alexscaves:deep_one
+await 8 goals alexscaves:deep_one id=\d+ at=
+await-cmd 4 ^Test passed\. Count: 1$ && execute as @e[type=minecraft:drowned,tag=observed_deep_one,limit=1] at @s if entity @a[name=diver,gamemode=survival,distance=..6.0]
 # Close to the untouched actor's real current location, not the historical
 # dispenser coordinates. It still chooses whether to attack on its own.
 cmd execute as @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] at @s run tp diver ~ ~ ~1.5
