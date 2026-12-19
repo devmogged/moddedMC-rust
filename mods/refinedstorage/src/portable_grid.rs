@@ -978,8 +978,9 @@ impl Grid {
         if catalogue::typed_fluids(ctx.inventory)
             && let Some(index) = ctx.tag.checked_sub(CONTENT).map(|n| n as usize)
             && let Some(Entry::Fluid(record)) = self.entries.get(index)
-            && let Some(bucket) = fluid_storage::CarriedBucket::find(entity)
         {
+            // The only installed disk stores fluid, not spare item buckets.
+            let bucket = fluid_storage::CarriedBucket::find(entity)?;
             return self.container_click(
                 api,
                 ctx,

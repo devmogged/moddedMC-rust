@@ -1185,28 +1185,35 @@ impl Grid {
         if self.opened.wireless() && charge.is_none() {
             return;
         }
-        if catalogue::typed_fluids(ctx.inventory)
-            && let Some(Some(bucket)) = ctx
+        let typed = catalogue::typed_fluids(ctx.inventory);
+        if typed {
+            let Some(carried) = ctx
                 .player
                 .with_entity_context(|_, entity| CarriedBucket::find(entity))
-        {
-            self.container_click(
-                api,
-                ctx,
-                Some(record),
-                bucket.for_gesture(ctx.quick_move),
-                gesture,
-            );
-            return;
+            else {
+                return;
+            };
+            if let Some(bucket) = carried {
+                self.container_click(
+                    api,
+                    ctx,
+                    Some(record),
+                    bucket.for_gesture(ctx.quick_move),
+                    gesture,
+                );
+                return;
+            }
         }
-        if withdraw_bucket_charged(
-            api,
-            ctx.world,
-            self.site,
-            &ctx.player,
-            &record.resource,
-            charge.as_ref(),
-        ) {
+        if !typed
+            && withdraw_bucket_charged(
+                api,
+                ctx.world,
+                self.site,
+                &ctx.player,
+                &record.resource,
+                charge.as_ref(),
+            )
+        {
             ctx.player
                 .action_bar("Extracted 1000 mB from fluid storage");
             if self.opened.discharged(&ctx.player, dimension, self.site) {
