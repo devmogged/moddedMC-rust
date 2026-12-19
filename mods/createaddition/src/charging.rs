@@ -195,34 +195,8 @@ fn output(raw: &Json) -> Option<(Vec<u8>, f64)> {
     {
         return None;
     }
-    let mut stack = Tag::from([
-        ("id".into(), Value::String(id.into())),
-        ("count".into(), Value::Int(count)),
-    ]);
-    if let Some(components) = raw.get("components") {
-        let mut result = Tag::new();
-        // The released channeling recipe uses the 1.21.1 levels wrapper.
-        // Minecraft 26.3 stores enchantments as a flat map.
-        for (key, value) in components.as_object()? {
-            if !matches!(
-                key.as_str(),
-                "minecraft:stored_enchantments" | "minecraft:enchantments"
-            ) {
-                return None;
-            }
-            let levels = value.get("levels").unwrap_or(value).as_object()?;
-            let mut out = Tag::new();
-            for (id, level) in levels {
-                let level = i32::try_from(level.as_i64()?).ok()?;
-                if !(1..=255).contains(&level) {
-                    return None;
-                }
-                out.insert(id.clone(), Value::Int(level));
-            }
-            result.insert(key.clone(), Value::Compound(out));
-        }
-        stack.insert("components".into(), Value::Compound(result));
-    }
+    let mut stack = crate::release_machine_recipes::result_template(id, raw.get("components"))?;
+    stack.insert("count".into(), Value::Int(count));
     Some((fastnbt::to_bytes(&stack).ok()?, chance))
 }
 

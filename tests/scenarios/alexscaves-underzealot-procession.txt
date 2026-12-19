@@ -1,0 +1,66 @@
+# Alex's Caves 2.0.2: a free prey must physically become the leader's passenger.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 4240 4240 4290 4270
+await-cmd 30 ^Test passed$ && execute if loaded 4250 82 4250
+cmd fill 4242 81 4242 4275 81 4266 minecraft:stone
+cmd fill 4242 82 4242 4275 93 4266 minecraft:air
+botstart observer
+await 30 \[bot\] joined as observer
+cmd gamemode spectator observer
+cmd tp observer 4250.5 85 4255.5
+await 15 \[bot\] teleported to .*4250\.5.*4255\.5
+cmd summon alexscaves:underzealot 4250.5 82 4250.5 {PersistenceRequired:1b,Tags:["ritual_leader"]}
+cmd summon alexscaves:gloomoth 4253.5 82 4250.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ritual_prey"]}
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:underzealot,tag=ritual_leader]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gloomoth,tag=ritual_prey]
+# Measure simulation ticks, not wall time under other builds.
+cmd tick sprint 950t
+await 90 commands.tick.sprint.report
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=ritual_leader,nbt={Passengers:[{Tags:["ritual_prey"]}]}]
+# One leader does not transform its captive, even after both released clocks.
+cmd tick sprint 580t
+await 90 commands.tick.sprint.report
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[tag=ritual_leader,nbt={Passengers:[{Tags:["ritual_prey"]}]}]
+await-cmd 6 ^Test passed$ && execute unless entity @e[type=alexscaves:watcher,x=4242,y=81,z=4242,dx=33,dy=13,dz=24]
+# Other members arrive apart; they must connect and gather without commands
+# assigning a leader, a site, a pose, or a captive.
+cmd summon alexscaves:underzealot 4247.5 82 4256.5 {PersistenceRequired:1b,Tags:["ritual_follower"]}
+cmd summon alexscaves:underzealot 4252.5 82 4259.5 {PersistenceRequired:1b,Tags:["ritual_follower"]}
+cmd summon alexscaves:underzealot 4260.5 82 4257.5 {PersistenceRequired:1b,Tags:["ritual_follower"]}
+cmd tick sprint 180t
+await 90 commands.tick.sprint.report
+await-cmd 6 ^Test passed$ && execute if entity @e[tag=ritual_prey] unless entity @e[type=alexscaves:watcher,x=4242,y=81,z=4242,dx=33,dy=13,dz=24]
+cmd tick sprint 1100t
+await 90 commands.tick.sprint.report
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:watcher,x=4242,y=81,z=4242,dx=33,dy=13,dz=24]
+await-cmd 6 ^Test passed$ && execute unless entity @e[tag=ritual_prey]
+await-cmd 6 ^Test passed\. Count: 4$ && execute if entity @e[type=alexscaves:underzealot,x=4242,y=81,z=4242,dx=33,dy=13,dz=24]
+# In a different loaded courtyard, a Vesper replaces itself with a Forsaken.
+# The first pack and Watcher stay alive; they cannot satisfy this assertion.
+cmd forceload add 4336 4240 4370 4266
+await-cmd 30 ^Test passed$ && execute if loaded 4344 82 4250
+cmd fill 4338 81 4242 4371 81 4266 minecraft:stone
+cmd fill 4338 82 4242 4371 93 4266 minecraft:air
+cmd tp observer 4346.5 85 4255.5
+await 15 \[bot\] teleported to .*4346\.5.*4255\.5
+cmd summon alexscaves:underzealot 4346.5 82 4250.5 {PersistenceRequired:1b,Tags:["vesper_leader"]}
+cmd summon alexscaves:vesper 4349.5 82 4250.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ritual_vesper"]}
+cmd tick sprint 650t
+await 90 commands.tick.sprint.report
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[tag=vesper_leader,nbt={Passengers:[{Tags:["ritual_vesper"]}]}]
+cmd summon alexscaves:underzealot 4343.5 82 4256.5 {PersistenceRequired:1b,Tags:["vesper_follower"]}
+cmd summon alexscaves:underzealot 4348.5 82 4259.5 {PersistenceRequired:1b,Tags:["vesper_follower"]}
+cmd summon alexscaves:underzealot 4356.5 82 4257.5 {PersistenceRequired:1b,Tags:["vesper_follower"]}
+cmd tick sprint 1450t
+await 90 commands.tick.sprint.report
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:forsaken,x=4338,y=81,z=4242,dx=33,dy=13,dz=24]
+await-cmd 6 ^Test passed$ && execute unless entity @e[tag=ritual_vesper]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:watcher,x=4242,y=81,z=4242,dx=33,dy=13,dz=24]
+bot quit
+reject (?i)panicked|failed to register|\[bot\] error
+stop

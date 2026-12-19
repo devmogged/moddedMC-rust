@@ -62,6 +62,14 @@ for each nominal result stack. It keeps each unit whose draw is at most the chan
 stacks take no draws. Create processes each paid input separately, while New Age multiplies the
 *realized* stack count by the paid input count. This is not a loot-table or sequenced-assembly weight.
 
+The same three codecs generate a result-template binding. Its shared Rust implementation keeps
+set, absent and explicitly removed item components distinct. The 1.21.1 enchantment
+`levels` wrapper is flattened for 26.3; `show_in_tooltip: false` hides that enchantment
+component without discarding the enchantment or unrelated tooltip settings. Ports still validate
+their own count, chance and energy contracts, and the running host must accept a patched stack
+before the recipe can take input. This is not a generic migration of every historical component
+payload, or an interpretation of an unrecognised recipe serializer.
+
 The same command owns `src/release_saved_fields.rs` through an explicit `persisted-rules.json`.
 The pinned block-entity class must load and write each selected primitive through a literal NBT key
 and the same instance field and CompoundTag argument. A reviewed positive guard must enclose the
@@ -174,6 +182,8 @@ foreach ($case in @("$fixture.txt", "$trial/reload.txt")) {
 ```
 
 The opt-in `--entity-restart` scenario tags each dispenser-spawned or summoned mob and checks identity, release attributes and duplicate counts after an ordinary stop, without a manual save. Duck and Seagull both passed. The separate Survival check spent one egg and saw the tagged Duck move outside its spawn area and survive restart. The reviewed proxy is a parrot: the chicken proxy lost flying speed on restart. Adult duck eye height uses the inherited 85% of 0.55; custom baby scaling, original flocking AI and artwork are not covered. Only the native package runs; the Java release still needs Architectury to run upstream.
+
+Run `python scripts/port_mob_bucket_sources.py <jar>` to review direct mob-bucket operands without generating capture or release behavior. MoAnimals 0.2.0 supplies one witness: the unchanged platform wrapper sends `snail_bucket` and its supplier to the typed NeoForge item registry; the bucket constructor reads the exact `moanimals:snail` holder, water and bucket-empty sound fields, a stack limit of one, and an empty bucket-entity-data default. The class separately declares `use`. A fluid operand does not prove that this handler places fluid, and the report does not prove capture, payload persistence or release. The archive and each source class participating in the binding are hashed.
 
 #### Food helpers and independent returns
 

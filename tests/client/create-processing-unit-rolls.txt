@@ -8,6 +8,8 @@ world-file ../fixtures/create-processing-rolls/pack.mcmeta datapacks/processing-
 world-file ../fixtures/create-processing-rolls/data/processing_test/recipe/press.json datapacks/processing-rolls/data/processing_test/recipe/press.json
 world-file ../fixtures/create-processing-rolls/data/processing_test/recipe/tesla.json datapacks/processing-rolls/data/processing_test/recipe/tesla.json
 world-file ../fixtures/create-processing-rolls/data/processing_test/recipe/energiser.json datapacks/processing-rolls/data/processing_test/recipe/energiser.json
+world-file ../fixtures/create-processing-rolls/data/processing_test/recipe/invalid_press.json datapacks/processing-rolls/data/processing_test/recipe/invalid_press.json
+world-file ../fixtures/create-processing-rolls/data/processing_test/recipe/invalid_tesla.json datapacks/processing-rolls/data/processing_test/recipe/invalid_tesla.json
 start
 cmd difficulty peaceful
 cmd time set noon
@@ -52,7 +54,10 @@ cmd data get block 12 151 8 HeldItem.Item.count
 expect block data: (?:[2468]|[1-5][02468]|60)$|Found no elements matching
 cmd scoreboard objectives add processing_roll dummy
 cmd scoreboard players set #valid processing_roll 1
-cmd execute if data block 12 151 8 HeldItem.Item.id unless data block 12 151 8 {HeldItem:{Item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{processing_marker:17}}}}} run scoreboard players set #valid processing_roll 0
+cmd execute if data entity @e[type=minecraft:item,tag=roll_press,limit=1] Item{components:{"minecraft:custom_data":{processing_marker:17},"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{},"minecraft:tooltip_display":{hidden_components:["minecraft:enchantments"]}}}
+expect ^Test passed
+cmd execute if data block 8 151 8 HeldItem.Item.id unless data block 8 151 8 HeldItem.Item{components:{"minecraft:custom_data":{processing_marker:17},"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{},"minecraft:tooltip_display":{hidden_components:["minecraft:enchantments"]}}} run scoreboard players set #valid processing_roll 0
+cmd execute if data block 12 151 8 HeldItem.Item.id unless data block 12 151 8 HeldItem.Item{components:{"minecraft:custom_data":{processing_marker:17},"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{},"minecraft:tooltip_display":{hidden_components:["minecraft:enchantments"]}}} run scoreboard players set #valid processing_roll 0
 cmd execute if score #valid processing_roll matches 1
 expect ^Test passed
 cmd data merge entity @e[type=minecraft:item,tag=roll_press,limit=1] {PickupDelay:0s}
@@ -60,6 +65,12 @@ cmd execute as @e[type=minecraft:item,tag=roll_press,limit=1] at @s run tp TestC
 tick 15
 cmd clear TestClient minecraft:paper 0
 expect Found (?:[1-9]|[1-5][0-9]|6[01]) matching item
+cmd execute if data entity TestClient Inventory[{id:"minecraft:paper",components:{"minecraft:custom_data":{processing_marker:17},"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{},"minecraft:tooltip_display":{hidden_components:["minecraft:enchantments"]}}}]
+expect ^Test passed
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Paper"]}
+client close_screen
 cmd clear TestClient minecraft:paper
 client camera {"pos":[8.5,151,6.5],"yaw":0,"pitch":30}
 client look_at {"pos":[8.5,151.78,8.5]}
@@ -67,6 +78,9 @@ client assert_result {"pointer":"/target/block_pos","equals":[8,151,8]}
 client-step 5 use
 cmd clear TestClient minecraft:iron_nugget 0
 expect Found (?:[1-9]|[1-5][0-9]|60) matching item|No items were found
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_nugget"}] unless data entity TestClient Inventory[{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{processing_marker:17},"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{},"minecraft:tooltip_display":{hidden_components:["minecraft:enchantments"]}}}] run scoreboard players set #valid processing_roll 0
+cmd execute if score #valid processing_roll matches 1
+expect ^Test passed
 cmd clear TestClient minecraft:iron_nugget
 client camera {"pos":[12.5,151,6.5],"yaw":0,"pitch":30}
 client look_at {"pos":[12.5,151.78,8.5]}
@@ -74,8 +88,20 @@ client assert_result {"pointer":"/target/block_pos","equals":[12,151,8]}
 client-step 5 use
 cmd clear TestClient minecraft:quartz 0
 expect Found (?:[2468]|[1-5][02468]|60) matching item|No items were found
+cmd execute if data entity TestClient Inventory[{id:"minecraft:quartz"}] unless data entity TestClient Inventory[{id:"minecraft:quartz",components:{"minecraft:custom_data":{processing_marker:17},"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{},"minecraft:tooltip_display":{hidden_components:["minecraft:enchantments"]}}}] run scoreboard players set #valid processing_roll 0
+cmd execute if score #valid processing_roll matches 1
+expect ^Test passed
 cmd execute unless data block 8 151 8 HeldItem.Item.id unless data block 12 151 8 HeldItem.Item.id
 expect ^Test passed
+# An unknown component rejects the *recipe*, not just its metadata; no clock or FE is spent.
+cmd data merge block 8 153 8 {energy:101}
+cmd summon minecraft:item 4.5 151.02 8.5 {Tags:["invalid_press"],Item:{id:"minecraft:clock",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 8.5 152.5 8.5 {Item:{id:"minecraft:clock",count:1},PickupDelay:32767s}
+client-step 80 wait_ticks {"ticks":80}
+cmd execute if entity @e[type=minecraft:item,tag=invalid_press,nbt={Item:{id:"minecraft:clock",count:1}}] if data block 8 151 8 HeldItem.Item{id:"minecraft:clock",count:1}
+expect ^Test passed
+cmd data get block 8 153 8 energy
+expect block data: 101$
 client assert_no_render_errors
 client disconnect
 stop

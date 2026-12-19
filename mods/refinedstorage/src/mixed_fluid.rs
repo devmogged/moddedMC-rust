@@ -126,7 +126,12 @@ impl<'w> Sided<'w> {
         let quote = |amount| self.quote(resource, amount, into_digital);
         let prepare = |amount| {
             let receipts = notify.map(|net| {
-                crate::fluid_processing::FluidReceipts::plan(self.world, net, resource, amount)
+                crate::fluid_processing::ResourceReceipts::plan(
+                    self.world,
+                    net,
+                    crate::autocrafting::Resource::Fluid(resource.clone()),
+                    amount,
+                )
             });
             let unclaimed = receipts.as_ref().map_or(amount, |plan| plan.unclaimed());
             let (edits, moved, stored) = self.prepare(digital, resource, unclaimed, into_digital);
