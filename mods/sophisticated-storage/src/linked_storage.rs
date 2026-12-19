@@ -32,6 +32,7 @@ const WIRE: &[u8; 4] = b"SSB1";
 const DATA: &str = "moddedmc:data";
 const MARK: &str = "sophisticatedstorage:shared_bank";
 const PORTABLE: &str = "pumpkin:portable_block_entity";
+const RELOCATE_ATTEMPTS: u8 = 8;
 
 static SAVED: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
@@ -40,7 +41,7 @@ static REQUESTS: LazyLock<Mutex<BTreeMap<(usize, i32), Request>>> =
     LazyLock::new(|| Mutex::new(BTreeMap::new()));
 
 static HAS_CARRIED: AtomicBool = AtomicBool::new(false);
-static CARRIED: LazyLock<Mutex<HashMap<(usize, Pos), Mark>>> =
+static CARRIED: LazyLock<Mutex<HashMap<(usize, Pos), CarriedPlacement>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -66,6 +67,23 @@ impl Mark {
             fastnbt::nbt!({"Group": group, "Member": member}),
         );
         Some(())
+    }
+}
+
+#[derive(Clone, Copy)]
+struct CarriedPlacement {
+    mark: Mark,
+    incarnation: u64,
+    attempts: u8,
+}
+
+impl CarriedPlacement {
+    fn retry_after(mut self, result: Option<bool>) -> Option<Self> {
+        if result != Some(false) || self.attempts <= 1 {
+            return None;
+        }
+        self.attempts -= 1;
+        Some(self)
     }
 }
 
@@ -275,7 +293,8 @@ impl SharedBank {
         let endpoint = Endpoint::at(world, position)?;
         archive
             .banks
-            .get(&id)?
+            .get(&id)
+            .filter(|bank| standard(bank.profile))?
             .endpoints
             .get(&mark.member)
             .is_some_and(|current| *current == endpoint)
@@ -604,12 +623,8 @@ fn destination(
         })
 }
 
-fn compatible(primary: &Storage, secondary: &Storage) -> bool {
-    match (primary.is_limited(), secondary.is_limited()) {
-        (false, false) => true,
-        (true, true) => primary.slots == secondary.slots,
-        _ => false,
-    }
+fn standard(storage: &Storage) -> bool {
+    matches!(storage.family, Family::Barrel | Family::Chest) && !storage.is_limited()
 }
 
 fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()> {
@@ -640,7 +655,7 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
         || container.other.is_some()
         || container.snapshot.state != state
         || container.snapshot.incarnation != incarnation
-        || container.storage.family == Family::Shulker
+        || !standard(container.storage)
         || crate::compression::blocks_fallback(&container.snapshot.nbt)
     {
         return None;
@@ -675,8 +690,11 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
         (Linker::Bank(id), None) => {
             let member = archive.allocate()?;
             let bank = archive.banks.get_mut(&id)?;
-            if !compatible(bank.profile, container.storage)
-                || bank.endpoints.values().any(|current| current == &endpoint)
+            if !standard(bank.profile)
+                || bank
+                    .endpoints
+                    .values()
+                    .any(|current| current.dimension != endpoint.dimension || current == &endpoint)
             {
                 return None;
             }
@@ -752,8 +770,18 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
         let custom = filters::compound(components, "minecraft:custom_data")?;
         let payload = filters::compound(custom, PORTABLE)?;
         let mark = Mark::read(payload)?;
+        let cell = event.world.entity_snapshot(event.position)?;
+        let saved = fastnbt::from_bytes(&cell.nbt).ok()?;
+        if Mark::read(&saved)? != mark || !standard(crate::storage(cell.state)?) {
+            return None;
+        }
+        let placement = CarriedPlacement {
+            mark,
+            incarnation: cell.incarnation,
+            attempts: RELOCATE_ATTEMPTS,
+        };
         let mut carried = CARRIED.lock().ok()?;
-        carried.insert((event.world.id(), event.position), mark);
+        carried.insert((event.world.id(), event.position), placement);
         HAS_CARRIED.store(true, Ordering::Release);
         Some(())
     };
@@ -780,53 +808,93 @@ fn relocate_carried(world: World<'_>) {
         HAS_CARRIED.store(!queue.is_empty(), Ordering::Release);
         relocations
     };
-    for (position, mark) in relocations {
-        let _ = relocate(world, position, mark);
+    for (position, placement) in relocations {
+        let result = relocate(world, position, placement);
+        if let Some(retry) = placement.retry_after(result)
+            && let Ok(mut queue) = CARRIED.lock()
+        {
+            // A newer paid placement at this position owns the slot. Otherwise
+            // re-read the archive next tick, but never retarget the native cell.
+            queue.entry((world.id(), position)).or_insert(retry);
+            HAS_CARRIED.store(true, Ordering::Release);
+        }
     }
 }
 
-fn relocate(world: World<'_>, position: Pos, mark: Mark) -> Option<()> {
+/// Some(false) is the single retriable outcome: an exact archive/cell compare
+/// lost after observation. Invalid or replaced placements return None.
+fn relocate(world: World<'_>, position: Pos, placement: CarriedPlacement) -> Option<bool> {
     let cell = world.entity_snapshot(position)?;
+    let mark = placement.mark;
     let saved: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
-    if Mark::read(&saved)? != mark {
+    if cell.incarnation != placement.incarnation || Mark::read(&saved)? != mark {
         return None;
     }
     let key = *KEY.get()?;
     let before = SAVED.get()?.read(&world, key)?;
     let mut archive = Archive::decode(&before)?;
     let bank = archive.banks.get_mut(&mark.group)?;
-    if !compatible(bank.profile, crate::storage(cell.state)?) {
+    if !standard(bank.profile) || !standard(crate::storage(cell.state)?) {
         return None;
     }
     let previous = bank.endpoints.get_mut(&mark.member)?;
     let endpoint = Endpoint::at(world, position)?;
     if *previous == endpoint {
-        return Some(());
+        return Some(true);
     }
-    if previous.dimension == endpoint.dimension {
-        let [x, y, z] = previous.position;
-        if live_marker(world, Pos { x, y, z }) == Some(mark) {
-            return None;
-        }
+    if previous.dimension != endpoint.dimension {
+        return None;
+    }
+    let [x, y, z] = previous.position;
+    if live_marker(world, Pos { x, y, z }) == Some(mark) {
+        return None;
     }
     *previous = endpoint;
     let replacement = archive.encode()?;
-    multi_entity_cas::require_archive()
-        .ok()?
-        .compare_archive(
-            world,
-            &[multi_entity_cas::Participant {
-                position,
-                expected: &cell,
-                replacement: &cell.nbt,
-            }],
-            OutputArchive {
-                key,
-                expected: Some(&before),
-                replacement: &replacement,
+    let committed = multi_entity_cas::require_archive().ok()?.compare_archive(
+        world,
+        &[multi_entity_cas::Participant {
+            position,
+            expected: &cell,
+            replacement: &cell.nbt,
+        }],
+        OutputArchive {
+            key,
+            expected: Some(&before),
+            replacement: &replacement,
+        },
+    );
+    if committed {
+        world.update_comparator_output(position);
+    }
+    Some(committed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relocation_retries_only_the_same_paid_placement_and_expires() {
+        let placement = CarriedPlacement {
+            mark: Mark {
+                group: 3,
+                member: 5,
             },
-        )
-        .then_some(())?;
-    world.update_comparator_output(position);
-    Some(())
+            incarnation: 77,
+            attempts: RELOCATE_ATTEMPTS,
+        };
+        assert!(placement.retry_after(None).is_none());
+        assert!(placement.retry_after(Some(true)).is_none());
+        let mut retry = placement;
+        for attempts in (1..RELOCATE_ATTEMPTS).rev() {
+            retry = retry
+                .retry_after(Some(false))
+                .expect("same placement may retry");
+            assert_eq!(retry.attempts, attempts);
+            assert_eq!(retry.incarnation, placement.incarnation);
+            assert!(retry.mark == placement.mark);
+        }
+        assert!(retry.retry_after(Some(false)).is_none());
+    }
 }
