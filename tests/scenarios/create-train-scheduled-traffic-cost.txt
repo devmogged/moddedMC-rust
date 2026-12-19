@@ -160,14 +160,20 @@ bot input sneak
 bot use 2440 100 2450
 await 8 Reclaimed the Train Schedule
 bot input none
-await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{TrafficNear:1}}}]
+# Released reclaim recreates a schedule from its program, not arbitrary carrier custom data.
+# Bind the first returned schedule to actual Near's physical target (2439,100,2449).
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 entity data: \[B;.*116b, 97b, 114b, 103b, 101b, 116b, 3b, 0b, 0b, 0b, 3b, 0b, 0b, 9b, -121b, 0b, 0b, 0b, 100b, 0b, 0b, 9b, -111b && data get entity tester Inventory[{Slot:0b,id:"create:schedule"}].components."minecraft:custom_data"."moddedmc:data"
+bot hotbar 1
 cmd tp tester 2439.5 101 2438.5 90 35
 await 8 \[bot\] teleported to .*2439\.5.*2438\.5
 bot input sneak
 bot use 2438 100 2438
 await 8 Reclaimed the Train Schedule
 bot input none
-await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{TrafficFar:1}}}]
+await-cmd 8 Found 2 matching items && clear tester create:schedule 0
+bot use-item main
+await-all 8 \[bot\] dialog: .*Current: Destination: Fork \* && \[bot\] dialog: .*Current: Run once
 bot quit
 stop
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
