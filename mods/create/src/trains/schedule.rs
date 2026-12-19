@@ -93,6 +93,10 @@ pub(super) struct Schedule {
     flag: Option<WhistleFlag>,
     #[serde(default)]
     pub(super) automatic: bool,
+    // A selected signal boundary identifies the entered section across reloads;
+    // the live section number is only an index for the current graph.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) reserved_signals: Vec<Selection>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -348,6 +352,7 @@ impl Schedule {
             transit_times,
             flag: None,
             automatic: false,
+            reserved_signals: Vec::new(),
         })
     }
 
@@ -421,6 +426,7 @@ impl Schedule {
             transit_times: unknown_transit_times(),
             flag: None,
             automatic: false,
+            reserved_signals: Vec::new(),
         })
     }
 
@@ -471,6 +477,7 @@ impl Schedule {
             transit_times,
             flag: None,
             automatic: false,
+            reserved_signals: Vec::new(),
         })
     }
 
@@ -494,6 +501,12 @@ impl Schedule {
 
     pub(super) fn active(&self) -> bool {
         !self.finished
+    }
+
+    pub(super) fn clear_reservations(&mut self) -> bool {
+        let had_claims = !self.reserved_signals.is_empty();
+        self.reserved_signals.clear();
+        had_claims
     }
 
     /// Add the front train's carriage count when adopting a rear schedule.
@@ -872,6 +885,7 @@ fn named_destination_keeps_the_selected_station_until_arrival_and_reclaims_the_f
         transit_times: vec![-1],
         flag: None,
         automatic: false,
+        reserved_signals: Vec::new(),
     };
     let saved = fastnbt::to_bytes(&schedule).unwrap();
     schedule = fastnbt::from_bytes(&saved).unwrap();
@@ -1481,23 +1495,34 @@ impl ScheduleRunner {
             return (true, false);
         }
         let Some(destination) = schedule.destination().cloned() else {
-            return (false, false);
+            return (schedule.clear_reservations(), false);
         };
         if repeat_here {
             schedule.arrive();
             return (true, false);
         }
         if self.revision != railway::revision() {
-            self.route = None;
+            let invalidated = self.route.take().is_some();
             self.revision = railway::revision();
             self.retry_at = 0;
+            if invalidated && schedule.clear_reservations() {
+                return (true, false);
+            }
         }
         let Some(graph) = train.graph(network) else {
             self.speed = 0.0;
-            return (false, false);
+            let released = train
+                .schedule
+                .as_mut()
+                .is_some_and(Schedule::clear_reservations);
+            return (released, false);
         };
         let Some(wheel) = train.end_wheel(true) else {
-            return (false, false);
+            let released = train
+                .schedule
+                .as_mut()
+                .is_some_and(Schedule::clear_reservations);
+            return (released, false);
         };
         if self.route.is_none() {
             if !available || time < self.retry_at {
@@ -1515,6 +1540,10 @@ impl ScheduleRunner {
                 None => station::can_schedule(world, content, &destination),
             };
             if !has_destination {
+                let released = train
+                    .schedule
+                    .as_mut()
+                    .is_some_and(Schedule::clear_reservations);
                 if let Some(mail) = train
                     .schedule
                     .as_mut()
@@ -1527,13 +1556,17 @@ impl ScheduleRunner {
                     named.destination = None;
                     return (true, false);
                 }
-                return (false, false);
+                return (released, false);
             }
             let gauges = train.pathfinding_gauges();
             self.route = station_point(world, content, network, &destination).and_then(
                 |(edge, distance)| Route::new(graph, wheel, edge, distance, content, gauges),
             );
             if self.route.is_none() {
+                let released = train
+                    .schedule
+                    .as_mut()
+                    .is_some_and(Schedule::clear_reservations);
                 if let Some(mail) = &mut train.schedule.as_mut().expect("active schedule").mail {
                     mail.destination = None;
                     return (true, false);
@@ -1542,7 +1575,7 @@ impl ScheduleRunner {
                     named.destination = None;
                     return (true, false);
                 }
-                return (false, false);
+                return (released, false);
             }
         }
         let Some(route) = self.route.as_mut() else {
@@ -1555,7 +1588,11 @@ impl ScheduleRunner {
         let Some(edge) = route.leading_edge(graph, wheel) else {
             self.route = None;
             self.speed = 0.0;
-            return (false, false);
+            let released = train
+                .schedule
+                .as_mut()
+                .is_some_and(Schedule::clear_reservations);
+            return (released, false);
         };
         let spans =
             route.path[route.index..]
@@ -1571,11 +1608,25 @@ impl ScheduleRunner {
                     };
                     Some((edge, start, end))
                 });
-        let red = signals
-            .first_scheduled_block(graph, train.id, spans)
-            .map_or(f64::INFINITY, |distance| {
-                (distance - SIGNAL_CLEARANCE).max(0.0)
-            });
+        let braking = self.speed.powi(2) / (2.0 * ACCELERATION);
+        let want_claim = available
+            && train
+                .schedule
+                .as_ref()
+                .is_some_and(|schedule| schedule.reserved_signals.is_empty());
+        let approach = signals.scheduled_approach(
+            graph,
+            train.id,
+            spans,
+            if want_claim {
+                braking.max(TOP_SPEED) + SIGNAL_CLEARANCE
+            } else {
+                -1.0
+            },
+        );
+        let red = approach.block.map_or(f64::INFINITY, |distance| {
+            (distance - SIGNAL_CLEARANCE).max(0.0)
+        });
         let buffers = super::buffer::points(world, network, graph);
         let Some((left, buffer, turn)) = route.distances(
             graph,
@@ -1595,12 +1646,12 @@ impl ScheduleRunner {
                     schedule.record_transit(self.transit_ticks);
                 }
                 schedule.arrive();
+                schedule.reserved_signals.clear();
                 schedule.remove_flag(world, content);
             }
             *self = Self::default();
             return (true, false);
         }
-        let braking = self.speed.powi(2) / (2.0 * ACCELERATION);
         let stop = if available {
             left
         } else {
@@ -1629,6 +1680,14 @@ impl ScheduleRunner {
             self.speed = 0.0;
             return (fuel_changed, false);
         }
+        let reserved = !approach.reserve.is_empty();
+        if reserved {
+            train
+                .schedule
+                .as_mut()
+                .expect("active schedule")
+                .reserved_signals = approach.reserve;
+        }
         // Keep the timetable running even with no player loading the carriage's chunk.
         let moved = train.advance(world, false, graph, step, 0.0, |edge, _| {
             route.next(graph, edge)
@@ -1637,6 +1696,6 @@ impl ScheduleRunner {
             self.speed = 0.0;
         }
         let changed = moved.is_some_and(|distance| distance > 0.0);
-        (changed || fuel_changed, changed)
+        (changed || fuel_changed || reserved, changed)
     }
 }

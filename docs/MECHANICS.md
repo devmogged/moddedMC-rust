@@ -88,6 +88,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Create
 - [x] Crushing wheels crush living entities
+- [x] Crushing wheels return a processed input stack?s crafting remainder once alongside its recipe products.
+  - The [Survival recycling case](../tests/scenarios/create-crushing-container-return.txt) returns the empty bucket with magma and iron nuggets from the shipped lava-bucket recipe. The full depot keeps all three outputs pending across restart, then pays once.
 - [x] Deployers act as a native survival player
 - [x] Kinetics: shafts, cogs, gearboxes, motors
   - [Hand Crank effort](../tests/scenarios/create-hand-crank-grip.txt): the interacting Extendo Grip turns the crank without charging exhaustion. Holding it only in the unused hand still charges the ordinary cost.
@@ -113,7 +115,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   Newly editor-authored schedules default to repeat; existing serialized plans keep their existing mode. [Physical single-stop](../tests/scenarios/create-train-single-repeat.txt) and [named single-stop](../tests/scenarios/create-train-single-named-default-repeat.txt) routes repeat the wait at that stop without returning to the installation station.
 - [x] Reclaimed train schedule progress. The release carries the active itinerary entry on the returned item, resumes it when reinstalled, and lets the player reset to the first entry in the editor.
 - [ ] Train cross-signal route reservations. The release reserves the signal sections along the chosen path through a junction, releasing the claims as the train advances or cancels navigation.
-  A [scheduled train already waits at a cross signal for its selected exit](../tests/scenarios/create-train-cross-signal-selected-exit.txt), even when another exit is clear. This does not reserve the downstream sections.
+  A [scheduled train checks its selected exit](../tests/scenarios/create-train-cross-signal-selected-exit.txt) and reserves the sections leading to it, leaving the alternate exit's own signal green. The [Java case](../tests/client/create-train-cross-signal-selected-exit.txt) checks the visible reserved lamp, an ordinary restart, and arrival. Competing live trains and immediate cold rendering remain open verification cases.
 - [ ] Pause and resume a train schedule with manual takeover. The release pauses the schedule when a player takes the controls and resumes the retained itinerary when the player next uses the seated conductor.
 - [ ] Palettes and doors
   - Server checks cover [station direction and manual toggles](../tests/scenarios/create-train-door-controls.txt), [floor settings](../tests/scenarios/create-elevator-door-controls.txt) and [paired sliding doors](../tests/scenarios/create-moving-sliding-doors.txt) through assembly and restart.
@@ -400,6 +402,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] A placed backpack can [deploy a temporary bed, sleep without rebinding spawn and pack it again](../tests/scenarios/sophisticated-backpacks-sleeping.txt). The [crafting and dyeing](../tests/scenarios/sophisticated-backpacks-sleeping-crafting.txt), [teardown](../tests/scenarios/sophisticated-backpacks-sleeping-teardown.txt) and [deployment recovery](../tests/fixtures/sophisticated-backpacks-deploy.toml) checks cover the upgrade.
 - [x] A [carried backpack](../tests/scenarios/sophisticated-backpacks-sleeping-carried.txt) places itself and both bed halves together. Sneak pickup returns the backpack and removes both halves in one transaction. The [two-way recovery check](../tests/fixtures/sophisticated-backpacks-deploy-carried.toml) verifies the original slot and total inventory count against the three blocks.
 - [ ] Remaining upgrades, including direct roll and accessory-slot deployment. [Shared constructor arguments](../mods/sophisticated-backpacks/settings-rules.json) now supply tier-specific filter counts, row widths, magnet ranges and advanced Jukebox capacity. [Refill](../tests/scenarios/sophisticated-backpacks-linked-refill.txt), [Magnet](../tests/scenarios/sophisticated-backpacks-magnet-custody.txt) and [Alchemy](../tests/scenarios/sophisticated-backpacks-alchemy-native.txt) have server checks.
+- [ ] Ender Linker enrollment by secondary inventory click in either cursor direction, and by the original linker-plus-endpoint crafting recipe.
+- [ ] Stacked Ender Linkers split off one bound linker when targeting placed storage, with delivery to inventory or the ground when full.
 - [ ] Client parity
 
 ## Sophisticated Storage

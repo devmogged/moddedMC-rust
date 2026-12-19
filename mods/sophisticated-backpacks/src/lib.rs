@@ -1564,6 +1564,11 @@ enum OpenRequest {
         expected_state: u32,
         creative: bool,
     },
+    LinkPlaced {
+        cell: placed_transfer::Session,
+        slot: u8,
+        raw: Vec<u8>,
+    },
     Pickup {
         position: moddedmc_api::Pos,
         state: u32,
@@ -2909,6 +2914,7 @@ fn open(
         OpenRequest::Fresh { .. }
         | OpenRequest::Place { .. }
         | OpenRequest::Pickup { .. }
+        | OpenRequest::LinkPlaced { .. }
         | OpenRequest::TankCursor { .. }
         | OpenRequest::XpExchange { .. }
         | OpenRequest::ToggleBed { .. }
@@ -2963,6 +2969,7 @@ fn open(
         OpenRequest::Fresh { .. }
         | OpenRequest::Place { .. }
         | OpenRequest::Pickup { .. }
+        | OpenRequest::LinkPlaced { .. }
         | OpenRequest::TankCursor { .. }
         | OpenRequest::XpExchange { .. }
         | OpenRequest::ToggleBed { .. }
@@ -6794,6 +6801,9 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
                 let request = match request {
                     OpenRequest::Place { position, raw, facing, waterlogged, expected_state, creative } => {
                         return placed_transfer::place_held(world, e, position, &raw, facing, waterlogged, expected_state, creative);
+                    }
+                    OpenRequest::LinkPlaced { cell, slot, raw } => {
+                        return placed_transfer::link_placed(world, e, owner, cell, slot, &raw) == Some(true);
                     }
                     OpenRequest::Pickup { position, state, incarnation, selected } => {
                         return placed_transfer::pickup_observed(world, e, position, state, incarnation, selected);

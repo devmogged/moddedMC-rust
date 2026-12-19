@@ -8,14 +8,18 @@ use std::path::Path;
 
 const WORLD_MODS: &str = "moddedmc/mods.txt";
 
-/// Refuses a world last opened with a mod that is not loaded now, then records the loaded mods.
-pub fn check_and_record(world: &Path, loaded: &HashSet<String>) -> io::Result<()> {
+fn read(path: &Path) -> io::Result<String> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(text),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Refuses a world last opened with a mod that is not loaded now. Writes nothing.
+pub fn check(world: &Path, loaded: &HashSet<String>) -> io::Result<()> {
     let path = world.join(WORLD_MODS);
-    let saved = match fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(error),
-    };
+    let saved = read(&path)?;
     let mut missing: Vec<&str> = saved
         .lines()
         .map(str::trim)
@@ -25,11 +29,17 @@ pub fn check_and_record(world: &Path, loaded: &HashSet<String>) -> io::Result<()
         missing.sort_unstable();
         missing.dedup();
         return Err(io::Error::other(format!(
-            "the world was saved with mods that did not load: {}. Put them back in mods/, or remove their lines from {} to drop their content",
-            missing.join(", "),
-            path.display()
+            "the world was saved with mods that did not load: {}. Put them back in mods/ (docs/PACKS.md explains removing a mod)",
+            missing.join(", ")
         )));
     }
+    Ok(())
+}
+
+/// Records the loaded mods once every startup check has passed.
+pub fn record(world: &Path, loaded: &HashSet<String>) -> io::Result<()> {
+    let path = world.join(WORLD_MODS);
+    let saved = read(&path)?;
     let mut ids: Vec<&str> = loaded.iter().map(String::as_str).collect();
     ids.sort_unstable();
     let text = ids.iter().fold(String::new(), |mut text, id| {
@@ -59,14 +69,15 @@ mod tests {
     #[test]
     fn refuses_a_world_missing_a_recorded_mod_and_keeps_the_record() -> io::Result<()> {
         let world = tempfile::tempdir()?;
-        let record = world.path().join(WORLD_MODS);
-        check_and_record(world.path(), &mods(&["create", "jei"]))?;
-        let refused = check_and_record(world.path(), &mods(&["jei"]));
+        let saved = world.path().join(WORLD_MODS);
+        record(world.path(), &mods(&["create", "jei"]))?;
+        let refused = check(world.path(), &mods(&["jei"]));
         assert!(refused.is_err_and(|error| error.to_string().contains("did not load: create.")));
-        assert_eq!(fs::read_to_string(&record)?, "create\njei\n");
+        assert_eq!(fs::read_to_string(&saved)?, "create\njei\n");
         // Adding a mod is fine and joins the record.
-        check_and_record(world.path(), &mods(&["create", "jei", "quark"]))?;
-        assert_eq!(fs::read_to_string(&record)?, "create\njei\nquark\n");
+        check(world.path(), &mods(&["create", "jei", "quark"]))?;
+        record(world.path(), &mods(&["create", "jei", "quark"]))?;
+        assert_eq!(fs::read_to_string(&saved)?, "create\njei\nquark\n");
         Ok(())
     }
 }

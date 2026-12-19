@@ -566,6 +566,9 @@ fn apply(
             } else {
                 front.wheel_gaps.clear();
             }
+            if let Some(schedule) = &mut front.schedule {
+                schedule.clear_reservations();
+            }
             let schedule = super::schedule::Schedule::transfer_to_rear(&mut front.schedule, split);
             let operator = if schedule.is_some() {
                 front.operator.take()
@@ -606,6 +609,12 @@ fn apply(
             let mut rear = data.trains.remove(rear);
             let front = data.trains.iter_mut().find(|train| train.id == front_id)?;
             let split = front.carriages.len();
+            for schedule in [&mut front.schedule, &mut rear.schedule]
+                .into_iter()
+                .flatten()
+            {
+                schedule.clear_reservations();
+            }
             let network = super::railway::read(&world).ok()?;
             front.remember_wheel_gaps(&network);
             rear.remember_wheel_gaps(&network);
