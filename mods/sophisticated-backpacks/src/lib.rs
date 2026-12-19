@@ -5181,13 +5181,14 @@ fn open(
         },
         bag: Some(bag.clone()),
     };
-    // Reopening would return a freshly crafted result or exchanged container
-    // to the first empty inventory slot. Refresh the same view in place.
+    // Keep a crafted result or a guest's exchanged container on their cursor.
+    // The existing owner tank flow deliberately returns to inventory on reopen.
     if let OpenRequest::From {
         context: previous, ..
     } = request
         && previous.page == page
-        && let Some(index) = processing::recipe_index(page).or_else(|| tank::index(page))
+        && let Some(index) = processing::recipe_index(page)
+            .or_else(|| previous.guest_holder.and_then(|_| tank::index(page)))
     {
         next.context.menu = previous.menu;
         if next.context != previous {
