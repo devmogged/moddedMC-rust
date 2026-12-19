@@ -747,7 +747,14 @@ impl Mod for Create {
             .ok_or(RegistrationError::InvalidDefinition)?;
         interaction.on_use_on_block(registry, use_on_block)?;
         interaction.on_pre_use_on_block(registry, pre_use_on_block)?;
-        interaction.on_pre_use_living(registry, logistics_stock::use_seated_keeper)?;
+        interaction.on_pre_use_living(registry, |context| {
+            let result = trains::use_conductor(context);
+            if result == UseResult::Pass {
+                logistics_stock::use_seated_keeper(context)
+            } else {
+                result
+            }
+        })?;
         interaction.on_block_attack_start(registry, clipboard::attack_start)?;
         interaction.on_pre_use_ray(registry, |context| {
             weighted_ejector::targeting::use_ray(context)

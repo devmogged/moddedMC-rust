@@ -51,3 +51,40 @@ pub(crate) use railway::{
     RailUpdates, rebuild_at, register as register_saved, require as require_saved, summary,
 };
 pub(super) use runtime::{describe_state, placed_state, register};
+
+pub(crate) fn use_conductor(
+    ctx: &mut moddedmc_api::interaction::UseMob<'_>,
+) -> moddedmc_api::interaction::UseResult {
+    use moddedmc_api::interaction::UseResult;
+    let (Some(player), Some(rider)) = (ctx.player, ctx.mob) else {
+        return UseResult::Pass;
+    };
+    if !ctx.main_hand || driving::game_mode(player) == Some(3) || !driving::live_nonplayer(rider) {
+        return UseResult::Pass;
+    }
+    let Some(carrier) = rider.vehicle().filter(|&carrier| {
+        crate::ENTITIES.get().and_then(|entities| {
+            entities.with_entity(ctx.world, carrier, crate::seat::is_train_carrier)
+        }) == Some(true)
+    }) else {
+        return UseResult::Pass;
+    };
+    match crate::with_world(ctx.world, |kinetics| {
+        kinetics
+            .train_runtime
+            .resume_from_conductor(ctx.world, carrier)
+    }) {
+        Some(true) => {
+            driving::message(player, "Train Schedule resumed");
+            UseResult::Success
+        }
+        Some(false) => {
+            driving::message(
+                player,
+                "Release the train controls before resuming the schedule",
+            );
+            UseResult::Fail
+        }
+        None => UseResult::Pass,
+    }
+}

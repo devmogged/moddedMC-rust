@@ -115,7 +115,7 @@ struct RemoteInput {
     horn: bool,
 }
 
-fn live_nonplayer(rider: Entity<'_>) -> bool {
+pub(super) fn live_nonplayer(rider: Entity<'_>) -> bool {
     rider.view().is_some_and(|view| {
         view.kind & (moddedmc_api::entities::ENTITY_PLAYER | moddedmc_api::entities::ENTITY_LIVING)
             == moddedmc_api::entities::ENTITY_LIVING
@@ -823,13 +823,17 @@ impl TrainRuntime {
     }
 
     fn mount_driver(&mut self, world: World<'_>, train: &Train, player: Entity<'_>) -> bool {
-        if self
-            .schedules
-            .get(&train.id)
-            .is_some_and(ScheduleRunner::moving)
-        {
+        if game_mode(player) == Some(3) || !self.flush_dock_cargo(world) {
             return false;
         }
+        let take_over = train
+            .schedule
+            .as_ref()
+            .is_some_and(|schedule| schedule.running());
+        let current_speed = self
+            .schedules
+            .get(&train.id)
+            .map_or(0.0, ScheduleRunner::speed);
         let (Some(displays), Some(carriage)) = (DISPLAYS.get(), train.cab()) else {
             return false;
         };
@@ -846,11 +850,33 @@ impl TrainRuntime {
             displays.remove(world, seat_id);
             return false;
         }
+        if take_over {
+            let paused = station::read(world).is_some_and(|mut data| {
+                let Some(schedule) = data
+                    .trains
+                    .iter_mut()
+                    .find(|saved| saved.id == train.id)
+                    .and_then(|saved| saved.schedule.as_mut())
+                    .filter(|schedule| schedule.running())
+                else {
+                    return false;
+                };
+                schedule.paused = true;
+                station::write(world, &data)
+            });
+            if !paused {
+                player.stop_riding();
+                displays.remove(world, seat_id);
+                return false;
+            }
+            self.schedules.remove(&train.id);
+            self.refresh(world);
+        }
         let mut driver = Driver {
             player: player.id(),
             seat: seat_id,
             carriage,
-            speed: 0.0,
+            speed: current_speed,
             forward: true,
             reversing: false,
             remote: None,
@@ -863,6 +889,36 @@ impl TrainRuntime {
         }
         self.drivers.insert(train.id, driver);
         true
+    }
+
+    /// A vanilla mob mounted in a captured conductor seat is the released
+    /// schedule interaction target. Nearby seats/mobs cannot resume a train.
+    pub(super) fn resume_from_conductor(&mut self, world: World<'_>, carrier: i32) -> Option<bool> {
+        if !self.flush_dock_cargo(world) {
+            return None;
+        }
+        let mut data = station::read(world)?;
+        let train = data.trains.iter_mut().find(|train| {
+            train
+                .schedule
+                .as_ref()
+                .is_some_and(|schedule| schedule.active() && schedule.paused)
+                && train
+                    .carriages
+                    .iter()
+                    .any(|carriage| carriage.seated_cabs(world, carrier).is_some())
+        })?;
+        let id = train.id;
+        if self.has_driver(world, id) {
+            return Some(false);
+        }
+        train.schedule.as_mut()?.paused = false;
+        if !station::write(world, &data) {
+            return Some(false);
+        }
+        self.reset_schedule_runner(id);
+        self.refresh(world);
+        Some(true)
     }
 
     pub(super) fn tick(
@@ -964,7 +1020,7 @@ impl TrainRuntime {
             train
                 .schedule
                 .as_ref()
-                .is_some_and(|schedule| schedule.active())
+                .is_some_and(|schedule| schedule.running())
         });
         self.observers.sync(world, content, events);
         let driving = scheduled || !self.drivers.is_empty();
@@ -1096,7 +1152,7 @@ impl TrainRuntime {
                     if !train
                         .schedule
                         .as_ref()
-                        .is_some_and(|schedule| schedule.active())
+                        .is_some_and(|schedule| schedule.running())
                     {
                         continue;
                     }
