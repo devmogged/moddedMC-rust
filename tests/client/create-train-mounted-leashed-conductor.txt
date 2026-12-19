@@ -48,14 +48,17 @@ cmd setblock 5 153 0 create:red_seat
 # Setup uses the same real, addressed glue placements as the native case so
 # the Java action under test is the mounted seat, not two glue clicks.
 bot join Builder
+cmd op Builder
+cmd gamemode creative Builder
 cmd tp Builder 4.5 151 2.5
 bot Builder await-teleport
 cmd item replace entity Builder hotbar.0 with create:super_glue
 bot Builder hotbar 0
+bot Builder expect inventory-within 5 slot 36 create:super_glue 1
 tick 2
 bot Builder use 5 152 0 south
 tick 2
-cmd data get entity Builder SelectedItem.components."minecraft:custom_data"."moddedmc:data"
+cmd data get entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 expect following entity data:
 bot Builder use 4 153 0 south
 tick 2
