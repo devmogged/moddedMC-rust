@@ -99,6 +99,7 @@ client camera {"pos":[3.5,150,3.5],"yaw":180,"pitch":26}
 client wait_chunks
 cmd execute if block 2 150 0 minecraft:lava_cauldron if block -2 150 0 minecraft:cauldron if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:0b}].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}]
 expect Test passed
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:64000L}]}}
 cmd setblock 3 150 1 minecraft:cauldron
 cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
 client hotbar_select {"slot":0}
@@ -109,12 +110,26 @@ cmd execute if block 3 150 1 minecraft:water_cauldron[level=3] if data entity Te
 expect Test passed
 cmd setblock 4 150 1 refinedstorage:importer[facing=west]
 tick 80
-cmd execute if block 3 150 1 minecraft:cauldron if block -2 150 0 minecraft:water_cauldron[level=3] unless data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:0b}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:1b}].progress.expected[{amount:1L,item:{id:"minecraft:water_bucket"}}]
+cmd execute if block 3 150 1 minecraft:cauldron if block -2 150 0 minecraft:water_cauldron[level=3] if data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:64000L}] unless data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:0b}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:1b}].progress.expected[{amount:1L,item:{id:"minecraft:water_bucket"}}]
 expect Test passed
 client camera {"pos":[-1.5,150,2.5],"yaw":180,"pitch":26}
 client look_at {"pos":[-1.5,150.6,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[-2,150,0]}
 client screenshot {"name":"typed-processing-root-receives-child-water"}
+cmd data get block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.pendingSinks[0]
+expect following block data: -[1-9]\d+L$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[-1.5,150,2.5],"yaw":180,"pitch":26}
+client wait_chunks
+client look_at {"pos":[-1.5,150.6,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2,150,0]}
+cmd execute if block -2 150 0 minecraft:water_cauldron[level=3] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+expect Test passed
+cmd data get block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.pendingSinks[0]
+expect following block data: -[1-9]\d+L$
 client-step 10 use {"ticks":1}
 cmd execute if block -2 150 0 minecraft:cauldron if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
 expect Test passed
@@ -126,7 +141,7 @@ client-step 10 slot_click {"slot":54,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
 client-step 10 close_screen
 tick 65
-cmd execute unless data block -1 150 0 refinedstorage_autocrafting.tasks[0] if block -2 150 0 minecraft:cauldron if block 2 150 0 minecraft:lava_cauldron unless data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block -1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"},amount:1L}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}]
+cmd execute unless data block -1 150 0 refinedstorage_autocrafting.tasks[0] if block -2 150 0 minecraft:cauldron if block 2 150 0 minecraft:lava_cauldron if data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:64000L}] unless data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block -1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"},amount:1L}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}]
 expect Test passed
 client camera {"pos":[-0.5,150,2.5],"yaw":180,"pitch":26}
 client look_at {"pos":[-0.5,150.5,0.5]}

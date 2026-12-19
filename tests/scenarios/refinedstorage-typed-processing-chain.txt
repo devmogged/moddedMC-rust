@@ -102,6 +102,7 @@ stop
 start
 cmd forceload add -7 -7 7 7
 await-cmd 30 ^Test passed$ && execute if block 2 150 0 minecraft:lava_cauldron if block -2 150 0 minecraft:cauldron if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:0b}].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}]
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:64000L}]}}
 cmd setblock 3 150 1 minecraft:cauldron
 botstart tester
 await 30 \[bot\] joined as tester
@@ -115,7 +116,18 @@ cmd tick freeze
 cmd setblock 4 150 1 refinedstorage:importer[facing=west]
 cmd tick step 80
 cmd tick unfreeze
-await-cmd 25 \bRS_TYPED_CHILD_PAID_ROOT$ && execute if block 3 150 1 minecraft:cauldron if block -2 150 0 minecraft:water_cauldron[level=3] unless data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:0b}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:1b}].progress.expected[{amount:1L,item:{id:"minecraft:water_bucket"}}] run say RS_TYPED_CHILD_PAID_ROOT
+await-cmd 25 \bRS_TYPED_CHILD_PAID_ROOT$ && execute if block 3 150 1 minecraft:cauldron if block -2 150 0 minecraft:water_cauldron[level=3] if data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:64000L}] unless data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:0b}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:1b}].progress.expected[{amount:1L,item:{id:"minecraft:water_bucket"}}] run say RS_TYPED_CHILD_PAID_ROOT
+await-cmd 8 following block data: -[1-9]\d+L$ && data get block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.pendingSinks[0]
+bot quit
+stop
+
+start
+cmd forceload add -7 -7 7 7
+await-cmd 25 ^Test passed$ && execute if block -2 150 0 minecraft:water_cauldron[level=3] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:water_bucket"}}]
+await-cmd 8 following block data: -[1-9]\d+L$ && data get block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.pendingSinks[0]
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
 cmd tp tester -1.5 150 2.5 180 0
 await 8 \[bot\] teleported to .*-1\.5.*2\.5
 bot use -2 150 0 south
@@ -127,7 +139,7 @@ wait 0.3
 bot inventory-click 0 left
 wait 0.3
 bot inventory-close
-await-cmd 25 \bRS_CHAIN_RETURNS_ONLY_BUCKET$ && execute unless data block -1 150 0 refinedstorage_autocrafting.tasks[0] if block -2 150 0 minecraft:cauldron if block 2 150 0 minecraft:lava_cauldron unless data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block -1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"},amount:1L}] run say RS_CHAIN_RETURNS_ONLY_BUCKET
+await-cmd 25 \bRS_CHAIN_RETURNS_ONLY_BUCKET$ && execute unless data block -1 150 0 refinedstorage_autocrafting.tasks[0] if block -2 150 0 minecraft:cauldron if block 2 150 0 minecraft:lava_cauldron if data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:64000L}] unless data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block -1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"},amount:1L}] run say RS_CHAIN_RETURNS_ONLY_BUCKET
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop
