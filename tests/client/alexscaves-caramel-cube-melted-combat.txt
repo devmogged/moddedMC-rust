@@ -26,7 +26,10 @@ cmd data merge entity @e[tag=caramel_parent,limit=1] {Health:16f}
 cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_caramel_cube"}] if entity @e[tag=caramel_parent,nbt={Health:16f,attributes:[{id:"minecraft:max_health",base:16d}]}] unless entity @e[type=alexscaves:melted_caramel]
 expect ^Test passed$
 # Aim inside even the stock carrier's smaller pre-dimension-sync hitbox.
-client camera {"pos":[1032.5,150,1034.55],"yaw":180,"pitch":32}
+# Position through the server, then aim from the actual position. Do not require
+# exact feet through the real large slime's tiny contact push.
+cmd tp TestClient 1032.5 150 1034.55 180 32
+client wait_ticks {"ticks":3}
 client look_at {"pos":[1032.5,150.25,1032.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
 client attack {"ticks":1}
@@ -36,7 +39,9 @@ expect ^Test passed\. Count: 3$
 # Step to a vantage looking down at the actual splash; the actor is never
 # swapped out for a block, and the display does not extend the physical life.
 cmd tp @e[tag=caramel_parent,limit=1] 1027.5 150 1037.5
-client camera {"pos":[1034.5,151.9,1034.5],"yaw":135,"pitch":55}
+# The real player stays on the floor, not a floating spectator position.
+cmd tp TestClient 1034.5 150 1034.5 135 39
+client wait_ticks {"ticks":3}
 client wait_chunks
 client screenshot {"name":"caramel-cube-fresh-puddles"}
 tick 120
