@@ -175,6 +175,55 @@ await-cmd 10 helper has 2 experience points && experience query helper points
 await-cmd 10 tester has 0 experience points && experience query tester points
 await-cmd 10 tester has 4 experience levels && experience query tester levels
 await-cmd 10 ^Test passed$ && execute unless data entity helper Inventory[{id:"minecraft:raw_gold"}] unless data entity helper Inventory[{id:"minecraft:coal"}] if data entity tester Inventory[{Slot:102b,id:"sophisticatedbackpacks:netherite_backpack"}]
+# The other native furnace kinds use their own accepted recipe and output.
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 10 minecraft:anvil 1
+cmd item replace entity helper hotbar.4 with sophisticatedbackpacks:smoking_upgrade
+cmd item replace entity helper hotbar.5 with sophisticatedbackpacks:blasting_upgrade
+cmd item replace entity helper hotbar.6 with minecraft:beef
+cmd item replace entity helper hotbar.7 with minecraft:raw_iron
+cmd item replace entity helper hotbar.8 with minecraft:coal 2
+# The pack's default furnace_upgrades|1 applies to the guest too. A refused
+# second station must stay in their hand/inventory. Exchange the installed one.
+bot expect inventory-within 8 slot 85 sophisticatedbackpacks:smoking_upgrade 1
+bot inventory-click 85 shift-left
+bot expect inventory-within 8 slot 11 minecraft:furnace 1
+await-cmd 8 ^Test passed$ && execute if data entity helper Inventory[{Slot:4b,id:"sophisticatedbackpacks:smoking_upgrade"}]
+bot inventory-click 1 shift-left
+bot expect inventory-within 8 slot 11 minecraft:air 0
+bot inventory-click 85 shift-left
+bot expect inventory-within 8 slot 11 minecraft:smoker 1
+await 10 expect inventory ok slot 11 smoker 1
+bot inventory-click 11 left
+bot expect inventory-within 8 slot 10 minecraft:air 0
+bot inventory-click 87 left
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 minecraft:beef 1
+bot inventory-click 89 right
+bot inventory-click 1 left
+bot expect inventory-within 20 slot 2 minecraft:cooked_beef 1
+await 22 expect inventory ok slot 2 cooked_beef 1
+bot inventory-click 2 shift-left
+await-cmd 8 Found 1 matching item && clear helper minecraft:cooked_beef 0
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 11 minecraft:smoker 1
+bot inventory-click 1 shift-left
+bot expect inventory-within 8 slot 11 minecraft:air 0
+bot inventory-click 86 shift-left
+bot expect inventory-within 8 slot 11 minecraft:blast_furnace 1
+await 10 expect inventory ok slot 11 blast_furnace 1
+bot inventory-click 11 left
+bot expect inventory-within 8 slot 10 minecraft:air 0
+bot inventory-click 88 left
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 minecraft:raw_iron 1
+bot inventory-click 89 left
+bot inventory-click 1 left
+bot expect inventory-within 20 slot 2 minecraft:iron_ingot 1
+await 22 expect inventory ok slot 2 iron_ingot 1
+bot inventory-click 2 shift-left
+await-cmd 8 Found 1 matching item && clear helper minecraft:iron_ingot 0
+await-cmd 8 ^Test passed$ && execute unless data entity helper Inventory[{id:"minecraft:beef"}] unless data entity helper Inventory[{id:"minecraft:raw_iron"}] unless data entity helper Inventory[{id:"minecraft:coal"}] if data entity helper Inventory[{id:"sophisticatedbackpacks:smoking_upgrade",count:1}] if data entity helper Inventory[{id:"sophisticatedbackpacks:smelting_upgrade",count:1}] unless data entity helper Inventory[{id:"sophisticatedbackpacks:blasting_upgrade"}]
 bot inventory-close
 bot quit
 botselect tester
