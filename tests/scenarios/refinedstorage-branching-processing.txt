@@ -79,6 +79,13 @@ cmd tp tester -0.5 150 2.5 180 0
 await 8 \[bot\] teleported to
 bot use -1 150 0 south
 await 8 Autocrafter Pattern installed
+# Four distinct real machine-side policies, on the existing authored providers.
+cmd data modify block 5 150 0 refinedstorage_autocrafting.lm set value 1
+cmd data modify block 1 150 0 refinedstorage_autocrafting.lm set value 2
+cmd data modify block -1 150 0 refinedstorage_autocrafting.lm set value 4
+cmd data modify block 3 150 -1 refinedstorage_autocrafting.lm set value 5
+cmd setblock 3 151 -1 minecraft:redstone_block
+await-cmd 12 ^Test passed$ && execute if data block -1 150 0 refinedstorage_autocrafting{lm:4,locked:1b} if data block 3 150 -1 refinedstorage_autocrafting{lm:5,locked:1b}
 bot use -1 150 0 south
 wait 0.5
 bot expect slot 0 minecraft:water_bucket 1
@@ -86,6 +93,12 @@ bot inventory-click 0 left
 await 8 Autocrafting task started
 bot inventory-close
 await-cmd 25 ^Test passed$ && execute if data block 6 150 0 refinedstorage_interface.stock."0".id unless data block 3 150 -2 refinedstorage_interface.stock."0" unless data block 2 150 0 refinedstorage_interface.stock."0" unless data block -2 150 0 refinedstorage_interface.stock."0"
+# A real falling pulse, not a continuously-powered machine, admits the second nugget.
+await-cmd 15 ^Test passed$ && execute if data block 5 150 0 refinedstorage_autocrafting{lm:1,locked:1b} if data block 6 150 0 refinedstorage_interface.stock."0"{id:"minecraft:iron_nugget",count:1}
+cmd setblock 5 151 0 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if data block 5 150 0 refinedstorage_autocrafting{wp:1b,locked:1b} if data block 6 150 0 refinedstorage_interface.stock."0"{count:1}
+cmd setblock 5 151 0 minecraft:air
+await-cmd 15 ^Test passed$ && execute if data block 6 150 0 refinedstorage_interface.stock."0"{id:"minecraft:iron_nugget",count:2} if data block 5 150 0 refinedstorage_autocrafting{wp:0b,locked:1b}
 cmd tp tester -2.5 150 -2.5 0 0
 await 8 \[bot\] teleported to
 cmd item replace entity tester hotbar.0 with minecraft:stick
@@ -105,6 +118,9 @@ wait 0.25
 bot inventory-click 0 left
 wait 0.3
 bot inventory-close
+# The powered low-signal feeder must not dispatch. Its sibling is independent.
+await-cmd 20 ^Test passed$ && execute unless data block 3 150 -2 refinedstorage_interface.stock."0" if data block 3 150 -1 refinedstorage_autocrafting{locked:1b} if data block 2 150 0 refinedstorage_interface.stock."0"{id:"minecraft:stick",count:1} if data block 1 150 0 refinedstorage_autocrafting{lm:2,locked:1b}
+cmd setblock 3 151 -1 minecraft:air
 await-cmd 25 ^Test passed$ && execute if data block 3 150 -2 refinedstorage_interface.stock."0"{id:"minecraft:stick",count:1} if data block 2 150 0 refinedstorage_interface.stock."0"{id:"minecraft:stick",count:1} unless data block -2 150 0 refinedstorage_interface.stock."0" if data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0]
 cmd tp tester -2.5 150 -2.5 0 0
 await 8 \[bot\] teleported to
@@ -141,6 +157,9 @@ bot hotbar 0
 bot use 3 150 1 south
 await-cmd 12 ^Test passed$ && execute if block 3 150 1 minecraft:water_cauldron[level=3] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
 cmd setblock 4 150 1 refinedstorage:importer[facing=west]
+# The root has both distinct paid resources, but needs high signal to admit either.
+await-cmd 25 ^Test passed$ && execute if block 3 150 1 minecraft:cauldron if data block -1 150 0 refinedstorage_autocrafting{lm:4,locked:1b} if data block -1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1000L,item:{fluid:"minecraft:water"}}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:stick",components:{"minecraft:custom_data":{PatternSeal:111}}}}] unless data block -2 150 0 refinedstorage_interface.stock."0"
+cmd setblock -1 151 0 minecraft:redstone_block
 await-cmd 25 ^Test passed$ && execute if block 3 150 1 minecraft:cauldron if data block -2 150 0 refinedstorage_interface.stock."0"{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PatternSeal:111}}} if data block -2 150 0 refinedstorage_interface.stock."1"[{id:"minecraft:water",amount:1000L}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:1b}].progress.expected[{amount:1L,item:{id:"minecraft:water_bucket"}}]
 cmd tp tester -1.5 150 2.5 180 0
 await 8 \[bot\] teleported to

@@ -66,6 +66,13 @@ await 8 Autocrafter Pattern installed
 bot use 2161 100 2152
 wait 0.4
 bot expect slot 0 minecraft:water_bucket 1
+# Original third mode switch from Never: lock until the physical output is received.
+bot inventory-click 52 left
+wait 0.3
+bot inventory-click 52 left
+wait 0.3
+bot inventory-click 52 left
+await-cmd 8 following block data: 3$ && data get block 2161 100 2152 refinedstorage_autocrafting.lm
 bot inventory-click 0 left
 await 8 Missing resources for this craft
 bot inventory-close
@@ -86,6 +93,10 @@ cmd forceload add 2156 2148 2171 2162
 await-cmd 30 following block data: 1000L$ && data get block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[0].amount
 cmd setblock 2162 100 2152 minecraft:cauldron
 await-cmd 15 ^Test passed$ && execute if block 2162 100 2152 minecraft:water_cauldron[level=3] unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[0]
+await-cmd 8 following block data: 1b$ && data get block 2161 100 2152 refinedstorage_autocrafting.locked
+stop
+start
+await-cmd 20 ^Test passed$ && execute if block 2162 100 2152 minecraft:water_cauldron[level=3] if data block 2161 100 2152 refinedstorage_autocrafting{locked:1b,lm:3} if data block 2161 100 2152 refinedstorage_autocrafting.tasks[0]
 botstart tester
 await 30 \[bot\] joined as tester
 cmd tp tester 2161.5 100 2150.5 0 0
@@ -108,6 +119,7 @@ bot inventory-close
 await-cmd 15 following block data: \[\]$ && data get block 2161 100 2152 refinedstorage_autocrafting.tasks
 await-cmd 8 following block data: 1L$ && data get block 2160 100 2151 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"}}].amount
 await-cmd 8 ^Test passed$ && execute if block 2162 100 2152 minecraft:cauldron unless data block 2159 100 2152 refinedstorage_storage_block.fluids[0]
+await-cmd 12 following block data: 0b$ && data get block 2161 100 2152 refinedstorage_autocrafting.locked
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop
