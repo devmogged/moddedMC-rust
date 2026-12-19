@@ -1203,7 +1203,10 @@ mod tests {
         let mut want = item.clone();
         compound_at_mut(compound_at_mut(&mut want, "components").unwrap(), CUSTOM)
             .unwrap()
-            .insert("sophisticatedbackpacks:sleeping_bag_color".into(), Value::Int(0x00ff00));
+            .insert(
+                "sophisticatedbackpacks:sleeping_bag_color".into(),
+                Value::Int(0x00ff00),
+            );
         assert_eq!(actual, want);
         assert_eq!(plan.colors, [0x00ff00, NO_TINT]);
         assert_eq!(plan.parts, [0, 24, 0]);
@@ -1211,15 +1214,23 @@ mod tests {
         assert_eq!(plan.remaining_credit, [0; 3]);
         assert!(sleeping::finish(actual, [0x00ff00, 0], [0; 3], [1; 3]).is_none());
         assert!(sleeping::finish(item.clone(), [NO_TINT, 1], [0; 3], [1; 3]).is_none());
-        assert!(sleeping::finish(item.clone(), [sleeping::DEFAULT_COLOR, 1], [0; 3], [1; 3]).is_none());
+        assert!(
+            sleeping::finish(item.clone(), [sleeping::DEFAULT_COLOR, 1], [0; 3], [1; 3]).is_none()
+        );
         assert!(sleeping::finish(item, [0x00ff00, 1], [0, 23, 0], [1, 0, 1]).is_none());
     }
 
     #[test]
     fn sleeping_upgrade_refuses_deployed_or_malformed_color_without_replacing_state() {
         for (key, value) in [
-            ("sophisticatedbackpacks:sleeping_bag_deployment", Value::Compound(Compound::new())),
-            ("sophisticatedbackpacks:sleeping_bag_color", Value::String("red".into())),
+            (
+                "sophisticatedbackpacks:sleeping_bag_deployment",
+                Value::Compound(Compound::new()),
+            ),
+            (
+                "sophisticatedbackpacks:sleeping_bag_color",
+                Value::String("red".into()),
+            ),
         ] {
             let item = bed_workpiece(Compound::from([(key.into(), value)]));
             assert!(sleeping::finish(item, [0xff0000, NO_TINT], [0; 3], [1; 3]).is_none());
