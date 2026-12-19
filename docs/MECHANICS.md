@@ -162,6 +162,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Honor the released manual train speed modifier when driving a train. The configured straight-speed multiplier also caps manual turn speed, independently of automatic schedules.
 - [ ] Honor the release's configurable hostile-mob seating rule.
 - [ ] Ordinary trains derail on contact and can be recovered by relocating a wreck with a wrench. The release retains both trains and does not automatically clear the wrecks after a restart.
+  The [native](../tests/scenarios/create-ordinary-train-collision.txt) and [stock Java](../tests/client/create-ordinary-train-collision.txt) cases collide a moving and a parked standard train on the same straight track, then recover only one wreck and confirm both positions stay distinct after reconnecting. Collisions on curves and recovery of a scheduled train's cargo remain open.
 - [ ] Moving trains damage colliding grounded mobs and players independently of train-to-train derailment. The release exposes a `trainsCauseDamage` server setting for these impacts.
 - [ ] Palettes and doors
   - Server checks cover [station direction and manual toggles](../tests/scenarios/create-train-door-controls.txt), [floor settings](../tests/scenarios/create-elevator-door-controls.txt) and [paired sliding doors](../tests/scenarios/create-moving-sliding-doors.txt) through assembly and restart.
