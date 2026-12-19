@@ -51,6 +51,8 @@ expect data: 2$
 cmd data get entity TestClient Health
 expect data: 20(?:\.0)?f$
 cmd gamemode creative TestClient
+cmd setblock 3768 133 3758 minecraft:stone
+cmd tp TestClient 3768.5 134 3758.5 0 25
 client camera {"pos":[3768.5,134,3758.5],"yaw":0,"pitch":25}
 client wait_chunks
 client screenshot {"name":"magic-conch-real-escort-carriers"}
