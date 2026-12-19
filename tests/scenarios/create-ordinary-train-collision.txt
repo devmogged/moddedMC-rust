@@ -78,7 +78,7 @@ wait 0.5
 bot use 2450 100 2449
 await-cmd 8 ^Test passed$ && execute if block 2450 101 2449 create:small_bogey[axis=x]
 cmd setblock 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false]
-cmd setblock 2450 103 2449 minecraft:gold_block
+cmd setblock 2450 103 2449 create:andesite_casing
 cmd item replace entity tester weapon.mainhand with create:super_glue
 wait 0.5
 bot use 2450 101 2449 south
@@ -96,7 +96,7 @@ bot use 2451 100 2450
 await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
 bot input none
 await-cmd 8 ^Test passed$ && execute if block 2450 103 2449 minecraft:air
-await-cmd 8 displays minecraft:gold_block at 2450\.5 101\.5 2449\.5 count=1$ && moddedmc displays minecraft:gold_block 2450.5 101.5 2449.5 2
+await-cmd 8 displays create:andesite_casing at 2450\.5 101\.5 2449\.5 count=1$ && moddedmc displays create:andesite_casing 2450.5 101.5 2449.5 2
 # Both are standard (no Railways handcar module loaded). The eastern cab
 # drives west into the parked train on the same loaded straight track.
 await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2443 100 2450
@@ -125,7 +125,7 @@ await-cmd 8 Connected at [0-9.]+/[0-9.]+$ && station 2443 100 2450
 await-cmd 8 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450
 # The first bare-controls ray missed. Aim at the same chassis's positively
 # captured solid roof: a full local cube at y103..104 with no station ahead.
-await-cmd 8 displays minecraft:gold_block at 2445\.5 101\.5 2449\.5 count=1$ && moddedmc displays minecraft:gold_block 2445.5 101.5 2449.5 1
+await-cmd 8 displays create:andesite_casing at 2445\.5 101\.5 2449\.5 count=1$ && moddedmc displays create:andesite_casing 2445.5 101.5 2449.5 1
 cmd setblock 2445 101 2452 minecraft:stone
 await-cmd 8 ^Test passed$ && execute if block 2445 101 2452 minecraft:stone if block 2445 102 2452 minecraft:air if block 2445 103 2452 minecraft:air
 cmd item replace entity tester hotbar.0 with create:wrench
@@ -141,8 +141,8 @@ await 8 \[bot\] teleported to .*2451\.5.*2447\.5
 bot look 45 28.253635
 bot use 2449 100 2449 up main 0.5 0.25 0.5
 await 8 Train relocated
-await-cmd 12 displays minecraft:gold_block at 2449\.5 101\.5 2449\.5 count=1$ && moddedmc displays minecraft:gold_block 2449.5 101.5 2449.5 2
-await-cmd 8 displays minecraft:gold_block at 2443\.5 101\.5 2449\.5 count=0$ && moddedmc displays minecraft:gold_block 2443.5 101.5 2449.5 2
+await-cmd 12 displays create:andesite_casing at 2449\.5 101\.5 2449\.5 count=1$ && moddedmc displays create:andesite_casing 2449.5 101.5 2449.5 2
+await-cmd 8 displays create:andesite_casing at 2443\.5 101\.5 2449\.5 count=0$ && moddedmc displays create:andesite_casing 2443.5 101.5 2449.5 2
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2443.5,y=101.5,z=2449.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2449.5,y=101.5,z=2449.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
 bot quit
@@ -154,8 +154,8 @@ cmd tp tester 2447.5 101 2451.5 180 25
 await 8 \[bot\] teleported to .*2447\.5.*2451\.5
 await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2443.5,y=101.5,z=2449.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
 await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2449.5,y=101.5,z=2449.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
-await-cmd 12 displays minecraft:gold_block at 2449\.5 101\.5 2449\.5 count=1$ && moddedmc displays minecraft:gold_block 2449.5 101.5 2449.5 2
-await-cmd 8 displays minecraft:gold_block at 2443\.5 101\.5 2449\.5 count=0$ && moddedmc displays minecraft:gold_block 2443.5 101.5 2449.5 2
+await-cmd 12 displays create:andesite_casing at 2449\.5 101\.5 2449\.5 count=1$ && moddedmc displays create:andesite_casing 2449.5 101.5 2449.5 2
+await-cmd 8 displays create:andesite_casing at 2443\.5 101\.5 2449\.5 count=0$ && moddedmc displays create:andesite_casing 2443.5 101.5 2449.5 2
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
 bot quit
 stop
