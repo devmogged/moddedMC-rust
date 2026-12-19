@@ -1,0 +1,79 @@
+# An imprinted Drawer shows the live item-ID total on its proper face.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setworldspawn 0 150 -3
+cmd setblock 0 150 0 storagenetwork:drawer[facing=north]
+cmd setblock 0 150 1 storagenetwork:master
+cmd setblock -1 150 1 storagenetwork:drawer[facing=west]
+cmd setblock 1 150 1 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 2 150 1 minecraft:barrel
+cmd setblock 5 150 0 storagenetwork:drawer[facing=north]
+cmd item replace block 2 150 1 container.0 with minecraft:iron_ingot[minecraft:custom_data={DrawerStock:1}] 41
+cmd item replace block 2 150 1 container.1 with minecraft:iron_ingot[minecraft:custom_data={DrawerStock:2}] 32
+cmd item replace block 2 150 1 container.2 with minecraft:gold_ingot 12
+cmd data merge block -1 150 1 {storagenetwork_filter:{patterns:[{id:"minecraft:iron_ingot",count:1}]}}
+cmd data merge block 5 150 0 {storagenetwork_filter:{patterns:[{id:"minecraft:iron_ingot",count:1}]}}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":26}
+client assert_item_displays {"pos":[0,150,0],"model":"minecraft:iron_ingot","count":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={DrawerStock:3}] 7
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,0.05]}
+client-step 8 use {"ticks":1,"sneaking":true}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if data block 0 150 0 {storagenetwork_filter:{patterns:[{id:"minecraft:iron_ingot",count:1}]}} if data entity TestClient {Inventory:[{Slot:0b,id:"minecraft:iron_ingot",count:7}]} run say DRAWER_LOCKED_UNSPENT
+expect DRAWER_LOCKED_UNSPENT
+client assert_item_displays {"pos":[0,150,0],"model":"minecraft:iron_ingot","count":1}
+client-step 20 assert_world_text {"text":"73","visible":true}
+client screenshot {"name":"drawer-front-north","hide_hud":true}
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] run say DRAWER_DEPOSIT_PAID
+expect DRAWER_DEPOSIT_PAID
+client-step 20 assert_world_text {"text":"80","visible":true}
+cmd data get entity @e[type=minecraft:text_display,x=-0.5,y=150.5,z=1.5,distance=..0.05,limit=1] text
+expect following entity data: .*\b80\b
+client camera {"pos":[-3.2,150,1.5],"yaw":-90,"pitch":29}
+client assert_item_displays {"pos":[-1,150,1],"model":"minecraft:iron_ingot","count":1}
+client screenshot {"name":"drawer-front-west","hide_hud":true}
+cmd data get entity @e[type=minecraft:text_display,x=5.5,y=150.5,z=0.5,distance=..0.05,limit=1] text
+expect following entity data: .*\b0\b
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":26}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_displays {"pos":[0,150,0],"model":"minecraft:iron_ingot","count":1}
+client-step 20 assert_world_text {"text":"80","visible":true}
+# Detaching the master preserves the icon, but not a stale count.
+cmd setblock 0 150 1 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_displays {"pos":[0,150,0],"model":"minecraft:iron_ingot","count":1}
+cmd data get entity @e[type=minecraft:text_display,x=0.5,y=150.5,z=0.5,distance=..0.05,limit=1] text
+expect following entity data: .*\b0\b
+# Clearing from Survival removes both displays, and breaking removes the rotated pair.
+client look_at {"pos":[0.5,150.5,0.05]}
+client-step 8 use {"ticks":1,"sneaking":true}
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_displays {"pos":[0,150,0],"model":"minecraft:iron_ingot","count":0}
+cmd execute unless entity @e[type=minecraft:text_display,x=0.5,y=150.5,z=0.5,distance=..0.05,limit=1] run say DRAWER_CLEARED_LABEL
+expect DRAWER_CLEARED_LABEL
+cmd setblock -1 150 1 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_displays {"pos":[-1,150,1],"model":"minecraft:iron_ingot","count":0}
+cmd execute unless entity @e[type=minecraft:text_display,x=-0.5,y=150.5,z=1.5,distance=..0.05,limit=1] run say DRAWER_REMOVED_LABEL
+expect DRAWER_REMOVED_LABEL
+client assert_no_render_errors
+client disconnect
+stop
