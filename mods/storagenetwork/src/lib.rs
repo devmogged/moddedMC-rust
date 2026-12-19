@@ -11,6 +11,7 @@ mod comparator;
 mod cradle;
 mod craft;
 mod drawer;
+mod drawer_carry;
 mod exchange;
 mod filter;
 mod filter_panel;
@@ -322,9 +323,10 @@ impl Mod for StorageNetwork {
         craft::register(registry)?;
         early.catalogue.bind(catalogue_valid, catalogue_click)?;
         early.interaction.on_use_block(registry, used)?;
-        early
-            .interaction
-            .on_block_item_placed(registry, receiver::placed)?;
+        early.interaction.on_block_item_placed(registry, |event| {
+            receiver::placed(event);
+            drawer_carry::placed(event);
+        })?;
         early.interaction.on_use_item(registry, use_remote)?;
         early.interaction.on_pre_use_ray(registry, |ctx| {
             picker::use_remote(ctx) || builder::use_remote(ctx)
