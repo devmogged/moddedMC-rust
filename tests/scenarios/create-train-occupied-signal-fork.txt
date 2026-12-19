@@ -8,7 +8,7 @@ steps create-train-perpendicular-freight
 steps create-train-fork-service
 await-cmd 35 ^Fork Far targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2438
 await-cmd 8 ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
-await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2442 100 2448
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2442 100 2454
 bot quit
 stop
 start

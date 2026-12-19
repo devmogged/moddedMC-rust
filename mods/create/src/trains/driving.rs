@@ -1337,16 +1337,14 @@ impl TrainRuntime {
                         docks: &docks,
                         endpoints: &traffic,
                     };
-                    let prepared =
-                        runner.prepare_named(world, content, time, network, train, route_traffic)
-                            || runner.prepare_mail(
-                                world,
-                                content,
-                                time,
-                                network,
-                                train,
-                                route_traffic,
-                            );
+                    let prepared = runner.prepare_instruction(
+                        world,
+                        content,
+                        time,
+                        network,
+                        train,
+                        route_traffic,
+                    );
                     let available = train
                         .schedule
                         .as_ref()
@@ -1366,6 +1364,18 @@ impl TrainRuntime {
                     let (mut changed, travelled) = runner.tick(
                         world, content, time, network, signals, train, available, station, &traffic,
                     );
+                    // Apply a due cross-signal instruction on this tick rather
+                    // than losing it if the server stops before the next one.
+                    if runner.rechecking() {
+                        changed |= runner.prepare_instruction(
+                            world,
+                            content,
+                            time,
+                            network,
+                            train,
+                            route_traffic,
+                        );
+                    }
                     if travelled {
                         occupancy_changed |= signals.update_train(train);
                     }

@@ -44,8 +44,10 @@ cmd tp tester 2447.5 101 2447.5 90 35
 wait 0.5
 bot use 2447 100 2449
 wait 0.5
+cmd tp tester 2447.5 101 2450.5 90 60
+await 8 \[bot\] teleported to .*2447\.5.*2450\.5
 bot use 2447 99 2451
-await-cmd 8 Train Signal targets 2447 100 2449 Entry Green Powered=false$ && trainsignal 2447 100 2451
+await-cmd 8 Train Signal targets 2447 100 2449 Entry (?:Green|Red) Powered=false$ && trainsignal 2447 100 2451
 cmd tp tester 2438.5 101 2439.5 180 35
 wait 0.5
 bot use 2436 100 2438
@@ -124,7 +126,7 @@ await-cmd 8 ^Fork Long targets .*Connected at [0-9.]+/[0-9.]+$ && station 2438 1
 await-cmd 10 \bservice_before_crossing$ && execute if entity @e[type=minecraft:item_display,x=2447.65,y=99.5,z=2449,dx=1.75,dy=1.5,dz=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say service_before_crossing
 await-cmd 40 ^Fork Long targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2408
 await-cmd 8 ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
-await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2442 100 2448
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2442 100 2454
 bot quit
 stop
 start

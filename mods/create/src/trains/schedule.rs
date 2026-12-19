@@ -313,6 +313,10 @@ impl Schedule {
         }
     }
 
+    fn retry_cross_signal(&self, at_cross: bool, now: Option<i64>, subticks: u8) -> bool {
+        at_cross && self.reserved_signals.is_empty() && self.wait_age(now, subticks) % 100 == 50
+    }
+
     fn waited_ticks(&self, now: Option<i64>) -> u16 {
         self.wait_age(now, 0).min(20_000) as u16
     }
@@ -1336,6 +1340,20 @@ mod traffic_tests {
         let mut cold: Schedule = fastnbt::from_bytes(&bytes).unwrap();
         assert_eq!(cold.occupied_price(Some(506)), 54);
         assert_eq!(cold.occupied_price(Some(800)), 200);
+        assert!(!cold.retry_cross_signal(true, Some(528), 0)); // 49 ticks
+        assert!(cold.retry_cross_signal(true, Some(529), 0));
+        assert!(!cold.retry_cross_signal(false, Some(529), 0)); // ordinary entry
+        assert!(!cold.retry_cross_signal(true, Some(530), 0));
+        assert!(cold.retry_cross_signal(true, Some(629), 0)); // 150 ticks
+        assert!(cold.retry_cross_signal(true, Some(20_629), 0)); // beyond the capped price
+        cold.reserved_signals.push(Selection {
+            dimension: "minecraft:overworld".into(),
+            target: [1, 2, 3],
+            front: false,
+            curve: None,
+        });
+        assert!(!cold.retry_cross_signal(true, Some(629), 0));
+        cold.reserved_signals.clear();
         assert!(cold.update_signal_wait(false, Some(801), &mut sub));
         assert_eq!(cold.occupied_price(Some(801)), 25);
         assert!(!cold.clear_signal_wait());
@@ -1713,9 +1731,26 @@ impl ScheduleRunner {
         self.speed
     }
 
+    pub(super) fn prepare_instruction(
+        &mut self,
+        world: World<'_>,
+        content: Content,
+        time: u64,
+        network: &RailwayData,
+        train: &mut Train,
+        traffic: NamedRouteTraffic<'_, '_>,
+    ) -> bool {
+        self.prepare_named(world, content, time, network, train, traffic)
+            || self.prepare_mail(world, content, time, network, train, traffic)
+    }
+
+    pub(super) fn rechecking(&self) -> bool {
+        self.reconsider_instruction
+    }
+
     /// Resolve the station once on departure, or on the released cross-signal retry.
     /// A failed retry leaves the previously selected station and route in place.
-    pub(super) fn prepare_named(
+    fn prepare_named(
         &mut self,
         world: World<'_>,
         content: Content,
@@ -1759,6 +1794,7 @@ impl ScheduleRunner {
         else {
             return false;
         };
+        let changed = schedule.destination() != Some(&destination);
         let already_docked = train.dock() == Some(&destination);
         let schedule = train.schedule.as_mut().expect("active schedule");
         schedule.named.as_mut().expect("named leg").destination = Some(destination);
@@ -1768,11 +1804,11 @@ impl ScheduleRunner {
         self.route = route;
         self.revision = railway::revision();
         self.retry_at = 0;
-        true
+        changed || already_docked
     }
 
     /// Mail uses the same cross-signal retry; the paid contents are not moved by a search.
-    pub(super) fn prepare_mail(
+    fn prepare_mail(
         &mut self,
         world: World<'_>,
         content: Content,
@@ -1821,6 +1857,9 @@ impl ScheduleRunner {
             })
             .collect();
         if candidates.is_empty() {
+            if reconsider && mail.destination.is_some() {
+                return false;
+            }
             // The release skips retrieval with no matching mail, and delivery
             // with an empty train. Addressed cargo without a destination waits.
             if retrieve.is_some()
@@ -1839,6 +1878,7 @@ impl ScheduleRunner {
         else {
             return false;
         };
+        let changed = schedule.destination() != Some(&destination);
         let already_docked = train.dock() == Some(&destination);
         let schedule = train.schedule.as_mut().expect("active schedule");
         if already_docked {
@@ -1853,7 +1893,7 @@ impl ScheduleRunner {
         self.route = route;
         self.revision = railway::revision();
         self.retry_at = 0;
-        true
+        changed || already_docked
     }
 
     /// Returns whether the timetable changed and whether the train moved.
@@ -2158,9 +2198,11 @@ impl ScheduleRunner {
             &mut self.signal_wait_subticks,
         );
         if waiting_at_signal
-            && approach.waiting_cross
-            && schedule.reserved_signals.is_empty()
-            && schedule.wait_age(parked.clock, self.signal_wait_subticks) % 100 == 50
+            && schedule.retry_cross_signal(
+                approach.waiting_cross,
+                parked.clock,
+                self.signal_wait_subticks,
+            )
         {
             if schedule.named.is_some() || schedule.mail.is_some() {
                 self.reconsider_instruction = true;
