@@ -1,0 +1,3 @@
+[recipes]
+allowShapedSquareInPress = false
+allowShapelessInMixer = false

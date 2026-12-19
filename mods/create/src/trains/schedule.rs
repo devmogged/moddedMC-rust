@@ -22,7 +22,7 @@ use super::{
     schedule_conditions::{Progress, Settings},
     schedule_groups::Waits,
     schedule_instructions::Instruction,
-    schedule_mail::{ItemData, Program},
+    schedule_mail::{ItemData, Program, StopWait},
     signal::SignalPlan,
     station,
     targeting::{Selection, directed_edge, locate, pos, state_at},
@@ -67,19 +67,36 @@ pub(super) struct Schedule {
     )]
     title: String,
     next: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wait_entry: Option<usize>,
     waiting: u16,
     cyclic: bool,
+    // None preserves existing schedules that wrapped to the installation station.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cycle_choice: Option<bool>,
     finished: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mail: Option<MailProgress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    named: Option<NamedDestination>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     condition: Option<Waits<Progress>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fallback_condition: Option<Waits<Settings>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    stop_waits: Vec<StopWait>,
+    #[serde(default)]
+    finish_after_wait: bool,
     #[serde(default = "unknown_transit_times")]
     transit_times: Vec<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     flag: Option<WhistleFlag>,
     #[serde(default)]
     pub(super) automatic: bool,
+    // A selected signal boundary identifies the entered section across reloads;
+    // the live section number is only an index for the current graph.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) reserved_signals: Vec<Selection>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -104,6 +121,17 @@ struct MailProgress {
     delivery: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     destination: Option<Selection>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+struct NamedDestination {
+    filter: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    following_filters: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    destination: Option<Selection>,
+    #[serde(default)]
+    arrived: bool,
 }
 
 fn unknown_transit_times() -> Vec<i32> {
@@ -159,7 +187,8 @@ impl Schedule {
         } else if index + 1 < self.stops.len() {
             Some(index + 1)
         } else {
-            self.cyclic.then_some(0)
+            self.cyclic
+                .then_some(usize::from(self.cycle_choice == Some(true)))
         }
     }
 
@@ -226,6 +255,11 @@ impl Schedule {
         } else {
             remaining.saturating_add(i32::from(self.waiting))
         };
+        // Future named stops do not have a physical identity until their leg begins.
+        if self.named.is_some() {
+            add(destination, ticks, &self.title);
+            return result;
+        }
         let mut index = self.next;
         let mut arrival = ticks;
         let mut stop = destination;
@@ -242,7 +276,7 @@ impl Schedule {
                 title
             };
             add(stop, arrival, text);
-            let Some(i) = next.filter(|_| self.condition.is_none()) else {
+            let Some(i) = next.filter(|_| !self.has_wait_at(index)) else {
                 break;
             };
             index = i;
@@ -265,6 +299,7 @@ impl Schedule {
         train: &mut Train,
         start: Selection,
         destinations: Vec<Selection>,
+        saved_progress: Option<usize>,
     ) -> Option<Self> {
         let network = railway::read(&world).ok()?;
         train.recover_wheels(&network, world, content)?;
@@ -272,19 +307,24 @@ impl Schedule {
         let graph = train.graph(&network)?;
         let gauges = train.pathfinding_gauges();
         let mut wheel = train.end_wheel(true)?.clone();
+        let next = saved_progress
+            .unwrap_or(0)
+            .min(destinations.len().checked_sub(1)?)
+            + 1;
         let mut stops = vec![start];
+        stops.extend(destinations);
         // Validate every directed leg before consuming the player's schedule.
-        for destination in destinations {
-            if stops.last() == Some(&destination) {
+        for index in next..stops.len() {
+            let destination = &stops[index];
+            if index == next && destination == &stops[0] && saved_progress.is_some() {
+                continue;
+            }
+            if destination == &stops[if index == next { 0 } else { index - 1 }] {
                 return None;
             }
-            let (target, offset) = station_point(world, content, &network, &destination)?;
+            let (target, offset) = station_point(world, content, &network, destination)?;
             Route::new(graph, &wheel, target, offset, content, gauges)?;
             wheel = TravellingPoint::new(target, offset);
-            stops.push(destination);
-        }
-        if stops.len() < 2 {
-            return None;
         }
         let cyclic =
             station_point(world, content, &network, &stops[0]).is_some_and(|(target, offset)| {
@@ -294,19 +334,59 @@ impl Schedule {
         Some(Self {
             holder: train.cab().unwrap_or(0),
             stops,
-            next: 1,
+            next,
+            wait_entry: None,
             waiting: DEFAULT_WAIT,
             instructions: Vec::new(),
             applied: 0,
             title: String::new(),
             cyclic,
+            cycle_choice: None,
             finished: false,
             mail: None,
+            named: None,
             condition: None,
+            fallback_condition: None,
+            stop_waits: Vec::new(),
+            finish_after_wait: false,
             transit_times,
             flag: None,
             automatic: false,
+            reserved_signals: Vec::new(),
         })
+    }
+
+    /// Check the actual authored return leg before consuming the held schedule.
+    pub(super) fn set_cycle_choice(
+        &mut self,
+        world: World<'_>,
+        content: Content,
+        train: &Train,
+        choice: Option<bool>,
+    ) -> Option<()> {
+        let Some(repeat) = choice else {
+            return Some(());
+        };
+        // A one-entry schedule repeats the wait at its own station and
+        // does not need a rail route from that station to itself.
+        if repeat && self.named.is_none() && self.stops.len() > 2 {
+            let network = railway::read(&world).ok()?;
+            let graph = train.graph(&network)?;
+            let (last, last_offset) = station_point(world, content, &network, self.stops.last()?)?;
+            let (first, first_offset) =
+                station_point(world, content, &network, self.stops.get(1)?)?;
+            Route::new(
+                graph,
+                &TravellingPoint::new(last, last_offset),
+                first,
+                first_offset,
+                content,
+                train.pathfinding_gauges(),
+            )?;
+        }
+        self.cyclic = repeat;
+        self.cycle_choice = choice;
+        Some(())
     }
 
     pub(super) fn new_mail(
@@ -325,21 +405,79 @@ impl Schedule {
             holder: train.cab().unwrap_or(0),
             stops: vec![start.clone(), start],
             next: 0,
+            wait_entry: None,
             waiting: DEFAULT_WAIT,
             instructions: Vec::new(),
             applied: 0,
             title: String::new(),
             cyclic: false,
+            cycle_choice: None,
             finished: false,
+            named: None,
             mail: Some(MailProgress {
                 program,
                 delivery,
                 destination: None,
             }),
             condition: None,
+            fallback_condition: None,
+            stop_waits: Vec::new(),
+            finish_after_wait: false,
             transit_times: unknown_transit_times(),
             flag: None,
             automatic: false,
+            reserved_signals: Vec::new(),
+        })
+    }
+
+    /// Each named leg resolves on entering it, not when the schedule is installed.
+    pub(super) fn new_named(
+        world: World<'_>,
+        content: Content,
+        train: &mut Train,
+        start: Selection,
+        filter: String,
+        following_filters: Vec<String>,
+        saved_progress: Option<usize>,
+    ) -> Option<Self> {
+        if !std::iter::once(&filter)
+            .chain(&following_filters)
+            .all(|filter| super::schedule_mail::valid_station_filter(filter))
+        {
+            return None;
+        }
+        let network = railway::read(&world).ok()?;
+        train.recover_wheels(&network, world, content)?;
+        train.reattach_wheels(&network)?;
+        train.graph(&network)?;
+        let transit_times = vec![-1; following_filters.len() + 1];
+        Some(Self {
+            holder: train.cab().unwrap_or(0),
+            stops: vec![start],
+            next: saved_progress.unwrap_or(0).min(following_filters.len()),
+            wait_entry: None,
+            waiting: DEFAULT_WAIT,
+            instructions: Vec::new(),
+            applied: 0,
+            title: String::new(),
+            cyclic: false,
+            cycle_choice: None,
+            finished: false,
+            mail: None,
+            named: Some(NamedDestination {
+                filter,
+                following_filters,
+                destination: None,
+                arrived: false,
+            }),
+            condition: None,
+            stop_waits: Vec::new(),
+            finish_after_wait: false,
+            fallback_condition: None,
+            transit_times,
+            flag: None,
+            automatic: false,
+            reserved_signals: Vec::new(),
         })
     }
 
@@ -363,6 +501,12 @@ impl Schedule {
 
     pub(super) fn active(&self) -> bool {
         !self.finished
+    }
+
+    pub(super) fn clear_reservations(&mut self) -> bool {
+        let had_claims = !self.reserved_signals.is_empty();
+        self.reserved_signals.clear();
+        had_claims
     }
 
     /// Add the front train's carriage count when adopting a rear schedule.
@@ -390,12 +534,17 @@ impl Schedule {
     }
 
     pub(super) fn destination(&self) -> Option<&Selection> {
+        if let Some(named) = &self.named {
+            return (!self.finished && !named.arrived)
+                .then_some(named.destination.as_ref())
+                .flatten();
+        }
         if let Some(mail) = &self.mail {
             return (!self.finished)
                 .then_some(mail.destination.as_ref())
                 .flatten();
         }
-        (!self.finished)
+        (!self.finished && !self.finish_after_wait)
             .then(|| self.stops.get(self.next))
             .flatten()
     }
@@ -419,19 +568,111 @@ impl Schedule {
             } else {
                 self.stops.get(1..)?
             },
+            self.named
+                .as_ref()
+                .map(|named| (named.filter.clone(), named.following_filters.clone())),
             &self.instructions,
-            self.condition.as_ref().map(Waits::settings),
+            if self.stop_waits.is_empty() {
+                self.condition.as_ref().map(Waits::settings)
+            } else {
+                self.fallback_condition.clone()
+            },
+            &self.stop_waits,
+            (self.cycle_choice, self.saved_progress()),
         )
+    }
+
+    fn saved_progress(&self) -> Option<usize> {
+        if self.mail.is_some() || self.automatic {
+            return None;
+        }
+        if let Some(named) = &self.named {
+            return Some(self.next.min(named.following_filters.len()));
+        }
+        // The physical runtime points at the next leg before its wait finishes.
+        if self.stops.len() <= 2 {
+            return None;
+        }
+        let index = if self.waiting_for_condition() {
+            self.wait_entry.unwrap_or(self.next)
+        } else {
+            self.next
+        };
+        Some(index.saturating_sub(1))
+    }
+
+    pub(super) fn arrive_if_resuming_here(
+        &mut self,
+        dock: Option<&Selection>,
+        progress: Option<usize>,
+    ) {
+        if progress.is_some()
+            && self.named.is_none()
+            && self.destination() == dock
+            && dock.is_some()
+        {
+            self.arrive();
+        }
     }
 
     pub(super) fn set_condition(&mut self, settings: Waits<Settings>) {
         self.condition = Some(settings.start());
-        self.waiting = 0;
+        if self.named.is_none() {
+            self.waiting = 0;
+        }
+    }
+
+    pub(super) fn set_stop_waits(&mut self, waits: Vec<StopWait>) -> bool {
+        if waits.is_empty() {
+            return true;
+        }
+        let count = self.named.as_ref().map_or_else(
+            || self.stops.len().saturating_sub(1),
+            |named| named.following_filters.len() + 1,
+        );
+        if self.mail.is_some()
+            || waits.len() > count
+            || waits.iter().enumerate().any(|(i, entry)| {
+                entry.stop == 0
+                    || entry.stop > count
+                    || !entry.condition.valid()
+                    || waits[..i]
+                        .iter()
+                        .any(|previous| previous.stop == entry.stop)
+            })
+        {
+            return false;
+        }
+        if self.named.is_some() {
+            self.fallback_condition = self.condition.take().map(|wait| wait.settings());
+        } else {
+            self.fallback_condition = self.condition.as_ref().map(Waits::settings);
+        }
+        self.stop_waits = waits;
+        true
+    }
+
+    fn settings_at(&self, stop: usize) -> Option<&Waits<Settings>> {
+        self.stop_waits
+            .iter()
+            .find(|entry| entry.stop == stop)
+            .map(|entry| &entry.condition)
+            .or(self.fallback_condition.as_ref())
+    }
+
+    fn has_wait_at(&self, stop: usize) -> bool {
+        if self.stop_waits.is_empty() {
+            self.condition.is_some()
+        } else {
+            self.settings_at(stop).is_some()
+        }
     }
 
     pub(super) fn status(&self) -> &str {
         if self.finished {
             "Schedule complete"
+        } else if self.named.as_ref().is_some_and(|named| !named.arrived) {
+            "Named destination schedule"
         } else if let Some(condition) = &self.condition
             && !condition.ready()
         {
@@ -447,18 +688,79 @@ impl Schedule {
         }
     }
 
+    fn should_wait_at_stop(&self) -> bool {
+        self.named.as_ref().is_none_or(|named| named.arrived)
+    }
+
     pub(super) fn waiting_for_condition(&self) -> bool {
         !self.finished
+            && self.should_wait_at_stop()
             && self
                 .condition
                 .as_ref()
                 .is_some_and(|condition| !condition.ready())
     }
 
+    fn finish_if_ready(&mut self) -> bool {
+        if !self.finish_after_wait || !self.condition.as_ref().is_some_and(Waits::ready) {
+            return false;
+        }
+        self.finish_after_wait = false;
+        self.finished = true;
+        true
+    }
+
+    fn advance_named(&mut self) -> bool {
+        let Some(named) = &mut self.named else {
+            return false;
+        };
+        if self.finished
+            || self.finish_after_wait
+            || !named.arrived
+            || self
+                .condition
+                .as_ref()
+                .is_some_and(|condition| !condition.ready())
+        {
+            return false;
+        }
+        self.next = if self.next < named.following_filters.len() {
+            self.next + 1
+        } else {
+            0
+        };
+        named.destination = None;
+        named.arrived = false;
+        self.waiting = if self.condition.is_some() {
+            0
+        } else {
+            DEFAULT_WAIT
+        };
+        true
+    }
+
     fn arrive(&mut self) {
         self.applied = 0;
-        if let Some(condition) = &mut self.condition {
-            condition.reset();
+        self.wait_entry = Some(self.next);
+        if self.stop_waits.is_empty() {
+            if let Some(condition) = &mut self.condition {
+                condition.reset();
+            }
+        } else {
+            let stop = if self.named.is_some() {
+                self.next + 1
+            } else {
+                self.next
+            };
+            self.condition = self.settings_at(stop).map(Waits::start);
+        }
+        if let Some(named) = &mut self.named {
+            named.arrived = true;
+            if self.next == named.following_filters.len() && !self.cyclic {
+                self.finish_after_wait = self.condition.is_some();
+                self.finished = !self.finish_after_wait;
+            }
+            return;
         }
         let wait = if self.condition.is_some() {
             0
@@ -478,6 +780,9 @@ impl Schedule {
         if let Some(next) = self.following(self.next) {
             self.next = next;
             self.waiting = wait;
+        } else if !self.stop_waits.is_empty() && self.condition.is_some() {
+            self.finish_after_wait = true;
+            self.waiting = 0;
         } else {
             self.finished = true;
         }
@@ -531,6 +836,180 @@ fn old_return_leg_and_reclaimed_destinations_keep_their_order() {
     assert_eq!(item.following, [station(30)]);
     schedule.arrive();
     assert_eq!(schedule.destination(), Some(&station(10)));
+    schedule.cycle_choice = Some(true);
+    let saved = fastnbt::to_bytes(&schedule).unwrap();
+    let mut restored: Schedule = fastnbt::from_bytes(&saved).unwrap();
+    assert_eq!(restored.following(2), Some(1));
+    let item = ItemData::decode(&restored.item_data().unwrap()).unwrap();
+    assert_eq!(item.cycle_choice, Some(true));
+    assert_eq!(item.station, Some(station(20)));
+    assert_eq!(item.following, [station(30)]);
+    restored.cyclic = false;
+    restored.cycle_choice = Some(false);
+    assert_eq!(restored.following(2), None);
+    let item = ItemData::decode(&restored.item_data().unwrap()).unwrap();
+    assert_eq!(item.cycle_choice, Some(false));
+}
+
+#[test]
+fn named_destination_keeps_the_selected_station_until_arrival_and_reclaims_the_filter() {
+    let selected = Selection {
+        dimension: "minecraft:overworld".into(),
+        target: [14, 70, -32],
+        front: false,
+        curve: None,
+    };
+    let mut schedule = Schedule {
+        holder: 0,
+        stops: vec![selected.clone()],
+        instructions: Vec::new(),
+        applied: 0,
+        title: String::new(),
+        next: 0,
+        wait_entry: None,
+        waiting: 0,
+        cyclic: false,
+        cycle_choice: None,
+        finished: false,
+        mail: None,
+        named: Some(NamedDestination {
+            filter: "Ore *".into(),
+            following_filters: Vec::new(),
+            destination: Some(selected.clone()),
+            arrived: false,
+        }),
+        condition: None,
+        stop_waits: Vec::new(),
+        finish_after_wait: false,
+        fallback_condition: None,
+        transit_times: vec![-1],
+        flag: None,
+        automatic: false,
+        reserved_signals: Vec::new(),
+    };
+    let saved = fastnbt::to_bytes(&schedule).unwrap();
+    schedule = fastnbt::from_bytes(&saved).unwrap();
+    assert_eq!(schedule.destination(), Some(&selected));
+    assert!(schedule.set_stop_waits(vec![StopWait {
+        stop: 1,
+        condition: Waits::parse("delay 8s").unwrap(),
+    }]));
+    assert!(!schedule.waiting_for_condition());
+    schedule.arrive();
+    assert!(schedule.active());
+    assert!(schedule.waiting_for_condition());
+    assert!(schedule.destination().is_none());
+    let saved = fastnbt::to_bytes(&schedule).unwrap();
+    schedule = fastnbt::from_bytes(&saved).unwrap();
+    assert!(!schedule.finish_if_ready());
+    let Waits::Group { columns } = schedule.condition.as_mut().unwrap() else {
+        panic!("expected named destination wait group");
+    };
+    columns[0][0].ready = true;
+    assert!(schedule.finish_if_ready());
+    let item = ItemData::decode(&schedule.item_data().unwrap()).unwrap();
+    assert!(item.station.is_none());
+    assert_eq!(item.station_filter.as_deref(), Some("Ore *"));
+    assert_eq!(item.stop_waits[0].condition.text(), "delay 8s");
+
+    schedule.finished = false;
+    schedule.named.as_mut().unwrap().following_filters = vec!["Depot *".into()];
+    assert!(schedule.set_stop_waits(vec![
+        StopWait {
+            stop: 1,
+            condition: Waits::parse("powered").unwrap()
+        },
+        StopWait {
+            stop: 2,
+            condition: Waits::parse("delay 2s").unwrap()
+        },
+    ]));
+    schedule.arrive();
+    assert!(!schedule.advance_named());
+    let Waits::Group { columns } = schedule.condition.as_mut().unwrap() else {
+        panic!()
+    };
+    columns[0][0].ready = true;
+    assert!(schedule.advance_named());
+    assert_eq!(schedule.next, 1);
+    assert!(schedule.destination().is_none());
+    let bytes = fastnbt::to_bytes(&schedule).unwrap();
+    schedule = fastnbt::from_bytes(&bytes).unwrap();
+    schedule.arrive();
+    assert_eq!(
+        schedule.condition.as_ref().unwrap().settings().text(),
+        "delay 2s"
+    );
+    assert!(schedule.finish_after_wait);
+    assert!(!schedule.advance_named());
+    let item = ItemData::decode(&schedule.item_data().unwrap()).unwrap();
+    assert_eq!(item.following_filters, ["Depot *"]);
+    assert_eq!(item.stop_waits.len(), 2);
+    assert_eq!(item.saved_progress, Some(1));
+}
+
+#[test]
+fn stop_waits_choose_the_arrival_index_and_finish_only_after_the_terminal_wait() {
+    #[derive(Serialize)]
+    struct Legacy {
+        stops: [Selection; 3],
+        next: usize,
+        waiting: u16,
+        cyclic: bool,
+        finished: bool,
+    }
+    let station = |x| Selection {
+        dimension: "minecraft:overworld".into(),
+        target: [x, 70, 0],
+        front: true,
+        curve: None,
+    };
+    let bytes = fastnbt::to_bytes(&Legacy {
+        stops: [station(10), station(20), station(30)],
+        next: 1,
+        waiting: 0,
+        cyclic: false,
+        finished: false,
+    })
+    .unwrap();
+    let mut schedule: Schedule = fastnbt::from_bytes(&bytes).unwrap();
+    assert!(schedule.set_stop_waits(vec![
+        StopWait {
+            stop: 1,
+            condition: Waits::parse("powered").unwrap()
+        },
+        StopWait {
+            stop: 2,
+            condition: Waits::parse("delay 8s").unwrap()
+        },
+    ]));
+    assert!(!schedule.waiting_for_condition());
+    assert_eq!(schedule.destination(), Some(&station(20)));
+    schedule.arrive();
+    assert_eq!(schedule.destination(), Some(&station(30)));
+    assert_eq!(
+        schedule.condition.as_ref().unwrap().settings().text(),
+        "powered"
+    );
+    schedule.arrive();
+    assert!(schedule.destination().is_none());
+    assert!(schedule.active());
+    assert!(!schedule.finish_if_ready());
+    let bytes = fastnbt::to_bytes(&schedule).unwrap();
+    let mut saved: Schedule = fastnbt::from_bytes(&bytes).unwrap();
+    assert!(saved.waiting_for_condition());
+    let Waits::Group { columns } = saved.condition.as_mut().unwrap() else {
+        panic!("expected wait group")
+    };
+    assert_eq!(columns[0][0].settings.id, "create:delay");
+    assert_eq!(columns[0][0].settings.value, "8s");
+    columns[0][0].ready = true;
+    assert!(saved.finish_if_ready());
+    assert!(!saved.active());
+    let item = ItemData::decode(&saved.item_data().unwrap()).unwrap();
+    assert!(item.condition.is_none());
+    assert_eq!(item.stop_waits.len(), 2);
+    assert_eq!(item.stop_waits[1].condition.text(), "delay 8s");
 }
 
 pub(super) fn replace_flag(world: World<'_>, position: Pos, expected: u32, state: u32) -> bool {
@@ -702,13 +1181,12 @@ impl Route {
         Some(distance.max(0.0))
     }
 
-    /// Remaining distance and distances to the first red boundary and curve.
+    /// Remaining distance and distances to the first buffer and curve.
     fn distances(
         &self,
         graph: &TrackGraph,
         lead: &TrackEdge,
         offset: f64,
-        red: &[(&TrackEdge, f64)],
         buffers: &[((), &TrackEdge, f64)],
         buffer_room: f64,
     ) -> Option<(f64, f64, f64)> {
@@ -729,11 +1207,6 @@ impl Route {
             };
             if edge.turn.is_some() {
                 next_turn = next_turn.min(travelled);
-            }
-            for &(red_edge, red_offset) in red {
-                if std::ptr::eq(edge, red_edge) && (start..=end).contains(&red_offset) {
-                    limit = limit.min((travelled + red_offset - start - SIGNAL_CLEARANCE).max(0.0));
-                }
             }
             for &(_, buffer_edge, buffer_offset) in buffers {
                 if std::ptr::eq(edge, buffer_edge)
@@ -756,6 +1229,7 @@ pub(super) struct ScheduleRunner {
     revision: u64,
     retry_at: u64,
     mail_retry_at: u64,
+    named_retry_at: u64,
     transit_ticks: i32,
     started_distance: f64,
 }
@@ -786,6 +1260,77 @@ impl ScheduleRunner {
 
     pub(super) fn speed(&self) -> f64 {
         self.speed
+    }
+
+    /// Resolve Catnip station-name filters only while entering the leg.
+    /// The chosen station identity is saved with the train before continuing.
+    pub(super) fn prepare_named(
+        &mut self,
+        world: World<'_>,
+        content: Content,
+        time: u64,
+        network: &RailwayData,
+        train: &mut Train,
+        docks: &HashMap<Selection, i32>,
+    ) -> bool {
+        let Some(schedule) = train
+            .schedule
+            .as_ref()
+            .filter(|schedule| !schedule.finished && schedule.waiting == 0)
+        else {
+            return false;
+        };
+        let Some(named) = &schedule.named else {
+            return false;
+        };
+        if named.arrived || named.destination.is_some() || time < self.named_retry_at {
+            return false;
+        }
+        self.named_retry_at = time.saturating_add(RETRY_TICKS);
+        let Some((graph, wheel)) = train.graph(network).zip(train.end_wheel(true)) else {
+            return false;
+        };
+        let Some(filter) = (if schedule.next == 0 {
+            Some(&named.filter)
+        } else {
+            named.following_filters.get(schedule.next - 1)
+        }) else {
+            return false;
+        };
+        let Some(candidates) = station::named_candidates(world, filter) else {
+            return false;
+        };
+        let gauges = train.pathfinding_gauges();
+        let target = candidates
+            .into_iter()
+            .filter(|station| docks.get(station).is_none_or(|id| *id == train.id))
+            .filter(|station| station::can_schedule(world, content, station))
+            .filter_map(|station| {
+                if train.dock() == Some(&station) {
+                    return Some((0.0, station));
+                }
+                let (edge, offset) = station_point(world, content, network, &station)?;
+                let route = Route::new(graph, wheel, edge, offset, content, gauges)?;
+                Some((route.remaining(graph, wheel)?, station))
+            })
+            .min_by(|(a, first), (b, second)| {
+                a.total_cmp(b)
+                    .then_with(|| first.target.cmp(&second.target))
+                    .then_with(|| first.front.cmp(&second.front))
+            })
+            .map(|(_, station)| station);
+        let Some(destination) = target else {
+            return false;
+        };
+        let already_docked = train.dock() == Some(&destination);
+        let schedule = train.schedule.as_mut().expect("active schedule");
+        schedule.named.as_mut().expect("named leg").destination = Some(destination);
+        if already_docked {
+            schedule.arrive();
+        }
+        self.route = None;
+        self.retry_at = 0;
+        true
     }
 
     /// Resolve a package instruction only at the start of that instruction.
@@ -864,8 +1409,7 @@ impl ScheduleRunner {
                 }
                 let (edge, offset) = station_point(world, content, network, &candidate)?;
                 let route = Route::new(graph, wheel, edge, offset, content, gauges)?;
-                let (length, _, _) =
-                    route.distances(graph, leading, wheel.offset(), &[], &[], 0.0)?;
+                let (length, _, _) = route.distances(graph, leading, wheel.offset(), &[], 0.0)?;
                 Some((length, candidate))
             })
             .min_by(|(a, first), (b, second)| {
@@ -910,6 +1454,7 @@ impl ScheduleRunner {
         if let Some(mut condition) = train.schedule.as_mut().and_then(|schedule| {
             (!schedule.finished
                 && schedule.waiting == 0
+                && schedule.should_wait_at_stop()
                 && schedule.condition.as_ref().is_some_and(|c| !c.ready()))
             .then(|| schedule.condition.take())
             .flatten()
@@ -918,11 +1463,22 @@ impl ScheduleRunner {
             train.schedule.as_mut().expect("active schedule").condition = Some(condition);
             return (changed, false);
         }
+        let repeat_here = train.dock().is_some_and(|dock| {
+            train.schedule.as_ref().is_some_and(|schedule| {
+                schedule.named.is_none()
+                    && schedule.cycle_choice == Some(true)
+                    && schedule.stops.len() == 2
+                    && schedule.destination() == Some(dock)
+            })
+        });
         let Some(schedule) = train.schedule.as_mut() else {
             return (false, false);
         };
         if schedule.waiting > 0 {
             schedule.waiting -= 1;
+            return (true, false);
+        }
+        if schedule.finish_if_ready() || schedule.advance_named() {
             return (true, false);
         }
         // ScheduleRuntime advances one immediate instruction per tick, even
@@ -939,19 +1495,34 @@ impl ScheduleRunner {
             return (true, false);
         }
         let Some(destination) = schedule.destination().cloned() else {
-            return (false, false);
+            return (schedule.clear_reservations(), false);
         };
+        if repeat_here {
+            schedule.arrive();
+            return (true, false);
+        }
         if self.revision != railway::revision() {
-            self.route = None;
+            let invalidated = self.route.take().is_some();
             self.revision = railway::revision();
             self.retry_at = 0;
+            if invalidated && schedule.clear_reservations() {
+                return (true, false);
+            }
         }
         let Some(graph) = train.graph(network) else {
             self.speed = 0.0;
-            return (false, false);
+            let released = train
+                .schedule
+                .as_mut()
+                .is_some_and(Schedule::clear_reservations);
+            return (released, false);
         };
         let Some(wheel) = train.end_wheel(true) else {
-            return (false, false);
+            let released = train
+                .schedule
+                .as_mut()
+                .is_some_and(Schedule::clear_reservations);
+            return (released, false);
         };
         if self.route.is_none() {
             if !available || time < self.retry_at {
@@ -969,6 +1540,10 @@ impl ScheduleRunner {
                 None => station::can_schedule(world, content, &destination),
             };
             if !has_destination {
+                let released = train
+                    .schedule
+                    .as_mut()
+                    .is_some_and(Schedule::clear_reservations);
                 if let Some(mail) = train
                     .schedule
                     .as_mut()
@@ -977,18 +1552,30 @@ impl ScheduleRunner {
                     mail.destination = None;
                     return (true, false);
                 }
-                return (false, false);
+                if let Some(named) = &mut train.schedule.as_mut().expect("active schedule").named {
+                    named.destination = None;
+                    return (true, false);
+                }
+                return (released, false);
             }
             let gauges = train.pathfinding_gauges();
             self.route = station_point(world, content, network, &destination).and_then(
                 |(edge, distance)| Route::new(graph, wheel, edge, distance, content, gauges),
             );
             if self.route.is_none() {
+                let released = train
+                    .schedule
+                    .as_mut()
+                    .is_some_and(Schedule::clear_reservations);
                 if let Some(mail) = &mut train.schedule.as_mut().expect("active schedule").mail {
                     mail.destination = None;
                     return (true, false);
                 }
-                return (false, false);
+                if let Some(named) = &mut train.schedule.as_mut().expect("active schedule").named {
+                    named.destination = None;
+                    return (true, false);
+                }
+                return (released, false);
             }
         }
         let Some(route) = self.route.as_mut() else {
@@ -1001,15 +1588,50 @@ impl ScheduleRunner {
         let Some(edge) = route.leading_edge(graph, wheel) else {
             self.route = None;
             self.speed = 0.0;
-            return (false, false);
+            let released = train
+                .schedule
+                .as_mut()
+                .is_some_and(Schedule::clear_reservations);
+            return (released, false);
         };
-        let red = signals.blocking(graph, train.id, true);
+        let spans =
+            route.path[route.index..]
+                .iter()
+                .enumerate()
+                .map_while(|(index, (from, to))| {
+                    let edge = graph.edge(from, to)?;
+                    let start = if index == 0 { wheel.offset() } else { 0.0 };
+                    let end = if index + route.index + 1 == route.path.len() {
+                        route.destination
+                    } else {
+                        edge.length()
+                    };
+                    Some((edge, start, end))
+                });
+        let braking = self.speed.powi(2) / (2.0 * ACCELERATION);
+        let want_claim = available
+            && train
+                .schedule
+                .as_ref()
+                .is_some_and(|schedule| schedule.reserved_signals.is_empty());
+        let approach = signals.scheduled_approach(
+            graph,
+            train.id,
+            spans,
+            if want_claim {
+                braking.max(TOP_SPEED) + SIGNAL_CLEARANCE
+            } else {
+                -1.0
+            },
+        );
+        let red = approach.block.map_or(f64::INFINITY, |distance| {
+            (distance - SIGNAL_CLEARANCE).max(0.0)
+        });
         let buffers = super::buffer::points(world, network, graph);
-        let Some((left, red, turn)) = route.distances(
+        let Some((left, buffer, turn)) = route.distances(
             graph,
             edge,
             wheel.offset(),
-            &red,
             &buffers,
             train.buffer_room(true),
         ) else {
@@ -1024,18 +1646,19 @@ impl ScheduleRunner {
                     schedule.record_transit(self.transit_ticks);
                 }
                 schedule.arrive();
+                schedule.reserved_signals.clear();
                 schedule.remove_flag(world, content);
             }
             *self = Self::default();
             return (true, false);
         }
-        let braking = self.speed.powi(2) / (2.0 * ACCELERATION);
         let stop = if available {
             left
         } else {
             (left - SIGNAL_CLEARANCE).max(0.0)
         }
-        .min(red);
+        .min(red)
+        .min(buffer);
         let fuel_before = train.fuel_ticks;
         let target = if stop <= braking {
             0.0
@@ -1057,6 +1680,14 @@ impl ScheduleRunner {
             self.speed = 0.0;
             return (fuel_changed, false);
         }
+        let reserved = !approach.reserve.is_empty();
+        if reserved {
+            train
+                .schedule
+                .as_mut()
+                .expect("active schedule")
+                .reserved_signals = approach.reserve;
+        }
         // Keep the timetable running even with no player loading the carriage's chunk.
         let moved = train.advance(world, false, graph, step, 0.0, |edge, _| {
             route.next(graph, edge)
@@ -1065,6 +1696,6 @@ impl ScheduleRunner {
             self.speed = 0.0;
         }
         let changed = moved.is_some_and(|distance| distance > 0.0);
-        (changed || fuel_changed, changed)
+        (changed || fuel_changed || reserved, changed)
     }
 }

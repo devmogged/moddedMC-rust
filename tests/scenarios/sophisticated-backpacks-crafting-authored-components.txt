@@ -1,0 +1,84 @@
+# Authored ingredients can be used in the real Backpack advanced-filter recipe.
+# Refill spends the exact named duplicate, never an unrelated named or opaque upgrade.
+mods target/mods/sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:crafting_upgrade
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:filter_upgrade[minecraft:custom_name="Field filter"]
+cmd item replace entity tester hotbar.3 with sophisticatedbackpacks:filter_upgrade[minecraft:custom_name="Field filter"]
+cmd item replace entity tester hotbar.4 with sophisticatedbackpacks:filter_upgrade[minecraft:custom_name="Reserved filter"]
+cmd item replace entity tester hotbar.5 with sophisticatedbackpacks:filter_upgrade[minecraft:custom_data={Reserve:9}]
+cmd item replace entity tester inventory.0 with minecraft:gold_ingot 4
+cmd item replace entity tester inventory.1 with minecraft:redstone 6
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 menu 90
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 10 minecraft:crafting_table 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 14 minecraft:gray_dye 1
+bot inventory-click 86 left
+bot expect inventory-within 10 cursor sophisticatedbackpacks:filter_upgrade 1
+bot inventory-click 1 left
+await 10 \[bot\] did: inventory-click 1 left
+bot expect inventory-within 10 cursor sophisticatedbackpacks:filter_upgrade 1
+bot expect inventory-within 10 slot 1 minecraft:air 0
+bot inventory-click 86 left
+bot expect inventory-within 10 cursor minecraft:air 0
+bot inventory-click 83 left
+bot inventory-click 1 left
+bot expect inventory-within 10 slot 1 sophisticatedbackpacks:filter_upgrade 1
+bot expect inventory-within 10 cursor minecraft:air 0
+bot inventory-click 54 left
+bot inventory-click 0 right
+bot inventory-click 0 right
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 2
+bot expect inventory-within 10 slot 2 minecraft:gold_ingot 2
+bot inventory-click 55 left
+bot inventory-click 9 right
+bot inventory-click 9 right
+bot inventory-click 10 right
+bot inventory-click 10 right
+bot inventory-click 11 left
+bot expect inventory-within 10 slot 13 sophisticatedbackpacks:advanced_filter_upgrade 1
+bot inventory-click 14 left
+bot expect inventory-within 10 slot 14 minecraft:lime_dye 1
+bot inventory-click 13 left
+bot expect inventory-within 10 cursor sophisticatedbackpacks:advanced_filter_upgrade 1
+bot expect inventory-within 10 slot 1 sophisticatedbackpacks:filter_upgrade 1
+bot inventory-click 87 left
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:6b,id:"sophisticatedbackpacks:advanced_filter_upgrade",count:1}] unless data entity tester Inventory[{Slot:3b}] if data entity tester Inventory[{Slot:4b,id:"sophisticatedbackpacks:filter_upgrade"}].components."minecraft:custom_name" if data entity tester Inventory[{Slot:5b,id:"sophisticatedbackpacks:filter_upgrade",components:{"minecraft:custom_data":{Reserve:9}}}]
+bot expect inventory-within 10 slot 13 sophisticatedbackpacks:advanced_filter_upgrade 1
+bot inventory-click 13 left
+bot expect inventory-within 10 cursor sophisticatedbackpacks:advanced_filter_upgrade 1
+await 10 expect inventory ok cursor sophisticatedbackpacks:advanced_filter_upgrade 1
+bot expect inventory-within 10 slot 1 minecraft:air 0
+bot expect inventory-within 10 slot 13 minecraft:air 0
+bot inventory-click 88 left
+bot expect inventory-within 10 slot 88 sophisticatedbackpacks:advanced_filter_upgrade 1
+await 10 expect inventory ok slot 88 sophisticatedbackpacks:advanced_filter_upgrade 1
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:6b,id:"sophisticatedbackpacks:advanced_filter_upgrade",count:1}] if data entity tester Inventory[{Slot:7b,id:"sophisticatedbackpacks:advanced_filter_upgrade",count:1}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:6b,id:"sophisticatedbackpacks:advanced_filter_upgrade",count:1}] if data entity tester Inventory[{Slot:7b,id:"sophisticatedbackpacks:advanced_filter_upgrade",count:1}] if data entity tester Inventory[{Slot:5b,id:"sophisticatedbackpacks:filter_upgrade",components:{"minecraft:custom_data":{Reserve:9}}}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}]
+await-cmd 10 Reserved filter && data get entity tester Inventory[{Slot:4b}].components."minecraft:custom_name"
+await-cmd 10 Found 2 matching item && clear tester sophisticatedbackpacks:advanced_filter_upgrade 0
+await-cmd 10 No items were found && clear tester minecraft:gold_ingot 0
+await-cmd 10 No items were found && clear tester minecraft:redstone 0
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop

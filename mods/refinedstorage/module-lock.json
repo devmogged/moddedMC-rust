@@ -4,6 +4,13 @@
     "refinedstorage"
   ],
   "modules": {
+      "layouts": {
+          "path": "src/release_layouts.rs",
+          "rules": {
+              "layouts-rules.json": "7b00c7393c8b60661fa4815cfedbbc307b2ff70437d7557a297ace7a07bad1b0"
+          },
+          "sha256": "08332fc52ac1428a73e4777a554c1d42de1e9e3015ce97f205204627696311c2"
+      },
     "models": {
       "path": "src/release_models.rs",
       "resources": {

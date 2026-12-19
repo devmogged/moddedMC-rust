@@ -1,0 +1,62 @@
+# Curios 17.0.2 reset replaces the occupied inventory AND the grant.
+mods target/mods/curios.mmc
+datapack tests/fixtures/curios-test-slots curios-test-slots
+config-file ../fixtures/curios-grants.json curios/curios.json
+start
+await 30 moddedmc: loaded curios
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd curios set charm tester 2
+await 8 Curios slots for tester: charm = 2$
+cmd item replace entity tester hotbar.1 with minecraft:emerald[minecraft:custom_data={reset_probe:61}]
+cmd item replace entity tester hotbar.2 with minecraft:emerald[minecraft:custom_data={reset_probe:62}]
+await-cmd 8 \bCURIOS_RESET_PAID_INPUTS$ && execute if data entity tester {Inventory:[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{reset_probe:61}}},{Slot:2b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{reset_probe:62}}}]} run say CURIOS_RESET_PAID_INPUTS
+bot action curios:open_curios pressed
+bot expect inventory-within 6 menu 45
+await 8 expect inventory ok menu 45$
+bot expect inventory-within 6 slot 37 minecraft:emerald 1
+await 8 expect inventory ok slot 37 emerald 1
+bot expect inventory-within 6 slot 38 minecraft:emerald 1
+await 8 expect inventory ok slot 38 emerald 1
+bot inventory-click 37 shift-left
+bot inventory-click 38 shift-left
+bot expect inventory-within 6 slot 1 minecraft:emerald 1
+await 8 expect inventory ok slot 1 emerald 1
+bot expect inventory-within 6 slot 2 minecraft:emerald 1
+await 8 expect inventory ok slot 2 emerald 1
+await-cmd 8 \bCURIOS_RESET_BOTH_PAID$ && execute unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] run say CURIOS_RESET_BOTH_PAID
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+cmd curios reset tester
+await 8 Curios inventory reset for tester$
+cmd curios add charm tester 0
+await 8 Curios slots for tester: charm = 0$
+await-cmd 8 \bCURIOS_RESET_NO_PAYOUT$ && execute unless data entity tester {Inventory:[{id:"minecraft:emerald"}]} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say CURIOS_RESET_NO_PAYOUT
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded curios
+botstart tester
+await 20 \[bot\] joined as tester
+cmd curios add charm tester 0
+await 8 Curios slots for tester: charm = 0$
+# Default charm has zero cells. Expose both old addresses to rule out hiding.
+cmd curios add charm tester 2
+await 8 Curios slots for tester: charm = 2$
+bot action curios:open_curios pressed
+bot expect inventory-within 6 menu 45
+await 8 expect inventory ok menu 45$
+bot expect inventory-within 6 slot 1 minecraft:air 0
+await 8 expect inventory ok slot 1 air 0
+bot expect inventory-within 6 slot 2 minecraft:air 0
+await 8 expect inventory ok slot 2 air 0
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+await-cmd 8 \bCURIOS_RESET_COLD_NO_PAYOUT$ && execute unless data entity tester {Inventory:[{id:"minecraft:emerald"}]} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say CURIOS_RESET_COLD_NO_PAYOUT
+bot quit
+stop
+reject-log (?i)panicked|failed to register|failed.*recovery|\[bot\] error:

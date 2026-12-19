@@ -1,0 +1,10 @@
+{
+  "type": "alexscaves:abyssal_ruins",
+  "biomes": "alexscaves:abyssal_chasm",
+  "step": "underground_structures",
+  "start_height": {
+    "absolute": 0
+  },
+  "use_expansion_hack": false,
+  "spawn_overrides": {}
+}

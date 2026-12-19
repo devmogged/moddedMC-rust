@@ -329,11 +329,58 @@ struct GraphSignals<'a> {
     indices: Vec<usize>,
     sections: Sections<'a>,
     occupied: HashMap<usize, HashSet<i32>>,
+    reserved: HashMap<usize, HashSet<i32>>,
+    targets: Vec<Selection>,
     powered: Vec<bool>,
     chained: Vec<Option<Vec<usize>>>,
 }
 
 impl GraphSignals<'_> {
+    fn section_closed(&self, index: usize, ignore: Option<i32>) -> bool {
+        let [before, after] = self.sections.adjacent[index];
+        before != after
+            && (self.powered[index]
+                || self
+                    .occupied
+                    .get(&after)
+                    .into_iter()
+                    .chain(self.reserved.get(&after))
+                    .any(|ids| ids.iter().any(|&id| Some(id) != ignore)))
+    }
+
+    fn section_after(&self, target: &Selection) -> Option<usize> {
+        let index = self
+            .targets
+            .iter()
+            .position(|candidate| candidate == target)?;
+        let [before, after] = self.sections.adjacent[index];
+        (before != after).then_some(after)
+    }
+
+    fn replace_reservations(&mut self, train: i32, targets: &[Selection]) -> bool {
+        let previous: HashSet<_> = self
+            .reserved
+            .iter()
+            .filter_map(|(&group, ids)| ids.contains(&train).then_some(group))
+            .collect();
+        let next: HashSet<_> = targets
+            .iter()
+            .filter_map(|target| self.section_after(target))
+            .collect();
+        if previous == next {
+            return false;
+        }
+        for group in previous.difference(&next) {
+            if let Some(ids) = self.reserved.get_mut(group) {
+                ids.remove(&train);
+            }
+        }
+        for &group in next.difference(&previous) {
+            self.reserved.entry(group).or_default().insert(train);
+        }
+        true
+    }
+
     fn update_train(&mut self, train: &Train) -> bool {
         let mut groups = HashSet::new();
         if !train.visit_track_spans(self.graph, |edge, start, end| {
@@ -365,16 +412,11 @@ impl GraphSignals<'_> {
             .sections
             .adjacent
             .iter()
-            .zip(&self.powered)
-            .map(|(&[before, after], &powered)| {
+            .enumerate()
+            .map(|(index, &[before, after])| {
                 if before == after {
                     Aspect::Invalid
-                } else if powered
-                    || self
-                        .occupied
-                        .get(&after)
-                        .is_some_and(|train_ids| train_ids.iter().any(|&id| Some(id) != ignore))
-                {
+                } else if self.section_closed(index, ignore) {
                     Aspect::Red
                 } else {
                     Aspect::Green
@@ -412,6 +454,12 @@ impl GraphSignals<'_> {
 
 pub(super) struct SignalPlan<'a> {
     graphs: Vec<GraphSignals<'a>>,
+}
+
+#[derive(Default)]
+pub(super) struct ScheduledApproach {
+    pub block: Option<f64>,
+    pub reserve: Vec<Selection>,
 }
 
 impl<'a> SignalPlan<'a> {
@@ -466,6 +514,11 @@ impl<'a> SignalPlan<'a> {
                 graph: &graph.graph,
                 sections: Sections::new(&graph.graph, &cuts),
                 occupied: HashMap::new(),
+                reserved: HashMap::new(),
+                targets: indices
+                    .iter()
+                    .map(|&i| data.signals[i].target.clone())
+                    .collect(),
                 powered: indices
                     .iter()
                     .map(|&i| {
@@ -487,6 +540,12 @@ impl<'a> SignalPlan<'a> {
             };
             for train in trains {
                 signals.update_train(train);
+                if let Some(schedule) = &train.schedule
+                    && schedule.active()
+                    && !schedule.reserved_signals.is_empty()
+                {
+                    signals.replace_reservations(train.id, &schedule.reserved_signals);
+                }
             }
             graphs.push(signals);
         }
@@ -509,6 +568,29 @@ impl<'a> SignalPlan<'a> {
             changed |= graph.update_train(train);
         }
         changed
+    }
+
+    pub(super) fn replace_reservations(&mut self, train: i32, targets: &[Selection]) -> bool {
+        let mut changed = false;
+        for graph in &mut self.graphs {
+            changed |= graph.replace_reservations(train, targets);
+        }
+        changed
+    }
+
+    /// A real wheel has entered the claimed section. Physical occupation
+    /// now owns it; drop the redundant advance claim, as the release does.
+    pub(super) fn retain_ahead_claims(&self, train: i32, targets: &mut Vec<Selection>) {
+        targets.retain(|target| {
+            self.graphs.iter().any(|graph| {
+                graph.section_after(target).is_some_and(|group| {
+                    graph
+                        .occupied
+                        .get(&group)
+                        .is_none_or(|ids| !ids.contains(&train))
+                })
+            })
+        });
     }
 
     pub(super) fn blocking(
@@ -542,6 +624,79 @@ impl<'a> SignalPlan<'a> {
                 }
             })
             .collect()
+    }
+
+    /// A chain's displayed aspect summarizes every exit (yellow can mean at
+    /// least one is open). A scheduled train already knows which exit it will
+    /// take, so it must check that route before entering the junction.
+    pub(super) fn scheduled_approach(
+        &self,
+        graph: &TrackGraph,
+        train: i32,
+        spans: impl IntoIterator<Item = (&'a TrackEdge, f64, f64)>,
+        reserve_distance: f64,
+    ) -> ScheduledApproach {
+        let Some(signals) = self
+            .graphs
+            .iter()
+            .find(|signals| std::ptr::eq(signals.graph, graph))
+        else {
+            return ScheduledApproach::default();
+        };
+        let mut result = ScheduledApproach::default();
+        let mut chain_entry = None;
+        let mut pending = Vec::new();
+        let mut ordered = Vec::new();
+        let mut travelled = 0.0;
+        for (edge, start, end) in spans {
+            ordered.clear();
+            ordered.extend(signals.cuts.iter().enumerate().filter(|(_, cut)| {
+                std::ptr::eq(edge, cut.edge) && (start..=end).contains(&cut.distance)
+            }));
+            ordered.sort_unstable_by(|a, b| a.1.distance.total_cmp(&b.1.distance));
+            for &(index, cut) in &ordered {
+                let distance = travelled + cut.distance - start;
+                let [before, after] = signals.sections.adjacent[index];
+                if before == after {
+                    continue;
+                }
+                if signals.section_closed(index, Some(train)) {
+                    result.block = chain_entry.or(Some(distance));
+                    return result;
+                }
+                if signals.chained[index].is_some() {
+                    chain_entry.get_or_insert(distance);
+                    if result.reserve.is_empty()
+                        && chain_entry.is_some_and(|entry| entry <= reserve_distance)
+                    {
+                        pending.push(signals.targets[index].clone());
+                    }
+                } else {
+                    if !pending.is_empty() {
+                        pending.push(signals.targets[index].clone());
+                        result.reserve = std::mem::take(&mut pending);
+                    }
+                    // The first ordinary signal is the chosen exit. A later
+                    // red beyond this open exit must not hold the junction.
+                    chain_entry = None;
+                }
+            }
+            travelled += end - start;
+        }
+        if result.reserve.is_empty() {
+            result.reserve = pending;
+        }
+        result
+    }
+
+    #[cfg(test)]
+    fn first_scheduled_block(
+        &self,
+        graph: &TrackGraph,
+        train: i32,
+        spans: impl IntoIterator<Item = (&'a TrackEdge, f64, f64)>,
+    ) -> Option<f64> {
+        self.scheduled_approach(graph, train, spans, -1.0).block
     }
 }
 
@@ -717,4 +872,118 @@ pub(crate) fn describe(world: World<'_>, content: Content, position: Pos) -> Opt
         "Train Signal targets {x} {y} {z} {kind} {aspect:?} Powered={}",
         signal.powered
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{super::graph::TrackNodeLocation, *};
+
+    #[test]
+    fn yellow_chain_holds_only_the_train_whose_exit_is_occupied() {
+        let nodes = [
+            (0.0, 0.0),
+            (10.0, 0.0),
+            (20.0, -4.0),
+            (20.0, 4.0),
+            (30.0, 4.0),
+        ]
+        .map(|(x, z)| {
+            TrackNodeLocation::from_world("minecraft:overworld", Vec3 { x, y: 0.0, z }, 0)
+        });
+        let mut graph = TrackGraph::default();
+        for node in &nodes {
+            graph.create_node_if_absent(
+                node.clone(),
+                Vec3 {
+                    x: 0.0,
+                    y: 1.0,
+                    z: 0.0,
+                },
+            );
+        }
+        let pairs = [(0, 1), (1, 2), (1, 3), (3, 4)];
+        for (from, to) in pairs {
+            assert!(graph.connect_nodes_with_curve(&nodes[from], &nodes[to], "create:track", None));
+        }
+        let [approach, closed, open, later] =
+            pairs.map(|(from, to)| graph.edge(&nodes[from], &nodes[to]).unwrap());
+        let cuts: Vec<_> = [approach, closed, open, later]
+            .into_iter()
+            .map(|edge| Cut {
+                edge,
+                distance: 2.0,
+            })
+            .collect();
+        let sections = Sections::new(&graph, &cuts);
+        let occupied = HashMap::from([(sections.adjacent[1][1], HashSet::from([17]))]);
+        let targets = [approach, closed, open, later].map(|edge| Selection {
+            dimension: "minecraft:overworld".into(),
+            target: {
+                let Vec3 { x, y, z } = edge.to.world();
+                [x, y, z].map(|axis| axis as i32)
+            },
+            front: false,
+            curve: None,
+        });
+        let mut plan = SignalPlan {
+            graphs: vec![GraphSignals {
+                graph: &graph,
+                cuts,
+                indices: vec![0, 1, 2, 3],
+                sections,
+                occupied,
+                reserved: HashMap::new(),
+                targets: targets.to_vec(),
+                powered: vec![false, false, false, true],
+                chained: vec![Some(vec![1, 2]), None, None, None],
+            }],
+        };
+        let full = |edge: &TrackEdge| (0.0, edge.length());
+        let (start, end) = full(approach);
+        assert_eq!(plan.graphs[0].aspects(None)[0], Aspect::Yellow);
+        let blocked = [(approach, start, end), (closed, 0.0, closed.length())];
+        assert_eq!(plan.first_scheduled_block(&graph, 13, blocked), Some(2.0));
+        assert_eq!(plan.first_scheduled_block(&graph, 17, blocked), None);
+        assert_eq!(
+            plan.first_scheduled_block(
+                &graph,
+                13,
+                [
+                    (approach, start, end),
+                    (open, 0.0, open.length()),
+                    (later, 0.0, later.length())
+                ],
+            ),
+            Some(approach.length() + open.length() + 2.0),
+        );
+        assert_eq!(
+            plan.first_scheduled_block(&graph, 13, [(approach, 0.0, 1.0)]),
+            None,
+        );
+        let open_route = [(approach, start, end), (open, 0.0, open.length())];
+        let request = plan.scheduled_approach(&graph, 13, open_route, 3.0);
+        assert_eq!(request.reserve, [targets[0].clone(), targets[2].clone()]);
+        assert!(plan.replace_reservations(13, &request.reserve));
+        assert_eq!(
+            plan.first_scheduled_block(&graph, 19, open_route),
+            Some(2.0)
+        );
+        assert_eq!(plan.first_scheduled_block(&graph, 13, open_route), None);
+        assert_eq!(plan.graphs[0].aspects(None)[2], Aspect::Red);
+        assert_eq!(plan.graphs[0].aspects(Some(13))[2], Aspect::Green);
+        let mut held = request.reserve;
+        let entry_group = plan.graphs[0].sections.adjacent[0][1];
+        plan.graphs[0]
+            .occupied
+            .entry(entry_group)
+            .or_default()
+            .insert(13);
+        plan.retain_ahead_claims(13, &mut held);
+        assert_eq!(held, [targets[2].clone()]);
+        assert!(plan.replace_reservations(13, &held));
+        assert_eq!(plan.graphs[0].aspects(None)[2], Aspect::Red);
+        plan.graphs[0].occupied.remove(&entry_group);
+        assert!(plan.replace_reservations(13, &[]));
+        assert_eq!(plan.first_scheduled_block(&graph, 19, open_route), None);
+    }
 }

@@ -15,7 +15,7 @@ use std::collections::HashMap;
 
 type Compound = HashMap<String, Value>;
 const KEY: &str = "storagenetwork_filter";
-pub(super) const MAX_FILTERS: usize = 18;
+pub(super) const MAX_FILTERS: usize = crate::release_layouts::CABLE_DEFAULT_FILTER_SLOTS;
 // A stackable rack needs different pickup and merge semantics.
 const _: () = assert!(CABLE_UPGRADE_LIMIT == 1 && CABLE_UPGRADE_SLOTS <= 6);
 
