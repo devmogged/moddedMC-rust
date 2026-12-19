@@ -10,10 +10,10 @@ cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false
 cmd time set noon
 cmd forceload add 1024 1024 1055 1039
-cmd fill 1026 100 1026 1048 100 1038 minecraft:smooth_quartz
-cmd fill 1026 101 1026 1048 108 1038 minecraft:air
+cmd fill 1026 100 1026 1048 108 1038 minecraft:smooth_quartz hollow
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd effect give TestClient minecraft:night_vision 600 0 true
 cmd tp TestClient 1032.5 101 1035.25 180 30
 client wait_chunks
 cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_gummy_bear
