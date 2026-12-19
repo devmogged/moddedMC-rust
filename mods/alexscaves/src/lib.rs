@@ -48,6 +48,7 @@ mod formations;
 mod galena;
 mod heart;
 mod lanternfish_school;
+mod magic_conch;
 mod magnet;
 mod magnetic_light;
 mod magnetic_nodes;
@@ -144,6 +145,7 @@ impl Mod for AlexsCaves {
         nuclear_siren::require(content)?;
         mob_catalog::require(content)?;
         sea_staff::require(content)?;
+        magic_conch::require(content)?;
         moddedmc_api::effects::require()?.require_mob_sound_profile()?;
         ferrouslime::require(content)?;
         sea_pig::require(content)?;
@@ -268,6 +270,7 @@ impl Mod for AlexsCaves {
         cave_wood_controls::register(content, physics, registry)?;
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
+        magic_conch::register(registry)?;
         caramel_cube::register(registry)?;
         release_sounds::register(registry)?;
         ferrouslime::register(registry)?;
