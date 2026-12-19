@@ -115,6 +115,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::deep_one_mage::require(content)?;
     crate::forsaken::require(content)?;
     crate::gammaroach::require(content)?;
+    crate::gumbeeper::require(content)?;
     crate::release_entities::require()
 }
 
@@ -128,6 +129,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::deep_one_mage::register(registry)?;
     crate::forsaken::register(registry)?;
     crate::gammaroach::register(registry, natural_spawn)?;
+    crate::gumbeeper::register(registry)?;
     crate::release_spawns::register(registry, natural_spawn)?;
     crate::worldgen::abyssal_ruins::register_guardian_spawns(registry, natural_spawn)?;
     // A logical dinosaur must not hunt players like its ravager carrier.

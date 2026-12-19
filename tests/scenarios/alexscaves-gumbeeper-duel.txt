@@ -1,0 +1,38 @@
+# Alex's Caves 2.0.2 ordinary Gumbeeper: an opaque cover break exposes a real Survival player to the finite gumball magazine.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1056 1056 1087 1087
+await-cmd 30 ^Test passed$ && execute if loaded 1064 103 1067 if loaded 1076 103 1067
+cmd fill 1058 100 1058 1085 100 1080 minecraft:stone
+cmd fill 1058 101 1058 1085 106 1080 minecraft:air
+cmd fill 1069 101 1058 1069 104 1080 minecraft:stone
+cmd setblock 1062 101 1067 minecraft:dispenser[facing=east]
+cmd item replace block 1062 101 1067 container.0 with alexscaves:spawn_egg_gumbeeper
+cmd setblock 1062 102 1067 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1063.5 101 1067.5 if entity @e[type=alexscaves:gumbeeper,distance=..3]
+cmd execute positioned 1063.5 101 1067.5 run tag @e[type=alexscaves:gumbeeper,distance=..3,limit=1,sort=nearest] add candy_duel
+cmd data merge entity @e[tag=candy_duel,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd setblock 1062 102 1067 minecraft:air
+cmd setblock 1062 101 1067 minecraft:air
+botstart taster
+await 30 \[bot\] joined as taster
+bot physics manual
+cmd gamemode survival taster
+cmd tp taster 1075.5 101 1067.5 90 0
+await 20 \[bot\] teleported to .*1075\.5.*1067\.5
+cmd tp @e[tag=candy_duel,limit=1] 1063.5 101 1067.5 -90 0
+cmd data merge entity @e[tag=candy_duel,limit=1] {NoAI:0b}
+wait 4
+await-cmd 8 ^Test passed$ && execute if entity @a[name=taster,gamemode=survival,nbt={Health:20f}] if entity @e[tag=candy_duel] unless entity @e[type=alexscaves:gumball]
+cmd fill 1069 101 1058 1069 104 1080 minecraft:air
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gumball]
+await-cmd 18 following entity data: (?:16|12|8|4)f$ && data get entity taster Health
+await-cmd 8 ^Test passed$ && execute if entity @e[tag=candy_duel] if block 1069 100 1067 minecraft:stone
+cmd save-all flush
+await 25 Saved the game
+bot quit
+stop
