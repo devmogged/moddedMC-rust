@@ -121,10 +121,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   Newly editor-authored schedules default to repeat; existing serialized plans keep their existing mode. [Physical single-stop](../tests/scenarios/create-train-single-repeat.txt) and [named single-stop](../tests/scenarios/create-train-single-named-default-repeat.txt) routes repeat the wait at that stop without returning to the installation station.
 - [x] Reclaimed train schedule progress. The release carries the active itinerary entry on the returned item, resumes it when reinstalled, and lets the player reset to the first entry in the editor.
 - [ ] Train cross-signal route reservations. The release reserves the signal sections along the chosen path through a junction, releasing the claims as the train advances or cancels navigation.
-  In the [two-train routing case](../tests/scenarios/create-train-parked-route-cost.txt), a paid named schedule selects a farther clear branch instead of routing past a parked train on the shorter branch. This does not replace signal reservations.
   A [scheduled train checks its selected exit](../tests/scenarios/create-train-cross-signal-selected-exit.txt) and reserves the sections leading to it, leaving the alternate exit's own signal green. The [Java case](../tests/client/create-train-cross-signal-selected-exit.txt) checks the visible reserved lamp, an ordinary restart, and arrival. Competing live trains and immediate cold rendering remain open verification cases.
 - [ ] Pause and resume a train schedule with manual takeover. The release pauses the schedule when a player takes the controls and resumes the retained itinerary when the player next uses the seated conductor.
-- [ ] Score traffic from other scheduled trains according to their distance to arrival and the time they have waited at a signal.
 - [ ] Palettes and doors
   - Server checks cover [station direction and manual toggles](../tests/scenarios/create-train-door-controls.txt), [floor settings](../tests/scenarios/create-elevator-door-controls.txt) and [paired sliding doors](../tests/scenarios/create-moving-sliding-doors.txt) through assembly and restart.
 - [ ] Client parity: models, ponder, sounds
@@ -143,6 +141,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 - [x] A powered open pipe can use Builder's Tea to give a nearby player brief Haste I without particles or a status icon. Leaving the outlet's area lets Haste expire.
   The [Survival case](../tests/scenarios/create-builder-tea-shower.txt) feeds a bottle to an Item Drain, and the [Java client case](../tests/client/create-builder-tea-shower.txt) checks the outlet and that the effect does not follow the player.
+
+- [ ] Score traffic from other scheduled trains according to their distance to arrival and the time they have waited at a signal.
+  The [two-train routing case](../tests/scenarios/create-train-parked-route-cost.txt) covers a paid named schedule selecting a farther clear branch instead of the shorter route past a parked train. This does not replace signal reservations.
 
 ## Create More Recipes
 - [x] Snow golem capture with the empty cooler
