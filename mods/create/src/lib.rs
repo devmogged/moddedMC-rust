@@ -121,6 +121,7 @@ mod release_layouts;
 mod release_machine_recipes;
 mod release_saved_fields;
 mod release_settings;
+mod release_stress;
 mod sequenced_gearshift;
 mod server_settings;
 mod signal_displays;

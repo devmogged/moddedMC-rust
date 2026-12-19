@@ -445,38 +445,52 @@ impl Kind {
         )
     }
 
-    /// `CStress` impact at 1 RPM, from the `setImpact` calls in `AllBlocks`.
-    pub const fn impact(self) -> f32 {
+    /// Per-block impact from the original Registrate provider.
+    pub fn impact(self) -> f32 {
+        use crate::release_stress as released;
         match self {
-            Self::Pump(_)
-            | Self::HosePulley(_)
-            | Self::Mixer
-            | Self::Turntable
-            | Self::Deployer { .. }
-            | Self::Millstone
-            | Self::Backtank
-            | Self::Bearing(_)
-            | Self::Drill(_)
-            | Self::Saw(_)
-            | Self::Clockwork(_)
-            | Self::Piston(_)
-            | Self::Pulley(_)
-            | Self::Elevator(_) => 4.0,
-            Self::Press(_) | Self::Wheel(_) => 8.0,
-            Self::Fan(_) | Self::Crafter(_) | Self::Arm(_) | Self::WeightedEjector(_) => 2.0,
-            Self::ChainConveyor | Self::CuckooClock(..) => 1.0,
+            Self::Shaft(_) => released::SHAFT_IMPACT.value(),
+            Self::Small(_) => released::COGWHEEL_IMPACT.value(),
+            Self::Large(_) => released::LARGE_COGWHEEL_IMPACT.value(),
+            Self::Gearbox(_) => released::GEARBOX_IMPACT.value(),
+            Self::Clutch(..) => released::CLUTCH_IMPACT.value(),
+            Self::Gearshift(..) => released::GEARSHIFT_IMPACT.value(),
+            Self::ChainConveyor => released::CHAIN_CONVEYOR_IMPACT.value(),
+            Self::Fan(_) => released::ENCASED_FAN_IMPACT.value(),
+            Self::Turntable => released::TURNTABLE_IMPACT.value(),
+            Self::Millstone => released::MILLSTONE_IMPACT.value(),
+            Self::Wheel(_) => released::CRUSHING_WHEEL_IMPACT.value(),
+            Self::Press(_) => released::MECHANICAL_PRESS_IMPACT.value(),
+            Self::Mixer => released::MECHANICAL_MIXER_IMPACT.value(),
+            Self::WeightedEjector(_) => released::WEIGHTED_EJECTOR_IMPACT.value(),
+            Self::Pump(_) => released::MECHANICAL_PUMP_IMPACT.value(),
+            Self::HosePulley(_) => released::HOSE_PULLEY_IMPACT.value(),
+            Self::Bearing(_) => released::MECHANICAL_BEARING_IMPACT.value(),
+            Self::Clockwork(_) => released::CLOCKWORK_BEARING_IMPACT.value(),
+            Self::Pulley(_) => released::ROPE_PULLEY_IMPACT.value(),
+            Self::Elevator(_) => released::ELEVATOR_PULLEY_IMPACT.value(),
+            Self::Drill(_) => released::MECHANICAL_DRILL_IMPACT.value(),
+            Self::Saw(_) => released::MECHANICAL_SAW_IMPACT.value(),
+            Self::Deployer { .. } => released::DEPLOYER_IMPACT.value(),
+            Self::Crafter(_) => released::MECHANICAL_CRAFTER_IMPACT.value(),
+            Self::Arm(_) => released::MECHANICAL_ARM_IMPACT.value(),
+            // Nonliteral helper registrations retain their previously qualified defaults.
+            Self::Backtank | Self::Piston(_) => 4.0,
+            Self::CuckooClock(..) => 1.0,
             _ => 0.0,
         }
     }
 
-    /// `CStress` capacity at 1 RPM, from the `setCapacity` calls in `AllBlocks`.
-    pub const fn capacity(self) -> f32 {
+    /// Per-block capacity from the original Registrate provider.
+    pub fn capacity(self) -> f32 {
+        use crate::release_stress as released;
         match self {
-            Self::Motor(_) => 16384.0,
-            Self::WaterWheel(_) => 32.0,
-            Self::LargeWaterWheel(_) => 128.0,
-            Self::HandCrank(_) | Self::ValveHandle(_) => 8.0,
-            Self::Windmill(_) => 512.0,
+            Self::Motor(_) => released::CREATIVE_MOTOR_CAPACITY.value(),
+            Self::WaterWheel(_) => released::WATER_WHEEL_CAPACITY.value(),
+            Self::LargeWaterWheel(_) => released::LARGE_WATER_WHEEL_CAPACITY.value(),
+            Self::HandCrank(_) => released::HAND_CRANK_CAPACITY.value(),
+            Self::ValveHandle(_) => released::COPPER_VALVE_HANDLE_CAPACITY.value(),
+            Self::Windmill(_) => released::WINDMILL_BEARING_CAPACITY.value(),
             _ => 0.0,
         }
     }

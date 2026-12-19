@@ -21,6 +21,8 @@ def summarize(report):
     families = report.get("variant_families", [])
     serializers = report.get("serializer_holder_fields", [])
     recipe_serializers = report.get("crafting_serializer_factories", [])
+    recipe_sources = [{k: v for k, v in row.items() if k != "retained_remainder"} for row in recipe_serializers]
+    retained = [(row["id"], row["retained_remainder"]) for row in recipe_serializers if "retained_remainder" in row]
     consumers = [(row["id"], use) for row in serializers for use in row.get("consumers", ())]
     serializer_sources = [{k: v for k, v in row.items() if k != "consumers"} for row in serializers]
     results = Counter()
@@ -43,7 +45,8 @@ def summarize(report):
                 serializer_holder_sha256=fingerprint(serializer_sources),
                 serializer_consumers=len(consumers), serializer_consumer_sha256=fingerprint(consumers),
                 crafting_serializer_factories=len(recipe_serializers),
-                crafting_serializer_sha256=fingerprint(recipe_serializers),
+                crafting_serializer_sha256=fingerprint(recipe_sources),
+                retained_crafting_remainders=len(retained), retained_crafting_sha256=fingerprint(retained),
                 guarded_compost_sites=len(report.get("guarded_compost", [])),
                 guarded_compost_sha256=fingerprint(report.get("guarded_compost", [])))
 

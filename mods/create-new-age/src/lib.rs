@@ -19,6 +19,7 @@ mod release_machine_recipes;
 mod release_models;
 mod release_saved_fields;
 mod release_settings;
+mod release_stress;
 mod stationary;
 mod stirling_visual;
 mod street_light;

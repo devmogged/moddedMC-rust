@@ -41,6 +41,13 @@
         "settings-rules.json": "97aa12a415a7c9ac7f12a0cef13d5e5cd13314d4b5571fd9036986e95918175e"
       },
       "sha256": "bbd2db87aed926f8c14af7c544a6aaf7d3bb5a9a08c9ea7845bcdc1aaa45d189"
+    },
+    "stress": {
+      "path": "src/release_stress.rs",
+      "rules": {
+        "stress-rules.json": "bcca52d5a4e7ba5ff23ede3292817fa11e6315e49c65476678812bd41211fb69"
+      },
+      "sha256": "fb4b1fbebccff033554fdcd5ba1d2a35c06b347855bda620a3be62b725e79525"
     }
   },
   "package": "create-new-age",
