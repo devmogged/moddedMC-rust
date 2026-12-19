@@ -1,0 +1,4 @@
+[trains]
+maxTrackPlacementLength = 16
+maxAssemblyLength = 8
+maxBogeyCount = 2
