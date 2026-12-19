@@ -154,6 +154,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Configurable train construction reach and bogey limit. The release sets the maximum track connection reach, station assembly reach, and bogey count independently.
   Create's `server.toml` reads `maxTrackPlacementLength` (16–128, default 32), `maxAssemblyLength` (5–512, default 128), and `maxBogeyCount` (1–200, default 20) under `[trains]`. The [native case](../tests/scenarios/create-train-construction-limits.txt) covers straight and curved placement and a two-carriage restart. The [stock Java case](../tests/client/create-train-construction-limits.txt) connects at the limit, pays for two bogeys, and keeps the rejected sites and the final casing unchanged after reconnecting.
 - [ ] Honor the release's configurable hostile-mob seating rule.
+- [ ] Ordinary trains derail on contact and can be recovered by relocating a wreck with a wrench. The release retains both trains and does not automatically clear the wrecks after a restart.
+- [ ] Moving trains damage colliding grounded mobs and players independently of train-to-train derailment. The release exposes a `trainsCauseDamage` server setting for these impacts.
 - [ ] Palettes and doors
   - Server checks cover [station direction and manual toggles](../tests/scenarios/create-train-door-controls.txt), [floor settings](../tests/scenarios/create-elevator-door-controls.txt) and [paired sliding doors](../tests/scenarios/create-moving-sliding-doors.txt) through assembly and restart.
 - [ ] Client parity: models, ponder, sounds

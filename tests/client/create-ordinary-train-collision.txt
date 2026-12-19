@@ -1,4 +1,5 @@
-# Stock Survival client drives into a second ordinary Create train and sees both retained bodies.
+# A stock Survival driver collides with a second ordinary train, then uses
+# a real wrench to recover one solid wreck without moving the other.
 seed 12345
 area -16 149 -14 11 159 7
 gamerules deterministic
@@ -97,12 +98,18 @@ bot Builder use 2 151 1
 cmd execute if block 2 152 1 create:small_bogey[axis=x]
 expect ^Test passed$
 cmd setblock 2 153 1 create:controls[facing=east,open=false,waterlogged=false]
+# Match the solid roof face used by the native recovery and the stock relocation case.
+cmd setblock 3 152 1 minecraft:barrel
+cmd setblock 3 153 1 minecraft:stone
+cmd item replace block 3 152 1 container.0 with minecraft:iron_ingot 5
+cmd execute if data block 3 152 1 Items[{Slot:0b,id:"minecraft:iron_ingot",count:5}]
+expect ^Test passed$
 cmd item replace entity Builder weapon.mainhand with create:super_glue
 tick 10
 bot Builder use 2 152 1 south
 tick 10
-bot Builder use 2 153 1 south
-cmd execute if entity @e[type=minecraft:marker,x=2.5,y=152,z=1.5,distance=..0.25] run say cross_train_glued
+bot Builder use 3 153 1 south
+cmd execute if entity @e[type=minecraft:marker,x=3,y=152,z=1.5,distance=..0.25] run say cross_train_glued
 expect \bcross_train_glued$
 cmd item replace entity Builder weapon.mainhand with minecraft:air
 bot Builder input sneak
@@ -111,6 +118,8 @@ bot Builder use 3 151 2
 cmd station 3 151 2
 expect Docked Carriages=1 WheelPoints=2$
 bot Builder input none
+cmd execute if block 3 152 1 minecraft:air if block 3 153 1 minecraft:air
+expect ^Test passed$
 cmd tp Builder 10.5 151 6.5
 bot Builder await-teleport
 client join
@@ -152,5 +161,39 @@ expect Connected at [0-9.]+/[0-9.]+$
 cmd station 3 151 2
 expect Connected at [0-9.]+/[0-9.]+$
 client screenshot {"name":"both-ordinary-trains-stay-after-reconnect"}
+# Support the Survival camera at the height of the proven native wrench ray.
+cmd gamemode survival TestClient
+cmd setblock -2 151 4 minecraft:stone
+cmd item replace entity TestClient hotbar.0 with create:wrench
+client hotbar_select {"slot":0}
+client camera {"pos":[-1.5,152,4.5],"yaw":180,"pitch":3}
+client look_at {"pos":[-1.5,153.5,1.95]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[3.5,151,-0.5],"yaw":45,"pitch":28.25}
+client look_at {"pos":[1.5,151.1,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,151,1]}
+client-step 12 wait_ticks {"ticks":8}
+client assert_private_mesh {"key":"create:relocation/green_0","count":1}
+client screenshot {"name":"selected-wreck-can-recover-to-straight-track"}
+client-step 8 use {"ticks":1}
+tick 20
+client assert_private_mesh {"key":"create:relocation/green_0","count":0}
+cmd execute if entity @e[type=minecraft:item_display,x=-4.5,y=152.5,z=1.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=1.5,y=152.5,z=1.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+expect ^Test passed\. Count: 1$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[-1.5,151,5.5],"yaw":180,"pitch":10}
+client look_at {"pos":[-1.5,152.5,1.5]}
+tick 40
+cmd execute if entity @e[type=minecraft:item_display,x=-4.5,y=152.5,z=1.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=1.5,y=152.5,z=1.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"recovered-and-untouched-trains-persist-separately"}
 client assert_no_render_errors
 stop
