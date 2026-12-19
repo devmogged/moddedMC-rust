@@ -67,6 +67,17 @@ class SettingsFacadeTests(unittest.TestCase):
         compiled = cls.root / "classes"
         subprocess.run([javac, "-d", str(compiled), str(src)], check=True, capture_output=True)
         cls.classes = {p.relative_to(compiled).as_posix(): p.read_bytes() for p in compiled.rglob("*.class")}
+        cls.platform_variants = {}
+        for key, definition in (
+            ("noninterface", "abstract class Platform { public abstract Bridge getConfigHelper(); }"),
+            ("static", "interface Platform { static Bridge getConfigHelper() { return null; } }"),
+        ):
+            source = cls.root / "Platform.java"
+            source.write_text("package sample; " + definition)
+            fixture = cls.root / key
+            subprocess.run([javac, "-cp", str(compiled), "-d", str(fixture), str(source)],
+                           check=True, capture_output=True)
+            cls.platform_variants[key] = (fixture / "sample/Platform.class").read_bytes()
         jar = cls.jar("table")
         with zipfile.ZipFile(jar) as z:
             frames = ClassIndex(z, Release(jar, normalize=False).hashes, {"--tables": "<type>"})
@@ -124,6 +135,16 @@ class SettingsFacadeTests(unittest.TestCase):
                 changed[changed.index(before)] = after
                 self.assertIsNone(literals(INIT[0], changed, self.tables))
         self.assertIsNone(literals(INIT[0], [*body[:6], ("IFEQ", "16"), *body[6:]], self.tables))
+        foreign = ("other/Settings", *WRAPPER[1:])
+        changed = list(body)
+        changed[changed.index(("INVOKESTATIC", *WRAPPER))] = ("INVOKESTATIC", *foreign)
+        self.assertIsNone(literals(INIT[0], changed, {**self.tables, foreign: helper}))
+
+    def test_rejects_noninterface_and_static_public_declarations(self):
+        for key, raw in self.platform_variants.items():
+            with self.subTest(key=key):
+                jar = self.jar(key, remove="sample/Platform.class", extra={"sample/Platform.class": raw})
+                self.assertEqual(port_settings.scan(jar, source_facades=True)["source_facade_operands"], [])
 
     def test_requires_local_canonical_frames_and_refuses_version_shadows(self):
         for i, member in enumerate(("sample/Services.class", "sample/Platform.class", "sample/Bridge.class",

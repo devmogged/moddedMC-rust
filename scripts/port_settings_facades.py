@@ -141,9 +141,9 @@ def resolve(release, owners):
     shadows = {m[1] for kind, path in release.hashes if kind == "class"
                and (m := re.fullmatch(r"META-INF/versions/[0-9]+/(.+)\.class", path))}
     with zipfile.ZipFile(release.source_path) as archive:
-        index = ClassIndex(archive, release.hashes, {"--tables": "<type>", "--factory-services": "<factory-service>"})
+        index = ClassIndex(archive, release.hashes, {"--tables": "<type>", "--settings-facades": "<settings-facade>"})
         index.add(set(owners) - shadows)
-        tables, sites = index.tables["--tables"], index.tables["--factory-services"]
+        tables, sites = index.tables["--tables"], index.tables["--settings-facades"]
         matches = {}
         for method, body in sorted(tables.items()):
             if (method[0] in owners and method[2] == "()V"
@@ -152,7 +152,7 @@ def resolve(release, owners):
         index.add({name for _, _, names, _ in matches.values() for name in names} - shadows)
         results = []
         for method, (profile, declarations, names, platform_field) in matches.items():
-            if (shadows & names or not all(("PUBLIC",) in sites.get(d, ()) for d in declarations)
+            if (shadows & names or not all(("INTERFACE_INSTANCE",) in sites.get(d, ()) for d in declarations)
                     or ("STATIC", *platform_field[1:]) not in tables.get((platform_field[0], "<fields>", "-"), ())
                     or not all(sum(k[:2] == (name, "<type>") for k in tables) == 1 for name in names)):
                 continue
