@@ -1,7 +1,7 @@
 # A stock Survival driver collides with a second ordinary train, then uses
 # a real wrench to recover one solid wreck without moving the other.
 seed 12345
-area -16 149 -14 11 159 7
+area -16 149 -14 30 159 7
 gamerules deterministic
 start
 bot join Builder
@@ -120,6 +120,68 @@ expect Docked Carriages=1 WheelPoints=2$
 bot Builder input none
 cmd execute if block 3 152 1 minecraft:air if block 3 153 1 minecraft:air
 expect ^Test passed$
+# Park a third real train on an overhead railway. A grade east of both cabs
+# joins the levels: graph isolation cannot accidentally make this pass.
+cmd gamemode creative Builder
+cmd tp Builder 14.5 156 -1.5 -90 30
+bot Builder await-teleport
+tick 15
+cmd execute if loaded 30 154 1
+expect ^Test passed$
+cmd fill 12 151 -1 30 159 3 minecraft:air
+cmd fill 12 150 -1 30 150 3 minecraft:stone
+cmd fill -12 154 1 26 154 1 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+cmd railway 5 151 1
+expect Create railway: Graphs=2 .* Curves=1$
+cmd item replace entity Builder weapon.mainhand with create:track 64
+cmd tp Builder 5.5 152 -0.5 -90 35
+bot Builder await-teleport
+bot Builder use 5 151 1 up
+tick 10
+cmd tp Builder 23.5 155 -0.5 90 35
+bot Builder await-teleport
+bot Builder use 23 154 1 up
+tick 20
+cmd railway 5 151 1
+expect Create railway: Graphs=1 .* Curves=2$
+cmd setblock 0 153 2 minecraft:stone
+cmd setblock 0 154 -1 minecraft:stone
+cmd tp Builder 0.5 155 -0.5 90 35
+bot Builder await-teleport
+cmd gamemode survival Builder
+cmd item replace entity Builder weapon.mainhand with create:track_station
+tick 10
+bot Builder use -1 154 1
+tick 10
+bot Builder use 0 153 2
+cmd station 0 154 2
+expect Track Station targets -1 154 1 Connected
+cmd item replace entity Builder weapon.mainhand with minecraft:air
+tick 10
+bot Builder use 0 154 2
+cmd station 0 154 2
+expect Assembling$
+cmd item replace entity Builder weapon.mainhand with create:railway_casing
+tick 10
+bot Builder use 0 154 1
+cmd execute if block 0 155 1 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 0 156 1 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity Builder weapon.mainhand with create:super_glue
+tick 10
+bot Builder use 0 155 1 south
+tick 10
+bot Builder use 0 156 1 south
+cmd execute if entity @e[type=minecraft:marker,x=0.5,y=155,z=1.5,distance=..0.25]
+expect ^Test passed\. Count: 1$
+cmd item replace entity Builder weapon.mainhand with minecraft:air
+bot Builder input sneak
+tick 10
+bot Builder use 0 154 2
+cmd station 0 154 2
+expect Docked Carriages=1 WheelPoints=2$
+bot Builder input none
 cmd tp Builder 10.5 151 6.5
 bot Builder await-teleport
 client join
@@ -145,6 +207,12 @@ cmd station 3 151 2
 expect Connected at [0-9.]+/[0-9.]+$
 client camera {"pos":[-3.5,151,5.5],"yaw":180,"pitch":14}
 client look_at {"pos":[-3.5,152.5,1.5]}
+# The train passed the bridge and hit the real blockage farther along. The
+# third train, vertically separated on exactly the same graph, is still docked.
+cmd station 0 154 2
+expect Docked Carriages=1 WheelPoints=2$
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=154,z=1.5,distance=..0.6,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+expect ^Test passed\. Count: 1$
 client screenshot {"name":"both-ordinary-trains-stay-after-impact"}
 client disconnect
 restart

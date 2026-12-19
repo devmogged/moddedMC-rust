@@ -326,6 +326,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Placed Create Seats use the release's different collision shapes for players and other entities.
 - [ ] Mob pathfinding classifies a placed Create Seat as a rail.
 - [ ] Simulated fake players pass through the stationary Create Seat interaction without claiming a seat.
+- [ ] Trains on the same connected railway can pass on vertically separated parallel tracks without derailing the other train.
 - [ ] Ordinary trains derail on contact and can be recovered by relocating a wreck with a wrench. The release retains both trains and does not automatically clear the wrecks after a restart.
   The [native](../tests/scenarios/create-ordinary-train-collision.txt) and [stock Java](../tests/client/create-ordinary-train-collision.txt) cases collide a moving and a parked standard train on the same straight track, then recover only one wreck and confirm both positions stay distinct after reconnecting. Collisions on curves and recovery of a scheduled train's cargo remain open.
 - [ ] After a scheduled train crashes or is relocated mid-journey, it rechecks the current destination instruction from its new track without surrendering its paid schedule or mounted freight.
