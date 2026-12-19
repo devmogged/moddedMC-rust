@@ -136,6 +136,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 - [x] [Splash potion fluid round-trip](../tests/scenarios/create-potion-fluid-roundtrip.txt): an Item Drain takes one bottle for 250 mB, a tank preserves its contents and bottle type through a restart, and a Spout fills one bottle with the same potion. Incompatible bottle kinds do not merge.
 
+- [x] The Spout turns cinder flour into glowstone dust, gunpowder, or redstone with 25 mB of regular Night Vision, Harming, or Strength potion, respectively; splash and lingering fluid do not match those recipes.
+  The [Survival processing case](../tests/scenarios/create-spout-potion-materials.txt) drains and pumps the potions without injecting fluid and pays the three outputs. The [Java client case](../tests/client/create-spout-potion-materials.txt) checks loading and collecting each output from a Depot.
+
 ## Create More Recipes
 - [x] Snow golem capture with the empty cooler
 - [x] Snowman cooler, block spout and smithing press
