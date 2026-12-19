@@ -1,5 +1,6 @@
 //! Native cave biome selection and surface rules from the 2.0.2 defaults.
 
+pub(crate) mod abyssal_ruins;
 mod cabins;
 pub(crate) mod caves;
 mod dino_bowl;
@@ -7,6 +8,7 @@ pub(crate) mod ferrocave;
 mod layout;
 mod noise;
 mod noise_tables;
+mod ocean_trench;
 mod primordial_features;
 pub(crate) mod tesla_bulbs;
 
