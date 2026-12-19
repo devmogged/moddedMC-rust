@@ -556,10 +556,42 @@ impl Container {
                     .is_some_and(|(pos, _)| world.chest_blocked(*pos) != Some(false)))
     }
 
+    pub(crate) fn shared_bank_id(&self) -> Option<u64> {
+        self.shared
+            .as_ref()
+            .map(crate::linked_storage::SharedBank::id)
+    }
+
+    /// Scheduled installed Hopper upgrades act at the released physical
+    /// primary only, independently of ordinary hopper/controller access.
+    pub(crate) fn ticks_hopper_upgrade(&self) -> bool {
+        self.shared
+            .as_ref()
+            .is_none_or(crate::linked_storage::SharedBank::is_primary)
+    }
+
+    pub(crate) fn commit_shared_native(
+        &self,
+        world: World<'_>,
+        inventory: Inventory,
+        transfer: crate::linked_storage::NativeMove<'_>,
+    ) -> bool {
+        self.shared.as_ref().is_some_and(|bank| {
+            bank.commit(
+                world,
+                self.position,
+                &self.snapshot,
+                inventory,
+                Some(transfer),
+            )
+            .unwrap_or(false)
+        })
+    }
+
     pub(crate) fn commit(&self, world: World<'_>, inventory: Inventory) -> bool {
         if let Some(bank) = &self.shared {
             return bank
-                .commit(world, self.position, &self.snapshot, inventory)
+                .commit(world, self.position, &self.snapshot, inventory, None)
                 .unwrap_or(false);
         }
         self.commit_with(inventory, |participants| {

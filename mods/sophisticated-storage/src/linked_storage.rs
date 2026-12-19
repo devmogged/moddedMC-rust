@@ -4,9 +4,11 @@ use fastnbt::{ByteArray, IntArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     block_output::ArchiveEdit as OutputArchive,
+    containers::{self, NO_FACE},
     content::{EntitySnapshot, World},
     entities::{self, Entity},
     interaction::{BlockItemPlaced, BlockUseResult, UseBlock},
+    item_input::HopperTransfer,
     mobs, multi_entity_cas,
     player_transactions::{self, ArchiveEdit, CellEdit, SlotEdit},
     saved_data::{self, Key, SavedData},
@@ -153,8 +155,35 @@ impl Endpoint {
 
 pub(crate) struct SharedBank {
     id: u64,
+    member: u64,
     before: Vec<u8>,
     archive: Archive,
+}
+
+/// Already quoted native slot mutation; the linked bank supplies the exact
+/// physical member guard and canonical inventory revision for settlement.
+pub(crate) struct NativeMove<'a> {
+    pub position: Pos,
+    pub face: u8,
+    pub slot: u32,
+    pub state: u32,
+    pub expected: &'a [u8],
+    pub moved: &'a [u8],
+    pub insert: bool,
+}
+
+impl<'a> From<&HopperTransfer<'a>> for NativeMove<'a> {
+    fn from(request: &HopperTransfer<'a>) -> Self {
+        Self {
+            position: request.hopper,
+            face: NO_FACE,
+            slot: request.hopper_slot,
+            state: request.hopper_state,
+            expected: request.expected,
+            moved: request.item,
+            insert: request.output_slot.is_some(),
+        }
+    }
 }
 
 struct HeldPayment {
@@ -300,6 +329,7 @@ impl SharedBank {
             .is_some_and(|current| *current == endpoint)
             .then_some(Self {
                 id,
+                member: mark.member,
                 before,
                 archive,
             })
@@ -307,6 +337,16 @@ impl SharedBank {
 
     fn bank(&self) -> &Bank {
         &self.archive.banks[&self.id]
+    }
+
+    pub(crate) fn id(&self) -> u64 {
+        self.id
+    }
+
+    pub(crate) fn is_primary(&self) -> bool {
+        // The first enrolled member owns the original group ID. Moving that
+        // member changes its physical address, never its upgrade role.
+        self.member == self.id
     }
 
     pub(crate) fn profile(&self) -> &'static Storage {
@@ -327,10 +367,14 @@ impl SharedBank {
         pos: Pos,
         cell: &EntitySnapshot,
         mut inventory: Inventory,
+        native: Option<NativeMove<'_>>,
     ) -> Option<bool> {
-        if inventory.capacity() != self.inventory()?.capacity() {
+        let current = self.inventory()?;
+        if inventory.capacity() != current.capacity() {
             return None;
         }
+        let upgrades_changed = current.entity_data().get("UpgradeItems")
+            != inventory.entity_data().get("UpgradeItems");
         let saved = inventory.encode()?;
         let mut archive = self.archive.clone();
         let bank = archive.banks.get_mut(&self.id)?;
@@ -341,26 +385,47 @@ impl SharedBank {
         }
         bank.data = saved;
         let replacement = archive.encode()?;
-        let committed = multi_entity_cas::require_archive().ok()?.compare_archive(
-            world,
-            &[multi_entity_cas::Participant {
-                position: pos,
-                expected: cell,
-                replacement: &cell.nbt,
-            }],
-            OutputArchive {
-                key: *KEY.get()?,
-                expected: Some(&self.before),
-                replacement: &replacement,
-            },
-        );
+        let edit = OutputArchive {
+            key: *KEY.get()?,
+            expected: Some(&self.before),
+            replacement: &replacement,
+        };
+        let committed = if let Some(request) = native {
+            containers::require_guarded_archive_transfer()
+                .ok()?
+                .compare_at(
+                    world,
+                    request.position,
+                    request.face,
+                    request.slot,
+                    request.state,
+                    request.expected,
+                    request.moved,
+                    request.insert,
+                    (pos, cell),
+                    edit,
+                )
+        } else {
+            multi_entity_cas::require_archive().ok()?.compare_archive(
+                world,
+                &[multi_entity_cas::Participant {
+                    position: pos,
+                    expected: cell,
+                    replacement: &cell.nbt,
+                }],
+                edit,
+            )
+        };
         if committed {
-            self.refresh_peers(world, pos);
+            if upgrades_changed && self.is_primary() {
+                crate::hopper_upgrades::changed(world, pos);
+            }
+            self.refresh_peers(world, pos, upgrades_changed);
         }
         Some(committed)
     }
 
-    fn refresh_peers(&self, world: World<'_>, origin: Pos) {
+    fn refresh_peers(&self, world: World<'_>, origin: Pos, upgrades_changed: bool) {
         let Some(dimension) = world.dimension_id() else {
             return;
         };
@@ -375,6 +440,9 @@ impl SharedBank {
                 && endpoint.dimension == dimension
                 && live_marker(world, pos) == Some(mark)
             {
+                if upgrades_changed && member == self.id {
+                    crate::hopper_upgrades::changed(world, pos);
+                }
                 crate::pages::schedule_refresh(world, pos);
                 world.update_comparator_output(pos);
             }
@@ -865,6 +933,9 @@ fn relocate(world: World<'_>, position: Pos, placement: CarriedPlacement) -> Opt
         },
     );
     if committed {
+        if mark.member == mark.group {
+            crate::hopper_upgrades::changed(world, position);
+        }
         world.update_comparator_output(position);
     }
     Some(committed)

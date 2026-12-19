@@ -23,6 +23,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     input.require_hopper_transfer()?;
     containers::require_ticking_mixed_item_transfer()?;
     containers::require_guarded_item_debit()?;
+    containers::require_guarded_archive_transfer()?;
     input.require_output()?;
     input.require_output_candidates()?;
     input.require_output_view()
@@ -165,7 +166,8 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
     }
     let accept = || {
         let api = API.get()?;
-        let storage = storage(offer.state)?;
+        let container = container(offer.world, offer.position, offer.state)?;
+        let storage = container.storage;
         if !shulkers::accepts(storage, offer.stack) {
             return None;
         }
@@ -173,7 +175,6 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
         if info.count != 1 {
             return None;
         }
-        let container = container(offer.world, offer.position, offer.state)?;
         let mut inventory = container.inventory()?;
         if compression::blocks_fallback(&container.snapshot.nbt) {
             if !compression::active(storage, inventory.entity_data()) {
@@ -383,10 +384,16 @@ fn controller_containers(
         .map_or_else(Vec::new, |(controller_pos, root)| {
             controller::network(world, controller_pos, &root.nbt)
         });
+    let mut shared_banks = std::collections::BTreeSet::new();
     positions
         .into_iter()
         .filter_map(move |position| Container::load(world, position))
-        .filter(|container| !compression::blocks_fallback(&container.snapshot.nbt))
+        .filter(move |container| {
+            !compression::blocks_fallback(&container.snapshot.nbt)
+                && container
+                    .shared_bank_id()
+                    .is_none_or(|id| shared_banks.insert(id))
+        })
 }
 
 fn controller_slot(
@@ -565,6 +572,12 @@ fn compare_transfer(
     let Some(request) = hopper else {
         return container.commit(world, inventory);
     };
+    if container.shared_bank_id().is_some() {
+        // The ordinary native move settles the exact receiver and the
+        // canonical archive, using the physical member as an unchanged guard.
+        // Destructive Void transfers need a separate explicit archive edit.
+        return !voided && container.commit_shared_native(world, inventory, request.into());
+    }
     let api = if voided {
         containers::require_guarded_item_debit()
     } else {
