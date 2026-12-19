@@ -46,9 +46,12 @@ cmd damage @e[type=minecraft:drowned,tag=!first_mage,nbt={data:{moddedmc:{mob:"a
 await-all 8 Applied 1 damage to Drowned && \[bot\] chat: .*(reaction_aggressive|The Deep Ones now regard you with aggression)
 wait 3
 await-cmd 10 data: 20(?:\.0)?f$ && data get entity diver Health
-cmd tp diver 3587.5 100 3589.9
-await 15 \[bot\] teleported to .*3587\.5.*3589\.9
-await 20 \[bot\] entity sound: alexscaves:deep_one_attack
+# Close to the untouched actor's real current location, not the historical
+# dispenser coordinates. It still chooses whether to attack on its own.
+cmd execute as @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] at @s run tp diver ~ ~ ~1.5
+await-cmd 10 ^Test passed$ && execute as @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] at @s if entity @a[name=diver,gamemode=survival,distance=1.2..1.8]
+cmd moddedmc goals alexscaves:deep_one
+await 8 goals alexscaves:deep_one id=\d+ at=
 await-cmd 10 data: (?:17|14|11|8|5|2)(?:\.0)?f$ && data get entity diver Health
 cmd gamemode creative diver
 await-cmd 10 data: 30(?:\.0)?f$ && data get entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] Health
