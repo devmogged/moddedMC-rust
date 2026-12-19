@@ -39,6 +39,7 @@ mod pages;
 mod paintbrush;
 mod release_catalog;
 mod release_conditions;
+mod release_finishers;
 mod release_settings;
 mod shulkers;
 mod sort_order;

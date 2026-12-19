@@ -1,0 +1,25 @@
+# The released RecoloringRecipe chooses its source by ingredient, not the result family name.
+mods target/mods/refinedstorage.mmc
+datapack tests/fixtures/refinedstorage-finisher-input refinedstorage-finisher-input
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await-cmd 20 ^Test passed && execute if loaded 1025 100 1025
+cmd setblock 1025 100 1025 minecraft:crafting_table
+cmd item replace entity tester hotbar.1 with minecraft:barrel[minecraft:block_entity_data={id:"minecraft:barrel",stored:73L},minecraft:enchantment_glint_override=true]
+cmd item replace entity tester hotbar.2 with minecraft:red_dye
+bot use 1025 100 1025 up
+wait 0.5
+bot inventory-click 38 left
+bot inventory-click 5 left
+bot inventory-click 39 left
+bot inventory-click 1 left
+wait 0.5
+bot inventory-click 0 shift-left
+bot inventory-close
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{id:"refinedstorage:red_controller",count:1}].components."minecraft:block_entity_data"{id:"minecraft:barrel",stored:73L} unless data entity tester Inventory[{id:"refinedstorage:red_controller"}].components."minecraft:enchantment_glint_override" unless data entity tester Inventory[{id:"minecraft:barrel"}] unless data entity tester Inventory[{id:"minecraft:red_dye"}]
+reject (?i)panicked|trapped|\[bot\] error
+bot quit
+stop

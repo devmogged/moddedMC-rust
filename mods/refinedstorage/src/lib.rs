@@ -36,6 +36,7 @@ mod processing;
 mod regulator;
 mod relay;
 mod release_catalog;
+mod release_finishers;
 mod release_layouts;
 mod release_models;
 mod request;
@@ -458,6 +459,7 @@ impl Mod for RefinedStorage {
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Players)?;
         let stacks = stacks::require()?;
+        stacks.require_portable_block_entity()?;
         stacks.require_extension(StacksExtension::RegistryId)?;
         stacks.require_extension(StacksExtension::Component)?;
         let crafting = crafting::require()?;
@@ -509,16 +511,13 @@ impl Mod for RefinedStorage {
         let early = *EARLY.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(early.content, early.block_item_defaults, reg)?;
         interface::automation::register(reg)?;
-        early.content.on_content_block_loot(reg, interface::drops)?;
+        early.content.on_content_block_loot(reg, disk::loot)?;
         energy::register_controller_items(early.content, early.interaction, reg)?;
         energy::register()?;
         wireless_energy::publish(reg)?;
         early.crafting.finish_recipes(
             reg,
-            &upgrade::RECIPES
-                .into_iter()
-                .chain(colors::recipes().iter().map(String::as_str))
-                .collect::<Vec<_>>(),
+            &release_finishers::FINISHERS.ids().collect::<Vec<_>>(),
             colors::finish,
         )?;
         for (id, label, carrier) in [
@@ -3545,9 +3544,7 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     ItemUseResult::Handled
 }
 
-/// Preserve each installed disk's item and full digital contents when a
-/// survival player mines a Drive or a built-in Storage Block. The block item
-/// itself is dropped by vanilla; only stored items need special recovery.
+/// Return installed Drive disks when mined; Storage Blocks carry their own cell in native loot.
 fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     if ctx.creative {
         return;
@@ -3760,46 +3757,7 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
         return;
     }
     if role == Role::Storage {
-        let Some(tier) = storage_block_tier(api, ctx.world, ctx.position) else {
-            return;
-        };
-        let Some(contents) = disk::update_block(ctx.world, ctx.position, tier, |cell| {
-            if cell.used() == 0 {
-                return None;
-            }
-            Some(std::mem::replace(cell, disk::Disk::empty(tier)))
-        }) else {
-            return;
-        };
-        let encoded = disk::cartridge_item(&contents);
-        let delivered = encoded.as_ref().is_some_and(|bytes| {
-            api.stacks
-                .spawn(
-                    ctx.world,
-                    [
-                        f64::from(ctx.position.x) + 0.5,
-                        f64::from(ctx.position.y) + 0.7,
-                        f64::from(ctx.position.z) + 0.5,
-                    ],
-                    [0.0, 0.05, 0.0],
-                    bytes,
-                )
-                .is_some()
-        });
-        if !delivered
-            && disk::update_block(ctx.world, ctx.position, tier, |cell| {
-                if cell.used() != 0 {
-                    return None;
-                }
-                *cell = contents;
-                Some(())
-            })
-            .is_none()
-        {
-            moddedmc_api::error(
-                "refinedstorage: Storage Block contents could not be restored after failed drop",
-            );
-        }
+        // The native block loot holds the cell. Never grant an additional filled disk.
         return;
     }
     for index in 0..disk::DRIVE_SLOTS {

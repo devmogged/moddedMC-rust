@@ -113,8 +113,6 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             "sophisticatedstorage:iron_chest_from_copper_chest",
             "sophisticatedstorage:iron_shulker_box_from_copper_shulker_box",
             "sophisticatedstorage:iron_tank_from_copper_tank",
-            crate::filters::ADVANCED_FILTER,
-            crate::compacting::ADVANCED,
         ])
         .collect::<Vec<_>>();
     let limited_iron_conversions = [1, 2, 3, 4].map(|size| {

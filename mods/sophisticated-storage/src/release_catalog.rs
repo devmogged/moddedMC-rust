@@ -237,65 +237,6 @@ const ITEMS: &[(&str, &str, &str, u8)] = &[
     ),
 ];
 
-const FINISHERS: &[(&str, &str)] = &[
-    (
-        "sophisticatedstorage:advanced_alchemy_upgrade",
-        "sophisticatedstorage:alchemy_upgrade",
-    ),
-    (
-        "sophisticatedstorage:advanced_feeding_upgrade",
-        "sophisticatedstorage:feeding_upgrade",
-    ),
-    (
-        "sophisticatedstorage:advanced_hopper_upgrade",
-        "sophisticatedstorage:hopper_upgrade",
-    ),
-    (
-        "sophisticatedstorage:advanced_jukebox_upgrade",
-        "sophisticatedstorage:jukebox_upgrade",
-    ),
-    (
-        "sophisticatedstorage:advanced_magnet_upgrade",
-        "sophisticatedstorage:advanced_pickup_upgrade",
-    ),
-    (
-        "sophisticatedstorage:advanced_magnet_upgrade_from_basic",
-        "sophisticatedstorage:magnet_upgrade",
-    ),
-    (
-        "sophisticatedstorage:advanced_pickup_upgrade",
-        "sophisticatedstorage:pickup_upgrade",
-    ),
-    (
-        "sophisticatedstorage:advanced_pump_upgrade",
-        "sophisticatedstorage:pump_upgrade",
-    ),
-    (
-        "sophisticatedstorage:advanced_void_upgrade",
-        "sophisticatedstorage:void_upgrade",
-    ),
-    (
-        "sophisticatedstorage:auto_blasting_upgrade",
-        "sophisticatedstorage:blasting_upgrade",
-    ),
-    (
-        "sophisticatedstorage:auto_smelting_upgrade",
-        "sophisticatedstorage:smelting_upgrade",
-    ),
-    (
-        "sophisticatedstorage:auto_smoking_upgrade",
-        "sophisticatedstorage:smoking_upgrade",
-    ),
-    (
-        "sophisticatedstorage:magnet_upgrade",
-        "sophisticatedstorage:pickup_upgrade",
-    ),
-    (
-        "sophisticatedstorage:xp_pump_upgrade",
-        "sophisticatedstorage:advanced_pump_upgrade",
-    ),
-];
-
 pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::release_conditions::register(reg)?;
 
@@ -370,17 +311,20 @@ pub(crate) fn placement(placement: &Placement<'_>) -> Option<u32> {
 }
 
 pub(crate) fn upgrade_recipes() -> impl Iterator<Item = &'static str> {
-    FINISHERS.iter().map(|&(id, _)| id)
+    crate::release_finishers::FINISHERS.ids()
 }
 
 pub(crate) fn finish_upgrade(recipe: &Finish<'_>) -> Option<Finished> {
-    let &(_, source) = FINISHERS.iter().find(|&&(id, _)| id == recipe.recipe)?;
+    let rule = crate::release_finishers::FINISHERS.get(recipe.recipe)?;
     let mut item = decode_stack(recipe.result)?;
+    if !matches!(item.get("id"), Some(Value::String(id)) if id == rule.output) {
+        return None;
+    }
     let upgrade = recipe
         .grid
         .iter()
         .filter_map(|bytes| decode_stack(bytes))
-        .find(|item| matches!(item.get("id"), Some(Value::String(id)) if id == source))?;
+        .find(|item| matches!(item.get("id"), Some(Value::String(id)) if rule.accepts(id, |_, _| false)))?;
     if let Some(components) = upgrade.get("components") {
         item.insert("components".into(), components.clone());
     }

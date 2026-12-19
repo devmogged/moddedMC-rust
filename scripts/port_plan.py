@@ -27,6 +27,7 @@ import port_mob_sounds
 import port_modules
 import port_motion
 import port_recipes
+import port_recipe_shapes
 import port_registry
 import port_settings
 import port_spawns
@@ -99,6 +100,14 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 chosen = port_native.reviewed_item_catalog(entry["jar"], policy, expected=entry["sha256"])
                 expected = port_native.catalog_module(chosen)
                 row.update(registrations=len(chosen))
+            elif name == "finish":
+                policy, _ = decode(rules.read_bytes(), rules)
+                release = Release(entry["jar"], normalize=False)
+                if release.sha256 != entry["sha256"]:
+                    raise ValueError("release changed during crafting finisher extraction")
+                chosen = port_recipe_shapes.finisher_rows(release, policy)
+                expected = port_recipe_shapes.finisher_module(chosen)
+                row.update(recipes=len(chosen))
             elif name == "machine":
                 policy, _ = decode(rules.read_bytes(), rules)
                 release = Release(entry["jar"], normalize=False)
