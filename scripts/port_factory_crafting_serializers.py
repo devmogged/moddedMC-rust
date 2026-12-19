@@ -6,6 +6,7 @@ import re
 import zipfile
 
 from port_factory_named_sources import deferred_holders, registrations, sealed_initializer
+from port_factory_crafting_remainders import review as remainder_review
 from port_factory_receivers import ClassIndex, MAX_RECEIVER_CLASS
 from port_factory_variants import holders
 from port_jar import identifier
@@ -128,9 +129,12 @@ def resolve(release):
                 continue
             site = f"{factory[0]}.class"
             target_path = f"{target[0]}.class"
-            result.append(dict(id=name, loader=loader, factory=factory, registry_field=field,
-                               constructor=target, resources=uses[name],
-                               registration_source=release.hashes["class", site],
-                               constructor_source=release.hashes["class", target_path],
-                               status="source_only"))
+            row = dict(id=name, loader=loader, factory=factory, registry_field=field,
+                       constructor=target, resources=uses[name],
+                       registration_source=release.hashes["class", site],
+                       constructor_source=release.hashes["class", target_path],
+                       status="source_only")
+            if remainder := remainder_review(target[0], tables, release.hashes, shadows):
+                row["retained_remainder"] = remainder
+            result.append(row)
         return sorted(result, key=lambda row: row["id"])
