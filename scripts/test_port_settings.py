@@ -2,6 +2,7 @@
 
 import json
 import zipfile
+import unittest
 
 import port_modules
 import port_settings
@@ -49,6 +50,52 @@ BOX = "demo/Server$Box"
 RULES = dict(owner="demo/Server", values={"radius": ["u8", 1, 10], "enabled": ["bool"]},
              groups={BOX: [["size", "usize", 1, 64], ["upgrades", "u8", 0, 8]]},
              blocks=dict(namespace="demo", tokens={}, groups={BOX: {"size": "slots:int", "upgrades": "max:byte"}}))
+
+
+class StressRegistrationsTest(unittest.TestCase):
+    def test_one_registered_machine_and_no_nearby_or_computed_defaults(self):
+        import port_registrate as r
+        owner = "fixtures/Blocks"
+        block = ("INVOKEVIRTUAL", r.REGISTRATE, "block",
+                 f"(Ljava/lang/String;L{r.API}/util/nullness/NonNullFunction;)L{r.BLOCK_BUILDER};")
+        ctor = ("LAMBDA", "apply", f"()L{r.API}/util/nullness/NonNullFunction;", "CONSTRUCTOR",
+                "fixtures/Machine", "<init>", "()V")
+        transform = ("INVOKESTATIC", r.STRESS_SETTINGS, "setImpact", f"(D)L{r.API}/util/nullness/NonNullUnaryOperator;")
+        start = [("STATIC",), ("STRING", "press"), ctor, block]
+        end = [r.BLOCK_TRANSFORM, ("CHECKCAST", r.BLOCK_BUILDER), r.BLOCK_REGISTER,
+               ("PUTSTATIC", owner, "PRESS", r.BLOCK_ENTRY), ("RETURN",)]
+        def read(middle):
+            return r.stress_rows({(owner, "<clinit>", "()V"): start + middle + end},
+                                 {"owner":owner, "source":"create_settings", "blocks":["press"]})
+        self.assertEqual(read([("DOUBLE","8.0"), transform]), {"press":("impact",8.0)})
+        for body in [[("DOUBLE","8.0"), ("INVOKESTATIC",owner,"dynamic","()D"), transform],
+                     [("DOUBLE","4.0"), transform, r.BLOCK_TRANSFORM, ("DOUBLE","8.0"), transform],
+                     [("POP",), ("DOUBLE","8.0"), transform], [("DOUBLE","8.0"), transform, ("POP",)]]:
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                read(body)
+
+    def test_supplier_preserves_own_field_and_float_divisor(self):
+        import port_registrate as r
+        owner, machine = "fixtures/Blocks", "fixtures/Mill"
+        cb = ("LAMBDA","accept",f"()L{r.API}/util/nullness/NonNullConsumer;","STATIC",owner,"install",f"(L{machine};)V")
+        fn = ("LAMBDA","getAsDouble","()"+r.SUPPLIER,"STATIC",owner,"value","()D")
+        spec = "net/neoforged/neoforge/common/ModConfigSpec$IntValue"
+        impl = [("STATIC",),("GETSTATIC",r.STRESS_API,"IMPACTS",f"L{r.REGISTRY};"),("LOAD","0"),fn,
+                ("INVOKEINTERFACE",r.REGISTRY,"register","(Ljava/lang/Object;Ljava/lang/Object;)V"),("RETURN",)]
+        read = [("STATIC",),("GETSTATIC","fixtures/Settings","MAX",f"L{spec};"),
+                ("INVOKEVIRTUAL",spec,"get","()Ljava/lang/Object;"),("CHECKCAST","java/lang/Integer"),
+                ("INVOKEVIRTUAL","java/lang/Integer","intValue","()I")]
+        methods = {cb[4:]:impl}
+        def apply(ops):
+            methods[fn[4:]] = read+ops+[("DRETURN",)]
+            return r.stress_callback(methods,owner,cb,machine)
+        self.assertEqual(apply([("I2D",)]), ("impact",("fixtures/Settings","MAX",None)))
+        self.assertEqual(apply([("I2F",),("FLOAT","256.0"),("FDIV",),("F2D",)]),
+                         ("impact",("fixtures/Settings","MAX",256.0)))
+        with self.assertRaises(ValueError):
+            apply([("I2F",),("FLOAT","0.0"),("FDIV",),("F2D",)])
+        impl[2] = ("LOAD","1")
+        self.assertIsNone(apply([("I2D",)]))
 
 
 class SettingsTest(JavaFixture):

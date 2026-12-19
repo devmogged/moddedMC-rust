@@ -147,6 +147,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Real-client checks
 
 ## Create
+- [ ] A configured Create shaft can overload an otherwise working motor-driven line, stop a paid add-on Rolling Mill without consuming its input, and resume the same work when the load is removed. The motor and shaft use their separate per-block settings; the coil and mill use their own release providers.
+- [ ] Create per-block stress overrides also reach helper-registered machinery and Belt controllers without charging the other segments of the same belt.
 - [x] Create processing outputs roll each member of a chance stack independently, including Tesla charging and a New Age energiser scaling the rolled count by the paid input stack.
   The [three-machine Survival case](../tests/client/create-processing-unit-rolls.txt) checks the press pickup, paid Tesla and energiser depots, preserved result data and collection.
 - [x] The mechanical press, Tesla Coil and energiser deliver recipe outputs with their custom data, explicit glint overrides, removed components and released enchantment tooltip policy intact.

@@ -290,7 +290,11 @@ fn rows(world: World<'_>, context: &Context) -> Option<Vec<Value>> {
                     false,
                 );
             }
-            kinetic(&mut out, false, [4., 8., 32.][tier] * rpm());
+            kinetic(
+                &mut out,
+                false,
+                f64::from(crate::energising::IMPACTS[tier]) * rpm(),
+            );
         }
         "basic_motor" | "advanced_motor" | "reinforced_motor" => {
             let cap =
@@ -341,7 +345,11 @@ fn rows(world: World<'_>, context: &Context) -> Option<Vec<Value>> {
                 "rate",
                 true,
             );
-            kinetic(&mut out, true, n("gSpeed").abs() * 32.);
+            kinetic(
+                &mut out,
+                true,
+                n("gSpeed").abs() * f64::from(crate::release_stress::STIRLING_ENGINE_CAPACITY),
+            );
         }
         "heat_pipe"
         | "basic_solar_heating_plate"
