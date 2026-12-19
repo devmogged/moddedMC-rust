@@ -289,6 +289,7 @@ struct Ride {
     displays: ContraptionDisplays,
     position: Option<[f64; 3]>,
     orientation: Option<Orientation>,
+    contacts: Option<crate::mounted_contacts::Actors>,
     width: f64,
     rail_states: [(u32, Option<[f64; 2]>); 4],
     next_state: usize,
@@ -297,6 +298,12 @@ struct Ride {
 impl Ride {
     fn new(load: Load) -> Self {
         Self {
+            contacts: load
+                .blocks
+                .palette
+                .iter()
+                .any(|entry| entry.name == crate::elevator::CONTACT)
+                .then(crate::mounted_contacts::Actors::default),
             width: turning_width(&load.blocks),
             orientation: None,
             rail_states: [(u32::MAX, None); 4],
@@ -315,12 +322,17 @@ struct SavedOrientation {
     capture: Option<i64>,
     heading: u8,
     orientation: Orientation,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    contacts: Option<crate::mounted_contacts::Actors>,
 }
 impl Load {
-    fn orientation(&self, cart: Entity<'_>) -> Option<Orientation> {
+    fn pose(
+        &self,
+        cart: Entity<'_>,
+    ) -> Option<(Orientation, Option<crate::mounted_contacts::Actors>)> {
         let initial = Orientation::new(self.from_heading);
         let Some(bytes) = cart.data(POSE) else {
-            return Some(initial);
+            return Some((initial, None));
         };
         let pose = fastnbt::from_bytes::<SavedOrientation>(&bytes).ok()?;
         if pose.capture != self.capture
@@ -328,16 +340,24 @@ impl Load {
             || pose.heading != self.from_heading
         {
             // A later trip may reuse the very same native vehicle.
-            return Some(initial);
+            return Some((initial, None));
         }
-        pose.orientation.valid().then_some(pose.orientation)
+        pose.orientation
+            .valid()
+            .then_some((pose.orientation, pose.contacts))
     }
-    fn save_orientation(&self, cart: Entity<'_>, orientation: Orientation) -> bool {
+    fn save_pose(
+        &self,
+        cart: Entity<'_>,
+        orientation: Orientation,
+        contacts: Option<&crate::mounted_contacts::Actors>,
+    ) -> bool {
         let pose = SavedOrientation {
             origin: self.origin,
             capture: self.capture,
             heading: self.from_heading,
             orientation,
+            contacts: contacts.cloned(),
         };
         fastnbt::to_bytes(&pose).is_ok_and(|nbt| cart.set_data(POSE, &nbt))
     }
@@ -373,21 +393,47 @@ impl Ride {
         None
     }
     fn render(&mut self, world: World<'_>, cart: Entity<'_>, point: [f64; 3]) {
-        let initial = self.orientation.or_else(|| self.load.orientation(cart));
-        let Some(initial) = initial else { return };
+        let initial = if let Some(known) = self.orientation {
+            known
+        } else {
+            let Some((orientation, saved)) = self.load.pose(cart) else {
+                return;
+            };
+            if saved.is_some() && self.contacts.is_some() {
+                self.contacts = saved;
+            }
+            orientation
+        };
         let mut orientation = initial;
         let delta = self.position.map_or([0.; 3], |prior| {
             std::array::from_fn(|i| point[i] - prior[i])
         });
         let mode = self.load.mode;
-        if mode != Mode::Locked
+        let turning = if mode != Mode::Locked
             && let Some(view) = cart.view()
             && view.motion != [0.0; 3]
         {
             let tangent = self.tangent(world, point);
-            orientation.update(mode, view.motion, delta, tangent, self.width);
-        }
-        if orientation != initial && !self.load.save_orientation(cart, orientation) {
+            orientation.update(mode, view.motion, delta, tangent, self.width)
+        } else {
+            false
+        };
+        let anchor = above(cart_cell(point));
+        let angle = orientation.display_angle(self.load.from_heading);
+        let offset = translate(anchor, point);
+        let actor_changed = self.tick_contacts(
+            world,
+            anchor,
+            angle,
+            offset,
+            self.position != Some(point) || orientation != initial,
+            turning && mode == Mode::PauseActors,
+        );
+        if (orientation != initial || actor_changed)
+            && !self
+                .load
+                .save_pose(cart, orientation, self.contacts.as_ref())
+        {
             return;
         }
         if self.position == Some(point) && self.orientation == Some(orientation) {
@@ -395,17 +441,54 @@ impl Ride {
         }
         self.position = Some(point);
         self.orientation = Some(orientation);
-        let anchor = above(cart_cell(point));
         self.displays.show(
             world,
             &self.load.blocks,
             StructureTransform {
                 anchor,
                 axis: 1,
-                angle: orientation.display_angle(self.load.from_heading),
+                angle,
             },
-            translate(anchor, point).map(|part| part as f32),
+            offset.map(|part| part as f32),
         );
+    }
+
+    fn tick_contacts(
+        &mut self,
+        world: World<'_>,
+        anchor: Pos,
+        angle: f32,
+        offset: [f64; 3],
+        changed: bool,
+        paused: bool,
+    ) -> bool {
+        let Some(contacts) = &mut self.contacts else {
+            return false;
+        };
+        let owner = crate::mounted_contacts::Owner::Minecart(self.load.cart);
+        if paused {
+            // The release skips tickActors while rotating in ROTATE_PAUSED:
+            // don't manufacture new visits; an earlier trackside pulse still expires.
+            if contacts.has_active_visit() {
+                crate::mounted_contacts::clear_owner(world, owner);
+            }
+            return false;
+        }
+        if !changed && !contacts.has_active_visit() {
+            return false;
+        }
+        let frame = crate::collider::Frame::rotating(anchor, 1, angle).with_offset(offset);
+        contacts.tick(world, owner, &self.load.blocks, frame, false)
+    }
+
+    fn clear(&mut self, world: World<'_>) {
+        self.displays.clear(world);
+        if self.contacts.is_some() {
+            crate::mounted_contacts::clear_owner(
+                world,
+                crate::mounted_contacts::Owner::Minecart(self.load.cart),
+            );
+        }
     }
 }
 
@@ -476,7 +559,7 @@ fn settle_load(
     // instead rounds the ride's actual carried orientation, including on a bend.
     let angle = if let Some(heading) = landing.heading {
         (f32::from(heading) - f32::from(load.from_heading)) * 90.0
-    } else if let Some(orientation) = load.orientation(cart) {
+    } else if let Some((orientation, _)) = load.pose(cart) {
         orientation.display_angle(load.from_heading)
     } else {
         return false;
@@ -715,7 +798,7 @@ impl MountedCarts {
 
     fn clear_ride(&mut self, world: World<'_>, cart: CartId) {
         if let Some(mut ride) = self.rides.remove(&cart) {
-            ride.displays.clear(world);
+            ride.clear(world);
         }
     }
 
@@ -823,7 +906,7 @@ impl MountedCarts {
                 })
                 .unwrap_or(false);
             if !seen && ride.position.take().is_some() {
-                ride.displays.clear(world);
+                ride.clear(world);
             }
         }
     }
