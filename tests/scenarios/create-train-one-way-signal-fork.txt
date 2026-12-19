@@ -14,7 +14,8 @@ await-cmd 8 No items were found && clear tester create:track_signal 0
 steps create-train-fork-service
 await-cmd 35 ^Fork Far targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2438
 await-cmd 8 ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
-await-cmd 8 Train Signal targets 2441 100 2449 Entry Green Powered=false$ && trainsignal 2441 100 2451
+# The back-facing lamp now sees the occupied section at Fork Far (traffic, not redstone).
+await-cmd 8 Train Signal targets 2441 100 2449 Entry Red Powered=false$ && trainsignal 2441 100 2451
 bot quit
 stop
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
