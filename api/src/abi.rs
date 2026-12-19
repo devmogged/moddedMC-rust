@@ -7183,6 +7183,7 @@ pub struct BrewingV2 {
 /// Read-only lookup of explicitly registered native brewing recipes.
 pub const REGISTERED_BREWING: &str = "moddedmc:registered_brewing";
 
+/// Registry-backed brewing result lookup without vanilla or dynamic fallback.
 #[repr(C)]
 pub struct RegisteredBrewingV1 {
     pub size: usize,
