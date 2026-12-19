@@ -26,6 +26,7 @@ mod process;
 mod receiver;
 mod release_layouts;
 mod remote;
+mod scheduler;
 mod search;
 mod settings;
 mod stack;
@@ -135,7 +136,7 @@ static SESSIONS: LazyLock<Mutex<HashMap<u64, Session>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 /// Dimension -> loaded cable position -> next eligible game tick. A missed processing window
 /// remains due until visited, including when the 128-cable budget rotates across a big network.
-static SITES: LazyLock<Mutex<HashMap<String, HashMap<Pos, u64>>>> =
+static SITES: LazyLock<Mutex<HashMap<String, HashMap<Pos, scheduler::Cable>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static HAS_SITES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static OPERATIONS: Mutex<()> = Mutex::new(());
@@ -2644,12 +2645,29 @@ fn receive_hopper(offer: Offer<'_>) -> u32 {
     0
 }
 
-fn due_once(next_due: &mut u64, now: u64, interval: u64) -> bool {
-    if now < *next_due {
-        return false;
+fn reconsider_cable_rate(
+    world: World<'_>,
+    pos: Pos,
+    block: &str,
+    before: &filter::Filter,
+    after: &filter::Filter,
+) {
+    if !matches!(
+        block,
+        "storagenetwork:import_kabel"
+            | "storagenetwork:import_filter_kabel"
+            | "storagenetwork:export_kabel"
+    ) {
+        return;
     }
-    *next_due = now.saturating_add(interval.max(1));
-    true
+    let interval = settings::active().io_ticks;
+    if before.interval(interval) != after.interval(interval)
+        && let Some(dimension) = world.dimension_id()
+        && let Ok(mut all) = SITES.lock()
+        && let Some(entry) = all.get_mut(dimension).and_then(|ports| ports.get_mut(&pos))
+    {
+        entry.reconsider();
+    }
 }
 
 fn is_vanilla_crafter(api: Runtime, world: World<'_>, position: Pos) -> Option<bool> {
@@ -2773,7 +2791,8 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     };
     cable::refresh(api, world, events);
     cradle::tick(api, world, events);
-    let refresh_links = settings::chunk_refresh_due(world, tick);
+    let world_clock = world.game_time();
+    let refresh_links = settings::chunk_refresh_due(world_clock, tick);
     receiver::tick(api, world, refresh_links, events);
     drawer_front::tick(api, world, tick, events);
     holder_menu::tick(api, world);
@@ -2810,38 +2829,28 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                     .zip(blocks::kind(api.content, event.state))
                     .is_some_and(|((old, _), (new, _))| old.id == new.id)
                 {
-                    current.entry(event.position).or_insert(tick);
+                    current
+                        .entry(event.position)
+                        .or_insert_with(|| scheduler::Cable::new(tick));
                 } else {
-                    current.insert(event.position, tick);
+                    current.insert(event.position, scheduler::Cable::new(tick));
                 }
             } else {
                 current.remove(&event.position);
             }
         }
-        let due: Vec<Pos> = current
-            .iter()
-            .filter_map(|(&pos, &next_due)| (tick >= next_due).then_some(pos))
-            .collect();
+        let positions = scheduler::candidates(current, tick);
         if !events.is_empty() {
             HAS_SITES.store(
                 guard.values().any(|positions| !positions.is_empty()),
                 Ordering::Release,
             );
         }
-        let count = due.len();
-        if count == 0 {
-            return;
-        }
-        // Rotate the 128-port work window to prevent perpetual starvation of additional
-        // loaded cables. Scan only due ports in one small window per tick.
-        let offset = ((tick.wrapping_mul(128)) as usize) % count;
-        due.iter()
-            .cycle()
-            .skip(offset)
-            .take(count.min(128))
-            .copied()
-            .collect::<Vec<_>>()
+        positions
     };
+    if positions.is_empty() {
+        return;
+    }
     let Ok(_guard) = OPERATIONS.try_lock() else {
         return;
     };
@@ -2875,11 +2884,14 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             else {
                 continue;
             };
-            let base_ticks = match definition.role {
-                Role::Import | Role::Export => settings::active().io_ticks,
-                _ => settings::DEFAULT_IO_TICKS,
+            let (base_ticks, phase) = match definition.role {
+                Role::Import | Role::Export => (
+                    settings::active().io_ticks,
+                    Some(world_clock.unwrap_or_else(|| i64::try_from(tick).unwrap_or(i64::MAX))),
+                ),
+                _ => (settings::DEFAULT_IO_TICKS, None),
             };
-            due_once(next, tick, policy.interval(base_ticks))
+            next.take(tick, phase, policy.interval(base_ticks))
         };
         if !should_run {
             continue;

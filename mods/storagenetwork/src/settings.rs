@@ -1,9 +1,6 @@
 //! Settings from the pinned 26.1.2-1.13.2 ConfigRegistry general table.
 
-use moddedmc_api::{
-    Pos,
-    content::{Content, World},
-};
+use moddedmc_api::{Pos, content::Content};
 use std::{ops::RangeInclusive, sync::OnceLock};
 
 pub(crate) const DEFAULT_IO_TICKS: u64 = 30;
@@ -127,10 +124,9 @@ pub(crate) fn allows_target(content: Content, state: u32) -> bool {
 
 /// Both the Receiver registration index and retained cable/Receiver leases
 /// use the released world-clock cadence for routine refresh.
-pub(crate) fn chunk_refresh_due(world: World<'_>, tick: u64) -> bool {
+pub(crate) fn chunk_refresh_due(clock: Option<i64>, tick: u64) -> bool {
     let interval = active().chunk_refresh;
-    world
-        .game_time()
+    clock
         .unwrap_or((tick % interval as u64) as i64)
         .rem_euclid(interval)
         == 0

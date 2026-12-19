@@ -465,7 +465,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Cable facades disguise a cable with the selected block without consuming it, retain the exact appearance and outline through restart, and can be removed with the released Survival gesture.
 - [x] A finite remoteMaxRange prevents Inventory, Expanded and Crafting Remotes opening outside the released squared-distance limit; -1 remains unlimited.
 - [x] Import and export cable scheduling uses the configurable ioDefaultSpeed base and the released Speed and Slow upgrade ratios.
-- [ ] Import and export cables align their tick phases to the shared world clock as in the release.
+- [x] Import and export cables align their tick phases to the shared world clock as in the release.
+  The [phase scenario](../tests/scenarios/storagenetwork-cable-phase.txt) checks a newly placed cable, shared game time and an installed Speed upgrade before and after its new phase.
 - [x] The Exchange item-handler view obeys the configured exchangeBufferSize; a hopper cannot take a compatible stack beyond the visible slots.
 - [ ] Native hopper output can enumerate Exchange slots above its current 256-slot limit.
   Set these options in the same [storagenetwork] table as the Drawer interval. The [network settings scenario](../tests/scenarios/storagenetwork-network-settings.txt) exercises the restricted remote, an actual hopper and timed cable transfers.
