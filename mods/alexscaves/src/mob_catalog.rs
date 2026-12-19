@@ -40,6 +40,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::deep_one_mage::ID) => crate::deep_one_mage::tick_living(world, mob),
         Some(crate::mine_guardian::ID) => crate::mine_guardian::tick(world, mob),
         Some(crate::licowitch::ID) => crate::licowitch::tick(world, mob),
+        Some(crate::candicorn::ID) => crate::candicorn::tick_ridden(world, mob),
         Some(crate::underzealot::GLOOMOTH | crate::underzealot::VESPER) => {
             crate::underzealot::tick_prey(world, mob)
         }
