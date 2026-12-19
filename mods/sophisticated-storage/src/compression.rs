@@ -1,4 +1,4 @@
-//! Bounded reversible compression for one partition in standalone Storage.
+//! Paid, reversible compression ranges in the physical slots of Storage.
 //! The removal view exposes read-only physical stock, not overlapping calculated amounts.
 use std::{collections::BTreeMap, sync::OnceLock};
 
@@ -150,7 +150,13 @@ pub(crate) fn blocks_fallback(bytes: &[u8]) -> bool {
 }
 
 pub(crate) fn has_mode(data: &Compound) -> bool {
-    data.contains_key(PHYSICAL_MODE)
+    data.contains_key(PHYSICAL_MODE) || data.contains_key(floor::PARTS)
+}
+
+/// Multiple ranges may only be owned by a standalone shell. The legacy one-at-zero
+/// form continues to support normal double chests.
+pub(crate) fn needs_single(data: &Compound) -> bool {
+    data.get(PHYSICAL_MODE) == Some(&Value::Byte(2)) || data.contains_key(floor::PARTS)
 }
 
 fn layout(data: &Compound) -> Option<partitions::Layout> {
@@ -174,6 +180,9 @@ pub(crate) fn protected(data: &Compound, slot: usize) -> bool {
 }
 
 pub(crate) fn active(storage: &crate::blocks::Storage, data: &Compound) -> bool {
+    if needs_single(data) {
+        return floor::access(storage, data) == floor::Access::ReadOnly;
+    }
     !storage.is_limited()
         && layout(data).is_some_and(|parts| {
             parts
@@ -355,6 +364,20 @@ pub(crate) fn admits_view(
         })
 }
 
+fn supported_owners(
+    container: &crate::double_chests::Container,
+    after: &[Option<Compound>],
+) -> bool {
+    container.other.is_none()
+        || after
+            .iter()
+            .flatten()
+            .filter(|stack| is_upgrade(stack))
+            .take(2)
+            .count()
+            < 2
+}
+
 pub(crate) fn install_menu(
     world: World<'_>,
     container: &crate::double_chests::Container,
@@ -362,7 +385,7 @@ pub(crate) fn install_menu(
     before: &[Option<Compound>],
     after: &[Option<Compound>],
 ) -> Option<()> {
-    if !owns_partition(container, config().width) {
+    if !owns_partition(container, config().width) || !supported_owners(container, after) {
         return None;
     }
     prepare(world, container.storage, inventory, before, after)
@@ -474,6 +497,9 @@ pub(crate) fn change(
     let world = event.change.world;
     let mut changed_view = false;
     if after != saved {
+        if !supported_owners(container, &after) {
+            return None;
+        }
         let old = layout(inventory.entity_data())?;
         let limit = stack_upgrades::proposed_limit(container.storage, &after);
         // Resize only the partitions already installed using their own physical items.

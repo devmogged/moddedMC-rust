@@ -3,7 +3,7 @@
 use super::{BANK_SIZE, Compound, PHYSICAL_MODE, Value, is_upgrade, valid_width, width};
 use std::ops::Range;
 
-const PARTS: &str = "sophisticatedstorage:compression_parts";
+use super::floor::PARTS;
 const MAX_UPGRADES: usize = 10;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -28,59 +28,36 @@ impl Layout {
         slots: &[Option<Compound>],
         primary: usize,
     ) -> Option<Self> {
-        let mut owners = slots
-            .iter()
-            .enumerate()
-            .filter_map(|(i, stack)| stack.as_ref().is_some_and(is_upgrade).then_some(i))
-            .collect::<Vec<_>>();
         let mut parts = match data.get(PHYSICAL_MODE) {
-            Some(Value::Byte(1)) if owners.len() == 1 && !data.contains_key(PARTS) => vec![Part {
-                owner: owners[0],
-                start: 0,
-                len: width(data)?,
-            }],
-            Some(Value::Byte(2)) if !data.contains_key(BANK_SIZE) => {
-                let Value::List(entries) = data.get(PARTS)? else {
-                    return None;
-                };
-                if entries.is_empty()
-                    || entries.len() != owners.len()
-                    || entries.len() > MAX_UPGRADES
-                {
+            Some(Value::Byte(1)) if !data.contains_key(PARTS) => {
+                let mut owners = slots.iter().enumerate().filter_map(|(owner, item)| {
+                    item.as_ref().is_some_and(is_upgrade).then_some(owner)
+                });
+                let owner = owners.next()?;
+                let len = width(data)?;
+                if owners.next().is_some() || owner >= MAX_UPGRADES || len > primary {
                     return None;
                 }
-                entries
-                    .iter()
-                    .map(|v| {
-                        let Value::Compound(row) = v else { return None };
-                        let number = |key| match row.get(key)? {
-                            Value::Int(n) => usize::try_from(*n).ok(),
-                            _ => None,
-                        };
-                        Some(Part {
-                            owner: number("Upgrade")?,
-                            start: number("FirstSlot")?,
-                            len: valid_width(number("Size")?)?,
-                        })
+                vec![Part {
+                    owner,
+                    start: 0,
+                    len,
+                }]
+            }
+            Some(Value::Byte(2)) if !data.contains_key(BANK_SIZE) => {
+                super::floor::paid_ranges(data, slots, primary)?
+                    .into_iter()
+                    .map(|(owner, range)| Part {
+                        owner,
+                        start: range.start,
+                        len: range.len(),
                     })
-                    .collect::<Option<Vec<_>>>()?
+                    .collect()
             }
             _ => return None,
         };
-        parts.sort_unstable_by_key(|p| p.start);
-        let mut end = 0;
-        for part in &parts {
-            if part.start < end || part.owner >= MAX_UPGRADES {
-                return None;
-            }
-            end = part.start.checked_add(part.len)?;
-            if end > primary {
-                return None;
-            }
-            let index = owners.iter().position(|owner| *owner == part.owner)?;
-            owners.swap_remove(index);
-        }
-        owners.is_empty().then_some(Self(parts))
+        parts.sort_unstable_by_key(|part| part.start);
+        Some(Self(parts))
     }
 
     pub(super) fn first_space(&self, owner: usize, len: usize, capacity: usize) -> Option<Part> {
@@ -160,6 +137,7 @@ mod tests {
         layout.0.push(b);
         assert_eq!((a.start, b.start), (0, 5));
         let mut data = Compound::new();
+        crate::stack_upgrades::write_slots(&mut data, vec![upgrade(), None, upgrade()]);
         layout.save(&mut data);
         assert_eq!(
             Layout::load(&data, &[upgrade(), None, upgrade()], 18)
@@ -170,6 +148,7 @@ mod tests {
         assert!(Layout::load(&data, &[upgrade(), None, upgrade()], 7).is_none());
         assert!(Layout::load(&data, &[upgrade(), None, None], 18).is_none());
         layout.0.remove(0);
+        crate::stack_upgrades::write_slots(&mut data, vec![upgrade(), None, None]);
         layout.save(&mut data);
         assert_eq!(
             Layout::load(&data, &[upgrade(), None, None], 18)
