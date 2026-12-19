@@ -1,0 +1,71 @@
+# Survival uses a Wrench to prefer, disable, restore, and temporarily obstruct a Basin outlet.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3013.5 302 3009.5
+cmd forceload add 3008 3008 3024 3024
+await-cmd 20 ^Test passed$ && execute if loaded 3010 300 3010 if loaded 3020 307 3020
+cmd fill 3008 300 3008 3024 300 3024 minecraft:stone
+cmd fill 3008 301 3008 3024 309 3024 minecraft:air
+cmd setblock 3011 302 3012 create:basin
+cmd setblock 3012 301 3012 create:basin
+cmd setblock 3010 301 3012 create:basin
+cmd setblock 3011 304 3012 create:mechanical_mixer
+cmd setblock 3010 303 3012 create:creative_motor[facing=up]
+cmd setblock 3010 304 3012 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3010 303 3012 Speed=128(?:\.0)? Stress= && kinetics 3010 303 3012 128
+await-cmd 8 ^Test passed$ && execute if block 3011 302 3012 create:basin[facing=east]
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:wrench
+await 10 Replaced a slot on tester
+cmd tp tester 3009.5 301 3012.5
+wait 0.5
+bot use 3011 302 3012 west
+await-cmd 12 ^Test passed$ && execute if block 3011 302 3012 create:basin[facing=west] if data block 3011 302 3012 {PreferredSpoutput:"WEST"}
+cmd item replace entity tester weapon.mainhand with minecraft:andesite 1
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+await-cmd 8 No items were found && clear tester minecraft:andesite 0
+cmd item replace entity tester weapon.mainhand with minecraft:iron_nugget 1
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+await-cmd 8 No items were found && clear tester minecraft:iron_nugget 0
+await-cmd 15 ^Test passed$ && execute if data block 3010 301 3012 InputItems.Items[{id:"create:andesite_alloy",count:1}] unless data block 3012 301 3012 InputItems.Items[0] unless data block 3011 302 3012 OutputItems.Items[0]
+cmd item replace entity tester weapon.mainhand with create:wrench
+await 10 Replaced a slot on tester
+cmd tp tester 3009.5 301 3012.5
+wait 0.5
+bot use 3011 302 3012 west
+await-cmd 12 ^Test passed$ && execute if block 3011 302 3012 create:basin[facing=east] unless data block 3011 302 3012 PreferredSpoutput
+await-cmd 12 WEST && data get block 3011 302 3012 DisabledSpoutput[0]
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 12 ^Test passed$ && execute if block 3011 302 3012 create:basin[facing=east] if data block 3010 301 3012 InputItems.Items[{id:"create:andesite_alloy",count:1}] unless data block 3012 301 3012 InputItems.Items[0]
+await-cmd 12 WEST && data get block 3011 302 3012 DisabledSpoutput[0]
+cmd tp tester 3009.5 301 3012.5
+wait 0.5
+bot use 3011 302 3012 west
+await-cmd 12 ^Test passed$ && execute if block 3011 302 3012 create:basin[facing=west] if data block 3011 302 3012 {PreferredSpoutput:"WEST"} unless data block 3011 302 3012 DisabledSpoutput[0]
+cmd setblock 3010 302 3012 minecraft:stone
+await-cmd 12 ^Test passed$ && execute if block 3011 302 3012 create:basin[facing=east] if data block 3011 302 3012 {PreferredSpoutput:"WEST"}
+cmd setblock 3010 302 3012 minecraft:air
+await-cmd 12 ^Test passed$ && execute if block 3011 302 3012 create:basin[facing=west] if data block 3010 301 3012 InputItems.Items[{id:"create:andesite_alloy",count:1}] unless data block 3012 301 3012 InputItems.Items[0] unless entity @e[type=minecraft:item,x=3011.5,y=301,z=3012.5,distance=..3]
+reject-log (?i)panicked|trapped|failed to register
+bot quit
+stop

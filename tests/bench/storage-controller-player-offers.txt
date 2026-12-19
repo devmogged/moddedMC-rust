@@ -1,0 +1,77 @@
+# Normal Survival controller workload: 16 differently marked existing-item offers; 32 items paid and 16 wrong items retained. No configured memory.
+mods target\mods\sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:controller[opaque=true]
+cmd fill 1026 100 1025 1032 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1032 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:1}]}
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:0b,count:1}]
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+bot hotbar 0
+cmd item replace entity alice hotbar.1 with minecraft:iron_ingot 16
+timer-start marked-player-offers
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={work:1}] 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{work:1}}}]
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={work:2}] 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:2b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{work:2}}}]
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={work:3}] 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{work:3}}}]
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={work:4}] 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:4b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{work:4}}}]
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={work:5}] 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{work:5}}}]
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={work:6}] 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:6b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{work:6}}}]
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={work:7}] 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{work:7}}}]
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={work:8}] 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:8b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{work:8}}}]
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={work:9}] 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:9b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{work:9}}}]
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={work:10}] 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:10b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{work:10}}}]
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={work:11}] 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:11b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{work:11}}}]
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={work:12}] 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:12b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{work:12}}}]
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={work:13}] 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:13b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{work:13}}}]
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={work:14}] 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:14b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{work:14}}}]
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={work:15}] 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:15b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{work:15}}}]
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={work:16}] 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:16b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{work:16}}}]
+timer-stop marked-player-offers
+bot hotbar 1
+bot use 1025 100 1025 north
+wait 1
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:16}]
+await-cmd 5 ^Test passed$ && execute if data block 1032 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:1}]
+reject \[bot\] error:|panicked
+bot quit
+stop

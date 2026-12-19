@@ -1,0 +1,103 @@
+# A led animal boards a mounted Create seat through the ordinary empty-hand gesture.
+mods target\mods\create.mmc
+start
+expect registered content block create:track_station
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 2451.5 102 2447.5 90 35
+wait 6
+cmd fill 2434 100 2445 2459 108 2455 minecraft:air
+cmd fill 2434 99 2445 2459 99 2455 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:track 32
+cmd tp tester 2454.5 101 2447.5 90 35
+wait 1
+bot use 2456 99 2449 up
+wait 0.5
+cmd tp tester 2437.5 101 2447.5 90 35
+wait 1
+bot use 2436 99 2449 up
+wait 0.5
+bot use 2436 100 2449
+wait 0.5
+cmd tp tester 2454.5 101 2447.5 90 35
+wait 1
+bot use 2456 100 2449
+wait 1
+cmd railway 2448 100 2449
+wait 0.5
+expect Create railway: Graphs=1 Nodes=3 DirectedEdges=4
+
+cmd tp tester 2440.5 101 2447.5 90 35
+cmd item replace entity tester weapon.mainhand with create:track_station
+wait 0.75
+bot use 2439 100 2449
+wait 0.5
+bot use 2440 99 2450
+wait 0.5
+cmd station 2440 100 2450
+wait 0.5
+expect Track Station targets 2439 100 2449 Connected
+cmd tp tester 2451.5 101 2447.5 90 35
+wait 0.75
+bot use 2449 100 2449
+wait 0.5
+bot use 2451 99 2450
+wait 0.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use 2451 100 2450
+wait 0.5
+cmd station 2451 100 2450
+wait 0.5
+expect Track Station targets 2449 100 2449 Connected .* Assembling$
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+wait 0.5
+bot use 2450 100 2449
+wait 0.5
+cmd setblock 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 2451 101 2449 minecraft:oak_planks
+cmd setblock 2451 102 2449 create:red_seat
+await-cmd 8 \bconductor_seat_ready$ && execute if block 2451 102 2449 create:red_seat run say conductor_seat_ready
+cmd item replace entity tester weapon.mainhand with create:super_glue
+wait 0.5
+# Glue the structural plank to the controls. Clicking the occupied seat
+# with glue would perform its normal seat interaction and displace the pig.
+bot use 2451 101 2449 south
+wait 0.5
+bot use 2450 102 2449 south
+wait 0.5
+await-cmd 8 \bconductor_carriage_glued$ && execute if entity @e[type=minecraft:marker,x=2451,y=101,z=2449.5,distance=..0.75] run say conductor_carriage_glued
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2451 100 2450
+wait 0.5
+cmd station 2451 100 2450
+wait 0.5
+expect Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2$
+
+bot input none
+cmd gamemode survival tester
+await-cmd 8 \bstationary_seat_removed$ && execute if block 2451 102 2449 minecraft:air run say stationary_seat_removed
+cmd tp tester 2451.5 101 2451.5 180 0
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd summon minecraft:pig 2453.5 100 2451.5 {NoAI:1b,PersistenceRequired:1b,Tags:["MountedLeashed"]}
+cmd item replace entity tester weapon.mainhand with minecraft:lead 1
+wait 0.5
+bot use-entity pig 2453.5 100 2451.5 main
+await-cmd 8 following entity data: && data get entity @e[tag=MountedLeashed,limit=1] leash.UUID
+await-cmd 8 No items were found && clear tester minecraft:lead 0
+bot look-at 2451.5 102.2 2449.5
+bot use-item main
+await-cmd 8 \bmounted_lead_boarded$ && execute as @e[tag=MountedLeashed] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say mounted_lead_boarded
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 8 \bcold_mounted_lead_retained$ && execute as @e[tag=MountedLeashed] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say cold_mounted_lead_retained
+bot quit
+stop

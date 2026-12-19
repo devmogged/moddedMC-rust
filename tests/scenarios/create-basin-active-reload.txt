@@ -1,0 +1,96 @@
+# Isolated warm reload changes Mixer output and moves the Press recipe to a different machine.
+mods target/mods/create.mmc
+datapack tests/fixtures/create-basin-active-reload/original basin-original
+datapack tests/fixtures/create-basin-active-reload/replacement basin-replacement
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3013.5 304 3009.5
+cmd forceload add 3008 3008 3024 3024
+await-cmd 20 ^Test passed$ && execute if loaded 3010 301 3010 if loaded 3020 306 3020
+cmd fill 3008 301 3008 3024 301 3024 minecraft:stone
+cmd fill 3008 302 3008 3024 309 3024 minecraft:air
+cmd datapack disable "file/basin-replacement"
+await-cmd 30 Unknown recipe && recipe take tester moddedmc:replacement_sentinel
+await-cmd 30 Unlocked 1 recipe|already knows && recipe give tester moddedmc:original_sentinel
+cmd setblock 3011 302 3012 create:basin
+cmd setblock 3011 304 3012 create:mechanical_mixer
+cmd setblock 3017 302 3012 create:basin
+cmd setblock 3017 304 3012 create:mechanical_press[facing=east]
+cmd setblock 3010 303 3012 create:creative_motor[facing=up]
+cmd setblock 3010 304 3012 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3010 303 3012 Speed=16(?:\.0)? Stress= && kinetics 3010 303 3012
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3010 303 3012 Speed=0(?:\.0)? Stress= && kinetics 3010 303 3012 0
+cmd setblock 3016 304 3012 create:creative_motor[facing=east]
+await-cmd 12 ^create:creative_motor\[facing=east\] at 3016 304 3012 Speed=16(?:\.0)? Stress= && kinetics 3016 304 3012
+await-cmd 12 ^create:creative_motor\[facing=east\] at 3016 304 3012 Speed=0(?:\.0)? Stress= && kinetics 3016 304 3012 0
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:redstone 1
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 302 3009.5
+await-cmd 12 ^Test passed$ && execute if data block 3011 302 3012 InputItems.Items[{id:"minecraft:redstone",count:1}]
+await-cmd 8 No items were found && clear tester minecraft:redstone 0
+cmd item replace entity tester weapon.mainhand with minecraft:paper 1
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 302 3009.5
+await-cmd 12 ^Test passed$ && execute if data block 3011 302 3012 InputItems.Items[{id:"minecraft:paper",count:1}]
+await-cmd 8 No items were found && clear tester minecraft:paper 0
+cmd item replace entity tester weapon.mainhand with minecraft:phantom_membrane 1
+await 10 Replaced a slot on tester
+cmd tp tester 3017.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 302 3009.5
+await-cmd 12 ^Test passed$ && execute if data block 3017 302 3012 InputItems.Items[{id:"minecraft:phantom_membrane",count:1}]
+await-cmd 8 No items were found && clear tester minecraft:phantom_membrane 0
+cmd tick freeze
+cmd kinetics 3010 303 3012 32
+cmd kinetics 3016 304 3012 32
+cmd tick step 12
+await-cmd 8 block data: "moddedmc:recipe/mixer_recipe\.json"$ && data get block 3011 304 3012 Recipe
+await-cmd 8 block data: "moddedmc:recipe/press_recipe\.json"$ && data get block 3017 304 3012 BasinRecipe
+await-cmd 8 ^Test passed$ && execute if data block 3017 304 3012 {Running:1b} unless data block 3011 302 3012 OutputItems.Items[0] unless data block 3017 302 3012 OutputItems.Items[0]
+cmd datapack enable "file/basin-replacement" last
+await-cmd 30 Unlocked 1 recipe|already knows && recipe give tester moddedmc:replacement_sentinel
+cmd tick unfreeze
+await-cmd 20 ^Test passed$ && execute if data block 3011 302 3012 OutputItems.Items[{id:"minecraft:quartz",count:1}] unless data block 3011 302 3012 OutputItems.Items[1] unless data block 3011 302 3012 InputItems.Items[0]
+await-cmd 20 ^Test passed$ && execute if data block 3017 302 3012 OutputItems.Items[{id:"minecraft:emerald",count:1}] unless data block 3017 302 3012 OutputItems.Items[1] unless data block 3017 302 3012 InputItems.Items[0]
+cmd item replace entity tester weapon.mainhand with minecraft:phantom_membrane 1
+await 10 Replaced a slot on tester
+cmd tp tester 3017.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 302 3009.5
+await-cmd 12 ^Test passed$ && execute if data block 3017 302 3012 InputItems.Items[{id:"minecraft:phantom_membrane",count:1}]
+wait 4
+await-cmd 12 ^Test passed$ && execute if data block 3017 302 3012 InputItems.Items[{id:"minecraft:phantom_membrane",count:1}] if data block 3017 302 3012 OutputItems.Items[{id:"minecraft:emerald",count:1}] unless data block 3017 302 3012 OutputItems.Items[1]
+cmd item replace entity tester weapon.mainhand with minecraft:redstone 1
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 302 3009.5
+cmd item replace entity tester weapon.mainhand with minecraft:paper 1
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 302 3009.5
+await-cmd 20 ^Test passed$ && execute if data block 3011 302 3012 OutputItems.Items[{id:"minecraft:quartz",count:1}] if data block 3011 302 3012 OutputItems.Items[{id:"minecraft:diamond",count:1}] unless data block 3011 302 3012 OutputItems.Items[2] unless data block 3011 302 3012 InputItems.Items[0]
+reject (?i)panicked|trapped|failed to register
+bot quit
+stop

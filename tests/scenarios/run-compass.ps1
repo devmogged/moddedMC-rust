@@ -3,12 +3,13 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('items','search','negative','dimension','explorer','inventory','height','absent','custom-rings','offset','weighted-group','reset','visibility','visibility-reload','multiplayer','interrupted','same-item','repair','explorer-repair','invalid-xp','invalid-durability','group-navigation','durability','explorer-durability','xp-nature','xp-explorer')]
+    [ValidatePattern('^[a-z0-9]+(?:-[a-z0-9]+)*\z')]
     [string]$Case,
     [ValidateRange(1024,65534)]
     [int]$Port = 26180,
     [string]$RunName = '',
-    [switch]$Keep
+    [switch]$Keep,
+    [switch]$PlanOnly
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
@@ -20,6 +21,9 @@ if (Test-Path -LiteralPath $absolute) { throw "Run directory already exists: $ab
 $scenario = Join-Path $PSScriptRoot "compasses-$Case.txt"
 if ($Case -eq 'xp-nature') { $scenario = Join-Path $PSScriptRoot 'compasses-fixtures/pending-xp/nature.txt' }
 if ($Case -eq 'xp-explorer') { $scenario = Join-Path $PSScriptRoot 'compasses-fixtures/pending-xp/explorer.txt' }
+if (-not (Test-Path -LiteralPath $scenario -PathType Leaf)) { throw "Unknown Compass case: $Case" }
+if ($PlanOnly) { Get-Item -LiteralPath $scenario; return }
+
 $fixture = switch ($Case) {
     'absent' { 'zero-frequency' }
     'custom-rings' { 'custom-rings' }

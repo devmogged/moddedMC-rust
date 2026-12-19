@@ -15,7 +15,10 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 use super::{COMPONENT, CORE, core_at, states};
-use crate::{release_saved_fields::SavedFields, workstations::MENU};
+use crate::{
+    release_saved_fields::SavedFields,
+    workstations::{MENU, normalize_stack},
+};
 
 const INPUT: usize = 0;
 const ROD: usize = 1;
@@ -208,15 +211,6 @@ fn read_slot(slot: Option<&[u8]>) -> Option<Option<Stack>> {
     slot.map(|bytes| fastnbt::from_bytes(bytes).map(normalize_stack))
         .transpose()
         .ok()
-}
-
-fn normalize_stack(mut item: Stack) -> Stack {
-    // The native menu codec emits an empty component patch for plain stacks.
-    if matches!(item.get("components"), Some(Value::Compound(patch)) if patch.is_empty()) {
-        item.remove("components");
-    }
-    item.entry("count".into()).or_insert(Value::Int(1));
-    item
 }
 
 pub(crate) fn menu_change(mut event: ManagedChange<'_>) {
@@ -429,8 +423,10 @@ fn tick(world: World<'_>, pos: Pos) -> Option<bool> {
 }
 
 fn drops(drop: NativeBlockDrop<'_>) -> Option<Vec<Vec<u8>>> {
-    if let Some(altar) = crate::abyssal_altar::drops(&drop) {
-        return Some(altar);
+    if let Some(stacks) =
+        crate::abyssal_altar::drops(&drop).or_else(|| crate::barrels::drops(&drop))
+    {
+        return Some(stacks);
     }
     if !states()?.cores.contains(&drop.state) {
         return None;

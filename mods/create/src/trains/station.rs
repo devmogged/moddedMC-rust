@@ -48,6 +48,8 @@ struct Station {
     name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_disassembled_train_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    schedule_template: Option<fastnbt::Value>,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -163,6 +165,42 @@ pub(super) fn read(world: World<'_>) -> Option<Stations> {
     Some(data)
 }
 
+pub(super) fn name_at(world: World<'_>, position: Pos) -> Option<String> {
+    Some(
+        read(world)?
+            .at(world.dimension_id()?, position)?
+            .name
+            .clone(),
+    )
+}
+
+pub(super) fn rename_station(world: World<'_>, position: Pos, expected: &str, name: &str) -> bool {
+    crate::with_world(world, |kinetics| {
+        let Some(mut data) = read(world) else {
+            return false;
+        };
+        let Some(dimension) = world.dimension_id() else {
+            return false;
+        };
+        let Some(entry) = data
+            .stations
+            .iter_mut()
+            .find(|entry| entry.dimension == dimension && entry.position == coords(position))
+        else {
+            return false;
+        };
+        if entry.name != expected {
+            return false;
+        }
+        entry.name = name.to_owned();
+        if !write(world, &data) {
+            return false;
+        }
+        kinetics.train_runtime.refresh(world);
+        true
+    })
+}
+
 /// The current docked train's stable ID and persisted name component.
 pub(super) fn train_name_at(world: World<'_>, position: Pos) -> Option<(i32, String)> {
     let data = read(world)?;
@@ -228,6 +266,23 @@ pub(super) fn stops(world: World<'_>, dimension: &str) -> Vec<Selection> {
             .then_some(selection)
         })
         .collect()
+}
+
+/// The selected title can change before a new instruction, but the resolved
+/// depot ID stays stable while a train is already en route.
+pub(super) fn named_candidates(world: World<'_>, filter: &str) -> Option<Vec<Selection>> {
+    let dimension = world.dimension_id()?;
+    Some(
+        read(world)?
+            .stations
+            .iter()
+            .filter(|entry| {
+                entry.dimension == dimension
+                    && crate::logistics_address::wildcard(filter, &entry.name)
+            })
+            .map(Station::selection)
+            .collect(),
+    )
 }
 
 pub(super) fn mail_candidates(
@@ -416,7 +471,7 @@ fn station_states(content: Content) -> &'static [Option<u32>; 4] {
         .get_or_init(|| PROPERTIES.map(|properties| content.state(&format!("{ID}[{properties}]"))))
 }
 
-fn is_station(content: Content, state: u32) -> bool {
+pub(crate) fn is_station(content: Content, state: u32) -> bool {
     station_states(content).contains(&Some(state))
 }
 
@@ -495,6 +550,7 @@ fn place(
         front: selection.front,
         name: "Track Station".to_owned(),
         last_disassembled_train_name: None,
+        schedule_template: None,
     };
     stations.stations.push(station);
     place_block(context, &selection, placed, state, || {
@@ -504,6 +560,155 @@ fn place(
 
 pub(super) fn claimed(world: World<'_>, selection: &Selection) -> bool {
     read(world).is_none_or(|stations| occupied(&stations, selection))
+}
+
+fn schedule_item(item: &fastnbt::Value) -> Option<super::schedule_mail::ItemData> {
+    use fastnbt::Value::{ByteArray, Compound};
+    if crate::processing_recipes::item_id(item)? != schedule::ID
+        || crate::belt_inventory::count(item) != 1
+    {
+        return None;
+    }
+    let Compound(item) = item else { return None };
+    let Compound(components) = item.get("components")? else {
+        return None;
+    };
+    let Compound(data) = components.get("minecraft:custom_data")? else {
+        return None;
+    };
+    let ByteArray(data) = data.get("moddedmc:data")? else {
+        return None;
+    };
+    let bytes: Vec<_> = data.iter().copied().map(i8::cast_unsigned).collect();
+    let mut settings = super::schedule_mail::ItemData::decode(&bytes)?;
+    if settings.append
+        || (settings.station.is_none()
+            && settings.station_filter.is_none()
+            && settings.program.is_none())
+    {
+        return None;
+    }
+    // The source item is untouched. A reusable template always starts at
+    // its first authored entry, independent of the source item's old cursor.
+    settings.saved_progress = None;
+    Some(settings)
+}
+
+pub(crate) fn receive_template(offer: moddedmc_api::item_input::Offer<'_>) -> u32 {
+    let Ok(item) = fastnbt::from_bytes(offer.stack) else {
+        return 0;
+    };
+    if schedule_item(&item).is_none() {
+        return 0;
+    }
+    crate::with_world(offer.world, |_| {
+        if state_at(offer.world, offer.position) != Some(offer.state) {
+            return 0;
+        }
+        let Some(dimension) = offer.world.dimension_id() else {
+            return 0;
+        };
+        let Some(mut data) = read(offer.world) else {
+            return 0;
+        };
+        let Some(station) = data.stations.iter_mut().find(|station| {
+            station.dimension == dimension && station.position == coords(offer.position)
+        }) else {
+            return 0;
+        };
+        if station.schedule_template.is_some() {
+            return 0;
+        }
+        if offer.simulate {
+            return 1;
+        }
+        station.schedule_template = Some(item);
+        u32::from(write(offer.world, &data))
+    })
+}
+
+pub(crate) fn extract_template(take: moddedmc_api::item_input::Take<'_>) -> Option<Vec<u8>> {
+    if take.slot != 0 {
+        return None;
+    }
+    crate::with_world(take.world, |_| {
+        (state_at(take.world, take.position) == Some(take.state)).then_some(())?;
+        let dimension = take.world.dimension_id()?;
+        let mut data = read(take.world)?;
+        let station = data.stations.iter_mut().find(|station| {
+            station.dimension == dimension && station.position == coords(take.position)
+        })?;
+        let item = station.schedule_template.as_ref()?;
+        let bytes = fastnbt::to_bytes(item).ok()?;
+        if let Some(expected) = take.expected {
+            if fastnbt::from_bytes::<fastnbt::Value>(expected)
+                .ok()
+                .as_ref()
+                != Some(item)
+            {
+                return None;
+            }
+            station.schedule_template = None;
+            write(take.world, &data).then_some(bytes)
+        } else {
+            Some(bytes)
+        }
+    })
+}
+
+fn compile_template(
+    world: World<'_>,
+    content: Content,
+    train: &mut Train,
+    selection: Selection,
+    settings: super::schedule_mail::ItemData,
+) -> Result<schedule::Schedule, &'static str> {
+    let resume = settings.saved_progress.or_else(|| {
+        (settings.cycle_choice == Some(true)
+            && settings.following.is_empty()
+            && settings.station.as_ref() == Some(&selection))
+        .then_some(0)
+    });
+    let next = if let Some(program) = settings.program {
+        schedule::Schedule::new_mail(world, content, train, selection, program)
+    } else if let Some(filter) = settings.station_filter {
+        schedule::Schedule::new_named(
+            world,
+            content,
+            train,
+            selection,
+            filter,
+            settings.following_filters,
+            resume,
+        )
+    } else if let Some(destination) = settings.station {
+        let destinations: Vec<_> = std::iter::once(destination)
+            .chain(settings.following)
+            .collect();
+        if destinations.iter().any(|stop| {
+            stop.dimension != selection.dimension || !can_schedule(world, content, stop)
+        }) {
+            return Err("The destination station is unavailable");
+        }
+        schedule::Schedule::new(world, content, train, selection, destinations, resume)
+    } else {
+        return Err("Select a destination or edit a mail schedule in the air");
+    };
+    let mut next = next.ok_or("The train has no route to that station")?;
+    next.set_cycle_choice(world, content, train, settings.cycle_choice)
+        .ok_or("There is no route from the last destination back to the first")?;
+    next.instructions = settings.instructions;
+    if let Some(condition) = settings.condition {
+        if !condition.valid() {
+            return Err("Invalid or unavailable schedule condition");
+        }
+        next.set_condition(condition);
+    }
+    if !next.set_stop_waits(settings.stop_waits) {
+        return Err("Invalid or unavailable destination wait");
+    }
+    next.arrive_if_resuming_here(train.dock(), resume);
+    Ok(next)
 }
 
 pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
@@ -550,39 +755,13 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 );
                 return UseResult::Fail;
             };
-            let schedule = if let Some(program) = settings.program {
-                schedule::Schedule::new_mail(world, content, train, selection, program)
-            } else if let Some(destination) = settings.station {
-                let destinations = std::iter::once(destination)
-                    .chain(settings.following)
-                    .collect::<Vec<_>>();
-                if destinations
-                    .iter()
-                    .any(|stop| stop.dimension != dimension || !can_schedule(world, content, stop))
-                {
-                    super::driving::message(player, "The destination station is unavailable");
+            let schedule = match compile_template(world, content, train, selection, settings) {
+                Ok(schedule) => schedule,
+                Err(reason) => {
+                    super::driving::message(player, reason);
                     return UseResult::Fail;
                 }
-                schedule::Schedule::new(world, content, train, selection, destinations)
-            } else {
-                super::driving::message(
-                    player,
-                    "Select a destination or edit a mail schedule in the air",
-                );
-                return UseResult::Fail;
             };
-            let Some(mut schedule) = schedule else {
-                super::driving::message(player, "The train has no route to that station");
-                return UseResult::Fail;
-            };
-            schedule.instructions = settings.instructions;
-            if let Some(condition) = settings.condition {
-                if !condition.valid() {
-                    super::driving::message(player, "Invalid or unavailable schedule condition");
-                    return UseResult::Fail;
-                }
-                schedule.set_condition(condition);
-            }
             let status = schedule.status().to_owned();
             train.schedule = Some(schedule);
             if !write(world, &data) {
@@ -708,7 +887,7 @@ pub(super) fn dispatch_train(
             state: request.flag_state,
             selector: content.describe_state(request.flag_state),
         });
-        let next = schedule::Schedule::new(world, content, train, origin, vec![destination])?
+        let next = schedule::Schedule::new(world, content, train, origin, vec![destination], None)?
             .one_shot(flag);
         if let Some((position, air)) = flag_site {
             schedule::replace_flag(world, position, air, request.flag_state).then_some(())?;
@@ -793,6 +972,32 @@ pub(crate) fn use_station(context: &UseBlock<'_>, content: Content) -> Option<Bl
                     BlockUseResult::Fail
                 }
             };
+        }
+        if context.main_hand
+            && let Some(mut data) = read(world)
+            && let Some(dimension) = world.dimension_id()
+            && let Some(index) = data.stations.iter().position(|station| {
+                station.dimension == dimension
+                    && station.position == coords(position)
+                    && station.schedule_template.is_some()
+            })
+            && let Some(item) = data.stations[index].schedule_template.take()
+        {
+            let Ok(bytes) = fastnbt::to_bytes(&item) else {
+                return BlockUseResult::Fail;
+            };
+            if !write(world, &data) {
+                return BlockUseResult::Fail;
+            }
+            if !context.give(&bytes) {
+                data.stations[index].schedule_template = Some(item);
+                if !write(world, &data) {
+                    moddedmc_api::warn("Could not restore the train station's schedule template");
+                }
+                return BlockUseResult::Fail;
+            }
+            context.action_bar("Train Station schedule template returned");
+            return BlockUseResult::Success;
         }
         if row < 2 {
             let Some(dimension) = world.dimension_id() else {
@@ -1162,6 +1367,15 @@ pub(crate) fn tick(
 ) -> bool {
     super::operator_schedules::tick(world, &mut trains.schedule_claims);
     sync_mail(world, events, time);
+    if time.is_multiple_of(20)
+        && trains.loaded_trains().iter().any(|train| {
+            train.schedule.is_none()
+                && train.dock().is_some()
+                && !trains.has_driver(world, train.id)
+        })
+    {
+        apply_templates(world, content, trains);
+    }
     let moved = trains.tick(world, content, time, events);
     let pending = &mut trains.pending_station_removals;
     pending.extend(events.iter().filter_map(|event| {
@@ -1179,16 +1393,108 @@ pub(crate) fn tick(
     let (Some(dimension), Some(stations)) = (world.dimension_id(), read(world)) else {
         return moved;
     };
-    match settle_removals(pending, dimension, stations, |stations| {
+    let mut ready = pending.clone();
+    let mut refunded = Vec::new();
+    for station in &stations.stations {
+        let position = pos(station.position);
+        if station.dimension != dimension || !ready.contains(&position) {
+            continue;
+        }
+        let Some(item) = station.schedule_template.as_ref() else {
+            continue;
+        };
+        let drop = state_at(world, position).and_then(|_| {
+            let bytes = fastnbt::to_bytes(item).ok()?;
+            let [x, y, z] = station.position.map(f64::from);
+            crate::STACKS
+                .get()?
+                .spawn(world, [x + 0.5, y + 0.3, z + 0.5], [0.0, 0.1, 0.0], &bytes)
+        });
+        if let Some(id) = drop {
+            refunded.push(id);
+        } else {
+            ready.remove(&position);
+        }
+    }
+    let attempted = ready.clone();
+    match settle_removals(&mut ready, dimension, stations, |stations| {
         write(world, stations)
     }) {
-        Ok(true) => trains.refresh(world),
-        Err(()) if time.is_multiple_of(20) => {
-            moddedmc_api::warn("Could not save the updated train stations");
+        Ok(changed) => {
+            pending.retain(|position| !attempted.contains(position));
+            if changed {
+                trains.refresh(world);
+            }
         }
-        _ => {}
+        Err(()) => {
+            if let Some(entities) = crate::ENTITIES.get() {
+                for id in refunded {
+                    entities.with_entity(world, id, |item| item.discard());
+                }
+            }
+            if time.is_multiple_of(20) {
+                moddedmc_api::warn("Could not save the updated train stations");
+            }
+        }
     }
     moved
+}
+
+fn apply_templates(world: World<'_>, content: Content, runtime: &mut TrainRuntime) {
+    let (Some(dimension), Some(mut data)) = (world.dimension_id(), read(world)) else {
+        return;
+    };
+    let mut changed = Vec::new();
+    for station in data
+        .stations
+        .iter()
+        .filter(|station| station.dimension == dimension)
+    {
+        let Some(settings) = station.schedule_template.as_ref().and_then(schedule_item) else {
+            continue;
+        };
+        if !state_at(world, pos(station.position))
+            .is_some_and(|state| station_states(content)[..2].contains(&Some(state)))
+        {
+            continue;
+        }
+        let selection = station.selection();
+        let Some(train) = data.trains.iter_mut().find(|train| {
+            train.dock() == Some(&selection)
+                && train.schedule.is_none()
+                && !runtime.has_driver(world, train.id)
+        }) else {
+            continue;
+        };
+        // Compilation can inspect/recover wheel paths. Use a detached train
+        // image so an invalid template cannot alter the live saved carriage.
+        let Some(mut updated) = fastnbt::to_bytes(train)
+            .ok()
+            .and_then(|bytes| fastnbt::from_bytes::<Train>(&bytes).ok())
+        else {
+            continue;
+        };
+        let Ok(mut schedule) = compile_template(world, content, &mut updated, selection, settings)
+        else {
+            continue;
+        };
+        schedule.automatic = true;
+        updated.schedule = Some(schedule);
+        *train = updated;
+        changed.push((train.id, station.position));
+    }
+    if !changed.is_empty() && write(world, &data) {
+        for (id, position) in changed {
+            runtime.reset_schedule_runner(id);
+            sound(
+                world,
+                pos(position),
+                "minecraft:block.note_block.pling",
+                1.0,
+            );
+        }
+        runtime.refresh(world);
+    }
 }
 
 fn settle_removals(
@@ -1250,6 +1556,9 @@ pub(crate) fn describe(world: World<'_>, content: Content, position: Pos) -> Opt
         String::new()
     };
     let mut description = format!("{} targets {x} {y} {z} {status}{mode}", station.name);
+    if station.schedule_template.is_some() {
+        description.push_str(" Auto Schedule ready");
+    }
     if live.is_none() {
         let (pending, packages) = data
             .mail

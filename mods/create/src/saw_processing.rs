@@ -105,10 +105,11 @@ impl Processing {
                         if self.data.recipe_index >= recipes.len() {
                             self.data.recipe_index = 0;
                         }
-                        let mut items = recipes[self.data.recipe_index]
-                            .roll_results(count(&self.data.items[0]));
-                        items.truncate(INVENTORY_SLOTS - 1);
-                        self.data.items = items;
+                        if let Some(items) = recipes[self.data.recipe_index]
+                            .roll_bounded(count(&self.data.items[0]), INVENTORY_SLOTS - 1)
+                        {
+                            self.data.items = items;
+                        }
                     }
                 }
                 self.data.applied = true;
@@ -338,13 +339,23 @@ pub(crate) fn insert(
     {
         return Some(0);
     }
+    let taken = if processing_recipes::bulk_cutting() {
+        count(item)
+            .min(crate::millstone::max_count(item))
+            .clamp(0, 99)
+    } else {
+        1
+    };
+    if taken == 0 {
+        return Some(0);
+    }
     if !simulate {
         let saw = be.saw_processing.get_or_insert_with(Default::default);
         saw.reset_cycle();
-        saw.data.items.push(with_count(item, 1));
+        saw.data.items.push(with_count(item, taken));
         be.dirty = true;
     }
-    Some(1)
+    Some(taken)
 }
 
 pub(crate) fn entity_inside(world: World<'_>, pos: Pos, block: SawBlock, entity: Entity<'_>) {
@@ -371,14 +382,15 @@ pub(crate) fn entity_inside(world: World<'_>, pos: Pos, block: SawBlock, entity:
         return;
     };
     crate::with_world(world, |kinetics| {
-        if !kinetics.get(pos).is_some_and(|be| be.get_speed() != 0.0)
-            || insert(kinetics, pos, UP, &item, true) != Some(1)
-        {
+        if !kinetics.get(pos).is_some_and(|be| be.get_speed() != 0.0) {
             return;
         }
-        let remainder = if count(&item) <= 1 {
+        let Some(taken) = insert(kinetics, pos, UP, &item, true).filter(|taken| *taken > 0) else {
+            return;
+        };
+        let remainder = if count(&item) <= taken {
             Vec::new()
-        } else if let Ok(bytes) = fastnbt::to_bytes(&with_count(&item, count(&item) - 1)) {
+        } else if let Ok(bytes) = fastnbt::to_bytes(&with_count(&item, count(&item) - taken)) {
             bytes
         } else {
             return;

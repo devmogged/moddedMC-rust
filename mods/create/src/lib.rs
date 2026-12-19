@@ -112,6 +112,7 @@ mod release_catalog;
 mod release_factories;
 mod release_machine_recipes;
 mod release_saved_fields;
+mod release_settings;
 mod sequenced_gearshift;
 mod signal_displays;
 mod toolbox;
@@ -443,6 +444,7 @@ impl Mod for Create {
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
         display_link::publish(registry)?;
         worldgen::register(registry)?;
+        processing_recipes::read_server_settings();
         signal_displays::publish(registry)?;
         wireless_inputs::publish(registry)?;
         threshold_observables::publish(registry)?;
@@ -600,6 +602,7 @@ impl Mod for Create {
             logistics_packager::REPACKAGER,
             logistics_stock::TICKER,
             portable_interface::STORAGE,
+            trains::station::ID,
         ]
         .into_iter()
         .chain(logistics_port::blocks())
@@ -616,6 +619,7 @@ impl Mod for Create {
                 registry,
                 std::iter::once((item_vault::ID, item_vault::HOST_OUTPUT_SLOTS))
                     .chain([(creative_crate::ID, 2)])
+                    .chain([(trains::station::ID, 1)])
                     .chain([
                         (logistics_packager::PACKAGER, 1),
                         (logistics_packager::REPACKAGER, 1),
@@ -745,13 +749,21 @@ impl Mod for Create {
             .ok_or(RegistrationError::InvalidDefinition)?;
         interaction.on_use_on_block(registry, use_on_block)?;
         interaction.on_pre_use_on_block(registry, pre_use_on_block)?;
-        interaction.on_pre_use_living(registry, logistics_stock::use_seated_keeper)?;
+        interaction.on_pre_use_living(registry, |context| {
+            let result = trains::use_conductor(context);
+            if result == UseResult::Pass {
+                logistics_stock::use_seated_keeper(context)
+            } else {
+                result
+            }
+        })?;
         interaction.on_block_attack_start(registry, clipboard::attack_start)?;
         interaction.on_pre_use_ray(registry, |context| {
             weighted_ejector::targeting::use_ray(context)
                 || logistics_chain::pre_use_ray(context)
                 || trains::relocation::pre_use_ray(context)
                 || trains::portable::pre_use_ray(context)
+                || trains::pre_use_cab_ray(context)
         })?;
         interaction.on_item_use(registry, item_use)?;
         sandpaper::register(registry)?;
@@ -3188,6 +3200,12 @@ fn validate_kinetic_placement(context: &UseOnBlock<'_>) -> UseResult {
 }
 
 fn receive_item(offer: item_input::Offer<'_>) -> u32 {
+    if CONTENT
+        .get()
+        .is_some_and(|content| trains::station::is_station(*content, offer.state))
+    {
+        return trains::station::receive_template(offer);
+    }
     if portable_interface::is_storage(offer.state) {
         return portable_storage::receive(offer);
     }
@@ -3215,6 +3233,12 @@ fn receive_item(offer: item_input::Offer<'_>) -> u32 {
 }
 
 fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
+    if CONTENT
+        .get()
+        .is_some_and(|content| trains::station::is_station(*content, take.state))
+    {
+        return trains::station::extract_template(take);
+    }
     if portable_interface::is_storage(take.state) {
         return portable_storage::extract_one(take);
     }

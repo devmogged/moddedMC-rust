@@ -1,0 +1,46 @@
+# Actual vanilla shapeless result visible and collectible from Create's Basin.
+seed 12345
+area -8 145 -8 12 158 12
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 12 157 12 minecraft:air
+cmd fill -8 148 -8 12 148 12 minecraft:smooth_stone
+cmd setblock 4 149 0 minecraft:smooth_stone
+cmd setblock 4 149 2 create:basin
+cmd setblock 4 151 2 create:mechanical_mixer
+cmd setblock 3 150 2 create:creative_motor[facing=up]
+cmd setblock 3 151 2 create:cogwheel[axis=y,waterlogged=false]
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 0.5
+client hotbar_select {"slot":8}
+client camera {"pos":[4.5,150,0.5],"yaw":0,"pitch":45}
+client look_at {"pos":[4.5,149.6,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,2]}
+# Settle tracking before introducing real inputs and starting the mixer.
+client-step 20 wait_ticks {"ticks":20}
+cmd summon minecraft:item 4.5 150.6 2.5 {Item:{id:"minecraft:red_dye",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 4.5 150.6 2.5 {Item:{id:"minecraft:yellow_dye",count:1},PickupDelay:32767s}
+tick 20
+cmd kinetics 3 150 2 128
+tick 200
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block 4 149 2 OutputItems.Items[0].count
+expect block data: 2$
+cmd execute if entity @e[type=minecraft:item_display,x=4.5,y=149.5,z=2.5,distance=..0.75,nbt={item:{id:"minecraft:orange_dye"}}]
+expect Test passed
+client assert_item_displays {"pos":[4,149,2],"model":"minecraft:orange_dye","count":1}
+client screenshot {"name":"vanilla-orange-dye-in-basin","hide_hud":true}
+client-step 5 use
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient minecraft:orange_dye 0
+expect Found 2 matching item
+client assert_item_displays {"pos":[4,149,2],"model":"minecraft:orange_dye","count":0}
+client assert_no_render_errors
+stop

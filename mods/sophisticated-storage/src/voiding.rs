@@ -185,11 +185,14 @@ pub(crate) fn insert_slot(
 ) -> Option<(i32, bool)> {
     let stack = decode_stack(bytes)?;
     let same_slot = inventory.stack_matches(slot, &stack);
-    let id = filters::item_id(&stack)?;
-    if existing_only
-        && !same_slot
-        && crate::locking::reserved(inventory.entity_data(), slot) != Some(id)
-    {
+    filters::item_id(&stack)?;
+    let data = inventory.entity_data();
+    if !crate::memory::allows(data, slot, &stack) {
+        return None;
+    }
+    let matches_memory = crate::locking::matches_reserved(data, slot, &stack);
+    let reserved = crate::locking::reserved(data, slot).is_some();
+    if (reserved || (existing_only && !same_slot)) && !matches_memory {
         return None;
     }
     let slot_overflow = matches(inventory, storage, &stack, VoidMode::SlotOverflow, false);
@@ -197,8 +200,7 @@ pub(crate) fn insert_slot(
     if matches(inventory, storage, &stack, VoidMode::Always, false)
         || (slot_overflow && inventory.contains_full(&stack, limit))
         || (inventory.empty_slot(slot)
-            && crate::locking::reserved(inventory.entity_data(), slot)
-                .is_none_or(|reserved| reserved == id)
+            && (!reserved || matches_memory)
             && slot_overflow_match(inventory, storage, &stack))
         || (storage_overflow
             && inventory.contains_full(&stack, limit)

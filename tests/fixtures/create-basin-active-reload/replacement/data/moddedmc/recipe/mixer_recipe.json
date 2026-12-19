@@ -1,0 +1,14 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    "minecraft:redstone",
+    "minecraft:paper"
+  ],
+  "results": [
+    {
+      "id": "minecraft:diamond",
+      "count": 1
+    }
+  ],
+  "processing_time": 100
+}

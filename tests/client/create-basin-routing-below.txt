@@ -1,0 +1,59 @@
+# Stock Survival feeds one Mixer and collects the same output from the lower-diagonal Basin.
+seed 12345
+area -8 145 -8 14 160 12
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 14 158 12 minecraft:air
+cmd fill -8 148 -8 14 148 12 minecraft:smooth_stone
+cmd setblock 4 150 2 create:basin
+cmd setblock 5 149 2 create:basin
+cmd setblock 5 150 2 minecraft:stone
+cmd setblock 4 152 2 create:mechanical_mixer
+cmd setblock 3 151 2 create:creative_motor[facing=up]
+cmd setblock 3 152 2 create:cogwheel[axis=y,waterlogged=false]
+tick 20
+cmd kinetics 3 151 2 128
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd tp TestClient 4.5 152 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:andesite 1
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 149 0.5
+tick 20
+cmd clear TestClient minecraft:andesite 0
+expect No items were found
+cmd tp TestClient 4.5 152 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_nugget 1
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 149 0.5
+tick 20
+cmd clear TestClient minecraft:iron_nugget 0
+expect No items were found
+tick 90
+cmd execute if block 4 150 2 create:basin[facing=down] if data block 4 150 2 OutputItems.Items[{id:"create:andesite_alloy",count:1}] unless data block 4 150 2 InputItems.Items[0] unless data block 5 149 2 InputItems.Items[0]
+expect ^Test passed$
+cmd setblock 5 150 2 minecraft:air
+tick 40
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block 4 150 2 create:basin[facing=east] unless data block 4 150 2 OutputItems.Items[0] if data block 5 149 2 InputItems.Items[{id:"create:andesite_alloy",count:1}]
+expect ^Test passed$
+cmd tp TestClient 5.5 149 0.5
+client look_at {"pos":[5.5,149.6,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,2]}
+client assert_item_displays {"pos":[5,149,2],"model":"create:andesite_alloy","count":1}
+client screenshot {"name":"basin-lower-diagonal-paid","hide_hud":true}
+client hotbar_select {"slot":8}
+client-step 5 use
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient create:andesite_alloy 0
+expect Found 1 matching item
+cmd execute unless data block 5 149 2 InputItems.Items[0]
+expect ^Test passed$
+client assert_no_render_errors
+stop

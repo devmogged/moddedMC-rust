@@ -105,7 +105,7 @@ pub(super) fn project(server: &Server) {
     if !HAS_SUBSCRIBERS.load(Ordering::Acquire) {
         return;
     }
-    if crate::read(&super::CALLBACKS).is_empty() {
+    if !super::HAS_CALLBACKS.load(Ordering::Acquire) {
         crate::lock(&PROJECTED).clear();
         return;
     }

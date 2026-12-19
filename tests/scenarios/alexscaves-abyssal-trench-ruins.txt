@@ -1,0 +1,63 @@
+# Seed 12345. The original raw trench must make the later natural Ruin reachable:
+# no placed terrain, barrels, loot tables or loot. Commands stage only the diver.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+await-cmd 12 Test passed && execute unless loaded 3424 -20 2400 unless loaded 3442 -45 2404
+cmd execute positioned 3440 -24 2400 run locate structure alexscaves:ocean_trench
+await 35 alexscaves:ocean_trench is at \[3424, ~, 2400\]
+cmd execute positioned 3440 -24 2400 run locate structure alexscaves:abyssal_ruins
+await 35 alexscaves:abyssal_ruins is at \[3440, ~, 2400\]
+await-cmd 12 Test passed && execute unless loaded 3424 -20 2400 unless loaded 3442 -45 2404
+cmd forceload add 3424 2400 3455 2415
+await-cmd 80 Test passed && execute if block 3426 45 2402 minecraft:water[level=0] if block 3426 25 2402 minecraft:water[level=0] if block 3426 -20 2402 minecraft:water[level=0] if block 3426 -52 2402 minecraft:water[level=0] if biome 3426 -52 2402 alexscaves:abyssal_chasm if block 3426 -59 2402 alexscaves:muck if block 3431 -55 2407 alexscaves:muck
+await-cmd 15 Test passed && execute if block 3442 -45 2404 alexscaves:rusty_barrel if data block 3442 -45 2404 {LootTable:"alexscaves:chests/abyssal_ruins"} if data block 3442 -45 2404 LootTableSeed unless data block 3442 -45 2404 Items[0]
+botstart diver
+await 30 \[bot\] joined as diver
+bot physics off
+cmd gamemode survival diver
+cmd item replace entity diver armor.head with alexscaves:diving_helmet
+cmd item replace entity diver hotbar.0 with minecraft:nether_star[minecraft:custom_data={Marker:337}]
+cmd tp diver 3426.5 25 2402.5 0 60
+await 20 \[bot\] teleported to .*3426\.5.*2402\.5
+# Let the normal heartbeat request and receive the destination chunk before
+# starting client-side water physics.
+wait 1.5
+bot physics manual
+bot input sneak
+bot physics-tick 50
+bot input none
+await-cmd 15 Test passed && execute if entity @a[name=diver,gamemode=survival,x=3426,y=-25,z=2402,dx=0,dy=48,dz=0]
+# Continue at the untouched generated structure. Check the approach and read
+# the live container only after a normal Survival player right-click.
+await-cmd 10 Test passed && execute if block 3442 -45 2404 alexscaves:rusty_barrel[facing=east] if block 3443 -45 2404 minecraft:air if block 3443 -44 2404 minecraft:air if block 3444 -45 2404 minecraft:air if block 3444 -44 2404 minecraft:air
+cmd tp diver 3444.5 -45 2404.5 90 20
+await 20 \[bot\] teleported to .*3444\.5.*2404\.5
+bot hotbar 8
+bot use 3442 -45 2404 east
+await-cmd 12 Test passed && execute if data block 3442 -45 2404 Items[0] if data block 3442 -45 2404 Items[1] unless data block 3442 -45 2404 LootTable
+bot expect inventory-within 5 slot 54 minecraft:nether_star 1
+bot inventory-click 54 shift-left
+await-cmd 12 Test passed && execute if data block 3442 -45 2404 Items[{id:"minecraft:nether_star",count:1,components:{"minecraft:custom_data":{Marker:337}}}] unless data entity diver Inventory[{id:"minecraft:nether_star"}]
+bot inventory-close
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+cmd forceload add 3424 2400 3455 2415
+await-cmd 90 Test passed && execute if block 3426 -52 2402 minecraft:water[level=0] if biome 3426 -52 2402 alexscaves:abyssal_chasm if block 3431 -55 2407 alexscaves:muck if block 3442 -45 2404 alexscaves:rusty_barrel if data block 3442 -45 2404 Items[{id:"minecraft:nether_star",count:1,components:{"minecraft:custom_data":{Marker:337}}}] unless data block 3442 -45 2404 LootTable
+botstart diver
+await 30 \[bot\] joined as diver
+bot physics manual
+cmd tp diver 3444.5 -45 2404.5 90 20
+await 20 \[bot\] teleported to .*3444\.5.*2404\.5
+bot use 3442 -45 2404 east
+await-cmd 12 Test passed && execute if data block 3442 -45 2404 Items[0] if data block 3442 -45 2404 Items[{id:"minecraft:nether_star",count:1,components:{"minecraft:custom_data":{Marker:337}}}] unless data block 3442 -45 2404 LootTable
+bot inventory-close
+reject-log (?i)panicked|skipping structure alexscaves:(ocean_trench|abyssal_ruins)|unknown loot table|\[bot\] error
+bot quit
+stop

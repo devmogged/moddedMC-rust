@@ -1,0 +1,28 @@
+# A paid Advanced Hopper pulls marked contents for a saved empty compartment, not merely currently stocked items.
+mods target/mods/sophisticated-storage.mmc
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd fill 1021 100 1021 1030 104 1030 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1025 101 1025 minecraft:chest
+cmd data merge block 1025 100 1025 {"sophisticatedstorage:memorySlots":{"2":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{memory:"right"}}}}}
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{input_filter:{filter_by_storage:1b,match_components:1b},output_filter:{is_allow_list:1b}}}]
+bot hotbar 0
+wait 0.5
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1}] unless data entity alice Inventory[{id:"sophisticatedstorage:advanced_hopper_upgrade"}] unless data block 1025 100 1025 Items[0]
+cmd item replace block 1025 101 1025 container.0 with minecraft:iron_ingot[minecraft:custom_data={memory:"wrong"}] 3
+cmd item replace block 1025 101 1025 container.1 with minecraft:iron_ingot[minecraft:custom_data={memory:"right"}] 4
+await-cmd 12 ^Test passed$ && execute if data block 1025 100 1025 Items[{Slot:2b,id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{memory:"right"}}}] if data block 1025 101 1025 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{memory:"wrong"}}}] unless data block 1025 101 1025 Items[{Slot:1b}] unless data block 1025 100 1025 Items[{components:{"minecraft:custom_data":{memory:"wrong"}}}]
+bot quit
+stop
+reject-log \[bot\] error:|panicked|failed to commit|failed.*recovery

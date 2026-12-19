@@ -61,7 +61,11 @@ pub(crate) fn register(
             max: [1.0, height, 1.0],
             ..outline
         };
-        content.set_state_shapes(registry, &id, &[collision], &[outline], None)?;
+        if id == crate::muck::ID {
+            crate::muck::register(content, registry)?;
+        } else {
+            content.set_state_shapes(registry, &id, &[collision], &[outline], None)?;
+        }
         physics.set_falling(registry, &id)?;
     }
 

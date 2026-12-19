@@ -1,0 +1,130 @@
+# Survival leads a conductor to an empty seat before assembly, then proves that animal still operates the train after restart.
+seed 20261207
+area -15 145 -8 15 160 10
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -15 151 -8 15 157 10 minecraft:air
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+cmd railway 0 151 0
+expect Create railway: Graphs=1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:track_station 2
+client camera {"pos":[-4.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[-6.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[-5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station -6 151 1
+expect Track Station targets -7 151 0 Connected
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[3.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[4.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 152 0 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 5 152 0 minecraft:oak_planks
+cmd setblock 5 153 0 create:red_seat
+cmd summon minecraft:pig 7.5 151 2.5 {NoAI:1b,PersistenceRequired:1b,Tags:["TrainConductor"]}
+cmd item replace entity TestClient hotbar.0 with minecraft:lead 1
+client camera {"pos":[5.5,151,2.5],"yaw":-90,"pitch":20}
+client look_at {"pos":[7.5,151.45,2.5]}
+client-step 8 use {"ticks":1}
+cmd data get entity @e[tag=TrainConductor,limit=1] leash.UUID
+expect following entity data:
+cmd clear TestClient minecraft:lead 0
+expect No items were found on player TestClient
+client look_at {"pos":[5.5,153.2,0.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,153,0]}
+client-step 8 use {"ticks":1}
+cmd execute as @e[type=minecraft:pig,tag=TrainConductor] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say leashed_train_conductor_seated
+expect leashed_train_conductor_seated$
+cmd scoreboard objectives add lead_seat_guard dummy
+cmd scoreboard players set #player_mount lead_seat_guard 0
+cmd execute as TestClient on vehicle run scoreboard players set #player_mount lead_seat_guard 1
+cmd execute if score #player_mount lead_seat_guard matches 0 run say player_stood_while_own_conductor_boarded
+expect player_stood_while_own_conductor_boarded$
+client screenshot {"name":"led-conductor-to-seat"}
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[4.5,151,2.5],"yaw":180,"pitch":10}
+client look_at {"pos":[5.5,152.5,0.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,152,0]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[4.5,153.5,0.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,153,0]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=5,y=152,z=0.5,distance=..0.75] run say conductor_carriage_glued
+expect conductor_carriage_glued$
+cmd execute as @e[type=minecraft:pig,tag=TrainConductor] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say conductor_not_displaced_by_glue
+expect conductor_not_displaced_by_glue$
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+cmd data get entity TestClient SelectedItem
+expect Found no elements matching SelectedItem
+client look_at {"pos":[5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 8 use {"ticks":1,"sneaking":true}
+client screenshot {"name":"station-assembly-response"}
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2$
+cmd item replace entity TestClient hotbar.0 with create:schedule 1
+client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:schedule 0
+expect No items were found
+client camera {"pos":[4.5,151,2.5],"yaw":180,"pitch":0}
+client look_at {"pos":[4.5,153.5,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display] run say mounted_cab_is_the_real_vehicle
+expect mounted_cab_is_the_real_vehicle$
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2 Schedule paused for manual control$
+client screenshot {"name":"actual-mounted-cab-takes-over"}
+client-step 8 sneak {"ticks":4}
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2 Schedule paused for manual control$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 130
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2 Schedule paused for manual control$
+cmd execute as @e[type=minecraft:pig,tag=TrainConductor] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say original_cold_conductor
+expect original_cold_conductor$
+client camera {"pos":[5.5,151,2.5],"yaw":180,"pitch":0}
+client look_at {"pos":[5.5,153.35,0.5]}
+client screenshot {"name":"original-seated-conductor-after-reconnect"}
+client-step 8 use {"ticks":1}
+tick 180
+cmd station -6 151 1
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+client camera {"pos":[-3.5,151,3.5],"yaw":140,"pitch":10}
+client look_at {"pos":[-5.5,153.35,0.5]}
+client screenshot {"name":"conductor-resumed-the-paid-trip"}
+client assert_no_render_errors
+stop

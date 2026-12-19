@@ -85,6 +85,12 @@ struct TrainSeat {
     carrier: [i8; 16],
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct MountedCab {
+    local: [i32; 3],
+    pub(super) reversed: bool,
+}
+
 impl TrainSeat {
     fn carrier_id(&self, world: World<'_>) -> Option<i32> {
         moddedmc_api::mobs::require()
@@ -1078,7 +1084,89 @@ impl Carriage {
         )
     }
 
+    pub(super) fn mounted_cab(&self, local: [i32; 3]) -> Option<MountedCab> {
+        let direction = self.assembly_direction?;
+        let block = self
+            .blocks
+            .block_list
+            .iter()
+            .find(|block| block.local_pos() == local)?;
+        let entry = self.blocks.palette.get(block.palette_index())?;
+        let facing = entry.facing()?;
+        (entry.name == controls::ID && (facing == direction || facing == direction ^ 1)).then_some(
+            MountedCab {
+                local,
+                reversed: facing != direction,
+            },
+        )
+    }
+
+    pub(super) fn mounted_seat(&self, local: [i32; 3]) -> bool {
+        self.blocks.block_list.iter().any(|block| {
+            block.local_pos() == local
+                && self
+                    .blocks
+                    .palette
+                    .get(block.palette_index())
+                    .is_some_and(|entry| crate::seat::is_seat(&entry.name))
+        })
+    }
+
+    pub(super) fn board_occupied_slot(
+        &mut self,
+        world: World<'_>,
+        local: [i32; 3],
+        player: i32,
+        leashed_only: bool,
+    ) -> bool {
+        if !self.mounted_seat(local) {
+            return false;
+        }
+        let index = self.seats.iter().position(|seat| seat.local == local);
+        let carrier = index.and_then(|i| self.seats[i].carrier_id(world));
+        let Some(uuid) = crate::seat::board_train(
+            world,
+            self.seat_position(local),
+            player,
+            carrier,
+            leashed_only,
+        ) else {
+            return false;
+        };
+        let seat = TrainSeat {
+            local,
+            carrier: uuid.map(u8::cast_signed),
+        };
+        if let Some(i) = index {
+            self.seats[i] = seat;
+        } else {
+            self.seats.push(seat);
+        }
+        true
+    }
+
+    pub(super) fn first_mounted_hit(
+        &self,
+        world: World<'_>,
+        from: [f64; 3],
+        to: [f64; 3],
+    ) -> Option<(f64, [i32; 3])> {
+        let (transform, translation) = self.transform();
+        super::targeting::state_at(world, offset(transform.anchor, [0, -1, 0]))?;
+        let frame =
+            crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
+                .with_offset(translation.map(f64::from));
+        let (index, distance) = self
+            .blocks
+            .first_hit_distance(frame.to_local(from), frame.to_local(to))?;
+        Some((distance, self.blocks.block_list.get(index)?.local_pos()))
+    }
+
     pub(super) fn driver_position(&self) -> [f64; 3] {
+        self.driver_position_for(None)
+    }
+
+    pub(super) fn driver_position_for(&self, cab: Option<MountedCab>) -> [f64; 3] {
         let (transform, shift) = self.transform();
         if self.portable.is_some() {
             let [x, y, z] = self.center();
@@ -1090,13 +1178,13 @@ impl Carriage {
                 .map_or(-0.5, super::portable::Definition::rider_offset);
             return [x + offset * cos, y - 0.25, z - offset * sin];
         }
-        let local = self
-            .blocks
-            .block_list
-            .iter()
-            .find_map(|block| {
-                (self.blocks.palette[block.palette_index()].name == controls::ID)
-                    .then(|| block.local_pos())
+        let local = cab
+            .map(|cab| cab.local)
+            .or_else(|| {
+                self.blocks.block_list.iter().find_map(|block| {
+                    (self.blocks.palette[block.palette_index()].name == controls::ID)
+                        .then(|| block.local_pos())
+                })
             })
             .unwrap_or([0, 1, 0]);
         let (sin, cos) = f64::from(transform.angle).to_radians().sin_cos();
@@ -1150,6 +1238,7 @@ impl CarriageDisplays {
         world: World<'_>,
         carriage: &mut Carriage,
         door_toggles: &mut Vec<(fastnbt::Value, bool)>,
+        train_cabs: &mut Vec<([i32; 3], i32)>,
     ) -> bool {
         let mut seats = Vec::new();
         let mut changed = self.blocks.apply_carriage_clicks(
@@ -1157,24 +1246,10 @@ impl CarriageDisplays {
             &mut carriage.blocks,
             door_toggles,
             &mut seats,
+            train_cabs,
         );
         for (local, player) in seats {
-            let index = carriage.seats.iter().position(|seat| seat.local == local);
-            let carrier = index.and_then(|i| carriage.seats[i].carrier_id(world));
-            if let Some(uuid) =
-                crate::seat::board_train(world, carriage.seat_position(local), player, carrier)
-            {
-                let seat = TrainSeat {
-                    local,
-                    carrier: uuid.map(u8::cast_signed),
-                };
-                if let Some(i) = index {
-                    carriage.seats[i] = seat;
-                } else {
-                    carriage.seats.push(seat);
-                }
-                changed = true;
-            }
+            changed |= carriage.board_occupied_slot(world, local, player, false);
         }
         changed
     }

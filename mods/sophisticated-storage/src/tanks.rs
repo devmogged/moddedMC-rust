@@ -24,6 +24,7 @@ use moddedmc_api::{
 mod columns;
 pub(crate) mod held;
 pub(crate) mod menu;
+mod queue;
 
 use crate::{
     API, View,
@@ -596,6 +597,7 @@ fn view(pos: Pos, saved: &EntitySnapshot, tank: &Tank) -> View {
         primary_slots: 0,
         secondary_slots: 0,
         compression: false,
+        compression_width: 0,
     }
 }
 
@@ -1467,6 +1469,7 @@ pub(crate) fn portable(state: u32, item: &[u8], saved: &[u8]) -> Option<Vec<u8>>
     if tank.amount == 0
         && !packed
         && !stack_upgrades::has_installed(&tank.data)
+        && !tank.data.contains_key(queue::KEY)
         && !crate::locking::preserves_settings(&tank.data)
         && tank.tier.slots(&tank.data) <= tank.tier.config().upgrade_slots
     {
@@ -1493,11 +1496,15 @@ pub(crate) fn packed_upgrade_drops(id: &str, cells: &[Compound]) -> Option<Vec<V
             drops.push(fastnbt::to_bytes(&upgrade).ok()?);
         }
     }
+    for cell in cells {
+        for item in queue::read(cell)?.into_iter().flatten() {
+            drops.push(fastnbt::to_bytes(&item).ok()?);
+        }
+    }
     Some(drops)
 }
 
-/// A standalone tank only needs automatic packing when its upgrades would
-/// otherwise be ejected. The present tank inventory has no container slots.
+/// A standalone tank also packs when its item queue would otherwise be ejected.
 pub(crate) fn automatic_single_drops(
     state: u32,
     saved: &[u8],
@@ -1547,7 +1554,8 @@ impl TankDisplay {
     }
 }
 
-pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
+pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    queue::tick(world, time, events);
     for event in events {
         if tier_at(event.state).is_none() && tier_at(event.previous).is_none() {
             continue;

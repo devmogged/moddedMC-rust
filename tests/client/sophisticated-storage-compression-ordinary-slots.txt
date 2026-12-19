@@ -1,0 +1,92 @@
+# Width-three paid compression can coexist with marked stock outside its physical bank.
+seed 2091
+area 1 148 0 12 156 12
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/sophisticated-storage-compression-width/three.json sophisticated-storage/compression.json
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 2
+cmd setblock 5 150 4 sophisticatedstorage:copper_barrel[facing=north]
+cmd data merge block 5 150 4 {Items:[{Slot:4b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{width:"outside"}}}]}
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.1}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Marker:3958}] 2
+cmd item replace entity TestClient hotbar.1 with minecraft:ice 18
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_ingot[minecraft:custom_data={Marker:3959}] 1
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,150.48,4.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+cmd execute if data block 5 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Marker:3958}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client-step 12 slot_click {"slot":82,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/cursor/count","equals":18}
+client-step 12 slot_click {"slot":0,"button":0}
+tick 10
+cmd execute if data block 5 150 4 Items[{Slot:1b,id:"minecraft:packed_ice",count:2}] if data block 5 150 4 Items[{Slot:4b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{width:"outside"}}}] unless data entity TestClient Inventory[{id:"minecraft:ice"}]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":18}
+cmd execute if data block 5 150 4 {"sophisticatedstorage:compression_bank_size":3b}
+expect ^Test passed$
+client-step 12 slot_click {"slot":4,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":7}
+client-step 12 slot_click {"slot":7,"button":0}
+cmd execute unless data block 5 150 4 Items[{Slot:4b}] if data block 5 150 4 Items[{Slot:7b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{width:"outside"}}}] if data block 5 150 4 Items[{Slot:1b,id:"minecraft:packed_ice",count:2}]
+expect ^Test passed$
+# The open menu reflects one hopper delivering both ordinary cargo and more ice.
+cmd setblock 5 151 4 minecraft:hopper[facing=down]
+cmd item replace block 5 151 4 container.0 with minecraft:iron_ingot[minecraft:custom_data={width:"outside"}] 2
+cmd item replace block 5 151 4 container.1 with minecraft:ice 9
+tick 120
+cmd execute if data block 5 150 4 Items[{Slot:7b,id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{width:"outside"}}}] if data block 5 150 4 Items[{Slot:1b,id:"minecraft:packed_ice",count:3}] unless data block 5 151 4 Items[0]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/7/count","equals":9}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/2/count","equals":27}
+client screenshot {"name":"compression-ordinary-slots"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.1}
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.48,4.01]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/count","equals":27}
+client-step 12 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":27}
+cmd execute if data block 5 150 4 {"sophisticatedstorage:compression_bank_size":3b} if data block 5 150 4 Items[{Slot:7b,id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{width:"outside"}}}] unless data block 5 150 4 Items[{Slot:1b}]
+expect ^Test passed$
+client-step 12 slot_click {"slot":82,"button":0}
+client-step 12 slot_click {"slot":7,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":9}
+client-step 12 slot_click {"slot":6,"button":0}
+client-step 12 slot_click {"slot":45,"button":0,"mode":"quick_move"}
+cmd execute unless data block 5 150 4 "sophisticatedstorage:compression_bank_size" unless data block 5 150 4 UpgradeItems[0] if data block 5 150 4 Items[{Slot:6b,id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{width:"outside"}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

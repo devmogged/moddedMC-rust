@@ -1,0 +1,52 @@
+# Stock Survival client: the original hit creates an actual visible carpet of
+# caramel puddles through the normal release-art resource pack, not a fixture overlay.
+seed 12345
+area 1027 149 1027 1037 157 1037
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd fill 1027 149 1027 1037 149 1037 minecraft:smooth_quartz
+cmd fill 1027 150 1027 1037 157 1037 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1032.5,150,1035.25],"yaw":180,"pitch":13}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_caramel_cube
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client-step 4 use {"ticks":1}
+cmd tag @e[type=alexscaves:caramel_cube,limit=1] add caramel_parent
+cmd data merge entity @e[tag=caramel_parent,limit=1] {NoAI:1b,PersistenceRequired:1b,Pos:[1032.5d,150d,1032.5d],Motion:[0d,0d,0d]}
+cmd data modify entity @e[tag=caramel_parent,limit=1] data.moddedmc.state set value [B;1b,2b]
+tick 5
+cmd data merge entity @e[tag=caramel_parent,limit=1] {Health:16f}
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_caramel_cube"}] if entity @e[tag=caramel_parent,nbt={Health:16f,attributes:[{id:"minecraft:max_health",base:16d}]}] unless entity @e[type=alexscaves:melted_caramel]
+expect ^Test passed$
+# Aim inside even the stock carrier's smaller pre-dimension-sync hitbox.
+# Position through the server, then aim from the actual position. Do not require
+# exact feet through the real large slime's tiny contact push.
+cmd tp TestClient 1032.5 150 1034.55 180 32
+client wait_ticks {"ticks":3}
+client look_at {"pos":[1032.5,150.25,1032.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client attack {"ticks":1}
+tick 4
+cmd execute if entity @e[tag=caramel_parent,nbt={Health:15f}] if entity @e[type=alexscaves:melted_caramel,nbt={data:{moddedmc:{native_actor_type:"alexscaves:melted_caramel",native_actor_physics:1b}}}]
+expect ^Test passed\. Count: 3$
+# Step to a vantage looking down at the actual splash; the actor is never
+# swapped out for a block, and the display does not extend the physical life.
+cmd tp @e[tag=caramel_parent,limit=1] 1027.5 150 1037.5
+# The real player stays on the floor, not a floating spectator position.
+cmd tp TestClient 1034.5 150 1034.5 135 39
+client wait_ticks {"ticks":3}
+client wait_chunks
+client screenshot {"name":"caramel-cube-fresh-puddles"}
+tick 120
+cmd execute unless entity @e[type=alexscaves:melted_caramel]
+expect ^Test passed$
+client screenshot {"name":"caramel-cube-after-expiry"}
+client assert_no_render_errors
+stop

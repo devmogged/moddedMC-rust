@@ -1,0 +1,9 @@
+{
+  "owner": "com/github/alexmodguy/alexscaves/server/config/ACServerConfig",
+  "values": {
+    "drownedDivingGearSpawnChance": {
+      "key": "drowned_diving_gear_spawn_chance",
+      "rule": ["f64", 0.0, 1.0]
+    }
+  }
+}

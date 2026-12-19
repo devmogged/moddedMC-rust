@@ -989,6 +989,30 @@ pub(crate) fn prepare_weighted_arrival(
     expected: &moddedmc_api::content::EntitySnapshot,
     item: &Value,
 ) -> Option<(DepotBehaviour, Vec<u8>)> {
+    prepare_cell_arrival(kinetics, pos, expected, item, Arrival::Drop)
+}
+
+pub(crate) fn prepare_basin_arrival(
+    kinetics: &Kinetics,
+    pos: Pos,
+    expected: &moddedmc_api::content::EntitySnapshot,
+    item: &Value,
+) -> Option<(DepotBehaviour, Vec<u8>)> {
+    prepare_cell_arrival(kinetics, pos, expected, item, Arrival::ItemHandler)
+}
+
+enum Arrival {
+    Drop,
+    ItemHandler,
+}
+
+fn prepare_cell_arrival(
+    kinetics: &Kinetics,
+    pos: Pos,
+    expected: &moddedmc_api::content::EntitySnapshot,
+    item: &Value,
+    arrival: Arrival,
+) -> Option<(DepotBehaviour, Vec<u8>)> {
     if kinetics
         .depots
         .get(&pos)
@@ -1002,8 +1026,18 @@ pub(crate) fn prepare_weighted_arrival(
     }
     let stack = TransportedItemStack::new(item.clone());
     let amount = count(item);
-    if amount <= 0 || next.insert_from_side(&stack, UP, stack.max_count()) != amount {
+    if amount <= 0 || amount > stack.max_count() {
         return None;
+    }
+    match arrival {
+        Arrival::Drop => {
+            if next.insert_from_side(&stack, UP, stack.max_count()) != amount {
+                return None;
+            }
+        }
+        // DepotItemHandler passes a fresh transported stack into the behavior,
+        // unlike a physical landing, and does not set a side animation.
+        Arrival::ItemHandler => next.held_item = Some(stack),
     }
     next.dirty = false;
     let bytes = weighted_arrival_image(&expected.nbt, next.held_item.as_ref()?)?;

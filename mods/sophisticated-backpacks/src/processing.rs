@@ -151,7 +151,9 @@ pub struct CraftGrid {
 }
 
 // Only the interactive matrix resolves the exact selected recipe, including
-// its finisher and per-cell remainders. Other processors stay vanilla-only.
+// its finisher and per-cell remainders. Accept ordinary player-authored item
+// components here, never mod remainders with opaque state or archive carriers.
+// Other processors stay vanilla-only.
 pub(super) fn grid_stack(raw: &[u8]) -> bool {
     let Some(fields) = stack_fields(raw) else {
         return false;
@@ -169,9 +171,60 @@ pub(super) fn grid_stack(raw: &[u8]) -> bool {
         && fields
             .keys()
             .all(|k| matches!(k.as_str(), "id" | "count" | "components"))
-        && fields
-            .get("components")
-            .is_none_or(|patch| matches!(patch, Value::Compound(p) if p.is_empty()))
+        && fields.get("components").is_none_or(|patch| {
+            matches!(patch, Value::Compound(parts) if parts.keys().all(|key| matches!(
+                key.as_str(),
+                "minecraft:custom_name"
+                    | "minecraft:item_name"
+                    | "minecraft:lore"
+                    | "minecraft:damage"
+                    | "minecraft:repair_cost"
+                    | "minecraft:enchantments"
+                    | "minecraft:stored_enchantments"
+                    | "minecraft:unbreakable"
+                    | "minecraft:dyed_color"
+                    | "minecraft:trim"
+            )))
+        })
+}
+
+#[cfg(test)]
+mod crafting_component_tests {
+    use super::*;
+
+    fn input(id: &str, name: &str, value: Value) -> Vec<u8> {
+        fastnbt::to_bytes(&HashMap::from([
+            ("id", Value::String(id.into())),
+            ("count", Value::Int(1)),
+            (
+                "components",
+                Value::Compound(HashMap::from([(name.into(), value)])),
+            ),
+        ]))
+        .unwrap()
+    }
+
+    #[test]
+    fn interactive_crafting_accepts_authored_components_only_on_non_carriers() {
+        let named = |id| {
+            input(
+                id,
+                "minecraft:custom_name",
+                Value::String("Field filter".into()),
+            )
+        };
+        assert!(grid_stack(&named("sophisticatedbackpacks:filter_upgrade")));
+        assert!(!safe_stack(&named("sophisticatedbackpacks:filter_upgrade")));
+        assert!(!grid_stack(&named(
+            "sophisticatedbackpacks:netherite_backpack"
+        )));
+        assert!(!grid_stack(&named("sophisticatedstorage:gold_shulker_box")));
+        assert!(!grid_stack(&input(
+            "sophisticatedbackpacks:filter_upgrade",
+            "minecraft:custom_data",
+            Value::Compound(HashMap::from([("RawState".into(), Value::Int(7))])),
+        )));
+    }
 }
 
 impl CraftGrid {
