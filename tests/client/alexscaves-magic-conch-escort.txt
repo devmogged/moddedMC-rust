@@ -20,6 +20,12 @@ client wait_ticks {"ticks":8}
 client wait_chunks
 client camera {"pos":[3768.5,129,3768.5],"yaw":0,"pitch":0}
 client wait_chunks
+# Stock Survival joins before the teleport. Snapshot the settled arena
+# baseline, not damage from the default world spawn or client onboarding.
+cmd effect give TestClient minecraft:instant_health 1 5 true
+tick 1
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
 cmd item replace entity TestClient hotbar.0 with alexscaves:magic_conch[minecraft:damage=1,minecraft:custom_data={Marker:587}]
 client hotbar_select {"slot":0}
 client-step 8 wait_ticks {"ticks":8}
