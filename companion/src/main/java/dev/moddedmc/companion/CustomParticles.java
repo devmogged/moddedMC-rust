@@ -125,7 +125,7 @@ final class CustomParticles {
     private record Travel(double exponent, float alpha, double radius, int twirls) {
         static Travel read(com.google.gson.JsonObject json) {
             var travel = new Travel(json.get("exponent").getAsDouble(), json.get("alpha").getAsFloat(),
-                    json.get("twirl_radius").getAsDouble(), json.get("twirls").getAsInt());
+                    json.get("twirl_radius").getAsDouble(), json.get("twirls").getAsBigDecimal().intValueExact());
             if (!Double.isFinite(travel.exponent) || travel.exponent <= 0 || travel.exponent > 4
                     || !unit(travel.alpha) || !unit(travel.radius) || travel.twirls < 0 || travel.twirls > 8)
                 throw new IllegalArgumentException("Invalid particle travel");
