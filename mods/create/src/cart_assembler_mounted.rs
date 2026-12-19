@@ -21,7 +21,9 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Kinetics, cart_assembler_rail,
+    Kinetics,
+    cart_assembler_movement::{Mode, Orientation, rail_tangent, turning_width},
+    cart_assembler_rail,
     contraption::{
         BlockMovementChecks, Blocks, ContraptionDisplays, MAX_ASSEMBLY_DATA_BYTES, NativeCellEdit,
         StructureTransform,
@@ -36,6 +38,7 @@ static PASSAGES: Mutex<Option<WorldPassages>> = Mutex::new(None);
 static HAS_PASSAGES: AtomicBool = AtomicBool::new(false);
 const CART_UPDATE_DELAY: u64 = 8;
 const MARKER: &str = "create:mounted_cart";
+const POSE: &str = "create:mounted_cart_orientation";
 
 #[derive(Clone, Copy)]
 struct Passage {
@@ -118,6 +121,10 @@ struct Load {
     dimension: String,
     origin: [i32; 3],
     from_heading: u8,
+    #[serde(default)]
+    mode: Mode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    capture: Option<i64>,
     blocks: Blocks,
 }
 
@@ -281,15 +288,123 @@ struct Ride {
     load: Load,
     displays: ContraptionDisplays,
     position: Option<[f64; 3]>,
+    orientation: Option<Orientation>,
+    width: f64,
+    rail_states: [(u32, Option<[f64; 2]>); 4],
+    next_state: usize,
 }
 
 impl Ride {
     fn new(load: Load) -> Self {
         Self {
+            width: turning_width(&load.blocks),
+            orientation: None,
+            rail_states: [(u32::MAX, None); 4],
+            next_state: 0,
             load,
             displays: ContraptionDisplays::default(),
             position: None,
         }
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+struct SavedOrientation {
+    origin: [i32; 3],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    capture: Option<i64>,
+    heading: u8,
+    orientation: Orientation,
+}
+impl Load {
+    fn orientation(&self, cart: Entity<'_>) -> Option<Orientation> {
+        let initial = Orientation::new(self.from_heading);
+        let Some(bytes) = cart.data(POSE) else {
+            return Some(initial);
+        };
+        let pose = fastnbt::from_bytes::<SavedOrientation>(&bytes).ok()?;
+        if pose.capture != self.capture
+            || pose.origin != self.origin
+            || pose.heading != self.from_heading
+        {
+            // A later trip may reuse the very same native vehicle.
+            return Some(initial);
+        }
+        pose.orientation.valid().then_some(pose.orientation)
+    }
+    fn save_orientation(&self, cart: Entity<'_>, orientation: Orientation) -> bool {
+        let pose = SavedOrientation {
+            origin: self.origin,
+            capture: self.capture,
+            heading: self.from_heading,
+            orientation,
+        };
+        fastnbt::to_bytes(&pose).is_ok_and(|nbt| cart.set_data(POSE, &nbt))
+    }
+}
+
+impl Ride {
+    fn tangent(&mut self, world: World<'_>, point: [f64; 3]) -> Option<[f64; 2]> {
+        let pos = cart_cell(point);
+        let below = Pos {
+            y: pos.y - 1,
+            ..pos
+        };
+        // Match a native cart's current rail position: below when riding a raised rail, else this cell.
+        for cell in [below, pos] {
+            let state = world.block_state(cell)?;
+            if let Some((_, tangent)) = self.rail_states.iter().find(|(key, _)| *key == state) {
+                if tangent.is_some() {
+                    return *tangent;
+                }
+                continue;
+            }
+            let tangent = crate::CONTENT
+                .get()?
+                .describe_state(state)
+                .and_then(|text| rail_tangent(&text));
+            // Fixed tiny cache for the last cells. Never accumulate terrain beneath long routes.
+            self.rail_states[self.next_state] = (state, tangent);
+            self.next_state = (self.next_state + 1) % self.rail_states.len();
+            if tangent.is_some() {
+                return tangent;
+            }
+        }
+        None
+    }
+    fn render(&mut self, world: World<'_>, cart: Entity<'_>, point: [f64; 3]) {
+        let initial = self.orientation.or_else(|| self.load.orientation(cart));
+        let Some(initial) = initial else { return };
+        let mut orientation = initial;
+        let delta = self.position.map_or([0.; 3], |prior| {
+            std::array::from_fn(|i| point[i] - prior[i])
+        });
+        let mode = self.load.mode;
+        if mode != Mode::Locked
+            && let Some(view) = cart.view()
+        {
+            let tangent = self.tangent(world, point);
+            orientation.update(mode, view.motion, delta, tangent, self.width);
+        }
+        if orientation != initial && !self.load.save_orientation(cart, orientation) {
+            return;
+        }
+        if self.position == Some(point) && self.orientation == Some(orientation) {
+            return;
+        }
+        self.position = Some(point);
+        self.orientation = Some(orientation);
+        let anchor = above(cart_cell(point));
+        self.displays.show(
+            world,
+            &self.load.blocks,
+            StructureTransform {
+                anchor,
+                axis: 1,
+                angle: orientation.display_angle(self.load.from_heading),
+            },
+            translate(anchor, point).map(|part| part as f32),
+        );
     }
 }
 
@@ -328,6 +443,12 @@ fn above(pos: Pos) -> Pos {
     }
 }
 
+struct Mount {
+    passage: Passage,
+    heading: u8,
+    mode: Mode,
+}
+
 struct Landing {
     rail: Pos,
     /// A regular exit aligns the load to its shell; a forced stop preserves it.
@@ -350,9 +471,15 @@ fn settle_load(
     let Some(&(_, rails, key)) = SAVE.get() else {
         return false;
     };
-    let angle = landing.heading.map_or(0.0, |heading| {
+    // The regular exit aligns to its own shell. A real destructive landing
+    // instead rounds the ride's actual carried orientation, including on a bend.
+    let angle = if let Some(heading) = landing.heading {
         (f32::from(heading) - f32::from(load.from_heading)) * 90.0
-    });
+    } else if let Some(orientation) = load.orientation(cart) {
+        orientation.display_angle(load.from_heading)
+    } else {
+        return false;
+    };
     let transform = StructureTransform {
         anchor: above(landing.rail),
         axis: 1,
@@ -481,9 +608,13 @@ impl MountedCarts {
         cart: Entity<'_>,
         checks: &BlockMovementChecks,
         kinetics: &Kinetics,
-        passage: Passage,
-        heading: u8,
+        mount: Mount,
     ) {
+        let Mount {
+            passage,
+            heading,
+            mode,
+        } = mount;
         let Some(dimension) = world.dimension_id() else {
             return;
         };
@@ -497,11 +628,16 @@ impl MountedCarts {
         let Some(plan) = body.blocks.native_capture_cells(world, checks, anchor) else {
             return;
         };
+        let Some(capture_tick) = world.game_time() else {
+            return;
+        };
         let load = Load {
             cart: passage.cart,
             dimension: dimension.to_owned(),
             origin: [anchor.x, anchor.y, anchor.z],
             from_heading: heading,
+            mode,
+            capture: Some(capture_tick),
             blocks: body.blocks,
         };
         if !fastnbt::to_bytes(&load).is_ok_and(|bytes| bytes.len() <= MAX_ASSEMBLY_DATA_BYTES) {
@@ -571,6 +707,7 @@ impl MountedCarts {
             // The archive has no live load after a settled debit; a leftover
             // marker (if clearing it is refused) cannot resurrect that owner.
             cart.set_data(MARKER, &[]);
+            cart.set_data(POSE, &[]);
             self.clear_ride(world, passage.cart);
         }
     }
@@ -644,7 +781,24 @@ impl MountedCarts {
                     CartAction::Mount | CartAction::MountAccelerate | CartAction::MountDirected
                         if !occupied =>
                     {
-                        self.mount(world, cart, checks, kinetics, passage, rail.heading());
+                        let Some(mode) = fastnbt::from_bytes(&shell.nbt)
+                            .ok()
+                            .as_ref()
+                            .and_then(Mode::from_tag)
+                        else {
+                            return;
+                        };
+                        self.mount(
+                            world,
+                            cart,
+                            checks,
+                            kinetics,
+                            Mount {
+                                passage,
+                                heading: rail.heading(),
+                                mode,
+                            },
+                        );
                     }
                     CartAction::Demount | CartAction::DemountBrake => {
                         self.demount(world, cart, checks, passage, rail.heading());
@@ -656,36 +810,21 @@ impl MountedCarts {
         }
 
         for (uuid, ride) in &mut self.rides {
-            let Some(point) = entities
-                .with_entity_uuid(world, *uuid, |actual_world, entity| {
-                    (actual_world.id() == world.id()).then_some(())?;
-                    body_position(entity)
+            let seen = entities
+                .with_entity_uuid(world, *uuid, |actual_world, cart| {
+                    if actual_world.id() != world.id() {
+                        return false;
+                    }
+                    let Some(point) = body_position(cart) else {
+                        return false;
+                    };
+                    ride.render(world, cart, point);
+                    true
                 })
-                .flatten()
-            else {
-                if ride.position.take().is_some() {
-                    ride.displays.clear(world);
-                }
-                // An unloaded UUID is not proof of destruction. Keep its paid
-                // world-save cargo rather than creating another owner on sight.
-                continue;
-            };
-            if ride.position == Some(point) {
-                continue;
+                .unwrap_or(false);
+            if !seen && ride.position.take().is_some() {
+                ride.displays.clear(world);
             }
-            ride.position = Some(point);
-            let anchor = above(cart_cell(point));
-            let translation = translate(anchor, point);
-            ride.displays.show(
-                world,
-                &ride.load.blocks,
-                StructureTransform {
-                    anchor,
-                    axis: 1,
-                    angle: 0.0,
-                },
-                translation.map(|part| part as f32),
-            );
         }
     }
 }
@@ -736,6 +875,8 @@ mod tests {
                 dimension: "minecraft:overworld".into(),
                 origin: [-2571, 102, 2570],
                 from_heading: 3,
+                mode: Mode::Locked,
+                capture: Some(410),
                 blocks: Blocks::default(),
             }],
             ..MountedArchive::default()
@@ -745,6 +886,8 @@ mod tests {
         assert_eq!(restored.loads[0].cart, original.loads[0].cart);
         assert_eq!(restored.loads[0].origin, original.loads[0].origin);
         assert_eq!(restored.loads[0].from_heading, 3);
+        assert_eq!(restored.loads[0].mode, Mode::Locked);
+        assert_eq!(restored.loads[0].capture, Some(410));
         assert_eq!(restored.loads[0].dimension, "minecraft:overworld");
     }
 

@@ -154,6 +154,160 @@ unsafe extern "C" fn write(
     .unwrap_or(false)
 }
 
+/// Rotation as stored on the oriented cart entity in Create 6.0.10. The body
+/// is authored in the assembler heading; it never instantly snaps to a curve.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+pub(super) struct Orientation {
+    yaw: f32,
+    target: f32,
+}
+
+impl Orientation {
+    pub(super) fn valid(self) -> bool {
+        self.yaw.is_finite() && self.target.is_finite()
+    }
+    pub(super) fn new(heading: u8) -> Self {
+        let yaw = ((2.0 - f32::from(heading)) * 90.0).rem_euclid(360.0);
+        Self { yaw, target: yaw }
+    }
+    pub(super) fn display_angle(self, heading: u8) -> f32 {
+        Self::new(heading).yaw - self.yaw
+    }
+    pub(super) fn update(
+        &mut self,
+        mode: Mode,
+        motion: [f64; 3],
+        delta: [f64; 3],
+        tangent: Option<[f64; 2]>,
+        width: f64,
+    ) -> bool {
+        if mode == Mode::Locked {
+            return false;
+        }
+        let speed = motion[0].hypot(motion[1]).hypot(motion[2]);
+        if !speed.is_finite() || speed < 1.0e-4 {
+            return false;
+        }
+        let mut direction = motion.map(|value| value / speed);
+        if let Some([x, z]) = tangent {
+            let projection = direction[0] * x + direction[2] * z;
+            direction = [x * projection, 0.0, z * projection];
+        }
+        let length = direction[0].hypot(direction[1]).hypot(direction[2]);
+        if length > 0.0 {
+            self.target = yaw_from_vector(direction).rem_euclid(360.0);
+        }
+        let cap = (length * 12.0 / (width / 6.0).max(1.0)) as f32;
+        let mut difference = wrap(self.target - self.yaw);
+        if difference.abs() == 180.0 {
+            let actual = wrap(yaw_from_vector(delta) - self.yaw);
+            if actual != 0.0 {
+                difference = difference.abs().copysign(actual);
+            }
+        }
+        self.yaw = (self.yaw + difference.clamp(-cap, cap)).rem_euclid(360.0);
+        if wrap(self.target - self.yaw).abs() < 1.0 {
+            self.yaw = self.target;
+            return false;
+        }
+        true
+    }
+}
+
+fn wrap(angle: f32) -> f32 {
+    (angle + 180.0).rem_euclid(360.0) - 180.0
+}
+fn yaw_from_vector([x, _, z]: [f64; 3]) -> f32 {
+    (270.0 + z.atan2(x).to_degrees()) as f32
+}
+
+pub(super) fn rail_tangent(selector: &str) -> Option<[f64; 2]> {
+    let (name, properties) = selector.strip_suffix(']')?.split_once('[')?;
+    if !matches!(
+        name,
+        "minecraft:rail"
+            | "minecraft:powered_rail"
+            | "minecraft:detector_rail"
+            | "minecraft:activator_rail"
+            | "create:cart_assembler"
+            | "create:controller_rail"
+    ) {
+        return None;
+    }
+    let shape = properties
+        .split(',')
+        .find_map(|part| part.strip_prefix("shape="))?;
+    use std::f64::consts::FRAC_1_SQRT_2 as D;
+    match shape {
+        "east_west" | "ascending_east" | "ascending_west" => Some([1.0, 0.0]),
+        "north_south" | "ascending_north" | "ascending_south" => Some([0.0, 1.0]),
+        "north_east" | "south_west" => Some([D, D]),
+        "north_west" | "south_east" => Some([D, -D]),
+        _ => None,
+    }
+}
+
+/// The released entity expands its bounds around Y after collecting the body.
+/// Its X width is 2 * ceil(radius) + 3; horizontal reach, not cargo height,
+/// slows the turn of a wide train.
+pub(super) fn turning_width(blocks: &crate::contraption::Blocks) -> f64 {
+    let radius = blocks
+        .block_list
+        .iter()
+        .map(|b| {
+            let [x, _, z] = b.local_pos();
+            f64::from(x).hypot(f64::from(z))
+        })
+        .fold(0.0, f64::max);
+    2.0 * radius.ceil() + 3.0
+}
+
+#[cfg(test)]
+mod rotation_tests {
+    use super::*;
+    #[test]
+    fn actual_motion_turns_the_rendered_body_but_lock_never_swings() {
+        let mut rotating = Orientation::new(3);
+        let mut locked = rotating;
+        assert!(rotating.update(
+            Mode::Rotate,
+            [0., 0., 0.3],
+            [0., 0., 0.3],
+            Some([0., 1.]),
+            3.
+        ));
+        assert_eq!(rotating.display_angle(3), -12.0);
+        assert!(!locked.update(
+            Mode::Locked,
+            [0., 0., 0.3],
+            [0., 0., 0.3],
+            Some([0., 1.]),
+            3.
+        ));
+        assert_eq!(locked.display_angle(3), 0.0);
+        for _ in 0..7 {
+            rotating.update(
+                Mode::PauseActors,
+                [0., 0., 0.3],
+                [0., 0., 0.3],
+                Some([0., 1.]),
+                3.,
+            );
+        }
+        assert_eq!(wrap(rotating.display_angle(3)), -90.);
+    }
+
+    #[test]
+    fn wider_cargo_turns_more_slowly_and_the_curve_projects_real_motion() {
+        let mut ride = Orientation::new(3);
+        let dir = rail_tangent("minecraft:rail[shape=north_east,waterlogged=false]").unwrap();
+        assert!(ride.update(Mode::Rotate, [0.3, 0., 0.], [0.3, 0., 0.], Some(dir), 12.));
+        // 12 * cos(45 degrees) / (12/6).
+        assert!((wrap(ride.display_angle(3)) + 4.24264).abs() < 0.001);
+        assert!(rail_tangent("minecraft:furnace[facing=east]").is_none());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

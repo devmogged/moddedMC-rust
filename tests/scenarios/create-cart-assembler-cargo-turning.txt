@@ -1,0 +1,60 @@
+# Two actual ordinary carts round identical bends; only one assembler locks its owner's body orientation.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+cmd tp tester 2603.5 101 2609.5
+await-cmd 20 ^Test passed && execute if loaded 2596 100 2599 if loaded 2610 104 2625
+cmd fill 2596 100 2598 2610 100 2626 minecraft:stone
+cmd fill 2596 101 2598 2610 104 2626 minecraft:air
+cmd fill 2597 101 2601 2605 101 2601 minecraft:rail[shape=east_west]
+cmd fill 2606 101 2602 2606 101 2609 minecraft:rail[shape=north_south]
+cmd setblock 2606 101 2601 minecraft:rail[shape=south_west]
+cmd setblock 2600 100 2601 minecraft:redstone_block
+cmd setblock 2600 101 2601 create:cart_assembler[rail_type=regular,shape=east_west,backwards=true,powered=true]{ScrollValue:0}
+cmd setblock 2602 100 2601 minecraft:redstone_block
+cmd setblock 2602 101 2601 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2604 100 2601 minecraft:redstone_block
+cmd setblock 2604 101 2601 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2606 100 2603 minecraft:redstone_block
+cmd setblock 2606 101 2603 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2606 100 2605 minecraft:redstone_block
+cmd setblock 2606 101 2605 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2606 101 2608 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2606 101 2609 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2606 101 2610 minecraft:stone
+cmd setblock 2600 102 2601 minecraft:slime_block
+cmd setblock 2600 102 2600 minecraft:barrel[facing=north]{Items:[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartBend:41}}}]}
+await-cmd 8 ^Test passed && execute if block 2606 101 2601 minecraft:rail[shape=south_west] if block 2600 101 2601 create:cart_assembler[powered=true,backwards=true] if data block 2600 101 2601 {ScrollValue:0}
+cmd summon minecraft:minecart 2598.5 101.0625 2601.5 {Tags:["turn_body"],Motion:[0.4d,0d,0d]}
+cmd fill 2597 101 2614 2605 101 2614 minecraft:rail[shape=east_west]
+cmd fill 2606 101 2615 2606 101 2622 minecraft:rail[shape=north_south]
+cmd setblock 2606 101 2614 minecraft:rail[shape=south_west]
+cmd setblock 2600 100 2614 minecraft:redstone_block
+cmd setblock 2600 101 2614 create:cart_assembler[rail_type=regular,shape=east_west,backwards=true,powered=true]{ScrollValue:2}
+cmd setblock 2602 100 2614 minecraft:redstone_block
+cmd setblock 2602 101 2614 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2604 100 2614 minecraft:redstone_block
+cmd setblock 2604 101 2614 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2606 100 2616 minecraft:redstone_block
+cmd setblock 2606 101 2616 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2606 100 2618 minecraft:redstone_block
+cmd setblock 2606 101 2618 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2606 101 2621 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2606 101 2622 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2606 101 2623 minecraft:stone
+cmd setblock 2600 102 2614 minecraft:slime_block
+cmd setblock 2600 102 2613 minecraft:barrel[facing=north]{Items:[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{CartBend:41}}}]}
+await-cmd 8 ^Test passed && execute if block 2606 101 2614 minecraft:rail[shape=south_west] if block 2600 101 2614 create:cart_assembler[powered=true,backwards=true] if data block 2600 101 2614 {ScrollValue:2}
+cmd summon minecraft:minecart 2598.5 101.0625 2614.5 {Tags:["lock_body"],Motion:[0.4d,0d,0d]}
+await-cmd 14 ^Test passed && execute if block 2600 102 2601 minecraft:air if block 2600 102 2600 minecraft:air if entity @e[type=minecraft:minecart,tag=turn_body,x=2605.5,y=101,z=2607,dx=1.5,dy=1,dz=3]
+cmd data get entity @e[type=minecraft:minecart,tag=turn_body,limit=1]
+cmd data get entity @e[type=minecraft:block_display,x=2605,y=102,z=2607,dx=3,dy=2,dz=3,limit=1]
+await-cmd 14 ^Test passed && execute if block 2600 102 2614 minecraft:air if block 2600 102 2613 minecraft:air if entity @e[type=minecraft:minecart,tag=lock_body,x=2605.5,y=101,z=2620,dx=1.5,dy=1,dz=3]
+cmd data get entity @e[type=minecraft:minecart,tag=lock_body,limit=1]
+cmd data get entity @e[type=minecraft:block_display,x=2605,y=102,z=2620,dx=3,dy=2,dz=3,limit=1]
+bot quit
+stop
