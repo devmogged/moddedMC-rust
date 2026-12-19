@@ -17,16 +17,19 @@ cmd gamemode survival tester
 cmd item replace entity tester weapon.mainhand with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
 bot use 1027 104 1026 north main 0.5 0.2 0.0
 await-cmd 12 block data: 250$ && data get block 1027 104 1026 InputTanks[0].TankContent.Fluid.amount
+await-cmd 8 Found 1 matching item && clear tester minecraft:glass_bottle 0
 cmd item replace entity tester weapon.mainhand with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
 bot use 1027 104 1026 north main 0.5 0.2 0.0
 await-cmd 12 block data: 500$ && data get block 1027 104 1026 InputTanks[0].TankContent.Fluid.amount
+await-cmd 8 Found 1 matching item && clear tester minecraft:glass_bottle 0
 cmd item replace entity tester weapon.mainhand with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
 bot use 1027 104 1026 north main 0.5 0.2 0.0
 await-cmd 12 block data: 750$ && data get block 1027 104 1026 InputTanks[0].TankContent.Fluid.amount
+await-cmd 8 Found 1 matching item && clear tester minecraft:glass_bottle 0
 cmd item replace entity tester weapon.mainhand with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
 bot use 1027 104 1026 north main 0.5 0.2 0.0
 await-cmd 12 block data: 1000$ && data get block 1027 104 1026 InputTanks[0].TankContent.Fluid.amount
-await-cmd 8 Found 4 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 8 Found 1 matching item && clear tester minecraft:glass_bottle 0
 # A hot basin with full Awkward but cobblestone never makes the registered result.
 cmd setblock 1027 103 1026 create:blaze_burner[blaze=kindled,facing=north]
 cmd item replace entity tester weapon.mainhand with minecraft:cobblestone

@@ -25,23 +25,33 @@ client camera {"pos":[4.5,150,0.5],"yaw":0,"pitch":45}
 client look_at {"pos":[4.5,149.6,2.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[4,149,2]}
 cmd item replace entity TestClient hotbar.8 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
+client-step 10 wait_ticks {"ticks":4}
 client-step 5 use
 cmd data get block 4 149 2 InputTanks[0].TankContent.Fluid.amount
 expect block data: 250$
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 1 matching item
 cmd item replace entity TestClient hotbar.8 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
+client-step 10 wait_ticks {"ticks":4}
 client-step 5 use
 cmd data get block 4 149 2 InputTanks[0].TankContent.Fluid.amount
 expect block data: 500$
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 1 matching item
 cmd item replace entity TestClient hotbar.8 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
+client-step 10 wait_ticks {"ticks":4}
 client-step 5 use
 cmd data get block 4 149 2 InputTanks[0].TankContent.Fluid.amount
 expect block data: 750$
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 1 matching item
 cmd item replace entity TestClient hotbar.8 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
+client-step 10 wait_ticks {"ticks":4}
 client-step 5 use
 cmd data get block 4 149 2 InputTanks[0].TankContent.Fluid.amount
 expect block data: 1000$
 cmd clear TestClient minecraft:glass_bottle 0
-expect Found 4 matching item
+expect Found 1 matching item
 cmd item replace entity TestClient hotbar.8 with alexscaves:ferrouslime_ball
 cmd tp TestClient 4.5 151 2.5 0 90
 client-step 5 key_press {"mapping":"key.drop","ticks":1}
@@ -58,18 +68,21 @@ client look_at {"pos":[4.5,149.6,2.5]}
 client assert_fluid_boxes {"pos":[4,149,2],"count":1,"sprites":["create:block/moddedmc/fluid/fluid/potion_still"]}
 client screenshot {"name":"heated-mixer-magnetizing-basin","hide_hud":true}
 cmd item replace entity TestClient hotbar.8 with minecraft:glass_bottle
+client-step 10 wait_ticks {"ticks":4}
 client-step 5 use
 tick 10
 cmd execute if entity @a[name=TestClient,nbt={Inventory:[{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{custom_name:"alexscaves.magnetizing",custom_color:5461356}}}]}]
 expect ^Test passed\. Count: 1$
 cmd data get block 4 149 2 OutputTanks[0].TankContent.Fluid.amount
 expect block data: 750$
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 1 matching item
 client camera {"pos":[4.5,150,0.5],"yaw":0,"pitch":-55}
 client-step 50 use {"ticks":40}
 cmd execute if entity @a[name=TestClient,nbt={active_effects:[{id:"alexscaves:magnetizing"}]}]
 expect ^Test passed\. Count: 1$
 cmd clear TestClient minecraft:glass_bottle 0
-expect Found 4 matching item
+expect Found 1 matching item
 client screenshot {"name":"mixer-brew-drunk-with-magnetizing-effect"}
 client assert_no_render_errors
 stop
