@@ -371,8 +371,20 @@ impl View {
         access
     }
 
-    fn menu_stacks(self, page: pages::Page, inventory: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
+    fn menu_stacks(
+        self,
+        world: Option<World<'_>>,
+        page: pages::Page,
+        inventory: &Inventory,
+    ) -> Option<Vec<Option<Vec<u8>>>> {
         let mut stacks = page.stacks(inventory)?;
+        if self.compression
+            && page.index == 0
+            && let Some(world) = world
+            && let Some(quoted) = compression::projection(world, inventory)
+        {
+            stacks[..compression::DEFAULT_MAX].clone_from_slice(&quoted);
+        }
         if self.upgrade_slots != 0 {
             stack_upgrades::menu_stacks(
                 inventory.entity_data(),
@@ -544,7 +556,7 @@ fn open_view(
         page.title(name.as_deref().unwrap_or(storage.name))
     };
     title.truncate(title.floor_char_boundary(256));
-    let load = || view.menu_stacks(page, &container.inventory()?);
+    let load = || view.menu_stacks(Some(world), page, &container.inventory()?);
     // Even a zero-upgrade limited barrel has a wide native stack capacity.
     let opened = api.menus.open_recovery(
         player,
