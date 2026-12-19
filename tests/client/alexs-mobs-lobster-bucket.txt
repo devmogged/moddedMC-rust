@@ -1,0 +1,55 @@
+# Requires the local 1.22.9 resource pack for the lobster bucket model.
+# Survival pickup and release, with the real held stack persisted across restart.
+seed 23410
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 156 6 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":30}
+client wait_chunks {"timeout_ms":60000}
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+cmd summon minecraft:cod 0.5 150 2.5 {NoAI:1b,Health:4f,CustomName:{text:"Pearl"},UUID:[I;0,0,0,4097],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:lobster"},"alexsmobs:lobster_variant":{variant:5b}}}
+client hotbar_select {"slot":0}
+client-step 12 wait_ticks {"ticks":10}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000001001","expected":{"logical_type":"alexsmobs:lobster","carrier_type":"minecraft:cod"}}
+client look_at {"pos":[0.5,150.2,2.5]}
+client assert_result {"pointer":"/target/entity","equals":"00000000-0000-0000-0000-000000001001"}
+client-step 20 use {"ticks":1}
+cmd execute unless entity @e[type=alexsmobs:lobster] if data entity TestClient Inventory[{Slot:0b,id:"alexsmobs:lobster_bucket"}]
+expect Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".variant
+expect following entity data: 5b$
+client assert_item_context {"slot":"hand","item":"alexsmobs:lobster_bucket","context":"gui","expected":"alexsmobs:lobster_bucket","different":"minecraft:water_bucket"}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":30}
+client wait_chunks {"timeout_ms":60000}
+client hotbar_select {"slot":0}
+client-step 12 wait_ticks {"ticks":10}
+client assert_item_context {"slot":"hand","item":"alexsmobs:lobster_bucket","context":"gui","expected":"alexsmobs:lobster_bucket","different":"minecraft:water_bucket"}
+client screenshot {"name":"lobster-bucket-after-restart"}
+client look_at {"pos":[0.5,149.99,2.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,149,2],"face":"up"}}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 150 2 minecraft:water if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket"}] if entity @e[type=alexsmobs:lobster]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexsmobs:lobster,limit=1] data."alexsmobs:lobster_variant".variant
+expect following entity data: 5b$
+cmd data get entity @e[type=alexsmobs:lobster,limit=1] Health
+expect following entity data: 4(\.0)?f$
+client entity_bounds {"entity":{"type":"minecraft:cod","pos":[0,150,2]},"expected":{"logical_type":"alexsmobs:lobster","carrier_type":"minecraft:cod"}}
+client screenshot {"name":"lobster-released","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

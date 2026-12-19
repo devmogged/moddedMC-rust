@@ -1,0 +1,37 @@
+# Launch a Vine Lasso from the actual hand, without injecting a tether.
+# Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+start
+steps alexs-mobs-keeper-room
+steps alexs-mobs-lasso-offhand
+# Reload the saved bond before releasing the cow with an empty offhand.
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:vine_lasso]
+await-cmd 15 ^Test passed && execute if data entity @e[tag=tether,limit=1] data."alexsmobs:vine_lasso".actor
+bot expect entity-within 20 minecraft:cow near 1028.5 185 1029.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:cow .*\(1 visible\)
+bot use-entity cow 1028.5 185 1029.5 off
+bot hotbar 1
+await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
+await-cmd 5 ^Test passed && execute unless data entity @e[tag=tether,limit=1] data."alexsmobs:vine_lasso".actor
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:vine_lasso",count:1}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=alexsmobs:vine_lasso] unless data entity keeper Inventory[{id:"alexsmobs:vine_lasso"}]
+cmd kill @e[tag=tether]
+cmd tick sprint 60t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed && execute unless entity @e[tag=tether]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:vine_lasso",count:1}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=alexsmobs:vine_lasso] unless data entity keeper Inventory[{id:"alexsmobs:vine_lasso"}]
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

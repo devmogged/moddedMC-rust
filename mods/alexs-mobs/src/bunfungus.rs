@@ -12,6 +12,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:bunfungus";
+const TRANSFORM_TICKS: u8 = 50;
 pub const TARGET: u64 = 0x4255_4e01;
 pub const MELEE: u64 = 0x4255_4e02;
 pub const BEG: u64 = 0x4255_4e03;
@@ -66,6 +67,8 @@ struct State {
     beg_delay: u8,
     last_hit: Option<i32>,
     initialized: bool,
+    transforms_in: u8,
+    look_goals: bool,
     ambient_time: i32,
 }
 impl State {
@@ -74,6 +77,26 @@ impl State {
     }
     fn save(&self, mob: Entity<'_>) -> bool {
         crate::save_mob_state(mob, self)
+    }
+    fn from_rabbit() -> Self {
+        Self {
+            transforms_in: TRANSFORM_TICKS,
+            ..Self::default()
+        }
+    }
+    // EntityBunfungus.canUseComplexAI and travel use the same gate. Do not
+    // disable floating, looking at a held carrot, target selection or combat.
+    fn can_use_complex_ai(&self) -> bool {
+        self.transforms_in == 0 && !self.sleeping
+    }
+    fn advance_form(&mut self, first_tick: bool) {
+        // TRANSFORMS_IN is synchronized but not written to the Java save.
+        // An initialized carrier at age one is a newly loaded instance.
+        self.transforms_in = if first_tick && self.initialized {
+            0
+        } else {
+            self.transforms_in.saturating_sub(1)
+        };
     }
     fn start(&mut self, animation: Animation) {
         self.animation = animation;
@@ -102,6 +125,10 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::Survival)?;
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     entities::require()?.require_extension(EntitiesExtension::EnemyClass)?;
+    entities::require()?.require_extension(EntitiesExtension::DisplayName)?;
+    entities::require()?.require_extension(EntitiesExtension::EntityEvents)?;
+    entities::require()?.require_extension(EntitiesExtension::Movement)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::ConversionSpawn)?;
     mobs::require_lifecycle()?.require_monster_class()?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
@@ -494,7 +521,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if phase == goal_phase::STOP {
                 ai.stop(mob);
                 false
-            } else if s.sleeping || s.begging || ai.target(mob).is_some() {
+            } else if !s.can_use_complex_ai() || s.begging || ai.target(mob).is_some() {
                 false
             } else if phase == goal_phase::CAN_START {
                 super::random(60) == 0 && (key == WANDER || v.on_ground)
@@ -550,25 +577,70 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     }
     UseResult::Success
 }
+// ServerEvents.onInteractWithEntity uses Rabbit.convertTo rather than a
+// generic spawn. Publish the replacement's initial state before retiring
+// the source. The current SDK exposes a plain display name, not its styling.
+pub(super) fn convert_rabbit(world: World<'_>, rabbit: Entity<'_>) -> bool {
+    let (Some(view), Ok(mobs), Ok(entities)) =
+        (rabbit.view(), mobs::require(), entities::require())
+    else {
+        return false;
+    };
+    if rabbit.flags() & entities::ENTITY_ALIVE == 0 {
+        return false;
+    }
+    let name = rabbit
+        .display_name()
+        .filter(|n| !matches!(n.as_str(), "" | "Rabbit" | "entity.minecraft.rabbit"));
+    let Some(id) = mobs.spawn_conversion(world, KIND, view.position) else {
+        return false;
+    };
+    entities
+        .with_entity(world, id, |grown| {
+            let facing = EntityChange {
+                mask: entities::SET_YAW | entities::SET_HEAD_YAW | entities::SET_BODY_YAW,
+                yaw: view.yaw,
+                head_yaw: view.yaw,
+                body_yaw: view.yaw,
+                ..Default::default()
+            };
+            if !State::from_rabbit().save(grown)
+                || !mobs.make_persistent(grown)
+                || !grown.change(&facing)
+                || !grown.set_pitch(view.pitch)
+                || name.as_ref().is_some_and(|n| {
+                    grown.set_custom_name(&serde_json::json!({"text":n}).to_string()) != Some(true)
+                })
+                || !rabbit.discard()
+            {
+                grown.discard();
+                return false;
+            }
+            true
+        })
+        .unwrap_or(false)
+}
+
 pub fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
-    State::load(mob).sleeping.then_some([0.; 3])
+    (!State::load(mob).can_use_complex_ai()).then_some([0.; 3])
 }
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Ok(ai), Some(v)) = (mobs::require(), mob_ai::require(), mob.view()) else {
         return;
     };
     let mut s = State::load(mob);
-    if !s.initialized || mob.age() == Some(1) {
+    let age = mob.age().unwrap_or(0);
+    let initialize = !s.initialized || age == 1;
+    s.advance_form(age == 1);
+    if initialize {
         m.make_persistent(mob);
         if let Ok(g) = mob_ai::require_goal_control() {
             g.add(mob, native::SWIM, 0, 1., "");
-            g.add(mob, native::LOOK_AT_ENTITY, 9, 10., "minecraft:player");
-            g.add(mob, native::LOOK_AROUND, 10, 1., "");
         }
+        s.look_goals = false;
         s.initialized = true;
     }
     s.beg_delay = s.beg_delay.saturating_sub(1);
-    let age = mob.age().unwrap_or(0);
     if age % 40 == 0 {
         m.heal(mob, 1.);
     }
@@ -607,6 +679,20 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     } else {
         s.sleeping = false;
     }
+    // The release wraps just the two look goals, wander and random leap
+    // in canUseComplexAI. The native selector owns the two look goals.
+    if s.look_goals != s.can_use_complex_ai()
+        && let Ok(g) = mob_ai::require_goal_control()
+    {
+        s.look_goals = s.can_use_complex_ai();
+        if s.look_goals {
+            g.add(mob, native::LOOK_AT_ENTITY, 9, 10., "minecraft:player");
+            g.add(mob, native::LOOK_AROUND, 10, 1., "");
+        } else {
+            g.remove(mob, native::LOOK_AT_ENTITY, Some(9));
+            g.remove(mob, native::LOOK_AROUND, Some(10));
+        }
+    }
     if (super::random(1000) as i32) < s.ambient_time {
         s.ambient_time = -80;
         if !s.sleeping {
@@ -617,4 +703,37 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     s.advance();
     s.save(mob);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::State;
+
+    #[test]
+    fn only_conversion_suppresses_complex_goals_for_fifty_ticks() {
+        assert!(State::default().can_use_complex_ai());
+        let mut state = State::from_rabbit();
+        for tick in 1..=50 {
+            assert!(!state.can_use_complex_ai());
+            state.advance_form(tick == 1);
+            state.initialized = true;
+        }
+        assert!(state.can_use_complex_ai());
+        state.sleeping = true;
+        assert!(!state.can_use_complex_ai());
+        state.advance_form(false);
+        state.sleeping = false;
+        assert!(state.can_use_complex_ai());
+    }
+
+    #[test]
+    fn reloaded_bunfungus_does_not_replay_the_temporary_rabbit_form() {
+        let mut state = State::from_rabbit();
+        state.advance_form(true);
+        state.initialized = true;
+        let mut loaded: State =
+            serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
+        loaded.advance_form(true);
+        assert!(loaded.can_use_complex_ai());
+    }
 }

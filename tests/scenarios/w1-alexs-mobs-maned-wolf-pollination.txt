@@ -1,0 +1,87 @@
+# Alex's Mobs 1.22.9: an occupied nearby anthill receives one fungus growth
+# in any twenty-tick span covered by one apple-induced maned wolf shake.
+# Seed 23410, SimulationDistance 4. No random spawning or resident ant release.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 40 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd tp tester 1027.5 185 1029.5
+cmd forceload add 1024 1024 1039 1039
+await-cmd 35 ^Test passed$ && execute if loaded 1027 184 1029 if loaded 1032 184 1029
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await-cmd 15 ^Test passed$ && execute if block 1027 184 1029 minecraft:stone if block 1029 184 1029 minecraft:stone
+cmd tick freeze
+await 15 The game is frozen
+cmd setblock 1032 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=0]
+cmd setblock 1033 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=0]
+cmd setblock 1032 184 1029 alexsmobs:leafcutter_anthill[starting_ants=0]
+cmd setblock 1032 185 1029 minecraft:stone
+await-cmd 20 ^Test passed$ && execute if block 1032 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=0] if block 1033 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=0] if block 1032 184 1029 alexsmobs:leafcutter_anthill if block 1032 185 1029 minecraft:stone
+cmd data merge block 1032 184 1029 {occupants:[{queen:1b,release:999999999999L},{queen:0b,release:999999999999L}],leaves:0}
+await-cmd 15 ^Test passed$ && execute if data block 1032 184 1029 occupants[1] unless entity @e[type=alexsmobs:leafcutter_ant]
+cmd summon alexsmobs:maned_wolf 1029.5 185 1029.5 {OnGround:1b,PersistenceRequired:1b,Tags:["WolfFungus"]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:maned_wolf,x=1029.5,y=185,z=1029.5,distance=..0.2,tag=WolfFungus]
+cmd attribute @e[tag=WolfFungus,limit=1] minecraft:movement_speed modifier add moddedmc:fixture_anchor -1 add_multiplied_total
+cmd tick sprint 10t
+await 60 commands\.tick\.sprint\.report
+wait 1
+await-cmd 15 ^Test passed$ && execute if data block 1032 184 1029 occupants[1] if block 1032 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=0] unless entity @e[type=alexsmobs:leafcutter_ant]
+cmd tp tester 1027.5 185 1029.5
+cmd execute positioned 1027.5 185 1029.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1029\.5 && ^Test passed\. Count: 1$
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with minecraft:apple[minecraft:custom_data={WolfFungus:10}] 2
+await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:apple",count:2,components:{"minecraft:custom_data":{WolfFungus:10}}}]}
+bot use-entity sheep 1029.5 185 1029.5 main
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:apple",count:1,components:{"minecraft:custom_data":{WolfFungus:10}}}]
+await-cmd 15 following entity data: \[B; (?:10[0-9]|11[0-9]|12[0-7]|-128|-127)b, && data get entity @e[tag=WolfFungus,limit=1] data.moddedmc.state
+cmd tick sprint 20t
+await 60 commands\.tick\.sprint\.report
+wait 1
+await-cmd 15 ^Test passed$ && execute if data block 1032 184 1029 occupants[1] unless entity @e[type=alexsmobs:leafcutter_ant]
+await-cmd 15 following entity data: \[B; (?:[89][0-9]|10[0-9])b, && data get entity @e[tag=WolfFungus,limit=1] data.moddedmc.state
+await-cmd 12 ^Test passed$ && execute if block 1032 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=1] if block 1033 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=0]
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:apple",count:1,components:{"minecraft:custom_data":{WolfFungus:10}}}]
+# The same active wolf cannot grow fungus in an empty colony.
+cmd data merge block 1032 184 1029 {occupants:[]}
+await-cmd 15 ^Test passed$ && execute unless data block 1032 184 1029 occupants[0]
+cmd tick sprint 20t
+await 60 commands\.tick\.sprint\.report
+wait 1
+await-cmd 15 following entity data: \[B; (?:[6-8][0-9])b, && data get entity @e[tag=WolfFungus,limit=1] data.moddedmc.state
+await-cmd 15 ^Test passed$ && execute unless data block 1032 184 1029 occupants[0] if block 1032 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=1] if block 1033 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=0]
+# An occupied cached hill is still outside the strict six-block growth range.
+cmd data merge block 1032 184 1029 {occupants:[{queen:1b,release:999999999999L},{queen:0b,release:999999999999L}],leaves:0}
+await-cmd 15 ^Test passed$ && execute if data block 1032 184 1029 occupants[1] unless entity @e[type=alexsmobs:leafcutter_ant]
+cmd tp @e[tag=WolfFungus,limit=1] 1025.5 185 1029.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1025.5 185 1029.5 if entity @e[tag=WolfFungus,distance=..0.25]
+cmd tick sprint 20t
+await 60 commands\.tick\.sprint\.report
+wait 1
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1025.5 185 1029.5 if entity @e[tag=WolfFungus,distance=..0.25]
+await-cmd 15 ^Test passed$ && execute if data block 1032 184 1029 occupants[1] if block 1032 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=1] if block 1033 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=0]
+# In range again, a full bottom chamber falls back to the sole eligible sibling.
+cmd tp @e[tag=WolfFungus,limit=1] 1029.5 185 1029.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1029.5 185 1029.5 if entity @e[tag=WolfFungus,distance=..0.25]
+cmd setblock 1032 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=5]
+await-cmd 15 ^Test passed$ && execute if block 1032 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=5] if block 1033 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=0]
+cmd tick sprint 20t
+await 60 commands\.tick\.sprint\.report
+wait 1
+await-cmd 15 ^Test passed$ && execute if block 1032 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=5] if block 1033 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=1] if data block 1032 184 1029 occupants[1] unless entity @e[type=alexsmobs:leafcutter_ant] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:gongylidia"}}]
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:apple",count:1,components:{"minecraft:custom_data":{WolfFungus:10}}}]
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start frozen
+botstart tester
+await 40 \[bot\] joined as tester
+await-cmd 20 ^Test passed$ && execute if loaded 1032 184 1029 if block 1032 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=5] if block 1033 183 1029 alexsmobs:leafcutter_ant_chamber[fungus=1] if data block 1032 184 1029 occupants[1] unless entity @e[type=alexsmobs:leafcutter_ant]
+reject-log (?i)panic|panicked|\[bot\] error|registration failed|oidc|api\.minecraftservices\.com|discovery\.minecraft-services\.net
+bot quit
+stop

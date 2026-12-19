@@ -1,0 +1,67 @@
+# The marker pack replaces *only* the loot roll for a nest dig. Accept either
+# random action, but require the correct, exclusive product and chamber state.
+# Do not infer the default loot probabilities from the one-diamond fixture.
+mods target/mods/alexs-mobs.mmc
+datapack tests/fixtures/alexs-mobs-anteater anteater-marker
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing true
+botstart ranger
+await 25 \[bot\] joined as ranger
+cmd gamemode creative ranger
+cmd tp ranger 1025.5 151 1025.5
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1030 149 1030
+cmd fill 1024 149 1024 1039 149 1039 minecraft:stone
+cmd fill 1024 150 1024 1039 155 1039 minecraft:air
+cmd fill 1024 154 1024 1039 154 1039 minecraft:stone
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 1030 148 1030 alexsmobs:leafcutter_ant_chamber[fungus=5]
+cmd setblock 1030 149 1030 alexsmobs:leafcutter_anthill
+cmd data merge block 1030 149 1030 {occupants:[{queen:1b,release:999999999999L},{queen:0b,release:999999999999L},{queen:0b,release:999999999999L}],leaves:1}
+await-cmd 5 block data: 0b$ && data get block 1030 149 1030 occupants[2].queen
+cmd tick sprint 15t
+await 25 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute unless entity @e[type=alexsmobs:leafcutter_ant]
+await-cmd 5 ^Test passed && execute if block 1030 148 1030 alexsmobs:leafcutter_ant_chamber[fungus=5] unless entity @e[type=minecraft:item]
+cmd summon alexsmobs:anteater 1031.5 150 1030.5 {PersistenceRequired:1b,OnGround:1b}
+cmd attribute @e[type=alexsmobs:anteater,limit=1] minecraft:movement_speed modifier add moddedmc:hold -1 add_multiplied_total
+cmd tick sprint 15t
+await 25 commands\.tick\.sprint\.report
+await-cmd 5 goals alexsmobs:anteater .*running=\[(?:[^,\]]+,)*custom:66194[,\]] && moddedmc goals alexsmobs:anteater
+await-cmd 5 ^Test passed && execute unless entity @e[type=alexsmobs:leafcutter_ant]
+cmd tick sprint 12t
+await 25 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[type=alexsmobs:leafcutter_ant]
+await-cmd 5 block data: 1b$ && data get block 1030 149 1030 occupants[0].queen
+await-cmd 5 Found no elements matching && data get block 1030 149 1030 occupants[1]
+await-cmd 5 block data: 1$ && data get block 1030 149 1030 leaves
+cmd execute if block 1030 148 1030 alexsmobs:leafcutter_ant_chamber[fungus=5] run tag @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1}}] add reward
+cmd execute if block 1030 148 1030 alexsmobs:leafcutter_ant_chamber[fungus=0] run tag @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:gongylidia",count:1}}] add reward
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,tag=reward]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,tag=!reward]
+await-cmd 5 following entity data: "(?:minecraft:diamond|alexsmobs:gongylidia)" && data get entity @e[tag=reward,limit=1] Item.id
+# Evacuation triggers melee. The raid victim is immune to leafcutter bites,
+# not generic damage. A frozen player isn't the target and remains in Creative.
+await-cmd 5 goals alexsmobs:leafcutter_ant .*running=\[(?:[^,\]]+,)*custom:672103[,\]] && moddedmc goals alexsmobs:leafcutter_ant
+await-cmd 5 following entity data: (?:[1-9]|1[0-3])b$ && data get entity @e[type=alexsmobs:leafcutter_ant,limit=1] data."alexsmobs:ant_bite_tick"[0]
+cmd tick sprint 9t
+await 25 commands\.tick\.sprint\.report
+await-cmd 5 following entity data: 20f$ && data get entity @e[type=alexsmobs:anteater,limit=1] Health
+cmd damage @e[type=alexsmobs:anteater,limit=1] 2 minecraft:mob_attack by @e[type=alexsmobs:leafcutter_ant,limit=1]
+await-cmd 5 following entity data: 20f$ && data get entity @e[type=alexsmobs:anteater,limit=1] Health
+cmd damage @e[type=alexsmobs:anteater,limit=1] 2 minecraft:generic
+await-cmd 5 following entity data: 18f$ && data get entity @e[type=alexsmobs:anteater,limit=1] Health
+bot quit
+stop
+start
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1030 149 1030
+await-cmd 5 block data: 1b$ && data get block 1030 149 1030 occupants[0].queen
+await-cmd 5 Found no elements matching && data get block 1030 149 1030 occupants[1]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,tag=reward]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,tag=!reward]
+await-cmd 5 following entity data: "(?:minecraft:diamond|alexsmobs:gongylidia)" && data get entity @e[tag=reward,limit=1] Item.id
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

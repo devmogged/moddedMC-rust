@@ -1,0 +1,65 @@
+# Paired real target navigation, not idle TryFindWater or rider ejection. Do not weaken prior passive red.
+# Base actors retain ordinary floppy movement and native AI. Only stimulus animals are kept stationary.
+# Recorded isolated run: -Seed 23410 -SimulationDistance 4.
+mods target/mods/alexs-mobs.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+botstart tester
+await 40 \[bot\] joined as tester
+bot physics manual
+cmd gamemode spectator tester
+cmd tp tester 1036.5 195 1034.5
+await-cmd 35 ^Test passed$ && execute if loaded 1024 185 1024 if loaded 1039 185 1039
+cmd fill 1025 183 1024 1038 183 1038 minecraft:stone
+cmd fill 1025 184 1024 1038 191 1038 minecraft:air
+cmd fill 1025 192 1024 1038 192 1038 minecraft:stone
+cmd fill 1025 184 1024 1025 189 1038 minecraft:stone
+cmd fill 1038 184 1024 1038 189 1038 minecraft:stone
+cmd fill 1025 184 1024 1038 189 1024 minecraft:stone
+cmd fill 1025 184 1038 1038 189 1038 minecraft:stone
+cmd fill 1025 184 1032 1038 190 1032 minecraft:stone
+cmd fill 1026 184 1025 1029 184 1031 minecraft:stone
+cmd fill 1026 184 1033 1029 184 1037 minecraft:stone
+cmd fill 1030 184 1025 1030 184 1031 minecraft:stone_pressure_plate
+cmd fill 1030 184 1033 1030 184 1037 minecraft:stone_pressure_plate
+cmd scoreboard objectives add sd_attack dummy
+cmd scoreboard players set sd_clear sd_attack 751
+cmd scoreboard players set sd_ground sd_attack 752
+cmd scoreboard players set sd_preya sd_attack 753
+cmd scoreboard players set sd_navwet sd_attack 754
+cmd scoreboard players set sd_debit sd_attack 755
+cmd scoreboard players set sd_pig sd_attack 756
+await-cmd 20 sd_clear.*751.*sd_attack && execute if block 1029 184 1028 minecraft:stone if block 1029 185 1028 minecraft:air if block 1030 184 1026 #minecraft:pressure_plates if block 1030 185 1026 minecraft:air if block 1031 184 1026 minecraft:air if block 1029 184 1035 minecraft:stone if block 1030 184 1035 #minecraft:pressure_plates if block 1031 184 1035 minecraft:air if block 1033 185 1032 minecraft:stone run scoreboard players get sd_clear sd_attack
+cmd tick freeze
+await 15 The game is frozen
+cmd summon minecraft:drowned 1029.5 185 1028.5 {PersistenceRequired:1b,Tags:["WetChargeHunter"],UUID:[I;71217021,0,0,1],CustomName:{text:"WetChargeHunter"},data:{moddedmc:{mob:"alexsmobs:skelewag",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,78b,111b,110b,101b,34b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,95b,116b,105b,99b,107b,34b,58b,48b,44b,34b,99b,104b,97b,114b,103b,105b,110b,103b,34b,58b,102b,97b,108b,115b,101b,44b,34b,108b,97b,110b,100b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,48b,44b,34b,108b,97b,115b,116b,95b,104b,117b,114b,116b,34b,58b,110b,117b,108b,108b,44b,34b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,34b,58b,110b,117b,108b,108b,125b]}}}
+cmd summon minecraft:drowned 1029.5 185 1035.5 {PersistenceRequired:1b,Tags:["WetChargeControl"],UUID:[I;71217021,0,0,2],CustomName:{text:"WetChargeControl"},data:{moddedmc:{mob:"alexsmobs:skelewag",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,78b,111b,110b,101b,34b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,95b,116b,105b,99b,107b,34b,58b,48b,44b,34b,99b,104b,97b,114b,103b,105b,110b,103b,34b,58b,102b,97b,108b,115b,101b,44b,34b,108b,97b,110b,100b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,48b,44b,34b,108b,97b,115b,116b,95b,104b,117b,114b,116b,34b,58b,110b,117b,108b,108b,44b,34b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,34b,58b,110b,117b,108b,108b,125b]}}}
+await-cmd 10 following entity data: \[I; 71217021, 0, 0, 1\]$ && data get entity @e[type=alexsmobs:skelewag,tag=WetChargeHunter,limit=1] UUID
+await-cmd 10 following entity data: \[I; 71217021, 0, 0, 2\]$ && data get entity @e[type=alexsmobs:skelewag,tag=WetChargeControl,limit=1] UUID
+cmd tick rate 5
+cmd tick unfreeze
+await 15 The game is running normally
+await-cmd 12 sd_ground.*752.*sd_attack && execute positioned 1029.5 185 1028.5 if entity @e[type=alexsmobs:skelewag,tag=WetChargeHunter,distance=..0.45,nbt={OnGround:1b}] positioned 1029.5 185 1035.5 if entity @e[type=alexsmobs:skelewag,tag=WetChargeControl,distance=..0.45,nbt={OnGround:1b}] run scoreboard players get sd_ground sd_attack
+cmd tick freeze
+await 15 The game is frozen
+cmd fill 1031 184 1025 1037 184 1031 minecraft:water
+cmd fill 1031 184 1033 1037 184 1037 minecraft:water
+cmd summon minecraft:dolphin 1035.5 184.35 1028.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Air:240s,Health:10f,Tags:["WetChargeDolphin"]}
+cmd summon minecraft:pig 1035.5 184.35 1035.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Air:240s,Health:10f,Tags:["WetChargePig"]}
+await-cmd 15 sd_preya.*753.*sd_attack && execute if block 1031 184 1026 minecraft:water[level=0] if block 1031 184 1035 minecraft:water[level=0] if block 1030 184 1026 #minecraft:pressure_plates if block 1030 184 1035 #minecraft:pressure_plates if entity @e[type=minecraft:dolphin,tag=WetChargeDolphin,nbt={Health:10f}] if entity @e[type=minecraft:pig,tag=WetChargePig,nbt={Health:10f}] run scoreboard players get sd_preya sd_attack
+cmd tick unfreeze
+await 15 The game is running normally
+await-cmd 12 (?i)goals alexsmobs:skelewag .*at=\d+,\d+,102[5-9] .*running=\[[^\]]*custom:1397424130[^\]]*\].*navigating=true destination=1035,18[45],1028 && moddedmc goals alexsmobs:skelewag
+await-cmd 15 sd_navwet.*754.*sd_attack && execute as @e[type=alexsmobs:skelewag,tag=WetChargeHunter,limit=1] at @s if block ~ ~ ~ minecraft:water[level=0] run scoreboard players get sd_navwet sd_attack
+await-cmd 8 following entity data: 103[1-7](?:\.\d+)?d$ && data get entity @e[type=alexsmobs:skelewag,tag=WetChargeHunter,limit=1] Pos[0]
+await-cmd 12 sd_debit.*755.*sd_attack && execute if entity @e[type=minecraft:dolphin,tag=WetChargeDolphin] unless entity @e[tag=WetChargeDolphin,nbt={Health:10f}] if entity @e[type=minecraft:pig,tag=WetChargePig,nbt={Health:10f}] run scoreboard players get sd_debit sd_attack
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 10 sd_pig.*756.*sd_attack && execute if entity @e[type=alexsmobs:skelewag,tag=WetChargeControl] if entity @e[type=minecraft:pig,tag=WetChargePig,nbt={Health:10f}] run scoreboard players get sd_pig sd_attack
+cmd tick unfreeze
+await 10 The game is running normally
+reject-log (?i)panic|panicked|\[bot\] error|registration failed|oidc|api\.minecraftservices\.com|discovery\.minecraft-services\.net
+bot quit
+stop

@@ -1,0 +1,89 @@
+# ServerEvents.onUseItem: only a visible lava source is eligible.
+# At full capacity the output must fall to the ground exactly once and persist.
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1027 299 1027
+cmd fill 1024 299 1024 1038 299 1038 minecraft:stone
+await-cmd 10 ^Test passed && execute if block 1027 299 1027 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1027.5 300 1027.5 0 0
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle 2
+bot hotbar 0
+bot look 0 0
+cmd tick freeze
+cmd fill 1026 300 1029 1028 302 1031 minecraft:stone
+cmd setblock 1027 301 1030 minecraft:lava
+await-cmd 5 ^Test passed && execute if block 1027 301 1029 minecraft:stone if block 1027 301 1030 minecraft:lava[level=0]
+bot use-item main
+await 10 \[bot\] did: use-item main
+cmd tick sprint 4t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 5 Found 2 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 5 ^No items were found && clear tester alexsmobs:lava_bottle 0
+cmd setblock 1027 301 1029 minecraft:air
+cmd setblock 1027 301 1030 minecraft:lava[level=2]
+await-cmd 5 ^Test passed && execute if block 1027 301 1029 minecraft:air if block 1027 301 1030 minecraft:lava[level=2]
+bot use-item main
+await 10 \[bot\] did: use-item main
+cmd tick sprint 4t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 5 Found 2 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 5 ^No items were found && clear tester alexsmobs:lava_bottle 0
+cmd setblock 1027 301 1030 minecraft:lava
+await-cmd 5 ^Test passed && execute if block 1027 301 1030 minecraft:lava[level=0]
+bot use-item main
+await 10 \[bot\] did: use-item main
+await-cmd 5 Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 5 Found 1 matching item && clear tester alexsmobs:lava_bottle 0
+await-cmd 5 following entity data: (?:9[0-9]|1[01][0-9]|120)s$ && data get entity tester Fire
+await-cmd 5 ^Test passed && execute if block 1027 301 1030 minecraft:lava[level=0]
+cmd clear tester
+cmd give tester minecraft:stone 2304
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle 2
+await-cmd 5 Found 2240 matching item && clear tester minecraft:stone 0
+cmd tick sprint 4t
+await 20 \[bot\].*commands.tick.sprint.report
+bot use-item main
+await 10 \[bot\] did: use-item main
+await-cmd 5 Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 5 ^No items were found && clear tester alexsmobs:lava_bottle 0
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:lava_bottle",count:1}}]
+cmd tag @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:lava_bottle"}},limit=1] add spilled
+await-cmd 5 ^Test passed && execute if entity @e[tag=spilled] unless entity @e[tag=!spilled,type=minecraft:item,nbt={Item:{id:"alexsmobs:lava_bottle"}}]
+cmd setblock 1027 301 1029 minecraft:stone
+cmd tick unfreeze
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 Found 2240 matching item && clear tester minecraft:stone 0
+await-cmd 10 ^No items were found && clear tester alexsmobs:lava_bottle 0
+await-cmd 10 ^Test passed && execute if entity @e[tag=spilled,nbt={Item:{id:"alexsmobs:lava_bottle",count:1}}] unless entity @e[tag=!spilled,type=minecraft:item,nbt={Item:{id:"alexsmobs:lava_bottle"}}]
+cmd kill @e[tag=spilled]
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 1027 301 1029 minecraft:air
+cmd gamemode creative tester
+cmd clear tester
+cmd tp tester 1027.5 300 1027.5 0 0
+await 10 \[bot\] teleported to
+bot look 0 0
+cmd item replace entity tester weapon.offhand with minecraft:glass_bottle 2
+# The server console and bot are independent. Wait for the creative offhand
+# and an unobstructed source before sending the click, not just after it.
+await-cmd 5 following entity data: 2$ && data get entity tester Inventory[{Slot:-106b}].count
+await-cmd 5 ^Test passed && execute if block 1027 301 1029 minecraft:air if block 1027 301 1030 minecraft:lava[level=0]
+bot use-item off
+await 10 \[bot\] did: use-item off
+await-cmd 5 following entity data: 2$ && data get entity tester Inventory[{Slot:-106b}].count
+await-cmd 5 Found 1 matching item && clear tester alexsmobs:lava_bottle 0
+reject (?i)panicked|failed to register|invalid .*settings.json|\[bot\] error
+bot quit
+stop

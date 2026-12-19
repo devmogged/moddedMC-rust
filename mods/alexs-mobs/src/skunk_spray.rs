@@ -107,6 +107,7 @@ pub(super) fn stack(id: &str) -> Option<Vec<u8>> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let c = content::require().map_err(missing)?;
+    c.require_block_itemless().map_err(missing)?;
     let mut variants = Vec::new();
     for mask in 1..64 {
         for age in 0..=3 {
@@ -148,6 +149,8 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         None,
     )?;
+    // The release registers this transient residue as a block, not a BlockItem.
+    c.set_block_itemless(reg, SPRAY, None)?;
     let bytes = fastnbt::to_bytes(&super::MobNbt::from([
         ("id".into(), Value::String("minecraft:glass_bottle".into())),
         (

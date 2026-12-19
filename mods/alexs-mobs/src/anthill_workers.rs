@@ -19,6 +19,7 @@ struct Work {
     carrying: bool,
     next_search: i64,
     stay_out_until: i64,
+    defending: Option<([u8; 16], i64)>,
     chew: u8,
 }
 
@@ -51,6 +52,22 @@ pub fn set_home(mob: Entity<'_>, home: Pos, stay_out: bool, world: World<'_>) ->
     )
 }
 
+pub(super) fn defend(world: World<'_>, ant: Entity<'_>, raider: Entity<'_>) {
+    let (Ok(ai), Ok(mobs), Some(now)) = (mob_ai::require(), mobs::require(), world.game_time())
+    else {
+        return;
+    };
+    let Some(uuid) = mobs.uuid(raider) else {
+        return;
+    };
+    let mut work = load(ant);
+    work.stay_out_until = now.saturating_add(400);
+    work.defending = Some((uuid, now.saturating_add(100)));
+    if save(ant, &work) {
+        ai.set_target(world, ant, Some(raider.id()));
+    }
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>, queen: bool) {
     let (Ok(mobs), Ok(ai), Some(view), Some(now)) = (
         mobs::require(),
@@ -63,12 +80,27 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, queen: bool) {
     if mobs.age(mob).is_none_or(|age| age < 0)
         || mob.flags() & entities::ENTITY_ALIVE == 0
         || mob.vehicle().is_some()
-        || ai.target(mob).is_some()
         || mobs::require_lifecycle().is_ok_and(|lifecycle| lifecycle.no_ai(mob) == Some(true))
     {
         return;
     }
     let mut work = load(mob);
+    if let Some((uuid, until)) = work.defending
+        && now >= until
+    {
+        // Do not clear a revenge target acquired after the nest was raided.
+        if ai
+            .target(mob)
+            .is_some_and(|id| mobs.by_uuid(world, &uuid) == Some(id))
+        {
+            ai.set_target(world, mob, None);
+        }
+        work.defending = None;
+        save(mob, &work);
+    }
+    if ai.target(mob).is_some() {
+        return;
+    }
     if work.carrying || queen {
         if now < work.stay_out_until {
             return;

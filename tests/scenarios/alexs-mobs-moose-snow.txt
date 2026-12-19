@@ -1,0 +1,43 @@
+# A single taiga biome, but at Y=260 it snows. Check an exposed moose against
+# a sheltered one and remove the naturally accumulated layer in Survival.
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart ranger
+await 30 \[bot\] joined as ranger
+cmd gamemode creative ranger
+cmd tp ranger 1030.5 260 1028.5
+cmd forceload add 1030 1030
+await-cmd 35 ^Test passed && execute if loaded 1030 260 1030
+cmd fill 1024 259 1024 1039 259 1039 minecraft:stone
+cmd fill 1024 260 1024 1039 272 1039 minecraft:air
+cmd fill 1034 265 1028 1039 265 1033 minecraft:stone
+cmd fillbiome 1024 248 1024 1039 271 1039 minecraft:taiga
+await-cmd 15 ^Test passed && execute if biome 1030 260 1030 minecraft:taiga if biome 1036 260 1030 minecraft:taiga
+bot expect block-within 15 1030 259 1030 minecraft:stone
+await 20 ^\[bot\] expect block ok 1030 259 1030
+cmd tick freeze
+await 10 The game is frozen
+cmd weather rain
+cmd tick sprint 40t
+await 25 commands\.tick\.sprint\.report
+cmd summon alexsmobs:moose 1030.5 260 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["exposed"]}
+cmd summon alexsmobs:moose 1036.5 260 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sheltered"]}
+cmd tick sprint 5t
+await 25 commands\.tick\.sprint\.report
+# moddedmc.state stores UTF-8 bytes. Match "snowy":false and "snowy":true.
+await-cmd 5 34b, 115b, 110b, 111b, 119b, 121b, 34b, 58b, 102b, 97b, 108b, 115b, 101b && data get entity @e[tag=sheltered,limit=1] data.moddedmc.state
+await-cmd 5 34b, 115b, 110b, 111b, 119b, 121b, 34b, 58b, 116b, 114b, 117b, 101b && data get entity @e[tag=exposed,limit=1] data.moddedmc.state
+bot expect entity-within 15 minecraft:cow near 1030.5 260 1030.5 within 2 count 1
+await 20 ^\[bot\] expect entity ok minecraft:cow
+cmd gamemode survival ranger
+bot hotbar 0
+cmd item replace entity ranger hotbar.0 with minecraft:iron_shovel
+await-cmd 10 "minecraft:iron_shovel" && data get entity ranger Inventory[{Slot:0b}].id
+bot use-entity cow 1030.5 260 1030.5 main
+await-cmd 10 following entity data: 1$ && data get entity ranger Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 5 34b, 115b, 110b, 111b, 119b, 121b, 34b, 58b, 102b, 97b, 108b, 115b, 101b && data get entity @e[tag=exposed,limit=1] data.moddedmc.state
+cmd tick unfreeze
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,69 @@
+# Alex's Mobs 1.22.9 EntitySkelewag.java:124-161 and native host b44b8b55.
+# Independent revenge targets avoid shared damage immunity between slash keyframes.
+# The dry rider case lands in water first, then the fixture removes that water at a frozen tick.
+mods target/mods/alexs-mobs.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1055 1055
+botstart tester
+await 40 \[bot\] joined as tester
+bot physics manual
+cmd gamemode spectator tester
+cmd tp tester 1037.5 194 1038.5
+await-cmd 35 ^Test passed$ && execute if loaded 1028 185 1027 if loaded 1028 185 1043 if loaded 1050 185 1027 if loaded 1050 188 1043
+cmd fill 1026 184 1025 1034 189 1029 minecraft:water
+cmd fill 1026 184 1033 1034 189 1037 minecraft:water
+cmd fill 1026 184 1041 1034 189 1045 minecraft:water
+cmd fill 1026 184 1049 1034 189 1053 minecraft:water
+cmd fill 1047 184 1025 1053 184 1045 minecraft:stone
+cmd fill 1047 185 1025 1053 190 1045 minecraft:air
+cmd fill 1047 185 1025 1053 189 1029 minecraft:water
+cmd fill 1047 185 1033 1053 189 1037 minecraft:water
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if block 1028 185 1027 minecraft:water if block 1030 186 1027 minecraft:water if block 1028 185 1035 minecraft:water if block 1030 186 1035 minecraft:water if block 1028 185 1043 minecraft:water if block 1030 186 1043 minecraft:water if block 1028 185 1051 minecraft:water if block 1030 186 1051 minecraft:water
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if block 1050 184 1027 minecraft:stone if block 1050 185 1027 minecraft:water if block 1050 184 1035 minecraft:stone if block 1050 185 1035 minecraft:water if block 1050 188 1043 minecraft:air
+cmd tick freeze
+await 15 The game is frozen
+cmd summon minecraft:drowned 1028.5 185 1027.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["Pulse10"],CustomName:{text:"Pulse10"},data:{moddedmc:{mob:"alexsmobs:skelewag",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,83b,108b,97b,115b,104b,34b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,95b,116b,105b,99b,107b,34b,58b,57b,44b,34b,99b,104b,97b,114b,103b,105b,110b,103b,34b,58b,102b,97b,108b,115b,101b,44b,34b,108b,97b,110b,100b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,48b,44b,34b,108b,97b,115b,116b,95b,104b,117b,114b,116b,34b,58b,110b,117b,108b,108b,44b,34b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,34b,58b,110b,117b,108b,108b,125b]}}}
+cmd summon minecraft:pig 1030.5 185 1027.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["PulseTarget10"],CustomName:{text:"PulseTarget10"},Health:10f}
+cmd attribute @e[tag=Pulse10,limit=1] minecraft:knockback_resistance base set 1
+cmd damage @e[tag=Pulse10,limit=1] 1 minecraft:mob_attack by @e[tag=PulseTarget10,limit=1]
+await 8 ^Applied 1 damage to Pulse10$
+cmd summon minecraft:drowned 1028.5 185 1035.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["Pulse15"],CustomName:{text:"Pulse15"},data:{moddedmc:{mob:"alexsmobs:skelewag",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,83b,108b,97b,115b,104b,34b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,95b,116b,105b,99b,107b,34b,58b,49b,52b,44b,34b,99b,104b,97b,114b,103b,105b,110b,103b,34b,58b,102b,97b,108b,115b,101b,44b,34b,108b,97b,110b,100b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,48b,44b,34b,108b,97b,115b,116b,95b,104b,117b,114b,116b,34b,58b,110b,117b,108b,108b,44b,34b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,34b,58b,110b,117b,108b,108b,125b]}}}
+cmd summon minecraft:pig 1030.5 185 1035.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["PulseTarget15"],CustomName:{text:"PulseTarget15"},Health:10f}
+cmd attribute @e[tag=Pulse15,limit=1] minecraft:knockback_resistance base set 1
+cmd damage @e[tag=Pulse15,limit=1] 1 minecraft:mob_attack by @e[tag=PulseTarget15,limit=1]
+await 8 ^Applied 1 damage to Pulse15$
+cmd summon minecraft:drowned 1028.5 185 1043.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["Pulse20"],CustomName:{text:"Pulse20"},data:{moddedmc:{mob:"alexsmobs:skelewag",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,83b,108b,97b,115b,104b,34b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,95b,116b,105b,99b,107b,34b,58b,49b,57b,44b,34b,99b,104b,97b,114b,103b,105b,110b,103b,34b,58b,102b,97b,108b,115b,101b,44b,34b,108b,97b,110b,100b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,48b,44b,34b,108b,97b,115b,116b,95b,104b,117b,114b,116b,34b,58b,110b,117b,108b,108b,44b,34b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,34b,58b,110b,117b,108b,108b,125b]}}}
+cmd summon minecraft:pig 1030.5 185 1043.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["PulseTarget20"],CustomName:{text:"PulseTarget20"},Health:10f}
+cmd attribute @e[tag=Pulse20,limit=1] minecraft:knockback_resistance base set 1
+cmd damage @e[tag=Pulse20,limit=1] 1 minecraft:mob_attack by @e[tag=PulseTarget20,limit=1]
+await 8 ^Applied 1 damage to Pulse20$
+cmd summon minecraft:drowned 1028.5 185 1051.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["Pulse25"],CustomName:{text:"Pulse25"},data:{moddedmc:{mob:"alexsmobs:skelewag",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,83b,108b,97b,115b,104b,34b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,95b,116b,105b,99b,107b,34b,58b,50b,51b,44b,34b,99b,104b,97b,114b,103b,105b,110b,103b,34b,58b,102b,97b,108b,115b,101b,44b,34b,108b,97b,110b,100b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,48b,44b,34b,108b,97b,115b,116b,95b,104b,117b,114b,116b,34b,58b,110b,117b,108b,108b,44b,34b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,34b,58b,110b,117b,108b,108b,125b]}}}
+cmd summon minecraft:pig 1030.5 185 1051.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["PulseTarget25"],CustomName:{text:"PulseTarget25"},Health:10f}
+cmd attribute @e[tag=Pulse25,limit=1] minecraft:knockback_resistance base set 1
+cmd damage @e[tag=Pulse25,limit=1] 1 minecraft:mob_attack by @e[tag=PulseTarget25,limit=1]
+await 8 ^Applied 1 damage to Pulse25$
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=alexsmobs:skelewag,tag=Pulse10] if entity @e[type=alexsmobs:skelewag,tag=Pulse15] if entity @e[type=alexsmobs:skelewag,tag=Pulse20] if entity @e[type=alexsmobs:skelewag,tag=Pulse25]
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=PulseTarget10,nbt={Health:10f}] if entity @e[tag=PulseTarget15,nbt={Health:10f}] if entity @e[tag=PulseTarget20,nbt={Health:10f}] if entity @e[tag=PulseTarget25,nbt={Health:10f}]
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 0.5
+await-cmd 10 34b, 97b, 110b, 105b, 109b, 97b, 116b, 105b, 111b, 110b, 95b, 116b, 105b, 99b, 107b, 34b, 58b, 49b, 48b, 44b && data get entity @e[tag=Pulse10,limit=1] data.moddedmc.state
+await-cmd 10 34b, 97b, 110b, 105b, 109b, 97b, 116b, 105b, 111b, 110b, 95b, 116b, 105b, 99b, 107b, 34b, 58b, 49b, 53b, 44b && data get entity @e[tag=Pulse15,limit=1] data.moddedmc.state
+await-cmd 10 34b, 97b, 110b, 105b, 109b, 97b, 116b, 105b, 111b, 110b, 95b, 116b, 105b, 99b, 107b, 34b, 58b, 50b, 48b, 44b && data get entity @e[tag=Pulse20,limit=1] data.moddedmc.state
+await-cmd 10 34b, 97b, 110b, 105b, 109b, 97b, 116b, 105b, 111b, 110b, 95b, 116b, 105b, 99b, 107b, 34b, 58b, 50b, 52b, 44b && data get entity @e[tag=Pulse25,limit=1] data.moddedmc.state
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=PulseTarget10,nbt={Health:10f}] if entity @e[tag=PulseTarget15,nbt={Health:10f}] if entity @e[tag=PulseTarget20,nbt={Health:10f}] if entity @e[tag=PulseTarget25,nbt={Health:10f}]
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 0.5
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=PulseTarget10,nbt={Health:8.5f}] if entity @e[tag=PulseTarget15,nbt={Health:8.5f}] if entity @e[tag=PulseTarget20,nbt={Health:8.5f}] if entity @e[tag=PulseTarget25,nbt={Health:10f}]
+await-cmd 10 34b, 97b, 110b, 105b, 109b, 97b, 116b, 105b, 111b, 110b, 95b, 116b, 105b, 99b, 107b, 34b, 58b, 48b, 44b && data get entity @e[tag=Pulse25,limit=1] data.moddedmc.state
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 0.5
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=PulseTarget10,nbt={Health:8.5f}] if entity @e[tag=PulseTarget15,nbt={Health:8.5f}] if entity @e[tag=PulseTarget20,nbt={Health:8.5f}] if entity @e[tag=PulseTarget25,nbt={Health:10f}]
+reject-log (?i)panic|panicked|\[bot\] error|registration failed|oidc|api\.minecraftservices\.com|discovery\.minecraft-services\.net
+bot quit
+stop

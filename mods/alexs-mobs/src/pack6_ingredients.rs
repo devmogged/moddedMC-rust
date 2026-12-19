@@ -13,17 +13,27 @@ const ANCIENT_DART_LOOT: &str = "alexsmobs:chests/ancient_dart";
 const LAVA_BOTTLE: &str = "alexsmobs:lava_bottle";
 const GLASS_BOTTLE: &str = "minecraft:glass_bottle";
 
-fn fill_lava_bottle(ctx: &PreUseRay<'_>) -> bool {
-    try_fill_lava_bottle(ctx).is_some()
+// ServerEvents.onUseItem receives vanilla items too. on_use_item is
+// dispatched by the item's owning mod and therefore cannot see these uses.
+fn vanilla_use(ctx: &PreUseRay<'_>) -> bool {
+    if ctx.stack_nbt.is_empty() {
+        return super::comb_jelly::wash_self(ctx, None).is_some();
+    }
+    let Ok(stack) = fastnbt::from_bytes::<super::MobNbt>(ctx.stack_nbt) else {
+        return false;
+    };
+    let Some(fastnbt::Value::String(id)) = stack.get("id") else {
+        return false;
+    };
+    match id.as_str() {
+        "minecraft:sponge" => super::comb_jelly::wash_self(ctx, Some(stack)).is_some(),
+        "minecraft:wheat" => super::pack3_elephant::use_charge(ctx, stack),
+        GLASS_BOTTLE if super::config::lava_bottle_enabled() => try_fill_lava_bottle(ctx).is_some(),
+        _ => false,
+    }
 }
 
 fn try_fill_lava_bottle(ctx: &PreUseRay<'_>) -> Option<()> {
-    let stack: super::MobNbt = fastnbt::from_bytes(ctx.stack_nbt).ok()?;
-    if !matches!(stack.get("id"), Some(fastnbt::Value::String(id)) if id == GLASS_BOTTLE)
-        || !super::config::lava_bottle_enabled()
-    {
-        return None;
-    }
     let delta: [f64; 3] = std::array::from_fn(|axis| ctx.end[axis] - ctx.eye[axis]);
     let length = delta.iter().map(|n| n * n).sum::<f64>().sqrt();
     if length <= 0.0 {
@@ -134,18 +144,11 @@ fn feed_rabbit(click: &mut UseMob<'_>) -> UseResult {
         super::random(FLOAT_ROLLS),
     )
     .unwrap_or(false);
-    let (Some(view), Ok(es)) = (rabbit.view(), entities::require()) else {
-        return UseResult::Fail;
-    };
     if convert {
-        let Some(id) = m.spawn(click.world, super::bunfungus::KIND, view.position) else {
-            return UseResult::Fail;
-        };
-        if !rabbit.discard() {
-            es.with_entity(click.world, id, |e| e.discard());
+        if !super::bunfungus::convert_rabbit(click.world, rabbit) {
             return UseResult::Fail;
         }
-    } else if let Ok(fx) = effects::require() {
+    } else if let (Ok(fx), Some(view)) = (effects::require(), rabbit.view()) {
         let mut at = view.position;
         let body = rabbit.body();
         at[1] += body.as_ref().map_or(0.3, |b| (b.max[1] - b.min[1]) * 0.6);
@@ -168,6 +171,11 @@ fn feed_rabbit(click: &mut UseMob<'_>) -> UseResult {
 }
 
 fn use_special_item(click: &mut UseMob<'_>) -> UseResult {
+    // ServerEvents.onInteractWithEntity runs before held-item interactions,
+    // including empty-hand clicks on ordinary animals, not just AM targets.
+    if super::pack6h_lasso::interact(click) == UseResult::Success {
+        return UseResult::Success;
+    }
     match feed_ender_flu(click) {
         UseResult::Pass => {}
         result => return result,
@@ -431,7 +439,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let fireproof = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
     interaction::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_pre_use_ray(reg, fill_lava_bottle)?;
+        .on_pre_use_ray(reg, vanilla_use)?;
     fireproof.add_item(
         reg,
         &Item {

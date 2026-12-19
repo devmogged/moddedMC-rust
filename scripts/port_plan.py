@@ -394,7 +394,15 @@ def factory_checks(outputs, events):
             handler = port_actions.key(hook)
             action = events.get("actions", {}).get(handler, {})
             sdk = sorted({mapping[t]["candidate"] for t in hook["targets"] if t in mapping})
-            status = ("client_only" if hook["client_only"] else "ambiguous" if len(sdk) != 1
+            task = events.get("triage", {}).get(handler, {})
+            if task.get("evidence") == "stale":
+                checks[key] = dict(status="stale", handler=handler, sdk=sdk)
+                continue
+            native = task.get("native_operation")
+            if native:
+                sdk = [native]
+            unresolved = len(sdk) != 1 or (not native and task.get("sdk_review"))
+            status = ("client_only" if hook["client_only"] else "ambiguous" if unresolved
                       else "linked" if action.get("scenarios") else "unlinked")
             checks[key] = dict(status=status, handler=handler, sdk=sdk, **action)
         output["checks"] = checks
@@ -425,6 +433,7 @@ def build(data, native, entries):
         event_counts = Counter(hook["kind"] for hook in events["hooks"])
         event_counts.update(hook["phase"] for hook in events["hooks"] if "phase" in hook)
         event_counts["triage"] = port_hooks.triage_counts(events)
+        event_counts["sites"] = events["triage"]
         event_counts["modules"] = len(events["modules"])
         event_counts["config"] = sum(map(len, events["config"].values()))
         if "actions" in events:
@@ -532,6 +541,22 @@ def summary(report, limit):
         print(f"{len(row['items']['supported']):5} {len(row['blocks']['supported']):6} {len(row['crops']['supported']):5} "
               f"{len(row['entities']['supported']):4} {len(row['entities']['eggs']):4} {row['goals']['supported']:5} "
               f"{ready:5} {data.total()-ready:6}  {source} -> {port}")
+        tasks = [(site, task) for site, task in row["hooks"].get("sites", {}).items()
+                 if (task.get("mechanic") and not task["mechanic"]["checked"]) or task.get("name_only_scenarios")]
+        if tasks:
+            print(f"    {len(tasks)} handler review leads (not test results).")
+            for site, task in tasks[:limit]:
+                print(f"      {site} [{task['activity']}/{task['evidence']}]")
+                if gap := task.get("mechanic"):
+                    print(f"        MECHANICS.md:{gap['line']} {gap['heading']} / {gap['label']}")
+                if native := task.get("native_operation"):
+                    print("        Reviewed SDK operation: " + native)
+                elif task["operations"]:
+                    print("        SDK candidates: " + ", ".join(task["operations"]))
+                if task.get("scenarios"):
+                    print("        Linked scenarios: " + ", ".join(task["scenarios"]))
+                if task.get("name_only_scenarios"):
+                    print("        Name matches only: " + ", ".join(task["name_only_scenarios"]))
         refs = row["registry_references"]
         if refs and refs["missing"]:
             print(f"    {len(refs['missing'])} native references need review against the engine registries.")

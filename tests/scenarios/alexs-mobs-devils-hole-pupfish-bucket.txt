@@ -1,0 +1,65 @@
+# EntityDevilsHolePupfish carries BucketScale and BabyAge, not its previous chase partner or feeding route.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1025 105 1025
+cmd fill 1024 104 1024 1028 104 1029 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1028 108 1029 minecraft:air
+await 15 Successfully filled|No blocks were filled
+bot expect block-within 15 1025 104 1027 minecraft:stone
+await 20 ^\[bot\] expect block ok 1025 104 1027
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 1025 105 1027 minecraft:water
+cmd summon minecraft:cod 1025.5 105 1027.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1f,data:{moddedmc:{mob:"alexsmobs:devils_hole_pupfish"}}}
+cmd tick sprint 5t
+await 30 commands\.tick\.sprint\.report
+# Start the transfer between two ticks so there is no intervening path update.
+cmd data modify entity @e[type=alexsmobs:devils_hole_pupfish,limit=1] data."alexsmobs:devils_hole_pupfish".state set value '{"scale":0.75,"baby_age":-11,"breed":false,"chase_cooldown":220,"chase_delay":31,"partner":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"driver":true,"chase_time":22,"feed_delay":99,"feed_time":4,"feed_limit":12,"destination":[87,55,33],"swim_destination":[32,56,12],"air":443}'
+await-cmd 5 scale\\?":0\.75,.*baby_age\\?":-11,.*chase_cooldown\\?":220,.*partner\\?":\[1 && data get entity @e[type=alexsmobs:devils_hole_pupfish,limit=1] data."alexsmobs:devils_hole_pupfish".state
+cmd gamemode survival tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+await-cmd 10 following entity data: "minecraft:water_bucket" && data get entity tester Inventory[{Slot:0b}].id
+# A server-side selector can match before the bot has received the spawn.
+bot expect entity-within 15 minecraft:cod near 1025.5 105 1027.5 within 5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:cod .*\(1 visible\)
+bot use-entity cod 1025.5 105 1027.5 main
+await-cmd 10 following entity data: "alexsmobs:devils_hole_pupfish_bucket" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 ^Test passed && execute unless entity @e[type=alexsmobs:devils_hole_pupfish]
+await-cmd 5 scale\\?":0\.75,.*baby_age\\?":-11,.*chase_cooldown\\?":220,.*partner\\?":\[1 && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".state
+cmd setblock 1025 105 1027 minecraft:air
+cmd tick unfreeze
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+bot hotbar 0
+await-cmd 10 following entity data: "alexsmobs:devils_hole_pupfish_bucket" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 scale\\?":0\.75,.*baby_age\\?":-11,.*chase_cooldown\\?":220,.*partner\\?":\[1 && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".state
+cmd tick freeze
+await 10 The game is frozen
+bot look 0 39
+bot use-item main
+await-cmd 10 following entity data: "minecraft:bucket" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:devils_hole_pupfish]
+await-cmd 5 scale\\?":0\.75,.*baby_age\\?":-11,.*breed\\?":false,.*chase_cooldown\\?":0,.*partner\\?":null,.*driver\\?":false,.*feed_time\\?":0,.*destination\\?":null,.*swim_destination\\?":null && data get entity @e[type=alexsmobs:devils_hole_pupfish,limit=1] data."alexsmobs:devils_hole_pupfish".state
+await-cmd 5 following entity data: 1(\.0)?f$ && data get entity @e[type=alexsmobs:devils_hole_pupfish,limit=1] Health
+await-cmd 5 following entity data: 1b$ && data get entity @e[type=alexsmobs:devils_hole_pupfish,limit=1] FromBucket
+# The fish grows again only once released into the new world.
+cmd tick sprint 1t
+await 20 commands\.tick\.sprint\.report
+await-cmd 5 baby_age\\?":-10, && data get entity @e[type=alexsmobs:devils_hole_pupfish,limit=1] data."alexsmobs:devils_hole_pupfish".state
+await-cmd 5 is 0\.75$ && attribute @e[type=alexsmobs:devils_hole_pupfish,limit=1] minecraft:scale base get
+cmd tick unfreeze
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

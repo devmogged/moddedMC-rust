@@ -7,6 +7,7 @@ import zipfile
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
+import port_actions
 import port_batch
 import port_goals
 import port_native
@@ -144,6 +145,41 @@ fn play() {
         with self.assertRaisesRegex(ValueError, "release changed"):
             port_plan.build({"releases": [dict(sha256="a", port="demo", previous_sha256=None)]},
                             {"releases": [dict(sha256="b")]}, [dict(port="demo", jar=str(self.jar()))])
+
+    def test_plan_preserves_exact_event_and_open_mechanic_without_claiming_a_pass(self):
+        impact = "net/minecraftforge/event/entity/ProjectileImpactEvent"
+        annotation = "net/minecraftforge/eventbus/api/SubscribeEvent"
+        self.compile_fixture({
+            annotation: "public @interface SubscribeEvent {}",
+            impact: "public class ProjectileImpactEvent {}",
+            "demo/Listener": """public class Listener {
+                @net.minecraftforge.eventbus.api.SubscribeEvent
+                public void onImpact(net.minecraftforge.event.entity.ProjectileImpactEvent event) {}
+                public void onImpact(int notAnEvent) {}
+            }""",
+        })
+        jar = self.jar()
+        with zipfile.ZipFile(jar, "a") as archive:
+            archive.write(self.root / "demo/Listener.class", "demo/Listener.class")
+        tests = self.root / "tests"
+        (tests / "scenarios").mkdir(parents=True)
+        (tests / "scenarios/step.txt").touch()
+        (self.root / "docs").mkdir()
+        (self.root / "docs/MECHANICS.md").write_text("## Creatures\n- [ ] Movement\n")
+        handler = f"demo/Listener.onImpact(L{impact};)V"
+        action = dict(mechanic=["Creatures", "Movement"], scenarios=["step"], review="First contact.")
+        (self.root / "hook-checks.json").write_text(json.dumps({handler: action}))
+        with patch.object(port_actions, "TESTS", tests):
+            report = self.plan(jar, "--port-dir", str(self.root))
+        hooks = report["releases"][0]["hooks"]
+        self.assertEqual(hooks["triage"], {"unknown/linked": 1})
+        self.assertEqual(list(hooks["sites"]), [handler])
+        task = hooks["sites"][handler]
+        self.assertEqual((task["kinds"], task["targets"]), (["subscriber"], [impact]))
+        self.assertEqual(task["operations"], ["moddedmc:mobs.on_projectile_impact"])
+        self.assertEqual(task["scenarios"], ["step"])
+        self.assertEqual(task["mechanic"], dict(heading="Creatures", label="Movement", line=2, checked=False))
+        self.assertNotIn("passed", task)
 
     def test_missing_handler_and_check_require_review(self):
         manifest = self.root / "hook-checks.json"

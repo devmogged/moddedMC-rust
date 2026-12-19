@@ -4,10 +4,12 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects,
     entities::{self, Entity, EntityChange},
-    interaction::{ItemUse, ItemUseStagePhase, UseMob, UseResult},
+    interaction::{self, ItemUse, ItemUseStagePhase, PreUseRay, UseMob, UseResult},
     items::{self, Item},
     mob_ai,
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    player_swing,
+    player_transactions::{self, SlotEdit},
 };
 use serde::{Deserialize, Serialize};
 
@@ -74,7 +76,13 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     world.require_extension(WorldExtension::Survival)?;
     world.require_extension(WorldExtension::SkyLight)?;
     world.require_extension(WorldExtension::RawBrightness)?;
-    mobs::require()?.require_extension(mobs::MobsExtension::MovementCollision)?;
+    entities::require()?.require_extension(entities::EntitiesExtension::Movement)?;
+    entities::require()?.require_extension(entities::EntitiesExtension::FluidDepths)?;
+    entities::require()?.require_extension(entities::EntitiesExtension::PlayerInventory)?;
+    player_transactions::require()?;
+    player_swing::require()?;
+    interaction::require()?.require_extension(interaction::InteractionExtension::BlockUse)?;
+    mobs::require_physics()?;
     mobs::require_fish_buckets()?.require_preserved_data()?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_presentation()?;
@@ -151,22 +159,7 @@ fn sponge_removes_rainbow(item: &str, kind: i32) -> bool {
     item == "minecraft:sponge" && kind > 0
 }
 
-// ServerEvents.java:399-410: a dry sponge removes the effect and becomes wet.
-pub(super) fn remove_rainbow(click: &mut UseMob<'_>) -> UseResult {
-    let (Some(target), Some(_)) = (click.mob, click.player) else {
-        return UseResult::Pass;
-    };
-    let Some(item) = click
-        .stack
-        .read()
-        .and_then(|b| super::pack2_items::item(&b))
-    else {
-        return UseResult::Pass;
-    };
-    let kind = read_rainbow(target);
-    if !sponge_removes_rainbow(&item, kind) {
-        return UseResult::Pass;
-    }
+fn wet_sponge() -> Option<Vec<u8>> {
     let wet = super::MobNbt::from([
         (
             "id".into(),
@@ -174,18 +167,110 @@ pub(super) fn remove_rainbow(click: &mut UseMob<'_>) -> UseResult {
         ),
         ("count".into(), fastnbt::Value::Int(1)),
     ]);
-    let Ok(bytes) = fastnbt::to_bytes(&wet) else {
+    fastnbt::to_bytes(&wet).ok()
+}
+
+// ServerEvents.onUseItemAir: a miss washes the player, never a targeted block.
+// Only an empty offhand may fall back to the selected main-hand stack.
+pub(super) fn wash_self(ctx: &PreUseRay<'_>, held: Option<super::MobNbt>) -> Option<()> {
+    if ctx.block.is_some() || (held.is_none() && ctx.main_hand) {
+        return None;
+    }
+    let player = ctx.player;
+    let kind = read_rainbow(player);
+    if kind <= 0 {
+        return None;
+    }
+    let slot = if ctx.main_hand || held.is_none() {
+        player.player_selected_slot()?
+    } else {
+        40
+    };
+    let fallback;
+    let (before, stack) = match held {
+        Some(stack) => (ctx.stack_nbt, stack),
+        None => {
+            fallback = player.player_inventory_stack(slot)?;
+            (fallback.as_slice(), fastnbt::from_bytes(&fallback).ok()?)
+        }
+    };
+    let fastnbt::Value::String(id) = stack.get("id")? else {
+        return None;
+    };
+    if !sponge_removes_rainbow(id, kind) {
+        return None;
+    }
+    let mode = mobs::require().ok()?.game_mode(player)?;
+    let remaining = super::pack2_items::debit_one(stack)?;
+    let wet = wet_sponge()?;
+    let tx = player_transactions::require().ok()?;
+    let interaction = interaction::require().ok()?;
+    let swing = player_swing::require().ok()?;
+    let actor = player.as_player()?;
+    if !(0..=2).contains(&mode) || !set_rainbow(player, 0) {
+        return None;
+    }
+    // PreUseRay lends a snapshot, not a mutable hand. Debit the exact slot
+    // before ordinary inventory insertion (or a loose wet sponge on overflow).
+    let swap = |expected: &[u8], replacement: &[u8]| {
+        tx.compare(
+            ctx.world,
+            player,
+            &[SlotEdit {
+                slot,
+                expected,
+                replacement,
+            }],
+            None,
+        )
+    };
+    if mode != 1 && !swap(before, &remaining) {
+        set_rainbow(player, kind);
+        return None;
+    }
+    if !interaction.give(player, &wet) {
+        if mode != 1 {
+            swap(&remaining, before);
+        }
+        set_rainbow(player, kind);
+        return None;
+    }
+    swing.swing(actor, true);
+    Some(())
+}
+
+// ServerEvents.java:399-410: a dry sponge removes the effect and becomes wet.
+pub(super) fn remove_rainbow(click: &mut UseMob<'_>) -> UseResult {
+    let (Some(target), Some(_)) = (click.mob, click.player) else {
+        return UseResult::Pass;
+    };
+    let Some(dry) = click.stack.read() else {
+        return UseResult::Pass;
+    };
+    let Some(item) = super::pack2_items::item(&dry) else {
+        return UseResult::Pass;
+    };
+    let kind = read_rainbow(target);
+    if !sponge_removes_rainbow(&item, kind) {
+        return UseResult::Pass;
+    }
+    let Some(bytes) = wet_sponge() else {
         return UseResult::Fail;
     };
     if !set_rainbow(target, 0) {
         return UseResult::Fail;
     }
-    if !click.give(&bytes) {
-        set_rainbow(target, kind);
-        return UseResult::Fail;
-    }
+    // 1.22.9 debits before insertion. If this was the only dry sponge,
+    // the used slot can now take the wet one even in a full inventory.
     if !click.creative {
         click.stack.shrink(1);
+    }
+    if !click.give(&bytes) {
+        if !click.creative {
+            click.stack.write(&dry);
+        }
+        set_rainbow(target, kind);
+        return UseResult::Fail;
     }
     UseResult::Success
 }
@@ -283,15 +368,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         super::spawn_rule,
     )?;
     m.on_death(reg, KIND, death)?;
-    items::require().map_err(missing)?.add_item(
-        reg,
-        &Item {
-            id: BUCKET,
-            display_name: "Bucket of Comb Jelly",
-            carrier: "minecraft:cod_bucket",
-            model: "minecraft:item/cod_bucket",
-        },
-    )?;
+    super::fish_bucket::register_cod_carrier(reg, BUCKET, "Bucket of Comb Jelly")?;
     let buckets = mobs::require_fish_buckets().map_err(missing)?;
     buckets.bind(reg, BUCKET, KIND)?;
     buckets.preserve_data(reg, BUCKET, BUCKET_STATE, bucket_released)?;
@@ -416,10 +493,7 @@ fn swim_motion(
     collided: bool,
     pitch: f32,
 ) -> ([f64; 3], f32) {
-    // Java travel applies drag before the entity's tick adds its next movement.
-    motion[0] *= 0.9;
-    motion[1] *= 0.6;
-    motion[2] *= 0.9;
+    // EntityCombJelly.travel already applied drag. Only add the new tick impulses here.
     if shallow {
         motion[1] -= 0.02;
     } else if let Some(d) = target {
@@ -483,22 +557,21 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 s.target = Some(center(q));
             }
         }
-        // shortcut: the host exposes block fluids but not the exact submerged fluid height.
-        let top = Pos {
-            y: (v.position[1] + 0.8).floor() as i32,
-            ..p
-        };
-        let shallow = !water(world, p) || !water(world, top);
+        // EntityCombJelly.tick compares actual fluid height with the full body.
+        // A flowing layer and a submerged floor contact must not act like a wall.
+        let height = mob
+            .body()
+            .map_or(f64::from(0.8_f32), |b| b.max[1] - b.min[1]);
+        let shallow = mob.fluid_depths().is_some_and(|[depth, _]| depth < height);
         if shallow {
             s.target = None;
         }
         let target = s.target.map(|at| delta(v.position, at));
-        // shortcut: movement_collided is the native collision flag, not a separate horizontal flag.
         let (motion, pitch) = swim_motion(
             v.motion,
             target,
             shallow,
-            m.movement_collided(mob).unwrap_or(false),
+            mob.horizontal_collision().unwrap_or(false),
             s.pitch,
         );
         s.pitch = pitch;
@@ -524,4 +597,20 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         );
     }
     super::fish_bucket::save(mob, BUCKET_STATE, &s);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::swim_motion;
+
+    #[test]
+    fn a_sheet_of_water_sinks_the_jelly_but_only_a_wall_lifts_it() {
+        let after_travel = [0.09, 0., 0.];
+        let (free, _) = swim_motion(after_travel, None, false, false, 0.);
+        assert_eq!(free, after_travel);
+        let (surface, _) = swim_motion(after_travel, Some([1., 0., 0.]), true, false, 0.);
+        assert_eq!(surface, [0.09, -0.02, 0.]);
+        let (wall, _) = swim_motion(after_travel, None, false, true, 0.);
+        assert_eq!(wall, [0.09, f64::from(0.2_f32), 0.]);
+    }
 }

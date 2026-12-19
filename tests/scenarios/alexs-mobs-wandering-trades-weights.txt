@@ -1,0 +1,37 @@
+# Disable the three source species at startup. Other products, even crocodile scutes, must remain available.
+mods target/mods/alexs-mobs.mmc
+datapack tests/fixtures/alexs-mobs-trades alexs-mobs-trades
+config-file ../fixtures/alexs-mobs-settings/no-trade-species.json alexs-mobs/spawns.json
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1027 299 1027
+cmd fill 1024 299 1024 1034 299 1034 minecraft:stone
+await-cmd 12 ^Test passed && execute if block 1027 299 1027 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+# Leave the welcome Animal Dictionary in its own slot; trade with an empty hand.
+bot hotbar 1
+cmd tp tester 1027.5 300 1027.5
+cmd summon minecraft:wandering_trader 1027.5 300 1029.5 {NoAI:1b,DespawnDelay:48000,Tags:["roving"]}
+bot expect entity-within 15 minecraft:wandering_trader near 1027.5 300 1027.5 within 4 count 1
+await 20 ^\[bot\] expect entity ok minecraft:wandering_trader .*\(1 visible\)
+bot use-entity wandering_trader 1027.5 300 1029.5 main
+await-cmd 10 ^Test passed && execute if data entity @e[tag=roving,limit=1] Offers.Recipes[{buy:{id:"minecraft:emerald",count:1},sell:{id:"minecraft:bread",count:1}}]
+await-cmd 5 ^Test passed && execute if data entity @e[tag=roving,limit=1] Offers.Recipes[{buy:{id:"minecraft:emerald",count:4},sell:{id:"alexsmobs:animal_dictionary",count:1},maxUses:2,xp:1,priceMultiplier:0.05f}]
+await-cmd 5 ^Test passed && execute if data entity @e[tag=roving,limit=1] Offers.Recipes[{buy:{id:"minecraft:emerald",count:3},sell:{id:"alexsmobs:acacia_blossom",count:2},maxUses:2,xp:1,priceMultiplier:0.05f}]
+await-cmd 5 ^Test passed && execute unless data entity @e[tag=roving,limit=1] Offers.Recipes[{sell:{id:"alexsmobs:cockroach_ootheca"}}]
+await-cmd 5 ^Test passed && execute unless data entity @e[tag=roving,limit=1] Offers.Recipes[{sell:{id:"alexsmobs:blobfish_bucket"}}]
+await-cmd 5 ^Test passed && execute unless data entity @e[tag=roving,limit=1] Offers.Recipes[{sell:{id:"alexsmobs:crocodile_egg"}}]
+await-cmd 5 ^Test passed && execute if data entity @e[tag=roving,limit=1] Offers.Recipes[{buy:{id:"minecraft:emerald",count:1},sell:{id:"alexsmobs:bear_fur",count:1},maxUses:2,xp:1,priceMultiplier:0.05f}]
+await-cmd 5 ^Test passed && execute if data entity @e[tag=roving,limit=1] Offers.Recipes[{buy:{id:"minecraft:emerald",count:5},sell:{id:"alexsmobs:crocodile_scute",count:1},maxUses:2,xp:1,priceMultiplier:0.05f}]
+await-cmd 5 ^Test passed && execute if data entity @e[tag=roving,limit=1] Offers.Recipes[{buy:{id:"minecraft:emerald",count:1},sell:{id:"alexsmobs:roadrunner_feather",count:2},maxUses:2,xp:2,priceMultiplier:0.05f}]
+await-cmd 5 ^Test passed && execute if data entity @e[tag=roving,limit=1] Offers.Recipes[{buy:{id:"minecraft:emerald",count:1},sell:{id:"alexsmobs:mosquito_larva",count:3},maxUses:5,xp:1,priceMultiplier:0.05f}]
+await-cmd 5 ^Test passed && execute if data entity @e[tag=roving,limit=1] Offers.Recipes[{buy:{id:"minecraft:emerald",count:20},sell:{id:"alexsmobs:sombrero",count:1},maxUses:1,xp:1,priceMultiplier:0.05f}]
+await-cmd 5 ^Test passed && execute if data entity @e[tag=roving,limit=1] Offers.Recipes[{buy:{id:"minecraft:emerald",count:1},sell:{id:"alexsmobs:banana_peel",count:2},maxUses:1,xp:1,priceMultiplier:0.05f}]
+await-cmd 5 ^Test passed && execute if data entity @e[tag=roving,limit=1] Offers.Recipes[{buy:{id:"minecraft:emerald",count:5},sell:{id:"alexsmobs:blood_sac",count:2},maxUses:3,xp:1,priceMultiplier:0.05f}]
+bot inventory-close
+reject (?i)panic|panicked|failed to register|invalid .*settings.json|invalid .*spawns.json|\[bot\] error
+bot quit
+stop

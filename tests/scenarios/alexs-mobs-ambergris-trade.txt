@@ -1,0 +1,54 @@
+# ServerEvents.onTradeSetup + EmeraldsForItemsTrade: one ambergris buys 20 emeralds.
+# The datapack supplies only bread; the second apprentice offer must come from the mod.
+mods target/mods/alexs-mobs.mmc
+datapack tests/fixtures/alexs-mobs-trades alexs-mobs-trades
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1027 299 1027
+cmd fill 1024 299 1024 1034 299 1034 minecraft:stone
+await-cmd 12 ^Test passed && execute if block 1027 299 1027 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+# Leave the welcome Animal Dictionary in its own slot; trade with an empty hand.
+bot hotbar 1
+cmd tp tester 1027.5 300 1027.5
+cmd item replace entity tester hotbar.2 with alexsmobs:ambergris
+await-cmd 8 following entity data: "alexsmobs:ambergris" && data get entity tester Inventory[{Slot:2b}].id
+cmd summon minecraft:villager 1027.5 300 1029.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:fisherman",level:1},Tags:["novice"]}
+cmd summon minecraft:villager 1029.5 300 1027.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:fisherman",level:2},Tags:["apprentice"]}
+bot expect entity-within 15 minecraft:villager near 1027.5 300 1027.5 within 4 count 2
+await 20 ^\[bot\] expect entity ok minecraft:villager .*\(2 visible\)
+bot use-entity villager 1027.5 300 1029.5 main
+await-cmd 10 ^Test passed && execute if data entity @e[tag=novice,limit=1] Offers.Recipes[{sell:{id:"minecraft:bread"}}] unless data entity @e[tag=novice,limit=1] Offers.Recipes[{buy:{id:"alexsmobs:ambergris"}}]
+bot inventory-close
+bot use-entity villager 1029.5 300 1027.5 main
+await-cmd 10 ^Test passed && execute if data entity @e[tag=apprentice,limit=1] Offers.Recipes[{sell:{id:"minecraft:bread"}}]
+await-cmd 5 ^Test passed && execute if data entity @e[tag=apprentice,limit=1] Offers.Recipes[{buy:{id:"alexsmobs:ambergris",count:1},sell:{id:"minecraft:emerald",count:20},maxUses:3,xp:4,priceMultiplier:0.05f}]
+# Take the actual merchant result, not just the NBT offer. A merchant screen
+# has three slots before the player inventory; hotbar.2 is therefore slot 32.
+wait 0.5
+bot inventory-click 32 left
+bot inventory-click 0 left
+wait 0.5
+bot expect slot 2 minecraft:emerald 20
+bot inventory-click 2 shift-left
+await-cmd 8 following entity data: 1$ && data get entity @e[tag=apprentice,limit=1] Offers.Recipes[{buy:{id:"alexsmobs:ambergris"}}].uses
+bot inventory-close
+await-cmd 8 Found 20 matching && clear tester minecraft:emerald 0
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{id:"alexsmobs:ambergris"}].count
+reject (?i)panic|panicked|failed to register|\[bot\] error
+bot quit
+stop
+start
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 Found 20 matching && clear tester minecraft:emerald 0
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{id:"alexsmobs:ambergris"}].count
+await-cmd 25 ^Test passed && execute if data entity @e[tag=apprentice,limit=1] Offers.Recipes[{buy:{id:"alexsmobs:ambergris",count:1},sell:{id:"minecraft:emerald",count:20},maxUses:3,xp:4,priceMultiplier:0.05f}]
+await-cmd 8 following entity data: 1$ && data get entity @e[tag=apprentice,limit=1] Offers.Recipes[{buy:{id:"alexsmobs:ambergris"}}].uses
+reject (?i)panic|panicked|failed to register|\[bot\] error
+bot quit
+stop

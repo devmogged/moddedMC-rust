@@ -277,7 +277,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             goal_phase::CONTINUE => {
                 target.is_none()
-                    && mobs::require().is_ok_and(|m| m.movement_collided(mob) != Some(true))
+                    && mob.horizontal_collision() != Some(true)
                     && s.destination
                         .is_some_and(|at| distance2(v.position, at) >= 4.)
             }
@@ -385,7 +385,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_loot()?.require_select_default()?;
     mobs::require_lifecycle()?;
     let m = mobs::require()?;
-    m.require_extension(MobsExtension::MovementCollision)?;
     m.require_extension(MobsExtension::Taming)?;
     mob_ai::require()?.require_extension(MobAiExtension::Combat)?;
     mob_ai::require_goal_control()?;

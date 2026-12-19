@@ -1,0 +1,67 @@
+# Real 26.3 menu changes displayed hand dominance; core uses normal grip and release packets.
+# Separate body-position recording from the arc's forward wall collision. Default renderer only.
+seed 23410
+area 1023 104 1023 1030 112 1039
+properties gamemode=creative
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1025 1025
+cmd fill 1024 104 1024 1028 104 1038 minecraft:stone
+cmd fill 1024 105 1024 1028 108 1038 minecraft:air
+cmd fill 1024 105 1033 1028 108 1033 minecraft:stone
+cmd scoreboard objectives add sd_hand dummy
+cmd scoreboard players set left_origin sd_hand 701
+cmd scoreboard players set right_origin sd_hand 702
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1025.5,105,1025.5],"yaw":0,"pitch":-3}
+client open_screen {"screen":"pause"}
+client screen_click {"label":"Options..."}
+client screen_click {"label":"Skin Customization..."}
+client screen_click {"label":"Main Hand: Right"}
+client read_screen {"button_label":"Main Hand: Left","expected_class":"net.minecraft.client.gui.screens.options.SkinCustomizationScreen"}
+client assert_result {"pointer":"/button/label","equals":"Main Hand: Left"}
+client screen_click {"label":"Done"}
+client screen_click {"label":"Done"}
+client screen_click {"label":"Back to Game"}
+client read_screen {"expected_class":null}
+client camera {"pos":[1025.5,105,1025.5],"yaw":0,"pitch":-3}
+cmd gamemode survival TestClient
+client-step 2 hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with alexsmobs:squid_grapple
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect "alexsmobs:squid_grapple"
+client use {"phase":"hold","ticks":2}
+tick 24
+client use {"phase":"release"}
+client wait_ticks {"ticks":2}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect data: 1$
+cmd execute if entity @e[type=alexsmobs:squid_grapple,x=1025.76,y=106.37,z=1025.65,distance=..0.06] run scoreboard players get left_origin sd_hand
+expect left_origin has .*sd_hand
+tick 5
+cmd execute if entity @e[type=alexsmobs:squid_grapple,x=1025.5,y=106.5,z=1032.95,distance=..0.05]
+expect ^Test passed
+client sneak {"phase":"hold","ticks":2}
+tick 25
+client sneak {"phase":"release"}
+cmd execute unless entity @e[type=alexsmobs:squid_grapple]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[1025.5,105,1025.5],"yaw":0,"pitch":-3}
+cmd item replace entity TestClient weapon.offhand with alexsmobs:squid_grapple
+cmd data get entity TestClient Inventory[{Slot:-106b}].id
+expect "alexsmobs:squid_grapple"
+client use {"phase":"hold","ticks":2}
+tick 24
+client use {"phase":"release"}
+client wait_ticks {"ticks":2}
+cmd data get entity TestClient Inventory[{Slot:-106b}].components."minecraft:damage"
+expect data: 1$
+cmd execute if entity @e[type=alexsmobs:squid_grapple,x=1025.24,y=106.37,z=1025.65,distance=..0.06] run scoreboard players get right_origin sd_hand
+expect right_origin has .*sd_hand
+tick 5
+cmd execute if entity @e[type=alexsmobs:squid_grapple,x=1025.5,y=106.5,z=1032.95,distance=..0.05]
+expect ^Test passed
+client disconnect
+stop

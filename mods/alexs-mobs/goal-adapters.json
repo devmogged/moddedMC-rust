@@ -95,6 +95,7 @@
     "species": [
       "alexsmobs:alligator_snapping_turtle",
       "alexsmobs:anaconda",
+      "alexsmobs:lobster",
       "alexsmobs:terrapin"
     ]
   },
@@ -126,8 +127,18 @@
     "species": [
       "alexsmobs:alligator_snapping_turtle",
       "alexsmobs:anaconda",
+      "alexsmobs:lobster",
       "alexsmobs:murmur",
       "alexsmobs:terrapin"
     ]
+  },
+  {
+    "bind": "com/github/alexthe666/alexsmobs/entity/ai/BottomFeederAIWander",
+    "sha256": "c037c5783d2610caa8dd2f5d1a74d17bb10be4fd1b2be4fa7025822c3a134b8d",
+    "descriptor": "(Lnet/minecraft/world/entity/PathfinderMob;DII)V",
+    "ranges": [[1.0, 1.0], [10, 10], [50, 50]],
+    "rust": "crate::wander::BottomFeeder",
+    "controls": ["MOVE", "REDUCED_TICK"],
+    "species": ["alexsmobs:lobster"]
   }
 ]

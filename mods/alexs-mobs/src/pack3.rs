@@ -1890,6 +1890,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     moddedmc_api::wandering_trades::require()?;
     super::pack3_peel::require()?;
     super::pack3_pouch::require()?;
+    moddedmc_api::player_transactions::require()?;
+    entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
     content::require()?.require_extension(content::WorldExtension::Survival)?;
     content::require()?.require_extension(content::WorldExtension::DescribeState)?;
     content::require()?.require_extension(content::WorldExtension::BlockSolid)?;
@@ -1914,7 +1916,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(mobs::MobsExtension::OffspringInitialization)?;
     mobs::require()?.require_extension(mobs::MobsExtension::ProjectileImpacts)?;
     mobs::require()?.require_extension(mobs::MobsExtension::CriterionTriggers)?;
-    mobs::require()?.require_extension(mobs::MobsExtension::MovementCollision)?;
     mobs::require()?.require_extension(mobs::MobsExtension::CombatHistory)?;
     mobs::require()?.require_rider_offset()?;
     mobs::require()?.require_extension(mobs::MobsExtension::ControlledProjectiles)?;

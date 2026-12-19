@@ -1,0 +1,26 @@
+# Skelewag: underwater stab and slash keyframes
+
+Pinned Alex's Mobs 1.22.9 [`EntitySkelewag.java`](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/entity/EntitySkelewag.java#L143-L157), source blob `f34d34981223506f31e951566f8526380717acf0`. The direct stab uses base attack damage at animation tick 7. The 25-tick slash checks ticks 5, 10, 15 and 20, and applies half damage to eligible living entities in the target's expanded bounding box; passengers and allies are exempt. The native test below covers the first slash keyframe and a direct passenger, not all four pulses or every ally/vehicle relation.
+
+The existing `skelewag.rs` blob `3728c2057a3adb0674af689cd6c07c720e4cfd31` supplies the callbacks. No runtime, importer or engine edits are needed for this receipt.
+
+## Native receipt
+
+**First run passed: 20 checks, one clean boot, exit 0.** Only Alex's Mobs on a fresh, private Java-loopback world, seed 23410, simulation distance 4. No runtime spawns, random block ticks, Bedrock authentication/listener, NetherNet, telemetry or updates. No upstream server or graphical client.
+
+Two separate submerged specimens start one tick before their tested keyframes. The fixture seeds the animation state to remove selection randomness but does not set an attack target. The designated pigs deal one actual mob-attack damage each to establish revenge. Both loaded Skelewag identities, starting health of every pig and the in-area mounted passenger are checked independently. The two specimens reach the exact keyframes with no previous damage; one additional native tick applies:
+
+| Keyframe | Designated target | Adjacent non-target | Outside sweep | In-area rider |
+| --- | --- | --- | --- | --- |
+| Stab tick 7 | 10 → 7 | 10 → 10 | — | — |
+| Slash tick 5 | 10 → 8.5 | 10 → 8.5 | 10 → 10 | 10 → 10, still mounted |
+
+The slash bystander is beyond an attacker-centered two-block expansion but within the target-centered expansion. The fixture uses NoAI to isolate damage along the existing callback; it does not prove spontaneous charge/attack selection, the complete pulse cadence through invulnerability, independent occlusion, knockback vectors, spawn/rider probabilities, dry dismount, save/reload of an active attack or animation rendering.
+
+Build/runtime provenance:
+- Runtime code exactly `92092ed847c8a2a1250d44a400dc6ddd5e80bcd2`; the intervening `58e5ba9bf87011466519886b135503a73172b063` adds only a scenario and note. Reused sealed package `74d6bfb36c6b8531ec2c789b2978e67f0f818e8b7b02aa2b7261407ccf398f04`.
+- First-party compatible released Linux pair `b44b8b55aeb14bdba4b1f1689ca9681ce610ffcd`, pinned engine `2c3cf3e7c417c74d7dc4890f304fb7a3cf42ba38`; not a host built from the draft.
+- `pack-dev` SHA-256 `6d3902b2b35c62649deec22a011cdf6af1dfd4a9f6660af833ee1a4d983fc627`; `moddedmc-bot` SHA-256 `7956383ed0f19e8c9ed94733f31cb0f927a977a80fc349e6f7959e924d5f500c`.
+- Scenario SHA-256 `8b2aa38f63ca35ba3d3cbf445e390f254197a6d0ed1d76eab3e2ab80df3d6777`, raw log `c9a318bbcaa193915b4e46b2f7411ef85904eff6a8e5dd8f2d230a46ec6e6da7`, console receipt `d04e8ba914ce70624e90ecde3c04f9c62ab02111a56599c6a6af982661105af4`.
+
+Replay `tests/scenarios/w1-alexs-mobs-skelewag-underwater-keyframes.txt` with `scripts/scenario.ps1`, the verified pair and the matching mod-only archive. Use a fresh isolated `-RunDir`, `-Seed 23410 -SimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -Keep -FailFast`, and the Java-only loopback settings above. No logs, test worlds or compiled artifacts are checked in.

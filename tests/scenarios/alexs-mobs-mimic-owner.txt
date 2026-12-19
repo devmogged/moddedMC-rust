@@ -1,0 +1,81 @@
+# ServerEvents.onLivingDamageEvent: a tamed Mimic Octopus's hit cannot hurt
+# its owner. Confirm the bucket carries that protection but doesn't protect another player.
+# Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd gamemode creative keeper
+cmd tp keeper 1028.5 185 1026.5
+await 15 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd forceload add 1028 1028
+await-cmd 25 ^Test passed && execute if loaded 1028 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 191 1039 minecraft:air
+bot expect block-within 25 1028 184 1028 minecraft:stone
+await 30 ^\[bot\] expect block ok 1028 184 1028
+cmd tick freeze
+await 10 The game is frozen
+cmd gamemode survival keeper
+cmd clear keeper
+bot hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=keeper,gamemode=survival]
+cmd gamerule minecraft:natural_health_regeneration false
+# OfflinePlayer:keeper (same UUID shown as the NBT int array and the pet's bytes).
+await-cmd 5 following entity data: \[I; -1261719165, -973326754, -1588483595, 1320720137\]$ && data get entity keeper UUID
+cmd summon minecraft:cod 1028.5 185 1028.5 {NoAI:1b,Health:8f,CustomName:{text:"Tide"},PersistenceRequired:1b,Tags:["tide"],data:{moddedmc:{mob:"alexsmobs:mimic_octopus"},"alexsmobs:mimic_octopus":{owner:[B;-76b,-53b,-79b,-125b,-59b,-4b,54b,94b,-95b,81b,-87b,-11b,78b,-72b,-105b,9b],form:"guardian",locked:1,upgraded:1,moist:4000}}}
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+bot expect entity-within 20 minecraft:cod near 1028.5 185 1028.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:cod .*\(1 visible\)
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:mimic_octopus,name=Tide]
+await-cmd 5 following entity data: 20f$ && data get entity keeper Health
+cmd damage keeper 3 minecraft:mob_attack by @e[tag=tide,limit=1]
+await-cmd 5 following entity data: 20f$ && data get entity keeper Health
+cmd item replace entity keeper hotbar.0 with minecraft:water_bucket 1
+await-cmd 10 following entity data: "minecraft:water_bucket" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 minecraft:water_bucket 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use-entity cod 1028.5 185 1028.5 main
+await-cmd 10 following entity data: "alexsmobs:mimic_octopus_bucket" && data get entity keeper Inventory[{Slot:0b}].id
+await-cmd 5 following entity data: \[B; -76b, -53b, -79b, -125b, -59b, -4b, 54b, 94b, -95b, 81b, -87b, -11b, 78b, -72b, -105b, 9b\]$ && data get entity keeper Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".owner
+bot expect inventory-within 20 slot 36 alexsmobs:mimic_octopus_bucket 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot look 0 39
+bot use-item main
+await-cmd 10 following entity data: "minecraft:bucket" && data get entity keeper Inventory[{Slot:0b}].id
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:mimic_octopus,name=Tide]
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+cmd damage keeper 3 minecraft:mob_attack by @e[type=alexsmobs:mimic_octopus,limit=1]
+await-cmd 5 following entity data: 20f$ && data get entity keeper Health
+# A second live player gets no immunity from this same pet. A source-free
+# hit on the owner must still work too.
+botstart rival
+await-all 40 \[bot\] joined as rival && rival joined the game
+bot physics manual
+cmd gamemode survival rival
+cmd tp rival 1029.5 185 1026.5
+await 15 \[bot\] teleported to .*1029\.5.*185\.0.*1026\.5
+await-cmd 8 ^Test passed && execute if entity @a[name=rival,gamemode=survival]
+cmd damage rival 3 minecraft:mob_attack by @e[type=alexsmobs:mimic_octopus,limit=1]
+await-cmd 5 following entity data: 17f$ && data get entity rival Health
+await-cmd 5 following entity data: 20f$ && data get entity keeper Health
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+cmd damage keeper 2 minecraft:generic
+await-cmd 5 following entity data: 18f$ && data get entity keeper Health
+# A normal mob has no such owner, even with matching custom data.
+cmd summon minecraft:cod 1031.5 185 1028.5 {NoAI:1b,Tags:["other"],data:{"alexsmobs:mimic_octopus":{owner:[B;-76b,-53b,-79b,-125b,-59b,-4b,54b,94b,-95b,81b,-87b,-11b,78b,-72b,-105b,9b]}}}
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+cmd damage keeper 3 minecraft:mob_attack by @e[tag=other,limit=1]
+await-cmd 5 following entity data: 15f$ && data get entity keeper Health
+botselect rival
+bot quit
+botselect keeper
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

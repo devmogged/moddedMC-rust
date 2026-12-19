@@ -1,0 +1,95 @@
+# Alex's Mobs 1.22.9, EntityMungus.java:199-211, 319-355, 372-378.
+# Stock transformation mode 2. Use separate loaded sections for each death-control animal.
+# The fixture seeds only mushroom charge; the actual damage, clocks, biome write and potato click are native.
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd weather clear
+cmd forceload add 1024 1024 1055 1055
+botstart tester
+await 40 \[bot\] joined as tester
+bot physics manual
+cmd tp tester 1032.5 185 1030.5
+await-cmd 35 ^Test passed$ && execute if loaded 1032 185 1032 if loaded 1048 185 1032 if loaded 1032 185 1048
+cmd fill 1029 184 1029 1035 184 1035 minecraft:stone
+cmd fill 1029 185 1029 1035 190 1035 minecraft:air
+cmd fill 1045 184 1029 1051 184 1035 minecraft:stone
+cmd fill 1045 185 1029 1051 190 1035 minecraft:air
+cmd fill 1029 184 1045 1035 184 1051 minecraft:stone
+cmd fill 1029 185 1045 1035 190 1051 minecraft:air
+await-cmd 12 ^Test passed$ && execute if block 1032 184 1032 minecraft:stone if block 1032 185 1032 minecraft:air if block 1048 184 1032 minecraft:stone if block 1048 185 1032 minecraft:air if block 1032 184 1048 minecraft:stone if block 1032 185 1048 minecraft:air
+await-cmd 12 ^Test passed$ && execute unless biome 1032 185 1032 minecraft:mushroom_fields unless biome 1048 185 1032 minecraft:mushroom_fields unless biome 1032 185 1048 minecraft:mushroom_fields unless biome 1032 201 1032 minecraft:mushroom_fields
+cmd tick freeze
+await 15 The game is frozen
+cmd summon alexsmobs:mungus 1032.5 185 1032.5 {NoAI:1b,NoGravity:1b,OnGround:1b,PersistenceRequired:1b,Age:0,CustomName:{text:"MungusAdultFive"},Tags:["MungusAdultFive"]}
+cmd data merge entity @e[tag=MungusAdultFive,limit=1] {data:{moddedmc:{state:[B;123b,34b,109b,117b,115b,104b,114b,111b,111b,109b,34b,58b,49b,44b,34b,99b,111b,117b,110b,116b,34b,58b,53b,44b,34b,101b,103b,103b,95b,116b,105b,109b,101b,34b,58b,53b,48b,48b,48b,48b,44b,34b,98b,101b,97b,109b,34b,58b,48b,44b,34b,100b,101b,108b,97b,121b,34b,58b,55b,48b,44b,34b,116b,97b,114b,103b,101b,116b,34b,58b,110b,117b,108b,108b,44b,34b,114b,101b,118b,101b,114b,116b,105b,110b,103b,34b,58b,48b,44b,34b,97b,108b,116b,34b,58b,102b,97b,108b,115b,101b,44b,34b,101b,120b,112b,108b,111b,115b,105b,111b,110b,95b,100b,105b,115b,97b,98b,108b,101b,100b,34b,58b,102b,97b,108b,115b,101b,125b]}}}
+await-cmd 10 34b, 99b, 111b, 117b, 110b, 116b, 34b, 58b, 53b, 44b && data get entity @e[tag=MungusAdultFive,limit=1] data.moddedmc.state
+await-cmd 10 following entity data: 0$ && data get entity @e[tag=MungusAdultFive,limit=1] Age
+cmd summon alexsmobs:mungus 1048.5 185 1032.5 {NoAI:1b,NoGravity:1b,OnGround:1b,PersistenceRequired:1b,Age:0,CustomName:{text:"MungusAdultFour"},Tags:["MungusAdultFour"]}
+cmd data merge entity @e[tag=MungusAdultFour,limit=1] {data:{moddedmc:{state:[B;123b,34b,109b,117b,115b,104b,114b,111b,111b,109b,34b,58b,49b,44b,34b,99b,111b,117b,110b,116b,34b,58b,52b,44b,34b,101b,103b,103b,95b,116b,105b,109b,101b,34b,58b,53b,48b,48b,48b,48b,44b,34b,98b,101b,97b,109b,34b,58b,48b,44b,34b,100b,101b,108b,97b,121b,34b,58b,55b,48b,44b,34b,116b,97b,114b,103b,101b,116b,34b,58b,110b,117b,108b,108b,44b,34b,114b,101b,118b,101b,114b,116b,105b,110b,103b,34b,58b,48b,44b,34b,97b,108b,116b,34b,58b,102b,97b,108b,115b,101b,44b,34b,101b,120b,112b,108b,111b,115b,105b,111b,110b,95b,100b,105b,115b,97b,98b,108b,101b,100b,34b,58b,102b,97b,108b,115b,101b,125b]}}}
+await-cmd 10 34b, 99b, 111b, 117b, 110b, 116b, 34b, 58b, 52b, 44b && data get entity @e[tag=MungusAdultFour,limit=1] data.moddedmc.state
+await-cmd 10 following entity data: 0$ && data get entity @e[tag=MungusAdultFour,limit=1] Age
+cmd summon alexsmobs:mungus 1032.5 185 1048.5 {NoAI:1b,NoGravity:1b,OnGround:1b,PersistenceRequired:1b,Age:-24000,CustomName:{text:"MungusBabyFive"},Tags:["MungusBabyFive"]}
+cmd data merge entity @e[tag=MungusBabyFive,limit=1] {data:{moddedmc:{state:[B;123b,34b,109b,117b,115b,104b,114b,111b,111b,109b,34b,58b,49b,44b,34b,99b,111b,117b,110b,116b,34b,58b,53b,44b,34b,101b,103b,103b,95b,116b,105b,109b,101b,34b,58b,53b,48b,48b,48b,48b,44b,34b,98b,101b,97b,109b,34b,58b,48b,44b,34b,100b,101b,108b,97b,121b,34b,58b,55b,48b,44b,34b,116b,97b,114b,103b,101b,116b,34b,58b,110b,117b,108b,108b,44b,34b,114b,101b,118b,101b,114b,116b,105b,110b,103b,34b,58b,48b,44b,34b,97b,108b,116b,34b,58b,102b,97b,108b,115b,101b,44b,34b,101b,120b,112b,108b,111b,115b,105b,111b,110b,95b,100b,105b,115b,97b,98b,108b,101b,100b,34b,58b,102b,97b,108b,115b,101b,125b]}}}
+await-cmd 10 34b, 99b, 111b, 117b, 110b, 116b, 34b, 58b, 53b, 44b && data get entity @e[tag=MungusBabyFive,limit=1] data.moddedmc.state
+await-cmd 10 following entity data: -24000$ && data get entity @e[tag=MungusBabyFive,limit=1] Age
+cmd damage @e[tag=MungusAdultFive,limit=1] 50 minecraft:generic
+await 8 ^Applied 50 damage to MungusAdultFive$
+cmd damage @e[tag=MungusAdultFour,limit=1] 50 minecraft:generic
+await 8 ^Applied 50 damage to MungusAdultFour$
+cmd damage @e[tag=MungusBabyFive,limit=1] 50 minecraft:generic
+await 8 ^Applied 50 damage to MungusBabyFive$
+cmd tick sprint 18t
+await 60 commands\.tick\.sprint\.report
+wait 0.5
+await-cmd 12 ^Test passed$ && execute unless biome 1032 185 1032 minecraft:mushroom_fields unless biome 1048 185 1032 minecraft:mushroom_fields unless biome 1032 185 1048 minecraft:mushroom_fields
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 0.5
+await-cmd 12 ^Test passed$ && execute if biome 1032 185 1032 minecraft:mushroom_fields if biome 1028 183 1028 minecraft:mushroom_fields if biome 1035 187 1035 minecraft:mushroom_fields
+await-cmd 12 ^Test passed$ && execute unless biome 1048 185 1032 minecraft:mushroom_fields unless biome 1032 185 1048 minecraft:mushroom_fields unless biome 1032 201 1032 minecraft:mushroom_fields
+cmd tick sprint 5t
+await 60 commands\.tick\.sprint\.report
+wait 0.5
+await-cmd 12 ^Test passed$ && execute unless entity @e[tag=MungusAdultFive] unless entity @e[tag=MungusAdultFour] unless entity @e[tag=MungusBabyFive]
+await-cmd 12 ^Test passed$ && execute if biome 1032 185 1032 minecraft:mushroom_fields if biome 1028 183 1028 minecraft:mushroom_fields if biome 1035 187 1035 minecraft:mushroom_fields unless biome 1048 185 1032 minecraft:mushroom_fields unless biome 1032 185 1048 minecraft:mushroom_fields unless biome 1032 201 1032 minecraft:mushroom_fields
+cmd save-all flush
+await 40 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1024 1024 1055 1055
+botstart tester
+await 40 \[bot\] joined as tester
+bot physics manual
+cmd tp tester 1032.5 185 1030.5
+await-cmd 35 ^Test passed$ && execute if loaded 1032 185 1032 if loaded 1048 185 1032 if loaded 1032 185 1048
+await-cmd 12 ^Test passed$ && execute if biome 1032 185 1032 minecraft:mushroom_fields if biome 1028 183 1028 minecraft:mushroom_fields if biome 1035 187 1035 minecraft:mushroom_fields unless biome 1048 185 1032 minecraft:mushroom_fields unless biome 1032 185 1048 minecraft:mushroom_fields unless biome 1032 201 1032 minecraft:mushroom_fields
+cmd tick freeze
+await 15 The game is frozen
+cmd summon alexsmobs:mungus 1032.5 185 1032.5 {NoAI:1b,NoGravity:1b,OnGround:1b,PersistenceRequired:1b,Tags:["MungusCanRestore"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:mungus,tag=MungusCanRestore]
+cmd gamemode survival tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with minecraft:poisonous_potato 2
+await-cmd 8 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].count
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 0.5
+bot expect entity-within 15 minecraft:cow near 1032.5 185 1032.5 within 0.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:cow .*\(1 visible\)
+bot interact cow 1032.5 185 1032.5 main
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 10 34b, 114b, 101b, 118b, 101b, 114b, 116b, 105b, 110b, 103b, 34b, 58b, 50b, 48b, 44b && data get entity @e[tag=MungusCanRestore,limit=1] data.moddedmc.state
+cmd tick sprint 19t
+await 60 commands\.tick\.sprint\.report
+wait 0.5
+await-cmd 12 ^Test passed$ && execute if biome 1032 185 1032 minecraft:mushroom_fields if biome 1028 183 1028 minecraft:mushroom_fields if biome 1035 187 1035 minecraft:mushroom_fields
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 0.5
+await-cmd 12 ^Test passed$ && execute unless biome 1032 185 1032 minecraft:mushroom_fields unless biome 1028 183 1028 minecraft:mushroom_fields unless biome 1035 187 1035 minecraft:mushroom_fields unless biome 1048 185 1032 minecraft:mushroom_fields unless biome 1032 185 1048 minecraft:mushroom_fields unless biome 1032 201 1032 minecraft:mushroom_fields
+reject-log (?i)panic|panicked|\[bot\] error|registration failed|oidc|api\.minecraftservices\.com|discovery\.minecraft-services\.net
+bot quit
+stop

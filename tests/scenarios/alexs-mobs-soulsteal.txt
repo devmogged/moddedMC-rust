@@ -1,0 +1,55 @@
+# Soulsteal on accepted damage: baseline, guaranteed roll, rejected hit and healing caps.
+# Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd gamemode creative keeper
+cmd tp keeper 1028.5 185 1026.5
+await 15 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd forceload add 1028 1028
+await-cmd 25 ^Test passed && execute if loaded 1028 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 191 1039 minecraft:air
+bot expect block-within 25 1028 184 1028 minecraft:stone
+await 30 ^\[bot\] expect block ok 1028 184 1028
+cmd tick freeze
+await 10 The game is frozen
+cmd gamemode survival keeper
+cmd clear keeper
+bot hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=keeper,gamemode=survival]
+cmd gamerule minecraft:natural_health_regeneration false
+cmd summon minecraft:cow 1028.5 185 1028.5 {NoAI:1b,Tags:["first"]}
+cmd summon minecraft:cow 1030.5 185 1028.5 {NoAI:1b,Tags:["small"]}
+cmd summon minecraft:iron_golem 1032.5 185 1028.5 {NoAI:1b,Tags:["large"]}
+cmd summon minecraft:iron_golem 1035.5 185 1028.5 {NoAI:1b,Tags:["last"]}
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+cmd damage keeper 16 minecraft:generic
+await-cmd 5 following entity data: 4f$ && data get entity keeper Health
+cmd damage @e[tag=first,limit=1] 2 minecraft:player_attack by keeper
+await-cmd 5 following entity data: 8f$ && data get entity @e[tag=first,limit=1] Health
+await-cmd 5 following entity data: 4f$ && data get entity keeper Health
+# Amplifier 2 guarantees the release proc; 2 damage heals 3 HP at level III.
+cmd effect give keeper alexsmobs:soulsteal 60 2 true
+await-cmd 8 alexsmobs:soulsteal && data get entity keeper active_effects
+cmd damage @e[tag=small,limit=1] 2 minecraft:player_attack by keeper
+await-cmd 5 following entity data: 8f$ && data get entity @e[tag=small,limit=1] Health
+await-cmd 5 following entity data: 7f$ && data get entity keeper Health
+# The same hit during the invulnerability window must not heal twice.
+cmd damage @e[tag=small,limit=1] 2 minecraft:player_attack by keeper
+await-cmd 5 following entity data: 8f$ && data get entity @e[tag=small,limit=1] Health
+await-cmd 5 following entity data: 7f$ && data get entity keeper Health
+# The per-hit cap is 2 + twice level = 8 HP, then clamp to the player's max.
+cmd damage @e[tag=large,limit=1] 20 minecraft:player_attack by keeper
+await-cmd 5 following entity data: 80f$ && data get entity @e[tag=large,limit=1] Health
+await-cmd 5 following entity data: 15f$ && data get entity keeper Health
+cmd damage @e[tag=last,limit=1] 20 minecraft:player_attack by keeper
+await-cmd 5 following entity data: 80f$ && data get entity @e[tag=last,limit=1] Health
+await-cmd 5 following entity data: 20f$ && data get entity keeper Health
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop
