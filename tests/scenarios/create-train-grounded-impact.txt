@@ -10,6 +10,8 @@ await-cmd 6 following entity data: (?:8[7-9]|9[0-5])(?:\.\d+)?f$ && data get ent
 bot input none
 await-cmd 8 following entity data: 100(?:\.0+)?f$ && data get entity @e[tag=train_impact_side,limit=1] Health
 await-cmd 8 following entity data: 100(?:\.0+)?f$ && data get entity @e[tag=train_impact_air,limit=1] Health
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_roadkill=true}]
+await-cmd 10 \bfatal_train_contact$ && execute unless entity @e[tag=train_impact_fatal] run say fatal_train_contact
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
 bot quit
 stop
