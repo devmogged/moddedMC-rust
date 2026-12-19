@@ -2481,6 +2481,10 @@ Repeat the original selection, tag examples, filtering and dependency flags. `--
 
 Use `--polymorph` when multiple recipes share a grid. Include a current Polymorph package and bot in the test setup. The bot asks the open table for the recipe by ID, waits for the server to list it and takes the result in Survival. Two seconds between cases keep the player within the default command rate. A successful selection verifies that a player can obtain the item with Polymorph. It does not change the default recipe.
 
+## Trace vegetation source resources without enabling them
+
+Run `python scripts/port_worldgen_sources.py PATH_TO_RELEASE.jar` to inspect exact NeoForge vegetation modifiers that reference a named local placed feature and a named local configured feature. The report keeps each resource's byte fingerprint and the declared selector and placement types. It does not expand tags or interpret a custom feature or filter. This separates the Veggies Delight modifiers that refer to Farmer's Delight filters and wild-crop features from the MoAnimals duckweed patch that still needs rotated-provider and placement review. The command is read-only and does not alter the pack importer, native trial selection or any generated data.
+
 ## Trace a special crafting recipe to its Java constructor
 
 In the factory report, `crafting_serializer_factories` links an owned recipe resource to a literal serializer ID, the registration field and the recipe class. The reader recognizes a direct `SimpleCraftingRecipeSerializer` constructor reference from NeoForge's DeferredRegister or Chameleon's typed recipe registry. For example, the locked Veggies Delight release points to Sweet Potato Dough, and Storage Drawers points to five classes for upgrades and keys. The four-release replay records both the counts and source fingerprints.
