@@ -27,6 +27,116 @@ bot hotbar 0
 await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{PairLink:3}}}] if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:gold_ingot",count:6}] if data block 1026 100 1025 Items[{Slot:2b,id:"minecraft:diamond",count:8}]
 bot use 1026 100 1025 north
 await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 "sophisticatedstorage:shared_bank" if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data block 1025 100 1025 Items[0] unless data block 1026 100 1025 Items[0]
+# Both halves open the same canonical diamond slot.
+bot hotbar 8
+bot use 1025 100 1025 north
+bot expect inventory-within 10 slot 2 minecraft:diamond 8
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot use 1026 100 1025 north
+bot expect inventory-within 10 slot 2 minecraft:diamond 8
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# A second paid pair with stock in its left shell must reject a bound linker.
+cmd tp linker 1029.5 100 1023.5
+await 10 \[bot\] teleported to .*1029\.5
+cmd item replace entity linker hotbar.5 with sophisticatedstorage:iron_chest 2
+bot hotbar 5
+bot place 1029 99 1025 up
+bot place 1030 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1029 100 1025 sophisticatedstorage:iron_chest[facing=north,type=left] if block 1030 100 1025 sophisticatedstorage:iron_chest[facing=north,type=right] unless data entity linker Inventory[{Slot:5b,id:"sophisticatedstorage:iron_chest"}]
+cmd data merge block 1029 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{OtherBank:1}}}]}
+bot hotbar 0
+bot use 1029 100 1025 north
+await 10 Could not link this storage
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}] if data block 1029 100 1025 Items[{Slot:0b,id:"minecraft:emerald",count:2}] unless data block 1030 100 1025 "sophisticatedstorage:shared_bank"
+cmd data remove block 1029 100 1025 Items
+bot use 1029 100 1025 north
+await-cmd 10 ^Test passed$ && execute unless data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}] if data block 1030 100 1025 "sophisticatedstorage:shared_bank" if data block 1029 100 1025 "sophisticatedstorage:paired_bank_side"
+bot hotbar 8
+bot use 1029 100 1025 north
+bot expect inventory-within 10 slot 2 minecraft:diamond 8
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# A second player keeps the soon-to-be stale two-cell menu open.
+botstart observer
+await 20 \[bot\] joined as observer
+cmd gamemode survival observer
+cmd tp observer 1029.5 100 1023.5
+await 10 \[bot\] teleported to .*1029\.5
+bot hotbar 8
+bot use 1029 100 1025 north
+bot expect inventory-within 10 slot 2 minecraft:diamond 8
+botselect linker
+# Mining the right-hand half of a secondary transfers its mark to the remaining left shell.
+cmd item replace entity linker hotbar.7 with minecraft:netherite_axe
+bot hotbar 7
+bot dig start 1030 100 1025 north
+wait 3
+bot dig finish
+await-cmd 12 ^Test passed$ && execute if block 1030 100 1025 minecraft:air if block 1029 100 1025 sophisticatedstorage:iron_chest[type=single] if data block 1029 100 1025 "sophisticatedstorage:shared_bank" unless data block 1029 100 1025 "sophisticatedstorage:paired_bank_side"
+botselect observer
+bot inventory-click 2 left
+await-cmd 8 ^Test passed$ && execute unless data entity observer Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
+bot quit
+botselect linker
+bot hotbar 8
+bot use 1029 100 1025 north
+bot expect inventory-within 10 slot 2 minecraft:diamond 8
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# Mining either half of the primary removes the whole primary but not its bank.
+cmd item replace entity linker hotbar.0 with minecraft:stick
+cmd item replace entity linker hotbar.1 with minecraft:air
+cmd tp linker 1025.5 100 1021.9 0 25
+await 10 \[bot\] teleported to .*1021\.9
+bot hotbar 7
+bot dig start 1025 100 1025 north
+wait 3
+bot dig finish
+await-cmd 12 ^Test passed$ && execute if block 1025 100 1025 minecraft:air if block 1026 100 1025 minecraft:air
+await-cmd 12 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}]
+# Collect and pay the one primary double-chest item at a different position.
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025,y=100,z=1024,distance=..8,nbt={Item:{id:"sophisticatedstorage:iron_chest",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{cells:[{"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}},{"sophisticatedstorage:paired_bank_side":{Group:1L,Member:1L}}]}}}}}]
+cmd tp linker @e[type=minecraft:item,x=1025,y=100,z=1024,distance=..8,limit=1,nbt={Item:{id:"sophisticatedstorage:iron_chest",components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{}}}}}]
+wait 2
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:1b,id:"sophisticatedstorage:iron_chest",count:1}].components."minecraft:custom_data"."sophisticatedstorage:packed_group"
+cmd tp linker 1026.5 100 1027.5
+await 10 \[bot\] teleported to .*1027\.5
+bot hotbar 1
+bot look 0 35
+bot place 1026 99 1029 up
+await-cmd 10 ^Test passed$ && execute if block 1026 100 1029 sophisticatedstorage:iron_chest[type=right] if block 1025 100 1029 sophisticatedstorage:iron_chest[type=left] unless data entity linker Inventory[{Slot:1b,id:"sophisticatedstorage:iron_chest"}]
+bot hotbar 8
+bot use 1025 100 1029 north
+bot expect inventory-within 10 slot 2 minecraft:diamond 8
+bot inventory-click 53 left
+bot expect inventory-within 10 slot 9 minecraft:gold_ingot 6
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# Cold secondary still pays the exact marked diamonds; there are no duplicate physical copies.
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart linker
+await 20 \[bot\] joined as linker
+cmd gamemode survival linker
+cmd tp linker 1029.5 100 1023.5
+await 10 \[bot\] teleported to .*1029\.5
+bot hotbar 8
+bot use 1029 100 1025 north
+bot expect inventory-within 10 slot 2 minecraft:diamond 8
+bot inventory-click 2 swap-6
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:6b,id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{PairLink:2}}}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# Explicit non-player destruction of the restored main half respects its native
+# loot roll: exactly one member pair, never the bank's remaining gold.
+cmd setblock 1026 100 1029 minecraft:air destroy
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1029 minecraft:air if block 1026 100 1029 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026,y=100,z=1029,distance=..4,nbt={Item:{id:"sophisticatedstorage:iron_chest",components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{}}}}}]
 reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:
 bot quit
 stop

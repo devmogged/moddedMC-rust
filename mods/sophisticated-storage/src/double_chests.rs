@@ -87,6 +87,10 @@ impl<'a> Chest<'a> {
     }
 }
 
+pub(crate) fn single_state(state: u32) -> Option<u32> {
+    Chest::read(&API.get()?.content.describe_state(state)?)?.with_half(SINGLE)
+}
+
 pub(crate) fn is_double(state: u32) -> bool {
     API.get()
         .and_then(|api| api.content.describe_state(state))
