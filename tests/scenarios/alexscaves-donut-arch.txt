@@ -1,0 +1,46 @@
+# -Seed 12345
+# Natural Candy Cavity: find the untouched Donut Arch, carve one real Dough block
+# in Survival, then verify its payoff and untouched neighboring material after cold load.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+await-cmd 12 ^Test passed$ && execute unless loaded -2272 -13 -1550
+cmd execute positioned -2208 -26 -1536 run locate structure alexscaves:donut_arch
+await 60 alexscaves:donut_arch is at \[-2272, ~, -1552\]
+await-cmd 12 ^Test passed$ && execute unless loaded -2272 -13 -1550
+cmd forceload add -2304 -1584 -2239 -1505
+await-cmd 95 ^Test passed$ && execute if loaded -2272 -13 -1550 if loaded -2246 -28 -1539 if loaded -2293 -41 -1540
+await-cmd 12 ^Test passed$ && execute if biome -2272 -13 -1550 alexscaves:candy_cavity if block -2272 -13 -1550 alexscaves:dough_block if block -2272 -14 -1551 alexscaves:block_of_frosted_chocolate if block -2272 -13 -1551 minecraft:cave_air
+await-cmd 12 ^Test passed$ && execute if block -2246 -28 -1539 alexscaves:block_of_chocolate_frosting if block -2293 -41 -1540 alexscaves:rock_candy_magenta if block -2277 -21 -1537 alexscaves:rock_candy_pink if block -2264 -37 -1544 minecraft:deepslate
+botstart baker
+await 30 \[bot\] joined as baker
+bot physics manual
+cmd gamemode survival baker
+cmd item replace entity baker hotbar.0 with minecraft:iron_shovel
+bot hotbar 0
+cmd tp baker -2271.5 -13 -1551.5 0 25
+await 20 \[bot\] teleported to .*-2271\.5.*-1551\.5
+bot dig start -2272 -13 -1550 north
+wait 1.15
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block -2272 -13 -1550 minecraft:air if block -2270 -13 -1550 alexscaves:dough_block
+await-cmd 12 following entity data: 1$ && data get entity baker Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 12 ^Test passed\. Count: 1$ && execute positioned -2271.5 -12.5 -1549.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"alexscaves:dough_block"}}]
+cmd tp baker -2271.5 -13 -1549.7
+await-cmd 14 Found 1 matching item && clear baker alexscaves:dough_block 0
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+
+start
+cmd forceload add -2304 -1584 -2239 -1505
+await-cmd 90 ^Test passed$ && execute if loaded -2272 -13 -1550 if loaded -2246 -28 -1539 if loaded -2293 -41 -1540
+await-cmd 12 ^Test passed$ && execute if block -2272 -13 -1550 minecraft:air if block -2270 -13 -1550 alexscaves:dough_block if block -2246 -28 -1539 alexscaves:block_of_chocolate_frosting if block -2293 -41 -1540 alexscaves:rock_candy_magenta
+botstart baker
+await 30 \[bot\] joined as baker
+await-cmd 12 Found 1 matching item && clear baker alexscaves:dough_block 0
+reject-log (?i)panicked|skipping structure alexscaves:donut_arch|\[bot\] error
+bot quit
+stop
