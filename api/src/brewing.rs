@@ -2,6 +2,45 @@
 use crate::{InterfaceUnavailable, RegistrationError, Registry, abi, require_interface, s};
 
 pub struct Brewing(&'static abi::BrewingV1);
+pub struct BrewingMatching(&'static abi::BrewingV2);
+
+pub fn require_matching() -> Result<BrewingMatching, InterfaceUnavailable> {
+    // SAFETY: this is the version-two brewing lookup table.
+    unsafe { require_interface(abi::BREWING, 2) }.map(BrewingMatching)
+}
+
+impl BrewingMatching {
+    /// Compute the built-in native winner without consuming either stack or firing an event.
+    /// Inputs and result are full saved stack NBT; unsupported recipes return None.
+    pub fn vanilla_result(
+        &self,
+        world: crate::content::World<'_>,
+        input: &[u8],
+        reagent: &[u8],
+    ) -> Option<Vec<u8>> {
+        unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+            if key == 0 && !value.ptr.is_null() && (1..=abi::MAX_STACK_BYTES).contains(&value.len) {
+                // SAFETY: the host calls back synchronously with a borrowed result.
+                unsafe { *ctx.cast::<Vec<u8>>() = value.bytes().to_vec() };
+            }
+        }
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: collect,
+        };
+        // SAFETY: the world, buffers and sink context are borrowed for this call.
+        let ok = unsafe {
+            (self.0.vanilla_result)(
+                world.raw(),
+                abi::Str::new(input),
+                abi::Str::new(reagent),
+                sink,
+            )
+        };
+        (ok && !bytes.is_empty()).then_some(bytes)
+    }
+}
 
 pub fn require() -> Result<Brewing, InterfaceUnavailable> {
     crate::content::require()?;

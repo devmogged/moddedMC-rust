@@ -1,0 +1,51 @@
+# Brew and drink extended Fire Resistance using the real stand inventory.
+start
+botstart survivor
+await 30 ^\[bot\] joined as survivor
+cmd tp survivor 2.5 151 1.5 0 0
+await 20 ^\[bot\] teleported to .*2\.5.*151\.0.*1\.5
+await-cmd 40 ^Test passed && execute if loaded 2 151 3
+cmd fill 0 150 0 6 150 6 minecraft:stone
+cmd setblock 2 151 3 minecraft:brewing_stand
+await-cmd 10 ^Test passed && execute if block 2 151 3 minecraft:brewing_stand
+cmd item replace entity survivor hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:water"}]
+cmd item replace entity survivor hotbar.1 with minecraft:nether_wart
+cmd item replace entity survivor hotbar.2 with minecraft:blaze_powder
+cmd item replace entity survivor hotbar.3 with minecraft:magma_cream
+cmd item replace entity survivor hotbar.4 with minecraft:redstone
+bot use 2 151 3 north
+wait 0.5
+bot expect slot 32 minecraft:potion 1
+bot inventory-click 32 shift-left
+bot inventory-click 33 shift-left
+bot inventory-click 34 shift-left
+cmd tick freeze
+cmd tick sprint 410
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd tick unfreeze
+await-cmd 12 block data: "minecraft:awkward"$ && data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".potion
+bot inventory-click 35 shift-left
+cmd tick freeze
+cmd tick sprint 410
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd tick unfreeze
+await-cmd 12 block data: "minecraft:fire_resistance"$ && data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".potion
+bot inventory-click 36 shift-left
+cmd tick freeze
+cmd tick sprint 410
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd tick unfreeze
+await-cmd 12 block data: "minecraft:long_fire_resistance"$ && data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".potion
+bot expect slot 0 minecraft:potion 1
+bot inventory-click 0 left
+wait 0.5
+bot inventory-click 32 left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+bot look 0 -70
+bot use-item main
+wait 3
+bot expect slot 36 minecraft:glass_bottle 1
+await-cmd 12 ^Test passed && execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:fire_resistance"}]}]
+stop
