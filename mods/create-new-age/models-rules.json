@@ -1,9 +1,9 @@
 {
-  "create_new_age:heater": ["blaze=none", "blaze=smouldering", "blaze=fading", "blaze=kindled", "blaze=seething"],
-  "create_new_age:street_light": [
+  "create_new_age:heater": {"domain": "enum", "states": ["blaze=none", "blaze=smouldering", "blaze=fading", "blaze=kindled", "blaze=seething"]},
+  "create_new_age:street_light": {"domain": "numeric", "states": [
     "light_level=0", "light_level=1", "light_level=2", "light_level=3",
     "light_level=4", "light_level=5", "light_level=6", "light_level=7",
     "light_level=8", "light_level=9", "light_level=10", "light_level=11",
     "light_level=12", "light_level=13", "light_level=14", "light_level=15"
-  ]
+  ]}
 }

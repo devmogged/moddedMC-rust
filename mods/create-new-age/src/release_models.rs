@@ -32,3 +32,58 @@ pub(crate) fn model(id: &str, properties: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Blaze {
+    None,
+    Smouldering,
+    Fading,
+    Kindled,
+    Seething,
+}
+
+impl Blaze {
+    pub(crate) const ALL: [Self; 5] = [
+        Self::None,
+        Self::Smouldering,
+        Self::Fading,
+        Self::Kindled,
+        Self::Seething,
+    ];
+
+    pub(crate) const fn property(self) -> &'static str {
+        match self {
+            Self::None => "blaze=none",
+            Self::Smouldering => "blaze=smouldering",
+            Self::Fading => "blaze=fading",
+            Self::Kindled => "blaze=kindled",
+            Self::Seething => "blaze=seething",
+        }
+    }
+}
+
+pub(crate) mod light_level_domain {
+    pub(crate) const VALUES: [u8; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+
+    pub(crate) const fn property(value: u8) -> Option<&'static str> {
+        Some(match value {
+            0 => "light_level=0",
+            1 => "light_level=1",
+            2 => "light_level=2",
+            3 => "light_level=3",
+            4 => "light_level=4",
+            5 => "light_level=5",
+            6 => "light_level=6",
+            7 => "light_level=7",
+            8 => "light_level=8",
+            9 => "light_level=9",
+            10 => "light_level=10",
+            11 => "light_level=11",
+            12 => "light_level=12",
+            13 => "light_level=13",
+            14 => "light_level=14",
+            15 => "light_level=15",
+            _ => return None,
+        })
+    }
+}
