@@ -77,10 +77,13 @@ expect ^Test passed$
 cmd execute at @e[tag=stock_mount,limit=1] run tp TestClient ~ ~ ~-1.8 facing entity @e[tag=stock_mount,limit=1] eyes
 cmd item replace entity TestClient hotbar.0 with minecraft:shears
 client hotbar_select {"slot":0}
+client-step 4 wait_ticks {"ticks":3}
+client look_at {"yaw":0,"pitch":8}
+client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 8 use {"ticks":1}
-client assert_sound {"id":"minecraft:entity.sheep.shear","since_tick":0}
 cmd execute unless data entity @e[tag=stock_mount,limit=1] equipment.saddle if data entity TestClient Inventory[{id:"minecraft:shears",components:{"minecraft:damage":1}}]
 expect ^Test passed$
+client assert_sound {"id":"minecraft:entity.sheep.shear","since_tick":0}
 client assert_no_render_errors
 stop
 

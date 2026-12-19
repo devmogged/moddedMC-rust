@@ -61,6 +61,7 @@ bot expect entity-within 6 minecraft:horse near 1032.5 150 1031.5 within 0.2 cou
 await 10 \[bot\] did: expect entity-within 6 minecraft:horse
 cmd item replace entity keeper weapon.mainhand with minecraft:shears
 bot interact minecraft:horse 1032.5 150 1031.5 main
+await 8 \[bot\] entity sound: (?:minecraft:)?entity\.sheep\.shear
 await-cmd 8 ^Test passed$ && execute unless data entity @e[tag=mount_witness,limit=1] equipment.saddle if data entity keeper Inventory[{id:"minecraft:shears",components:{"minecraft:damage":1}}]
 reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
