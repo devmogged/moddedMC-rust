@@ -64,6 +64,8 @@ pub(crate) struct TrainRuntime {
     trains: Option<Vec<Train>>,
     stations: HashMap<Selection, Pos>,
     station_names: HashMap<Selection, String>,
+    dock_outputs: HashSet<Pos>,
+    last_template_flush: Option<u64>,
     shown: HashMap<i32, Vec<CarriageDisplays>>,
     drivers: HashMap<i32, Driver>,
     schedules: HashMap<i32, ScheduleRunner>,
@@ -1097,6 +1099,15 @@ impl TrainRuntime {
                     .collect(),
             );
         }
+        for &position in self.stations.values() {
+            station::collect_landed_templates(
+                world,
+                position,
+                content,
+                time,
+                &mut self.last_template_flush,
+            );
+        }
         let Some(trains) = self.trains.as_mut() else {
             return false;
         };
@@ -1498,6 +1509,31 @@ impl TrainRuntime {
         for (point, power) in crash_effects {
             if let Some(power) = power {
                 super::handcar_collision::explode(world, point, power);
+            }
+        }
+        // Notify after the dock state has been saved. A comparator looks up
+        // that same authoritative state; approach/path claims never power it.
+        if reload || !dirty.is_empty() || events.iter().any(|event| event.reason == content::LOADED)
+        {
+            let occupied: HashSet<_> = trains
+                .iter()
+                .filter_map(|train| self.stations.get(train.dock()?).copied())
+                .collect();
+            let changes: Vec<_> = self
+                .dock_outputs
+                .symmetric_difference(&occupied)
+                .copied()
+                .collect();
+            for position in changes {
+                // Remember the last notification for an unloaded station.
+                // Its subsequent LOADED event retries against the current dock owner.
+                if world.update_comparator_output(position) {
+                    if occupied.contains(&position) {
+                        self.dock_outputs.insert(position);
+                    } else {
+                        self.dock_outputs.remove(&position);
+                    }
+                }
             }
         }
         // The released train checks its station periodically and on arrival.

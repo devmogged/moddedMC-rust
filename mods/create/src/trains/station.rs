@@ -594,6 +594,143 @@ fn schedule_item(item: &fastnbt::Value) -> Option<super::schedule_mail::ItemData
     Some(settings)
 }
 
+/// Observe settled items from the normal world tick, outside their physics callback.
+/// Check only actual registered station positions, staggered across ten ticks.
+pub(super) fn collect_landed_templates(
+    world: World<'_>,
+    position: Pos,
+    content: Content,
+    time: u64,
+    last_flush: &mut Option<u64>,
+) {
+    let phase = (i64::from(position.x) + i64::from(position.z)).rem_euclid(10) as u64;
+    if time % 10 != phase {
+        return;
+    }
+    let Some(state) = state_at(world, position).filter(|&state| is_station(content, state)) else {
+        return;
+    };
+    let Some(&entities) = crate::ENTITIES.get() else {
+        return;
+    };
+    let (x, y, z) = (
+        f64::from(position.x),
+        f64::from(position.y) + 13.0 / 16.0,
+        f64::from(position.z),
+    );
+    for id in entities.entities_in(world, [x, y - 0.05, z], [x + 1.0, y + 0.05, z + 1.0], 0) {
+        entities.with_entity(world, id, |item| {
+            receive_landed_template(world, position, state, item, time, last_flush)
+        });
+    }
+}
+
+/// The Station's internal Depot accepts a real schedule resting on its top.
+/// Guard the loaded Station block entity as well as the internal archive,
+/// so a simultaneous hopper or block replacement cannot also claim the item.
+fn receive_landed_template(
+    world: World<'_>,
+    position: Pos,
+    state: u32,
+    item: moddedmc_api::entities::Entity<'_>,
+    time: u64,
+    last_flush: &mut Option<u64>,
+) {
+    use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_ITEM};
+    let Some(view) = item.view() else { return };
+    if view.kind & ENTITY_ITEM == 0
+        || item.flags() & ENTITY_ALIVE == 0
+        || !view.on_ground
+        || view.motion[1] > 0.0
+        || (view.position[1] - f64::from(position.y) - 13.0 / 16.0).abs() > 1e-5
+        || view.position[0].floor() != f64::from(position.x)
+        || view.position[2].floor() != f64::from(position.z)
+    {
+        return;
+    }
+    let (Some(stacks), Ok(contact)) = (
+        crate::STACKS.get(),
+        moddedmc_api::stacks::require_ground_item_contact(),
+    ) else {
+        return;
+    };
+    let Some(stack) = stacks.entity_stack(item) else {
+        return;
+    };
+    let Ok(template) = fastnbt::from_bytes(&stack) else {
+        return;
+    };
+    if schedule_item(&template).is_none() {
+        return;
+    }
+    let Some(cell) = world
+        .entity_snapshot(position)
+        .filter(|cell| cell.state == state)
+    else {
+        return;
+    };
+    let (Some(dimension), Some((saved, key))) = (world.dimension_id(), schedule_save()) else {
+        return;
+    };
+    let Some(before) = saved.read(&world, key) else {
+        return;
+    };
+    let Ok(mut stations) = fastnbt::from_bytes::<Stations>(&before) else {
+        return;
+    };
+    let Some(station) = stations
+        .stations
+        .iter_mut()
+        .find(|station| station.dimension == dimension && station.position == coords(position))
+    else {
+        return;
+    };
+    if station.schedule_template.is_some() {
+        return;
+    }
+    station.schedule_template = Some(template);
+    let Ok(after) = fastnbt::to_bytes(&stations) else {
+        return;
+    };
+    // Train movement and placement write this archive in memory. The
+    // ground-item transaction needs its original image durable before it
+    // can move the only physical schedule. Never flush for empty sweeps
+    // or repeatedly if an item cannot settle.
+    if last_flush.is_none_or(|last| time.saturating_sub(last) >= 20) {
+        *last_flush = Some(time);
+        if saved.commit(&world, key, &before) != Some(true) {
+            return;
+        }
+    }
+    contact.compare(
+        world,
+        item,
+        &[moddedmc_api::multi_entity_cas::Participant {
+            position,
+            expected: &cell,
+            replacement: &cell.nbt,
+        }],
+        key,
+        &stack,
+        1,
+        &before,
+        &after,
+    );
+}
+
+pub(crate) fn comparator_output(world: World<'_>, position: Pos) -> u8 {
+    let present = || {
+        let data = read(world)?;
+        let station = data.at(world.dimension_id()?, position)?.selection();
+        Some(
+            data.trains
+                .iter()
+                .any(|train| train.dock() == Some(&station)),
+        )
+    };
+    if present() == Some(true) { 15 } else { 0 }
+}
+
 pub(crate) fn receive_template(offer: moddedmc_api::item_input::Offer<'_>) -> u32 {
     let Ok(item) = fastnbt::from_bytes(offer.stack) else {
         return 0;

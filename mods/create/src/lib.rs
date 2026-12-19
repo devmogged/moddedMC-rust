@@ -691,12 +691,19 @@ impl Mod for Create {
             depot::ID,
             basin::ID,
             item_vault::ID,
+            trains::station::ID,
         ]
         .into_iter()
         .chain(logistics_port::blocks())
         .chain(toolbox::blocks())
         .collect();
         content.on_comparator_output(registry, &comparator_blocks, |world, pos, state| {
+            if CONTENT
+                .get()
+                .is_some_and(|&content| trains::station::is_station_state(content, state))
+            {
+                return trains::station::comparator_output(world, pos);
+            }
             let Some(states) = states() else { return 0 };
             match states.by_id.get(&state).map(|known| known.block) {
                 Some(backtank::COPPER | backtank::NETHERITE) => {
