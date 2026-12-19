@@ -70,7 +70,7 @@ pub static SOURCE_PLACEMENT: abi::MixedFluidTransferV4 = abi::MixedFluidTransfer
 
 /// The exact postimage identifies the admitted plain source in both live
 /// settlement and cold replay. Liquid containers and plants are separate.
-pub(crate) fn admitted_machine_source(before: BlockStateId, after: BlockStateId) -> bool {
+pub fn admitted_machine_source(before: BlockStateId, after: BlockStateId) -> bool {
     if after != Block::WATER.default_state.id && after != Block::LAVA.default_state.id {
         return false;
     }
