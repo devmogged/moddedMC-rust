@@ -137,7 +137,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [native cases](../tests/scenarios/create-mounted-container-dispensing.txt) preserve a waterlogged slab and the last bottle sample, and show exactly one water potion taking each return path. The [stock Survival case](../tests/client/create-mounted-container-dispensing.txt) recovers the water potion from the original Dispenser menu after reconnecting.
 - [ ] Mounted Dispensers dispatch the released specialized and wrapped item actions and handle any returned items.
 - [ ] A moving Dispenser harvests a full bee nest or hive with a glass bottle, releases the occupants without assigning a player as the raider, and routes the honey bottle.
-- [ ] A contraption can settle an ordinary non-waterloggable block into a non-colliding fluid cell, using the release's disassembly rules.
+- [x] A contraption can settle an ordinary non-waterloggable block into a non-colliding fluid cell, using the release's disassembly rules.
+  The [native cases](../tests/scenarios/create-contraption-liquid-landing.txt) land paid piston cargo in water and pulley cargo in lava, distinguish source-water logging from flowing water, and leave a wet chest unchanged. The [stock Survival case](../tests/client/create-contraption-liquid-landing.txt) recovers all 12 marked ingots after reconnecting.
 - [ ] Mounted Dropper and Dispenser visits on rotating bodies and train carriages use their transformed facing and the released pickup and output behavior.
 - [ ] Match released mounted Dispenser assembly when native redstone already set the Dispenser's triggered state.
 - [x] Deployers act as a native survival player
