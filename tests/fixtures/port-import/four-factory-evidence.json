@@ -25,6 +25,8 @@
       "serializer_consumers": 0,
       "serializer_holder_fields": 0,
       "serializer_holder_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "stateful_crafting_results": 0,
+      "stateful_crafting_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "variant_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "variant_sites": 0,
       "variants": 0
@@ -53,6 +55,8 @@
       "serializer_consumers": 4,
       "serializer_holder_fields": 4,
       "serializer_holder_sha256": "1e2c5e6f7be9d44844cc5b97b47d36c1c4c0dee317870b7564ed026b5a6a01db",
+      "stateful_crafting_results": 0,
+      "stateful_crafting_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "variant_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "variant_sites": 0,
       "variants": 0
@@ -84,6 +88,8 @@
       "serializer_consumers": 0,
       "serializer_holder_fields": 0,
       "serializer_holder_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "stateful_crafting_results": 1,
+      "stateful_crafting_sha256": "035256d4732ceef416fb839634fe9eda4f58722cebe7f3891f583a36e0bf1af5",
       "variant_sha256": "0f43e5922711fc2e89343b9a7b5f70fd5856c64795d645c833dfec170719c523",
       "variant_sites": 17,
       "variants": 138
@@ -112,6 +118,8 @@
       "serializer_consumers": 0,
       "serializer_holder_fields": 0,
       "serializer_holder_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "stateful_crafting_results": 0,
+      "stateful_crafting_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "variant_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "variant_sites": 0,
       "variants": 0

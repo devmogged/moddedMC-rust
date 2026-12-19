@@ -57,7 +57,8 @@ def result_sites(owner, tables, sites):
             or not helper[3].endswith(";")):
         return None
     context = helper[3][len(TYPED_ARGS) + 1:-1]
-    if (not OWNER.fullmatch(context) or not tables.get(helper[1:])
+    if (not OWNER.fullmatch(context)
+            or tables.get(helper[1:], [])[:1] != [("INSTANCE",)]
             or len(stack_field) != 4 or stack_field[:2] != ("GETFIELD", context)
             or not MEMBER.fullmatch(stack_field[2]) or stack_field[3] != f"L{STACK};"
             or len(writer) != 4 or writer[0] != "INVOKEVIRTUAL"
@@ -80,3 +81,36 @@ def result_sites(owner, tables, sites):
     ]:
         return None
     return context, helper[1:], stack_field[1:], data_field[1:], writer[1:]
+
+
+def dependencies(proof):
+    return {proof[0], proof[4][0]}
+
+
+def review(owner, proof, tables, sites, hashes, shadows):
+    if not proof:
+        return None
+    context, helper, stack_field, data_field, writer = proof
+    sources = dependencies(proof) | {owner}
+    if (shadows & (BUILTINS | sources)
+            or any(("class", path + ".class") in hashes for path in BUILTINS)
+            or not all(hashes.get(("class", path + ".class")) for path in sources)
+            or sum(k[:2] == (context, "<type>") for k in tables) != 1
+            or tables.get(writer, [])[:1] != [("INSTANCE",)]
+            or ("PUBLIC",) not in sites.get(writer, ())):
+        return None
+    return dict(
+        callback=(owner, METHOD, TYPED), helper_call=helper, context_stack_field=stack_field,
+        context_encoder_field=data_field, encoder_call=writer,
+        class_sources={path + ".class": hashes["class", path + ".class"] for path in sorted(sources)},
+        result="copy_of_context_stack", absent_context="empty_result",
+        writes=dict(if_present="minecraft:block_entity_data", otherwise="minecraft:custom_data"),
+        status="source_only", matcher_status="not_inferred", encoder_payload="not_inferred",
+        candidate_checks=[
+            "Verify successful craft against an actual native handler with a marked stateful source stack.",
+            "Exercise both the existing block-entity-data and custom-data fallback paths and assert preservation "
+            "of unrelated source metadata.",
+            "Check actual debit, duplicate payouts and rejected input separately; neither slot rules nor the "
+            "encoded payload are inferred here.",
+        ],
+    )
