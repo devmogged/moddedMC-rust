@@ -43,6 +43,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Tremorzilla and the other boss creatures
 - [ ] Client parity: models, animations, sounds, particles. The [dynamic sign trial](PORT-IMPORT.md#check-dynamic-signs) checks both woods and all four mounts. The 26.3 client exercised both Pewen editors.
 - [ ] Drivable Submarine: underwater steering and floodlight, with Diving Helmet reserve refreshing for submerged passengers.
+- [ ] Hullbreaker: examines submerged glowing prey before hunting, with timed bite and bash. The [native light checkpoint](../tests/scenarios/alexscaves-hullbreaker-light-combat.txt) uses an unlit control and a real newly glowing Survival diver; illuminators on Submarines, original terrain breaking, delayed death, the linked body and rendering, and natural spawning remain open.
+  The [real Java client checkpoint](../tests/client/alexscaves-hullbreaker-light-combat.txt) verifies that the player is not immediately attacked, later takes live damage, and hears the original attack sound. The visual witness is the native Guardian carrier.
 
 ## Alex's Mobs
 - [x] Crow, raccoon and mimic octopus
