@@ -1,6 +1,5 @@
 """Trace literal primitive calls to packaged cross-loader settings interfaces."""
 
-import hashlib
 import math
 import re
 import zipfile
@@ -39,15 +38,15 @@ def bootstrap(code):
     return builder, helper, platform, code[3][1]
 
 
-def forwarded(caller, helper, recipe, tables, primitive, builder):
-    if len(recipe) != 4 or recipe[:2] != ("INVOKESTATIC", caller) or not KEY.fullmatch(recipe[2]):
+def forwarded(owner, target, invocation, tables, primitive, builder):
+    if len(invocation) != 4 or invocation[:2] != ("INVOKESTATIC", owner) or not KEY.fullmatch(invocation[2]):
         return False
-    direct = helper[3]
-    if recipe[3] != f"(L{builder};{direct[1:]}":
+    if invocation[3] != f"(L{builder};{target[3][1:]}":
         return False
-    slots = range(2 + len(primitive)) if primitive[0] != "D" else (0, 1, 2, 4, 6)
-    return tables.get(recipe[1:]) == [
-        ("STATIC",), *(("LOAD", str(slot)) for slot in slots), helper, ("ARETURN",),
+    # Each double occupies two JVM locals, even when its value is a small integer.
+    slots = (0, 1, 2, 4, 6) if primitive[0] == "D" else range(2 + len(primitive))
+    return tables.get(invocation[1:]) == [
+        ("STATIC",), *(("LOAD", str(slot)) for slot in slots), target, ("ARETURN",),
     ]
 
 
@@ -129,3 +128,40 @@ def literals(owner, code, tables):
     if scopes or i != len(code) - 3 or not any(row["wrapper"] for row in rows):
         return None
     return dict(config_path=config, rows=rows), declarations, required_owners, code[1][1:]
+
+
+def candidate(path, raw):
+    return (not path.startswith("META-INF/") and len(raw) <= MAX_RECEIVER_CLASS
+            and b"commonBuilder" in raw and b"defineDouble" in raw and b".toml" in raw)
+
+
+def resolve(release, owners):
+    if not 1 <= len(owners) <= 16:
+        return []
+    shadows = {m[1] for kind, path in release.hashes if kind == "class"
+               and (m := re.fullmatch(r"META-INF/versions/[0-9]+/(.+)\.class", path))}
+    with zipfile.ZipFile(release.source_path) as archive:
+        index = ClassIndex(archive, release.hashes, {"--tables": "<type>", "--factory-services": "<factory-service>"})
+        index.add(set(owners) - shadows)
+        tables, sites = index.tables["--tables"], index.tables["--factory-services"]
+        matches = {}
+        for method, body in sorted(tables.items()):
+            if (method[0] in owners and method[2] == "()V"
+                    and (proof := literals(method[0], body, tables))):
+                matches[method] = proof
+        index.add({name for _, _, names, _ in matches.values() for name in names} - shadows)
+        results = []
+        for method, (profile, declarations, names, platform_field) in matches.items():
+            if (shadows & names or not all(("PUBLIC",) in sites.get(d, ()) for d in declarations)
+                    or ("STATIC", *platform_field[1:]) not in tables.get((platform_field[0], "<fields>", "-"), ())
+                    or not all(sum(k[:2] == (name, "<type>") for k in tables) == 1 for name in names)):
+                continue
+            hashes = {f"{name}.class": release.hashes.get(("class", f"{name}.class")) for name in sorted(names)}
+            if not all(hashes.values()):
+                continue
+            results.append(dict(
+                profile, entry=method, class_sources=hashes, source_platform_field=platform_field,
+                declarations=sorted(declarations), status="source_only", runtime_provider="not_resolved",
+                live_defaults="not_evaluated",
+            ))
+        return results

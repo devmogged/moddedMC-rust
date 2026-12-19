@@ -443,8 +443,10 @@ def nested_profiles(jar, digest, sections):
     return owners
 
 
-def scan(jar, expected=None):
+def scan(jar, expected=None, *, source_facades=False):
     import port_config_fields
+    import port_settings_facades
+    facade_owners = set()
     annotated = Registrations()
     annotated.markers = port_config_fields.MARKERS
     sections = Registrations()
@@ -459,6 +461,8 @@ def scan(jar, expected=None):
             return
         if name.startswith("META-INF/") and any(marker in raw for marker in reg.markers + sections.markers + annotated.markers):
             raise ValueError(f"{name}: review version-specific settings")
+        if source_facades and port_settings_facades.candidate(name, raw):
+            facade_owners.add(name.removesuffix(".class"))
         reg(kind, name, raw)
         sections(kind, name, raw)
         annotated(kind, name, raw)
@@ -506,7 +510,10 @@ def scan(jar, expected=None):
             owners[declaring] = dict(descriptor=desc, review={}, catnip_bools=literals)
     blockstates = sorted(f"{m[1]}:{m[2]}" for kind, path in release.hashes
                          if kind == "assets" and (m := re.fullmatch(r"assets/([^/]+)/blockstates/(.+)\.json", path)))
-    return dict(sha256=release.sha256, owners=owners, blockstates=blockstates)
+    report = dict(sha256=release.sha256, owners=owners, blockstates=blockstates)
+    if source_facades:
+        report["source_facade_operands"] = port_settings_facades.resolve(release, facade_owners)
+    return report
 
 
 def native_type(param, rule):
@@ -766,7 +773,10 @@ def module(chosen):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path)
-    parser.add_argument("--port", type=Path, help="select using settings-rules.json")
+    destination = parser.add_mutually_exclusive_group()
+    destination.add_argument("--port", type=Path, help="select using settings-rules.json")
+    destination.add_argument("--source-facades", action="store_true",
+                             help="include literal cross-loader arguments in read-only inspection")
     parser.add_argument("--provider", type=Path, help="verify and capture an exact library settings release")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="create a new reviewed module")
@@ -776,7 +786,7 @@ def main():
     if (args.write or args.check or args.scenario or args.provider) and not args.port:
         parser.error("expected --port")
     try:
-        report = scan(args.jar)
+        report = scan(args.jar, source_facades=args.source_facades)
         if not args.port:
             del report["blockstates"]
             print(json.dumps(report, indent=2, sort_keys=True))
