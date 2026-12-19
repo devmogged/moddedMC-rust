@@ -45,7 +45,7 @@ client assert_result {"pointer":"/cursor/count","equals":7}
 cmd execute if data block 0 150 0 {stored:15L} unless data block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[0]
 expect ^Test passed$
 tick 8
-bot Peer expect menu 90
+bot Peer expect slot 47 minecraft:hopper 1
 bot Peer expect slot 0 minecraft:air 0
 client screenshot {"name":"portable-grid-first-paid-cursor"}
 client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
