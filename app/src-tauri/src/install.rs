@@ -2,17 +2,17 @@
 //! copy the binary for its architecture, write `agent.toml` with this user as the owner, and
 //! run it as a systemd user service that keeps running without a login session.
 
-use std::{path::PathBuf, process::Stdio};
+use std::{fs::File, io::Read as _, path::PathBuf, process::Stdio};
 
 use tokio::process::Command;
 
-/// The agent binary for a Linux architecture. Release builds will bundle these; from a
-/// checkout they come from `cargo zigbuild --release --target <triple> -p moddedmc-agent`.
+/// The local agent binary for this Linux architecture. A source checkout can
+/// build it with `cargo zigbuild --release --target <triple> -p moddedmc-agent`.
 fn agent_binary(triple: &str) -> Result<PathBuf, String> {
     if let Some(dir) = std::env::var_os("MODDEDMC_AGENT_DIR") {
         let path = PathBuf::from(dir).join(triple).join("moddedmc-agent");
         if path.exists() {
-            return Ok(path);
+            return checked_agent_binary(path, triple);
         }
     }
     let checkout = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -24,12 +24,42 @@ fn agent_binary(triple: &str) -> Result<PathBuf, String> {
         .join("release")
         .join("moddedmc-agent");
     if path.exists() {
-        Ok(path)
+        checked_agent_binary(path, triple)
     } else {
         Err(format!(
             "No agent build for {triple}. Build it with: cargo zigbuild --release --target {triple} -p moddedmc-agent"
         ))
     }
+}
+
+/// Reject local staging mistakes before copying any files to the device.
+fn checked_agent_binary(path: PathBuf, triple: &str) -> Result<PathBuf, String> {
+    if !path.is_file() {
+        return Err(format!("Not a regular agent file: {}", path.display()));
+    }
+    let mut header = [0; 20];
+    File::open(&path)
+        .and_then(|mut file| file.read_exact(&mut header))
+        .map_err(|error| format!("Could not read agent file {}: {error}", path.display()))?;
+    if !matches_agent_header(&header, triple) {
+        return Err(format!(
+            "The agent file at {} is not a 64-bit ELF executable for {triple}. Use the agent build matching the device architecture.",
+            path.display()
+        ));
+    }
+    Ok(path)
+}
+
+fn matches_agent_header(header: &[u8; 20], triple: &str) -> bool {
+    let expected_machine = match triple {
+        "x86_64-unknown-linux-gnu" => 62,
+        "aarch64-unknown-linux-gnu" => 183,
+        _ => return false,
+    };
+    // ELF64, little-endian, current ident version. Type 3 allows PIE binaries.
+    header.starts_with(b"\x7fELF\x02\x01\x01")
+        && matches!(u16::from_le_bytes([header[16], header[17]]), 2 | 3)
+        && u16::from_le_bytes([header[18], header[19]]) == expected_machine
 }
 
 const UNIT: &str = "[Unit]
@@ -169,4 +199,47 @@ systemctl --user restart moddedmc-agent"
     } else {
         "Installed and running.".into()
     })
+}
+
+#[cfg(test)]
+mod agent_binary_tests {
+    use super::matches_agent_header;
+
+    const X64: &str = "x86_64-unknown-linux-gnu";
+    const ARM64: &str = "aarch64-unknown-linux-gnu";
+
+    fn elf(kind: u16, machine: u16) -> [u8; 20] {
+        let mut header = [0; 20];
+        header[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
+        header[16..18].copy_from_slice(&kind.to_le_bytes());
+        header[18..20].copy_from_slice(&machine.to_le_bytes());
+        header
+    }
+
+    #[test]
+    fn accepts_matching_executable_and_pie_headers() {
+        for kind in [2, 3] {
+            assert!(matches_agent_header(&elf(kind, 62), X64));
+            assert!(matches_agent_header(&elf(kind, 183), ARM64));
+        }
+    }
+
+    #[test]
+    fn rejects_the_wrong_architecture_and_foreign_or_unknown_targets() {
+        assert!(!matches_agent_header(&elf(2, 62), ARM64));
+        assert!(!matches_agent_header(&elf(3, 183), X64));
+        assert!(!matches_agent_header(&elf(2, 62), "x86_64-pc-windows-gnu"));
+    }
+
+    #[test]
+    fn rejects_non_executable_or_unsupported_elf_headers() {
+        assert!(!matches_agent_header(&[0; 20], X64));
+        assert!(!matches_agent_header(&elf(1, 62), X64));
+        let mut header = elf(2, 62);
+        header[4] = 1;
+        assert!(!matches_agent_header(&header, X64));
+        header[4] = 2;
+        header[5] = 2;
+        assert!(!matches_agent_header(&header, X64));
+    }
 }
