@@ -150,6 +150,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] A Chute displays the released streams for upward and downward airflow.
 - [x] A Basin sends eligible paid items into a lower Millstone regardless of its current speed. The Millstone processes the waiting stock when powered.
   The [cold Survival case](../tests/scenarios/create-basin-native-millstone.txt) pays for the andesite before the stopped Millstone takes it, preserves the loaded input and mills exactly one cobblestone after power returns. The [stock Java case](../tests/client/create-basin-native-receivers.txt) collects it empty-handed.
+- [ ] A Basin recipe filter chooses the primary item result, or the first fluid when the recipe produces only fluids. A recipe that does not match leaves its inputs untouched.
 - [x] Contraptions
 - [x] Boilers and steam engines
 - [x] Packages, chain conveyors and mail

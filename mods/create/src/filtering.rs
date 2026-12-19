@@ -73,7 +73,7 @@ pub(crate) fn same_item(sample: &Value, stack: &Value, exact: bool) -> bool {
         && (!exact || components(sample) == components(stack))
 }
 
-fn is_filter_item(id: &str) -> bool {
+pub(crate) fn is_filter_item(id: &str) -> bool {
     matches!(
         id,
         list_filter::ID | attribute_filter::ID | crate::logistics_package::FILTER
