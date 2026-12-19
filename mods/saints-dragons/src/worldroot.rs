@@ -101,15 +101,37 @@ const TOOLS: &[Tool] = &[
 ];
 
 pub fn melee_damage(item: &str, target: &str, damage: f32) -> f32 {
+    melee_damage_with(item, target, damage, |section, key, default| {
+        crate::config::with_armor_settings(section, |root| multiplier_from(root, key, default))
+    })
+}
+
+fn multiplier_from(root: Option<&toml::Value>, key: &str, default: f32) -> f32 {
+    root.and_then(|root| root.get(key))
+        .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
+        .filter(|v| (0.0..=1000.0).contains(v))
+        .map_or(default, |v| v as f32)
+}
+
+fn melee_damage_with(
+    item: &str,
+    target: &str,
+    damage: f32,
+    read_multiplier: impl FnOnce(&str, &str, f32) -> f32,
+) -> f32 {
     if damage <= 0.0 {
         return damage;
     }
     let Some(kind) = target.strip_prefix("saintsdragons:") else {
         return damage;
     };
-    let multiplier = match (item, kind) {
-        ("saintsdragons:dragonlord_sword", "ignivorus") => 5.0,
-        ("saintsdragons:blood_tempest_katana", "raevyx") => 3.0,
+    let (section, key, default) = match (item, kind) {
+        ("saintsdragons:dragonlord_sword", "ignivorus") => {
+            ("dragonlord", "dragonlordIgnivorusDamageMultiplier", 5.0)
+        }
+        ("saintsdragons:blood_tempest_katana", "raevyx") => {
+            ("blood_tempest", "bloodTempestRaevyxDamageMultiplier", 3.0)
+        }
         (
             "saintsdragons:worldroot_sword"
             | "saintsdragons:worldroot_pickaxe"
@@ -118,10 +140,10 @@ pub fn melee_damage(item: &str, target: &str, damage: f32) -> f32 {
             | "saintsdragons:worldroot_hoe",
             "cindervane" | "raevyx" | "stegonaut" | "varasuchus" | "ignivorus" | "volitans"
             | "nulljaw" | "atroxiia",
-        ) => 1.5,
+        ) => ("worldroot_tools", "worldrootDragonDamageMultiplier", 1.5),
         _ => return damage,
     };
-    damage * multiplier
+    damage * read_multiplier(section, key, default)
 }
 
 pub fn names() -> impl Iterator<Item = (&'static str, &'static str)> {
@@ -321,5 +343,80 @@ fn dispatch_successful_hit(item: &str, fire: impl FnOnce(u32), chain: impl FnOnc
         DRAGONLORD_SWORD => fire(FIRE_TICKS),
         BLOOD_TEMPEST_KATANA => chain(),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod melee_config_tests {
+    use super::*;
+
+    #[test]
+    fn configured_melee_bonuses_use_their_own_section_and_matching_target() {
+        let settings: toml::Value = toml::from_str(
+            r#"
+            [dragonlord]
+            dragonlordIgnivorusDamageMultiplier = 0.0
+            [blood_tempest]
+            bloodTempestRaevyxDamageMultiplier = 1000
+            [worldroot_tools]
+            worldrootDragonDamageMultiplier = 2.25
+        "#,
+        )
+        .unwrap();
+        let melee = |item, target, damage| {
+            melee_damage_with(item, target, damage, |section, key, default| {
+                multiplier_from(settings.get(section), key, default)
+            })
+        };
+        assert_eq!(
+            melee(
+                "saintsdragons:dragonlord_sword",
+                "saintsdragons:ignivorus",
+                8.0
+            ),
+            0.0
+        );
+        assert_eq!(
+            melee(
+                "saintsdragons:blood_tempest_katana",
+                "saintsdragons:raevyx",
+                8.0
+            ),
+            8000.0
+        );
+        assert_eq!(
+            melee("saintsdragons:worldroot_axe", "saintsdragons:atroxiia", 8.0),
+            18.0
+        );
+        assert_eq!(
+            melee("saintsdragons:dragonlord_sword", "minecraft:ravager", 8.0),
+            8.0
+        );
+        assert_eq!(
+            melee(
+                "saintsdragons:dragonlord_sword",
+                "saintsdragons:raevyx",
+                8.0
+            ),
+            8.0
+        );
+        assert_eq!(
+            melee(
+                "saintsdragons:dragonlord_sword",
+                "saintsdragons:ignivorus",
+                -1.0
+            ),
+            -1.0
+        );
+    }
+
+    #[test]
+    fn malformed_and_missing_melee_multipliers_keep_existing_defaults() {
+        for value in ["-0.1", "1000.1", "nan", "inf", "\"2.0\"", "true"] {
+            let settings: toml::Value = toml::from_str(&format!("value = {value}")).unwrap();
+            assert_eq!(multiplier_from(Some(&settings), "value", 5.0), 5.0);
+        }
+        assert_eq!(multiplier_from(None, "value", 3.0), 3.0);
+        assert_eq!(multiplier_from(None, "value", 1.5), 1.5);
     }
 }
