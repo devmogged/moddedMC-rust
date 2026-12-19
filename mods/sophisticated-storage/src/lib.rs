@@ -549,6 +549,9 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     let primary = pair.as_ref().map_or(&snapshot, |c| &c.snapshot);
     if compression::blocks_fallback(&primary.nbt) {
         if event.with_item {
+            if let Some(result) = tiers::apply(event, storage, &snapshot) {
+                return result;
+            }
             // Crouching with a matching chest is the ordinary side-placement
             // gesture, not a request to open this partition empty-handed.
             if event.sneaking

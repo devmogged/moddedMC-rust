@@ -1,0 +1,126 @@
+# Gold storage keeps the paid compression partition and the linked primary retains both halves.
+properties save-player-data=true
+seed 2091
+area -6 145 -6 12 158 10
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -3 11 149 9 minecraft:smooth_stone
+cmd fill -5 150 -3 11 156 9 minecraft:air
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:copper_chest 3
+client camera {"pos":[3.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[3.5,149.99,3.5]}
+client hotbar_select {"slot":5}
+client-step 24 use {"ticks":1}
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,149.99,3.5]}
+client hotbar_select {"slot":5}
+client-step 24 use {"ticks":1}
+client camera {"pos":[9.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[9.5,149.99,3.5]}
+client hotbar_select {"slot":5}
+client-step 24 use {"ticks":1}
+cmd execute if block 3 150 3 sophisticatedstorage:copper_chest[type=left] if block 4 150 3 sophisticatedstorage:copper_chest[type=right] if block 9 150 3 sophisticatedstorage:copper_chest[type=single] unless data entity TestClient Inventory[{Slot:5b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with minecraft:emerald[minecraft:custom_data={SharedCargo:1}] 13
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,150.53,3.06]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client-step 20 slot_click {"slot":2,"button":1,"mode":"swap"}
+client close_screen
+cmd execute if data block 4 150 3 Items[{Slot:2b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{SharedCargo:1}}}] unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={Join:1}]
+client camera {"pos":[3.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[3.5,150.53,3.06]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+client camera {"pos":[9.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[9.5,150.53,3.06]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if data block 4 150 3 "sophisticatedstorage:shared_bank" if data block 3 150 3 "sophisticatedstorage:paired_bank_side" if data block 9 150 3 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.6 with sophisticatedstorage:copper_barrel
+client camera {"pos":[2.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[2.5,149.99,3.5]}
+client hotbar_select {"slot":6}
+client-step 24 use {"ticks":1}
+cmd data merge block 2 150 3 {Items:[{Slot:1b,id:"minecraft:packed_ice",count:2},{Slot:2b,id:"minecraft:ice",count:9}],"sophisticatedstorage:memorySlots":{"2":"minecraft:ice"}}
+cmd item replace entity TestClient hotbar.6 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Partition:1}]
+client camera {"pos":[2.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[2.5,150.53,3.06]}
+client hotbar_select {"slot":6}
+client-step 24 use {"ticks":1}
+cmd execute if data block 2 150 3 {"sophisticatedstorage:compression_bank_size":5b} unless data entity TestClient Inventory[{Slot:6b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:controller
+client camera {"pos":[1.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[1.5,149.99,3.5]}
+client hotbar_select {"slot":4}
+client-step 24 use {"ticks":1}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:copper_to_iron_tier_upgrade[minecraft:custom_data={NetworkKit:1}] 2
+client camera {"pos":[1.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[1.5,150.53,3.06]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if block 2 150 3 sophisticatedstorage:iron_barrel if block 3 150 3 sophisticatedstorage:copper_chest[type=left] if block 4 150 3 sophisticatedstorage:copper_chest[type=right] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:1}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:copper_to_iron_tier_upgrade[minecraft:custom_data={NetworkKit:1}] 2
+client camera {"pos":[1.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[1.5,150.53,3.06]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if block 3 150 3 sophisticatedstorage:iron_chest[type=left] if block 4 150 3 sophisticatedstorage:iron_chest[type=right] if block 9 150 3 sophisticatedstorage:copper_chest[type=single] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:iron_to_gold_tier_upgrade[minecraft:custom_data={NetworkKit:2}] 3
+client camera {"pos":[1.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[1.5,150.53,3.06]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if block 2 150 3 sophisticatedstorage:gold_barrel if block 3 150 3 sophisticatedstorage:gold_chest[type=left] if block 4 150 3 sophisticatedstorage:gold_chest[type=right] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+client screenshot {"name":"controller-gold-partition-and-linked-pair"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[9.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[9.5,150.53,3.06]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/2/count","equals":13}
+client screenshot {"name":"original-remote-reopens-upgraded-bank"}
+client-step 20 slot_click {"slot":2,"button":1,"mode":"swap"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{SharedCargo:1}}}] unless data block 4 150 3 Items[0] unless data block 3 150 3 Items[0] unless data block 9 150 3 Items[0]
+expect ^Test passed$
+client camera {"pos":[2.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[2.5,150.53,3.06]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":27}
+client screenshot {"name":"retiered-gold-compression-denominations"}
+client-step 20 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/cursor/count","equals":27}
+client-step 20 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:ice",count:27}] unless data block 2 150 3 Items[{id:"minecraft:ice"}] unless data block 2 150 3 Items[{id:"minecraft:packed_ice"}] if data block 2 150 3 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Partition:1}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop
