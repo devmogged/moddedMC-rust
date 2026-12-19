@@ -1,0 +1,89 @@
+# Two actual Survival players share one placed disk and charge without stale payouts.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add -8 -8 8 8
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setblock 0 150 0 refinedstorage:portable_grid
+cmd data merge block 0 150 0 {stored:30L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableDisk:99,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableStock:5}}},amount:7L}]}}}}}
+botstart alice
+await 30 \[bot\] joined as alice
+botstart bob
+await 30 \[bot\] joined as bob
+cmd gamemode survival alice
+cmd gamemode survival bob
+cmd tp alice 0.5 150 2.5
+await 10 \[bot\] teleported to .*2\.5
+cmd tp bob 1.5 150 2.5
+await 10 \[bot\] teleported to .*2\.5
+botselect alice
+bot hotbar 0
+bot use 0 150 0 south
+bot expect inventory-within 10 slot 0 minecraft:diamond 7
+await 10 \[bot\] expect inventory ok slot 0 diamond 7
+await-cmd 8 ^Test passed$ && execute if data block 0 150 0 {stored:25L}
+botselect bob
+bot hotbar 0
+bot use 0 150 0 south
+bot expect inventory-within 10 slot 0 minecraft:diamond 7
+await 10 \[bot\] expect inventory ok slot 0 diamond 7
+await-cmd 8 ^Test passed$ && execute if data block 0 150 0 {stored:20L}
+wait 0.55
+cmd tick freeze
+await 8 The game is frozen
+# Both have the seven-item view. Alice pays and leaves the result on her own cursor.
+botselect alice
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:diamond 7
+await 10 \[bot\] expect inventory ok cursor diamond 7
+await-cmd 8 ^Test passed$ && execute if data block 0 150 0 {stored:15L} unless data block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[0]
+# Bob's still-displayed preimage may not authorize another withdrawal or FE debit.
+botselect bob
+bot expect slot 0 minecraft:diamond 7
+bot inventory-click 0 left
+wait 0.5
+bot expect cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0
+await-cmd 8 ^Test passed$ && execute if data block 0 150 0 {stored:15L} unless data entity bob Inventory[{id:"minecraft:diamond"}]
+cmd tick unfreeze
+await 8 The game is running normally
+bot expect inventory-within 10 menu 90
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 10 \[bot\] expect inventory ok slot 0 air 0
+botselect alice
+bot inventory-click 81 left
+await-cmd 8 ^Test passed$ && execute if data entity alice Inventory[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PortableStock:5}}}]
+# An actual second player pays another component variant into the same disk.
+cmd item replace entity bob hotbar.1 with minecraft:diamond[minecraft:custom_data={PortableStock:6}] 3
+botselect bob
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 10 \[bot\] expect inventory ok slot 0 diamond 3
+bot inventory-click 0 left
+await-cmd 10 ^Test passed$ && execute if data block 0 150 0 {stored:10L} if data block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableStock:6}}},amount:3L}] unless data entity bob Inventory[{id:"minecraft:diamond"}]
+# Alice has not re-opened or paid an opening fee; her original view observes the refill.
+botselect alice
+bot expect inventory-within 10 menu 90
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 10 \[bot\] expect inventory ok slot 0 diamond 3
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:diamond 3
+await 8 \[bot\] expect inventory ok cursor diamond 3
+bot inventory-click 82 left
+await-cmd 8 ^Test passed$ && execute if data block 0 150 0 {stored:5L} if data entity alice Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PortableStock:6}}}]
+# A physically replaced block is a different device and cannot inherit either view.
+cmd setblock 0 150 0 minecraft:air
+cmd setblock 0 150 0 refinedstorage:portable_grid
+cmd data merge block 0 150 0 {stored:42L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableDisk:100,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableStock:7}}},amount:11L}]}}}}}
+wait 1
+bot inventory-click 0 left
+wait 0.5
+await-cmd 8 ^Test passed$ && execute if data block 0 150 0 {stored:42L} if data block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:11L}] unless data entity alice Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableStock:7}}}]
+bot quit
+botselect bob
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop
