@@ -118,7 +118,14 @@ pub(super) fn ordinary_collisions(
             {
                 return None;
             }
-            let other_spans = spans(other, other.graph(network)?);
+            // The released ordinary collision walk compares trains on the
+            // same graph. In particular, unrelated crossings never share
+            // derailment authority just because their flat spans intersect.
+            let other_graph = other.graph(network)?;
+            if !std::ptr::eq(graph, other_graph) {
+                return None;
+            }
+            let other_spans = spans(other, other_graph);
             let point = active.iter().find_map(|&a| {
                 other_spans.iter().find_map(|&b| {
                     let point = intersect(a, b)?;
