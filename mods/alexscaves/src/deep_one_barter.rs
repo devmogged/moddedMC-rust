@@ -26,6 +26,7 @@ pub(crate) const TAG: &str = "alexscaves:deep_one_barters";
 pub(crate) const CLAIM: &str = "AbyssalTradeClaim";
 pub(crate) const REWARD: &str = "AbyssalBarterOutput";
 const COOLDOWN: &str = "AbyssalLastDeepOneTrade";
+const COMBAT_LOCK: &str = "alexscaves:deep_one_barter_until";
 const OFFER: &str = abyssal_altar::OFFER;
 const DONOR: &str = abyssal_altar::POSSESSION;
 const RETRY: u32 = 10;
@@ -336,10 +337,30 @@ fn start(world: World<'_>, pos: Pos, old: &EntitySnapshot, mut nbt: Nbt, now: i6
     if !world.compare_entity(pos, old, &image) {
         return Some(RETRY);
     }
+    api.with_entity_uuid(world, claimant, |local, actor| {
+        if local.dimension_id() == world.dimension_id()
+            && crate::mob_catalog::logical_entity_id(actor) == role.id()
+            && let Ok(bytes) = fastnbt::to_bytes(&fastnbt::nbt!({
+                "Until": now.saturating_add(role.ready_after())
+            }))
+        {
+            actor.set_data(COMBAT_LOCK, &bytes);
+        }
+    });
     if let Some(active) = abyssal_altar::activation(old.state, true) {
         world.compare_state(pos, old.state, active);
     }
     Some(role.ready_after() as u32)
+}
+
+pub(crate) fn combat_locked(world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(now), Some(data)) = (world.game_time(), mob.data(COMBAT_LOCK)) else {
+        return false;
+    };
+    let Ok(lock) = fastnbt::from_bytes::<Nbt>(&data) else {
+        return false;
+    };
+    matches!(lock.get("Until"), Some(Value::Long(deadline)) if now < *deadline)
 }
 
 fn commit_reward(

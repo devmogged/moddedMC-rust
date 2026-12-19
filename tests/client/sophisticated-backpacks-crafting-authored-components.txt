@@ -1,0 +1,56 @@
+# Stock Survival players can use a genuinely named modded ingredient in Backpack crafting.
+seed 2091
+area 1 148 0 12 156 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 7
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.1}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:crafting_upgrade
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:filter_upgrade[minecraft:custom_name="Field filter"]
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:filter_upgrade[minecraft:custom_name="Reserve filter"]
+cmd item replace entity TestClient inventory.0 with minecraft:gold_ingot 2
+cmd item replace entity TestClient inventory.1 with minecraft:redstone 3
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 10 slot_click {"slot":49,"button":0}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":10,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/properties/name","equals":"Field filter"}
+client-step 10 slot_click {"slot":83,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":54,"button":0}
+client-step 10 slot_click {"slot":0,"button":1}
+client-step 10 slot_click {"slot":2,"button":0}
+client-step 10 slot_click {"slot":55,"button":0}
+client-step 10 slot_click {"slot":9,"button":1}
+client-step 10 slot_click {"slot":10,"button":1}
+client-step 10 slot_click {"slot":11,"button":0}
+tick 20
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Field filter"}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:paper"}
+client screenshot {"name":"named-modded-ingredient-and-advanced-output"}
+client-step 10 slot_click {"slot":13,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client-step 10 slot_click {"slot":83,"button":0}
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:advanced_filter_upgrade",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:filter_upgrade",components:{"minecraft:custom_name":"Reserve filter"}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] unless data entity TestClient Inventory[{id:"minecraft:redstone"}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

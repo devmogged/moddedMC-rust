@@ -199,6 +199,9 @@ pub fn tick(world: World<'_>, spouts: &mut FxHashMap<Pos, Spout>, time: u64) {
 }
 
 pub(super) fn filled_container(id: &str, fluid: &FluidStack) -> Option<(u32, Value)> {
+    if let Some(result) = super::potion_container::fill(id, fluid) {
+        return Some(result);
+    }
     let registered;
     let (amount, output_id) = match (id, fluid.id.as_str()) {
         ("minecraft:bucket", "minecraft:water") => (1_000, "minecraft:water_bucket"),

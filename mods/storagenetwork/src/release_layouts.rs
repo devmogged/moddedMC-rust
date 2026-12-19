@@ -18,3 +18,4 @@ pub(crate) const NORMAL: [u16; 2] = [9, 4];
 pub(crate) const STANDARD_SIZE: [u16; 2] = [176, 256];
 pub(crate) const CABLE_UPGRADE_SLOTS: usize = 4;
 pub(crate) const CABLE_UPGRADE_LIMIT: u8 = 1;
+pub(crate) const CABLE_DEFAULT_FILTER_SLOTS: usize = 18;

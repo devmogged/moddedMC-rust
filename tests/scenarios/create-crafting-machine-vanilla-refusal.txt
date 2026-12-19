@@ -1,0 +1,37 @@
+# A shaped datapack replacement at the vanilla ID and an explicit manual-only recipe cannot debit the mixer.
+mods target/mods/create.mmc
+datapack tests/fixtures/create-vanilla-automation-negative automation-negative
+start
+cmd datapack enable "file/automation-negative" last
+await 15 Loaded datapack 'automation-negative'
+stop
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1029.5 100 1026.5
+await-cmd 30 ^Test passed && execute if loaded 1023 99 1023 if loaded 1042 105 1031
+cmd fill 1023 99 1023 1042 99 1031 minecraft:stone
+cmd fill 1023 100 1023 1042 105 1031 minecraft:air
+cmd setblock 1027 100 1026 create:basin
+cmd setblock 1027 102 1026 create:mechanical_mixer
+cmd setblock 1026 101 1026 create:creative_motor[facing=up]
+cmd setblock 1026 102 1026 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 15 ^create:creative_motor\[facing=up\] at 1026 101 1026 Speed=128(?:\.0)? Stress= && kinetics 1026 101 1026 128
+cmd data merge block 1027 100 1026 {InputItems:{Size:9,Items:[{Slot:0,id:"minecraft:red_dye",count:1},{Slot:1,id:"minecraft:yellow_dye",count:1}]}}
+cmd tick sprint 160t
+await 12 \[bot\].*commands.tick.sprint.report
+await-cmd 10 Found no elements matching && data get block 1027 100 1026 OutputItems.Items[0]
+await-cmd 10 ^1027, 100, 1026 has the following block data: "minecraft:red_dye"$ && data get block 1027 100 1026 InputItems.Items[0].id
+await-cmd 10 ^1027, 100, 1026 has the following block data: "minecraft:yellow_dye"$ && data get block 1027 100 1026 InputItems.Items[1].id
+cmd data merge block 1027 100 1026 {InputItems:{Size:9,Items:[{Slot:0,id:"minecraft:diamond",count:1},{Slot:1,id:"minecraft:flint",count:1}]}}
+cmd tick sprint 160t
+await 12 \[bot\].*commands.tick.sprint.report
+await-cmd 10 Found no elements matching && data get block 1027 100 1026 OutputItems.Items[0]
+await-cmd 10 ^1027, 100, 1026 has the following block data: "minecraft:diamond"$ && data get block 1027 100 1026 InputItems.Items[0].id
+await-cmd 10 ^1027, 100, 1026 has the following block data: "minecraft:flint"$ && data get block 1027 100 1026 InputItems.Items[1].id
+await-cmd 10 ^1027, 100, 1026 has the following block data: 1$ && data get block 1027 100 1026 InputItems.Items[0].count
+await-cmd 10 ^1027, 100, 1026 has the following block data: 1$ && data get block 1027 100 1026 InputItems.Items[1].count
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

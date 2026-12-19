@@ -1,0 +1,41 @@
+# Real stock Java releases the Sea Staff and gets the release cast/hit audio.
+# This does not claim the Forge held transform or the Water Bolt trail mesh.
+seed 12345
+area 3714 127 3714 3734 140 3738
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 3712 3712 3743 3743
+cmd fill 3715 128 3715 3733 128 3737 minecraft:stone
+cmd fill 3715 129 3715 3733 140 3737 minecraft:air
+cmd fill 3715 129 3725 3733 137 3725 minecraft:stone
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 3720.5 129 3719.9 0 0
+client wait_ticks {"ticks":10}
+client wait_chunks
+client camera {"pos":[3720.5,129,3719.9],"yaw":0,"pitch":0}
+client wait_chunks
+cmd summon minecraft:cow 3720.5 129 3724.2 {NoAI:1b,Tags:["staff_target"],Silent:1b}
+cmd data get entity @e[tag=staff_target,limit=1] Health
+expect data: 10(?:\.0)?f$
+cmd item replace entity TestClient hotbar.0 with alexscaves:sea_staff[minecraft:damage=5,minecraft:custom_data={Marker:771}]
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client screenshot {"name":"sea-staff-survival-held-release-art"}
+client-step 18 use {"ticks":1}
+client assert_sound {"id":"alexscaves:sea_staff_cast","since_tick":0}
+client assert_sound {"id":"alexscaves:sea_staff_hit","since_tick":0}
+cmd data get entity @e[tag=staff_target,limit=1] Health
+expect data: 7(?:\.0)?f$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect data: 6$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+expect data: 771$
+client screenshot {"name":"sea-staff-after-paid-splash"}
+client assert_no_render_errors
+stop

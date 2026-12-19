@@ -115,6 +115,13 @@ impl<'w> ExternalSlots<'w> {
         })
     }
 
+    pub fn sample(&self, slot: u32) -> Option<Option<Stack>> {
+        match self.container.stack(slot) {
+            Some(raw) => Stack::parse(&raw).map(Some),
+            None => Some(None),
+        }
+    }
+
     pub fn plan(
         &self,
         slot: u32,

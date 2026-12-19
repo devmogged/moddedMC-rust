@@ -1,0 +1,8 @@
+{
+  "owner": "plus/dragons/createcentralkitchen/config/CCKRecipesConfig",
+  "catnip_bools": {
+    "addTreeBarkToStripSawingRecipes": "addTreeBarkToSawingRecipes",
+    "convertCuttingBoardRecipesToDeployingRecipes": "convertCuttingBoardRecipesToDeployingRecipes",
+    "convertCuttingBoardRecipesToSawingRecipes": "convertCuttingBoardRecipesToSawingRecipes"
+  }
+}

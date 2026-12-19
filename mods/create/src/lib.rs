@@ -112,6 +112,7 @@ mod release_catalog;
 mod release_factories;
 mod release_machine_recipes;
 mod release_saved_fields;
+mod release_settings;
 mod sequenced_gearshift;
 mod signal_displays;
 mod toolbox;
@@ -443,6 +444,7 @@ impl Mod for Create {
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
         display_link::publish(registry)?;
         worldgen::register(registry)?;
+        processing_recipes::read_server_settings();
         signal_displays::publish(registry)?;
         wireless_inputs::publish(registry)?;
         threshold_observables::publish(registry)?;

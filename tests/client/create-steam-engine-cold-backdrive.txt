@@ -1,0 +1,110 @@
+# Live connector animation across external direction reversal, cold reconnect, and steam takeover.
+# Signed RPM and remembered modes come from synced server witnesses, not visual angle inference.
+seed 12345
+area 1025 71 1025 1035 113 1039
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd setblock 1031 71 1035 minecraft:smooth_stone
+cmd fill 1031 72 1035 1031 73 1035 minecraft:air
+cmd fill 1027 105 1031 1035 105 1039 minecraft:smooth_stone
+cmd fill 1027 106 1031 1035 109 1039 minecraft:air
+cmd execute if block 1031 71 1035 minecraft:smooth_stone if block 1031 72 1035 minecraft:air if block 1031 73 1035 minecraft:air if block 1027 105 1031 minecraft:smooth_stone if block 1035 105 1031 minecraft:smooth_stone if block 1027 105 1039 minecraft:smooth_stone if block 1035 105 1039 minecraft:smooth_stone if block 1031 105 1035 minecraft:smooth_stone if block 1031 106 1035 minecraft:air if block 1031 107 1035 minecraft:air run say steam_backdrive_camera_support
+expect \bsteam_backdrive_camera_support$
+client join
+client wait_resource_pack
+# Load this exact client chunk at the lower footing, then verify the sky floor from it.
+client teleport {"pos":[1031.5,72,1035.5]}
+client wait_chunks
+client assert_model {"pos":[1031,105,1035],"expected":"minecraft:block/smooth_stone"}
+client camera {"pos":[1031.5,106,1035.5],"yaw":162,"pitch":13}
+client wait_chunks
+cmd execute if loaded 1027 104 1026 if loaded 1030 105 1029 run say steam_backdrive_client_13
+expect \bsteam_backdrive_client_13$
+cmd fill 1025 103 1025 1032 113 1030 minecraft:air
+cmd setblock 1027 103 1026 minecraft:magma_block
+cmd fill 1027 104 1026 1027 107 1026 create:fluid_tank
+cmd setblock 1030 105 1026 create:shaft[axis=z,waterlogged=false]
+cmd setblock 1030 105 1027 create:shaft[axis=z,waterlogged=false]
+cmd setblock 1030 105 1028 create:creative_motor[facing=north]
+cmd setblock 1028 105 1026 create:steam_engine[face=wall,facing=east,waterlogged=false]
+tick 12
+cmd execute if block 1030 105 1026 create:powered_shaft[axis=z,waterlogged=false] if block 1028 105 1026 create:steam_engine[face=wall,facing=east,waterlogged=false] run say steam_backdrive_client_23
+expect \bsteam_backdrive_client_23$
+cmd kinetics 1030 105 1027
+expect create:shaft.*Speed=-16(?:\.0)?\b
+cmd data get block 1027 104 1026 Boiler.Supply
+expect 1027, 104, 1026 .*block data: 0f$
+cmd data get block 1030 105 1026 Direction
+expect 1030, 105, 1026 .*block data: -1$
+cmd execute unless data block 1028 105 1026 {ScrollValue:1} run say steam_backdrive_client_31
+expect \bsteam_backdrive_client_31$
+client-step 20 assert_item_display_interpolation {"pos":[1030,105,1026],"models":["create:moddedmc/parts/steam_engine/shaft_connector"],"ticks":20}
+client screenshot {"name":"externally-driven-negative","hide_hud":true}
+cmd kinetics 1030 105 1028 -16
+expect create:creative_motor.*at 1030 105 1028 Speed=16\b
+tick 12
+cmd kinetics 1030 105 1027
+expect create:shaft.*Speed=16(?:\.0)?\b
+cmd execute if data block 1028 105 1026 {ScrollValue:1} if data block 1030 105 1026 {Direction:1,EnginePower:0f} run say steam_backdrive_client_39
+expect \bsteam_backdrive_client_39$
+client-step 20 assert_item_display_interpolation {"pos":[1030,105,1026],"models":["create:moddedmc/parts/steam_engine/shaft_connector"],"ticks":20}
+client screenshot {"name":"externally-driven-positive","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+cmd execute if block 1031 71 1035 minecraft:smooth_stone if block 1031 72 1035 minecraft:air if block 1031 73 1035 minecraft:air if block 1027 105 1031 minecraft:smooth_stone if block 1035 105 1031 minecraft:smooth_stone if block 1027 105 1039 minecraft:smooth_stone if block 1035 105 1039 minecraft:smooth_stone if block 1031 105 1035 minecraft:smooth_stone if block 1031 106 1035 minecraft:air if block 1031 107 1035 minecraft:air run say steam_backdrive_camera_cold_support
+expect \bsteam_backdrive_camera_cold_support$
+client reconnect
+client wait_resource_pack
+# Load this exact client chunk at the lower footing, then verify the sky floor from it.
+client teleport {"pos":[1031.5,72,1035.5]}
+client wait_chunks
+client assert_model {"pos":[1031,105,1035],"expected":"minecraft:block/smooth_stone"}
+client camera {"pos":[1031.5,106,1035.5],"yaw":162,"pitch":13}
+client wait_chunks
+tick 12
+cmd kinetics 1030 105 1027
+expect create:shaft.*Speed=16(?:\.0)?\b
+cmd execute if data block 1028 105 1026 {ScrollValue:1} if data block 1030 105 1026 {Direction:1,EnginePower:0f} run say steam_backdrive_client_53
+expect \bsteam_backdrive_client_53$
+cmd setblock 1030 105 1028 minecraft:air
+tick 12
+cmd kinetics 1030 105 1027
+expect create:shaft.*Speed=0(?:\.0)?\b
+cmd execute if data block 1028 105 1026 {ScrollValue:1} if data block 1030 105 1026 {Direction:1,EnginePower:0f} run say steam_backdrive_client_59
+expect \bsteam_backdrive_client_59$
+cmd fill 1027 111 1026 1027 112 1026 create:fluid_tank
+cmd setblock 1027 108 1026 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock 1027 109 1026 create:mechanical_pump[facing=down,waterlogged=false]
+cmd setblock 1027 110 1026 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock 1025 107 1025 create:creative_motor[facing=up]
+cmd setblock 1025 108 1025 create:shaft[axis=y,waterlogged=false]
+cmd setblock 1025 109 1025 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock 1026 109 1026 create:cogwheel[axis=y,waterlogged=false]
+# Dispatch the new tank block events before checking its two-block controller.
+tick 1
+cmd execute if data block 1027 112 1026 {Controller:[I;1027,111,1026]} run say steam_backdrive_source_tank_joined
+expect \bsteam_backdrive_source_tank_joined$
+cmd fluidpipe 1027 111 1026
+expect Tank\(empty 0/16000 mB\)
+cmd data merge block 1027 111 1026 {TankContent:{Fluid:{id:"minecraft:water",amount:16000}}}
+tick 12
+cmd fluidpipe 1027 111 1026
+expect Tank\(minecraft:water [0-9]+/16000 mB\)
+cmd kinetics 1025 107 1025 32
+expect create:creative_motor.*at 1025 107 1025 Speed=32\b
+tick 35
+cmd kinetics 1030 105 1027
+expect create:shaft.*at 1030 105 1027 Speed=16 .*Capacity=2048\b
+cmd execute if data block 1028 105 1026 {ScrollValue:1} if data block 1030 105 1026 {Direction:1,EnginePower:0.125f} run say steam_backdrive_client_79
+expect \bsteam_backdrive_client_79$
+client-step 20 assert_item_display_interpolation {"pos":[1030,105,1026],"models":["create:moddedmc/parts/steam_engine/shaft_connector"],"ticks":20}
+client-step 100 assert_particle {"id":"create:steam_jet"}
+client screenshot {"name":"same-direction-steam-takeover","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop
