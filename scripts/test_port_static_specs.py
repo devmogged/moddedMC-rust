@@ -176,6 +176,8 @@ class StaticSpecTest(JavaFixture):
             "shop": source,
             "escape": source.replace('() -> ""', '() -> computed() ? "a" : "b"'),
             "late": source.replace("static boolean computed()", "static void reset() { RADIUS = null; }\n    static boolean computed()"),
+            "reentry": source.replace("static boolean computed()", 'static void reopen() { ROOT.push("other"); install(); }\n    static boolean computed()'),
+            "handle": source.replace("static boolean computed()", "static Runnable expose() { return Options::install; }\n    static boolean computed()"),
         }
         scan = port_settings.scan(self.archive(variants))
         for i in range(len(port_settings.SPECS)):
@@ -185,7 +187,7 @@ class StaticSpecTest(JavaFixture):
             })
             self.assertEqual(set(selected), {"RADIUS"})
             self.assertEqual(selected["RADIUS"]["defaults"], [3])
-            for bad in ("escape", "late"):
+            for bad in ("escape", "late", "reentry", "handle"):
                 with self.subTest(bad=bad), self.assertRaises(ValueError):
                     port_settings.select(scan, {
                         "owner": f"demo{i}/{bad}/Options", "startup_scalars": {"RADIUS_" + bad.upper(): wanted},

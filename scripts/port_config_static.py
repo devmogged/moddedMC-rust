@@ -15,6 +15,10 @@ def expand_helper(inits, owner):
     code = inits.get((owner, "<clinit>", "()V"), [])
     if len(code) == 7 and code[-1] == ("RETURN",) and code[5][:2] == ("INVOKESTATIC", owner) \
             and code[5][-1] == "()V":
+        name = code[5][2]
+        calls = inits.get((owner, "<config-static-calls>", "-"), [])
+        if calls.count(("CALL", name)) != 1 or ("HANDLE", name) in calls:
+            raise ValueError("expected one direct startup helper call without escape")
         helper = inits.get(code[5][1:], [])
         if helper[:1] == [("STATIC",)] and helper[-1:] == [("RETURN",)]:
             return code[:5] + helper[1:]

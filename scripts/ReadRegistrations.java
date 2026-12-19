@@ -468,6 +468,33 @@ class ReadRegistrations {
                             symbol(method.methodType().stringValue()), true);
                 }
             }
+            // A private static helper can be called by a nestmate or retained as a
+            // method handle. Only emit closed direct-call evidence for a top-level class.
+            if (model.findAttribute(java.lang.classfile.Attributes.nestHost()).isEmpty()
+                    && model.findAttribute(java.lang.classfile.Attributes.nestMembers()).isEmpty()) {
+                var sites = new StringBuilder(owner).append("\t<config-static-calls>\t-");
+                for (var method : model.methods()) {
+                    if (method.code().isEmpty()) continue;
+                    for (var element : method.code().get()) {
+                        if (element instanceof InvokeInstruction call
+                                && call.owner().asInternalName().equals(owner)
+                                && call.type().equalsString("()V")) {
+                            sites.append("\tCALL ").append(symbol(call.name().stringValue()));
+                        }
+                        if (sites.length() > 4 * 1024 * 1024) throw new IOException("Oversized static config calls");
+                    }
+                }
+                for (var entry : model.constantPool()) {
+                    if (entry instanceof java.lang.classfile.constantpool.MethodHandleEntry handle) {
+                        var ref = handle.reference();
+                        if (ref.owner().asInternalName().equals(owner) && ref.type().equalsString("()V")) {
+                            sites.append("\tHANDLE ").append(symbol(ref.name().stringValue()));
+                        }
+                    }
+                    if (sites.length() > 4 * 1024 * 1024) throw new IOException("Oversized static config calls");
+                }
+                emitGoal(sites);
+            }
             return;
         }
         if (mode.equals("--config-fields")) {
