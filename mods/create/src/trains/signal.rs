@@ -1,7 +1,7 @@
 //! Train Signal block state and its boundary on a directed railway edge.
 use super::{
     carriage::Train,
-    graph::{TrackEdge, TrackGraph},
+    graph::{TrackEdge, TrackGraph, TrackNodeLocation},
     math::Vec3,
     railway, runtime,
     save::RailwayData,
@@ -21,6 +21,7 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    cell::OnceCell,
     collections::{HashMap, HashSet},
     sync::OnceLock,
 };
@@ -449,9 +450,64 @@ impl GraphSignals<'_> {
     }
 }
 
+/// Actual boxes on each side of a logical signal boundary. A schedule can
+/// navigate only toward a side with a box; a powered box on that side adds
+/// a finite penalty instead of closing the route.
+#[derive(Default)]
+pub(super) struct NavigationBoundaries<'a>(
+    HashMap<(&'a TrackNodeLocation, &'a TrackNodeLocation), Vec<SignalSide>>,
+);
+
+struct SignalSide {
+    distance: f64,
+    present: bool,
+    powered: bool,
+}
+
+impl<'a> NavigationBoundaries<'a> {
+    pub(super) fn insert(&mut self, edge: &'a TrackEdge, at: f64, powered: bool) {
+        for (nodes, distance, present) in [
+            ((&edge.from, &edge.to), at, true),
+            ((&edge.to, &edge.from), edge.length() - at, false),
+        ] {
+            let sides = self.0.entry(nodes).or_default();
+            let powered = present && powered;
+            if let Some(side) = sides
+                .iter_mut()
+                .find(|s| (s.distance - distance).abs() < 1.0e-6)
+            {
+                side.present |= present;
+                side.powered |= powered;
+            } else {
+                sides.push(SignalSide {
+                    distance,
+                    present,
+                    powered,
+                });
+            }
+        }
+    }
+
+    pub(super) fn cost(&self, edge: &TrackEdge, start: f64, end: f64) -> f64 {
+        let mut cost = 0.0;
+        for side in self.0.get(&(&edge.from, &edge.to)).into_iter().flatten() {
+            if (start..=end).contains(&side.distance) {
+                if !side.present {
+                    return f64::INFINITY;
+                }
+                if side.powered {
+                    cost += 400.0;
+                }
+            }
+        }
+        cost
+    }
+}
+
 pub(super) struct SignalPlan<'a> {
     graphs: Vec<GraphSignals<'a>>,
     crossing: Links,
+    navigation: OnceCell<NavigationBoundaries<'a>>,
 }
 
 #[derive(Default)]
@@ -473,6 +529,7 @@ impl<'a> SignalPlan<'a> {
             return Self {
                 graphs: Vec::new(),
                 crossing: Links::default(),
+                navigation: OnceCell::new(),
             };
         };
         let mut groups = HashMap::<_, Vec<_>>::new();
@@ -501,6 +558,7 @@ impl<'a> SignalPlan<'a> {
             return Self {
                 graphs: Vec::new(),
                 crossing: Links::default(),
+                navigation: OnceCell::new(),
             };
         }
 
@@ -592,7 +650,11 @@ impl<'a> SignalPlan<'a> {
             left.into_iter()
                 .flat_map(move |a| right.clone().into_iter().map(move |b| [a, b]))
         }));
-        Self { graphs, crossing }
+        Self {
+            graphs,
+            crossing,
+            navigation: OnceCell::new(),
+        }
     }
 
     fn section_closed(&self, graph: usize, index: usize, ignore: Option<i32>) -> bool {
@@ -638,6 +700,19 @@ impl<'a> SignalPlan<'a> {
             changed |= graph.replace_reservations(train, targets);
         }
         changed
+    }
+
+    /// Build lazily for an actual route search, not on ticks spent driving it.
+    pub(super) fn navigation_boundaries(&self) -> &NavigationBoundaries<'a> {
+        self.navigation.get_or_init(|| {
+            let mut bounds = NavigationBoundaries::default();
+            for graph in &self.graphs {
+                for (cut, &powered) in graph.cuts.iter().zip(&graph.powered) {
+                    bounds.insert(cut.edge, cut.distance, powered);
+                }
+            }
+            bounds
+        })
     }
 
     /// A real wheel has entered the claimed section. Physical occupation
@@ -1004,6 +1079,7 @@ mod tests {
                 chained: vec![Some(vec![1, 2]), None, None, None],
             }],
             crossing: Links::default(),
+            navigation: OnceCell::new(),
         };
         let full = |edge: &TrackEdge| (0.0, edge.length());
         let (start, end) = full(approach);

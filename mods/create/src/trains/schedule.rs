@@ -23,7 +23,7 @@ use super::{
     schedule_groups::Waits,
     schedule_instructions::Instruction,
     schedule_mail::{ItemData, Program, StopWait},
-    signal::SignalPlan,
+    signal::{NavigationBoundaries, SignalPlan},
     station,
     targeting::{Selection, directed_edge, locate, pos, state_at},
     travelling_point::{TravellingPoint, next_edges},
@@ -1115,10 +1115,12 @@ fn navigation_penalty(
 }
 
 /// Penalties are collected before the tick's trains plan their next legs.
+type EdgeIndex<T> = HashMap<TrackNodeLocation, HashMap<TrackNodeLocation, Vec<T>>>;
+
 #[derive(Default)]
-pub(super) struct RouteTrafficCosts(
-    HashMap<TrackNodeLocation, HashMap<TrackNodeLocation, Vec<(i32, u16)>>>,
-);
+pub(super) struct RouteTrafficCosts {
+    endpoints: EdgeIndex<(i32, u16)>,
+}
 
 impl RouteTrafficCosts {
     pub(super) fn snapshot(
@@ -1158,7 +1160,7 @@ impl RouteTrafficCosts {
                 for (from, to) in [(&edge.from, &edge.to), (&edge.to, &edge.from)] {
                     if graph.edge(from, to).is_some() {
                         costs
-                            .0
+                            .endpoints
                             .entry(from.clone())
                             .or_default()
                             .entry(to.clone())
@@ -1171,10 +1173,21 @@ impl RouteTrafficCosts {
         costs
     }
 
+    fn passage(
+        &self,
+        bounds: &NavigationBoundaries<'_>,
+        edge: &TrackEdge,
+        start: f64,
+        end: f64,
+        own: i32,
+    ) -> f64 {
+        self.cost(&edge.from, &edge.to, own) + bounds.cost(edge, start, end)
+    }
+
     fn cost(&self, from: &TrackNodeLocation, to: &TrackNodeLocation, own: i32) -> f64 {
         // Navigation.search applies half the train's penalty to each
         // endpoint, even if both endpoints share a short edge.
-        self.0
+        self.endpoints
             .get(from)
             .and_then(|out| out.get(to))
             .into_iter()
@@ -1185,7 +1198,9 @@ impl RouteTrafficCosts {
     }
 }
 
-pub(super) struct NamedRouteTraffic<'a> {
+#[derive(Clone, Copy)]
+pub(super) struct NamedRouteTraffic<'a, 'g> {
+    pub(super) signals: &'a SignalPlan<'g>,
     pub(super) docks: &'a HashMap<Selection, i32>,
     pub(super) endpoints: &'a RouteTrafficCosts,
 }
@@ -1245,17 +1260,54 @@ mod traffic_tests {
         let wheel = TravellingPoint::new(graph.edge(&nodes[0], &nodes[1]).unwrap(), 2.0);
         let mut weights = RouteTrafficCosts::default();
         weights
-            .0
+            .endpoints
             .entry(nodes[1].clone())
             .or_default()
             .insert(nodes[4].clone(), vec![(42, 350), (42, 350)]);
+        let direct = graph.edge(&nodes[1], &nodes[4]).unwrap();
+        let reverse = graph.edge(&nodes[4], &nodes[1]).unwrap();
+        let mut red = NavigationBoundaries::default();
+        red.insert(direct, 6.0, true);
+        red.insert(direct, 18.0, true);
+        red.insert(direct, 18.0, true); // A second box on the same boundary.
+        assert!(red.cost(reverse, 0.0, reverse.length()).is_infinite());
+        assert_eq!(red.cost(reverse, 0.0, 1.0), 0.0);
+        for at in [6.0, 18.0] {
+            red.insert(reverse, direct.length() - at, false);
+        }
+        assert_eq!(red.cost(reverse, 0.0, reverse.length()), 0.0);
+        let here = TravellingPoint::new(direct, 8.0);
+        let priced = |destination| {
+            Route::search(
+                &graph,
+                &here,
+                direct,
+                destination,
+                |_| true,
+                |edge, a, b| red.cost(edge, a, b),
+            )
+            .unwrap()
+            .search_cost
+        };
+        assert_eq!(priced(17.0), 9.0);
+        assert_eq!(priced(20.0), 412.0);
+        let detour = Route::search(
+            &graph,
+            &wheel,
+            target,
+            5.0,
+            |_| true,
+            |edge, a, b| red.cost(edge, a, b),
+        )
+        .unwrap();
+        assert_eq!(detour.path[1], (nodes[1].clone(), nodes[2].clone()));
         let own = Route::search(
             &graph,
             &wheel,
             target,
             5.0,
             |_| true,
-            |a, b| weights.cost(a, b, 42),
+            |edge, _, _| weights.cost(&edge.from, &edge.to, 42),
         )
         .unwrap();
         let other = Route::search(
@@ -1264,7 +1316,7 @@ mod traffic_tests {
             target,
             5.0,
             |_| true,
-            |a, b| weights.cost(a, b, 17),
+            |edge, _, _| weights.cost(&edge.from, &edge.to, 17),
         )
         .unwrap();
         assert_eq!(own.path[1], (nodes[1].clone(), nodes[4].clone()));
@@ -1274,7 +1326,7 @@ mod traffic_tests {
         let waiting = navigation_penalty(false, false, 60, Some(35.0), Some(0.0)) / 2;
         for half in [approach, waiting] {
             *weights
-                .0
+                .endpoints
                 .get_mut(&nodes[1])
                 .unwrap()
                 .get_mut(&nodes[4])
@@ -1285,7 +1337,7 @@ mod traffic_tests {
                 target,
                 5.0,
                 |_| true,
-                |a, b| weights.cost(a, b, 17),
+                |edge, _, _| weights.cost(&edge.from, &edge.to, 17),
             )
             .unwrap();
             assert_eq!(route.path[1], (nodes[1].clone(), nodes[2].clone()));
@@ -1297,6 +1349,7 @@ struct Route {
     path: Vec<EdgeKey>,
     index: usize,
     destination: f64,
+    search_cost: f64,
 }
 
 impl Route {
@@ -1315,7 +1368,7 @@ impl Route {
             distance,
             content,
             gauges,
-            |_, _| 0.0,
+            |_, _, _| 0.0,
         )
     }
 
@@ -1326,7 +1379,7 @@ impl Route {
         distance: f64,
         content: Content,
         gauges: u8,
-        cost_edge: impl Fn(&TrackNodeLocation, &TrackNodeLocation) -> f64,
+        cost_edge: impl Fn(&TrackEdge, f64, f64) -> f64,
     ) -> Option<Self> {
         let permitted = |edge: &&TrackEdge| {
             super::runtime::permits_pathfinding(content, &edge.material, gauges)
@@ -1340,7 +1393,7 @@ impl Route {
         destination: &'a TrackEdge,
         distance: f64,
         permitted: impl Fn(&&TrackEdge) -> bool + Copy,
-        cost_edge: impl Fn(&TrackNodeLocation, &TrackNodeLocation) -> f64,
+        cost_edge: impl Fn(&TrackEdge, f64, f64) -> f64,
     ) -> Option<Self> {
         if !permitted(&destination) {
             return None;
@@ -1348,7 +1401,16 @@ impl Route {
         let start_edge = start.edge(graph)?;
         let initial = (&start_edge.from, &start_edge.to);
         let target = (&destination.from, &destination.to);
+        let price = |edge: &TrackEdge| {
+            let end = if (&edge.from, &edge.to) == target {
+                distance
+            } else {
+                edge.length()
+            };
+            cost_edge(edge, 0.0, end)
+        };
         let mut path = vec![initial];
+        let search_cost;
         if initial != target || start.offset() > distance {
             type Prior<'a> = (f64, Option<BorrowedKey<'a>>);
             let mut frontier = BinaryHeap::new();
@@ -1359,7 +1421,7 @@ impl Route {
                  prior: Option<BorrowedKey<'a>>,
                  frontier: &mut BinaryHeap<_>,
                  costs: &mut HashMap<BorrowedKey<'a>, Prior<'a>>| {
-                    if costs.get(&edge).is_none_or(|&(old, _)| cost < old) {
+                    if cost.is_finite() && costs.get(&edge).is_none_or(|&(old, _)| cost < old) {
                         costs.insert(edge, (cost, prior));
                         // Nonnegative finite doubles have the same order as their bits.
                         frontier.push(Reverse((cost.to_bits(), edge)));
@@ -1368,7 +1430,7 @@ impl Route {
             for edge in next_edges(graph, start_edge, true).filter(permitted) {
                 enqueue(
                     (&edge.from, &edge.to),
-                    start_edge.length() - start.offset() + cost_edge(&edge.from, &edge.to),
+                    start_edge.length() - start.offset() + price(edge),
                     None,
                     &mut frontier,
                     &mut costs,
@@ -1386,13 +1448,17 @@ impl Route {
                 for next in next_edges(graph, edge, true).filter(permitted) {
                     enqueue(
                         (&next.from, &next.to),
-                        cost + edge.length() + cost_edge(&next.from, &next.to),
+                        cost + edge.length() + price(next),
                         Some(key),
                         &mut frontier,
                         &mut costs,
                     );
                 }
             }
+            let (travel_and_penalty, _) = costs.get(&target)?;
+            search_cost = travel_and_penalty
+                + distance
+                + cost_edge(start_edge, start.offset(), start_edge.length());
             let mut prior = target;
             let mut tail = Vec::new();
             loop {
@@ -1403,8 +1469,15 @@ impl Route {
                 prior = key;
             }
             path.extend(tail.into_iter().rev());
+        } else {
+            search_cost =
+                distance - start.offset() + cost_edge(start_edge, start.offset(), distance);
+        }
+        if !search_cost.is_finite() {
+            return None;
         }
         Some(Self {
+            search_cost,
             path: path
                 .into_iter()
                 .map(|(from, to)| (from.clone(), to.clone()))
@@ -1543,7 +1616,7 @@ impl ScheduleRunner {
         time: u64,
         network: &RailwayData,
         train: &mut Train,
-        traffic: NamedRouteTraffic<'_>,
+        traffic: NamedRouteTraffic<'_, '_>,
     ) -> bool {
         let Some(schedule) = train
             .schedule
@@ -1583,15 +1656,16 @@ impl ScheduleRunner {
                 }
                 let (edge, offset) = station_point(world, content, network, &station)?;
                 let route =
-                    Route::with_cost(graph, wheel, edge, offset, content, gauges, |from, to| {
-                        traffic.endpoints.cost(from, to, train.id)
+                    Route::with_cost(graph, wheel, edge, offset, content, gauges, |edge, a, b| {
+                        traffic.endpoints.passage(
+                            traffic.signals.navigation_boundaries(),
+                            edge,
+                            a,
+                            b,
+                            train.id,
+                        )
                     })?;
-                let penalty = route
-                    .path
-                    .iter()
-                    .map(|(from, to)| traffic.endpoints.cost(from, to, train.id))
-                    .sum::<f64>();
-                Some((route.remaining(graph, wheel)? + penalty, station))
+                Some((route.search_cost, station))
             })
             .min_by(|(a, first), (b, second)| {
                 a.total_cmp(b)
@@ -1622,6 +1696,7 @@ impl ScheduleRunner {
         time: u64,
         network: &RailwayData,
         train: &mut Train,
+        traffic: NamedRouteTraffic<'_, '_>,
     ) -> bool {
         let Some(schedule) = train.schedule.as_ref().filter(|schedule| {
             !schedule.finished
@@ -1650,9 +1725,6 @@ impl ScheduleRunner {
             return false;
         };
         let Some(wheel) = train.end_wheel(true) else {
-            return false;
-        };
-        let Some(leading) = wheel.edge(graph) else {
             return false;
         };
         let Some(candidates) = station::mail_candidates(world, train, retrieve) else {
@@ -1688,9 +1760,17 @@ impl ScheduleRunner {
                     return Some((0.0, candidate));
                 }
                 let (edge, offset) = station_point(world, content, network, &candidate)?;
-                let route = Route::new(graph, wheel, edge, offset, content, gauges)?;
-                let (length, _, _) = route.distances(graph, leading, wheel.offset(), &[], 0.0)?;
-                Some((length, candidate))
+                let route =
+                    Route::with_cost(graph, wheel, edge, offset, content, gauges, |edge, a, b| {
+                        traffic.endpoints.passage(
+                            traffic.signals.navigation_boundaries(),
+                            edge,
+                            a,
+                            b,
+                            train.id,
+                        )
+                    })?;
+                Some((route.search_cost, candidate))
             })
             .min_by(|(a, first), (b, second)| {
                 a.total_cmp(b)
@@ -1718,13 +1798,13 @@ impl ScheduleRunner {
 
     /// Returns whether the timetable changed and whether the train moved.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn tick(
+    pub(super) fn tick<'g>(
         &mut self,
         world: World<'_>,
         content: Content,
         time: u64,
-        network: &RailwayData,
-        signals: &SignalPlan<'_>,
+        network: &'g RailwayData,
+        signals: &SignalPlan<'g>,
         train: &mut Train,
         available: bool,
         station: Option<Pos>,
@@ -1847,9 +1927,17 @@ impl ScheduleRunner {
             let gauges = train.pathfinding_gauges();
             self.route = station_point(world, content, network, &destination).and_then(
                 |(edge, distance)| {
-                    Route::with_cost(graph, wheel, edge, distance, content, gauges, |from, to| {
-                        parked.cost(from, to, train.id)
-                    })
+                    Route::with_cost(
+                        graph,
+                        wheel,
+                        edge,
+                        distance,
+                        content,
+                        gauges,
+                        |edge, a, b| {
+                            parked.passage(signals.navigation_boundaries(), edge, a, b, train.id)
+                        },
+                    )
                 },
             );
             if self.route.is_none() {
