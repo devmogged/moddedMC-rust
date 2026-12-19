@@ -2094,6 +2094,7 @@ pub struct Registration {
     material: Option<BlockMaterial>,
     falling: bool,
     falling_landing: Option<abi::FallingLandingFn>,
+    native_rail_pass: Option<abi::NativeRailPassFn>,
     mining_experience: Option<pumpkin_util::math::experience::Experience>,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
@@ -2293,6 +2294,7 @@ fn apply_shape_template(
 
 struct RuntimeBlockCallbacks {
     falling_landing: Option<abi::FallingLandingFn>,
+    native_rail_pass: Option<abi::NativeRailPassFn>,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
     sign_wall: Option<Box<str>>,
@@ -2321,6 +2323,7 @@ struct RuntimeBlockCallbacks {
 impl RuntimeBlockCallbacks {
     fn is_empty(&self) -> bool {
         self.falling_landing.is_none()
+            && self.native_rail_pass.is_none()
             && self.placement.is_none()
             && self.native_placement.is_none()
             && self.sign_wall.is_none()
@@ -2406,6 +2409,7 @@ impl RuntimeBlock {
         }
         let raw_callbacks = RuntimeBlockCallbacks {
             falling_landing: block.falling_landing,
+            native_rail_pass: block.native_rail_pass,
             placement: block.placement,
             native_placement: block.native_placement,
             sign_wall: block.sign_wall.take().map(String::into_boxed_str),
@@ -2884,6 +2888,38 @@ fn staging_block_mut<'a>(
 ) -> Option<&'a mut Registration> {
     let &index = staging.content_index.get(id)?;
     staging.content.get_mut(index)
+}
+
+/// Register this module's own straight rail and retain its observe-only passage callback.
+pub unsafe extern "C" fn register_straight_rail(
+    reg: Reg,
+    block: Str,
+    callback: abi::NativeRailPassFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: native registration arguments remain borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), block.str()) };
+    let Some(block) = staging_block_mut(staging, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.native_rail_pass.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    if block.entity.is_empty()
+        || block.states.is_empty()
+        || block.states.iter().any(|state| {
+            !matches!(
+                state.properties.get("shape").map(String::as_str),
+                Some("east_west" | "north_south")
+            )
+        })
+    {
+        return code::INVALID_DEFINITION;
+    }
+    block.native_rail_pass = Some(callback);
+    code::OK
 }
 
 fn staging_item_mut<'a>(
@@ -3488,6 +3524,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         sign_text_colors: [None; 2],
         falling: false,
         falling_landing: None,
+        native_rail_pass: None,
         mining_experience: None,
         random_tick: None,
         active_entity_tick_end: None,
@@ -9473,6 +9510,11 @@ pub fn item_stack_access(
     runtime_block(block.id)?.callbacks()?.item_stack_access
 }
 
+/// Passage observer for this exact frozen registered block (unregistered IDs have none).
+pub fn native_rail_callback(block: &Block) -> Option<abi::NativeRailPassFn> {
+    runtime_block(block.id)?.callbacks()?.native_rail_pass
+}
+
 fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
     RUNTIME.get()?.blocks.get(id.as_u16())
 }
@@ -14718,6 +14760,7 @@ mod carrier_tests {
                 sign_text_colors: [None; 2],
                 falling: false,
                 falling_landing: None,
+                native_rail_pass: None,
                 mining_experience: None,
                 random_tick: None,
                 active_entity_tick_end: None,

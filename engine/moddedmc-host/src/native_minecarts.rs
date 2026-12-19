@@ -1,5 +1,6 @@
 use std::{
     collections::HashMap,
+    ptr,
     sync::{Arc, LazyLock, PoisonError, RwLock},
 };
 
@@ -8,9 +9,12 @@ use pumpkin_core::{
     block::blocks::redstone::rails::rails_tag_shape,
     entity::{
         EntityBase,
-        vehicle::minecart::{AbstractMinecart, MinecartType, is_minecart},
+        vehicle::minecart::{
+            AbstractMinecart, MinecartType, NativeRailAxis, NativeRailHooks, NativeRailPass,
+            install_native_rail_hooks, is_minecart,
+        },
     },
-    world::game_event::GameEventContext,
+    world::{World, game_event::GameEventContext},
 };
 use pumpkin_data::{Block, BlockStateId, game_event::GameEvent};
 use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
@@ -20,7 +24,7 @@ use pumpkin_world::block::BlockStateCodec;
 use crate::{content, native, stacks};
 
 mod block_use;
-pub use block_use::{UseCart, install, tick};
+pub use block_use::{UseCart, tick};
 
 const DATA_NAMESPACE: &str = "moddedmc";
 const VARIANT_KEY: &str = "minecart_variant";
@@ -40,7 +44,50 @@ pub static TABLE: abi::NativeMinecartsV1 = abi::NativeMinecartsV1 {
     register: stage,
     place,
     enable_block_use: stage_block_use,
+    register_straight_rail: content::register_straight_rail,
 };
+
+pub fn install() {
+    block_use::install();
+    let _ = install_native_rail_hooks(NativeRailHooks {
+        axis: rail_axis,
+        pass: rail_pass,
+    });
+}
+
+fn rail_axis(state: BlockStateId) -> Option<NativeRailAxis> {
+    let entry = pumpkin_data::content::state(state.as_u32())?;
+    content::native_rail_callback(entry.block)?;
+    match entry.properties.get("shape")? {
+        "east_west" => Some(NativeRailAxis::X),
+        "north_south" => Some(NativeRailAxis::Z),
+        _ => None,
+    }
+}
+
+fn rail_pass(world: &World, pass: &NativeRailPass) {
+    let Some(callback) = content::native_rail_callback(pass.state.to_block()) else {
+        return;
+    };
+    let receipt = abi::NativeRailPass {
+        world: ptr::from_ref(world) as usize,
+        pos: Pos {
+            x: pass.pos.0.x,
+            y: pass.pos.0.y,
+            z: pass.pos.0.z,
+        },
+        state: pass.state.as_u32(),
+        incarnation: pass.incarnation,
+        cart: *pass.cart.as_bytes(),
+        axis: match pass.axis {
+            NativeRailAxis::X => abi::NATIVE_RAIL_X,
+            NativeRailAxis::Z => abi::NATIVE_RAIL_Z,
+        },
+        direction: pass.direction,
+    };
+    // SAFETY: the owner installed the callback at registration and the receipt is borrowed.
+    unsafe { callback(ptr::from_ref(&receipt)) };
+}
 
 unsafe extern "C" fn stage(reg: Reg, id: Str, display: Str) -> i32 {
     // SAFETY: the registrar and both strings are borrowed for this call.
