@@ -57,7 +57,8 @@ cmd item replace entity TestClient hotbar.0 with create:schedule[minecraft:custo
 client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
 client look_at {"pos":[-5.5,151.5,1.5]}
 client-step 8 use {"ticks":1}
-cmd setblock 5 152 1 minecraft:hopper[facing=down,enabled=true]
+cmd setblock 6 152 1 minecraft:redstone_block
+cmd setblock 5 152 1 minecraft:hopper[facing=down,enabled=false]
 client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":0}
 client look_at {"pos":[5.5,152.5,1.9]}
 client-step 8 use {"ticks":1}
@@ -65,11 +66,31 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Item Hopper"}
 client-step 10 slot_click {"slot":32,"button":0,"mode":"quick_move"}
 client close_screen
-tick 40
+tick 16
 cmd clear TestClient create:schedule 0
 expect No items were found
+cmd execute if data block 5 152 1 Items[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{TemplateMarker:3979}}}]
+expect ^Test passed$
 cmd station 5 151 1
-expect Auto Schedule ready$
+expect Docked Carriages=1 WheelPoints=2$
+cmd advancement revoke TestClient only create:conductor
+cmd execute if entity @a[name=TestClient,advancements={create:conductor=false}]
+expect ^Test passed
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display] run say depot_driver_at_controls
+expect depot_driver_at_controls$
+cmd setblock 6 152 1 minecraft:air
+tick 20
+cmd execute unless data block 5 152 1 Items[0]
+expect ^Test passed$
+cmd station 5 151 1
+expect One-way schedule Auto Schedule ready$
+cmd execute as TestClient if entity @s[advancements={create:conductor=true}] on vehicle if entity @s[type=minecraft:item_display] run say depot_installed_while_driving
+expect depot_installed_while_driving$
+client screenshot {"name":"paid-itinerary-installed-with-driver-at-controls"}
+client-step 12 key_press {"mapping":"key.sneak","ticks":5}
+client-step 12 wait_ticks {"ticks":5}
 tick 260
 cmd station -6 151 1
 expect Docked Carriages=1 WheelPoints=2 Schedule complete$

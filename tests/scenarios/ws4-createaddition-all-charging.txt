@@ -1,6 +1,7 @@
-# Every unconditional release charging recipe. Seed the matching config fixture first; no -Fresh.
+# Every unconditional release charging recipe.
 # Capacity alone is increased to hold the expensive released recipes.
 mods target/mods/create.mmc target/mods/createaddition.mmc
+config-file ../fixtures/createaddition-all-charging/createaddition-common.toml createaddition/createaddition-common.toml
 start
 cmd difficulty peaceful
 botstart tester

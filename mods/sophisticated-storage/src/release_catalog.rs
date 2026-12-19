@@ -42,43 +42,6 @@ const TABLE_SHAPE: &[ShapeBox] = &[
     },
 ];
 
-// Both conversion directions reference the same backpack upgrade, even for mismatched stack tiers.
-const BACKPACK_UPGRADES: &[&str] = &[
-    "sophisticatedbackpacks:advanced_alchemy_upgrade",
-    "sophisticatedbackpacks:advanced_compacting_upgrade",
-    "sophisticatedbackpacks:advanced_feeding_upgrade",
-    "sophisticatedbackpacks:advanced_filter_upgrade",
-    "sophisticatedbackpacks:advanced_jukebox_upgrade",
-    "sophisticatedbackpacks:advanced_magnet_upgrade",
-    "sophisticatedbackpacks:advanced_pickup_upgrade",
-    "sophisticatedbackpacks:advanced_void_upgrade",
-    "sophisticatedbackpacks:alchemy_upgrade",
-    "sophisticatedbackpacks:auto_blasting_upgrade",
-    "sophisticatedbackpacks:auto_smelting_upgrade",
-    "sophisticatedbackpacks:auto_smoking_upgrade",
-    "sophisticatedbackpacks:blasting_upgrade",
-    "sophisticatedbackpacks:compacting_upgrade",
-    "sophisticatedbackpacks:crafting_upgrade",
-    "sophisticatedbackpacks:feeding_upgrade",
-    "sophisticatedbackpacks:filter_upgrade",
-    "sophisticatedbackpacks:jukebox_upgrade",
-    "sophisticatedbackpacks:magnet_upgrade",
-    "sophisticatedbackpacks:pickup_upgrade",
-    "sophisticatedbackpacks:smelting_upgrade",
-    "sophisticatedbackpacks:smoking_upgrade",
-    "sophisticatedbackpacks:stack_downgrade_tier_1",
-    "sophisticatedbackpacks:stack_downgrade_tier_2",
-    "sophisticatedbackpacks:stack_downgrade_tier_3",
-    "sophisticatedbackpacks:stack_upgrade_omega_tier",
-    "sophisticatedbackpacks:stack_upgrade_starter_tier",
-    "sophisticatedbackpacks:stack_upgrade_tier_1",
-    "sophisticatedbackpacks:stack_upgrade_tier_2",
-    "sophisticatedbackpacks:stack_upgrade_tier_3",
-    "sophisticatedbackpacks:stack_upgrade_tier_4",
-    "sophisticatedbackpacks:stonecutter_upgrade",
-    "sophisticatedbackpacks:void_upgrade",
-];
-
 const ITEMS: &[(&str, &str, &str, u8)] = &[
     (
         "sophisticatedstorage:advanced_alchemy_upgrade",
@@ -274,73 +237,8 @@ const ITEMS: &[(&str, &str, &str, u8)] = &[
     ),
 ];
 
-const FINISHERS: &[(&str, &str)] = &[
-    (
-        "sophisticatedstorage:advanced_alchemy_upgrade",
-        "sophisticatedstorage:alchemy_upgrade",
-    ),
-    (
-        "sophisticatedstorage:advanced_feeding_upgrade",
-        "sophisticatedstorage:feeding_upgrade",
-    ),
-    (
-        "sophisticatedstorage:advanced_hopper_upgrade",
-        "sophisticatedstorage:hopper_upgrade",
-    ),
-    (
-        "sophisticatedstorage:advanced_jukebox_upgrade",
-        "sophisticatedstorage:jukebox_upgrade",
-    ),
-    (
-        "sophisticatedstorage:advanced_magnet_upgrade",
-        "sophisticatedstorage:advanced_pickup_upgrade",
-    ),
-    (
-        "sophisticatedstorage:advanced_magnet_upgrade_from_basic",
-        "sophisticatedstorage:magnet_upgrade",
-    ),
-    (
-        "sophisticatedstorage:advanced_pickup_upgrade",
-        "sophisticatedstorage:pickup_upgrade",
-    ),
-    (
-        "sophisticatedstorage:advanced_pump_upgrade",
-        "sophisticatedstorage:pump_upgrade",
-    ),
-    (
-        "sophisticatedstorage:advanced_void_upgrade",
-        "sophisticatedstorage:void_upgrade",
-    ),
-    (
-        "sophisticatedstorage:auto_blasting_upgrade",
-        "sophisticatedstorage:blasting_upgrade",
-    ),
-    (
-        "sophisticatedstorage:auto_smelting_upgrade",
-        "sophisticatedstorage:smelting_upgrade",
-    ),
-    (
-        "sophisticatedstorage:auto_smoking_upgrade",
-        "sophisticatedstorage:smoking_upgrade",
-    ),
-    (
-        "sophisticatedstorage:magnet_upgrade",
-        "sophisticatedstorage:pickup_upgrade",
-    ),
-    (
-        "sophisticatedstorage:xp_pump_upgrade",
-        "sophisticatedstorage:advanced_pump_upgrade",
-    ),
-];
-
 pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let resources =
-        moddedmc_api::resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    if resources.packaged_mod_present("sophisticated-backpacks") != Some(true) {
-        for id in BACKPACK_UPGRADES {
-            resources.disable_pack_item(reg, id)?;
-        }
-    }
+    crate::release_conditions::register(reg)?;
 
     let items = items::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     let defaults = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -413,17 +311,20 @@ pub(crate) fn placement(placement: &Placement<'_>) -> Option<u32> {
 }
 
 pub(crate) fn upgrade_recipes() -> impl Iterator<Item = &'static str> {
-    FINISHERS.iter().map(|&(id, _)| id)
+    crate::release_finishers::FINISHERS.ids()
 }
 
 pub(crate) fn finish_upgrade(recipe: &Finish<'_>) -> Option<Finished> {
-    let &(_, source) = FINISHERS.iter().find(|&&(id, _)| id == recipe.recipe)?;
+    let rule = crate::release_finishers::FINISHERS.get(recipe.recipe)?;
     let mut item = decode_stack(recipe.result)?;
+    if !matches!(item.get("id"), Some(Value::String(id)) if id == rule.output) {
+        return None;
+    }
     let upgrade = recipe
         .grid
         .iter()
         .filter_map(|bytes| decode_stack(bytes))
-        .find(|item| matches!(item.get("id"), Some(Value::String(id)) if id == source))?;
+        .find(|item| matches!(item.get("id"), Some(Value::String(id)) if rule.accepts(id, |_, _| false)))?;
     if let Some(components) = upgrade.get("components") {
         item.insert("components".into(), components.clone());
     }

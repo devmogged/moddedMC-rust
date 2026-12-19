@@ -17,11 +17,7 @@ pub(super) fn supported(item: &Value) -> bool {
 pub(super) fn drain(item: &Value, limit: u32) -> Option<(FluidStack, Value)> {
     let container = item_fluid::for_item(item_id(item)?)?;
     let bytes = fastnbt::to_bytes(item).ok()?;
-    let fluid = container
-        .tanks(&bytes)?
-        .into_iter()
-        .find_map(|tank| tank.fluid)?;
-    let (amount, output) = container.plan(&bytes, &fluid, limit, false)?;
+    let (fluid, amount, output) = container.first_drain(&bytes, limit)?;
     let components = if fluid.components.is_empty() {
         None
     } else {

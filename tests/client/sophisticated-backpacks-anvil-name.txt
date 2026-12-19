@@ -38,4 +38,117 @@ expect Trail Marker
 cmd experience query TestClient levels
 expect TestClient has 4 experience levels
 client assert_no_render_errors
+# A friend works through the backpack on a different player's back. Experience
+# and materials belong to the operator, not to the player wearing the two tools.
+bot join CampKeeper
+cmd tp CampKeeper 3.5 150 3.5 0 0
+bot CampKeeper await-teleport
+cmd gamemode survival CampKeeper
+cmd experience set CampKeeper 12 levels
+cmd experience set CampKeeper 0 points
+cmd item replace entity CampKeeper hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity CampKeeper hotbar.1 with sophisticatedbackpacks:anvil_upgrade
+cmd item replace entity CampKeeper hotbar.2 with sophisticatedbackpacks:smelting_upgrade
+bot CampKeeper hotbar 0
+bot CampKeeper use-item main
+tick 15
+bot CampKeeper inventory-click 49 left
+tick 12
+bot CampKeeper inventory-click 82 shift-left
+tick 10
+bot CampKeeper inventory-click 83 shift-left
+tick 12
+bot CampKeeper expect slot 10 minecraft:anvil 1
+bot CampKeeper expect slot 11 minecraft:furnace 1
+bot CampKeeper inventory-close
+tick 8
+bot CampKeeper inventory-click 36 left
+tick 6
+bot CampKeeper inventory-click 6 left
+tick 8
+cmd execute if data entity CampKeeper Inventory[{Slot:102b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity CampKeeper Inventory[{id:"sophisticatedbackpacks:smelting_upgrade"}] unless data entity CampKeeper Inventory[{id:"sophisticatedbackpacks:anvil_upgrade"}]
+expect ^Test passed$
+cmd tp TestClient 3.5 150 1.0 0 14
+client wait_position {"pos":[3.5,150,1.0],"tolerance":0.2}
+client wait_chunks
+cmd experience set TestClient 0 levels
+cmd experience set TestClient 0 points
+cmd item replace entity TestClient hotbar.4 with minecraft:feather[minecraft:lore=[{text:"Trail survey",color:"blue"}]]
+cmd item replace entity TestClient hotbar.7 with minecraft:feather[minecraft:custom_data={CampToken:8}]
+cmd item replace entity TestClient hotbar.5 with minecraft:raw_gold
+cmd item replace entity TestClient hotbar.6 with minecraft:coal
+client hotbar_select {"slot":8}
+client look_at {"pos":[3.5,151.12,3.26]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 15 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:anvil"}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:furnace"}
+client-step 12 slot_click {"slot":10,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:chest"}
+# Opaque payloads remain unauthorized: the guest must keep that exact sample.
+client-step 12 slot_click {"slot":88,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:feather"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client-step 12 slot_click {"slot":88,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{CampToken:8}}}]
+expect ^Test passed$
+client-step 12 slot_click {"slot":85,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:feather"}
+client screen_click {"dx":-45,"dy":-90}
+client type_text {"text":"Camp Quill"}
+client-step 15 screen_click {"dx":58,"dy":-90}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:feather"}
+client-step 15 slot_click {"slot":2,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:feather"}
+cmd experience query CampKeeper levels
+expect CampKeeper has 12 experience levels
+cmd execute unless data entity TestClient Inventory[{Slot:4b}]
+expect ^Test passed$
+cmd experience set TestClient 5 levels
+client-step 15 slot_click {"slot":2,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:feather"}
+client-step 10 slot_click {"slot":85,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:feather",count:1,components:{"minecraft:custom_name":"Camp Quill","minecraft:lore":[{text:"Trail survey",color:"blue"}]}}]
+expect ^Test passed$
+cmd experience query TestClient levels
+expect TestClient has 4 experience levels
+client-step 15 slot_click {"slot":45,"button":0}
+client-step 15 slot_click {"slot":11,"button":0}
+client-step 12 slot_click {"slot":86,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":87,"button":0}
+client-step 12 slot_click {"slot":1,"button":0}
+tick 240
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client screenshot {"name":"worn-guest-smelter-finished"}
+client-step 15 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1}] unless data entity TestClient Inventory[{id:"minecraft:raw_gold"}] unless data entity TestClient Inventory[{id:"minecraft:coal"}]
+expect ^Test passed$
+cmd experience query TestClient points
+expect TestClient has 1 experience points
+cmd experience query CampKeeper points
+expect CampKeeper has 0 experience points
+cmd experience query CampKeeper levels
+expect CampKeeper has 12 experience levels
+client-step 8 close_screen
+client assert_no_render_errors
+client disconnect
 stop

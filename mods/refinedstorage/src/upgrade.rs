@@ -29,37 +29,6 @@ pub fn encode_installed(stack: &Stack) -> Value {
     Value::Compound(fields)
 }
 
-pub const RECIPES: [&str; 16] = [
-    "refinedstorage:4k_storage_disk_upgrade",
-    "refinedstorage:16k_storage_disk_upgrade",
-    "refinedstorage:64k_storage_disk_upgrade",
-    "refinedstorage:4k_storage_block_upgrade",
-    "refinedstorage:16k_storage_block_upgrade",
-    "refinedstorage:64k_storage_block_upgrade",
-    "refinedstorage:256b_fluid_storage_disk_upgrade",
-    "refinedstorage:256b_fluid_storage_block_upgrade",
-    "refinedstorage:1024b_fluid_storage_disk_upgrade",
-    "refinedstorage:1024b_fluid_storage_block_upgrade",
-    "refinedstorage:4096b_fluid_storage_disk_upgrade",
-    "refinedstorage:4096b_fluid_storage_block_upgrade",
-    "refinedstorage:fortune_1_upgrade",
-    "refinedstorage:fortune_2_upgrade",
-    "refinedstorage:fortune_3_upgrade",
-    "refinedstorage:silk_touch_upgrade",
-];
-
-/// The datagen's `UpgradeWithEnchantedBookRecipe` arguments. Silk touch really is level 0
-/// there, so it takes a book without silk touch; kept as released.
-fn enchanted_book_upgrade(recipe: &str) -> Option<(&'static str, i64)> {
-    Some(match recipe {
-        "refinedstorage:fortune_1_upgrade" => ("minecraft:fortune", 1),
-        "refinedstorage:fortune_2_upgrade" => ("minecraft:fortune", 2),
-        "refinedstorage:fortune_3_upgrade" => ("minecraft:fortune", 3),
-        "refinedstorage:silk_touch_upgrade" => ("minecraft:silk_touch", 0),
-        _ => return None,
-    })
-}
-
 /// `EnchantmentHelper.getEnchantmentsForCrafting(book).getLevel(enchantment)`.
 fn stored_level(book: &Stack, enchantment: &str) -> i64 {
     let Some(Value::Compound(components)) = book.key.get("components") else {
@@ -76,8 +45,16 @@ fn stored_level(book: &Stack, enchantment: &str) -> i64 {
     }
 }
 
-pub fn finish(finish: &Finish<'_>) -> Option<Finished> {
-    if let Some((enchantment, level)) = enchanted_book_upgrade(finish.recipe) {
+pub fn finish(
+    finish: &Finish<'_>,
+    rule: &moddedmc_api::crafting::ReleasedFinisher,
+) -> Option<Finished> {
+    use moddedmc_api::crafting::FinisherKind;
+    let result = Stack::parse(finish.result)?;
+    if result.id != rule.output {
+        return None;
+    }
+    if let FinisherKind::Book(enchantment, level) = rule.kind {
         let book = finish
             .grid
             .iter()
@@ -88,17 +65,36 @@ pub fn finish(finish: &Finish<'_>) -> Option<Finished> {
             remainders: Vec::new(),
         });
     }
-    let result = Stack::parse(finish.result)?;
-    let (slot, source, tier) = finish.grid.iter().enumerate().find_map(|(slot, raw)| {
-        let stack = Stack::parse(raw)?;
-        let tier = Tier::from_item(&stack.id).or_else(|| Tier::from_block(&stack.id))?;
-        Some((slot, stack, tier))
+    let FinisherKind::Storage(required_part) = rule.kind else {
+        return None;
+    };
+    if !finish
+        .grid
+        .iter()
+        .filter_map(|raw| Stack::parse(raw))
+        .any(|stack| stack.id == required_part)
+    {
+        return None;
+    }
+    let (slot, source, id, tier) = finish.grid.iter().enumerate().find_map(|(slot, raw)| {
+        // Portable block cells can exceed the normal sample-item budget, up to the SDK limit.
+        if raw.len() > moddedmc_api::stacks::MAX_STACK_BYTES {
+            return None;
+        }
+        let fields: HashMap<String, Value> = fastnbt::from_bytes(raw).ok()?;
+        let Value::String(id) = fields.get("id")? else {
+            return None;
+        };
+        if !rule.accepts(id, |_, _| false) {
+            return None;
+        }
+        let tier = Tier::from_item(id).or_else(|| Tier::from_block(id))?;
+        Some((slot, *raw, id.clone(), tier))
     })?;
     let upgraded = match Tier::from_item(&result.id) {
-        // Storage Block items carry no contents in this port; their cell stays in the block.
-        None => finish.result.to_vec(),
+        None => disk::upgraded_block(source, &id, &result, crate::RUNTIME.get()?.stacks)?,
         Some(next) => {
-            let mut contents = disk::load_cartridge(&source)?;
+            let mut contents = disk::load_cartridge(&Stack::parse(source)?)?;
             if next.fluid() != contents.tier.fluid() {
                 return None;
             }

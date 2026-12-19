@@ -15,7 +15,7 @@ client wait_resource_pack
 client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
 client-step 40 wait_ticks {"ticks":40}
 cmd gamemode survival TestClient
-cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:chest[minecraft:custom_data={"sophisticatedstorage:wood":"spruce"}] 2
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:chest[minecraft:custom_data={"sophisticatedstorage:wood":"spruce"}] 3
 client hotbar_select {"slot":0}
 client look_at {"pos":[0.5,148.99,0.5]}
 client-step 20 use {"ticks":1}
@@ -40,9 +40,38 @@ client screenshot {"name":"storage-double-chest"}
 client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
 client look_at {"pos":[0.5,149.45,0.05]}
 cmd item replace entity TestClient hotbar.8 with minecraft:iron_axe
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 6 attack {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:chest[facing=north,type=left,waterlogged=false,wood=spruce] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:iron_axe"}] unless data entity TestClient Inventory[{Slot:8b}].components."minecraft:damage"
+expect ^Test passed$
 client-step 70 attack {"ticks":65}
 cmd execute if block 0 149 0 minecraft:air if block 1 149 0 sophisticatedstorage:chest[facing=north,type=single,waterlogged=false,wood=spruce]
 expect Test passed
 client assert_model {"pos":[1,149,0],"expected":"sophisticatedstorage:block/spruce_chest"}
+cmd execute if data entity TestClient Inventory[{Slot:8b,id:"minecraft:iron_axe",components:{"minecraft:damage":1}}]
+expect ^Test passed$
+# Re-form the same pair using the third paid chest, then mine its right side.
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:chest[facing=north,type=left,waterlogged=false,wood=spruce] if block 1 149 0 sophisticatedstorage:chest[facing=north,type=right,waterlogged=false,wood=spruce]
+expect ^Test passed$
+client camera {"pos":[1.5,149,-2.5],"yaw":0,"pitch":24.13}
+client hotbar_select {"slot":8}
+client look_at {"pos":[1.5,149.45,0.05]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 6 attack {"ticks":1}
+cmd execute if block 1 149 0 sophisticatedstorage:chest[facing=north,type=right,waterlogged=false,wood=spruce] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:iron_axe",components:{"minecraft:damage":1}}]
+expect ^Test passed$
+client-step 70 attack {"ticks":65}
+cmd execute if block 1 149 0 minecraft:air if block 0 149 0 sophisticatedstorage:chest[facing=north,type=single,waterlogged=false,wood=spruce] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:iron_axe",components:{"minecraft:damage":2}}]
+expect ^Test passed$
+# An adjacent, unmodified stock tripwire uses the original instant-mining path.
+cmd setblock 2 149 0 minecraft:tripwire
+client camera {"pos":[2.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[2.5,149.04,0.1]}
+client-step 6 attack {"ticks":1}
+cmd execute if block 2 149 0 minecraft:air if data entity TestClient Inventory[{Slot:8b,id:"minecraft:iron_axe",components:{"minecraft:damage":2}}]
+expect ^Test passed$
 client assert_no_render_errors
 stop

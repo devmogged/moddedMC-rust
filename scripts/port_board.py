@@ -1,9 +1,11 @@
-"""Generate Survival trials for deterministic Farmer's Delight cutting board recipes."""
+"""Generate Survival trials for deterministic or explicitly sampled cutting board recipes."""
 
 from port_crafting import item, simple_result
 from port_pot import example
 
 TYPE = "farmersdelight:cutting"
+MAX_CASE_ROLLS = 256
+MAX_BOARD_ROLLS = 512
 
 
 def normalize(value):
@@ -70,7 +72,7 @@ def dependency_inputs(dependencies, tags):
     return pairs
 
 
-def case_for(value, tags, competing):
+def case_for(value, tags, competing, *, random_outputs=False):
     if not isinstance(value, dict) or value.get("type") != TYPE:
         raise ValueError("choose a Farmer's Delight cutting recipe")
     if value.keys() - {"type", "ingredients", "tool", "result", "sound", "group"}:
@@ -85,24 +87,70 @@ def case_for(value, tags, competing):
         raise ValueError("expected one to four cutting results")
     source, tool = input_pair(value, tags)
     products = []
+    rolls = 1
     if tool == source:
         raise ValueError("same cutting tool and input")
     for row in results:
         if not isinstance(row, dict) or row.keys() - {"item", "chance"}:
             raise ValueError("extended cutting result")
         chance = row.get("chance", 1)
-        if type(chance) not in (int, float) or chance != 1:
+        if (type(chance) not in (int, float) or not 0 < chance <= 1
+                or chance != 1 and not random_outputs):
             raise ValueError("review chance cutting output")
         key, count = simple_result({"result": row.get("item")})
         if "id" not in row["item"] or key == tool or any(p["id"] == key for p in products):
             raise ValueError("expected distinct cutting results with IDs")
-        products.append(dict(id=key, count=count))
+        product = dict(id=key, count=count)
+        if chance != 1:
+            # The released single-item shape does not require inferring whether a
+            # multi-item stack is rolled as a whole or one unit at a time.
+            if count != 1 or key == source:
+                raise ValueError("review ambiguous or multi-item cutting bonus")
+            from port_basin import sample_size
+            rolls = max(rolls, sample_size(min(chance, 1 - chance)))
+            if rolls > MAX_CASE_ROLLS:
+                raise ValueError("cutting bonus sample exceeds the board budget")
+            product["chance"] = chance
+        products.append(product)
+    if rolls > 1 and not any("chance" not in p for p in products):
+        raise ValueError("sampling requires a guaranteed cutting output")
     if paths := competing.get((source, tool)):
         raise ValueError(f"review shared cutting input {source} with {tool}: {min(paths)}")
-    return dict(machine=TYPE, input=source, tool=tool, products=products)
+    case = dict(machine=TYPE, input=source, tool=tool, products=products)
+    return dict(case, rolls=rolls) if rolls > 1 else case
+
+
+def single_cut(case, pos, drops, wrong, *, wrong_tool):
+    source, tool = case["input"], case["tool"]
+    yield f"cmd kill {drops}"
+    yield "cmd clear crafter"
+    for index, key in enumerate((source, wrong, tool)):
+        yield f"cmd item replace entity crafter hotbar.{index} with {key}"
+    yield f'await-cmd 5 ^Test passed$ && execute if data entity crafter Inventory[{{Slot:2b,id:"{tool}"}}]'
+    yield "bot hotbar 0"
+    yield f"bot use {pos} up"
+    stored = f'if data block {pos} Inventory.Items[{{id:"{source}",count:1}}]'
+    yield f"await-cmd 5 ^Test passed$ && execute {stored} unless data entity crafter Inventory[{{Slot:0b}}]"
+    if wrong_tool:
+        yield "bot hotbar 1"
+        yield f"bot use {pos} up"
+        yield r"await 5 \[bot\] chat: .*This tool doesn't work on this item"
+        yield f"await-cmd 5 ^Test passed$ && execute {stored} unless entity {drops}"
+    yield "bot hotbar 2"
+    yield f"bot use {pos} up"
+    yield ('await-cmd 5 has the following entity data: 1$ && data get entity crafter '
+           'Inventory[{Slot:2b}].components."minecraft:damage"')
+    yield f"await-cmd 5 ^Test passed$ && execute unless data block {pos} Inventory.Items[0]"
+    yield f"cmd execute as {drops} run tp @s crafter"
+    for product in case["products"]:
+        if "chance" not in product:
+            yield (f'await-cmd 5 ^Found {product["count"]} matching item && '
+                   f'clear crafter {product["id"]} 0')
 
 
 def board_steps(cases):
+    if sum(case["rolls"] for case in cases if "rolls" in case) > MAX_BOARD_ROLLS:
+        raise ValueError("more than 512 sampled board cuts; narrow the selection")
     pos = "4 152 4"
     board = "farmersdelight:cutting_board[facing=north,waterlogged=false]"
     drops = "@e[type=minecraft:item,x=4.5,y=152,z=4.5,distance=..6]"
@@ -110,32 +158,39 @@ def board_steps(cases):
     yield "cmd fill 1 152 1 8 155 8 minecraft:air"
     yield "cmd gamemode survival crafter"
     yield f"cmd setblock {pos} {board}"
-    for case in cases:
+    if any("rolls" in case for case in cases):
+        yield "cmd scoreboard objectives add port_board dummy"
+    for index, case in enumerate(cases):
         source, tool = case["input"], case["tool"]
         used = {source, tool, *(p["id"] for p in case["products"])}
         wrong = next(key for key in ("minecraft:stick", "minecraft:feather", "minecraft:paper",
                                      "minecraft:flint", "minecraft:coal", "minecraft:bone", "minecraft:diamond")
                      if key not in used)
         yield f'# {case["path"]}'
-        yield f"cmd kill {drops}"
-        yield "cmd clear crafter"
-        for index, key in enumerate((source, wrong, tool)):
-            yield f"cmd item replace entity crafter hotbar.{index} with {key}"
-        yield f'await-cmd 5 ^Test passed$ && execute if data entity crafter Inventory[{{Slot:2b,id:"{tool}"}}]'
-        yield "bot hotbar 0"
-        yield f"bot use {pos} up"
-        stored = f'if data block {pos} Inventory.Items[{{id:"{source}",count:1}}]'
-        yield f"await-cmd 5 ^Test passed$ && execute {stored} unless data entity crafter Inventory[{{Slot:0b}}]"
-        yield "bot hotbar 1"
-        yield f"bot use {pos} up"
-        yield r"await 5 \[bot\] chat: .*This tool doesn't work on this item"
-        yield f"await-cmd 5 ^Test passed$ && execute {stored} unless entity {drops}"
-        yield "bot hotbar 2"
-        yield f"bot use {pos} up"
-        yield ('await-cmd 5 has the following entity data: 1$ && data get entity crafter '
-               'Inventory[{Slot:2b}].components."minecraft:damage"')
-        yield f"await-cmd 5 ^Test passed$ && execute unless data block {pos} Inventory.Items[0]"
-        yield f"cmd execute as {drops} run tp @s crafter"
-        for product in case["products"]:
-            yield (f'await-cmd 5 ^Found {product["count"]} matching item && '
-                   f'clear crafter {product["id"]} 0')
+        if "rolls" not in case:
+            yield from single_cut(case, pos, drops, wrong, wrong_tool=True)
+            continue
+        rolls = case["rolls"]
+        bonuses = {f"#cut{index}_{slot}": p["id"] for slot, p in enumerate(case["products"]) if "chance" in p}
+        for counter in bonuses:
+            yield f"cmd scoreboard players set {counter} port_board 0"
+        for roll in range(rolls):
+            yield f"# sample {roll + 1}/{rolls} for {case['path']}"
+            yield from single_cut(case, pos, drops, wrong, wrong_tool=roll == 0)
+            # The fixed products have reached the player. Wait for any bonus item
+            # too before classifying the roll, without making it a mandatory drop.
+            yield f"await-cmd 5 ^Test passed$ && execute unless entity {drops}"
+            for counter, key in bonuses.items():
+                stack = f'{{id:"{key}",count:1}}'
+                yield (f"cmd execute if data entity crafter Inventory[{stack}] "
+                       f"run scoreboard players add {counter} port_board 1")
+            for key, count in [(p["id"], p["count"]) for p in case["products"]] + [(tool, 1), (wrong, 1)]:
+                yield f"cmd clear crafter {key} {count}"
+            # At most the listed payouts were removed. Duplicates, unlisted
+            # payouts and unconsumed inputs must not disappear during cleanup.
+            yield "await-cmd 5 ^Test passed$ && execute unless data entity crafter Inventory[0]"
+        for counter in bonuses:
+            # Presence alone would accept an implementation that always pays.
+            yield f"await-cmd 5 ^Test passed$ && execute if score {counter} port_board matches 1..{rolls - 1}"
+    if any("rolls" in case for case in cases):
+        yield "cmd scoreboard objectives remove port_board"

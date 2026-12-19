@@ -2639,6 +2639,7 @@ struct LocalAssets {
     item_translations: bool,
     word_lists: BTreeSet<String>,
     equipment_overlays: bool,
+    fixed_tripwire_blocks: BTreeSet<String>,
 }
 
 type MultipartNativeValues = BTreeMap<String, BTreeSet<String>>;
@@ -2662,6 +2663,7 @@ impl MultipartSource {
 #[derive(Default)]
 struct Pack {
     files: BTreeMap<String, Vec<u8>>,
+    fixed_tripwire_blocks: BTreeSet<String>,
     jars: HashMap<String, Option<AssetJar>>,
     jar_namespaces: JarNamespaces,
     missing: bool,
@@ -2743,6 +2745,61 @@ fn cached_variant(
         .clone()
 }
 
+fn valid_fixed_tripwire_blocks(namespace: &str, paths: &BTreeSet<String>) -> bool {
+    paths.len() <= 256
+        && paths
+            .iter()
+            .all(|path| valid_model(&format!("{namespace}:{path}")))
+}
+
+/// Only registered native logical states with an explicitly reserved wire need the prediction override.
+fn record_fixed_tripwire(
+    states: &mut BTreeSet<u32>,
+    declared: bool,
+    entry: &pumpkin_data::content::StateEntry<'_>,
+) {
+    if declared
+        && entry.carrier.to_block() == &Block::TRIPWIRE
+        && entry.carrier.vanilla_view() != entry.carrier
+    {
+        states.insert(entry.state.id.as_u32());
+    }
+}
+
+/// Registers client mining only where both the declared material and the physical template agree.
+/// Existing logical state IDs, wire carriers, and all server-side interaction checks stay unchanged.
+struct ChestMining {
+    registered: HashSet<u16>,
+    logical_states: Vec<u32>,
+}
+
+impl ChestMining {
+    fn new() -> Self {
+        Self {
+            registered: pumpkin_data::content::mining_materials()
+                .filter_map(|(id, material)| (material == Block::CHEST.id.as_u16()).then_some(id))
+                .collect(),
+            logical_states: Vec::new(),
+        }
+    }
+
+    fn record(&mut self, entry: &pumpkin_data::content::StateEntry<'_>) {
+        let carrier = entry.carrier.to_block();
+        let chest = Block::CHEST.default_state;
+        if self.registered.contains(&entry.block.id.as_u16())
+            && entry.physical_state.to_block() == &Block::CHEST
+            && entry.carrier.vanilla_view() != entry.carrier
+            && (carrier == &Block::TRIPWIRE
+                || carrier == &Block::SCULK_SENSOR
+                || carrier == &Block::CALIBRATED_SCULK_SENSOR)
+            && entry.state.hardness.to_bits() == chest.hardness.to_bits()
+            && entry.state.tool_required() == chest.tool_required()
+        {
+            self.logical_states.push(entry.state.id.as_u32());
+        }
+    }
+}
+
 type ShapeBoxes = Vec<[f64; 6]>;
 const FULL_CARRIER_BOX: [f64; 6] = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
 const MAX_SHAPE_BOXES: usize = 32;
@@ -2778,6 +2835,23 @@ impl ShapeKey {
     fn is_full_cube(&self) -> bool {
         let full = FULL_CARRIER_BOX.map(f64::to_bits);
         self.outline.as_slice() == [full] && self.collision.as_slice() == [full]
+    }
+
+    fn catalog_index(
+        &self,
+        indices: &mut HashMap<Self, Option<usize>>,
+        shapes: &mut Vec<Value>,
+    ) -> Option<usize> {
+        if let Some(&index) = indices.get(self) {
+            return index;
+        }
+        let index = self.catalog_entry().map(|shape| {
+            let index = shapes.len();
+            shapes.push(shape);
+            index
+        });
+        indices.insert(self.clone(), index);
+        index
     }
 
     fn catalog_entry(&self) -> Option<Value> {
@@ -3974,6 +4048,7 @@ impl Pack {
             item_translations,
             word_lists,
             equipment_overlays,
+            fixed_tripwire_blocks,
         }) = serde_json::from_slice(&bytes)
         else {
             tracing::warn!("moddedmc: invalid local client assets {path}");
@@ -3986,7 +4061,8 @@ impl Pack {
                     .is_some_and(|ext| ext == "png")
                 && valid_model(&format!("{namespace}:{texture}"))
         };
-        if textures.len() > 2048
+        if !valid_fixed_tripwire_blocks(namespace, &fixed_tripwire_blocks)
+            || textures.len() > 2048
             || texture_aliases.len() > 256
             || legacy_signs.len() > 64
             || legacy_signs
@@ -4020,6 +4096,11 @@ impl Pack {
             tracing::warn!("moddedmc: invalid local client assets {path}");
             return;
         }
+        self.fixed_tripwire_blocks.extend(
+            fixed_tripwire_blocks
+                .into_iter()
+                .map(|path| format!("{namespace}:{path}")),
+        );
         // Only derive keys for items this namespace actually registered. The
         // separate cap on arbitrary translation keys still applies above.
         if item_translations {
@@ -5304,7 +5385,9 @@ impl Pack {
             .collect();
         let mut shapes = CarrierShapeCatalog::default();
         let mut logical_states = BTreeMap::new();
+        let mut chest_mining = ChestMining::new();
         let mut hidden_carriers = BTreeMap::new();
+        let mut fixed_tripwire_states = BTreeSet::new();
         let mut logical_shapes = Vec::new();
         let mut logical_shape_indices = HashMap::new();
         let mut shape_key = ShapeKey::default();
@@ -5314,6 +5397,7 @@ impl Pack {
             .iter()
             .filter_map(|assets| Some((Block::from_name(&assets.id)?, assets)))
         {
+            let fixed_wire = self.fixed_tripwire_blocks.contains(&assets.id);
             for (state, assets) in block.states.iter().zip(&assets.states) {
                 let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
                     continue;
@@ -5354,18 +5438,11 @@ impl Pack {
                 {
                     continue;
                 }
-                let index = if let Some(&index) = logical_shape_indices.get(&shape_key) {
-                    index
-                } else {
-                    let index = shape_key.catalog_entry().map(|shape| {
-                        let index = logical_shapes.len();
-                        logical_shapes.push(shape);
-                        index
-                    });
-                    logical_shape_indices.insert(shape_key.clone(), index);
-                    index
-                };
+                let index =
+                    shape_key.catalog_index(&mut logical_shape_indices, &mut logical_shapes);
                 if let Some(index) = index {
+                    record_fixed_tripwire(&mut fixed_tripwire_states, fixed_wire, &entry);
+                    chest_mining.record(&entry);
                     logical_states.insert(
                         state.id.as_u32(),
                         [usize::from(entry.carrier.as_u16()), index],
@@ -5380,6 +5457,8 @@ impl Pack {
                     "shapes": logical_shapes,
                     "states": logical_states,
                     "hidden_carriers": hidden_carriers,
+                    "fixed_tripwire": fixed_tripwire_states,
+                    "chest_mining": chest_mining.logical_states,
                 }),
             )?;
         }

@@ -274,7 +274,6 @@ def profiles(methods, owner, spec, writes):
         result["startup_scalars"] = startup_constructor(code, owner, spec, fields, writes)
     except ValueError as error:
         result["startup_review"] = str(error)
-    scalars = {}
     for i, op in enumerate(code):
         if op[:2] != ("PUTFIELD", owner):
             continue
@@ -297,8 +296,7 @@ def profiles(methods, owner, spec, writes):
                     continue
                 if (child, "<init>", pair) not in methods:
                     continue
-            mutable = scalar and ("MUTABLE", name, kind) in methods[owner, "<fields>", "-"]
-            if mutable:
+            if scalar and ("MUTABLE", name, kind) in methods[owner, "<fields>", "-"]:
                 if writes[name, kind] != 1:
                     raise ValueError(f"{name}: additional or ambiguous settings writer")
                 result["initializers"][name] = definition(code, i, spec)
@@ -307,15 +305,7 @@ def profiles(methods, owner, spec, writes):
                                             and writes[name, kind] != 1):
                 raise ValueError(f"{name}: expected one final assignment")
             if scalar:
-                try:
-                    value = definition(code, i, spec)
-                    strict = True
-                except ValueError:
-                    if mutable or kind not in (f"L{spec}$BooleanValue;", f"L{spec}$IntValue;", f"L{spec}$DoubleValue;"):
-                        raise
-                    value = definition(code, i, spec, reviewed=True)
-                    strict = False
-                scalars[name] = (kind, mutable, value, list(code[i-1][1:]), strict)
+                result["values"][name] = definition(code, i, spec)
                 continue
             if child not in result["groups"]:
                 result["groups"][child] = group(methods, child, spec, pair)
@@ -332,19 +322,31 @@ def profiles(methods, owner, spec, writes):
             row["fields"][name] = dict(label=" ".join(code[i-4][1:]), defaults=values)
         except ValueError as error:
             result["review"][name] = dict(type=kind, reason=str(error))
-    # Only the original, field-matched Boolean/Int contract can feed select().
-    # Reviewed leaf policy does not name a section. A duplicate excludes it even
-    # when the independent startup reader proves fully qualified, distinct paths.
-    counts = Counter(value["key"] for _, _, value, _, _ in scalars.values())
-    for name, (kind, mutable, value, factory, strict) in scalars.items():
+
+    # Reviewed policies identify an unqualified key. Count every recognized
+    # direct literal assignment in this constructor, including strict and
+    # mutable rows, without changing the legacy selection maps or reasons.
+    kinds = tuple(f"L{spec}${suffix}Value;" for suffix in ("Boolean", "Int", "Double"))
+    recognized = (*kinds, f"L{spec}$ConfigValue;")
+    counts, candidates = Counter(), {}
+    for i, op in enumerate(code):
+        if op[:2] != ("PUTFIELD", owner) or op[3] not in recognized:
+            continue
+        name, kind = op[2:]
+        try:
+            value = definition(code, i, spec, reviewed=True)
+        except ValueError:
+            continue
+        counts[value["key"]] += 1
+        if (kind in kinds and name in result["review"] and fields.get(name) == kind
+                and writes[name, kind] == 1):
+            candidates[name] = dict(factory=list(code[i-1][1:]), **value)
+    for name, value in candidates.items():
         key = value["key"]
-        if counts[key] != 1:
-            result["review"][name] = dict(type=kind, reason=f"{name}: ambiguous settings key {key!r}")
-        elif strict:
-            result["initializers" if mutable else "values"][name] = value
+        if counts[key] == 1:
+            result["review"][name]["literal"] = value
         else:
-            result["review"][name] = dict(type=kind, reason=f"{name}: review literal key and type",
-                                          literal=dict(factory=factory, **value))
+            result["review"][name]["reviewed_blocker"] = f"ambiguous settings key {key!r}"
     return result
 
 
@@ -469,8 +471,10 @@ def nested_profiles(jar, digest, sections):
     return owners
 
 
-def scan(jar, expected=None):
+def scan(jar, expected=None, *, source_facades=False):
     import port_config_fields
+    import port_settings_facades
+    facade_owners = set()
     annotated = Registrations()
     annotated.markers = port_config_fields.MARKERS
     sections = Registrations()
@@ -485,6 +489,8 @@ def scan(jar, expected=None):
             return
         if name.startswith("META-INF/") and any(marker in raw for marker in reg.markers + sections.markers + annotated.markers):
             raise ValueError(f"{name}: review version-specific settings")
+        if source_facades and port_settings_facades.candidate(name, raw):
+            facade_owners.add(name.removesuffix(".class"))
         reg(kind, name, raw)
         sections(kind, name, raw)
         annotated(kind, name, raw)
@@ -532,7 +538,10 @@ def scan(jar, expected=None):
             owners[declaring] = dict(descriptor=desc, review={}, catnip_bools=literals)
     blockstates = sorted(f"{m[1]}:{m[2]}" for kind, path in release.hashes
                          if kind == "assets" and (m := re.fullmatch(r"assets/([^/]+)/blockstates/(.+)\.json", path)))
-    return dict(sha256=release.sha256, owners=owners, blockstates=blockstates)
+    report = dict(sha256=release.sha256, owners=owners, blockstates=blockstates)
+    if source_facades:
+        report["source_facade_operands"] = port_settings_facades.resolve(release, facade_owners)
+    return report
 
 
 def native_type(param, rule):
@@ -819,7 +828,10 @@ def module(chosen):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path)
-    parser.add_argument("--port", type=Path, help="select using settings-rules.json")
+    destination = parser.add_mutually_exclusive_group()
+    destination.add_argument("--port", type=Path, help="select using settings-rules.json")
+    destination.add_argument("--source-facades", action="store_true",
+                             help="include literal cross-loader arguments in read-only inspection")
     parser.add_argument("--provider", type=Path, help="verify and capture an exact library settings release")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="create a new reviewed module")
@@ -829,7 +841,7 @@ def main():
     if (args.write or args.check or args.scenario or args.provider) and not args.port:
         parser.error("expected --port")
     try:
-        report = scan(args.jar)
+        report = scan(args.jar, source_facades=args.source_facades)
         if not args.port:
             del report["blockstates"]
             print(json.dumps(report, indent=2, sort_keys=True))

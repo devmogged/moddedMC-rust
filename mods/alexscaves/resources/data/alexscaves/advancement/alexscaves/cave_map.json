@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:cave_map"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.cave_map.title",
+      "fallback": "Cave Map"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.cave_map.desc",
+      "fallback": "Obtain a Cave Map."
+    }
+  },
+  "parent": "alexscaves:alexscaves/cave_codex",
+  "criteria": {
+    "cave_map": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexscaves:cave_map"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

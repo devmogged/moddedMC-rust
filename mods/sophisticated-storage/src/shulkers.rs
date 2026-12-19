@@ -330,7 +330,11 @@ fn customize_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
             .map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace);
     };
     let decorated = wood::decorate_drop(drop.state, storage, drop.stack);
-    let named = names::decorate_item(decorated.as_deref().unwrap_or(drop.stack), saved);
+    let named = names::decorate_item(
+        storage.id,
+        decorated.as_deref().unwrap_or(drop.stack),
+        saved,
+    );
     let item = named.or(decorated);
     let item =
         crate::decoration::decorate_drop(item.as_deref().unwrap_or(drop.stack), saved).or(item);
@@ -389,7 +393,7 @@ pub(crate) fn ordinary_shell(state: u32, saved: &[u8]) -> Option<Vec<u8>> {
     let storage = storage(state)?;
     let plain = box_item(storage)?;
     let wood = wood::decorate_drop(state, storage, &plain).unwrap_or(plain);
-    let named = names::decorate_item(&wood, saved).unwrap_or(wood);
+    let named = names::decorate_item(storage.id, &wood, saved).unwrap_or(wood);
     Some(crate::decoration::decorate_drop(&named, saved).unwrap_or(named))
 }
 
@@ -397,7 +401,7 @@ pub(crate) fn portable(storage: &Storage, saved: &[u8], state: u32) -> Option<Ve
     let item = box_item(storage)?;
     let decorated = wood::decorate_drop(state, storage, &item);
     let item = decorated.as_deref().unwrap_or(&item);
-    let named = names::decorate_item(item, saved);
+    let named = names::decorate_item(storage.id, item, saved);
     let item = named.as_deref().unwrap_or(item);
     let tinted = crate::decoration::decorate_drop(item, saved);
     attach(storage, tinted.as_deref().unwrap_or(item), saved)
@@ -424,7 +428,7 @@ fn clone_item(world: World<'_>, pos: Pos, state: u32, with_data: bool) -> CloneI
         }
         let base = box_item(storage)?;
         let decorated = wood::decorate_drop(state, storage, &base);
-        let named = names::decorate_item(decorated.as_deref().unwrap_or(&base), &saved);
+        let named = names::decorate_item(storage.id, decorated.as_deref().unwrap_or(&base), &saved);
         let item = named.or(decorated);
         let item =
             crate::decoration::decorate_drop(item.as_deref().unwrap_or(&base), &saved).or(item);

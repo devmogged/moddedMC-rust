@@ -1070,6 +1070,7 @@ impl Grid {
                     ContainerSource {
                         cursor: &snapshot.cursor,
                         physical: destination,
+                        bucket_payment: None,
                     },
                     &filled.raw,
                     &participants,
@@ -1085,6 +1086,33 @@ impl Grid {
     }
 
     pub fn action(&self, api: Runtime, ctx: &Action<'_>, page: &Page, dimension: &str) {
+        self.action_with(api, ctx, page, dimension, FluidClick::Entire);
+    }
+
+    pub(crate) fn catalogue_action(
+        &self,
+        api: Runtime,
+        ctx: &Action<'_>,
+        page: &Page,
+        dimension: &str,
+        slot: usize,
+        mode: FluidClick,
+    ) {
+        let action = Action {
+            tag: EXTRACT + slot as u64,
+            ..*ctx
+        };
+        self.action_with(api, &action, page, dimension, mode);
+    }
+
+    fn action_with(
+        &self,
+        api: Runtime,
+        ctx: &Action<'_>,
+        page: &Page,
+        dimension: &str,
+        gesture: FluidClick,
+    ) {
         if ctx.tag == BACK {
             crate::show_view(
                 &ctx.player,
@@ -1100,6 +1128,22 @@ impl Grid {
             return;
         };
         let record = self.records.get(index);
+        if gesture == FluidClick::Right
+            && let Some(shown) = record
+        {
+            let Some(live) = crate::graph(api, ctx.world, self.site)
+                .ok()
+                .and_then(|g| aggregate_network(api, ctx.world, &g))
+            else {
+                return;
+            };
+            if !live
+                .iter()
+                .any(|entry| entry.resource == shown.resource && entry.amount == shown.amount)
+            {
+                return;
+            }
+        }
         if index < catalogue::CAPACITY {
             let Some(cursor) = api.cursor.get(&ctx.player, api.matrix_kind, ctx.inventory) else {
                 return;
@@ -1113,13 +1157,21 @@ impl Grid {
                         ContainerSource {
                             cursor: &cursor,
                             physical: None,
+                            bucket_payment: None,
                         },
+                        gesture,
                     );
                 }
                 return;
             }
         }
         let Some(record) = record else { return };
+        // Ordinary result slots identify the resource, not a fixed amount:
+        // a network can grow from 999 to 1000 mB without reopening this view.
+        // Only a typed half extraction needs the authenticated displayed amount.
+        if gesture == FluidClick::Right && u64::from(gesture.available(record.amount)) < BUCKET {
+            return;
+        }
         if !security_manager::allowed(api, ctx.world, self.site, &ctx.player, Permission::Extract) {
             ctx.player.action_bar("No permission to extract resources");
             return;
@@ -1133,14 +1185,35 @@ impl Grid {
         if self.opened.wireless() && charge.is_none() {
             return;
         }
-        if withdraw_bucket_charged(
-            api,
-            ctx.world,
-            self.site,
-            &ctx.player,
-            &record.resource,
-            charge.as_ref(),
-        ) {
+        let typed = catalogue::typed_fluids(ctx.inventory);
+        if typed {
+            let Some(carried) = ctx
+                .player
+                .with_entity_context(|_, entity| CarriedBucket::find(entity))
+            else {
+                return;
+            };
+            if let Some(bucket) = carried {
+                self.container_click(
+                    api,
+                    ctx,
+                    Some(record),
+                    bucket.for_gesture(ctx.quick_move),
+                    gesture,
+                );
+                return;
+            }
+        }
+        if !typed
+            && withdraw_bucket_charged(
+                api,
+                ctx.world,
+                self.site,
+                &ctx.player,
+                &record.resource,
+                charge.as_ref(),
+            )
+        {
             ctx.player
                 .action_bar("Extracted 1000 mB from fluid storage");
             if self.opened.discharged(&ctx.player, dimension, self.site) {
@@ -1176,8 +1249,40 @@ pub(crate) struct ContainerMove {
     pub into_grid: bool,
 }
 
+/// Fabric's GridOperationsImpl caps a single insertion at one bucket; a half
+/// extraction halves the live network amount before asking the container.
+/// Storage is integral mB here, so never round fractional droplets upwards.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(crate) enum FluidClick {
+    Entire,
+    Right,
+}
+
+impl FluidClick {
+    pub(crate) fn available(self, stored: u64) -> u32 {
+        let amount = if self == Self::Right {
+            stored / 2
+        } else {
+            stored
+        };
+        u32::try_from(amount).unwrap_or(u32::MAX)
+    }
+
+    fn insert_limit(self, offered: u32) -> u32 {
+        if self == Self::Right {
+            offered.min(BUCKET as u32)
+        } else {
+            offered
+        }
+    }
+}
+
 impl ContainerMove {
-    pub(crate) fn inspect(raw: &[u8], clicked: Option<&Record>) -> Option<Self> {
+    pub(crate) fn inspect(
+        raw: &[u8],
+        clicked: Option<&Record>,
+        gesture: FluidClick,
+    ) -> Option<Self> {
         let item = Stack::parse(raw)?;
         if item.count != 1 {
             return None;
@@ -1185,7 +1290,7 @@ impl ContainerMove {
         let provider = item_fluid::for_item(&item.id);
         if let Some(record) = clicked {
             let fluid = as_provider_fluid(&record.resource)?;
-            let offered = record.amount.min(u64::from(u32::MAX)) as u32;
+            let offered = gesture.available(record.amount);
             let fill = Self {
                 resource: record.resource.clone(),
                 fluid,
@@ -1194,20 +1299,29 @@ impl ContainerMove {
                 limit: offered,
                 into_grid: false,
             };
-            if fill.item_after(offered).is_some() {
-                return Some(fill);
+            // A container that can accept this selected resource is an
+            // extraction, even if this particular half is too small. Don't
+            // respond to an unaffordable withdrawal by draining it instead.
+            if fill
+                .item_after(FluidClick::Entire.available(record.amount))
+                .is_some()
+            {
+                return (offered > 0 && fill.item_after(offered).is_some()).then_some(fill);
             }
-            return Self::drain(fill.item, provider);
+            return Self::drain(fill.item, provider, gesture);
         }
-        Self::drain(item, provider)
+        Self::drain(item, provider, gesture)
     }
 
-    fn drain(item: Stack, provider: Option<item_fluid::ItemFluid>) -> Option<Self> {
+    fn drain(
+        item: Stack,
+        provider: Option<item_fluid::ItemFluid>,
+        gesture: FluidClick,
+    ) -> Option<Self> {
         let (fluid, limit) = if let Some(provider) = provider {
-            provider
-                .tanks(&item.raw)?
-                .into_iter()
-                .find_map(|tank| tank.fluid.map(|fluid| (fluid, tank.amount)))?
+            // Fabric chooses the first extractable resource before applying the gesture limit.
+            let (fluid, available, _) = provider.first_drain(&item.raw, u32::MAX)?;
+            (fluid, gesture.insert_limit(available))
         } else {
             (as_provider_fluid(&from_bucket(&item)?)?, BUCKET as u32)
         };
@@ -1288,6 +1402,52 @@ fn as_provider_fluid(resource: &Resource) -> Option<item_fluid::Fluid> {
 pub(crate) struct ContainerSource<'a> {
     pub cursor: &'a [u8],
     pub physical: Option<(usize, &'a [u8])>,
+    // Ordinary inventory-supplied extraction debits a single plain bucket
+    // here and puts the paid filled container on the cursor, not in this slot.
+    pub bucket_payment: Option<BucketPayment<'a>>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct BucketPayment<'a> {
+    remaining: &'a [u8],
+    to_inventory: bool,
+}
+
+pub(crate) struct CarriedBucket {
+    index: usize,
+    stack: Stack,
+    remainder: Vec<u8>,
+}
+
+impl CarriedBucket {
+    pub(crate) fn find(entity: Entity<'_>) -> Option<Self> {
+        let empty = Stack::of("minecraft:bucket")?;
+        let (index, stack) = (0..36).find_map(|index| {
+            let stack = Stack::parse(&entity.player_inventory_stack(index as u32)?)?;
+            stack.same_item(&empty).then_some((index, stack))
+        })?;
+        let remainder = if stack.count == 1 {
+            Vec::new()
+        } else {
+            stack.with_count(stack.count.checked_sub(1)?)?
+        };
+        Some(Self {
+            index,
+            stack,
+            remainder,
+        })
+    }
+
+    pub(crate) fn for_gesture(&self, to_inventory: bool) -> ContainerSource<'_> {
+        ContainerSource {
+            cursor: &[],
+            physical: Some((self.index, &self.stack.raw)),
+            bucket_payment: Some(BucketPayment {
+                remaining: &self.remainder,
+                to_inventory,
+            }),
+        }
+    }
 }
 
 impl<'a> ContainerSource<'a> {
@@ -1300,7 +1460,32 @@ impl<'a> ContainerSource<'a> {
         Some(Self {
             cursor: ctx.cursor.unwrap_or_default(),
             physical: Some((slot, raw)),
+            bucket_payment: None,
         })
+    }
+
+    pub(crate) fn movement(
+        self,
+        record: Option<&Record>,
+        gesture: FluidClick,
+    ) -> Option<ContainerMove> {
+        if self.bucket_payment.is_some() {
+            let record = record?;
+            bucket_item(&record.resource)?;
+            if gesture == FluidClick::Right && u64::from(gesture.available(record.amount)) < BUCKET
+            {
+                return None;
+            }
+            return Some(ContainerMove {
+                resource: record.resource.clone(),
+                fluid: as_provider_fluid(&record.resource)?,
+                provider: None,
+                item: Stack::of("minecraft:bucket")?,
+                limit: BUCKET as u32,
+                into_grid: false,
+            });
+        }
+        ContainerMove::inspect(self.observed(), record, gesture)
     }
 
     pub(crate) fn observed(self) -> &'a [u8] {
@@ -1309,6 +1494,11 @@ impl<'a> ContainerSource<'a> {
 }
 
 impl Grid {
+    pub(crate) fn catalogue_cells_owned(&self, api: Runtime, world: World<'_>) -> bool {
+        crate::graph(api, world, self.site)
+            .is_ok_and(|net| !transfer::has_unplanned_external(world, &net))
+    }
+
     pub(crate) fn depleted(&self, player: &Player<'_>, dimension: &str) -> bool {
         self.opened.discharged(player, dimension, self.site)
     }
@@ -1324,7 +1514,7 @@ impl Grid {
             tag: 0,
             quick_move: true,
         };
-        self.container_click(api, &action, None, source);
+        self.container_click(api, &action, None, source, FluidClick::Entire);
     }
 
     fn container_click(
@@ -1333,8 +1523,9 @@ impl Grid {
         ctx: &Action<'_>,
         record: Option<&Record>,
         source: ContainerSource<'_>,
+        gesture: FluidClick,
     ) {
-        let Some(movement) = ContainerMove::inspect(source.observed(), record) else {
+        let Some(movement) = source.movement(record, gesture) else {
             return;
         };
         let permission = if movement.into_grid {
@@ -1434,25 +1625,33 @@ pub(crate) fn settle_container_menu(
         replacement: &charge.after,
     });
     let (slots, cursor_after) = container_menu_edits(&snapshot, source, replacement, charge)?;
-    moddedmc_api::multi_entity_cas::require_menu()
-        .ok()?
-        .compare(
-            world,
-            entity,
-            moddedmc_api::multi_entity_cas::MenuEdit {
-                menu: (api.matrix_kind, ctx.inventory),
-                selected: snapshot.selected,
-                cursor: StackEdit {
-                    expected: source.cursor,
-                    replacement: cursor_after,
-                },
-                slots: &slots,
-                cells,
-                archive: None,
-                drops: &[],
+    let settlement = if catalogue::typed_fluids(ctx.inventory) {
+        moddedmc_api::multi_entity_cas::require_catalogue_menu()
+    } else {
+        moddedmc_api::multi_entity_cas::require_menu()
+    }
+    .ok()?;
+    let settled = settlement.compare(
+        world,
+        entity,
+        moddedmc_api::multi_entity_cas::MenuEdit {
+            menu: (api.matrix_kind, ctx.inventory),
+            selected: snapshot.selected,
+            cursor: StackEdit {
+                expected: source.cursor,
+                replacement: cursor_after,
             },
-        )
-        .then_some(())
+            slots: &slots,
+            cells,
+            archive: None,
+            drops: &[],
+        },
+    );
+    if !settled {
+        ctx.player
+            .action_bar("Fluid transfer not committed; no fluid or container was spent");
+    }
+    settled.then_some(())
 }
 
 /// The carried device owns the storage and the FE inside its physical stack.
@@ -1506,17 +1705,55 @@ fn container_menu_edits<'a>(
         if raw != saved.as_slice() {
             return None;
         }
-        let edit = SlotEdit {
-            slot: index as u32,
-            expected: saved,
-            replacement,
-        };
-        if index == selected {
-            slots[0] = edit;
+        let (source_after, output, cursor) = if let Some(BucketPayment {
+            remaining,
+            to_inventory,
+        }) = source.bucket_payment
+        {
+            if !source.cursor.is_empty() {
+                return None;
+            }
+            if to_inventory {
+                // Simulate consuming one empty before offering the whole filled
+                // variant. A full inventory still fits when that frees its slot.
+                let dest = snapshot.slots[..36]
+                    .iter()
+                    .enumerate()
+                    .position(|(i, raw)| {
+                        if i == index {
+                            remaining.is_empty()
+                        } else {
+                            raw.is_empty()
+                        }
+                    })?;
+                if dest == index {
+                    (replacement, None, source.cursor)
+                } else {
+                    (remaining, Some(dest), source.cursor)
+                }
+            } else {
+                (remaining, None, replacement)
+            }
         } else {
-            slots.push(edit);
+            (replacement, None, source.cursor)
+        };
+        let mut set = |i: usize, before: &'a [u8], after: &'a [u8]| {
+            let edit = SlotEdit {
+                slot: i as u32,
+                expected: before,
+                replacement: after,
+            };
+            if i == selected {
+                slots[0] = edit;
+            } else {
+                slots.push(edit);
+            }
+        };
+        set(index, saved, source_after);
+        if let Some(dest) = output {
+            set(dest, &snapshot.slots[dest], replacement);
         }
-        source.cursor
+        cursor
     } else {
         replacement
     };

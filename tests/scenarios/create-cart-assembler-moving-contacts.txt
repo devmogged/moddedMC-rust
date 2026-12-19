@@ -1,0 +1,129 @@
+# The moving contact is normal release content: two identical real cart bends; only the movement board differs.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd tp tester 2703.5 101 2710.5
+await-cmd 20 \bcart_contact_area_loaded$ && execute if loaded 2696 100 2698 if loaded 2710 105 2726 run say cart_contact_area_loaded
+cmd fill 2696 100 2698 2710 100 2726 minecraft:stone
+cmd fill 2696 101 2698 2710 105 2726 minecraft:air
+cmd fill 2697 101 2700 2705 101 2700 minecraft:rail[shape=east_west]
+cmd fill 2706 101 2701 2706 101 2709 minecraft:rail[shape=north_south]
+cmd setblock 2706 101 2700 minecraft:rail[shape=south_west]
+cmd setblock 2700 100 2700 minecraft:redstone_block
+cmd setblock 2700 101 2700 create:cart_assembler[rail_type=regular,shape=east_west,backwards=true,powered=true]{ScrollValue:0}
+cmd setblock 2702 100 2700 minecraft:redstone_block
+cmd setblock 2702 101 2700 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2704 100 2700 minecraft:redstone_block
+cmd setblock 2704 101 2700 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2706 100 2702 minecraft:redstone_block
+cmd setblock 2706 101 2702 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2706 100 2704 minecraft:redstone_block
+cmd setblock 2706 101 2704 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2706 101 2707 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2706 101 2708 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2706 101 2709 minecraft:stone
+cmd setblock 2700 102 2700 minecraft:slime_block
+cmd setblock 2700 103 2700 create:redstone_contact[facing=up,powered=false]
+cmd setblock 2706 104 2701 create:redstone_contact[facing=down,powered=false]
+cmd setblock 2707 104 2701 minecraft:dropper[facing=east,triggered=false]
+cmd setblock 2708 104 2701 minecraft:barrel[facing=up]
+cmd item replace block 2707 104 2701 container.0 with minecraft:copper_ingot[minecraft:custom_data={CartContact:1}]
+cmd setblock 2706 104 2705 create:redstone_contact[facing=down,powered=false]
+cmd setblock 2707 104 2705 minecraft:dropper[facing=east,triggered=false]
+cmd setblock 2708 104 2705 minecraft:barrel[facing=up]
+cmd item replace block 2707 104 2705 container.0 with minecraft:copper_ingot[minecraft:custom_data={CartContact:2}]
+cmd setblock 2706 104 2706 create:redstone_contact[facing=up,powered=false]
+cmd setblock 2707 104 2706 minecraft:dropper[facing=east,triggered=false]
+cmd setblock 2708 104 2706 minecraft:barrel[facing=up]
+cmd item replace block 2707 104 2706 container.0 with minecraft:copper_ingot[minecraft:custom_data={CartContact:3}]
+await-cmd 8 \bcart_contact_normal_staged$ && execute if block 2706 101 2700 minecraft:rail[shape=south_west] if data block 2700 101 2700 {ScrollValue:0} if block 2700 103 2700 create:redstone_contact[facing=up,powered=false] unless data block 2708 104 2701 Items[0] unless data block 2708 104 2705 Items[0] run say cart_contact_normal_staged
+cmd summon minecraft:minecart 2698.5 101.0625 2700.5 {Tags:["active_contact"],Motion:[0.4d,0d,0d]}
+cmd fill 2697 101 2714 2705 101 2714 minecraft:rail[shape=east_west]
+cmd fill 2706 101 2715 2706 101 2723 minecraft:rail[shape=north_south]
+cmd setblock 2706 101 2714 minecraft:rail[shape=south_west]
+cmd setblock 2700 100 2714 minecraft:redstone_block
+cmd setblock 2700 101 2714 create:cart_assembler[rail_type=regular,shape=east_west,backwards=true,powered=true]{ScrollValue:1}
+cmd setblock 2702 100 2714 minecraft:redstone_block
+cmd setblock 2702 101 2714 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2704 100 2714 minecraft:redstone_block
+cmd setblock 2704 101 2714 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2706 100 2716 minecraft:redstone_block
+cmd setblock 2706 101 2716 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2706 100 2718 minecraft:redstone_block
+cmd setblock 2706 101 2718 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2706 101 2721 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2706 101 2722 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2706 101 2723 minecraft:stone
+cmd setblock 2700 102 2714 minecraft:slime_block
+cmd setblock 2700 103 2714 create:redstone_contact[facing=up,powered=false]
+cmd setblock 2706 104 2715 create:redstone_contact[facing=down,powered=false]
+cmd setblock 2707 104 2715 minecraft:dropper[facing=east,triggered=false]
+cmd setblock 2708 104 2715 minecraft:barrel[facing=up]
+cmd item replace block 2707 104 2715 container.0 with minecraft:gold_ingot[minecraft:custom_data={CartContact:1}]
+cmd setblock 2706 104 2719 create:redstone_contact[facing=down,powered=false]
+cmd setblock 2707 104 2719 minecraft:dropper[facing=east,triggered=false]
+cmd setblock 2708 104 2719 minecraft:barrel[facing=up]
+cmd item replace block 2707 104 2719 container.0 with minecraft:gold_ingot[minecraft:custom_data={CartContact:2}]
+cmd setblock 2706 104 2720 create:redstone_contact[facing=up,powered=false]
+cmd setblock 2707 104 2720 minecraft:dropper[facing=east,triggered=false]
+cmd setblock 2708 104 2720 minecraft:barrel[facing=up]
+cmd item replace block 2707 104 2720 container.0 with minecraft:gold_ingot[minecraft:custom_data={CartContact:3}]
+await-cmd 8 \bcart_contact_paused_staged$ && execute if block 2706 101 2714 minecraft:rail[shape=south_west] if data block 2700 101 2714 {ScrollValue:1} if block 2700 103 2714 create:redstone_contact[facing=up,powered=false] unless data block 2708 104 2715 Items[0] unless data block 2708 104 2719 Items[0] run say cart_contact_paused_staged
+cmd summon minecraft:minecart 2698.5 101.0625 2714.5 {Tags:["paused_contact"],Motion:[0.4d,0d,0d]}
+await-cmd 15 \bcart_contact_normal_arrival$ && execute if block 2700 103 2700 minecraft:air if entity @e[type=minecraft:minecart,tag=active_contact,x=2705.5,y=101,z=2706,dx=1.5,dy=1,dz=3] run say cart_contact_normal_arrival
+await-cmd 10 \bcart_contact_normal_straight_paid$ && execute if data block 2708 104 2705 Items[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartContact:2}}}] unless data block 2707 104 2705 Items[0] run say cart_contact_normal_straight_paid
+await-cmd 5 \bcart_contact_normal_bend_paid$ && execute if data block 2708 104 2701 Items[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartContact:1}}}] unless data block 2707 104 2701 Items[0] if data block 2707 104 2706 Items[0] unless data block 2708 104 2706 Items[0] if block 2706 104 2701 create:redstone_contact[powered=false] if block 2706 104 2705 create:redstone_contact[powered=false] run say cart_contact_normal_bend_paid
+await-cmd 15 \bcart_contact_paused_arrival$ && execute if block 2700 103 2714 minecraft:air if entity @e[type=minecraft:minecart,tag=paused_contact,x=2705.5,y=101,z=2720,dx=1.5,dy=1,dz=3] run say cart_contact_paused_arrival
+await-cmd 10 \bcart_contact_paused_straight_paid$ && execute if data block 2708 104 2719 Items[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CartContact:2}}}] unless data block 2707 104 2719 Items[0] run say cart_contact_paused_straight_paid
+await-cmd 5 \bcart_contact_paused_bend_held$ && execute if data block 2707 104 2715 Items[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CartContact:1}}}] unless data block 2708 104 2715 Items[0] if data block 2707 104 2720 Items[0] unless data block 2708 104 2720 Items[0] if block 2706 104 2715 create:redstone_contact[powered=false] if block 2706 104 2719 create:redstone_contact[powered=false] run say cart_contact_paused_bend_held
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 15 \bcart_contact_normal_cold_car$ && execute if block 2700 103 2700 minecraft:air if entity @e[type=minecraft:minecart,tag=active_contact,x=2705.5,y=101,z=2706,dx=1.5,dy=1,dz=3] run say cart_contact_normal_cold_car
+await-cmd 10 \bcart_contact_normal_cold_straight$ && execute if data block 2708 104 2705 Items[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartContact:2}}}] unless data block 2707 104 2705 Items[0] run say cart_contact_normal_cold_straight
+await-cmd 5 \bcart_contact_normal_cold_bend$ && execute if data block 2708 104 2701 Items[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartContact:1}}}] unless data block 2707 104 2701 Items[0] if data block 2707 104 2706 Items[0] unless data block 2708 104 2706 Items[0] if block 2706 104 2701 create:redstone_contact[powered=false] if block 2706 104 2705 create:redstone_contact[powered=false] run say cart_contact_normal_cold_bend
+await-cmd 15 \bcart_contact_paused_cold_car$ && execute if block 2700 103 2714 minecraft:air if entity @e[type=minecraft:minecart,tag=paused_contact,x=2705.5,y=101,z=2720,dx=1.5,dy=1,dz=3] run say cart_contact_paused_cold_car
+await-cmd 10 \bcart_contact_paused_cold_straight$ && execute if data block 2708 104 2719 Items[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CartContact:2}}}] unless data block 2707 104 2719 Items[0] run say cart_contact_paused_cold_straight
+await-cmd 5 \bcart_contact_paused_cold_bend$ && execute if data block 2707 104 2715 Items[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CartContact:1}}}] unless data block 2708 104 2715 Items[0] if data block 2707 104 2720 Items[0] unless data block 2708 104 2720 Items[0] if block 2706 104 2715 create:redstone_contact[powered=false] if block 2706 104 2719 create:redstone_contact[powered=false] run say cart_contact_paused_cold_bend
+# The moving contacts are real blocks. Destroy both cars; the registered address is rebuilt only at the landing.
+cmd damage @e[type=minecraft:minecart,tag=active_contact,limit=1] 12 minecraft:player_attack by tester
+cmd damage @e[type=minecraft:minecart,tag=paused_contact,limit=1] 12 minecraft:player_attack by tester
+await-cmd 10 \bcart_contact_both_addresses_restored$ && execute unless entity @e[type=minecraft:minecart,tag=active_contact] unless entity @e[type=minecraft:minecart,tag=paused_contact] if block 2706 103 2707 create:redstone_contact[facing=up,powered=false] if data block 2706 103 2707 {id:"create:redstone_contact",x:2706,y:103,z:2707} if block 2706 103 2721 create:redstone_contact[facing=up,powered=false] if data block 2706 103 2721 {id:"create:redstone_contact",x:2706,y:103,z:2721} run say cart_contact_both_addresses_restored
+# No cargo adapter may erase an unknown attached payload to make an otherwise plain Contact eligible.
+cmd setblock 2700 102 2700 minecraft:slime_block
+cmd setblock 2700 103 2700 create:redstone_contact[facing=up,powered=false]{RouteCard:73}
+await-cmd 5 \bcart_contact_foreign_tag_staged$ && execute if data block 2700 103 2700 {RouteCard:73} run say cart_contact_foreign_tag_staged
+cmd summon minecraft:minecart 2698.5 101.0625 2700.5 {Tags:["foreign_contact"],Motion:[0.4d,0d,0d]}
+await-cmd 12 \bcart_contact_foreign_cart_refused$ && execute if entity @e[type=minecraft:minecart,tag=foreign_contact,x=2705.5,y=101,z=2706,dx=1.5,dy=1,dz=3] if block 2700 102 2700 minecraft:slime_block if data block 2700 103 2700 {RouteCard:73} unless data entity @e[type=minecraft:minecart,tag=foreign_contact,limit=1] data."create:mounted_cart" run say cart_contact_foreign_cart_refused
+# A horizontal actor turns with the cart too. At the bend exit, its formerly north-facing contact meets a west-facing receiver to the east of the track.
+cmd setblock 2706 102 2721 minecraft:air
+cmd setblock 2706 103 2721 minecraft:air
+cmd setblock 2700 102 2714 minecraft:slime_block
+cmd setblock 2700 103 2714 create:redstone_contact[facing=north,powered=false]
+cmd setblock 2707 103 2719 create:redstone_contact[facing=west,powered=false]
+cmd setblock 2708 103 2719 minecraft:dropper[facing=east,triggered=false]
+cmd setblock 2709 103 2719 minecraft:barrel[facing=up]
+cmd item replace block 2708 103 2719 container.0 with minecraft:amethyst_shard[minecraft:custom_data={SideContact:11}]
+cmd setblock 2707 103 2720 create:redstone_contact[facing=east,powered=false]
+cmd setblock 2707 103 2721 create:redstone_contact[facing=west,powered=false]
+cmd summon minecraft:minecart 2698.5 101.0625 2714.5 {Tags:["side_contact"],Motion:[0.4d,0d,0d]}
+await-cmd 14 \bcart_contact_side_turn_paid_and_parked$ && execute if data block 2709 103 2719 Items[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SideContact:11}}}] unless data block 2708 103 2719 Items[0] if block 2707 103 2720 create:redstone_contact[powered=false] if block 2707 103 2721 create:redstone_contact[powered=true] run say cart_contact_side_turn_paid_and_parked
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 12 \bcart_contact_side_cold_receiver_held$ && execute if block 2707 103 2721 create:redstone_contact[powered=true] if block 2707 103 2720 create:redstone_contact[powered=false] if data block 2709 103 2719 Items[{id:"minecraft:amethyst_shard",count:1}] run say cart_contact_side_cold_receiver_held
+cmd damage @e[type=minecraft:minecart,tag=side_contact,limit=1] 12 minecraft:player_attack by tester
+await-cmd 10 \bcart_contact_side_landed_pair$ && execute unless entity @e[type=minecraft:minecart,tag=side_contact] if block 2706 103 2721 create:redstone_contact[facing=east] if block 2707 103 2721 create:redstone_contact[facing=west,powered=true] run say cart_contact_side_landed_pair
+# A landed opposing pair now powers the receiver as ordinary adjacent blocks, not as a ghost cart. Breaking the restored moving contact releases it.
+cmd setblock 2706 103 2721 minecraft:air
+await-cmd 8 \bcart_contact_side_removed_receiver_dark$ && execute if block 2707 103 2721 create:redstone_contact[powered=false] run say cart_contact_side_removed_receiver_dark
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

@@ -27,6 +27,16 @@ bot hotbar 0
 await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{PairLink:3}}}] if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:gold_ingot",count:6}] if data block 1026 100 1025 Items[{Slot:2b,id:"minecraft:diamond",count:8}]
 bot use 1026 100 1025 north
 await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 "sophisticatedstorage:shared_bank" if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data block 1025 100 1025 Items[0] unless data block 1026 100 1025 Items[0]
+# The ordinary Storage Tool must keep both physical shells linked and empty.
+cmd item replace entity linker hotbar.7 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK"}]
+bot hotbar 7
+bot use 1026 100 1025 north
+await 10 \[bot\] did: use 1026 100 1025 north
+wait 1
+await-cmd 5 ^Test passed$ && execute if data block 1026 100 1025 "sophisticatedstorage:shared_bank" if data block 1025 100 1025 "sophisticatedstorage:paired_bank_side" unless data block 1025 100 1025 Items[0] unless data block 1026 100 1025 Items[0] if data block 1026 100 1025 {locked:1b} if data block 1025 100 1025 {locked:1b}
+# Restore normal unlocked operation before testing splits and packed recovery.
+bot use 1025 100 1025 north
+await-cmd 8 ^Test passed$ && execute unless data block 1026 100 1025 {locked:1b} unless data block 1025 100 1025 {locked:1b}
 # Both halves open the same canonical diamond slot.
 bot hotbar 8
 bot use 1025 100 1025 north

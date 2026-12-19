@@ -10,4 +10,5 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+moddedmc-recipe-conditions = { path = "../../shared/recipe-conditions" }
 moddedmc-api.workspace = true

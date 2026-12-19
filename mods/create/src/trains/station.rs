@@ -1115,11 +1115,7 @@ pub(crate) fn use_station(context: &UseBlock<'_>, content: Content) -> Option<Bl
         return Some(result);
     }
     if context.with_item {
-        return Some(if context.stack.read().is_none() {
-            BlockUseResult::TryEmptyHand
-        } else {
-            BlockUseResult::Pass
-        });
+        return Some(use_held_at_station(context, row));
     }
     let world = context.world;
     let position = context.position;
@@ -1139,32 +1135,9 @@ pub(crate) fn use_station(context: &UseBlock<'_>, content: Content) -> Option<Bl
             };
         }
         if context.main_hand
-            && let Some(mut data) = read(world)
-            && let Some(dimension) = world.dimension_id()
-            && let Some(index) = data.stations.iter().position(|station| {
-                station.dimension == dimension
-                    && station.position == coords(position)
-                    && station.schedule_template.is_some()
-            })
-            && let Some(item) = data.stations[index].schedule_template.take()
+            && let Some(result) = reclaim_template(context)
         {
-            let visit = data.stations[index].template_visit.take();
-            let Ok(bytes) = fastnbt::to_bytes(&item) else {
-                return BlockUseResult::Fail;
-            };
-            if !write(world, &data) {
-                return BlockUseResult::Fail;
-            }
-            if !context.give(&bytes) {
-                data.stations[index].schedule_template = Some(item);
-                data.stations[index].template_visit = visit;
-                if !write(world, &data) {
-                    moddedmc_api::warn("Could not restore the train station's schedule template");
-                }
-                return BlockUseResult::Fail;
-            }
-            context.action_bar("Train Station schedule template returned");
-            return BlockUseResult::Success;
+            return result;
         }
         if row < 2 {
             let Some(dimension) = world.dimension_id() else {
@@ -1224,6 +1197,89 @@ pub(crate) fn use_station(context: &UseBlock<'_>, content: Content) -> Option<Bl
     }))
 }
 
+fn use_held_at_station(context: &UseBlock<'_>, row: usize) -> BlockUseResult {
+    let Some(bytes) = context.stack.read() else {
+        return BlockUseResult::TryEmptyHand;
+    };
+    if context.sneaking {
+        return BlockUseResult::Pass;
+    }
+    let Ok(stack) = fastnbt::from_bytes::<fastnbt::Value>(&bytes) else {
+        return BlockUseResult::Pass;
+    };
+    let Some(item) = crate::processing_recipes::item_id(&stack) else {
+        return BlockUseResult::Pass;
+    };
+    // The wrench uses the controls above, the map acts on shared map data,
+    // and a native schedule selects this station or pays its docked train.
+    if matches!(
+        item,
+        "create:wrench" | "minecraft:filled_map" | schedule::ID
+    ) {
+        return BlockUseResult::Pass;
+    }
+    if !context.creative && context.player.is_none_or(|player| !player.may_build()) {
+        return BlockUseResult::Fail;
+    }
+    if let Some(result) = reclaim_template(context) {
+        return result;
+    }
+    // The released empty Depot opens the linked station screen. Keep the
+    // native schedule, railway tools and other mods' target uses intact.
+    if row < 2
+        && context.main_hand
+        && item.starts_with("minecraft:")
+        && name_at(context.world, context.position).is_some()
+    {
+        return crate::door_control::open_station(context).unwrap_or(BlockUseResult::Fail);
+    }
+    BlockUseResult::Pass
+}
+
+/// StationBlock.useItemOn returns the Depot's original, not an installed
+/// itinerary copy. The native give also drops overflow for a full inventory.
+fn reclaim_template(context: &UseBlock<'_>) -> Option<BlockUseResult> {
+    let world = context.world;
+    let dimension = world.dimension_id()?;
+    let mut data = read(world)?;
+    let station = data.stations.iter().position(|station| {
+        station.dimension == dimension && station.position == coords(context.position)
+    })?;
+    let item = data.stations[station].schedule_template.take()?;
+    let visit = data.stations[station].template_visit.take();
+    let Ok(bytes) = fastnbt::to_bytes(&item) else {
+        return Some(BlockUseResult::Fail);
+    };
+    if !write(world, &data) {
+        return Some(BlockUseResult::Fail);
+    }
+    if !context.give(&bytes) {
+        data.stations[station].schedule_template = Some(item);
+        data.stations[station].template_visit = visit;
+        if !write(world, &data) {
+            moddedmc_api::warn("Could not restore the train station's schedule template");
+        }
+        return Some(BlockUseResult::Fail);
+    }
+    if let (Some(effects), Some(player)) = (
+        crate::EFFECTS.get(),
+        context.player.and_then(|entity| entity.as_player()),
+    ) {
+        let at = player.position();
+        let center = [at.x, at.y, at.z].map(|p| p.floor() + 0.5);
+        effects.play_sound(
+            world,
+            center,
+            "minecraft:entity.item.pickup",
+            moddedmc_api::effects::SOUND_PLAYERS,
+            0.2,
+            1.0 + world.random_float().unwrap_or(0.5),
+        );
+    }
+    context.action_bar("Train Station schedule template returned");
+    Some(BlockUseResult::Success)
+}
+
 fn use_assembly(
     context: &UseBlock<'_>,
     content: Content,
@@ -1262,11 +1318,9 @@ fn use_assembly(
             if !write(world, &data) {
                 return Err("Could not save the train");
             }
-            let drop = crate::STACKS.get().and_then(|stacks| {
-                let [x, y, z] = coords(context.position).map(f64::from);
-                stacks.spawn(world, [x + 0.5, y + 1.0, z + 0.5], [0.0, 0.1, 0.0], &stack)
-            });
-            if drop.is_none() {
+            // Return the paid program to the acting player, not onto the station's
+            // ground-intake surface. Native inventory placement drops only overflow.
+            if !context.give(&stack) {
                 data.trains[index].schedule = Some(schedule);
                 if !write(world, &data) {
                     moddedmc_api::warn(
@@ -1650,10 +1704,8 @@ fn apply_templates(world: World<'_>, content: Content, runtime: &mut TrainRuntim
             && (was_observed || train.schedule.is_none())
             && let Some(settings) = station.schedule_template.as_ref().and_then(schedule_item)
         {
-            if runtime.has_driver(world, train.id) {
-                retry = true;
-                continue;
-            }
+            // The matched dock, not whether a player already holds the controls,
+            // qualifies this Depot visit. Installing the copy does not remove the driver.
             // A route failure must not mutate the currently running train.
             // Compilation may recover its wheel paths, so use a detached image.
             let Some(mut updated) = fastnbt::to_bytes(train)

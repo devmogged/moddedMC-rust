@@ -91,12 +91,16 @@ pub(super) fn filled_bucket(id: &str) -> Option<FluidStack> {
 }
 
 pub(crate) fn emptying(item: &Value) -> Option<(FluidStack, Value)> {
-    if let Some(result) = super::item_fluid::drain(item, u32::MAX) {
-        return Some(result);
-    }
+    // GenericItemEmptying checks an explicit emptying recipe first. A capability
+    // fallback asks for at most one bucket per transported item, not the tank's capacity.
     if let Some(result) =
         crate::processing_recipes::current().and_then(|book| book.empty_item(item))
     {
+        return Some(result);
+    }
+    // The handler receives a single item even when a component makes the carrier stackable.
+    let one = (count(item) > 1).then(|| with_count(item, 1));
+    if let Some(result) = super::item_fluid::drain(one.as_ref().unwrap_or(item), 1000) {
         return Some(result);
     }
     let id = item_id(item)?;
@@ -260,7 +264,7 @@ impl ItemDrain {
             let Some(held) = self.held.as_ref() else {
                 return;
             };
-            let Some((mut fluid, mut output)) = emptying(&held.item) else {
+            let Some((fluid, output)) = emptying(&held.item) else {
                 self.processing_ticks = 0;
                 self.dirty = true;
                 return;
@@ -269,12 +273,6 @@ impl ItemDrain {
                 return;
             };
             let accepted = tank.fill(&fluid, true);
-            if accepted < fluid.amount
-                && let Some((partial, next)) = super::item_fluid::drain(&held.item, accepted)
-            {
-                fluid = partial;
-                output = next;
-            }
             if accepted < fluid.amount {
                 self.dirty |= self.processing_ticks != FILLING_TIME;
                 self.processing_ticks = FILLING_TIME;

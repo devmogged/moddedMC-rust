@@ -3249,7 +3249,52 @@ pub struct NativeMinecartsV1 {
     pub place: unsafe extern "C" fn(WorldRef, EntityRef, Pos, Str, Str) -> bool,
     /// Opt in to the displayed crafting table or jukebox's native interaction.
     pub enable_block_use: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Observe real native cart passage on an owned straight content rail.
+    pub register_straight_rail: unsafe extern "C" fn(Reg, Str, NativeRailPassFn) -> i32,
+    /// Register the owner of an exact persisted cart marker and cargo archive.
+    pub register_pre_destroy: unsafe extern "C" fn(Reg, Str, u64, NativeCartPreDestroyFn) -> i32,
+    /// Apply the marked owner's bounded cargo cells and archive as one transfer.
+    pub settle_mounted_cells: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        Pos,
+        u8,
+        *const OutputCellEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
 }
+
+/// The marked owner's final decision before accepted ordinary native minecart removal.
+pub type NativeCartPreDestroyFn = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
+
+/// Capture nonempty cells into the already reserved native cart archive.
+pub const NATIVE_CART_CAPTURE: u8 = 0;
+/// Replace clear loaded cells as the native cart archive releases ownership.
+pub const NATIVE_CART_PLACE: u8 = 1;
+
+/// Read-only witness valid for queuing work on an ordinary later world tick.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct NativeRailPass {
+    /// Session-local identity, equal to the borrowed world's SDK `World::id()`.
+    pub world: usize,
+    pub pos: Pos,
+    pub state: u32,
+    pub incarnation: u64,
+    pub cart: [u8; 16],
+    pub axis: u8,
+    /// Negative/zero/positive actual displacement along the rail's axis.
+    pub direction: i8,
+}
+
+/// East-west straight rail axis; positive passage goes east.
+pub const NATIVE_RAIL_X: u8 = 0;
+/// North-south straight rail axis; positive passage goes south.
+pub const NATIVE_RAIL_Z: u8 = 1;
+
+/// Borrowed passage; copy the record if needed, with no world mutations during the callback.
+pub type NativeRailPassFn = unsafe extern "C" fn(*const NativeRailPass);
 
 /// Largest compound `EntitiesV1::set_data` accepts.
 pub const MAX_ENTITY_DATA_BYTES: usize = 64 << 10;
@@ -6439,6 +6484,10 @@ pub struct MixedFluidTransferV3 {
     ) -> bool,
 }
 
+/// Pay native-selected machine fluid placement from exact digital source images.
+pub type PlaceFluidSource =
+    unsafe extern "C" fn(WorldRef, Pos, u32, Str, *const ContentEntityEdit, usize) -> bool;
+
 /// Adds opt-in ordinary fluid-source placement with exact digital source edits.
 #[repr(C)]
 pub struct MixedFluidTransferV4 {
@@ -6448,7 +6497,20 @@ pub struct MixedFluidTransferV4 {
         unsafe extern "C" fn(WorldRef, Pos, u32, Str, *const ContentEntityEdit, usize) -> bool,
 }
 
+/// Appends released machine placement into native water containers; older
+/// operations keep their original source-only and evaporation rules.
+#[repr(C)]
+pub struct MixedFluidTransferV5 {
+    pub base: MixedFluidTransferV4,
+    pub place_machine_source: PlaceFluidSource,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(MixedFluidTransferV5, base) == 0);
+    assert!(
+        std::mem::offset_of!(MixedFluidTransferV5, place_machine_source)
+            == size_of::<MixedFluidTransferV4>()
+    );
     assert!(std::mem::offset_of!(MixedFluidTransferV4, base) == 0);
     assert!(
         std::mem::offset_of!(MixedFluidTransferV4, place_source)
@@ -6613,7 +6675,21 @@ pub struct MultiEntityCasV7 {
         unsafe extern "C" fn(WorldRef, EntityRef, *const MenuPlayerEdit) -> bool,
 }
 
+/// Adds one paid catalogue result backed by block entities owned by the registered menu module.
+#[repr(C)]
+pub struct MultiEntityCasV8 {
+    pub base: MultiEntityCasV7,
+    pub compare_catalogue_menu:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const MenuCellEdit) -> bool,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(MultiEntityCasV8, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV8, compare_catalogue_menu)
+            == size_of::<MultiEntityCasV7>()
+    );
+    assert!(size_of::<MultiEntityCasV8>() == size_of::<MultiEntityCasV7>() + size_of::<usize>());
     assert!(std::mem::offset_of!(MultiEntityCasV3, base) == 0);
     assert!(
         std::mem::offset_of!(MultiEntityCasV3, compare_player_output)
@@ -11229,6 +11305,63 @@ const _: () = {
             fill_biome_sections
         ) == std::mem::size_of::<WorldgenProceduralStructuresV1>()
     );
+};
+
+/// Opt-in native structure floors prepared from immutable, bounded pre-Features terrain.
+pub const WORLDGEN_PREPARED_FLOORS: &str = "moddedmc:worldgen_prepared_floors";
+
+/// Borrowed inputs to a read-only procedural structure floor plan.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ProceduralFloorContext {
+    pub seed: u64,
+    pub bounds: [Pos; 2],
+    pub tag: u64,
+    pub payload: Str,
+}
+
+/// Resolve absolute floor Y, or return i32::MIN to skip the whole piece.
+pub type PrepareProceduralFloorFn =
+    unsafe extern "C" fn(*mut c_void, ProceduralFloorContext) -> i32;
+
+/// Preparatory structure callbacks without the authority to write any chunk.
+#[repr(C)]
+pub struct WorldgenPreparedFloorsV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(
+        Reg,
+        Str,
+        u64,
+        FindProceduralStructureFn,
+        PlaceProceduralStructureFn,
+        PrepareProceduralFloorFn,
+    ) -> i32,
+    pub add_piece: unsafe extern "C" fn(*mut c_void, Pos, Pos, i32, i32, u16, Str) -> bool,
+    pub sample: unsafe extern "C" fn(*mut c_void, Pos, *mut StructureTerrainCell) -> bool,
+    pub ocean_floor: unsafe extern "C" fn(*mut c_void, i32, i32) -> i32,
+    pub next_int: unsafe extern "C" fn(*mut c_void, i32) -> i32,
+    pub register_raw_terrain: unsafe extern "C" fn(
+        Reg,
+        Str,
+        u64,
+        FindProceduralStructureFn,
+        PlaceProceduralStructureFn,
+    ) -> i32,
+    pub add_piece_after_raw:
+        unsafe extern "C" fn(*mut c_void, Pos, Pos, i32, i32, u16, Str, Str) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, size) == 0);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, register) == word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, add_piece) == 2 * word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, sample) == 3 * word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, ocean_floor) == 4 * word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, next_int) == 5 * word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, register_raw_terrain) == 6 * word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, add_piece_after_raw) == 7 * word);
+    assert!(size_of::<WorldgenPreparedFloorsV1>() == 8 * word);
 };
 
 /// Seeded chests in local coordinates of newly generated structure pieces.

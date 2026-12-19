@@ -121,14 +121,32 @@ unsafe extern "C" fn collect_stack(raw: *mut c_void, key: u64, data: abi::Str) {
     out.replacement = Some(unsafe { data.bytes() }.to_vec());
 }
 
-fn balances(tanks: Vec<Tank>) -> BTreeMap<Fluid, u64> {
+fn balances(tanks: &[Tank]) -> BTreeMap<Fluid, u64> {
     let mut balances = BTreeMap::new();
     for tank in tanks {
-        if let Some(fluid) = tank.fluid {
-            *balances.entry(fluid).or_default() += u64::from(tank.amount);
+        if let Some(fluid) = &tank.fluid {
+            *balances.entry(fluid.clone()).or_default() += u64::from(tank.amount);
         }
     }
     balances
+}
+
+/// Simulate each resource once even if it spans multiple compartments.
+fn first_extractable<T>(
+    tanks: &[Tank],
+    mut propose: impl FnMut(&Fluid) -> Option<T>,
+) -> Option<(Fluid, T)> {
+    for (i, tank) in tanks.iter().enumerate() {
+        let Some(fluid) = &tank.fluid else { continue };
+        if !tanks[..i]
+            .iter()
+            .any(|old| old.fluid.as_ref() == Some(fluid))
+            && let Some(result) = propose(fluid)
+        {
+            return Some((fluid.clone(), result));
+        }
+    }
+    None
 }
 
 impl ItemFluid {
@@ -142,6 +160,20 @@ impl ItemFluid {
         })
     }
 
+    /// Query accessible resources in provider order and return the first *extractable*
+    /// complete proposal. An inaccessible tank or a transfer quantum larger than the
+    /// limit isn't a debit. The caller applies its own admission and settlement.
+    pub fn first_drain(self, stack: &[u8], limit: u32) -> Option<(Fluid, u32, Vec<u8>)> {
+        if limit == 0 {
+            return None;
+        }
+        let tanks = self.tanks(stack)?;
+        first_extractable(&tanks, |fluid| {
+            self.plan_from(stack, fluid, limit, false, &tanks)
+        })
+        .map(|(fluid, (amount, after))| (fluid, amount, after))
+    }
+
     /// Positive validated proposal. The caller commits the resulting stack and
     /// exact fluid change together against its observed storage preimages.
     pub fn plan(
@@ -151,13 +183,24 @@ impl ItemFluid {
         amount: u32,
         insert: bool,
     ) -> Option<(u32, Vec<u8>)> {
+        let before = self.tanks(stack)?;
+        self.plan_from(stack, fluid, amount, insert, &before)
+    }
+
+    fn plan_from(
+        self,
+        stack: &[u8],
+        fluid: &Fluid,
+        amount: u32,
+        insert: bool,
+        before: &[Tank],
+    ) -> Option<(u32, Vec<u8>)> {
         if !fluid.id.contains(':')
             || fluid.id.len() > 1024
             || fluid.components.len() > abi::MAX_STACK_BYTES
         {
             return None;
         }
-        let before = self.tanks(stack)?;
         let available = before.iter().fold(0_u32, |total, tank| {
             let matches = tank.fluid.as_ref() == Some(fluid);
             let n = if insert && (matches || tank.fluid.is_none()) {
@@ -202,6 +245,46 @@ impl ItemFluid {
                 expected.remove(fluid);
             }
         }
-        (balances(self.tanks(&result)?) == expected).then_some((moved, result))
+        (balances(&self.tanks(&result)?) == expected).then_some((moved, result))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_extractable_skips_denied_resources_without_collapsing_components() {
+        let red = Fluid {
+            id: "railways:paint".into(),
+            components: vec![1],
+        };
+        let blue = Fluid {
+            id: red.id.clone(),
+            components: vec![2],
+        };
+        let tank = |fluid| Tank {
+            fluid,
+            amount: 125,
+            capacity: 1000,
+        };
+        let tanks = [
+            Tank {
+                fluid: None,
+                amount: 0,
+                capacity: 1000,
+            },
+            tank(Some(red.clone())),
+            tank(Some(red.clone())),
+            tank(Some(blue.clone())),
+        ];
+        let mut attempts = Vec::new();
+        let found = first_extractable(&tanks, |f| {
+            attempts.push(f.clone());
+            (f == &blue).then_some(125)
+        });
+        assert_eq!(attempts, [red, blue.clone()]);
+        assert_eq!(found, Some((blue, 125)));
+        assert!(first_extractable(&tanks, |_| None::<u32>).is_none());
     }
 }

@@ -1,0 +1,78 @@
+# Alex's Caves 2.0.2: reach a naturally seated sideways Soda Bottle using paid ordinary Survival mining, then see the separate naturally generated upright bottle.
+# No generated landmark, tunnel, or Soda is placed by the test.
+seed 12345
+area -2303 -42 -1474 -2270 8 -1395
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:respawn_radius 0
+cmd setworldspawn -2292 -4 -1467
+cmd forceload add -2292 -1467
+cmd forceload add -2285 -1467
+cmd forceload add -2272 -1472
+cmd forceload add -2285 -1403
+cmd execute positioned -2256 -26 -1466 run locate structure alexscaves:soda_bottle
+expect alexscaves:soda_bottle is at \[-2272, ~, -1472\]
+cmd execute if biome -2263 -30 -1463 alexscaves:candy_cavity if block -2292 -4 -1467 minecraft:cave_air if block -2292 -3 -1467 minecraft:cave_air if block -2288 -4 -1467 minecraft:cave_air unless block -2288 -5 -1467 minecraft:air unless block -2288 -5 -1467 minecraft:cave_air if block -2288 -6 -1467 alexscaves:sugar_glass if block -2288 -7 -1467 minecraft:air if block -2288 -10 -1467 minecraft:air if block -2288 -11 -1467 alexscaves:purple_soda[level=0]
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+# Enter one natural cave stance outside the untouched shell. Both mining targets
+# and the descent from here are reached with actual Survival inputs, not teleports.
+cmd tp TestClient -2291.98 -4 -1466.5 -90 22
+client wait_position {"pos":[-2291.98,-4,-1466.5],"tolerance":0.15}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=-2291.98,y=-4,z=-1466.5,distance=..0.15]
+expect ^Test passed\. Count: 1$
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:efficiency":5}]
+client-step 6 wait_ticks {"ticks":4}
+client hotbar_select {"slot":0}
+# The top of the first block is 4.39 m from the eye. The ray exits the
+# original cell outside normal reach, so a long real swing cannot mine the roof.
+client look_at {"pos":[-2287.90,-4.001,-1466.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2288,-5,-1467]}
+client-step 58 attack {"ticks":48}
+cmd execute if block -2288 -5 -1467 minecraft:air if block -2288 -6 -1467 alexscaves:sugar_glass if block -2289 -6 -1467 alexscaves:sugar_glass if block -2288 -11 -1467 alexscaves:purple_soda[level=0]
+expect ^Test passed$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 1$
+# The normal sneak edge stop leaves the player's eye just past the lip,
+# but the adjacent intact floor still supports the body. No target is within
+# reach below the single roof pane and the player cannot fall while it is struck.
+client look_at {"yaw":-90,"pitch":0}
+client sneak {"phase":"hold"}
+client-step 108 move {"direction":"forward","ticks":96}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=-2288,y=-4,z=-1467,dx=0,dy=0,dz=0]
+expect ^Test passed\. Count: 1$
+client look_at {"pos":[-2287.72,-5.01,-1466.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2288,-6,-1467]}
+client-step 60 attack {"ticks":48}
+cmd execute if block -2288 -5 -1467 minecraft:air if block -2288 -6 -1467 minecraft:air if block -2289 -6 -1467 alexscaves:sugar_glass if block -2288 -10 -1467 minecraft:air if block -2288 -11 -1467 alexscaves:purple_soda[level=0] if block -2288 -13 -1467 alexscaves:purple_soda[level=0] if block -2292 -13 -1467 alexscaves:sugar_glass if block -2285 -15 -1467 alexscaves:sugar_glass
+expect ^Test passed$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 2$
+# Both strikes are completely released before stepping off the lip.
+client look_at {"yaw":-90,"pitch":0}
+client sneak {"phase":"release"}
+client-step 8 move {"direction":"forward","ticks":4}
+tick 32
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=-2289,y=-15,z=-1468,dx=4,dy=6,dz=2]
+expect ^Test passed\. Count: 1$
+client look_at {"pos":[-2295.5,-10.3,-1466.5]}
+client screenshot {"name":"natural-sideways-soda-paid-survival-access"}
+# The separate upright shape was never edited; spectator is only the second camera.
+cmd execute positioned -2288 -26 -1408 run locate structure alexscaves:soda_bottle
+expect alexscaves:soda_bottle is at \[-2288, ~, -1408\]
+cmd execute if block -2288 -27 -1403 alexscaves:sugar_glass if block -2283 -26 -1403 alexscaves:purple_soda[level=0] if block -2285 -2 -1403 alexscaves:sugar_glass if block -2283 -4 -1403 minecraft:air
+expect ^Test passed$
+cmd gamemode spectator TestClient
+cmd tp TestClient -2282.5 -19 -1402.5 90 45
+client wait_position {"pos":[-2282.5,-19,-1402.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[-2286.5,-25,-1402.5]}
+client screenshot {"name":"natural-upright-soda-inside"}
+client assert_no_render_errors
+stop

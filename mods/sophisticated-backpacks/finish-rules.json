@@ -1,0 +1,11 @@
+{
+  "namespace": "sophisticatedbackpacks",
+  "recipe_namespace": "sophisticated-backpacks",
+  "serializers": [
+    "sophisticatedcore:upgrade_next_tier"
+  ],
+  "plain_sources": [
+    "sophisticatedbackpacks:upgrade_base"
+  ],
+  "source_sha256": "4ac26e6665c102ed36bbf7812ed7d9bf1bc11087920038817af68d2f3ffe3d2b"
+}

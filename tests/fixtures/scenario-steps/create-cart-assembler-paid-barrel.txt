@@ -1,0 +1,27 @@
+# Paid east-west shell and exact ordinary marked Barrel, before any native cart moves.
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 2571.5 101 2569.5
+await-cmd 20 ^Test passed && execute if loaded 2564 100 2567 if loaded 2586 105 2578
+cmd fill 2564 100 2567 2586 100 2578 minecraft:stone
+cmd fill 2564 101 2567 2586 105 2578 minecraft:air
+cmd fill 2565 101 2570 2585 101 2570 minecraft:rail[shape=east_west,waterlogged=false]
+cmd fill 2565 101 2576 2585 101 2576 minecraft:rail[shape=east_west,waterlogged=false]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:cart_assembler
+await 8 Replaced a slot on tester
+bot hotbar 0
+bot look-at 2571.5 101.07 2570.5
+wait 0.4
+bot use 2571 101 2570 up main 0.5 0.13 0.5
+await-cmd 8 ^Test passed && execute if block 2571 101 2570 create:cart_assembler[rail_type=regular,shape=east_west,powered=false]
+await-cmd 8 No items were found && clear tester create:cart_assembler 0
+cmd setblock 2575 101 2570 minecraft:powered_rail[shape=east_west,powered=false,waterlogged=false]
+cmd setblock 2571 102 2570 minecraft:slime_block
+cmd setblock 2571 103 2570 minecraft:barrel[facing=up,open=false]
+cmd item replace block 2571 103 2570 container.0 with minecraft:copper_ingot[minecraft:custom_data={CartOriginal:81}] 3
+cmd setblock 2571 101 2571 minecraft:redstone_block
+await-cmd 8 ^Test passed && execute if block 2571 101 2570 create:cart_assembler[rail_type=regular,shape=east_west,powered=true] if data block 2571 103 2570 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}]

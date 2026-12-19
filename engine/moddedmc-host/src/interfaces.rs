@@ -218,6 +218,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MULTI_ENTITY_CAS, 6) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V6).cast()
         }
+        (abi::MULTI_ENTITY_CAS, 8) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V8).cast()
+        }
         (abi::MULTI_ENTITY_CAS, 7) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V7).cast()
         }
@@ -297,6 +300,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::MIXED_ITEM_TRANSFER, 4) => {
             ptr::from_ref(&crate::containers::mixed::adjacent::TRANSFER).cast()
+        }
+        (abi::MIXED_FLUID_TRANSFER, 5) => {
+            ptr::from_ref(&crate::fluid_world::MACHINE_SOURCE_PLACEMENT).cast()
         }
         (abi::MIXED_FLUID_TRANSFER, 4) => {
             ptr::from_ref(&crate::fluid_world::SOURCE_PLACEMENT).cast()
@@ -760,6 +766,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::WORLDGEN_PROCEDURAL_STRUCTURES, 1 | 2) => {
             native::request_pre_world();
             ptr::from_ref(&crate::worldgen_procedural_structures::TABLE).cast()
+        }
+        (abi::WORLDGEN_PREPARED_FLOORS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::worldgen_procedural_structures::PREPARED).cast()
         }
         (abi::WORLDGEN_STRUCTURE_TERRAIN, 1) => {
             ptr::from_ref(&crate::worldgen_procedural_structures::TERRAIN).cast()

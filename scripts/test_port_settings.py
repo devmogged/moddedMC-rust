@@ -2,6 +2,7 @@
 
 import json
 import zipfile
+import unittest
 
 import port_modules
 import port_settings
@@ -49,6 +50,53 @@ BOX = "demo/Server$Box"
 RULES = dict(owner="demo/Server", values={"radius": ["u8", 1, 10], "enabled": ["bool"]},
              groups={BOX: [["size", "usize", 1, 64], ["upgrades", "u8", 0, 8]]},
              blocks=dict(namespace="demo", tokens={}, groups={BOX: {"size": "slots:int", "upgrades": "max:byte"}}))
+
+
+class StressRegistrationsTest(unittest.TestCase):
+    def test_one_registered_machine_and_no_nearby_or_computed_defaults(self):
+        import port_registrate as r
+        owner = "fixtures/Blocks"
+        block = ("INVOKEVIRTUAL", r.REGISTRATE, "block",
+                 f"(Ljava/lang/String;L{r.API}/util/nullness/NonNullFunction;)L{r.BLOCK_BUILDER};")
+        ctor = ("LAMBDA", "apply", f"()L{r.API}/util/nullness/NonNullFunction;", "CONSTRUCTOR",
+                "fixtures/Machine", "<init>", "()V")
+        transform = ("INVOKESTATIC", r.STRESS_SETTINGS, "setImpact", f"(D)L{r.API}/util/nullness/NonNullUnaryOperator;")
+        start = [("STATIC",), ("STRING", "press"), ctor, block]
+        end = [r.BLOCK_TRANSFORM, ("CHECKCAST", r.BLOCK_BUILDER), r.BLOCK_REGISTER,
+               ("PUTSTATIC", owner, "PRESS", r.BLOCK_ENTRY), ("RETURN",)]
+        def read(middle):
+            return r.stress_rows({(owner, "<clinit>", "()V"): start + middle + end},
+                                 {"owner":owner, "source":"create_settings", "blocks":["press"]})
+        self.assertEqual(read([("DOUBLE","8.0"), transform]), {"press":("impact",8.0)})
+        for body in [[("DOUBLE","8.0"), ("INVOKESTATIC",owner,"dynamic","()D"), transform],
+                     [("DOUBLE","4.0"), transform, r.BLOCK_TRANSFORM, ("DOUBLE","8.0"), transform],
+                     [("POP",), ("DOUBLE","8.0"), transform], [("DOUBLE","8.0"), transform, ("POP",)],
+                     [("GETSTATIC",owner,"OTHER",f"L{r.BLOCK_BUILDER};"), ("DOUBLE","8.0"), transform]]:
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                read(body)
+
+    def test_supplier_preserves_own_field_and_float_divisor(self):
+        import port_registrate as r
+        owner, machine = "fixtures/Blocks", "fixtures/Mill"
+        cb = ("LAMBDA","accept",f"()L{r.API}/util/nullness/NonNullConsumer;","STATIC",owner,"install",f"(L{machine};)V")
+        fn = ("LAMBDA","getAsDouble","()"+r.SUPPLIER,"STATIC",owner,"value","()D")
+        spec = "net/neoforged/neoforge/common/ModConfigSpec$IntValue"
+        impl = [("STATIC",),("GETSTATIC",r.STRESS_API,"IMPACTS",f"L{r.REGISTRY};"),("LOAD","0"),fn,
+                ("INVOKEINTERFACE",r.REGISTRY,"register","(Ljava/lang/Object;Ljava/lang/Object;)V"),("RETURN",)]
+        read = [("STATIC",),("GETSTATIC","fixtures/Settings","MAX",f"L{spec};"),
+                ("INVOKEVIRTUAL",spec,"get","()Ljava/lang/Object;"),("CHECKCAST","java/lang/Integer"),
+                ("INVOKEVIRTUAL","java/lang/Integer","intValue","()I")]
+        methods = {cb[4:]:impl}
+        def apply(ops):
+            methods[fn[4:]] = read+ops+[("DRETURN",)]
+            return r.stress_callback(methods,owner,cb,machine)
+        self.assertEqual(apply([("I2D",)]), ("impact",("fixtures/Settings","MAX",None)))
+        self.assertEqual(apply([("I2F",),("FLOAT","256.0"),("FDIV",),("F2D",)]),
+                         ("impact",("fixtures/Settings","MAX",256.0)))
+        with self.assertRaises(ValueError):
+            apply([("I2F",),("FLOAT","0.0"),("FDIV",),("F2D",)])
+        impl[2] = ("LOAD","1")
+        self.assertIsNone(apply([("I2D",)]))
 
 
 class SettingsTest(JavaFixture):
@@ -132,7 +180,7 @@ class Server {
                 port_settings.select(report, {"owner": owner, "values": {"chance": bad}})
 
     def test_literal_leaf_keys_and_double_ranges_are_review_only(self):
-        scan = port_settings.scan(self.jar("aliases", """
+        source = """
 import net.neoforged.neoforge.common.ModConfigSpec.*;
 class Server {
     final BooleanValue enabled;
@@ -146,9 +194,10 @@ class Server {
     }
 }
 class Other {
-    final BooleanValue enabled;
-    Other(Builder b) { enabled = b.define("Enable harvesting", true); }
-}"""))
+    final BooleanValue otherEnabled;
+    Other(Builder b) { otherEnabled = b.define("Enable harvesting", true); }
+}"""
+        scan = port_settings.scan(self.jar("aliases", source))
         owner = scan["owners"]["demo/Server"]
         builder = port_settings.SPECS[0] + "$Builder"
         self.assertEqual(owner["descriptor"], f"(L{builder};)V")
@@ -163,13 +212,18 @@ class Other {
             port_settings.select(scan, {"owner": "demo/Server", "values": {"scale": ["u8", 0, 2]}})
         self.assertEqual(values["enabled"]["key"], "Enable harvesting")
         self.assertIs(values["enabled"]["operand"], False)
-        self.assertIs(scan["owners"]["demo/Other"]["review"]["enabled"]["literal"]["operand"], True)
+        self.assertIs(scan["owners"]["demo/Other"]["review"]["otherEnabled"]["literal"]["operand"], True)
         self.assertEqual(values["rows"]["key"], "Row count")
         self.assertEqual(values["rows"]["bounds"], [1, 16])
         for name, rule in {"enabled": ["bool"], "rows": ["u8", 1, 16]}.items():
-            for source in ("values", "initializers"):
-                with self.subTest(name=name, source=source), self.assertRaisesRegex(ValueError, "review literal"):
-                    port_settings.select(scan, {"owner": "demo/Server", source: {name: rule}})
+            for selector_kind in ("values", "initializers"):
+                with self.subTest(name=name, selector_kind=selector_kind), self.assertRaisesRegex(ValueError, "expected key"):
+                    port_settings.select(scan, {"owner": "demo/Server", selector_kind: {name: rule}})
+
+        collision = port_settings.scan(self.jar("aliases-collision", source.replace("otherEnabled", "enabled")))
+        for name in ("demo/Server", "demo/Other"):
+            with self.subTest(owner=name):
+                self.assertNotIn("literal", collision["owners"][name]["review"]["enabled"])
 
     def test_reviewed_display_leaf_requires_exact_owner_factory_and_boolean_default(self):
         source = SERVER.replace('define("enabled", true)', 'define("Enable unrelated feature", true)')
@@ -200,6 +254,51 @@ class Other {
         self.assertEqual(port_settings.module(port_settings.select(scan, radius)),
                          port_settings.module(port_settings.select(scan, radius | {"reviewed_leaves": {}})))
 
+    def test_reviewed_key_collisions_do_not_change_legacy_selection(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final BooleanValue strictFlag, strictAlias, mutableAlias, displayOne, displayTwo, free;
+    BooleanValue mutableFlag;
+    Server(Builder b) {
+        strictFlag = b.define("strictFlag", true);
+        mutableFlag = b.define("mutableFlag", true);
+        strictAlias = b.define("strictFlag", false);
+        mutableAlias = b.define("mutableFlag", false);
+        displayOne = b.define("Same display key", false);
+        displayTwo = b.define("Same display key", false);
+        free = b.define("Unique display key", false);
+    }
+}"""
+        legacy = dict(owner="demo/Server", values={"strictFlag": ["bool"]},
+                      initializers={"mutableFlag": ["bool"]})
+        report = port_settings.scan(self.jar("reviewed-key-collisions", source))
+        row = report["owners"][legacy["owner"]]
+        expected = port_settings.scan(self.jar("reviewed-key-control", source.replace(
+            'strictAlias = b.define("strictFlag", false);', 'strictAlias = b.define("Free strict alias", false);'
+        ).replace(
+            'mutableAlias = b.define("mutableFlag", false);', 'mutableAlias = b.define("Free mutable alias", false);'
+        )))
+        for key in ("values", "initializers"):
+            self.assertEqual(row[key], expected["owners"][legacy["owner"]][key])
+        self.assertEqual(port_settings.module(port_settings.select(report, legacy)),
+                         port_settings.module(port_settings.select(expected, legacy)))
+        spec = port_settings.SPECS[0]
+        rule = dict(expected=False, factory=[
+            f"{spec}$Builder", "define", f"(Ljava/lang/String;Z)L{spec}$BooleanValue;"
+        ])
+        for field, key in (("strictAlias", "strictFlag"), ("mutableAlias", "mutableFlag"),
+                           ("displayOne", "Same display key"), ("displayTwo", "Same display key")):
+            with self.subTest(field=field):
+                self.assertNotIn("literal", row["review"][field])
+                self.assertIn("ambiguous settings key", row["review"][field]["reviewed_blocker"])
+                with self.assertRaisesRegex(ValueError, "missing or changed"):
+                    port_settings.select(report, legacy | {"reviewed_leaves": {field: rule | {"key": key}}})
+        selected = port_settings.select(report, legacy | {
+            "reviewed_leaves": {"free": rule | {"key": "Unique display key"}}
+        })
+        self.assertEqual(selected["free"]["defaults"], [False])
+
     def test_opaque_keys_computed_operands_and_duplicate_leaf_names_stay_unresolved(self):
         scan = port_settings.scan(self.jar("unsafe-keys", """
 import net.neoforged.neoforge.common.ModConfigSpec.*;
@@ -222,12 +321,13 @@ class Server {
     static Builder other(Builder b) { return b; }
 }"""))
         row = scan["owners"]["demo/Server"]
-        self.assertFalse(row["values"] or row["initializers"])
-        self.assertEqual(len(row["review"]), 10)
+        self.assertEqual(row["values"], {"known": dict(key="known", operand=True, bounds=[])})
+        self.assertFalse(row["initializers"])
+        self.assertEqual(len(row["review"]), 9)
         for entry in row["review"].values():
             self.assertNotIn("literal", entry)
-        for name in ("known", "alias"):
-            self.assertIn("ambiguous settings key", row["review"][name]["reason"])
+        self.assertIn("expected key", row["review"]["alias"]["reason"])
+        self.assertIn("ambiguous settings key", row["review"]["alias"]["reviewed_blocker"])
         changed = SERVER.replace('defineInRange("size"', 'defineInRange("Box size"')
         with self.assertRaisesRegex(ValueError, "expected key"):
             port_settings.select(port_settings.scan(self.jar("group-key", changed)), RULES)

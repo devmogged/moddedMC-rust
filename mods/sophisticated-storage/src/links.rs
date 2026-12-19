@@ -250,10 +250,26 @@ fn tool_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
     }
     let mut bind = || {
         let snapshot = event.world.entity_snapshot(event.position)?;
+        if let Some(storage) = crate::blocks::storage(snapshot.state)
+            && fastnbt::from_bytes::<Compound>(&snapshot.nbt).is_ok_and(|d| {
+                crate::compression::floor::access(storage, &d)
+                    != crate::compression::floor::Access::Ordinary
+            })
+        {
+            return Some(false);
+        }
         let mut stack: Compound = fastnbt::from_bytes(&event.stack.read()?).ok()?;
         let data = tool_data(&mut stack)?;
         let mode = storage_tool::mode(data);
         if mode != storage_tool::Mode::Link {
+            if !event.player.is_some_and(|actor| {
+                actor.may_build()
+                    && actor
+                        .as_player()
+                        .is_some_and(|player| crate::within_storage_reach(&player, event.position))
+            }) {
+                return Some(false);
+            }
             return crate::locking::apply(event.world, event.position, &snapshot, mode);
         }
         if controller::is_controller(snapshot.state) {
