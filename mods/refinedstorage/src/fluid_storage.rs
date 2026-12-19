@@ -1295,9 +1295,13 @@ impl ContainerMove {
         let (fluid, limit) = if let Some(provider) = provider {
             provider.tanks(&item.raw)?.into_iter().find_map(|tank| {
                 let fluid = tank.fluid?;
-                let wanted = gesture.insert_limit(tank.amount);
-                let (moved, _) = provider.plan(&item.raw, &fluid, wanted, false)?;
-                (moved > 0 && moved <= wanted).then_some((fluid, wanted))
+                // Fabric chooses the first extractable resource before applying
+                // the gesture limit. Multiple tanks may expose the same key.
+                if tank.amount == 0 {
+                    return None;
+                }
+                let (moved, _) = provider.plan(&item.raw, &fluid, u32::MAX, false)?;
+                (moved > 0).then_some((fluid, gesture.insert_limit(moved)))
             })?
         } else {
             (as_provider_fluid(&from_bucket(&item)?)?, BUCKET as u32)

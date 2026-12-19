@@ -42,6 +42,11 @@ client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
 client assert_result {"pointer":"/cursor/count","equals":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 375 mB"}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 250 mB"}
+cmd execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:250L}]
+expect ^Test passed$
 client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
 client read_screen
 # Stock reports the shared paper carrier on the cursor. The deposit below
