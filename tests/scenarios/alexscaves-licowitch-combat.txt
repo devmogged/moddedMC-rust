@@ -39,6 +39,10 @@ cmd execute at @e[tag=moving_hex,limit=1] run summon minecraft:marker ~ ~ ~ {Tag
 await-cmd 6 ^Test passed\. Count: 1$ && execute at @e[tag=hex_observed_at,limit=1] if entity @e[tag=moving_hex,distance=0.25..8]
 await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=taster,gamemode=survival] unless entity @a[name=taster,nbt={Health:20f}] if entity @e[tag=witch_ally,nbt={Health:26f}]
 # Spells and minions arrive only from the living witch. No candidate is authored.
+# Exercise multiple real Hex cooldowns without real-time sleeps or selecting the random branch.
+cmd effect give taster minecraft:resistance 240 4 true
+cmd tick sprint 3600t
+await 90 commands.tick.sprint.report
 await-cmd 32 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=witch_trial,limit=1] data.moddedmc.state[0]
 cmd execute positioned 1073.5 101 1067.5 if entity @e[type=alexscaves:candicorn,distance=..22] run tag @e[type=alexscaves:candicorn,distance=..22] add witch_minion
 cmd execute positioned 1073.5 101 1067.5 if entity @e[type=alexscaves:gummy_bear,distance=..22] run tag @e[type=alexscaves:gummy_bear,distance=..22] add witch_minion

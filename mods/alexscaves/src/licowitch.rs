@@ -60,6 +60,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     )?;
     goals.add(reg, ID, 5, NativeGoal::LookAround)?;
     let targets = mob_ai::require_timed_goals().map_err(missing)?;
+    targets.add_stroll(reg, ID, 3, 1., 45)?;
     // The native logical-kind filter excludes Gingerbread Men from the Husk selector.
     for target in ["minecraft:player", "minecraft:husk"] {
         targets.add_target(
@@ -90,7 +91,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             kind: ID,
             key: 0x6c69_636f_2d63_6173,
             priority: 1,
-            controls: goal_control::MOVE | goal_control::LOOK,
+            controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK,
         },
     )?;
     mobs::require_lifecycle().map_err(missing)?.configure(
@@ -152,15 +153,17 @@ impl SpellClock {
         &mut self,
         visible: bool,
         distance: f64,
+        animation_step: u8,
         mut coin: impl FnMut() -> bool,
     ) -> Option<Spell> {
         self.mint_wait = self.mint_wait.saturating_sub(1);
         self.hex_wait = self.hex_wait.saturating_sub(1);
         match self.phase {
             Some(Phase::Casting { spell, tick }) => {
-                let tick = tick + 1;
-                self.phase = (tick < spell.duration()).then_some(Phase::Casting { spell, tick });
-                (tick == spell.fire_tick()).then_some(spell)
+                let next = tick.saturating_add(animation_step);
+                self.phase =
+                    (next < spell.duration()).then_some(Phase::Casting { spell, tick: next });
+                (tick < spell.fire_tick() && next >= spell.fire_tick()).then_some(spell)
             }
             Some(Phase::Approaching(spell)) => {
                 if distance < spell.range() {
@@ -181,6 +184,22 @@ impl SpellClock {
                 None
             }
         }
+    }
+
+    fn stop(&mut self) {
+        // The released goal clears cooldowns on interruption, not the enqueued spell.
+        // Native client-carrier animation is not restored mid-windup on reacquisition.
+        let pending = match self.phase {
+            Some(Phase::Approaching(spell)) => Some(Phase::Approaching(spell)),
+            Some(Phase::Casting { spell, tick }) if tick < spell.fire_tick() => {
+                Some(Phase::Approaching(spell))
+            }
+            _ => None,
+        };
+        *self = Self {
+            phase: pending,
+            ..Self::default()
+        };
     }
 
     fn before_release(&self) -> bool {
@@ -263,7 +282,10 @@ impl StatefulGoal for Retaliate {
 }
 
 #[derive(Default)]
-struct Attack(SpellClock);
+struct Attack {
+    clock: SpellClock,
+    previous_tick: Option<i32>,
+}
 
 struct Target {
     at: [f64; 3],
@@ -309,23 +331,33 @@ impl StatefulGoal for Attack {
         let distance = horizontal.hypot(offset[1]);
         let comfort = width + victim.width + 5.;
         let hex_windup = matches!(
-            self.0.phase,
+            self.clock.phase,
             Some(Phase::Casting {
                 spell: Spell::Hex,
                 ..
             })
         );
         ai.look_at(witch, victim.eyes);
-        if (distance < comfort - 1. && !self.0.before_release()) || (hex_windup && horizontal < 6.)
+        if (distance < comfort - 1. && !self.clock.before_release())
+            || (hex_windup && horizontal < 6.)
         {
             ai.strafe(witch, -4., 0.);
             ai.stop(witch);
         } else if distance > comfort || !victim.visible {
             ai.walk_to(witch, victim.at, 1.);
         }
-        match self.0.advance(victim.visible, distance, || {
-            witch.world_random_int(2) == Some(0)
-        }) {
+        // Forge's goal uses reduced selector ticks, but Citadel advances the
+        // animation on game ticks. Preserve the separate timebases.
+        let animation_step = witch.age().map_or(1, |now| {
+            self.previous_tick.replace(now).map_or(1, |then| {
+                now.saturating_sub(then).clamp(1, i32::from(u8::MAX)) as u8
+            })
+        });
+        match self
+            .clock
+            .advance(victim.visible, distance, animation_step, || {
+                witch.world_random_int(2) == Some(0)
+            }) {
             Some(Spell::Mints) if sugar_staff::licowitch_mints(world, witch, victim.at) => {
                 play(world, witch, "alexscaves:licowitch_cast_peppermint");
             }
@@ -341,7 +373,8 @@ impl StatefulGoal for Attack {
     }
 
     fn stop(&mut self, _: World<'_>, witch: Entity<'_>) {
-        self.0 = SpellClock::default();
+        self.clock.stop();
+        self.previous_tick = None;
         if let Ok(ai) = mob_ai::require() {
             ai.stop(witch);
         }
@@ -526,19 +559,19 @@ mod tests {
     fn invisible_target_does_not_queue_and_mints_fire_only_at_tick_eighteen() {
         let mut c = SpellClock::default();
         for _ in 0..40 {
-            assert_eq!(c.advance(false, 2., || true), None);
+            assert_eq!(c.advance(false, 2., 1, || true), None);
             assert_eq!(c.phase, None);
         }
-        assert_eq!(c.advance(true, 10., || true), None);
-        assert_eq!(c.advance(true, 10., || true), None);
+        assert_eq!(c.advance(true, 10., 1, || true), None);
+        assert_eq!(c.advance(true, 10., 1, || true), None);
         assert_eq!(c.phase, Some(Phase::Approaching(Spell::Mints)));
-        assert_eq!(c.advance(true, 9.99, || true), None);
+        assert_eq!(c.advance(true, 9.99, 1, || true), None);
         for _ in 0..17 {
-            assert_eq!(c.advance(true, 9., || true), None);
+            assert_eq!(c.advance(true, 9., 1, || true), None);
         }
-        assert_eq!(c.advance(true, 9., || true), Some(Spell::Mints));
+        assert_eq!(c.advance(true, 9., 1, || true), Some(Spell::Mints));
         for _ in 0..27 {
-            assert_eq!(c.advance(true, 9., || true), None);
+            assert_eq!(c.advance(true, 9., 1, || true), None);
         }
         assert_eq!(c.phase, None);
         assert!(c.mint_wait > 0);
@@ -548,16 +581,35 @@ mod tests {
     fn hex_follows_failed_mint_roll_and_fires_only_at_tick_thirty_six() {
         let mut c = SpellClock::default();
         let mut rolls = [false, true].into_iter();
-        assert_eq!(c.advance(true, 6., || rolls.next().unwrap()), None);
+        assert_eq!(c.advance(true, 6., 1, || rolls.next().unwrap()), None);
         assert_eq!(c.phase, Some(Phase::Approaching(Spell::Hex)));
-        assert_eq!(c.advance(true, 7., || false), None);
+        assert_eq!(c.advance(true, 7., 1, || false), None);
         assert_eq!(c.phase, Some(Phase::Approaching(Spell::Hex)));
-        assert_eq!(c.advance(true, 6.99, || false), None);
+        assert_eq!(c.advance(true, 6.99, 1, || false), None);
         for _ in 0..35 {
-            assert_eq!(c.advance(true, 6., || false), None);
+            assert_eq!(c.advance(true, 6., 1, || false), None);
         }
-        assert_eq!(c.advance(false, 6., || false), Some(Spell::Hex));
+        assert_eq!(c.advance(false, 6., 1, || false), Some(Spell::Hex));
         assert!(c.hex_wait > 100);
+    }
+
+    #[test]
+    fn queued_spell_survives_reacquisition_and_two_game_ticks_per_selector_update() {
+        let mut c = SpellClock::default();
+        assert_eq!(c.advance(true, 11., 2, || true), None);
+        c.stop();
+        assert_eq!(c.phase, Some(Phase::Approaching(Spell::Mints)));
+        assert_eq!(c.mint_wait, 0);
+        assert_eq!(
+            c.advance(true, 9., 2, || panic!("queued cast must not reroll")),
+            None
+        );
+        for _ in 0..8 {
+            assert_eq!(c.advance(true, 9., 2, || false), None);
+        }
+        assert_eq!(c.advance(true, 9., 2, || false), Some(Spell::Mints));
+        c.stop();
+        assert_eq!(c.phase, None);
     }
 
     #[test]
