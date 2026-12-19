@@ -24,7 +24,7 @@ cmd setblock 2 150 0 minecraft:cauldron
 cmd setblock -2 150 0 minecraft:cauldron
 cmd fill 1 150 -1 4 150 -1 refinedstorage:cable
 cmd setblock 4 150 0 refinedstorage:cable
-cmd setblock -1 150 1 refinedstorage:pattern_grid
+cmd setblock -1 151 -1 refinedstorage:pattern_grid
 cmd setblock 3 150 -1 refinedstorage:autocrafter[facing=north]
 cmd setblock 3 150 -2 refinedstorage:interface
 cmd data merge block 3 150 -2 {refinedstorage_interface:{redstone:1b}}
@@ -39,9 +39,9 @@ client hotbar_select {"slot":0}
 cmd item replace entity TestClient hotbar.1 with minecraft:lava_bucket
 cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket
 cmd item replace entity TestClient hotbar.3 with create:honey_bucket
-client camera {"pos":[-0.5,150,3.5],"yaw":180,"pitch":27}
-client look_at {"pos":[-0.5,150.5,1.5]}
-client assert_result {"pointer":"/target/block_pos","equals":[-1,150,1]}
+client camera {"pos":[-0.5,150,-3.5],"yaw":0,"pitch":27}
+client look_at {"pos":[-0.5,151.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,151,-1]}
 client-step 10 use {"ticks":1}
 client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":44,"button":0,"mode":"pickup"}
@@ -52,7 +52,7 @@ client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":9,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
 client-step 10 close_screen
-cmd execute if data block -1 150 1 refinedstorage_processing_editor.inputs[{amount:81000L,resource:{fluid:"create:honey"}}] if data block -1 150 1 refinedstorage_processing_editor.outputs[{amount:81000L,resource:{fluid:"minecraft:lava"}}]
+cmd execute if data block -1 151 -1 refinedstorage_processing_editor.inputs[{amount:81000L,resource:{fluid:"create:honey"}}] if data block -1 151 -1 refinedstorage_processing_editor.outputs[{amount:81000L,resource:{fluid:"minecraft:lava"}}]
 expect Test passed
 cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
 client-step 10 use {"ticks":1}

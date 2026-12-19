@@ -22,7 +22,7 @@ cmd setblock 2 150 0 minecraft:cauldron
 cmd setblock -2 150 0 minecraft:cauldron
 cmd fill 1 150 -1 4 150 -1 refinedstorage:cable
 cmd setblock 4 150 0 refinedstorage:cable
-cmd setblock -1 150 1 refinedstorage:pattern_grid
+cmd setblock -1 151 -1 refinedstorage:pattern_grid
 cmd setblock 3 150 -1 refinedstorage:autocrafter[facing=north]
 cmd setblock 3 150 -2 refinedstorage:interface
 cmd data merge block 3 150 -2 {refinedstorage_interface:{redstone:1b}}
@@ -36,8 +36,10 @@ await 10 \[bot\] teleported to .*0\.5.*3\.5
 cmd item replace entity tester hotbar.1 with minecraft:lava_bucket
 cmd item replace entity tester hotbar.2 with minecraft:water_bucket
 cmd item replace entity tester hotbar.3 with create:honey_bucket
+cmd tp tester -0.5 150 -3.5 0 0
+await 8 \[bot\] teleported to .*-0\.5.*-3\.5
 bot hotbar 0
-bot use -1 150 1 south
+bot use -1 151 -1 north
 wait 0.5
 bot inventory-click 48 left
 wait 0.35
@@ -57,7 +59,7 @@ bot inventory-click 82 left
 wait 0.3
 bot inventory-close
 cmd item replace entity tester hotbar.0 with refinedstorage:pattern
-bot use -1 150 1 south
+bot use -1 151 -1 north
 await 8 Refined Storage processing Pattern encoded
 cmd tp tester 3.5 150 1.5 180 0
 await 8 \[bot\] teleported to .*3\.5.*1\.5
