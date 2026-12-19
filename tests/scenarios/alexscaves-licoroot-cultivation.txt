@@ -60,6 +60,11 @@ bot use 1032 201 1032 south
 wait 0.15
 bot use 1032 201 1032 south
 wait 0.15
+# Check this paid tree while its own chunks and gardener are still present.
+await-cmd 8 Found (?:5[0-9]|6[0-3]) matching item && clear gardener minecraft:bone_meal 0
+await-cmd 10 ^Test passed$ && execute if block 1032 201 1032 alexscaves:licoroot[axis=y] if block 1032 209 1032 alexscaves:licoroot[axis=y]
+# A full Licoroot stem now covers the original frosted chocolate block.
+await-cmd 8 ^Test passed$ && execute if block 1032 200 1032 alexscaves:block_of_chocolate[axis=y]
 cmd tp gardener 1054.5 201 1035.0
 await 15 \[bot\] teleported to .*1054\.5.*1035
 bot use 1054 201 1032 south
@@ -136,16 +141,12 @@ bot use 1059 201 1032 south
 wait 0.15
 bot use 1059 201 1032 south
 wait 0.15
-await-cmd 12 ^Test passed && execute if block 1032 201 1032 alexscaves:licoroot[axis=y] if block 1032 209 1032 alexscaves:licoroot[axis=y] if block 1032 200 1032 alexscaves:block_of_frosted_chocolate
-cmd scoreboard objectives add licoroot dummy
-cmd scoreboard players set #x licoroot 0
-cmd scoreboard players set #z licoroot 0
-cmd execute store result score #x licoroot run clone 1025 201 1025 1042 221 1039 1025 240 1025 filtered alexscaves:licoroot[axis=x]
-cmd execute store result score #z licoroot run clone 1025 201 1025 1042 221 1039 1025 263 1025 filtered alexscaves:licoroot[axis=z]
-cmd scoreboard players operation #x licoroot += #z licoroot
-await-cmd 12 ^Test passed$ && execute if score #x licoroot matches 1..
-cmd execute store result score #tips licoroot run clone 1025 201 1025 1042 221 1039 1025 286 1025 filtered alexscaves:licoroot_vine[end=true,facing=down,waterlogged=false]
-await-cmd 12 ^Test passed$ && execute if score #tips licoroot matches 1..
+# Inspect the generated tree by copying only each named state, not by
+# writing into the actual tree or relying on unsupported execute store.
+cmd clone 1025 201 1025 1042 221 1039 1025 240 1025 filtered alexscaves:licoroot[axis=x]
+cmd clone 1025 201 1025 1042 221 1039 1025 263 1025 filtered alexscaves:licoroot[axis=z]
+await 12 (?i)^(?:successfully )?(?:cloned|copied) [1-9][0-9]* block
+await-cmd 12 (?i)^(?:successfully )?(?:cloned|copied) [1-9][0-9]* block && clone 1025 201 1025 1042 221 1039 1025 286 1025 filtered alexscaves:licoroot_vine[end=true,facing=down,waterlogged=false]
 await-cmd 12 ^Test passed && execute if block 1054 201 1032 alexscaves:licoroot_sprout[stage=1] if block 1054 205 1032 minecraft:obsidian if block 1059 201 1032 alexscaves:licoroot_sprout[stage=1]
 reject (?i)panicked|failed to register|dependencies missing
 bot quit
