@@ -32,6 +32,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     mob_ai::require_stateful_goals()?;
     mob_ai::require_timed_goals()?;
     mobs::require_behavior()?;
+    mobs::require_policies()?;
     effects::require()?.require_entity_sound()
 }
 
@@ -55,6 +56,11 @@ pub(crate) fn register_goals_with_navigator<G: StatefulGoal>(
 ) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let ai = mob_ai::require().map_err(missing)?;
+    // The three released Deep Ones extend PathfinderMob, not undead.
+    // Restore daylight behavior without changing environmental fire damage.
+    mobs::require_policies()
+        .map_err(missing)?
+        .set_daylight_burning(reg, kind, false)?;
     ai.replace_goals(reg, kind)?;
     ai.configure_navigator(reg, kind, navigator)?;
     mobs::require_behavior()
