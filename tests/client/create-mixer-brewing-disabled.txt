@@ -11,6 +11,7 @@ cmd fill -8 149 -8 12 157 12 minecraft:air
 cmd fill -8 148 -8 12 148 12 minecraft:smooth_stone
 cmd setblock 4 149 0 minecraft:smooth_stone
 cmd setblock 4 149 2 create:basin
+cmd setblock 4 148 2 create:blaze_burner[blaze=kindled,facing=north]
 cmd setblock 4 151 2 create:mechanical_mixer
 cmd setblock 3 150 2 create:creative_motor[facing=up]
 cmd setblock 3 151 2 create:cogwheel[axis=y,waterlogged=false]

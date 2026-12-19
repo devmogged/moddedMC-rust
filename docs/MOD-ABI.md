@@ -302,6 +302,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:projectile_state](#controlled-projectile-persistence-moddedmcprojectile_state-v1) | v1 | `register_resume`, `spawn`, `set_state`, `compare_hand` |
 | `moddedmc:projectile_world` | v1, v2 | `spawn_controlled_arrow`, `arrow_stacks`, `arrow_post_hurt`, `block_impact`, `firework_payload`, `clear_piercing` |
 | [moddedmc:recipe_selection](#recipe-selection-moddedmcrecipe_selection-v1) | v1 | `selected_recipe` |
+| [moddedmc:registered_brewing](#registered-native-brewing-moddedmcregistered_brewing-v1) | v1 | `result` |
 | [moddedmc:remote_view](#remote-entity-view-moddedmcremote_view-v1) | v1 | `begin`, `input`, `end` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource`, `packaged_mod_present` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
@@ -1821,6 +1822,16 @@ using the same built-in rows as the placed stand. It never returns a registered 
 This preview does not mutate items, consume fuel, fire the brew event, or admit
 an otherwise invalid inventory operation. Callers own their machine-specific
 recipe eligibility and must re-evaluate against live inputs before payment.
+
+### Registered native brewing (`moddedmc:registered_brewing` v1)
+
+`brewing::require_registered()` independently negotiates
+`moddedmc:registered_brewing` v1. Its `result` uses the same bounded stack
+and sink contract, but consults only the explicitly installed native recipe
+registry. The input item and all components must match, and the reagent
+matches by ID; counts are not debited. A machine that accepts both sources
+should prefer an eligible stock result. Dynamic recipes, world events and
+inventory mutation are out of scope.
 
 ## Remote entity view (`moddedmc:remote_view` v1)
 
