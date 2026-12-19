@@ -151,6 +151,7 @@ client look_at {"pos":[12.5,151.78,8.5]}
 client-step 5 use
 cmd clear TestClient minecraft:clay_ball 0
 expect Found 2 matching item
+cmd clear TestClient minecraft:clay_ball
 cmd data merge block 12 153 8 {Energy:201L}
 cmd summon minecraft:item 12.5 152.5 8.5 {Item:{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{batch:7,processing_input:19},"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:tooltip_display":{hide_tooltip:1b,hidden_components:["minecraft:attribute_modifiers"]}}},PickupDelay:32767s}
 client-step 100 wait_ticks {"ticks":100}
@@ -172,6 +173,8 @@ client look_at {"pos":[8.5,151.78,8.5]}
 client-step 5 use
 cmd clear TestClient minecraft:spyglass 0
 expect Found 1 matching item
+cmd execute unless data block 8 151 8 HeldItem.Item.id
+expect ^Test passed
 # An unknown component rejects the *recipe*, not just its metadata; no clock or FE is spent.
 cmd data merge block 8 153 8 {energy:101}
 cmd summon minecraft:item 4.5 151.02 8.5 {Tags:["invalid_press"],Item:{id:"minecraft:clock",count:1},PickupDelay:32767s}
