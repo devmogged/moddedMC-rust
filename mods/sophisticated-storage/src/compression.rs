@@ -1,5 +1,7 @@
 //! Bounded reversible compression for an unpaired regular barrel.
 //! The removal view exposes read-only physical stock, not overlapping calculated amounts.
+use std::{collections::BTreeMap, sync::OnceLock};
+
 use fastnbt::Value;
 use moddedmc_api::{
     content::World,
@@ -17,34 +19,114 @@ const BANK_SIZE: &str = "sophisticatedstorage:compression_bank_size";
 const MIN_BANK: usize = 3;
 pub(crate) const MAX_BANK: usize = 9;
 const DEFAULT_MAX: usize = 5;
-static CONFIGURED_WIDTH: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+#[derive(Debug, PartialEq, Eq)]
+struct Reverse {
+    fine: String,
+    count: u32,
+}
+
+struct Config {
+    width: usize,
+    // Absence selects the released fallback list. An explicit empty list
+    // selects no configured reverses, leaving ordinary crafting intact.
+    additional: Option<BTreeMap<String, Reverse>>,
+}
+
+static CONFIG: OnceLock<Config> = OnceLock::new();
+const DEFAULT: Config = Config {
+    width: DEFAULT_MAX,
+    additional: None,
+};
+
+fn config() -> &'static Config {
+    CONFIG.get().unwrap_or(&DEFAULT)
+}
 
 fn valid_width(width: usize) -> Option<usize> {
     (MIN_BANK..=MAX_BANK).contains(&width).then_some(width)
 }
 
-fn config_width(input: &[u8]) -> Option<usize> {
-    let json: serde_json::Value = serde_json::from_slice(input).ok()?;
-    match json.as_object()?.get("maxNumberOfSlots") {
-        None => Some(DEFAULT_MAX),
-        Some(value) => valid_width(usize::try_from(value.as_u64()?).ok()?),
+fn resource_id(id: &str) -> bool {
+    let Some((namespace, path)) = id.split_once(':') else {
+        return false;
+    };
+    let ordinary = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-".contains(&c);
+    !namespace.is_empty()
+        && !path.is_empty()
+        && namespace.bytes().all(ordinary)
+        && path.bytes().all(|c| ordinary(c) || c == b'/')
+}
+
+impl Config {
+    fn parse(input: &[u8]) -> Option<Self> {
+        let json: serde_json::Value = serde_json::from_slice(input).ok()?;
+        let fields = json.as_object()?;
+        let width = match fields.get("maxNumberOfSlots") {
+            None => DEFAULT_MAX,
+            Some(value) => valid_width(usize::try_from(value.as_u64()?).ok()?)?,
+        };
+        let additional = match fields.get("additionalDecompressibleItems") {
+            None => None,
+            Some(list) => {
+                let mut rules = BTreeMap::new();
+                for entry in list.as_array()? {
+                    let (coarse, result) = entry.as_str()?.split_once('=')?;
+                    let (count, fine) = result.split_once('x')?;
+                    if count.is_empty()
+                        || !count.bytes().all(|c| c.is_ascii_digit())
+                        || !resource_id(coarse)
+                        || !resource_id(fine)
+                    {
+                        return None;
+                    }
+                    // The chain settles only real 2x2/3x3 recipes in this
+                    // implementation. Never mint stock for an unmatched ratio.
+                    let count: u32 = count.parse().ok()?;
+                    if coarse != fine
+                        && coarse != "minecraft:air"
+                        && fine != "minecraft:air"
+                        && matches!(count, 4 | 9)
+                    {
+                        rules.insert(
+                            coarse.into(),
+                            Reverse {
+                                fine: fine.into(),
+                                count,
+                            },
+                        );
+                    }
+                }
+                Some(rules)
+            }
+        };
+        Some(Self { width, additional })
+    }
+
+    fn reverse(&self, coarse: &str) -> Option<(Compound, u32)> {
+        if let Some(rules) = &self.additional {
+            let rule = rules.get(coarse)?;
+            return Some((template(&rule.fine, 1), rule.count));
+        }
+        let path = coarse.strip_prefix("minecraft:")?;
+        let (_, count, fine) = DEFAULT_REVERSES.iter().find(|(item, _, _)| *item == path)?;
+        Some((template(fine, 1), *count))
     }
 }
 
 pub(crate) fn configure() {
-    CONFIGURED_WIDTH.get_or_init(|| {
-        match std::fs::read(moddedmc_api::data_dir().join("compression.json")) {
-            Ok(bytes) => config_width(&bytes).unwrap_or_else(|| {
-                moddedmc_api::warn("Storage: invalid compression.json; using release default");
-                DEFAULT_MAX
+    CONFIG.get_or_init(
+        || match std::fs::read(moddedmc_api::data_dir().join("compression.json")) {
+            Ok(bytes) => Config::parse(&bytes).unwrap_or_else(|| {
+                moddedmc_api::warn("Storage: invalid compression.json; using release defaults");
+                DEFAULT
             }),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => DEFAULT_MAX,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => DEFAULT,
             Err(_) => {
-                moddedmc_api::warn("Storage: cannot read compression.json; using release default");
-                DEFAULT_MAX
+                moddedmc_api::warn("Storage: cannot read compression.json; using release defaults");
+                DEFAULT
             }
-        }
-    });
+        },
+    );
 }
 
 pub(crate) fn width(data: &Compound) -> Option<usize> {
@@ -113,7 +195,7 @@ pub(crate) fn install(
         }
         let mut inventory = Inventory::read_storage(&snapshot.nbt, storage)?;
         let configured = crate::upgrade_slots::count(storage, inventory.entity_data());
-        let width = CONFIGURED_WIDTH.get().copied().unwrap_or(DEFAULT_MAX);
+        let width = config().width;
         if configured == 0
             || inventory.capacity() < width
             || crate::locking::is_locked(inventory.entity_data())
@@ -393,21 +475,20 @@ fn plain(raw: &[u8]) -> Option<(Compound, u32)> {
     let Value::String(id) = item.get("id")? else {
         return None;
     };
-    let path = id.strip_prefix("minecraft:")?;
-    if item.len() != 2
-        || path.is_empty()
-        || path
-            .bytes()
-            .any(|c| !c.is_ascii_lowercase() && !c.is_ascii_digit() && c != b'_')
-    {
+    if item.len() != 2 || id == "minecraft:air" || !resource_id(id) {
         return None;
     }
     Some((item, u32::try_from(count).ok().filter(|&n| n > 0)?))
 }
 
-fn template(path: &str, count: u32) -> Compound {
+fn template(id: &str, count: u32) -> Compound {
+    let name = if id.contains(':') {
+        id.to_owned()
+    } else {
+        format!("minecraft:{id}")
+    };
     Compound::from([
-        ("id".into(), Value::String(format!("minecraft:{path}"))),
+        ("id".into(), Value::String(name)),
         ("count".into(), Value::Int(count as i32)),
     ])
 }
@@ -427,39 +508,54 @@ fn craft_exact(
     plain(&recipe.recipe.result)
 }
 
-fn downward(craft: Crafting, world: World<'_>, coarse: &Compound) -> Option<(Compound, u32)> {
-    let (fine, ratio) = if let Some((fine, ratio)) = craft_exact(craft, world, 1, coarse)
+// The released chain resolver prefers live bidirectional recipes over
+// configured fallback definitions, even if the latter use a larger grid.
+fn reverse_definition(
+    craft: Crafting,
+    world: World<'_>,
+    coarse: &Compound,
+) -> Option<(Compound, u32, bool)> {
+    if let Some((fine, ratio)) = craft_exact(craft, world, 1, coarse)
         .filter(|(fine, ratio)| fine != coarse && matches!(ratio, 4 | 9))
     {
-        (fine, ratio)
-    } else {
-        let Value::String(id) = coarse.get("id")? else {
-            return None;
-        };
-        let path = id.strip_prefix("minecraft:")?;
-        let (_, ratio, result) = DEFAULT_REVERSES
-            .iter()
-            .find(|(input, _, _)| *input == path)?;
-        (template(result, 1), *ratio)
-    };
+        let size = if ratio == 9 { 3 } else { 2 };
+        if craft_exact(craft, world, size, &fine) == Some((coarse.clone(), 1)) {
+            return Some((fine, ratio, true));
+        }
+    }
+    let id = crate::filters::item_id(coarse)?;
+    let (fine, ratio) = config().reverse(id)?;
     let size = if ratio == 9 { 3 } else { 2 };
-    // Even a configured upstream reverse requires the exact current forward
-    // recipe: missing/overridden recipes may not silently convert physical stock.
-    (craft_exact(craft, world, size, &fine)? == (coarse.clone(), 1)).then_some((fine, ratio))
+    // A configured reverse is admitted only if its live forward recipe
+    // takes exactly that many identical inputs and yields this one item.
+    (craft_exact(craft, world, size, &fine)? == (coarse.clone(), 1)).then_some((fine, ratio, false))
+}
+
+fn downward(craft: Crafting, world: World<'_>, coarse: &Compound) -> Option<(Compound, u32)> {
+    reverse_definition(craft, world, coarse).map(|(fine, ratio, _)| (fine, ratio))
 }
 
 fn upward(craft: Crafting, world: World<'_>, fine: &Compound) -> Option<Compound> {
-    [3, 2].into_iter().find_map(|size| {
-        let (coarse, count) = craft_exact(craft, world, size, fine)?;
-        let ratio = u32::from(size).pow(2);
-        if count != 1
-            || &coarse == fine
-            || downward(craft, world, &coarse)? != (fine.clone(), ratio)
-        {
-            return None;
+    let mut fallback = None;
+    for size in [3, 2] {
+        let Some((coarse, 1)) = craft_exact(craft, world, size, fine) else {
+            continue;
+        };
+        if &coarse == fine {
+            continue;
         }
-        Some(coarse)
-    })
+        let Some((reverse, ratio, live)) = reverse_definition(craft, world, &coarse) else {
+            continue;
+        };
+        if &reverse != fine || ratio != u32::from(size).pow(2) {
+            continue;
+        }
+        if live {
+            return Some(coarse);
+        }
+        fallback.get_or_insert(coarse);
+    }
+    fallback
 }
 
 fn resolve(craft: Crafting, world: World<'_>, anchor: Compound) -> Option<Chain> {
@@ -723,6 +819,10 @@ fn apply_chain(
 mod tests {
     use super::*;
 
+    fn config_width(input: &[u8]) -> Option<usize> {
+        Config::parse(input).map(|config| config.width)
+    }
+
     #[test]
     fn released_width_bounds_and_legacy_bank_do_not_read_live_config() {
         assert_eq!(config_width(br#"{}"#), Some(5));
@@ -748,6 +848,41 @@ mod tests {
             .map(action_mask)
             .collect::<std::collections::HashSet<_>>();
         assert_eq!(masks.len(), MAX_BANK);
+    }
+
+    #[test]
+    fn additional_reverses_replace_defaults_without_changing_saved_width() {
+        let defaults = Config::parse(br#"{}"#).unwrap();
+        assert_eq!(
+            defaults.reverse("minecraft:packed_ice"),
+            Some((template("ice", 1), 9))
+        );
+        let empty =
+            Config::parse(br#"{"maxNumberOfSlots":3,"additionalDecompressibleItems":[]}"#).unwrap();
+        assert_eq!(empty.width, 3);
+        assert_eq!(empty.reverse("minecraft:packed_ice"), None);
+        assert_eq!(width(&Compound::new()), Some(DEFAULT_MAX));
+        let custom = Config::parse(br#"{"additionalDecompressibleItems":["pack-mod:storage/block=9xpack-mod:parts/base","pack-mod:storage/block=4xpack-mod:parts/base","minecraft:air=4xminecraft:honeycomb","minecraft:glass=6xminecraft:glass_pane"]}"#).unwrap();
+        let fine = template("pack-mod:parts/base", 1);
+        assert_eq!(
+            custom.reverse("pack-mod:storage/block"),
+            Some((fine.clone(), 4))
+        );
+        assert_eq!(plain(&fastnbt::to_bytes(&fine).unwrap()), Some((fine, 1)));
+        assert!(custom.reverse("minecraft:glass").is_none());
+        assert!(custom.reverse("minecraft:air").is_none());
+        assert!(
+            Config::parse(
+                br#"{"additionalDecompressibleItems":["Minecraft:foo=4xminecraft:honeycomb"]}"#
+            )
+            .is_none()
+        );
+        assert!(
+            Config::parse(
+                br#"{"additionalDecompressibleItems":["minecraft:foo=+4xminecraft:honeycomb"]}"#
+            )
+            .is_none()
+        );
     }
 
     #[test]
