@@ -1,0 +1,67 @@
+# Single Ender Linker enrollment from normal use on placed backpacks.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1028.5 180 30
+await 10 teleported to .*1025\.5.*1028\.5
+await-cmd 15 ^Test passed && execute if loaded 1025 99 1026
+cmd fill 1020 99 1020 1031 99 1032 minecraft:stone
+cmd fill 1020 100 1020 1031 103 1032 minecraft:air
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_name="Field linker"]
+cmd item replace entity tester hotbar.3 with minecraft:diamond[minecraft:custom_data={OwnerMarker:3951}] 3
+bot hotbar 0
+bot input sneak
+bot place 1025 99 1026 up
+await-cmd 10 ^Test passed && execute if block 1025 100 1026 sophisticatedbackpacks:netherite_backpack_block
+bot hotbar 1
+bot place 1026 99 1026 up
+await-cmd 10 ^Test passed && execute if block 1026 100 1026 sophisticatedbackpacks:netherite_backpack_block
+bot input none
+bot hotbar 2
+bot use 1025 100 1026 south
+await-cmd 12 ^Test passed && execute if data entity tester Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+bot hotbar 8
+bot use 1025 100 1026 south
+bot expect inventory-within 8 slot 84 minecraft:diamond 3
+await 10 expect inventory ok slot 84 diamond 3
+bot inventory-click 0 swap-3
+bot expect inventory-within 8 slot 0 minecraft:diamond 3
+await 10 expect inventory ok slot 0 diamond 3
+bot inventory-close
+wait 0.5
+bot hotbar 2
+bot use 1026 100 1026 south
+await-cmd 12 ^Test passed && execute unless data entity tester Inventory[{id:"sophisticatedcore:ender_linker"}]
+bot hotbar 8
+bot use 1026 100 1026 south
+bot expect inventory-within 8 slot 0 minecraft:diamond 3
+await 10 expect inventory ok slot 0 diamond 3
+bot inventory-close
+bot quit
+stop
+
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1028.5 180 30
+await 10 teleported to .*1025\.5.*1028\.5
+bot hotbar 8
+bot use 1026 100 1026 south
+bot expect inventory-within 8 slot 0 minecraft:diamond 3
+await 10 expect inventory ok slot 0 diamond 3
+bot inventory-click 0 swap-4
+await-cmd 12 ^Test passed && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{OwnerMarker:3951}}}] unless data entity tester Inventory[{id:"sophisticatedcore:ender_linker"}]
+bot inventory-close
+wait 0.5
+bot use 1025 100 1026 south
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+reject (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

@@ -1,7 +1,7 @@
 //! Decoration Table: finite physical slots, fractional dye credit, recoverable output.
 //! Stock named-color and uniform-material results share one journal.
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::{
         LazyLock, Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
@@ -32,7 +32,22 @@ const MENU_MARKER: u64 = (1 << 62) | (1 << 61);
 const MENU_MASK: u64 = 7 << 61;
 const SLOTS: usize = 45;
 const MATERIAL_SAMPLE: usize = 4;
-const PHYSICAL: usize = MATERIAL_SAMPLE + 1;
+const PHYSICAL_SLOTS: [usize; 11] = [0, 1, 2, 3, 4, 5, 6, 7, 25, 26, 43];
+const PHYSICAL: usize = PHYSICAL_SLOTS.len();
+const FACE_MODE: usize = 44;
+const FACE_MODE_DATA: &str = "sophisticatedstorage:decoration_face_mode";
+const FACE_INHERIT_DATA: &str = "sophisticatedstorage:decoration_face_inheritance";
+// Release PartSlot order mapped to the barrel's compact face indices.
+const FACE_INDICES: [usize; 7] = [6, 5, 1, 3, 4, 0, 2];
+const FACE_NAMES: [&str; 7] = [
+    "Top inner trim",
+    "Top trim",
+    "Side trim",
+    "Bottom trim",
+    "Top core",
+    "Side core",
+    "Bottom core",
+];
 const RESULT: usize = 8;
 const MAIN: usize = 9;
 const ACCENT: usize = 27;
@@ -175,7 +190,9 @@ fn accepted(slot: usize, raw: &[u8]) -> Option<bool> {
                 || barrel_material_brush::simple_holder_item(id)
                 || blocks::STORAGE.iter().any(|block| block.id == id)
         }
-        MATERIAL_SAMPLE => crate::barrel_material::sample(raw).is_some(),
+        slot if PHYSICAL_SLOTS[MATERIAL_SAMPLE..].contains(&slot) => {
+            barrel_material::sample(raw).is_some()
+        }
         1..MATERIAL_SAMPLE => {
             moddedmc_api::tags::require()
                 .ok()?
@@ -192,9 +209,22 @@ pub(crate) fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> Option<bool> {
 
 pub(crate) fn routes(context: &[u8], stack: &[u8]) -> Option<u64> {
     Target::decode(context)?;
-    Some((0..PHYSICAL).fold(0, |mask, i| {
+    // The release checks the first decorative slot, then quick-moves over
+    // the full decorative range in forward order. All seven real sample
+    // cells are filtered by the managed view; uniform costing still reads
+    // only the primary cell and never spends parked secondary samples.
+    if accepted(MATERIAL_SAMPLE, stack) == Some(true) {
+        return Some(material_routes());
+    }
+    Some((0..MATERIAL_SAMPLE).fold(0, |mask, i| {
         mask | (u64::from(accepted(i, stack) == Some(true)) << i)
     }))
+}
+
+fn material_routes() -> u64 {
+    PHYSICAL_SLOTS[MATERIAL_SAMPLE..]
+        .iter()
+        .fold(0, |mask, &slot| mask | (1 << slot))
 }
 
 pub(crate) fn array<const N: usize>(
@@ -341,22 +371,102 @@ enum ResultPayment {
     Dye(DyePlan),
     BrushSample,
     Material {
-        id: &'static str,
-        blocks: u32,
-        credit: u32,
+        debits: [u32; 7],
+        credits: BTreeMap<&'static str, u32>,
     },
+}
+
+fn face_mode(data: &Compound) -> Option<bool> {
+    match data.get(FACE_MODE_DATA) {
+        None | Some(Value::Byte(0)) => Some(false),
+        Some(Value::Byte(1)) => Some(true),
+        _ => None,
+    }
+}
+
+fn face_mask(data: &Compound) -> Option<u8> {
+    match data.get(FACE_INHERIT_DATA) {
+        None => Some(0x7f),
+        Some(Value::Int(n)) if (0..=0x7f).contains(n) => Some(*n as u8),
+        _ => None,
+    }
+}
+
+fn face_selection<'a>(raw: [Option<&'a str>; 7], inherit: u8) -> barrel_material::Leaves<'a> {
+    let mut selected = [None; 7];
+    // The trim chain branches at the top trim: bottom trim inherits side
+    // trim, while top core inherits top trim before continuing to side/core.
+    for (face, index) in FACE_INDICES.into_iter().enumerate() {
+        let source = [None, Some(6), Some(5), Some(1), Some(5), Some(4), Some(0)][face];
+        selected[index] = raw[face].or_else(|| {
+            (inherit & (1 << face) != 0)
+                .then(|| source.and_then(|source| selected[source]))
+                .flatten()
+        });
+    }
+    selected
+}
+
+type MaterialSamples = [Option<(&'static str, u32)>; 7];
+
+fn material_samples(inv: &Inventory, faces: bool) -> Option<MaterialSamples> {
+    let mut samples = [None; 7];
+    let count = if faces { 7 } else { 1 };
+    for (index, slot) in samples.iter_mut().take(count).enumerate() {
+        if let Some((count, raw)) = inv.preview(MATERIAL_SAMPLE + index) {
+            *slot = Some((barrel_material::sample(&raw)?, count));
+        }
+    }
+    Some(samples)
+}
+
+fn material_payment(
+    data: &Compound,
+    samples: MaterialSamples,
+    costs: BTreeMap<&'static str, u32>,
+) -> Option<ResultPayment> {
+    let prior_credit = match data.get(MATERIAL_CREDIT) {
+        None => None,
+        Some(Value::Compound(data)) => Some(data),
+        _ => return None,
+    };
+    let mut debits = [0; 7];
+    let mut credits = BTreeMap::new();
+    for (id, needed) in costs {
+        let credit = match prior_credit.and_then(|data| data.get(id)) {
+            None => 0,
+            Some(Value::Int(value)) => u32::try_from(*value).ok()?,
+            Some(_) => return None,
+        };
+        let (mut blocks, credit) = barrel_material_brush::payment(needed, credit)?;
+        for (index, sample) in samples.iter().enumerate() {
+            if let Some((sample, count)) = sample
+                && *sample == id
+            {
+                debits[index] = blocks.min(*count);
+                blocks -= debits[index];
+            }
+        }
+        if blocks != 0 {
+            return None;
+        }
+        credits.insert(id, credit);
+    }
+    Some(ResultPayment::Material { debits, credits })
 }
 
 fn material_result(
     inv: &Inventory,
     mut item: Compound,
-    stock: u32,
-    sample: &[u8],
+    samples: MaterialSamples,
+    faces: bool,
 ) -> Option<(Compound, ResultPayment)> {
-    let id = barrel_material::sample(sample)?;
     let item_id = filters::item_id(&item)?;
-    let needed;
-    if barrel_material_brush::simple_holder_item(item_id) {
+    let costs = if barrel_material_brush::simple_holder_item(item_id) {
+        if faces {
+            return None;
+        }
+        let (id, _) = samples[0]?;
         match barrel_material::custom(&item)?.and_then(|d| d.get(barrel_material_brush::SIMPLE)) {
             Some(Value::String(prior)) if prior.as_str() == id => return None,
             Some(Value::String(prior)) if barrel_material::approved(prior) => {}
@@ -368,7 +478,7 @@ fn material_result(
             barrel_material_brush::SIMPLE.into(),
             Value::String(id.into()),
         );
-        needed = barrel_material_brush::PARTS_PER_BLOCK;
+        BTreeMap::from([(id, barrel_material_brush::PARTS_PER_BLOCK)])
     } else {
         let brush = item_id == PAINTBRUSH;
         if !brush
@@ -379,7 +489,14 @@ fn material_result(
         {
             return None;
         }
-        let selected = [Some(id); 7];
+        let selected = if faces {
+            face_selection(
+                samples.map(|s| s.map(|(id, _)| id)),
+                face_mask(inv.entity_data())?,
+            )
+        } else {
+            [Some(samples[0]?.0); 7]
+        };
         let previous = match barrel_material::custom(&item)?
             .and_then(|data| data.get(barrel_material::MATERIALS))
         {
@@ -387,40 +504,35 @@ fn material_result(
             Some(Value::Compound(map)) => barrel_material::inflate(map)?,
             Some(_) => return None,
         };
-        if previous == selected {
+        let applied = if brush {
+            selected
+        } else {
+            std::array::from_fn(|i| selected[i].or(previous[i]))
+        };
+        if previous == applied || applied.iter().all(Option::is_none) {
             return None;
         }
-        needed = barrel_material_brush::costs(previous, selected)
-            .get(id)
-            .copied()
-            .unwrap_or_default();
-        barrel_material::write_item(&mut item, barrel_material::compact(selected))?;
+        let costs = barrel_material_brush::costs(previous, selected);
+        let applied = barrel_material::compact(applied);
+        barrel_material::write_item(&mut item, applied)?;
         if brush {
             tint_item(&mut item, [NO_TINT; 2])?;
             return Some((item, ResultPayment::BrushSample));
         }
-    }
-    let credit = match inv.entity_data().get(MATERIAL_CREDIT) {
-        None => 0,
-        Some(Value::Compound(data)) => match data.get(id) {
-            None => 0,
-            Some(Value::Int(value)) => u32::try_from(*value).ok()?,
-            Some(_) => return None,
-        },
-        Some(_) => return None,
+        costs
     };
-    let (blocks, credit) = barrel_material_brush::payment(needed, credit)?;
-    (blocks <= stock).then_some((item, ResultPayment::Material { id, blocks, credit }))
+    Some((item, material_payment(inv.entity_data(), samples, costs)?))
 }
-
 fn preview(inv: &Inventory) -> Option<(Compound, ResultPayment)> {
     let (_, source) = inv.preview(0)?;
     if accepted(0, &source) != Some(true) {
         return None;
     }
     let mut item = decode_stack(&source)?;
-    if let Some((stock, sample)) = inv.preview(MATERIAL_SAMPLE) {
-        return material_result(inv, item, stock, &sample);
+    let faces = face_mode(inv.entity_data())?;
+    let samples = material_samples(inv, faces)?;
+    if faces || samples[0].is_some() {
+        return material_result(inv, item, samples, faces);
     }
     let credit = array(inv.entity_data(), CREDIT, [0; 3])?;
     let credit = credit.map(|n| u8::try_from(n).unwrap_or(u8::MAX));
@@ -453,29 +565,97 @@ fn preview(inv: &Inventory) -> Option<(Compound, ResultPayment)> {
     Some((item, ResultPayment::Dye(plan)))
 }
 
-fn access() -> [Access; SLOTS] {
+fn material_slot_count(source: &Compound) -> usize {
+    let Some(id) = filters::item_id(source) else {
+        return 0;
+    };
+    if barrel_material_brush::simple_holder_item(id) {
+        return 1;
+    }
+    if id == PAINTBRUSH
+        || (item_colors(source) == Some([NO_TINT; 2])
+            && blocks::STORAGE.iter().any(|block| {
+                block.id == id && block.family == blocks::Family::Barrel && !block.is_limited()
+            }))
+    {
+        7
+    } else {
+        0
+    }
+}
+
+fn access(inv: &Inventory) -> [Access; SLOTS] {
+    let count = inv
+        .preview(0)
+        .and_then(|(_, raw)| decode_stack(&raw))
+        .map_or(0, |source| material_slot_count(&source));
     let mut out = [Access {
         take: false,
         insert: false,
     }; SLOTS];
-    out[..PHYSICAL].fill(STORAGE_ACCESS);
+    for (index, slot) in PHYSICAL_SLOTS.into_iter().enumerate() {
+        out[slot] = if index < MATERIAL_SAMPLE + count {
+            STORAGE_ACCESS
+        } else {
+            // Changing the workpiece must not strand an already-saved sample
+            // from the previously active material layout.
+            Access {
+                take: true,
+                insert: false,
+            }
+        };
+    }
     out
 }
 
 fn projection(inv: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
-    let mut out = inv.page_stacks(0..PHYSICAL)?;
-    out.resize(SLOTS, None);
+    let mut out = vec![None; SLOTS];
+    for (slot, stack) in PHYSICAL_SLOTS
+        .into_iter()
+        .zip(inv.page_stacks(0..PHYSICAL)?)
+    {
+        out[slot] = stack;
+    }
     for (i, (dye, name, _)) in DYES.into_iter().enumerate() {
         let item = format!("minecraft:{dye}_dye");
         out[MAIN + i] = Some(control_stack(&item, &format!("Main: {name}"))?);
         out[ACCENT + i] = Some(control_stack(&item, &format!("Accent: {name}"))?);
+    }
+    let faces = face_mode(inv.entity_data())?;
+    out[FACE_MODE] = Some(control_stack(
+        "minecraft:item_frame",
+        if faces {
+            "Use uniform material or dyes"
+        } else {
+            "Edit individual barrel faces"
+        },
+    )?);
+    if faces {
+        out[MAIN..MAIN + DYES.len()].fill(None);
+        out[ACCENT..ACCENT + DYES.len()].fill(None);
+        let mask = face_mask(inv.entity_data())?;
+        for (face, name) in FACE_NAMES.into_iter().enumerate() {
+            let status = if mask & (1 << face) != 0 {
+                "inherit"
+            } else {
+                "no inheritance"
+            };
+            out[MAIN + face] = Some(control_stack(
+                "minecraft:lever",
+                &format!(
+                    "{name}: {status} (sample slot {})",
+                    PHYSICAL_SLOTS[MATERIAL_SAMPLE + face] + 1
+                ),
+            )?);
+        }
     }
     out[RESULT] = preview(inv).and_then(|(result, _)| cooking::bytes(&result));
     Some(out)
 }
 
 fn controls() -> Vec<Control> {
-    std::iter::once(RESULT)
+    [RESULT, FACE_MODE]
+        .into_iter()
         .chain(MAIN..MAIN + DYES.len())
         .chain(ACCENT..ACCENT + DYES.len())
         .map(|slot| Control {
@@ -506,7 +686,7 @@ fn open(world: World<'_>, player: &Player<'_>, target: Target) -> Option<()> {
         "Decoration Table",
         ManagedSlots {
             world,
-            access: &access(),
+            access: &access(&inv),
             controls: &controls(),
             context: &target.encode(),
         },
@@ -575,6 +755,22 @@ fn refresh_later(world: World<'_>, id: u64) {
     }
 }
 
+fn dormant_sample_edit(before: Option<&[u8]>, after: Option<&[u8]>) -> bool {
+    if before == after || after.is_none() {
+        return true;
+    }
+    let Some((before, after)) = before
+        .and_then(decode_stack)
+        .zip(after.and_then(decode_stack))
+    else {
+        return false;
+    };
+    let Some((old_count, new_count)) = cooking::count(&before).zip(cooking::count(&after)) else {
+        return false;
+    };
+    new_count < old_count && crate::workstation::same_item(&before, &after)
+}
+
 pub(crate) fn change(mut event: ManagedChange<'_>) {
     let mut edit = || -> Option<()> {
         let target = Target::decode(event.context)?;
@@ -587,23 +783,38 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
             return None;
         }
         let (saved, mut inv) = target.read(world)?;
-        if !inv.matches_page(0..PHYSICAL, event.change.before_slots()?.take(PHYSICAL)) {
-            return None;
-        }
-        if event
-            .change
-            .slots()
-            .take(PHYSICAL)
-            .enumerate()
-            .any(|(slot, stack)| stack.is_some_and(|bytes| accepted(slot, bytes) != Some(true)))
+        let prior: Vec<_> = event.change.before_slots()?.collect();
+        let next: Vec<_> = event.change.slots().collect();
+        if prior.len() != SLOTS
+            || !inv.matches_page(
+                0..PHYSICAL,
+                PHYSICAL_SLOTS.into_iter().map(|slot| prior[slot]),
+            )
         {
             return None;
         }
-        let before_controls = event.change.before_slots()?.skip(PHYSICAL);
-        if before_controls.ne(event.change.slots().skip(PHYSICAL)) {
-            return None;
+        let current_access = access(&inv);
+        for slot in 0..SLOTS {
+            if prior[slot] == next[slot] {
+                continue;
+            }
+            if !PHYSICAL_SLOTS.contains(&slot) {
+                return None;
+            }
+            if current_access[slot].insert {
+                if next[slot].is_some_and(|raw| accepted(slot, raw) != Some(true)) {
+                    return None;
+                }
+            } else if !dormant_sample_edit(prior[slot], next[slot]) {
+                // The live source can have changed before the viewer refresh.
+                // Never admit an inactive insert, even from a former layout.
+                return None;
+            }
         }
-        inv.replace_page(0..PHYSICAL, event.change.slots().take(PHYSICAL))?;
+        inv.replace_page(
+            0..PHYSICAL,
+            PHYSICAL_SLOTS.into_iter().map(|slot| next[slot]),
+        )?;
         let bytes = inv.encode()?;
         event
             .commit_block_entity(target.pos, &saved, &bytes)
@@ -632,15 +843,18 @@ fn refresh(world: World<'_>, id: u64) -> Option<()> {
     }
     let (saved, inv) = view.target.read(world)?;
     let stacks = projection(&inv)?;
-    if !api.menus.mutate(world, menu, id, &access(), &stacks, || {
-        world
-            .entity_snapshot(view.target.pos)
-            .is_some_and(|current| {
-                current.state == saved.state
-                    && current.incarnation == saved.incarnation
-                    && current.nbt == saved.nbt
-            })
-    }) {
+    if !api
+        .menus
+        .mutate(world, menu, id, &access(&inv), &stacks, || {
+            world
+                .entity_snapshot(view.target.pos)
+                .is_some_and(|current| {
+                    current.state == saved.state
+                        && current.incarnation == saved.incarnation
+                        && current.nbt == saved.nbt
+                })
+        })
+    {
         refresh_later(world, id);
         return None;
     }
@@ -739,20 +953,32 @@ pub(crate) fn action(
         if quick || !cursor.is_empty() {
             return None;
         }
-        let (component, swatch) =
-            if let Some(i) = slot.checked_sub(MAIN).filter(|i| *i < DYES.len()) {
-                (0, i)
-            } else {
-                (1, slot.checked_sub(ACCENT).filter(|i| *i < DYES.len())?)
-            };
-        let mut colors = colors(inv.entity_data(), SELECTION)?;
-        let value = DYES[swatch].2;
-        colors[component] = if colors[component] == value {
-            NO_TINT
+        if slot == FACE_MODE {
+            let mode = face_mode(inv.entity_data())?;
+            inv.entity_data_mut()
+                .insert(FACE_MODE_DATA.into(), Value::Byte(i8::from(!mode)));
+        } else if face_mode(inv.entity_data())? {
+            let face = slot.checked_sub(MAIN).filter(|&i| i < FACE_INDICES.len())?;
+            let mut mask = face_mask(inv.entity_data())?;
+            mask ^= 1 << face;
+            inv.entity_data_mut()
+                .insert(FACE_INHERIT_DATA.into(), Value::Int(i32::from(mask)));
         } else {
-            value
-        };
-        set_array(inv.entity_data_mut(), SELECTION, colors);
+            let (component, swatch) =
+                if let Some(i) = slot.checked_sub(MAIN).filter(|i| *i < DYES.len()) {
+                    (0, i)
+                } else {
+                    (1, slot.checked_sub(ACCENT).filter(|i| *i < DYES.len())?)
+                };
+            let mut colors = colors(inv.entity_data(), SELECTION)?;
+            let value = DYES[swatch].2;
+            colors[component] = if colors[component] == value {
+                NO_TINT
+            } else {
+                value
+            };
+            set_array(inv.entity_data_mut(), SELECTION, colors);
+        }
         let replacement = inv.encode()?;
         world
             .compare_entity(open.target.pos, &saved, &replacement)
@@ -824,19 +1050,21 @@ fn result(
                 plan.remaining_credit.map(i32::from),
             );
         }
-        ResultPayment::Material { id, blocks, credit } => {
-            if blocks > 0 {
-                let (_, sample) = inv.preview(MATERIAL_SAMPLE)?;
-                if barrel_material::sample(&sample)? != id {
-                    return None;
+        ResultPayment::Material { debits, credits } => {
+            for (index, blocks) in debits.into_iter().enumerate() {
+                if blocks > 0 {
+                    let slot = MATERIAL_SAMPLE + index;
+                    let (_, sample) = inv.preview(slot)?;
+                    inv.take(slot, blocks, Some(&sample))?;
                 }
-                inv.take(MATERIAL_SAMPLE, blocks, Some(&sample))?;
             }
             let data = compound_at_mut(inv.entity_data_mut(), MATERIAL_CREDIT)?;
-            if credit == 0 {
-                data.remove(id);
-            } else {
-                data.insert(id.into(), Value::Int(credit as i32));
+            for (id, credit) in credits {
+                if credit == 0 {
+                    data.remove(id);
+                } else {
+                    data.insert(id.into(), Value::Int(credit as i32));
+                }
             }
         }
     }
@@ -925,5 +1153,129 @@ mod tests {
         )
         .unwrap();
         assert_eq!(decode_stack(&raw), Some(stack));
+    }
+}
+
+#[cfg(test)]
+mod face_tests {
+    use super::*;
+
+    #[test]
+    fn dormant_samples_allow_only_exact_custody_reductions() {
+        let raw = |count, mark| {
+            cooking::bytes(&Compound::from([
+                ("id".into(), Value::String("minecraft:stone".into())),
+                ("count".into(), Value::Int(count)),
+                (
+                    "components".into(),
+                    Value::Compound(Compound::from([(
+                        CUSTOM.into(),
+                        Value::Compound(Compound::from([("Sample".into(), Value::Int(mark))])),
+                    )])),
+                ),
+            ]))
+            .unwrap()
+        };
+        let before = raw(2, 31);
+        let smaller = raw(1, 31);
+        let substituted = raw(1, 32);
+        let larger = raw(3, 31);
+        assert!(dormant_sample_edit(Some(&before), Some(&smaller)));
+        assert!(dormant_sample_edit(Some(&before), None));
+        assert!(!dormant_sample_edit(Some(&before), Some(&substituted)));
+        assert!(!dormant_sample_edit(Some(&before), Some(&larger)));
+        assert!(!dormant_sample_edit(None, Some(&smaller)));
+    }
+
+    #[test]
+    fn material_range_follows_the_live_workpiece_decorator() {
+        let item = |id: &str| Compound::from([("id".into(), Value::String(id.into()))]);
+        assert_eq!(material_slot_count(&Compound::new()), 0);
+        assert_eq!(material_slot_count(&item("minecraft:stone")), 0);
+        assert_eq!(
+            material_slot_count(&item("sophisticatedstorage:storage_io")),
+            1
+        );
+        assert_eq!(material_slot_count(&item(PAINTBRUSH)), 7);
+        let mut barrel = item("sophisticatedstorage:barrel");
+        assert_eq!(material_slot_count(&barrel), 7);
+        tint_item(&mut barrel, [0xb02e26, NO_TINT]).unwrap();
+        assert_eq!(material_slot_count(&barrel), 0);
+    }
+
+    #[test]
+    fn quick_move_targets_all_seven_physical_samples_and_no_controls() {
+        let mask = material_routes();
+        assert_eq!(mask.count_ones(), 7);
+        assert_eq!(
+            (0..SLOTS)
+                .filter(|&slot| mask & (1 << slot) != 0)
+                .collect::<Vec<_>>(),
+            [4, 5, 6, 7, 25, 26, 43]
+        );
+        assert!(
+            controls()
+                .iter()
+                .all(|control| mask & (1 << control.slot) == 0)
+        );
+    }
+
+    #[test]
+    fn explicit_trim_wins_and_blocked_inheritance_stops_its_branch() {
+        let selected = face_selection(
+            [
+                Some("minecraft:stone"),
+                Some("minecraft:bricks"),
+                None,
+                None,
+                None,
+                None,
+                None,
+            ],
+            0x7f ^ 4,
+        );
+        assert_eq!(
+            selected,
+            [
+                Some("minecraft:bricks"),
+                None,
+                Some("minecraft:bricks"),
+                None,
+                Some("minecraft:bricks"),
+                Some("minecraft:bricks"),
+                Some("minecraft:stone"),
+            ]
+        );
+    }
+
+    #[test]
+    fn independent_material_credit_does_not_pay_from_other_samples() {
+        let mut ledger = Compound::new();
+        ledger.insert("minecraft:stone".into(), Value::Int(23));
+        let data = Compound::from([(MATERIAL_CREDIT.into(), Value::Compound(ledger))]);
+        let stock = [
+            Some(("minecraft:stone", 1)),
+            Some(("minecraft:bricks", 1)),
+            None,
+            None,
+            None,
+            None,
+            None,
+        ];
+        let costs = BTreeMap::from([("minecraft:stone", 1), ("minecraft:bricks", 18)]);
+        let Some(ResultPayment::Material { debits, credits }) =
+            material_payment(&data, stock, costs.clone())
+        else {
+            unreachable!("the two independently funded materials must settle");
+        };
+        assert_eq!(debits, [0, 1, 0, 0, 0, 0, 0]);
+        assert_eq!(
+            credits,
+            BTreeMap::from([("minecraft:stone", 22), ("minecraft:bricks", 6)])
+        );
+        assert!(
+            material_payment(&data, [stock[0], None, None, None, None, None, None], costs)
+                .is_none()
+        );
     }
 }

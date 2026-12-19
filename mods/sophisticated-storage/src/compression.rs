@@ -144,7 +144,117 @@ pub(crate) fn remove(
         .then_some(())
 }
 
-const DEFAULT_MAX: usize = 5;
+// Match position candidates against the open incarnation, as page controls do.
+pub(crate) fn action_mask(slot: usize) -> u64 {
+    ((slot as u64) + 9) << 60
+}
+
+pub(crate) fn controls(pos: moddedmc_api::Pos) -> Vec<moddedmc_api::inventory_menu::Control> {
+    (0..DEFAULT_MAX)
+        .map(|slot| moddedmc_api::inventory_menu::Control {
+            slot: slot as u8,
+            tag: crate::pages::pack_position(pos) ^ action_mask(slot),
+        })
+        .collect()
+}
+
+pub(crate) fn exchange_cursor(
+    world: World<'_>,
+    player: &moddedmc_api::Player<'_>,
+    actor: moddedmc_api::entities::Entity<'_>,
+    container: &crate::double_chests::Container,
+    page: crate::pages::Page,
+    slot: usize,
+) -> Option<()> {
+    use moddedmc_api::{inventory_menu, mobs, multi_entity_cas, player_transactions};
+    let view = container.view(page);
+    if !view.compression
+        || page.index != 0
+        || container.other.is_some()
+        || !view.reachable(player)
+        || slot >= DEFAULT_MAX
+        || mobs::require().ok()?.game_mode(actor)? != 0
+    {
+        return None;
+    }
+    let menu = *crate::MENU.get()?;
+    let cursor = inventory_menu::require_cursor()
+        .ok()?
+        .get(player, menu, view.menu_id())?;
+    let before = player_transactions::require_archive_transfers()
+        .ok()?
+        .snapshot(actor)?;
+    if before.cursor != cursor {
+        return None;
+    }
+    let mut inventory = container.inventory()?;
+    if !active(container.storage, inventory.entity_data()) {
+        return None;
+    }
+    let bank = inventory.page_stacks(0..DEFAULT_MAX)?;
+    let after = if cursor.is_empty() {
+        let exact = bank.get(slot)?.as_deref()?;
+        let (_, paid) = quote_bank(
+            world,
+            &mut inventory,
+            Some(slot),
+            exact,
+            Direction::Extract,
+            false,
+        )?;
+        paid
+    } else {
+        let vacant = bank.iter().all(Option::is_none);
+        if vacant && slot != 0 {
+            return None;
+        }
+        let (_, paid) = quote_bank(
+            world,
+            &mut inventory,
+            (!vacant).then_some(slot),
+            &cursor,
+            Direction::Insert,
+            false,
+        )?;
+        let (_, before_count) = plain(&cursor)?;
+        let (_, paid_count) = plain(&paid)?;
+        crate::limited::remainder(
+            &cursor,
+            i32::try_from(before_count.checked_sub(paid_count)?).ok()?,
+        )?
+    };
+    let selected = before.slots.get(usize::from(before.selected))?;
+    let cas = multi_entity_cas::require_menu().ok()?;
+    if !container.commit_with(inventory, |cells| {
+        cas.compare(
+            world,
+            actor,
+            multi_entity_cas::MenuEdit {
+                menu: (menu, view.menu_id()),
+                selected: before.selected,
+                cursor: player_transactions::StackEdit {
+                    expected: &cursor,
+                    replacement: &after,
+                },
+                slots: &[player_transactions::SlotEdit {
+                    slot: u32::from(before.selected),
+                    expected: selected,
+                    replacement: selected,
+                }],
+                cells,
+                archive: None,
+                drops: &[],
+            },
+        )
+    }) {
+        return None;
+    }
+    container.update_comparators(world);
+    crate::pages::schedule_refresh(world, container.position);
+    Some(())
+}
+
+pub(crate) const DEFAULT_MAX: usize = 5;
 const DEFAULT_REVERSES: [(&str, u32, &str); 10] = [
     ("glowstone", 4, "glowstone_dust"),
     ("quartz_block", 4, "quartz"),
@@ -300,7 +410,7 @@ pub(crate) fn quote_offer(
     inventory: &mut Inventory,
     incoming: &[u8],
 ) -> Option<(usize, Vec<u8>)> {
-    quote_bank(world, inventory, None, incoming, Direction::Insert)
+    quote_bank(world, inventory, None, incoming, Direction::Insert, true)
 }
 
 pub(crate) fn quote_take(
@@ -309,7 +419,15 @@ pub(crate) fn quote_take(
     slot: usize,
     expected: &[u8],
 ) -> Option<Vec<u8>> {
-    quote_bank(world, inventory, Some(slot), expected, Direction::Extract).map(|(_, paid)| paid)
+    quote_bank(
+        world,
+        inventory,
+        Some(slot),
+        expected,
+        Direction::Extract,
+        true,
+    )
+    .map(|(_, paid)| paid)
 }
 
 fn quote_bank(
@@ -318,9 +436,10 @@ fn quote_bank(
     selected: Option<usize>,
     raw: &[u8],
     direction: Direction,
+    single: bool,
 ) -> Option<(usize, Vec<u8>)> {
     let (input, qty) = plain(raw)?;
-    if qty != 1 || inventory.capacity() < DEFAULT_MAX {
+    if (single && qty != 1) || inventory.capacity() < DEFAULT_MAX {
         return None;
     }
     let bank = inventory.page_stacks(0..DEFAULT_MAX)?;

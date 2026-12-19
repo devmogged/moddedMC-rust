@@ -1,0 +1,87 @@
+# The original bulk controls process full stacks without changing the recipe outputs.
+mods target\mods\create.mmc
+config-file ../fixtures/create-bulk-machines/server.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2162.5 101 2152.5 0 0
+await-cmd 35 ^Test passed && execute if loaded 2156 99 2148 if loaded 2172 99 2159
+cmd fill 2156 99 2148 2172 99 2159 minecraft:stone
+cmd fill 2156 100 2148 2172 104 2159 minecraft:air
+cmd gamemode survival tester
+
+# Depot: by the first conversion the entire input is replaced by one held result.
+cmd setblock 2161 100 2152 create:depot
+cmd setblock 2161 102 2152 create:mechanical_press[facing=east]
+cmd setblock 2160 102 2152 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor\[facing=east\] at 2160 102 2152 Speed=128(?:\.0)? Stress= && kinetics 2160 102 2152 128
+cmd tp tester 2162.5 100 2152.5
+await 10 \[bot\] teleported to .*2162\.5.*2152\.5
+cmd item replace entity tester hotbar.0 with minecraft:sugar_cane 4
+await 10 Replaced a slot on tester with \[Sugar Cane\]
+bot use 2161 100 2152 up
+await-cmd 15 ^2161, 100, 2152 has the following block data: "minecraft:paper"$ && data get block 2161 100 2152 HeldItem.Item.id
+await-cmd 10 ^2161, 100, 2152 has the following block data: 4$ && data get block 2161 100 2152 HeldItem.Item.count
+await-cmd 10 Found no elements matching && data get block 2161 100 2152 OutputBuffer.Items[0]
+
+# Loose stack: the original entity is replaced, not shrunk and left beside spawned output.
+cmd setblock 2169 100 2152 minecraft:stone
+cmd setblock 2169 102 2152 create:mechanical_press[facing=east]
+cmd setblock 2168 102 2152 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor\[facing=east\] at 2168 102 2152 Speed=128(?:\.0)? Stress= && kinetics 2168 102 2152 128
+cmd summon minecraft:item 2169.5 101.02 2152.5 {Tags:["bulk_press_input"],Item:{id:"minecraft:sugar_cane",count:4},PickupDelay:32767s}
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,tag=bulk_press_input,nbt={Item:{id:"minecraft:paper",count:4}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=2169.5,y=101,z=2152.5,distance=..1,nbt={Item:{id:"minecraft:sugar_cane"}}]
+
+# Belt: entire transported stack becomes a single processed stack at the output Depot.
+cmd setblock 2164 100 2150 create:creative_motor[facing=east]
+cmd setblock 2165 100 2150 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2165 100 2154 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2165 100 2155 create:depot
+cmd setblock 2165 102 2153 create:mechanical_press[facing=east]
+cmd setblock 2164 102 2153 create:creative_motor[facing=east]
+cmd tp tester 2166.5 100 2152.5
+await 10 \[bot\] teleported to .*2166\.5.*2152\.5
+cmd item replace entity tester hotbar.1 with create:belt_connector
+await 10 Replaced a slot on tester with \[Mechanical Belt\]
+bot hotbar 1
+bot use 2165 100 2150
+await-cmd 10 entity data: \[B; && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 10t
+await 8 \[bot\].*commands.tick.sprint.report
+bot use 2165 100 2154
+await-cmd 12 ^Test passed && execute if block 2165 100 2152 create:belt
+await-cmd 15 ^create:creative_motor\[facing=east\] at 2164 102 2153 Speed=128(?:\.0)? Stress= && kinetics 2164 102 2153 128
+cmd summon minecraft:item 2165.5 101.1 2152.5 {Item:{id:"minecraft:iron_ingot",count:4},PickupDelay:32767s}
+await-cmd 20 ^2165, 100, 2155 has the following block data: "create:iron_sheet"$ && data get block 2165 100 2155 HeldItem.Item.id
+await-cmd 10 ^2165, 100, 2155 has the following block data: 4$ && data get block 2165 100 2155 HeldItem.Item.count
+
+# Saw: four input alloys yield four times the released six-shaft recipe.
+cmd setblock 2168 100 2157 create:creative_motor[facing=east]
+cmd setblock 2169 100 2157 create:mechanical_saw[axis_along_first=true,facing=up,flipped=false]
+cmd setblock 2169 100 2156 create:depot
+await-cmd 15 ^create:creative_motor\[facing=east\] at 2168 100 2157 Speed=128(?:\.0)? Stress= && kinetics 2168 100 2157 128
+await-cmd 15 ^create:mechanical_saw.* at 2169 100 2157 Speed=128\b && kinetics 2169 100 2157
+cmd tp tester 2170.5 100 2157.5
+await 10 \[bot\] teleported to .*2170\.5.*2157\.5
+cmd item replace entity tester hotbar.1 with create:shaft
+await 10 Replaced a slot on tester with \[Shaft\]
+bot use 2169 100 2157 up main 0.6875 0.75 0.5
+await 10 Filter: create:shaft
+cmd summon minecraft:item 2169.5 101.25 2157.5 {Item:{id:"create:andesite_alloy",count:4},PickupDelay:32767s}
+await-cmd 12 ^2169, 100, 2157 has the following block data: 4$ && data get block 2169 100 2157 SawProcessing.Items[0].count
+await-cmd 20 ^2169, 100, 2156 has the following block data: "create:shaft"$ && data get block 2169 100 2156 HeldItem.Item.id
+await-cmd 10 ^2169, 100, 2156 has the following block data: 24$ && data get block 2169 100 2156 HeldItem.Item.count
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 ^2161, 100, 2152 has the following block data: 4$ && data get block 2161 100 2152 HeldItem.Item.count
+await-cmd 10 ^2165, 100, 2155 has the following block data: 4$ && data get block 2165 100 2155 HeldItem.Item.count
+await-cmd 10 ^2169, 100, 2156 has the following block data: 24$ && data get block 2169 100 2156 HeldItem.Item.count
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,tag=bulk_press_input,nbt={Item:{id:"minecraft:paper",count:4}}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

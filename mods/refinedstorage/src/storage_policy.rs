@@ -659,7 +659,7 @@ impl Target {
                     .disks
                     .into_iter()
                     .flatten()
-                    .flat_map(|disk| disk.fluids)
+                    .flat_map(|disk| disk.into_contents().fluids)
                     .collect(),
             ),
             Backend::Block(tier) => Some(disk::decode_block(&root, tier)?.fluids),
@@ -788,7 +788,7 @@ impl Target {
                     .disks
                     .into_iter()
                     .flatten()
-                    .flat_map(|disk| disk.fluid_tracked)
+                    .flat_map(|disk| disk.into_contents().fluid_tracked)
                     .collect(),
             ),
             Backend::Block(tier) => Some(disk::decode_block(&root, tier)?.fluid_tracked),

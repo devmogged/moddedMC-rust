@@ -2,43 +2,36 @@
 mods target\mods\compasses.mmc
 start
 botstart alice
-wait 3
+await 20 \[bot\] joined as alice
 botstart bob
-wait 3
+await 20 \[bot\] joined as bob
 cmd item replace entity alice hotbar.0 with naturescompass:naturescompass
 cmd item replace entity bob hotbar.0 with naturescompass:naturescompass
 botselect alice
 bot hotbar 0
 wait 1
 bot use-item main
-wait 1
-expect \[bot\] dialog: .*Nature's Compass
+await 10 \[bot\] dialog: .*Nature's Compass
 bot expect tracker 36 absent
-wait 1
-expect \[bot\] expect inventory ok tracker 36 absent
+await 10 \[bot\] expect inventory ok tracker 36 absent
 botselect bob
 bot hotbar 0
 wait 1
 bot use-item main
-wait 1
-expect \[bot\] dialog: .*Nature's Compass
+await 10 \[bot\] dialog: .*Nature's Compass
 bot expect tracker 36 absent
-wait 1
-expect \[bot\] expect inventory ok tracker 36 absent
+await 10 \[bot\] expect inventory ok tracker 36 absent
 botselect alice
 bot click-label Next page
-wait 1
-expect \[bot\] dialog:
+await 10 \[bot\] dialog:
 bot click-replay
 wait 1
 reject Compass search started|\[bot\] error:|\[bot\] dialog:
 expect \[bot\] did: click-replay
 bot click-label Previous page
-wait 1
-expect \[bot\] dialog:
+await 10 \[bot\] dialog:
 bot use-item main
-wait 1
-expect \[bot\] dialog:
+await 10 \[bot\] dialog:
 bot click-replay
 wait 1
 reject Compass search started|\[bot\] error:|\[bot\] dialog:

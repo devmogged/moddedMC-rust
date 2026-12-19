@@ -25,11 +25,11 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AXES, DIRECTIONS, ENTITIES, ITEMS, STACKS, STONE, StateIds,
+    AXES, CRAFTING, DIRECTIONS, ENTITIES, ITEMS, STACKS, STONE, StateIds,
     belt_inventory::{self, TransportedItemStack, count, with_count},
     kinetics::{FACES, Kind, Kinetics, face_axis, offset, positive},
     millstone::InventoryData,
-    processing_recipes::{Process, Recipe, RecipeBook},
+    processing_recipes::{Process, Recipe, RecipeBook, add_product},
 };
 
 pub const ID: &str = "create:crushing_wheel";
@@ -254,10 +254,20 @@ impl Controller {
         {
             // ProcessingInventory.clear() also clears the timer before the output slots are filled.
             self.remaining_time = 0.0;
-            for (slot, item) in self.contents[1..]
-                .iter_mut()
-                .zip(recipe.roll_results(count(&input)))
-            {
+            let mut products = recipe.roll_results(count(&input));
+            // Release 6.0.10 applies the crafting remainder to the original
+            // intake stack once, after rolling the recipe for each input.
+            if let Some((remaining, max)) = fastnbt::to_bytes(&input).ok().and_then(|bytes| {
+                let remaining = CRAFTING.get()?.remainder(&bytes)?;
+                let max = STACKS.get()?.info(&remaining)?.max_count.max(1);
+                Some((
+                    fastnbt::from_bytes(&remaining).ok()?,
+                    i32::try_from(max).ok()?,
+                ))
+            }) {
+                let _ = add_product(&mut products, &remaining, max, usize::MAX);
+            }
+            for (slot, item) in self.contents[1..].iter_mut().zip(products) {
                 *slot = Some(item);
             }
         }

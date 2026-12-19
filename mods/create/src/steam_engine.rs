@@ -118,8 +118,10 @@ impl EngineBlock {
         )
     }
 
-    pub(crate) fn direction(self, shaft_axis: u8, reversed: bool) -> i32 {
-        let forward = shaft_axis == 1 || positive(self.facing);
+    fn direction(self, shaft_axis: u8, generating: bool, reversed: bool) -> i32 {
+        // Even at zero efficiency, Create applies the Z-axis sign before checking
+        // an external source. The shaft can still be back-driven while cold.
+        let forward = !generating || shaft_axis == 1 || positive(self.facing);
         if forward ^ (shaft_axis == 2) ^ reversed {
             1
         } else {
@@ -569,19 +571,13 @@ pub(crate) fn tick(
                     "create:steam_engine",
                 );
             }
-            let mut proposed = if power == 0.0 {
-                1
-            } else {
-                engine.block.direction(axis, false)
-            };
-            if engine.reversed {
-                proposed = -proposed;
-            }
+            let mut proposed = engine.block.direction(axis, power > 0.0, engine.reversed);
             if be.source.is_some()
                 && be.speed != 0.0
                 && be.speed.is_sign_positive() != (proposed > 0)
+                && engine.set_reversed(world, pos, !engine.reversed)
             {
-                engine_changed |= engine.set_reversed(world, pos, !engine.reversed);
+                engine_changed = true;
                 proposed = -proposed;
             }
             direction = proposed;
@@ -798,7 +794,9 @@ impl SteamDisplays {
             ),
         ]) {
             let shift = rotate_vector(base, model_offset);
-            display.show(
+            // The display field smooths position; the moving linkage and connector
+            // also need transform interpolation for their partial-tick rotations.
+            display.show_interpolated(
                 world,
                 model,
                 &moddedmc_api::stacks::ItemDisplay {
@@ -808,6 +806,7 @@ impl SteamDisplays {
                     context: 0,
                     interpolation: 1,
                 },
+                1,
             );
         }
         exhausted

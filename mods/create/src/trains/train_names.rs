@@ -25,8 +25,8 @@ struct Session {
     dimension: String,
     position: Pos,
     incarnation: u64,
-    train: i32,
-    name: String,
+    train: Option<(i32, String)>,
+    station_name: String,
 }
 
 pub(super) fn default_component() -> String {
@@ -57,8 +57,9 @@ pub(crate) fn button(
     actor: i32,
     incarnation: u64,
     doors: &[MenuButton],
-) -> Option<[MenuButton; 2]> {
-    let (train, name) = station::train_name_at(world, position)?;
+) -> Option<Vec<MenuButton>> {
+    let station_name = station::name_at(world, position)?;
+    let train = station::train_name_at(world, position);
     let now = moddedmc_api::tick_count();
     let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
     let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -71,29 +72,51 @@ pub(crate) fn button(
         position,
         incarnation,
         train,
-        name,
+        station_name,
     };
-    let screen = screen_button(&session, doors);
-    sessions.insert(player.name().into(), session);
-    Some([
-        MenuButton {
+    let mut buttons = vec![MenuButton {
+        label: "Rename station".into(),
+        tooltip: "Edit this station's destination name".into(),
+        action: format!("{PREFIX}{nonce}/open_station"),
+    }];
+    if session.train.is_some() {
+        buttons.push(MenuButton {
             label: "Rename train".into(),
             tooltip: "Edit the present train's name".into(),
             action: format!("{PREFIX}{nonce}/open"),
-        },
-        screen,
-    ])
+        });
+        buttons.push(screen_button(&session, doors, false));
+    }
+    sessions.insert(player.name().into(), session);
+    Some(buttons)
 }
 
-fn screen_button(session: &Session, doors: &[MenuButton]) -> MenuButton {
-    let open = format!("{PREFIX}{}/open", session.nonce);
-    let save = format!("{PREFIX}{}/set", session.nonce);
-    let current = display_name(&session.name);
+fn screen_button(session: &Session, doors: &[MenuButton], station: bool) -> MenuButton {
+    let (title, label, current, open, save) = if station {
+        (
+            "Station Name",
+            "Save station name",
+            session.station_name.clone(),
+            format!("{PREFIX}{}/open_station", session.nonce),
+            format!("{PREFIX}{}/set_station", session.nonce),
+        )
+    } else {
+        (
+            "Train Name",
+            "Save train name",
+            session
+                .train
+                .as_ref()
+                .map_or_else(|| UNNAMED.into(), |(_, name)| display_name(name)),
+            format!("{PREFIX}{}/open", session.nonce),
+            format!("{PREFIX}{}/set", session.nonce),
+        )
+    };
     let mut actions = serde_json::Map::new();
     actions.insert(open.clone(), false.into());
     actions.insert(save.clone(), true.into());
     let mut rows = vec![serde_json::json!({
-        "label":"Save train name","action":open,"typed":save,"free_text":true,"close":true
+        "label":label,"action":open,"typed":save,"free_text":true,"close":true
     })];
     for door in doors {
         actions.insert(door.action.clone(), false.into());
@@ -107,7 +130,7 @@ fn screen_button(session: &Session, doors: &[MenuButton]) -> MenuButton {
         tooltip: serde_json::json!({
             "id": "create:train_name_config",
             "state": {
-                "title": "Train Name",
+                "title": title,
                 "current": current,
                 "hint": "Enter: apply selected row",
                 "keyboard_rows": true,
@@ -120,11 +143,33 @@ fn screen_button(session: &Session, doors: &[MenuButton]) -> MenuButton {
     }
 }
 
-fn show(player: &Player<'_>, session: &Session) {
+fn show(player: &Player<'_>, session: &Session, station: bool) {
+    let (title, body) = if station {
+        (
+            "Station Name",
+            format!("Current station: {}", session.station_name),
+        )
+    } else {
+        let Some((_, name)) = &session.train else {
+            return;
+        };
+        (
+            "Train Name",
+            format!("Current train: {}", display_name(name)),
+        )
+    };
+    let mut buttons = vec![screen_button(session, &[], station)];
+    if station {
+        buttons.push(MenuButton {
+            label: "Save station name".into(),
+            tooltip: "Enter a name to save".into(),
+            action: format!("{PREFIX}{}/set_station", session.nonce),
+        });
+    }
     player.show_menu(&Menu {
-        title: "Train Name".into(),
-        body: format!("Current train: {}", display_name(&session.name)),
-        buttons: vec![screen_button(session, &[])],
+        title: title.into(),
+        body,
+        buttons,
     });
 }
 
@@ -136,8 +181,9 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     else {
         return;
     };
-    let name = operation.strip_prefix("set/");
-    if operation != "open" && name.is_none_or(|name| !valid_name(name)) {
+    let for_station = operation == "open_station" || operation.starts_with("set_station/");
+    let name = operation.strip_prefix(if for_station { "set_station/" } else { "set/" });
+    if !matches!(operation, "open" | "open_station") && name.is_none_or(|name| !valid_name(name)) {
         return;
     }
     let session = {
@@ -170,21 +216,45 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 || world
                     .entity_snapshot(position)
                     .is_none_or(|data| data.incarnation != session.incarnation)
-                || station::train_name_at(world, position)
-                    != Some((session.train, session.name.clone()))
             {
                 return false;
             }
-            if let Some(name) = name {
-                station::rename_train(world, position, session.train, &session.name, name)
+            if for_station {
+                if station::name_at(world, position).as_deref()
+                    != Some(session.station_name.as_str())
+                {
+                    return false;
+                }
+                if let Some(name) = name {
+                    station::rename_station(world, position, &session.station_name, name)
+                } else {
+                    show(player, &session, true);
+                    true
+                }
             } else {
-                show(player, &session);
-                true
+                let Some((id, expected)) = &session.train else {
+                    return false;
+                };
+                if station::train_name_at(world, position) != Some((*id, expected.clone())) {
+                    return false;
+                }
+                if let Some(name) = name {
+                    station::rename_train(world, position, *id, expected, name)
+                } else {
+                    show(player, &session, false);
+                    true
+                }
             }
         })
         .unwrap_or(false);
     if name.is_some() {
-        player.action_bar(if accepted {
+        player.action_bar(if for_station {
+            if accepted {
+                "Station name saved"
+            } else {
+                "The station changed or is no longer accessible"
+            }
+        } else if accepted {
             "Train name saved"
         } else {
             "The train changed or is no longer accessible"
