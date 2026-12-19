@@ -188,6 +188,15 @@ pub(crate) fn start_resource(
     .ok_or("Autocrafter task list is full")
 }
 
+/// Result of a typed automation request. An existing quantity sufficient for
+/// this request is equivalent to making a new task for the status indicator.
+#[derive(Clone, Copy)]
+pub(crate) enum EnsureResult {
+    Unavailable,
+    Active,
+    MissingResources,
+}
+
 /// Released ensureTask: subtract work already scheduled for the exact
 /// resource, then attempt the deficit (or the largest craftable amount).
 pub fn ensure(
@@ -198,42 +207,69 @@ pub fn ensure(
     resource: &Stack,
     amount: u64,
 ) {
-    let key = autocrafting::Resource::Item(resource.clone());
+    ensure_resource(
+        api,
+        world,
+        site,
+        net,
+        &autocrafting::Resource::Item(resource.clone()),
+        amount,
+    );
+}
+
+pub(crate) fn ensure_resource(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    net: &super::Network,
+    key: &autocrafting::Resource,
+    amount: u64,
+) -> EnsureResult {
     let mut running = 0u64;
     for provider in super::autocrafters(net) {
         let Some(state) = autocrafting::load(world, provider) else {
-            return;
+            return EnsureResult::Unavailable;
         };
         for task in state.tasks {
-            if !task.cancelled && task.state != task::TaskState::Completed && task.resource == key {
+            if !task.cancelled && task.state != task::TaskState::Completed && &task.resource == key
+            {
                 running = running.saturating_add(task.amount);
             }
         }
     }
     let deficit = amount.saturating_sub(running);
     if deficit == 0 {
-        return;
+        return EnsureResult::Active;
     }
     let Some((repository, stored)) = network(api, world, site) else {
-        return;
+        return EnsureResult::Unavailable;
     };
-    let plan = task::calculate_plan(&repository, &stored, &key, deficit).or_else(|| {
-        let partial = task::max_amount(&repository, &stored, &key).min(deficit);
+    if task::Repository::by_output(&repository, key).is_empty() {
+        return EnsureResult::Unavailable;
+    }
+    let plan = task::calculate_plan(&repository, &stored, key, deficit).or_else(|| {
+        let partial = task::max_amount(&repository, &stored, key).min(deficit);
         (partial > 0)
-            .then(|| task::calculate_plan(&repository, &stored, &key, partial))
+            .then(|| task::calculate_plan(&repository, &stored, key, partial))
             .flatten()
     });
     let Some(plan) = plan else {
-        return;
+        return EnsureResult::MissingResources;
     };
     let provider = repository.providers[plan.root_pattern];
     let mut created = task::Task::new(&repository, plan);
     if !crate::fluid_processing::supports(&created) {
-        return;
+        return EnsureResult::MissingResources;
     }
     created.id = autocrafting::new_task_id();
     created.started = autocrafting::now_millis();
-    let _ = autocrafting::update(world, provider, |state| {
+    if autocrafting::update(world, provider, |state| {
         state.add_task(created).then_some(())
-    });
+    })
+    .is_some()
+    {
+        EnsureResult::Active
+    } else {
+        EnsureResult::MissingResources
+    }
 }
