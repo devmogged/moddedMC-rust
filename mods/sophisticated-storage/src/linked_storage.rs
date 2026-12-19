@@ -34,6 +34,8 @@ const ITEM: &str = "sophisticatedcore:ender_linker";
 const WIRE: &[u8; 4] = b"SSB1";
 const DATA: &str = "moddedmc:data";
 const MARK: &str = "sophisticatedstorage:shared_bank";
+const PAIRED: &str = "sophisticatedstorage:paired_bank";
+const SIDE: &str = "sophisticatedstorage:paired_bank_side";
 const PORTABLE: &str = "pumpkin:portable_block_entity";
 const RELOCATE_ATTEMPTS: u8 = 8;
 
@@ -55,7 +57,11 @@ struct Mark {
 
 impl Mark {
     fn read(data: &Compound) -> Option<Self> {
-        let marker = filters::compound(data, MARK)?;
+        Self::read_key(data, MARK)
+    }
+
+    fn read_key(data: &Compound, key: &str) -> Option<Self> {
+        let marker = filters::compound(data, key)?;
         Some(Self {
             group: read_id(marker.get("Group")?)?,
             member: read_id(marker.get("Member")?)?,
@@ -63,10 +69,14 @@ impl Mark {
     }
 
     fn write(self, data: &mut Compound) -> Option<()> {
+        self.write_key(data, MARK)
+    }
+
+    fn write_key(self, data: &mut Compound, key: &str) -> Option<()> {
         let group = i64::try_from(self.group).ok()?;
         let member = i64::try_from(self.member).ok()?;
         data.insert(
-            MARK.into(),
+            key.into(),
             fastnbt::nbt!({"Group": group, "Member": member}),
         );
         Some(())
@@ -130,6 +140,9 @@ struct Bank {
 struct Endpoint {
     dimension: String,
     position: [i32; 3],
+    // Both paid cells belong to this address. If the secondary endpoint splits,
+    // either physical half may be the surviving single without moving the bank.
+    partner: Option<[i32; 3]>,
 }
 
 impl Endpoint {
@@ -137,7 +150,23 @@ impl Endpoint {
         Some(Self {
             dimension: world.dimension_id()?.into(),
             position: [position.x, position.y, position.z],
+            partner: None,
         })
+    }
+
+    fn paired(mut self, other: Option<Pos>) -> Self {
+        self.partner = other.map(|p| [p.x, p.y, p.z]);
+        self
+    }
+
+    fn positions(&self) -> impl Iterator<Item = Pos> + '_ {
+        std::iter::once(self.position)
+            .chain(self.partner)
+            .map(|[x, y, z]| Pos { x, y, z })
+    }
+
+    fn admits(&self, world: World<'_>, pos: Pos) -> bool {
+        world.dimension_id() == Some(self.dimension.as_str()) && self.positions().any(|p| p == pos)
     }
 
     fn decode(value: &Value) -> Option<Self> {
@@ -153,12 +182,27 @@ impl Endpoint {
         Some(Self {
             dimension: dimension.clone(),
             position: position.as_ref().try_into().ok()?,
+            partner: match fields.get("Partner") {
+                None => None,
+                Some(Value::IntArray(position)) => Some(position.as_ref().try_into().ok()?),
+                _ => return None,
+            },
         })
     }
 
     fn encode(&self) -> Value {
         let position = IntArray::new(self.position.to_vec());
-        fastnbt::nbt!({"Dimension": self.dimension.as_str(), "Position": position})
+        let mut fields = Compound::from([
+            ("Dimension".into(), Value::String(self.dimension.clone())),
+            ("Position".into(), Value::IntArray(position)),
+        ]);
+        if let Some(other) = self.partner {
+            fields.insert(
+                "Partner".into(),
+                Value::IntArray(IntArray::new(other.to_vec())),
+            );
+        }
+        Value::Compound(fields)
     }
 }
 
@@ -315,11 +359,138 @@ fn read_id(value: &Value) -> Option<u64> {
 }
 
 pub(crate) fn has_marker(raw: &[u8]) -> bool {
-    fastnbt::from_bytes::<Compound>(raw).is_ok_and(|data| is_marked(&data))
+    fastnbt::from_bytes::<Compound>(raw)
+        .is_ok_and(|data| is_marked(&data) || belongs_to_pair(&data))
 }
 
 pub(crate) fn is_marked(data: &Compound) -> bool {
     data.contains_key(MARK)
+}
+
+pub(crate) fn is_pair_primary(data: &Compound) -> bool {
+    data.contains_key(PAIRED)
+}
+
+pub(crate) fn belongs_to_pair(data: &Compound) -> bool {
+    data.contains_key(SIDE)
+}
+
+pub(crate) fn same_pair(main: &Compound, side: &Compound) -> Option<()> {
+    (main.get(PAIRED) == Some(&Value::Byte(1))
+        && !belongs_to_pair(main)
+        && !is_marked(side)
+        && !is_pair_primary(side)
+        && Mark::read(main)? == Mark::read_key(side, SIDE)?
+        && body_is_empty(main)
+        && body_is_empty(side))
+    .then_some(())
+}
+
+/// A linked primary drops one re-placeable pair. The two empty shells, never
+/// bank cargo, move together. Compare the destination and archive with the
+/// physical item in the existing admitted group placement.
+pub(crate) struct PairMove {
+    key: Key,
+    before: Vec<u8>,
+    after: Vec<u8>,
+}
+
+impl PairMove {
+    pub(crate) fn edit(&self) -> OutputArchive<'_> {
+        OutputArchive {
+            key: self.key,
+            expected: Some(&self.before),
+            replacement: &self.after,
+        }
+    }
+}
+
+pub(crate) fn prepare_pair_move(
+    world: World<'_>,
+    main: Pos,
+    side: Pos,
+    shells: &[Compound],
+) -> Option<Option<PairMove>> {
+    let [first, second] = shells else { return None };
+    if ![first, second]
+        .iter()
+        .any(|e| is_marked(e) || belongs_to_pair(e) || is_pair_primary(e))
+    {
+        return Some(None);
+    }
+    same_pair(first, second)?;
+    let mark = Mark::read(first)?;
+    if mark.group != mark.member {
+        return None;
+    }
+    let key = *KEY.get()?;
+    let before = SAVED.get()?.read(&world, key)?;
+    let mut archive = Archive::decode(&before)?;
+    let bank = archive.banks.get_mut(&mark.group)?;
+    if bank.profile.id != filters::item_id(first)? {
+        return None;
+    }
+    let current = bank.endpoints.get_mut(&mark.member)?;
+    if !current
+        .positions()
+        .all(|p| live_marker(world, p) != Some(mark))
+        || world.dimension_id() != Some(current.dimension.as_str())
+    {
+        return None;
+    }
+    let next = Endpoint::at(world, main)?.paired(Some(side));
+    let same_address = *current == next;
+    *current = next;
+    if same_address {
+        // Even replacing the paid pair at its old address is a new physical
+        // placement, not a byte-identical archive settlement.
+        archive.allocate()?;
+    }
+    Some(Some(PairMove {
+        key,
+        after: archive.encode()?,
+        before,
+    }))
+}
+
+/// On a secondary split the one surviving physical chest keeps its mark.
+/// The broken shell is ordinary again: it cannot mint another bank endpoint.
+pub(crate) fn split_pair(
+    main: &Compound,
+    side: &Compound,
+    broken_main: bool,
+) -> Option<(Compound, Compound)> {
+    same_pair(main, side)?;
+    let mark = Mark::read(main)?;
+    if mark.member == mark.group {
+        return None;
+    }
+    let (mut broken, mut survivor) = if broken_main {
+        (main.clone(), side.clone())
+    } else {
+        (side.clone(), main.clone())
+    };
+    for shell in [&mut broken, &mut survivor] {
+        shell.remove(MARK);
+        shell.remove(SIDE);
+        shell.remove(PAIRED);
+    }
+    mark.write(&mut survivor)?;
+    Some((broken, survivor))
+}
+
+fn body_is_empty(data: &Compound) -> bool {
+    ["Items", "UpgradeItems"]
+        .into_iter()
+        .all(|key| empty_list(data, key))
+}
+
+fn empty_list(data: &Compound, key: &str) -> bool {
+    match data.get(key) {
+        None => true,
+        Some(Value::List(items)) => items.is_empty(),
+        Some(_) => false,
+    }
 }
 
 impl SharedBank {
@@ -334,14 +505,13 @@ impl SharedBank {
         let id = mark.group;
         let before = SAVED.get()?.read(&world, *KEY.get()?)?;
         let archive = Archive::decode(&before)?;
-        let endpoint = Endpoint::at(world, position)?;
         archive
             .banks
             .get(&id)
             .filter(|bank| compatibility(bank.profile) == Some(shape))?
             .endpoints
             .get(&mark.member)
-            .is_some_and(|current| *current == endpoint)
+            .is_some_and(|current| current.admits(world, position))
             .then_some(Self {
                 id,
                 member: mark.member,
@@ -381,11 +551,17 @@ impl SharedBank {
         world: World<'_>,
         pos: Pos,
         cell: &EntitySnapshot,
+        other: Option<&(Pos, EntitySnapshot)>,
         inventory: Inventory,
         native: Option<NativeMove<'_>>,
     ) -> Option<bool> {
         self.commit_using(world, pos, inventory, |edit| {
             Some(if let Some(request) = native {
+                // The existing native endpoint cannot compare a second exact
+                // cell; don't allow the side to outlive a paid member guard.
+                if other.is_some() {
+                    return None;
+                }
                 containers::require_guarded_archive_transfer()
                     .ok()?
                     .compare_at(
@@ -401,15 +577,21 @@ impl SharedBank {
                         edit,
                     )
             } else {
-                multi_entity_cas::require_archive().ok()?.compare_archive(
-                    world,
-                    &[multi_entity_cas::Participant {
-                        position: pos,
-                        expected: cell,
-                        replacement: &cell.nbt,
-                    }],
-                    edit,
-                )
+                let mut cells = vec![multi_entity_cas::Participant {
+                    position: pos,
+                    expected: cell,
+                    replacement: &cell.nbt,
+                }];
+                if let Some((position, expected)) = other {
+                    cells.push(multi_entity_cas::Participant {
+                        position: *position,
+                        expected,
+                        replacement: &expected.nbt,
+                    });
+                }
+                multi_entity_cas::require_archive()
+                    .ok()?
+                    .compare_archive(world, &cells, edit)
             })
         })
     }
@@ -519,24 +701,24 @@ impl SharedBank {
             return;
         };
         for (&member, endpoint) in &self.bank().endpoints {
-            let [x, y, z] = endpoint.position;
-            let pos = Pos { x, y, z };
-            let mark = Mark {
-                group: self.id,
-                member,
-            };
-            if pos != origin
-                && endpoint.dimension == dimension
-                && live_marker(world, pos) == Some(mark)
-            {
-                if upgrades_changed && member == self.id {
-                    crate::hopper_upgrades::changed(world, pos);
+            for pos in endpoint.positions() {
+                let mark = Mark {
+                    group: self.id,
+                    member,
+                };
+                if pos != origin
+                    && endpoint.dimension == dimension
+                    && live_marker(world, pos) == Some(mark)
+                {
+                    if upgrades_changed && member == self.id {
+                        crate::hopper_upgrades::changed(world, pos);
+                    }
+                    crate::pages::schedule_refresh(world, pos);
+                    if self.profile().is_limited() {
+                        crate::limited_visual::changed(world, pos);
+                    }
+                    world.update_comparator_output(pos);
                 }
-                crate::pages::schedule_refresh(world, pos);
-                if self.profile().is_limited() {
-                    crate::limited_visual::changed(world, pos);
-                }
-                world.update_comparator_output(pos);
             }
         }
     }
@@ -882,12 +1064,12 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
         .player_inventory_stack(u32::from(slot))
         .unwrap_or_default();
     let container = Container::load(world, position)?;
-    if container.position != position
-        || container.other.is_some()
-        || container.snapshot.state != state
-        || container.snapshot.incarnation != incarnation
+    let clicked = container.cell_at(position)?;
+    if clicked.state != state
+        || clicked.incarnation != incarnation
         || compatibility(container.storage).is_none()
         || crate::compression::blocks_fallback(&container.snapshot.nbt)
+        || (container.other.is_some() && !matches!(gesture, Gesture::Linker))
     {
         return None;
     }
@@ -934,15 +1116,26 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
     };
     let mut physical: Compound = fastnbt::from_bytes(&container.snapshot.nbt).ok()?;
     let existing = Mark::read(&physical);
-    let endpoint = Endpoint::at(world, position)?;
+    let endpoint =
+        Endpoint::at(world, container.position)?.paired(container.other.as_ref().map(|(p, _)| *p));
+    let other = container.other.as_ref();
+    if let Some((_, cell)) = other {
+        // Joining normally moves physical upgrades to the main half. An older
+        // or incomplete pair may still have a paid upgrade on its tail; merging
+        // its stock must never erase that separately owned upgrade.
+        let tail: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
+        if !empty_list(&tail, "UpgradeItems") {
+            return None;
+        }
+    }
     let mark = match (kind, existing) {
         (Linker::Blank, Some(mark)) => {
-            if archive
+            if !archive
                 .banks
                 .get(&mark.group)?
                 .endpoints
                 .get(&mark.member)?
-                != &endpoint
+                .admits(world, container.position)
             {
                 return None;
             }
@@ -950,16 +1143,31 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             mark
         }
         (Linker::Blank, None) => {
-            archive.add(container.storage, container.snapshot.nbt.clone(), endpoint)?
+            let saved = if other.is_some() {
+                let mut canonical = container.inventory()?;
+                let count = canonical.capacity();
+                if count > crate::upgrade_slots::MAX_INVENTORY {
+                    return None;
+                }
+                crate::upgrade_slots::save_inventory(
+                    container.storage,
+                    canonical.entity_data_mut(),
+                    count,
+                );
+                canonical.encode()?
+            } else {
+                container.snapshot.nbt.clone()
+            };
+            archive.add(container.storage, saved, endpoint)?
         }
         (Linker::Bank(id), None) => {
             let member = archive.allocate()?;
             let bank = archive.banks.get_mut(&id)?;
             if !compatible(bank.profile, container.storage)
-                || bank
-                    .endpoints
-                    .values()
-                    .any(|current| current.dimension != endpoint.dimension || current == &endpoint)
+                || bank.endpoints.values().any(|current| {
+                    current.dimension != endpoint.dimension
+                        || endpoint.positions().any(|p| current.admits(world, p))
+                })
             {
                 return None;
             }
@@ -977,6 +1185,9 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
     physical.remove("Items");
     physical.remove("UpgradeItems");
     mark.write(&mut physical)?;
+    if other.is_some() {
+        physical.insert(PAIRED.into(), Value::Byte(1));
+    }
     let physical = fastnbt::to_bytes(&physical).ok()?;
     let payment = pay(&original, kind, mark.group)?;
     let mut slots = vec![SlotEdit {
@@ -999,6 +1210,38 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
         });
     }
     let replacement = archive.encode()?;
+    if let Some((side, snapshot)) = other {
+        let mut side_after: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+        side_after.remove("Items");
+        side_after.remove("UpgradeItems");
+        mark.write_key(&mut side_after, SIDE)?;
+        let side_after = fastnbt::to_bytes(&side_after).ok()?;
+        return multi_entity_cas::require_player()
+            .ok()?
+            .compare_player(
+                world,
+                actor,
+                &slots,
+                &[
+                    multi_entity_cas::Participant {
+                        position: container.position,
+                        expected: &container.snapshot,
+                        replacement: &physical,
+                    },
+                    multi_entity_cas::Participant {
+                        position: *side,
+                        expected: snapshot,
+                        replacement: &side_after,
+                    },
+                ],
+                Some(OutputArchive {
+                    key,
+                    expected: before.as_deref(),
+                    replacement: &replacement,
+                }),
+            )
+            .then_some(());
+    }
     player_transactions::require_archive_cell_transfers()
         .ok()?
         .compare(
@@ -1190,14 +1433,16 @@ fn relocate(world: World<'_>, position: Pos, placement: CarriedPlacement) -> Opt
     }
     let previous = bank.endpoints.get_mut(&mark.member)?;
     let endpoint = Endpoint::at(world, position)?;
-    if *previous == endpoint {
+    if previous.admits(world, position) {
         return Some(true);
     }
     if previous.dimension != endpoint.dimension {
         return None;
     }
-    let [x, y, z] = previous.position;
-    if live_marker(world, Pos { x, y, z }) == Some(mark) {
+    if previous
+        .positions()
+        .any(|pos| live_marker(world, pos) == Some(mark))
+    {
         return None;
     }
     let limited = bank.profile.is_limited();

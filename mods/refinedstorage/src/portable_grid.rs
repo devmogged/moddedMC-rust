@@ -17,9 +17,9 @@ use moddedmc_api::{
     interaction::{
         self, BlockItemPlaced, BlockUseResult, UseBlock, UseItem, UseOnBlock, UseResult,
     },
-    inventory_menu::{Action, Control},
-    multi_entity_cas::Participant,
-    player_transactions::{BlockEntityEdit, SlotEdit},
+    inventory_menu::{Action, Control, GhostClick, GhostClickKind},
+    multi_entity_cas::{self, Participant, PlayerMenuEdit},
+    player_transactions::{self, BlockEntityEdit, SlotEdit, StackEdit},
     services::stationary_energy::{RECEIVE, StoreQuote, settlement},
 };
 
@@ -27,7 +27,9 @@ use crate::{
     RUNTIME, Request, Runtime, Stack,
     autocrafting::now_millis,
     disk::{self, Disk},
-    energy, fluid_storage, grid_preferences,
+    energy,
+    fluid_storage::{self, ContainerMove, ContainerSource},
+    grid_preferences,
     grid_search::{
         self,
         catalogue::{self, Layout, Page, Target},
@@ -243,6 +245,20 @@ impl Carrier {
         }
     }
 
+    fn same_block(&self, api: Runtime, world: World<'_>) -> Option<Self> {
+        let Self::Block { site, snapshot } = self else {
+            return None;
+        };
+        let current = world.entity_snapshot(*site)?;
+        let wanted = block_id(api, snapshot.state)?;
+        (current.incarnation == snapshot.incarnation
+            && block_id(api, current.state) == Some(wanted))
+        .then_some(Self::Block {
+            site: *site,
+            snapshot: current,
+        })
+    }
+
     fn live(
         &self,
         api: Runtime,
@@ -254,15 +270,9 @@ impl Carrier {
             Self::Block { site, snapshot }
                 if within_reach(player, world.dimension_id()?, *site) =>
             {
-                let current = world.entity_snapshot(*site)?;
-                (current.incarnation == snapshot.incarnation
-                    && current.nbt == snapshot.nbt
-                    && block_id(api, current.state) == block_id(api, snapshot.state)
-                    && block_id(api, current.state).is_some())
-                .then_some(Self::Block {
-                    site: *site,
-                    snapshot: current,
-                })
+                let current = self.same_block(api, world)?;
+                matches!(&current, Self::Block { snapshot: fresh, .. } if fresh.nbt == snapshot.nbt)
+                    .then_some(current)
             }
             Self::Item { slot, stack } => {
                 let current = Stack::parse(&entity.player_inventory_stack(*slot)?)?;
@@ -373,6 +383,386 @@ impl Grid {
         matches!(self.carrier, Carrier::Block { site: open, .. } if open == site)
     }
 
+    pub(crate) fn is_placed(&self) -> bool {
+        matches!(self.carrier, Carrier::Block { .. })
+    }
+
+    // Keeping a view attached to the same device is not permission to spend
+    // against a newer disk image. Actions still use Carrier::live.
+    fn placed_view(&self, api: Runtime, world: World<'_>) -> Option<Carrier> {
+        let Carrier::Block { snapshot, .. } = &self.carrier else {
+            return None;
+        };
+        let current = self.carrier.same_block(api, world)?;
+        let Carrier::Block {
+            snapshot: fresh, ..
+        } = &current
+        else {
+            return None;
+        };
+        if fresh.nbt != snapshot.nbt {
+            let tier = |carrier: &Carrier| -> Option<Option<disk::Tier>> {
+                Some(
+                    carrier
+                        .state()?
+                        .disk
+                        .and_then(|disk| disk::Tier::from_item(&disk.id)),
+                )
+            };
+            // Item/Fluid and empty/installed views have different control masks.
+            if tier(&self.carrier)? != tier(&current)? {
+                return None;
+            }
+        }
+        Some(current)
+    }
+
+    pub(crate) fn live_projection(&self, api: Runtime, world: World<'_>) -> Option<Self> {
+        let Carrier::Block { snapshot, .. } = &self.carrier else {
+            return None;
+        };
+        let carrier = self.placed_view(api, world)?;
+        let Carrier::Block {
+            snapshot: fresh, ..
+        } = &carrier
+        else {
+            return None;
+        };
+        (fresh.nbt != snapshot.nbt || fresh.state != snapshot.state).then(|| Self {
+            carrier,
+            deposit: self.deposit,
+            entries: Vec::new(),
+        })
+    }
+
+    pub(crate) fn container_fluid(&self) -> bool {
+        !self.deposit
+            && (self.is_placed() || moddedmc_api::multi_entity_cas::require_menu_player().is_ok())
+            && self
+                .carrier
+                .state()
+                .and_then(|state| disk::Tier::from_item(&state.disk?.id))
+                .is_some_and(disk::Tier::fluid)
+    }
+
+    pub(crate) fn held_items(&self) -> bool {
+        !self.deposit
+            && !self.is_placed()
+            && multi_entity_cas::require_menu_player().is_ok()
+            && self
+                .carrier
+                .state()
+                .and_then(|state| disk::Tier::from_item(&state.disk?.id))
+                .is_some_and(|tier| !tier.fluid())
+    }
+
+    pub(crate) fn held_item_click(&self, api: Runtime, ctx: &GhostClick<'_>) {
+        let _ = ctx
+            .player
+            .with_entity_context(|_, entity| self.settle_held_item_click(api, ctx, entity));
+    }
+
+    fn settle_held_item_click(
+        &self,
+        api: Runtime,
+        ctx: &GhostClick<'_>,
+        entity: Entity<'_>,
+    ) -> Option<()> {
+        let action = Action {
+            player: ctx.player,
+            world: ctx.world,
+            inventory: ctx.inventory,
+            tag: 0,
+            quick_move: ctx.kind == GhostClickKind::QuickMove,
+        };
+        let carrier = self.carrier.live(api, ctx.world, entity, &ctx.player)?;
+        let mut state = carrier.state()?;
+        let creative = carrier.creative(api);
+        let Carrier::Item {
+            slot: device,
+            stack,
+        } = carrier
+        else {
+            return None;
+        };
+        let mut disk = disk::load_cartridge(state.disk.as_ref()?)?;
+        if disk.tier.fluid() || !state.active(creative, None) {
+            return None;
+        }
+        let saved = player_transactions::require_archive_transfers()
+            .ok()?
+            .snapshot(entity)?;
+        let cursor = ctx.cursor.unwrap_or_default();
+        if cursor != saved.cursor {
+            return None;
+        }
+        let mut cursor_after = cursor.to_vec();
+        let mut carried_edits = Vec::new();
+        let source = ctx.player_slot;
+        let row = ctx.slot.filter(|&row| row < catalogue::CAPACITY);
+        let insertion = source.is_some() || !cursor.is_empty();
+        let touched = if insertion {
+            let before = if let Some(source) = source {
+                if !action.quick_move || source >= 36 || source as u32 == device {
+                    return None;
+                }
+                let before = saved.slots.get(source)?.as_slice();
+                (ctx.stack? == before).then_some(before)?
+            } else {
+                // Release Grid.canInsert checks the mouse button and carried
+                // item, not Shift. Shift only routes an empty-cursor extraction.
+                if row.is_none()
+                    || !matches!(ctx.kind, GhostClickKind::Pickup | GhostClickKind::QuickMove)
+                    || !matches!(ctx.button, 0 | 1)
+                {
+                    return None;
+                }
+                cursor
+            };
+            let incoming = Stack::parse(before)?;
+            if is_item(&incoming.id) {
+                return None;
+            }
+            let wanted = if source.is_none() && ctx.button == 1 {
+                1
+            } else {
+                incoming.count
+            };
+            let moved = disk.insert(&incoming, wanted);
+            if moved == 0 {
+                return None;
+            }
+            let remaining = if moved == incoming.count {
+                Vec::new()
+            } else {
+                incoming.with_count(incoming.count - moved)?
+            };
+            if let Some(source) = source {
+                carried_edits.push(player_storage::Edit {
+                    slot: source as u32,
+                    before: before.to_vec(),
+                    after: remaining,
+                });
+            } else {
+                cursor_after = remaining;
+            }
+            incoming
+        } else {
+            let Entry::Stored(sample, shown) = self.entries.get(row?)? else {
+                return None;
+            };
+            let limit = api.stacks.info(&sample.raw)?.max_count;
+            let display = Stack::parse(ctx.stack?)?;
+            let count = (*shown).min(u64::from(limit)) as u32;
+            if !display.same_item(sample) || display.count != count || count == 0 {
+                return None;
+            }
+            let wanted = match ctx.button {
+                0 => count,
+                1 => (count / 2).max(1),
+                _ => return None,
+            };
+            let (result, moved) = if action.quick_move {
+                let inventory = saved
+                    .slots
+                    .get(..36)?
+                    .iter()
+                    .map(|before| (!before.is_empty()).then(|| before.clone()))
+                    .collect::<Vec<_>>();
+                let offered = Stack::parse(&sample.with_count(wanted)?)?;
+                let (edits, moved) = player_storage::plan_up_to(&inventory, &offered, limit)?;
+                carried_edits = edits;
+                (offered, moved)
+            } else {
+                if ctx.kind != GhostClickKind::Pickup {
+                    return None;
+                }
+                cursor_after = sample.with_count(wanted)?;
+                (sample.clone(), wanted)
+            };
+            if disk.withdraw(&result, moved) != moved {
+                return None;
+            }
+            result
+        };
+        disk.track(&touched, ctx.player.name(), now_millis());
+        state.disk_changed(&disk)?;
+        let costs = portable_energy();
+        state.spend(
+            creative,
+            if insertion {
+                costs.insert
+            } else {
+                costs.extract
+            },
+        );
+        let replacement = item_with_state(&stack, &state)?;
+        let next = Stack::parse(&replacement)?;
+        let mut edits = carried_edits
+            .iter()
+            .map(|edit| SlotEdit {
+                slot: edit.slot,
+                expected: &edit.before,
+                replacement: &edit.after,
+            })
+            .collect::<Vec<_>>();
+        edits.push(SlotEdit {
+            slot: device,
+            expected: &stack.raw,
+            replacement: &replacement,
+        });
+        if !edits
+            .iter()
+            .any(|edit| edit.slot == u32::from(saved.selected))
+        {
+            let selected = saved.slots.get(usize::from(saved.selected))?;
+            edits.push(SlotEdit {
+                slot: u32::from(saved.selected),
+                expected: selected,
+                replacement: selected,
+            });
+        }
+        multi_entity_cas::require_menu_player()
+            .ok()?
+            .compare(
+                ctx.world,
+                entity,
+                PlayerMenuEdit {
+                    menu: (api.matrix_kind, ctx.inventory),
+                    selected: saved.selected,
+                    cursor: StackEdit {
+                        expected: cursor,
+                        replacement: &cursor_after,
+                    },
+                    slots: &edits,
+                },
+            )
+            .then_some(())?;
+        catalogue::redraw_portable(
+            api,
+            &action,
+            Self {
+                carrier: Carrier::Item {
+                    slot: device,
+                    stack: next,
+                },
+                deposit: false,
+                entries: Vec::new(),
+            },
+        )
+    }
+
+    pub(crate) fn shift_container(&self, api: Runtime, ctx: &GhostClick<'_>) {
+        let Some(source) = ContainerSource::shift(ctx) else {
+            return;
+        };
+        let action = Action {
+            player: ctx.player,
+            world: ctx.world,
+            inventory: ctx.inventory,
+            tag: 0,
+            quick_move: true,
+        };
+        let _ = ctx.player.with_entity_context(|_, entity| {
+            self.container_click(api, &action, entity, source, None)
+        });
+    }
+
+    fn container_click(
+        &self,
+        api: Runtime,
+        ctx: &Action<'_>,
+        entity: Entity<'_>,
+        source: ContainerSource<'_>,
+        record: Option<&fluid_storage::Record>,
+    ) -> Option<()> {
+        let world = ctx.world;
+        let carrier = self.carrier.live(api, world, entity, &ctx.player)?;
+        let mut state = carrier.state()?;
+        let creative = carrier.creative(api);
+        if !state.active(creative, carrier.signal(world)) {
+            return None;
+        }
+        let movement = ContainerMove::inspect(source.observed(), record)?;
+        let (amount, replacement, mut disk) = movement.prepare(|amount| {
+            let mut disk = disk::load_cartridge(state.disk.as_ref()?)?;
+            let moved = fluid_storage::change_disk(
+                &mut disk,
+                &movement.resource,
+                u64::from(amount),
+                movement.into_grid,
+            );
+            (moved > 0).then_some((u32::try_from(moved).ok()?, disk))
+        })?;
+        fluid_storage::track(
+            &mut disk,
+            &movement.resource,
+            ctx.player.name(),
+            now_millis(),
+        );
+        state.disk_changed(&disk)?;
+        let costs = portable_energy();
+        state.spend(
+            creative,
+            if movement.into_grid {
+                costs.insert
+            } else {
+                costs.extract
+            },
+        );
+        let mut next = self.clone();
+        next.carrier = match carrier {
+            Carrier::Block { site, snapshot } => {
+                let bytes = block_replacement(api, &snapshot, &state)?;
+                fluid_storage::settle_container_menu(
+                    api,
+                    ctx,
+                    entity,
+                    source,
+                    &replacement,
+                    &[Participant {
+                        position: site,
+                        expected: &snapshot,
+                        replacement: &bytes,
+                    }],
+                    None,
+                )?;
+                let current = world.entity_snapshot(site)?;
+                refresh(api, world, site, &current, &state);
+                Carrier::Block {
+                    site,
+                    snapshot: world.entity_snapshot(site)?,
+                }
+            }
+            Carrier::Item { slot, stack } => {
+                let bytes = item_with_state(&stack, &state)?;
+                let updated = Stack::parse(&bytes)?;
+                fluid_storage::settle_held_container_menu(
+                    api,
+                    ctx,
+                    entity,
+                    source,
+                    &replacement,
+                    SlotEdit {
+                        slot,
+                        expected: &stack.raw,
+                        replacement: &bytes,
+                    },
+                )?;
+                Carrier::Item {
+                    slot,
+                    stack: updated,
+                }
+            }
+        };
+        ctx.player.action_bar(&if movement.into_grid {
+            format!("Stored {amount} mB in fluid storage")
+        } else {
+            format!("Extracted {amount} mB from fluid storage")
+        });
+        catalogue::redraw_portable(api, ctx, next)
+    }
+
     pub fn valid(
         &self,
         api: Runtime,
@@ -380,6 +770,11 @@ impl Grid {
         player: &Player<'_>,
         opening: bool,
     ) -> bool {
+        if let Carrier::Block { site, .. } = &self.carrier {
+            return world.dimension_id().is_some_and(|dimension| {
+                within_reach(player, dimension, *site) && self.placed_view(api, world).is_some()
+            });
+        }
         (opening && self.carrier.slot().is_some())
             || player
                 .with_entity_context(|_, entity| {
@@ -484,11 +879,35 @@ impl Grid {
         layout.title = if creative {
             "Creative Portable Grid".to_owned()
         } else {
-            format!(
+            let label = format!(
                 "Portable Grid - {} / {} FE",
                 state.energy,
                 portable_energy().capacity
-            )
+            );
+            if self.deposit {
+                label
+            } else {
+                // The hopper is our own read-only mode button, never a player's
+                // item. Publish the changing label on that same screen without
+                // opening again (which would move the paid cursor).
+                let mut button: Compound =
+                    fastnbt::from_bytes(layout.slots[47].as_deref()?).ok()?;
+                let Value::Compound(components) = button.get_mut("components")? else {
+                    return None;
+                };
+                components.insert(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(Compound::from([(
+                        "moddedmc:screen_state".into(),
+                        Value::Compound(Compound::from([(
+                            "search_title".into(),
+                            Value::String(label.clone()),
+                        )])),
+                    )])),
+                );
+                layout.slots[47] = Some(fastnbt::to_bytes(&button).ok()?);
+                format!("moddedmc:screen/moddedmc:search_status_47|{label}")
+            }
         };
         Some(layout)
     }
@@ -513,6 +932,28 @@ impl Grid {
         } else {
             Vec::new()
         };
+        if self.container_fluid() && !cursor.is_empty() {
+            if !ctx.quick_move
+                && let Some(index) = ctx.tag.checked_sub(CONTENT).map(|index| index as usize)
+                && index < catalogue::CAPACITY
+            {
+                let record = match self.entries.get(index) {
+                    Some(Entry::Fluid(record)) => Some(record),
+                    _ => None,
+                };
+                return self.container_click(
+                    api,
+                    ctx,
+                    entity,
+                    ContainerSource {
+                        cursor: &cursor,
+                        physical: None,
+                    },
+                    record,
+                );
+            }
+            return None;
+        }
         let carrier = self.carrier.live(api, world, entity, &ctx.player)?;
         let mut state = carrier.state()?;
         let mut deposit = self.deposit;

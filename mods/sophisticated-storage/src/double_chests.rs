@@ -87,6 +87,10 @@ impl<'a> Chest<'a> {
     }
 }
 
+pub(crate) fn single_state(state: u32) -> Option<u32> {
+    Chest::read(&API.get()?.content.describe_state(state)?)?.with_half(SINGLE)
+}
+
 pub(crate) fn is_double(state: u32) -> bool {
     API.get()
         .and_then(|api| api.content.describe_state(state))
@@ -170,7 +174,6 @@ pub(crate) fn sneak_placement(p: &Placement<'_>, storage: &Storage, wet: bool) -
         || chest.facing % 2 == direction % 2
         || packing::is_packed_bytes(&neighbor.nbt)
         || crate::linked_storage::has_marker(&neighbor.nbt)
-        || crate::compression::blocks_fallback(&neighbor.nbt)
     {
         return None;
     }
@@ -231,7 +234,6 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
             || !chest.matches(other)
             || packing::is_packed_bytes(&neighbor.nbt)
             || crate::linked_storage::has_marker(&neighbor.nbt)
-            || crate::compression::blocks_fallback(&neighbor.nbt)
         {
             continue;
         }
@@ -240,7 +242,7 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
         } else {
             ((other_pos, &neighbor), (pos, &current))
         };
-        let Some((left_data, right_data)) = join_upgrades(left, right) else {
+        let Some((left_data, right_data)) = join_upgrades(world, left, right) else {
             continue;
         };
         let (Some(next), Some(next_other)) = (chest.with_half(half), other.with_half(other_half))
@@ -288,7 +290,11 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
     }
 }
 
-fn join_upgrades(left: &EntitySnapshot, right: &EntitySnapshot) -> Option<(Vec<u8>, Vec<u8>)> {
+fn join_upgrades(
+    world: World<'_>,
+    left: &EntitySnapshot,
+    right: &EntitySnapshot,
+) -> Option<(Vec<u8>, Vec<u8>)> {
     let storage = storage(right.state)?;
     let mut left: Compound = fastnbt::from_bytes(&left.nbt).ok()?;
     let mut right: Compound = fastnbt::from_bytes(&right.nbt).ok()?;
@@ -304,7 +310,14 @@ fn join_upgrades(left: &EntitySnapshot, right: &EntitySnapshot) -> Option<(Vec<u
     if tier_changed {
         locking::set_tier(&mut left, tier);
     }
-    if !moved && !synchronized && !tier_changed && !size_changed && !left_size_changed {
+    let compression = crate::compression::rebind_on_join(world, storage, &mut left, &mut right)?;
+    if !moved
+        && !synchronized
+        && !tier_changed
+        && !size_changed
+        && !left_size_changed
+        && !compression
+    {
         return Some((Vec::new(), Vec::new()));
     }
     if moved {
@@ -393,19 +406,6 @@ impl Container {
         if packing::is_packed(&data) {
             return None;
         }
-        if crate::linked_storage::is_marked(&data) {
-            let bank = crate::linked_storage::SharedBank::read(world, pos, storage, &data)?;
-            let slots = bank.inventory()?.capacity();
-            return Some(Self {
-                position: pos,
-                snapshot,
-                storage: bank.profile(),
-                other: None,
-                shared: Some(bank),
-                primary_slots: slots,
-                secondary_slots: 0,
-            });
-        }
         let slots = crate::upgrade_slots::inventory_count(storage, &data);
         if storage.family == Family::Chest {
             let description = api.content.describe_state(snapshot.state)?;
@@ -421,53 +421,105 @@ impl Container {
                 }) {
                     let other = world.entity_snapshot(other_pos)?;
                     let other_data: Compound = fastnbt::from_bytes(&other.nbt).ok()?;
-                    if other.state != other_state || packing::is_packed(&other_data) {
+                    let secondary = if chest.half == LEFT {
+                        &data
+                    } else {
+                        &other_data
+                    };
+                    if other.state != other_state
+                        || packing::is_packed(&other_data)
+                        || crate::compression::has_mode(secondary)
+                    {
+                        // A joined shape cannot expose the old left partition
+                        // while the paid upgrade is still being moved.
                         return None;
                     }
                     let other_slots = crate::upgrade_slots::inventory_count(storage, &other_data);
-                    return Some(if chest.half == RIGHT {
-                        Self {
-                            position: pos,
-                            snapshot,
-                            storage,
-                            other: Some((other_pos, other)),
-                            shared: None,
-                            primary_slots: slots,
-                            secondary_slots: other_slots,
-                        }
+                    let (
+                        (position, primary, main, primary_slots),
+                        (tail, secondary, side, secondary_slots),
+                    ) = if chest.half == RIGHT {
+                        (
+                            (pos, snapshot, data, slots),
+                            (other_pos, other, other_data, other_slots),
+                        )
                     } else {
-                        Self {
-                            position: other_pos,
-                            snapshot: other,
-                            storage,
-                            other: Some((pos, snapshot)),
-                            shared: None,
-                            primary_slots: other_slots,
-                            secondary_slots: slots,
+                        (
+                            (other_pos, other, other_data, other_slots),
+                            (pos, snapshot, data, slots),
+                        )
+                    };
+                    let shared = if crate::linked_storage::is_marked(&main) {
+                        crate::linked_storage::same_pair(&main, &side)?;
+                        Some(crate::linked_storage::SharedBank::read(
+                            world, position, storage, &main,
+                        )?)
+                    } else {
+                        if crate::linked_storage::belongs_to_pair(&main)
+                            || crate::linked_storage::belongs_to_pair(&side)
+                            || crate::linked_storage::is_marked(&side)
+                        {
+                            return None;
                         }
+                        None
+                    };
+                    let (storage, primary_slots, secondary_slots) = if let Some(bank) = &shared {
+                        (bank.profile(), bank.inventory()?.capacity(), 0)
+                    } else {
+                        (storage, primary_slots, secondary_slots)
+                    };
+                    return Some(Self {
+                        position,
+                        snapshot: primary,
+                        storage,
+                        other: Some((tail, secondary)),
+                        shared,
+                        primary_slots,
+                        secondary_slots,
                     });
                 }
             }
         }
+        if crate::linked_storage::belongs_to_pair(&data)
+            || crate::linked_storage::is_pair_primary(&data)
+        {
+            return None;
+        }
+        let shared = if crate::linked_storage::is_marked(&data) {
+            Some(crate::linked_storage::SharedBank::read(
+                world, pos, storage, &data,
+            )?)
+        } else {
+            None
+        };
+        let (storage, slots) = if let Some(bank) = &shared {
+            (bank.profile(), bank.inventory()?.capacity())
+        } else {
+            (storage, slots)
+        };
         Some(Self {
             position: pos,
             snapshot,
             storage,
             other: None,
-            shared: None,
+            shared,
             primary_slots: slots,
             secondary_slots: 0,
         })
     }
 
     pub(crate) fn state_at(&self, pos: Pos) -> Option<u32> {
+        self.cell_at(pos).map(|cell| cell.state)
+    }
+
+    pub(crate) fn cell_at(&self, pos: Pos) -> Option<&EntitySnapshot> {
         if self.position == pos {
-            Some(self.snapshot.state)
+            Some(&self.snapshot)
         } else {
             self.other
                 .as_ref()
                 .filter(|(other_pos, _)| *other_pos == pos)
-                .map(|(_, other)| other.state)
+                .map(|(_, other)| other)
         }
     }
 
@@ -598,6 +650,7 @@ impl Container {
                 world,
                 self.position,
                 &self.snapshot,
+                self.other.as_ref(),
                 inventory,
                 Some(transfer),
             )
@@ -608,7 +661,14 @@ impl Container {
     pub(crate) fn commit(&self, world: World<'_>, inventory: Inventory) -> bool {
         if let Some(bank) = &self.shared {
             return bank
-                .commit(world, self.position, &self.snapshot, inventory, None)
+                .commit(
+                    world,
+                    self.position,
+                    &self.snapshot,
+                    self.other.as_ref(),
+                    inventory,
+                    None,
+                )
                 .unwrap_or(false);
         }
         self.commit_with(inventory, |participants| {

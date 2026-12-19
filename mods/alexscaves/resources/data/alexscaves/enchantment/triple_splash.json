@@ -17,5 +17,8 @@
   "anvil_cost": 4,
   "slots": [
     "mainhand"
+  ],
+  "exclusive_set": [
+    "alexscaves:bouncing_bolt"
   ]
 }

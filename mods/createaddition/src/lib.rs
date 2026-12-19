@@ -18,6 +18,7 @@ mod item_charge;
 mod liquid_burner;
 mod machines;
 mod portable_energy;
+mod release_fluids;
 mod release_item_catalog;
 mod release_layouts;
 mod release_machine_recipes;

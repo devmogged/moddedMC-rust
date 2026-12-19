@@ -1,0 +1,143 @@
+# Buy one real Compression Upgrade from either side of an ordinary paired chest.
+mods target/mods/sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:smooth_stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity tester hotbar.5 with sophisticatedstorage:copper_chest 2
+bot hotbar 5
+bot look 0 25
+bot place 1025 99 1025 up
+bot place 1026 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 100 1025 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false]
+cmd data merge block 1026 100 1025 {Items:[{Slot:1b,id:"minecraft:packed_ice",count:2},{Slot:6b,id:"minecraft:redstone",count:7,components:{"minecraft:custom_data":{PairCompression:21}}}]}
+cmd data merge block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairCompression:22}}}]}
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={PairCompression:23}] 2
+bot hotbar 8
+bot use 1025 100 1025 north
+bot expect inventory-within 10 slot 81 sophisticatedstorage:compression_upgrade 2
+await 10 expect inventory ok slot 81 sophisticatedstorage:compression_upgrade 2
+bot inventory-click 81 shift-left
+await-cmd 8 ^Test passed$ && execute if data block 1026 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairCompression:23}}}] unless data block 1025 100 1025 UpgradeItems[0] if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1}]
+bot expect inventory-within 10 slot 2 minecraft:ice 18
+await 10 expect inventory ok slot 2 ice 18
+bot inventory-close
+cmd tp tester 1026.5 100 1023.5
+await 10 \[bot\] teleported to .*1026\.5.*1023\.5
+bot use 1026 100 1025 north
+bot expect inventory-within 10 slot 2 minecraft:ice 18
+await 10 expect inventory ok slot 2 ice 18
+bot inventory-click 2 left
+bot expect inventory-within 10 cursor minecraft:ice 18
+await 10 expect inventory ok cursor ice 18
+await-cmd 8 ^Test passed$ && execute unless data block 1026 100 1025 Items[{Slot:1b}] if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairCompression:22}}}]
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+bot expect inventory-within 10 slot 2 minecraft:ice 18
+await 10 expect inventory ok slot 2 ice 18
+await-cmd 8 ^Test passed$ && execute if data block 1026 100 1025 Items[{Slot:1b,id:"minecraft:packed_ice",count:2}]
+bot inventory-click 45 shift-left
+await-cmd 8 ^Test passed$ && execute unless data block 1026 100 1025 UpgradeItems[0] if data entity tester Inventory[{id:"sophisticatedstorage:compression_upgrade",count:2,components:{"minecraft:custom_data":{PairCompression:23}}}]
+bot expect inventory-within 10 slot 1 minecraft:packed_ice 2
+await 10 expect inventory ok slot 1 packed_ice 2
+bot inventory-click 81 shift-left
+bot expect inventory-within 10 slot 2 minecraft:ice 18
+await 10 expect inventory ok slot 2 ice 18
+bot inventory-click 53 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 10 expect inventory ok slot 0 diamond 3
+bot inventory-click 0 right
+bot expect inventory-within 10 cursor minecraft:diamond 2
+await 10 expect inventory ok cursor diamond 2
+await-cmd 8 ^Test passed$ && execute if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairCompression:22}}}] if data block 1026 100 1025 Items[{Slot:1b,id:"minecraft:packed_ice",count:2}]
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+bot inventory-close
+# A second real pair lets us mine each orientation on an installed upgrade.
+cmd tp tester 1028.5 100 1023.5
+await 10 \[bot\] teleported to .*1028\.5.*1023\.5
+cmd item replace entity tester hotbar.5 with sophisticatedstorage:copper_chest 2
+bot hotbar 5
+bot look 0 25
+bot place 1028 99 1025 up
+bot place 1029 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1025 sophisticatedstorage:copper_chest[type=left] if block 1029 100 1025 sophisticatedstorage:copper_chest[type=right]
+cmd data merge block 1029 100 1025 {Items:[{Slot:1b,id:"minecraft:packed_ice",count:1},{Slot:7b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PairCompression:24}}}]}
+cmd data merge block 1028 100 1025 {Items:[{Slot:0b,id:"minecraft:copper_ingot",count:6,components:{"minecraft:custom_data":{PairCompression:25}}}]}
+bot hotbar 8
+bot use 1029 100 1025 north
+bot expect inventory-within 10 slot 81 sophisticatedstorage:compression_upgrade 1
+await 10 expect inventory ok slot 81 sophisticatedstorage:compression_upgrade 1
+bot inventory-click 81 shift-left
+await-cmd 8 ^Test passed$ && execute if data block 1029 100 1025 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairCompression:23}}}] unless data entity tester Inventory[{id:"sophisticatedstorage:compression_upgrade"}]
+bot expect inventory-within 10 slot 2 minecraft:ice 9
+await 10 expect inventory ok slot 2 ice 9
+bot inventory-close
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 100 1023.5
+await 10 \[bot\] teleported to .*1026\.5.*1023\.5
+bot hotbar 8
+bot use 1026 100 1025 north
+bot expect inventory-within 10 slot 2 minecraft:ice 18
+await 10 expect inventory ok slot 2 ice 18
+# The viewer's old two-cell menu cannot extract as another player mines its opposite half.
+botstart miner
+await 20 \[bot\] joined as miner
+cmd gamemode survival miner
+cmd tp miner 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity miner hotbar.0 with minecraft:netherite_axe
+bot hotbar 0
+bot dig start 1025 100 1025 north
+wait 3
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 minecraft:air if block 1026 100 1025 sophisticatedstorage:copper_chest[type=single]
+botselect tester
+bot inventory-click 2 left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data block 1026 100 1025 Items[{Slot:1b,id:"minecraft:packed_ice",count:2}] if data block 1026 100 1025 Items[{Slot:6b,id:"minecraft:redstone",count:7,components:{"minecraft:custom_data":{PairCompression:21}}}] if data block 1026 100 1025 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1}] unless data entity tester Inventory[{id:"minecraft:ice"}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=100.5,z=1025.5,distance=..2,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairCompression:22}}}}]
+bot use 1026 100 1025 north
+bot expect inventory-within 10 slot 2 minecraft:ice 18
+await 10 expect inventory ok slot 2 ice 18
+bot inventory-click 2 left
+bot expect inventory-within 10 cursor minecraft:ice 18
+await 10 expect inventory ok cursor ice 18
+bot inventory-click 84 left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute unless data block 1026 100 1025 Items[{Slot:1b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:ice",count:18}]
+# Removing the primary pays its original upgrade and physical stock beside the surviving cargo.
+botselect miner
+cmd tp miner 1029.5 100 1023.5
+await 10 \[bot\] teleported to .*1029\.5.*1023\.5
+bot dig start 1029 100 1025 north
+wait 3
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 1029 100 1025 minecraft:air if block 1028 100 1025 sophisticatedstorage:copper_chest[type=single] if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:copper_ingot",count:6,components:{"minecraft:custom_data":{PairCompression:25}}}] unless data block 1028 100 1025 UpgradeItems[0]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1029.5,y=100.5,z=1025.5,distance=..2,nbt={Item:{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairCompression:23}}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1029.5,y=100.5,z=1025.5,distance=..2,nbt={Item:{id:"minecraft:packed_ice",count:1}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1029.5,y=100.5,z=1025.5,distance=..2,nbt={Item:{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PairCompression:24}}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1029.5,y=100.5,z=1025.5,distance=..2,nbt={Item:{id:"minecraft:ice"}}]
+reject-log (?i)panicked|failed to commit|failed.*recovery
+bot quit
+botselect tester
+bot quit
+stop

@@ -1,0 +1,72 @@
+# Real paid Wireless Fluid Grid moves the marked container, fluid and FE together.
+mods target/mods/create.mmc target/mods/railways.mmc target/mods/refinedstorage.mmc
+start
+cmd forceload add -8 -8 8 8
+await-cmd 20 ^Test passed && execute if loaded 0 150 0
+cmd difficulty peaceful
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 154 7 minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 1 150 0 refinedstorage:64b_fluid_storage_block
+cmd setblock 0 150 1 refinedstorage:wireless_transmitter[facing=north]
+cmd data merge block 1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:63607L}]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 -2.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":15L,WirelessMark:95}]
+cmd item replace entity tester hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,Marker:71}]
+cmd item replace entity tester hotbar.2 with railways:empty_paint_pitcher[minecraft:custom_data={Marker:72}]
+cmd item replace entity tester hotbar.3 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:2,Marker:73}]
+bot hotbar 0
+bot use 0 150 0 north
+await 10 Wireless Grid bound to this Controller
+bot use-item main
+bot expect inventory-within 10 slot 48 minecraft:water_bucket 1
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,WirelessMark:95}}}]
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:lava_bucket 1
+await 8 expect inventory ok slot 0 lava_bucket 1
+# One 5 FE debit for a real partial provider transfer, even with the selected Grid in hand.
+bot inventory-click 82 shift-left
+await-cmd 8 ^Test passed && execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:375L}] if data entity tester Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:1,Marker:71}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":5L,WirelessMark:95}}}]
+bot inventory-click 84 shift-left
+wait 0.5
+await-cmd 8 ^Test passed && execute unless data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"}}] if data entity tester Inventory[{Slot:3b,id:"railways:blue_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:2,Marker:73}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":5L}}}]
+bot inventory-click 83 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+bot expect inventory-within 8 slot 0 minecraft:bucket 1
+bot inventory-click 0 left
+await 8 Extracted 375 mB
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 8 expect inventory ok cursor railways:red_paint_pitcher 1
+bot expect inventory-within 8 slot 0 minecraft:air 0
+bot expect inventory-within 8 slot 1 minecraft:air 0
+bot inventory-click 83 left
+await-cmd 8 ^Test passed && execute unless data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint"}] if data entity tester Inventory[{Slot:2b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:3,Marker:72}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":0L,WirelessMark:95}}}]
+bot inventory-close
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 ^Test passed && execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:63607L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint"}] if data entity tester Inventory[{Slot:2b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:3,Marker:72}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":0L,WirelessMark:95}}}]
+bot expect inventory-within 12 slot 36 refinedstorage:wireless_grid 1
+await 12 expect inventory ok slot 36 .*wireless_grid 1
+# On reconnect wait for actual selected-slot packets before the item-use packet.
+bot hotbar 8
+await-cmd 8 ^Test passed && execute if data entity tester {SelectedItemSlot:8}
+bot hotbar 0
+await-cmd 8 ^Test passed && execute if data entity tester {SelectedItemSlot:0}
+wait 1
+bot use-item main
+bot expect inventory-within 8 menu 90
+bot expect inventory-within 8 slot 48 minecraft:air 0
+wait 1
+bot inventory-close
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop

@@ -140,6 +140,7 @@ def discover(methods):
 
 def scan(jar, *, digest=None, owner=None):
     from port_arch_factories import REGISTER_MARKER, links
+    from port_neo_block_items import links as neo_links
     from port_factory_block_entities import resolve as block_entity_evidence
     from port_factory_components import resolve as component_evidence
     from port_factory_compost import evidence as compost_evidence
@@ -174,7 +175,7 @@ def scan(jar, *, digest=None, owner=None):
         report["component_codec_fields"] = components
     if serializers := serializer_evidence(release, rows):
         report["serializer_holder_fields"] = serializers
-    if paired := links(rows, methods, release.hashes):
+    if paired := links(rows, methods, release.hashes) + neo_links(rows, methods, release.hashes):
         report["block_item_links"] = paired
         if conditional := compost_evidence(release, methods, paired):
             report["guarded_compost"] = conditional

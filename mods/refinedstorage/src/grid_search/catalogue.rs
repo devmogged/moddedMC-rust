@@ -11,7 +11,10 @@ use moddedmc_api::{
 };
 use std::{
     collections::HashMap,
-    sync::{Arc, LazyLock, Mutex, atomic::Ordering},
+    sync::{
+        Arc, LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 pub(crate) const CAPACITY: usize = 45;
@@ -102,6 +105,12 @@ struct View {
 static VIEWS: LazyLock<Mutex<HashMap<u64, Arc<View>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+static HAS_PLACED: AtomicBool = AtomicBool::new(false);
+
+fn placed(view: &View) -> bool {
+    matches!(&view.target, Target::Portable(grid) if grid.is_placed())
+}
+
 fn get(id: u64) -> Option<Arc<View>> {
     VIEWS.lock().ok()?.get(&id).cloned()
 }
@@ -163,12 +172,20 @@ pub(crate) fn open(
     };
     let layout = view.draw(api, world, player)?;
     let searchable = view.searchable();
-    let wired_fluids = matches!(&view.target, Target::Fluid(grid) if grid.wired());
+    let fluids = match &view.target {
+        Target::Fluid(_) => true,
+        Target::Portable(grid) => grid.container_fluid(),
+    };
+    let portable_items = matches!(&view.target, Target::Portable(grid) if grid.held_items());
     let portable_withdrawal = matches!(&view.target, Target::Portable(grid) if !grid.deposit);
+    let stock_cells = (1 << CAPACITY) - 1;
     let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     {
         let mut views = VIEWS.lock().ok()?;
         views.retain(|_, saved| saved.owner != view.owner && saved.expires >= now);
+        if placed(&view) {
+            HAS_PLACED.store(true, Ordering::Release);
+        }
         views.insert(id, Arc::new(view));
     }
     let previous = OPENING.replace(Some(id));
@@ -186,14 +203,23 @@ pub(crate) fn open(
         || Some(layout.slots),
     );
     let opened = opened
-        && (!(portable_withdrawal || wired_fluids)
+        && (!((portable_withdrawal && !portable_items) || fluids)
             || api
                 .result_actions
-                .allow(player, api.matrix_kind, id, (1 << CAPACITY) - 1))
-        && (!wired_fluids
-            || api
-                .catalogue
-                .allow(player, api.matrix_kind, id, 1 << CAPACITY, 0, true));
+                .allow(player, api.matrix_kind, id, stock_cells))
+        && (!(fluids || portable_items)
+            || api.catalogue.allow(
+                player,
+                api.matrix_kind,
+                id,
+                if portable_items {
+                    stock_cells
+                } else {
+                    1 << CAPACITY
+                },
+                0,
+                true,
+            ));
     if opened && searchable {
         // Attaching the search field validates the menu a second time, still
         // before the server writes a held Grid's opening debit to its slot.
@@ -263,12 +289,11 @@ pub(crate) fn redraw_fluid(
     inventory: u64,
 ) -> Option<()> {
     let view = get(inventory)?;
-    let Target::Fluid(grid) = &view.target else {
-        return None;
-    };
-    if !grid.wired() {
+    if !matches!(view.target, Target::Fluid(_)) {
         return None;
     }
+    // The last FE can pay the cursor. Redraw the existing view instead of
+    // opening another screen and implicitly moving or dropping that cursor.
     redraw(api, world, player, inventory, view, None)
 }
 
@@ -304,18 +329,106 @@ fn redraw(
     Some(())
 }
 
+/// One placed Grid can have more than one genuine viewer. Refresh the
+/// original authenticated views without re-opening or moving their cursors.
+pub(crate) fn tick_placed(api: Runtime, world: World<'_>, now: u64) {
+    if !now.is_multiple_of(4) || !HAS_PLACED.load(Ordering::Acquire) {
+        return;
+    }
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let Ok(_operation) = OPERATIONS.try_lock() else {
+        return;
+    };
+    let candidates = {
+        let Ok(mut views) = VIEWS.lock() else {
+            return;
+        };
+        views.retain(|_, view| view.expires >= now);
+        HAS_PLACED.store(views.values().any(|view| placed(view)), Ordering::Release);
+        views
+            .iter()
+            .filter(|(_, view)| view.dimension == dimension && placed(view))
+            .map(|(id, view)| (*id, Arc::clone(view)))
+            .collect::<Vec<_>>()
+    };
+    let mut players = None;
+    for (id, view) in candidates {
+        if !api.managed.is_open(world, api.matrix_kind, id) {
+            if let Ok(mut views) = VIEWS.lock()
+                && views
+                    .get(&id)
+                    .is_some_and(|actual| Arc::ptr_eq(actual, &view))
+            {
+                views.remove(&id);
+            }
+            continue;
+        }
+        let Target::Portable(grid) = &view.target else {
+            continue;
+        };
+        let Some(projection) = grid.live_projection(api, world) else {
+            continue;
+        };
+        for &entity_id in players
+            .get_or_insert_with(|| api.entities.players(world))
+            .iter()
+        {
+            let found = api.entities.with_entity(world, entity_id, |entity| {
+                let Some(player) = entity.as_player() else {
+                    return false;
+                };
+                if !view.valid(api, world, &player, false)
+                    || api.cursor.get(&player, api.matrix_kind, id).is_none()
+                {
+                    return false;
+                }
+                let _ = redraw(
+                    api,
+                    world,
+                    &player,
+                    id,
+                    Arc::clone(&view),
+                    Some(Target::Portable(projection.clone())),
+                );
+                true
+            });
+            if found == Some(true) {
+                break;
+            }
+        }
+    }
+}
+
 /// Called from the same validated ghost/catalogue hook as the wired Item Grid.
-pub(super) fn fluid_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
+pub(super) fn catalogue_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
     let Some(view) = get(ctx.inventory) else {
         return false;
     };
-    if let Target::Fluid(grid) = &view.target
-        && grid.wired()
+    if let Target::Portable(grid) = &view.target
+        && grid.held_items()
+    {
+        if ctx.context == matrix_menu::context(ctx.inventory)
+            && view.valid(api, ctx.world, &ctx.player, false)
+        {
+            grid.held_item_click(api, ctx);
+        }
+        return true;
+    }
+    let accepts = match &view.target {
+        Target::Fluid(grid) => !grid.depleted(&ctx.player, &view.dimension),
+        Target::Portable(grid) => grid.container_fluid(),
+    };
+    if accepts
         && ctx.context == matrix_menu::context(ctx.inventory)
         && view.valid(api, ctx.world, &ctx.player, false)
     {
         if ctx.player_slot.is_some() {
-            grid.shift_container(api, ctx);
+            match &view.target {
+                Target::Fluid(grid) => grid.shift_container(api, ctx),
+                Target::Portable(grid) => grid.shift_container(api, ctx),
+            }
         } else if ctx.kind == GhostClickKind::Pickup
             && ctx.slot == Some(CAPACITY)
             && ctx.button == 0
@@ -373,7 +486,9 @@ pub(crate) fn action(api: Runtime, ctx: &Action<'_>) -> bool {
     let Some(view) = get(ctx.inventory) else {
         return true;
     };
-    if !view.valid(api, ctx.world, &ctx.player, false) {
+    if !view.valid(api, ctx.world, &ctx.player, false)
+        || matches!(&view.target, Target::Fluid(grid) if grid.depleted(&ctx.player, &view.dimension))
+    {
         return true;
     }
     let page = &view.page;

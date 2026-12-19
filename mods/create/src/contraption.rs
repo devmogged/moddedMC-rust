@@ -422,6 +422,33 @@ fn mail_container_slots(items: &[Value]) -> Option<HashSet<i8>> {
     Some(occupied)
 }
 
+/// Create's released landing can displace a normal liquid; it only carries
+/// the source-water state into a SimpleWaterloggedBlock. Keep the existing
+/// conservative refusal for solids, flooded blocks and existing entities.
+fn landing_in_vanilla_liquid(world: World<'_>, position: Pos, expected: u32) -> Option<bool> {
+    let fluid = moddedmc_api::fluid_world::require()
+        .ok()?
+        .inspect(world, position)?;
+    let id = fluid.fluid.as_deref()?;
+    if fluid.state != expected
+        || !fluid.liquid_block
+        || fluid.waterlogged
+        || fluid.blocks_motion
+        || !matches!(
+            id,
+            "minecraft:water"
+                | "minecraft:flowing_water"
+                | "minecraft:lava"
+                | "minecraft:flowing_lava"
+        )
+        || !world.collision_shape(position)?.is_empty()
+        || world.block_movement_properties(position)?.has_block_entity
+    {
+        return None;
+    }
+    Some(fluid.source && id == "minecraft:water")
+}
+
 impl Blocks {
     /// Travel snapshots persist actors without replacing the carriage's cargo.
     pub(crate) fn copy_mounted_world_actor_state(&mut self, source: &Self) {
@@ -1422,6 +1449,7 @@ impl Blocks {
         };
         let mut tilted_doors = Vec::new();
         let mut addon_settlements = Vec::new();
+        let mut liquid_landing = false;
         let Some((mut place, saved_entities)) = targets
             .into_iter()
             .zip(&destination)
@@ -1429,13 +1457,12 @@ impl Blocks {
                 let entry = self.palette.get(block.palette_index())?;
                 let waterlog = entry.can_waterlog_on_placement();
                 let air = checks.is_air(previous);
-                if !air
-                    && (!waterlog
-                        || CONTENT.get()?.describe_state(previous)?.split('[').next()
-                            != Some("minecraft:water"))
-                {
-                    return None;
-                }
+                let still_water = if air {
+                    false
+                } else {
+                    liquid_landing = true;
+                    landing_in_vanilla_liquid(world, position, previous)?
+                };
                 if tank_runtime::is_tank_id(&entry.name) {
                     let (state, data) = tanks.remove(&position)?;
                     return Some((
@@ -1509,10 +1536,9 @@ impl Blocks {
                     state.properties.insert("powered".into(), "false".into());
                 }
                 if waterlog {
-                    let wet = !air && world.fluid_id(position)? == "minecraft:water";
                     state
                         .properties
-                        .insert("waterlogged".into(), wet.to_string());
+                        .insert("waterlogged".into(), still_water.to_string());
                 }
                 let mut flags = content::UPDATE_ALL;
                 if sliding_door::is_door(&entry.name) {
@@ -1593,7 +1619,21 @@ impl Blocks {
         // Cargo NBT remains aligned with the prefix; auxiliary cells have no
         // block entities and are never restored by the loop below.
         place.extend_from_slice(auxiliary);
-        if world.write_with_neighbor_shapes(&place) != place.len() {
+        // Keep the air-only hot path unchanged. For a liquid landing,
+        // re-read all actual cells after planning shapes and spawning glue;
+        // never feed an observed stale destination to the ordered writer.
+        let unchanged = |cells: &[Pos], expected: &[u32]| {
+            if cells.is_empty() {
+                return true;
+            }
+            let mut current = vec![UNLOADED_STATE; cells.len()];
+            world.read(cells, &mut current) && current == expected
+        };
+        if (liquid_landing
+            && !(unchanged(&positions, &destination)
+                && unchanged(&auxiliary_positions, &auxiliary_before)))
+            || world.write_with_neighbor_shapes(&place) != place.len()
+        {
             for id in glue_placed {
                 glue::discard(world, id);
             }

@@ -331,6 +331,10 @@ fn capacity(storage: &Storage, factors: impl Iterator<Item = f64>) -> u32 {
     (combined * 64.0).clamp(1.0, f64::from(i32::MAX)) as u32
 }
 
+pub(crate) fn proposed_limit(storage: &Storage, slots: &[Option<Compound>]) -> u32 {
+    capacity(storage, slots.iter().flatten().filter_map(factor))
+}
+
 pub(crate) fn base_limit(storage: &Storage, data: &Compound) -> u32 {
     let factors = installed(data).iter().filter_map(|upgrade| match upgrade {
         Value::Compound(stack) => factor(stack),
@@ -339,7 +343,7 @@ pub(crate) fn base_limit(storage: &Storage, data: &Compound) -> u32 {
     capacity(storage, factors)
 }
 
-fn fits(inventory: &Inventory, base_limit: u32) -> bool {
+pub(crate) fn fits(inventory: &Inventory, base_limit: u32) -> bool {
     let Some(api) = API.get() else { return false };
     inventory.batches().all(|(count, stack)| {
         api.stacks
@@ -366,11 +370,11 @@ fn supported_menu(stack: &Compound) -> bool {
 
 pub(crate) fn accepts(view: View, bytes: &[u8]) -> bool {
     decode_stack(bytes).as_ref().is_some_and(|stack| {
-        supported(stack)
-            || (view.partner == 0
-                && !view.compression
-                && view.kind != crate::upgrade_limits::Kind::Limited
-                && crate::compression::is_upgrade(stack))
+        if view.compression {
+            factor(stack).is_some()
+        } else {
+            supported(stack) || crate::compression::accepts(view, stack)
+        }
     })
 }
 
@@ -455,10 +459,7 @@ pub(crate) fn change_menu<'a>(
     }
     if after.iter().flatten().any(crate::compression::is_upgrade) {
         crate::compression::install_menu(world, container, inventory, &installed, &after)?;
-    } else if !fits(
-        inventory,
-        capacity(storage, after.iter().flatten().filter_map(factor)),
-    ) {
+    } else if !fits(inventory, proposed_limit(storage, &after)) {
         return None;
     }
     crate::upgrade_slots::remember(storage, inventory.entity_data_mut());
@@ -488,6 +489,13 @@ pub(crate) fn apply(
     stack.insert("count".into(), Value::Int(1));
     let success = || {
         let mut inventory = container.inventory()?;
+        let compressed = crate::compression::has_mode(inventory.entity_data());
+        if compressed
+            && (held_factor.is_none() || !crate::compression::admits_view(&container, &inventory))
+        {
+            return None;
+        }
+        let old_limit = base_limit(container.storage, inventory.entity_data());
         let mut upgrades = read_slots(
             inventory.entity_data(),
             crate::upgrade_slots::count(storage, inventory.entity_data()),
@@ -513,10 +521,7 @@ pub(crate) fn apply(
             }
             upgrades[slot] = Some(stack.clone());
             if held_factor.is_some_and(|factor| factor < 1.0)
-                && !fits(
-                    &inventory,
-                    capacity(storage, upgrades.iter().flatten().filter_map(factor)),
-                )
+                && !fits(&inventory, proposed_limit(storage, &upgrades))
             {
                 upgrades[slot] = None;
                 break;
@@ -525,6 +530,10 @@ pub(crate) fn apply(
         }
         if applied == 0 {
             return Some(false);
+        }
+        if compressed {
+            let limit = proposed_limit(container.storage, &upgrades);
+            crate::compression::resize(event.world, &mut inventory, old_limit, limit)?;
         }
         let consume = applied as i32;
         crate::upgrade_slots::remember(storage, inventory.entity_data_mut());

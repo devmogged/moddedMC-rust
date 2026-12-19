@@ -3294,6 +3294,10 @@ pub const ENTITY_NO_MOD_EQUIPMENT: u32 = 32768;
 /// A live vanilla zombie villager ready to begin curing (weak and not already
 /// converting). Older hosts leave the bit clear; this check never starts a cure.
 pub const ENTITY_ZOMBIE_CURE_READY: u32 = 1 << 16;
+/// A live native non-player living entity in its own burning state.
+pub const ENTITY_NONPLAYER_BURNING: u32 = 1 << 17;
+/// A live native non-player living entity in its own sprinting state.
+pub const ENTITY_NONPLAYER_SPRINTING: u32 = 1 << 18;
 
 pub const INTERACTION: &str = "moddedmc:interaction";
 
@@ -6285,6 +6289,47 @@ const _: () = {
     assert!(size_of::<MixedItemTransferV3>() == size_of::<MixedItemTransferV2>());
 };
 
+/// The exact selected native automation vehicle, in one loaded neighbouring cell.
+/// The identity is rechecked against that cell before either simulation or commit.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct AdjacentItemInventory {
+    pub entity: [u8; 16],
+    pub state: u32,
+    pub slots: u32,
+}
+
+/// Adds the vanilla automation-vehicle alternative to a missing sided block handler.
+#[repr(C)]
+pub struct MixedItemTransferV4 {
+    pub base: MixedItemTransferV3,
+    /// Select one eligible vehicle intersecting this exact cell, and emit occupied slots.
+    /// Returns false for unloaded cells and whenever a sided block handler exists.
+    pub adjacent: unsafe extern "C" fn(WorldRef, Pos, u8, *mut AdjacentItemInventory, Sink) -> bool,
+    /// Simulate crediting one slot of the selected vehicle, returning the accepted count.
+    pub adjacent_accepts:
+        unsafe extern "C" fn(WorldRef, Pos, *const AdjacentItemInventory, u32, Str) -> u32,
+    /// Settle the exact vehicle stack and the registered content preimages in one decision.
+    pub compare_adjacent: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u8,
+        *const AdjacentItemInventory,
+        u32,
+        Str,
+        Str,
+        bool,
+        *const ContentEntityEdit,
+        usize,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(MixedItemTransferV4, base) == 0);
+    assert!(
+        std::mem::offset_of!(MixedItemTransferV4, adjacent) == size_of::<MixedItemTransferV3>()
+    );
+};
 pub const GUARDED_ARCHIVE_TRANSFER: &str = "moddedmc:guarded_archive_transfer";
 
 /// Settle one native inventory slot and a saved archive under a loaded carrier guard.
@@ -6549,6 +6594,25 @@ pub struct MultiEntityCasV6 {
     ) -> bool,
 }
 
+/// Exact carried stacks and cursor in one registered managed player view.
+#[repr(C)]
+pub struct MenuPlayerEdit {
+    pub kind: u64,
+    pub inventory: u64,
+    pub cursor: StackCompare,
+    pub slots: *const PlayerSlotEdit,
+    pub slot_count: usize,
+    pub selected: u8,
+}
+
+/// Adds single-player result delivery without any world participants.
+#[repr(C)]
+pub struct MultiEntityCasV7 {
+    pub base: MultiEntityCasV6,
+    pub compare_menu_player:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const MenuPlayerEdit) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(MultiEntityCasV3, base) == 0);
     assert!(
@@ -6569,6 +6633,17 @@ const _: () = {
         std::mem::offset_of!(MultiEntityCasV6, compare_output) == size_of::<MultiEntityCasV5>()
     );
     assert!(size_of::<MultiEntityCasV6>() == size_of::<MultiEntityCasV5>() + size_of::<usize>());
+    assert!(std::mem::offset_of!(MultiEntityCasV7, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV7, compare_menu_player)
+            == size_of::<MultiEntityCasV6>()
+    );
+    assert!(size_of::<MultiEntityCasV7>() == size_of::<MultiEntityCasV6>() + size_of::<usize>());
+    assert!(std::mem::offset_of!(MenuPlayerEdit, cursor) == 2 * size_of::<u64>());
+    assert!(
+        std::mem::offset_of!(MenuPlayerEdit, selected)
+            == 2 * size_of::<u64>() + size_of::<StackCompare>() + 2 * size_of::<usize>()
+    );
     assert!(std::mem::offset_of!(MenuCellEdit, cursor) == 2 * size_of::<u64>());
     assert!(
         std::mem::offset_of!(MenuCellEdit, selected)

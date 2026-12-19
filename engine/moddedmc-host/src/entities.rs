@@ -2310,6 +2310,19 @@ fn collect_flags(base: &dyn EntityBase, mask: u32, first_only: bool) -> u32 {
         base.get_player().is_some_and(Player::is_flying)
     );
     check!(abi::ENTITY_ALIVE, alive());
+    let ordinary_living = || {
+        base.get_player().is_none()
+            && base.get_living_entity().is_some_and(LivingEntity::is_alive)
+            && crate::mobs::registered_kind(base).is_none()
+    };
+    check!(
+        abi::ENTITY_NONPLAYER_BURNING,
+        entity.is_on_fire() && ordinary_living()
+    );
+    check!(
+        abi::ENTITY_NONPLAYER_SPRINTING,
+        entity.is_sprinting() && ordinary_living()
+    );
     check!(
         abi::ENTITY_ZOMBIE_CURE_READY,
         entity.entity_type == &EntityType::ZOMBIE_VILLAGER

@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    abi::{BlockUpdate, CollisionBox, UNLOADED_STATE, UPDATE_ALL},
+    abi::{BlockUpdate, CollisionBox, UNLOADED_STATE, UPDATE_ALL, UPDATE_KNOWN_SHAPE},
     block_physics::BlockPhysics,
     content::{
         Content, NeighborShape, World, WorldExtension,
@@ -21,6 +21,7 @@ use crate::{
 };
 
 const FERN: &str = "alexscaves:curly_fern";
+pub(crate) const FIDDLEHEAD: &str = "alexscaves:fiddlehead";
 const CYCAD: &str = "alexscaves:cycad";
 const LEAVES: &str = "alexscaves:ancient_leaves";
 const FACINGS: [&str; 4] = ["north", "east", "south", "west"];
@@ -31,6 +32,7 @@ struct States {
     fern: [[u32; 2]; 4],
     cycad: [u32; 2],
     leaves: [[[u32; 2]; 2]; MAX_LEAF_DISTANCE as usize],
+    fiddlehead: u32,
     air: u32,
 }
 
@@ -62,6 +64,7 @@ fn states() -> Option<&'static States> {
                 })
             })
         }),
+        fiddlehead: get(FIDDLEHEAD),
         air: get("minecraft:air"),
     }))
 }
@@ -227,7 +230,7 @@ pub(crate) fn register(
         ("alexscaves:pewen_sapling", 0.3),
         ("alexscaves:pewen_pines", 0.3),
         (LEAVES, 0.3),
-        ("alexscaves:fiddlehead", 0.4),
+        (FIDDLEHEAD, 0.4),
         (FERN, 0.3),
         (CYCAD, 0.65),
         ("alexscaves:tree_star", 0.65),
@@ -239,6 +242,7 @@ pub(crate) fn register(
         .on_bonemeal(registry, bonemeal)?;
     let mut blocks = vec![
         LEAVES,
+        FIDDLEHEAD,
         crate::ambersol::AMBERSOL,
         crate::dinosaur_chops::RAW,
         crate::dinosaur_chops::COOKED,
@@ -349,7 +353,7 @@ pub(crate) fn survives(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
     if let Some((facing, half)) = fern_at(states, state) {
         let below = read(world, relative(pos, 0));
         return Some(if half == 0 {
-            is_soil(below)
+            is_soil(below) || fiddlehead_soil(below)
         } else {
             below == states.fern[facing][0]
         });
@@ -393,8 +397,61 @@ pub(crate) fn update_shape(update: &NeighborShape<'_>) -> Option<u32> {
     None
 }
 
+fn fiddlehead_soil(state: u32) -> bool {
+    CONTENT
+        .get()
+        .and_then(|content| content.describe_state(state))
+        .is_some_and(|block| {
+            matches!(
+                block.split('[').next(),
+                Some("minecraft:grass_block" | "minecraft:moss_block")
+            )
+        })
+}
+
+fn grow_fiddlehead(world: World<'_>, pos: Pos, state: u32) {
+    let (Some(states), Some(content)) = (states(), CONTENT.get()) else {
+        return;
+    };
+    if world.random_int(7) != Some(0) || !fiddlehead_soil(read(world, relative(pos, 0))) {
+        return;
+    }
+    let above = relative(pos, 1);
+    let upper = read(world, above);
+    if read(world, pos) != state
+        || !(upper == states.air
+            || content.describe_state(upper).is_some_and(|id| {
+                matches!(id.as_str(), "minecraft:cave_air" | "minecraft:void_air")
+            }))
+    {
+        return;
+    }
+    let Some(fern) = world
+        .random_int(4)
+        .and_then(|facing| states.fern.get(facing as usize))
+    else {
+        return;
+    };
+    // Both states are known as one double plant. Avoid resolving the temporary
+    // unmatched half between the two adjacent native block updates.
+    world.write(&[
+        BlockUpdate {
+            position: pos,
+            state: fern[0],
+            flags: UPDATE_ALL | UPDATE_KNOWN_SHAPE,
+        },
+        BlockUpdate {
+            position: above,
+            state: fern[1],
+            flags: UPDATE_ALL | UPDATE_KNOWN_SHAPE,
+        },
+    ]);
+}
+
 fn random_tick(world: World<'_>, pos: Pos, state: u32) {
-    if states().is_some_and(|states| leaf_at(states, state).is_some()) {
+    if states().is_some_and(|states| states.fiddlehead == state) {
+        grow_fiddlehead(world, pos, state);
+    } else if states().is_some_and(|states| leaf_at(states, state).is_some()) {
         decay_leaves(world, pos, state);
     } else if !crate::ambersol::random_tick(world, pos, state)
         && !crate::cave_eggs::random_tick(world, pos, state)

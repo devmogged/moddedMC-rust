@@ -30,6 +30,7 @@ use pumpkin_util::math::position::BlockPos;
 use pumpkin_world::level::SyncChunk;
 use std::sync::Arc;
 
+pub mod adjacent;
 mod linked;
 pub use linked::{LINKED_ITEM_ACTIONS, LINKED_ITEM_TRANSFER};
 

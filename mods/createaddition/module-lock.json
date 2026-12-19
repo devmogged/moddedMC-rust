@@ -11,6 +11,13 @@
       },
       "sha256": "21001ecc131fa00a85c0d1626939585333d901e724baeb9bb6aaec50469407b9"
     },
+    "fluids": {
+      "path": "src/release_fluids.rs",
+      "rules": {
+        "fluids-rules.json": "2a27bbd2743398b4f78cce07a8c1fb3e2a19581e2116308a6ad77dd7d7515ca1"
+      },
+      "sha256": "5a39ad38c107fea81a9727fdd704f7886edc2b24f09cd83939741a2b5aa3ab73"
+    },
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
@@ -39,9 +46,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "3c09529a01ed3ef82bcd3e8111c6a2e7bfd491102fad74d49601cb9d9f461425"
+        "settings-rules.json": "3fcdafe4e4dc303a6979fda80b7fb07480ee47a64b31cd944a9e26c5306c57b7"
       },
-      "sha256": "379b31f03b8b36da80caf4eea28c334d5cb0843191505d349db6f98e28163362"
+      "sha256": "289a88572bf7c03ed829066bc39f6f548160bee9d7370c0ed67fa74318cde83a"
     }
   },
   "package": "createaddition",

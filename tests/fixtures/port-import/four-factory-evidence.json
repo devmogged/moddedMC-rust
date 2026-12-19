@@ -79,8 +79,8 @@
     "veggies-delight": {
       "block_entity_factory_links": 0,
       "block_entity_factory_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "block_item_links": 0,
-      "block_item_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "block_item_links": 19,
+      "block_item_sha256": "7d32b531255b238bf9c81ad39d584de8b89fddab9cbfb20400ed0ded37ce4ed3",
       "component_codec_fields": 0,
       "component_codec_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "guarded_compost_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",

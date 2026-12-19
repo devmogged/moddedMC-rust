@@ -1,0 +1,91 @@
+# Create 6.0.10 Contraption.addBlocksToWorld accepts liquid in a normal cargo landing.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2707.5 130 2718.5
+cmd forceload add 2695 2716 2711 2751
+await-cmd 24 ^Test passed$ && execute if loaded 2695 130 2716 if loaded 2711 132 2751
+cmd fill 2695 129 2716 2711 129 2751 minecraft:stone
+cmd fill 2695 130 2716 2711 138 2751 minecraft:air
+cmd setblock 2700 130 2720 create:creative_motor[facing=up]
+await-cmd 10 Speed=0 Stress= && kinetics 2700 130 2720 0
+cmd setblock 2700 131 2720 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2697 131 2720 2699 131 2720 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2701 131 2720 minecraft:slime_block
+cmd setblock 2701 132 2720 minecraft:barrel[facing=up,open=false]
+cmd item replace block 2701 132 2720 container.15 with minecraft:iron_ingot[minecraft:custom_data={LiquidCargo:481}] 12
+cmd gamemode survival tester
+await-cmd 8 ^Test passed$ && execute if data block 2701 132 2720 Items[{Slot:15b,id:"minecraft:iron_ingot",count:12,components:{"minecraft:custom_data":{LiquidCargo:481}}}]
+# Place the source at the eventual landing while the body cannot simulate.
+cmd tick freeze
+cmd setblock 2704 132 2720 minecraft:water[level=0]
+cmd kinetics 2700 130 2720 -128
+cmd tick unfreeze
+await-cmd 16 ^Test passed$ && execute if block 2701 132 2720 minecraft:air
+await-cmd 12 ^Test passed$ && execute if block 2700 131 2720 create:sticky_mechanical_piston[state=extended] if block 2704 132 2720 minecraft:barrel[facing=up,open=false] if data block 2704 132 2720 Items[{Slot:15b,id:"minecraft:iron_ingot",count:12,components:{"minecraft:custom_data":{LiquidCargo:481}}}] unless entity @e[type=minecraft:item,x=2704.5,y=132.5,z=2720.5,distance=..4]
+
+# Rotate the dry slab into still water; only a source waterlogs its payload.
+cmd setblock 2707 130 2727 create:creative_motor[facing=up]
+await-cmd 10 Speed=0 Stress= && kinetics 2707 130 2727 0
+cmd setblock 2707 131 2727 create:mechanical_bearing[facing=up]
+cmd setblock 2707 132 2727 minecraft:slime_block
+cmd setblock 2708 132 2727 minecraft:oak_slab[type=top,waterlogged=false]
+cmd setblock 2707 131 2726 minecraft:stone
+cmd setblock 2707 132 2726 minecraft:water[level=0]
+cmd kinetics 2707 130 2727 5
+await-cmd 10 following block data: 1b$ && data get block 2707 131 2727 Bearing.Running
+await-cmd 12 following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 2707 131 2727 Bearing.Angle
+cmd kinetics 2707 130 2727 0
+await-cmd 12 ^Test passed$ && execute if block 2707 132 2726 minecraft:oak_slab[type=top,waterlogged=true] unless block 2708 132 2727 minecraft:oak_slab
+
+# Rotate the dry slab into flowing water; only a source waterlogs its payload.
+cmd setblock 2707 130 2733 create:creative_motor[facing=up]
+await-cmd 10 Speed=0 Stress= && kinetics 2707 130 2733 0
+cmd setblock 2707 131 2733 create:mechanical_bearing[facing=up]
+cmd setblock 2707 132 2733 minecraft:slime_block
+cmd setblock 2708 132 2733 minecraft:oak_slab[type=top,waterlogged=false]
+cmd setblock 2707 131 2732 minecraft:stone
+cmd setblock 2707 133 2732 minecraft:water[level=0]
+cmd setblock 2707 132 2732 minecraft:water[level=8]
+await-cmd 8 ^Test passed$ && execute if block 2707 132 2732 minecraft:water[level=8]
+cmd kinetics 2707 130 2733 5
+await-cmd 10 following block data: 1b$ && data get block 2707 131 2733 Bearing.Running
+await-cmd 12 following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 2707 131 2733 Bearing.Angle
+cmd kinetics 2707 130 2733 0
+await-cmd 12 ^Test passed$ && execute if block 2707 132 2732 minecraft:oak_slab[type=top,waterlogged=false] unless block 2708 132 2733 minecraft:oak_slab
+
+# A Rope Pulley lands a paid barrel in lava and raises the same cargo afterward.
+cmd setblock 2706 137 2739 create:creative_motor[facing=east]
+await-cmd 10 Speed=0 Stress= && kinetics 2706 137 2739 0
+cmd setblock 2707 137 2739 create:rope_pulley[axis=x]
+cmd fill 2707 135 2739 2707 136 2739 create:rope[waterlogged=false]
+cmd setblock 2707 134 2739 create:pulley_magnet[waterlogged=false]
+cmd setblock 2707 133 2739 minecraft:slime_block
+cmd setblock 2708 133 2739 minecraft:barrel[facing=up,open=false]
+cmd item replace block 2708 133 2739 container.9 with minecraft:gold_ingot[minecraft:custom_data={LiquidCargo:482}] 7
+cmd setblock 2708 129 2739 minecraft:obsidian
+cmd setblock 2708 130 2739 minecraft:lava[level=0]
+await-cmd 8 ^Test passed$ && execute if block 2708 130 2739 minecraft:lava[level=0] if data block 2708 133 2739 Items[{Slot:9b,id:"minecraft:gold_ingot",count:7}]
+cmd kinetics 2706 137 2739 128
+await-cmd 18 ^Test passed$ && execute if block 2707 131 2739 create:pulley_magnet[waterlogged=false] if block 2708 130 2739 minecraft:barrel[facing=up,open=false] if data block 2708 130 2739 Items[{Slot:9b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{LiquidCargo:482}}}] if block 2708 129 2739 minecraft:obsidian
+cmd kinetics 2706 137 2739 -128
+await-cmd 18 ^Test passed$ && execute if block 2708 136 2739 minecraft:barrel[facing=up,open=false] if data block 2708 136 2739 Items[{Slot:9b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{LiquidCargo:482}}}] unless block 2708 130 2739 minecraft:barrel if block 2708 129 2739 minecraft:obsidian
+
+# A wet occupied chest is not an empty liquid cell. Keep its box and paid items.
+cmd setblock 2700 130 2748 create:creative_motor[facing=up]
+await-cmd 10 Speed=0 Stress= && kinetics 2700 130 2748 0
+cmd setblock 2700 131 2748 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2697 131 2748 2699 131 2748 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2701 131 2748 minecraft:slime_block
+cmd setblock 2701 132 2748 minecraft:barrel[facing=up,open=false]
+cmd item replace block 2701 132 2748 container.15 with minecraft:iron_ingot[minecraft:custom_data={LiquidCargo:483}] 12
+cmd setblock 2704 132 2748 minecraft:chest[facing=north,type=single,waterlogged=true]
+cmd item replace block 2704 132 2748 container.4 with minecraft:emerald[minecraft:custom_data={OwnedChest:484}] 3
+cmd kinetics 2700 130 2748 -128
+wait 3
+await-cmd 12 ^Test passed$ && execute if block 2704 132 2748 minecraft:chest[facing=north,type=single,waterlogged=true] if data block 2704 132 2748 Items[{Slot:4b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{OwnedChest:484}}}] unless entity @e[type=minecraft:item,x=2704.5,y=132.5,z=2748.5,distance=..4]
+reject-log (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop

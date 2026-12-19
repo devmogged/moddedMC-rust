@@ -218,6 +218,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MULTI_ENTITY_CAS, 6) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V6).cast()
         }
+        (abi::MULTI_ENTITY_CAS, 7) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V7).cast()
+        }
         (abi::ADMITTED_CELL_PLACEMENT, 1) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::ADMITTED_CELL_PLACEMENT).cast()
         }
@@ -291,6 +294,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::MIXED_ITEM_TRANSFER, 3) => {
             ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER_V3).cast()
+        }
+        (abi::MIXED_ITEM_TRANSFER, 4) => {
+            ptr::from_ref(&crate::containers::mixed::adjacent::TRANSFER).cast()
         }
         (abi::MIXED_FLUID_TRANSFER, 4) => {
             ptr::from_ref(&crate::fluid_world::SOURCE_PLACEMENT).cast()

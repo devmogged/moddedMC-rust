@@ -1,0 +1,118 @@
+# An installed item disk pays ordinary right pickup onto the real cursor.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add -7 -7 7 7
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 2.5
+await 8 \[bot\] teleported to .*2\.5
+cmd item replace entity tester hotbar.0 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:166},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:35L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:199,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Marker:206}}},amount:13L},{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{Marker:207}}},amount:3L}]}}}}}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 12 slot 0 minecraft:emerald 3
+bot expect inventory-within 12 slot 1 minecraft:diamond 13
+await 12 \[bot\] expect inventory ok slot 1 diamond 13
+await-cmd 8 following entity data: 30L$ && data get entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".stored
+bot inventory-click 1 right
+bot expect inventory-within 8 cursor minecraft:diamond 6
+await 8 \[bot\] expect inventory ok cursor diamond 6
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:25L}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{Marker:206}}},amount:7L}] unless data entity tester Inventory[{id:"minecraft:diamond"}]
+# Right with an occupied cursor inserts one; ordinary left inserts the rest.
+bot inventory-click 1 right
+bot expect inventory-within 8 cursor minecraft:diamond 5
+await 8 \[bot\] expect inventory ok cursor diamond 5
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:20L}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{Marker:206}}},amount:8L}]
+bot inventory-click 1 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:15L}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{Marker:206}}},amount:13L}]
+# A genuine Shift from a physical hotbar slot deposits the marked stack.
+cmd item replace entity tester hotbar.3 with minecraft:diamond[minecraft:custom_data={Marker:206}] 2
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Marker:206}}}]
+bot inventory-click 84 shift-left
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:10L}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{Marker:206}}},amount:15L}] unless data entity tester Inventory[{Slot:3b}]
+bot inventory-click 0 shift-left
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{Marker:207}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:5L}}}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald"}}]
+bot expect inventory-within 8 slot 0 minecraft:diamond 15
+await 8 \[bot\] expect inventory ok slot 0 diamond 15
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:diamond 15
+await 8 \[bot\] expect inventory ok cursor diamond 15
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:0L}}}] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[0]
+bot inventory-click 83 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0
+bot inventory-close
+await-cmd 8 Found 15 matching item && clear tester minecraft:diamond 0
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:15,components:{"minecraft:custom_data":{Marker:206}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{Marker:207}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:166},"minecraft:block_entity_data":{stored:0L}}}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[0]
+await-cmd 8 following entity data: 199$ && data get entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".DiskMarker
+# A second Survival player cannot make a full inventory pay, or retain
+# authority over the still-drawn item result after the carrier is replaced.
+bot quit
+await 25 INFO tester left the game
+botstart full
+await 30 \[bot\] joined as full
+cmd gamemode survival full
+cmd tp full 0.5 150 2.5
+await 8 \[bot\] teleported to .*2\.5
+cmd item replace entity full hotbar.0 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:176},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:30L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Marker:213}}},amount:7L}]}}}}}]
+cmd give full minecraft:cobblestone 2240
+await-cmd 8 Found 2240 matching item && clear full minecraft:cobblestone 0
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+await 8 \[bot\] expect inventory ok slot 0 diamond 7
+bot inventory-click 0 shift-left
+wait 0.5
+bot expect cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0
+await-cmd 8 ^Test passed$ && execute if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:25L}}}] if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{Marker:213}}},amount:7L}] unless data entity full Inventory[{id:"minecraft:diamond"}]
+cmd tick freeze
+await 8 The game is frozen
+cmd item replace entity full hotbar.0 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:177},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:31L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{Marker:214}}},amount:11L}]}}}}}]
+await-cmd 8 ^Test passed$ && execute if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:177},"minecraft:block_entity_data":{stored:31L}}}]
+bot inventory-click 0 right
+wait 0.5
+await-cmd 8 ^Test passed$ && execute if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:177},"minecraft:block_entity_data":{stored:31L}}}] if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{Marker:214}}},amount:11L}] unless data entity full Inventory[{id:"minecraft:diamond"}] unless data entity full Inventory[{id:"minecraft:emerald"}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}]
+cmd tick unfreeze
+await 8 The game is running normally
+# Replacing the physical carrier legitimately closed its old managed screen.
+# Vanilla menu 0 need not send a cursor packet. Reopen the replacement: the
+# exact 31 -> 26 fee proves one new open, and the new actual cursor is empty.
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:emerald 11
+await 8 \[bot\] expect inventory ok slot 0 emerald 11
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0
+await-cmd 8 ^Test passed$ && execute if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:177},"minecraft:block_entity_data":{stored:26L}}}]
+# Even a full inventory may take the last single resource on the cursor.
+# A Shift-left from that occupied cursor returns it to stock, not inventory.
+bot inventory-close
+cmd item replace entity full hotbar.0 with refinedstorage:portable_grid[minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:15L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:redstone",count:1,components:{"minecraft:custom_data":{Marker:215}}},amount:1L}]}}}}}]
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:redstone 1
+await 8 \[bot\] expect inventory ok slot 0 redstone 1
+bot inventory-click 0 right
+bot expect inventory-within 8 cursor minecraft:redstone 1
+await 8 \[bot\] expect inventory ok cursor redstone 1
+await-cmd 8 ^Test passed$ && execute if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:5L}}}] unless data entity full Inventory[{id:"minecraft:redstone"}] unless data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[0]
+bot inventory-click 0 shift-left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0
+await-cmd 8 ^Test passed$ && execute if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:0L}}}] if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:redstone",components:{"minecraft:custom_data":{Marker:215}}},amount:1L}] unless data entity full Inventory[{id:"minecraft:redstone"}]
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop

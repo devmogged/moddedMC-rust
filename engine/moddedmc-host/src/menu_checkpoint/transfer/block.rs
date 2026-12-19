@@ -307,10 +307,20 @@ pub static MULTI_ENTITY_CAS_V4: abi::MultiEntityCasV4 =
 pub static MULTI_ENTITY_CAS_V5: abi::MultiEntityCasV5 =
     multi_entity_cas_v5(size_of::<abi::MultiEntityCasV5>());
 
-pub static MULTI_ENTITY_CAS_V6: abi::MultiEntityCasV6 = abi::MultiEntityCasV6 {
-    base: multi_entity_cas_v5(size_of::<abi::MultiEntityCasV6>()),
-    compare_output: compare_entity_output,
+pub static MULTI_ENTITY_CAS_V6: abi::MultiEntityCasV6 =
+    multi_entity_cas_v6(size_of::<abi::MultiEntityCasV6>());
+
+pub static MULTI_ENTITY_CAS_V7: abi::MultiEntityCasV7 = abi::MultiEntityCasV7 {
+    base: multi_entity_cas_v6(size_of::<abi::MultiEntityCasV7>()),
+    compare_menu_player: crate::player_transactions::menu_cells::compare_menu_player,
 };
+
+const fn multi_entity_cas_v6(size: usize) -> abi::MultiEntityCasV6 {
+    abi::MultiEntityCasV6 {
+        base: multi_entity_cas_v5(size),
+        compare_output: compare_entity_output,
+    }
+}
 
 const fn multi_entity_cas_v5(size: usize) -> abi::MultiEntityCasV5 {
     abi::MultiEntityCasV5 {
@@ -577,11 +587,11 @@ struct FluidDestination<'a> {
     chunk: SyncChunk,
 }
 
-/// The selected postimage is already native water. Seed its ordinary tick in
-/// the very same chunk that persists the block; the scheduler deduplicates
-/// position plus fluid family on cold replays.
-fn seed_water_tick(world: &World, position: BlockPos, chunk: &SyncChunk) {
-    let fluid = pumpkin_data::fluid::Fluid::WATER.to_flowing();
+/// Seed the source's native flowing family in the same chunk as its saved
+/// postimage. The family-specific delay and deduplication also apply on replay.
+fn seed_source_tick(world: &World, position: BlockPos, chunk: &SyncChunk, after: BlockStateId) {
+    let (source, _) = pumpkin_data::fluid::Fluid::fluid_state_of(after);
+    let fluid = source.to_flowing();
     if chunk.fluid_ticks.is_scheduled(position, fluid) {
         return;
     }
@@ -863,7 +873,7 @@ impl Storage for MultiCellStorage<'_, '_> {
                 .filter(|destination| destination.position == self.cells[index].position)
                 .ok_or(ReplayError::Unavailable)?;
             if after.entity.is_some()
-                || crate::fluid_world::admitted_machine_source(expected.state) != Some(after.state)
+                || !crate::fluid_world::admitted_machine_source(expected.state, after.state)
             {
                 return Err(ReplayError::Stale);
             }
@@ -882,7 +892,12 @@ impl Storage for MultiCellStorage<'_, '_> {
             return Err(ReplayError::Stale);
         }
         if let Some(destination) = fluid {
-            seed_water_tick(destination.world, destination.position, &destination.chunk);
+            seed_source_tick(
+                destination.world,
+                destination.position,
+                &destination.chunk,
+                after.state,
+            );
         }
         wait(self.server, checkpoint.flush()).map_err(|_| ReplayError::Unavailable)
     }
@@ -1156,7 +1171,7 @@ pub fn settle_placement(
     )
 }
 
-/// Settle one plain water source with its digital debits. Only this destination
+/// Settle one plain water or lava source with its digital debits. Only this destination
 /// is marked for native flow in the existing recoverable cell transfer.
 pub fn settle_fluid_source(
     world: &World,
@@ -1799,7 +1814,7 @@ impl Storage for CellStorage<'_> {
         if fluid
             && (before.entity.is_some()
                 || after.entity.is_some()
-                || crate::fluid_world::admitted_machine_source(before.state) != Some(after.state))
+                || !crate::fluid_world::admitted_machine_source(before.state, after.state))
         {
             return Err(ReplayError::Stale);
         }
@@ -1837,7 +1852,7 @@ impl Storage for CellStorage<'_> {
                 .store(false, std::sync::atomic::Ordering::Release);
         }
         if fluid {
-            seed_water_tick(&world, position, &chunk);
+            seed_source_tick(&world, position, &chunk, after.state);
         }
         wait(
             self.server,
