@@ -1044,6 +1044,9 @@ fn persist_managed(
         .iter()
         .map(|bytes| bytes.as_deref().map_or(Str::EMPTY, Str::new))
         .collect();
+    let viewer = checkpoint.as_ref().map(|pending| {
+        crate::player_transactions::ManagedCustody::from_pending(raw_world, pending)
+    });
     let mut transaction = Transaction::new(raw_world, kind.owner)
         .with_return_slot(return_slot)
         .with_before_slots(before)
@@ -1063,8 +1066,10 @@ fn persist_managed(
         context: Str::new(context),
         commit_external,
     };
-    // SAFETY: the change and all its borrowed fields are live for the callback.
-    invoke_callback(|| unsafe { callback(&raw const change) });
+    crate::player_transactions::with_managed_custody(viewer, || {
+        // SAFETY: the change and all its borrowed fields are live for the callback.
+        invoke_callback(|| unsafe { callback(&raw const change) });
+    });
     transaction.publish_checkpoint(player);
     transaction.committed
 }

@@ -1403,6 +1403,25 @@ pub struct UseMob<'a> {
     api: InterfacePrefix<abi::InteractionV1>,
 }
 
+impl UseMob<'_> {
+    /// The exact entity-relative hit and native target facing for this click.
+    pub fn hit(&self) -> Option<abi::EntityUseHit> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::InteractionV1, entity_use_hit))?;
+        let mut result = abi::EntityUseHit::default();
+        // SAFETY: the target, hand and output are borrowed for this callback.
+        unsafe {
+            ((&raw const (*api).entity_use_hit).read())(
+                self.raw_mob,
+                self.stack.raw,
+                &raw mut result,
+            )
+        }
+        .then_some(result)
+    }
+}
+
 /// Vanilla `Mob.mobInteract`; anything but `Pass` ends the click there.
 pub type UseMobCallback = fn(&mut UseMob<'_>) -> UseResult;
 static USE_MOB: OnceLock<UseMobCallback> = OnceLock::new();

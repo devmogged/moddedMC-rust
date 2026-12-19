@@ -785,7 +785,7 @@ fn admit_exchange(bag: &Bag, slot: usize, remainder: &[u8], host: &Host) -> Opti
 
 pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now: u64) {
     let Some(host) = HOST.get() else { return };
-    if closed_root(host, entity, id) != Some(true) {
+    if closed_root(host, world, entity, id) != Some(true) {
         return;
     }
     let Some(owner) = Owner::capture(entity) else {
@@ -937,7 +937,7 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
             && (!owner.matches(entity)
                 || !has_unique_loaded_carrier(world, entity, drink.root, drink.tier)
                 || !nerfs::active_carrier(world, entity, drink.root, drink.tier)
-                || closed_root(host, entity, drink.root) != Some(true))
+                || closed_root(host, world, entity, drink.root) != Some(true))
         {
             return;
         }
