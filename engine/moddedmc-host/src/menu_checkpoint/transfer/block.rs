@@ -577,11 +577,11 @@ struct FluidDestination<'a> {
     chunk: SyncChunk,
 }
 
-/// The selected postimage is already native water. Seed its ordinary tick in
-/// the very same chunk that persists the block; the scheduler deduplicates
-/// position plus fluid family on cold replays.
-fn seed_water_tick(world: &World, position: BlockPos, chunk: &SyncChunk) {
-    let fluid = pumpkin_data::fluid::Fluid::WATER.to_flowing();
+/// Seed the source's native flowing family in the same chunk as its saved
+/// postimage. The family-specific delay and deduplication also apply on replay.
+fn seed_source_tick(world: &World, position: BlockPos, chunk: &SyncChunk, after: BlockStateId) {
+    let (source, _) = pumpkin_data::fluid::Fluid::fluid_state_of(after);
+    let fluid = source.to_flowing();
     if chunk.fluid_ticks.is_scheduled(position, fluid) {
         return;
     }
@@ -863,7 +863,7 @@ impl Storage for MultiCellStorage<'_, '_> {
                 .filter(|destination| destination.position == self.cells[index].position)
                 .ok_or(ReplayError::Unavailable)?;
             if after.entity.is_some()
-                || crate::fluid_world::admitted_machine_source(expected.state) != Some(after.state)
+                || !crate::fluid_world::admitted_machine_source(expected.state, after.state)
             {
                 return Err(ReplayError::Stale);
             }
@@ -882,7 +882,12 @@ impl Storage for MultiCellStorage<'_, '_> {
             return Err(ReplayError::Stale);
         }
         if let Some(destination) = fluid {
-            seed_water_tick(destination.world, destination.position, &destination.chunk);
+            seed_source_tick(
+                destination.world,
+                destination.position,
+                &destination.chunk,
+                after.state,
+            );
         }
         wait(self.server, checkpoint.flush()).map_err(|_| ReplayError::Unavailable)
     }
@@ -1799,7 +1804,7 @@ impl Storage for CellStorage<'_> {
         if fluid
             && (before.entity.is_some()
                 || after.entity.is_some()
-                || crate::fluid_world::admitted_machine_source(before.state) != Some(after.state))
+                || !crate::fluid_world::admitted_machine_source(before.state, after.state))
         {
             return Err(ReplayError::Stale);
         }
@@ -1837,7 +1842,7 @@ impl Storage for CellStorage<'_> {
                 .store(false, std::sync::atomic::Ordering::Release);
         }
         if fluid {
-            seed_water_tick(&world, position, &chunk);
+            seed_source_tick(&world, position, &chunk, after.state);
         }
         wait(
             self.server,

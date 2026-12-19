@@ -804,9 +804,14 @@ fn place_fluid(
     destination: (Pos, u32),
     fluid: &Fluid,
 ) -> DropResult {
-    if fluid.id != "minecraft:water" || !fluid.components.is_empty() {
+    if !fluid.components.is_empty() {
         return DropResult::Skipped;
     }
+    let cue = match fluid.id.as_str() {
+        "minecraft:water" => "minecraft:item.bucket.empty",
+        "minecraft:lava" => "minecraft:item.bucket.empty_lava",
+        _ => return DropResult::Skipped,
+    };
     let Ok(placement) = moddedmc_api::fluid_world::require_source_placement() else {
         return DropResult::Skipped;
     };
@@ -833,14 +838,8 @@ fn place_fluid(
         return DropResult::Skipped;
     }
     let at = center(destination.0);
-    api.effects.play_sound(
-        world,
-        at,
-        "minecraft:item.bucket.empty",
-        moddedmc_api::abi::SOUND_BLOCKS,
-        1.0,
-        1.0,
-    );
+    api.effects
+        .play_sound(world, at, cue, moddedmc_api::abi::SOUND_BLOCKS, 1.0, 1.0);
     api.effects
         .emit_game_event(world, "minecraft:fluid_place", at, None);
     DropResult::Success
