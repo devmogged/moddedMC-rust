@@ -69,6 +69,21 @@ cmd item replace entity tester weapon.mainhand with minecraft:air
 wait 0.4
 bot use 2247 101 2245
 await-cmd 12 Found 9 matching item && clear tester create:crushed_raw_iron 0
+# The same lower inlet also admits a downward controller, although the paid batch moves south.
+cmd setblock 2261 102 2244 create:crushing_wheel[axis=z]
+cmd setblock 2263 102 2244 create:crushing_wheel[axis=z]
+cmd setblock 2261 102 2243 create:creative_motor[facing=south]
+cmd setblock 2263 102 2243 create:creative_motor[facing=south]
+cmd setblock 2262 103 2243 create:basin
+cmd setblock 2262 105 2243 create:mechanical_press[facing=east]
+cmd setblock 2261 105 2243 create:creative_motor[facing=east]
+cmd setblock 2262 101 2244 create:basin
+await-cmd 12 ^create:creative_motor\[facing=south\] at 2261 102 2243 Speed=-128(?:\.0)? Stress= && kinetics 2261 102 2243 -128
+await-cmd 12 ^create:creative_motor\[facing=south\] at 2263 102 2243 Speed=128(?:\.0)? Stress= && kinetics 2263 102 2243 128
+await-cmd 12 ^create:creative_motor\[facing=east\] at 2261 105 2243 Speed=128(?:\.0)? Stress= && kinetics 2261 105 2243 128
+await-cmd 12 ^Test passed$ && execute if block 2262 102 2244 create:crushing_wheel_controller[facing=down,valid=true] if block 2262 103 2243 create:basin[facing=south]
+cmd summon minecraft:item 2262.5 104.35 2243.5 {Item:{id:"minecraft:raw_iron",count:9},PickupDelay:32767s}
+await-cmd 24 ^Test passed$ && execute if data block 2262 101 2244 InputItems.Items[{id:"create:crushed_raw_iron",count:9}] unless data block 2262 103 2243 OutputItems.Items[0] unless data block 2262 103 2243 Overflow[0] unless data block 2262 102 2244 Inventory.Items[0]
 reject-log (?i)panicked|trapped|failed to register|dependencies missing
 bot quit
 stop
