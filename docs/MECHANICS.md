@@ -150,8 +150,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [cold Survival case](../tests/scenarios/create-basin-native-chute.txt) preserves two paid alloys across restart and delivers both to the Barrel once unblocked. The [stock Java case](../tests/client/create-basin-native-receivers.txt) retrieves the visible alloy from the Barrel.
 - [x] A Basin can feed a lower Chute with released upward fan flow and an eligible input-chute route.
   The [cold Survival case](../tests/scenarios/create-basin-fan-chute.txt) proves the diagonal lift, reversal, normal restart, and refusal until an eligible route connects. The [stock Java case](../tests/client/create-basin-fan-chute.txt) recovers one paid alloy from above the fan.
-- [ ] A fan-driven Chute draws loose items from below its opening over the released suction distance.
-- [ ] A Chute displays the released streams for upward and downward airflow.
+- [x] A fan-driven Chute draws loose items from below its opening over the released suction distance.
+  The [Survival case](../tests/scenarios/create-chute-fan-suction.txt) keeps a marked stack just outside 64 RPM range, collects and transfers it at 128 RPM, then refuses a second stack until a solid obstruction is removed.
+- [x] A Chute displays the released streams for upward and downward airflow.
+  The [Java case](../tests/client/create-chute-fan-airflow.txt) collects real dropped stock and checks the original sprites under a suction opening, through a Window and at an open outlet. Reversing the fan stops suction particles and displays the downward stream.
 - [ ] A rising Chute collects a centered Belt or Depot item across the released gap below its opening.
 - [x] A Basin sends eligible paid items into a lower Millstone regardless of its current speed. The Millstone processes the waiting stock when powered.
   The [cold Survival case](../tests/scenarios/create-basin-native-millstone.txt) pays for the andesite before the stopped Millstone takes it, preserves the loaded input and mills exactly one cobblestone after power returns. The [stock Java case](../tests/client/create-basin-native-receivers.txt) collects it empty-handed.
