@@ -1,9 +1,12 @@
 """Typed guard evidence preserves control flow without claiming inherited behavior."""
 
 import unittest
+from zipfile import ZipFile
 
+import port_mob_bucket_sources as sources
 import port_mob_bucket_use as use
 from port_items import Registrations, method_groups
+from port_jar import Release
 from port_test_fixture import JavaFixture
 
 
@@ -70,3 +73,44 @@ class ItemUseReader(JavaFixture):
         self.assertEqual(set(typed), {callback})
         self.assertIn(("INSTANCEOF", use.SERVER_PLAYER), typed[callback])
         self.assertIn(("INSTANCEOF",), base[callback])
+
+    def test_parsed_class_must_match_the_canonical_archive_member_receipt(self):
+        self.compile_fixture({
+            use.LEVEL: "public class Level {}",
+            use.PLAYER: "public class Player {}",
+            use.HAND: "public class InteractionHand {}",
+            use.RESULT: "public class InteractionResultHolder {}",
+            "example/Item": """import net.minecraft.world.InteractionHand;
+                import net.minecraft.world.InteractionResultHolder;
+                import net.minecraft.world.entity.player.Player;
+                import net.minecraft.world.level.Level;
+                public class Item {
+                    public InteractionResultHolder use(Level level, Player player, InteractionHand hand) {
+                        return new InteractionResultHolder();
+                    }
+                }""",
+            "decoy/Plain": "public class Plain {}",
+            "decoy/Visited": """public class Visited {
+                public net.minecraft.world.InteractionResultHolder result;
+            }""",
+        })
+        callback = "example/Item", "use", use.USE
+        canonical = "example/Item.class"
+        for decoy in (None, "decoy/Plain.class", "decoy/Visited.class"):
+            with self.subTest(decoy=decoy):
+                jar = self.root / "class-receipt.jar"
+                with ZipFile(jar, "w") as archive:
+                    if decoy is None:
+                        archive.write(self.root / canonical, canonical)
+                    else:
+                        archive.write(self.root / canonical, "misnamed/Other.class")
+                        archive.write(self.root / decoy, canonical)
+                reader = Registrations()
+                reader.markers = (b"InteractionResultHolder",)
+                release = Release(jar, reader, normalize=False)
+                precheck, = method_groups([reader], "--guarded-item-use")
+                self.assertIn(callback, precheck)
+                typed = sources.source_tables(reader, "--guarded-item-use", release.hashes)
+                regular = sources.source_tables(reader, "--tables", release.hashes)
+                self.assertEqual(callback in typed, decoy is None)
+                self.assertEqual(callback in regular, decoy is None)

@@ -19,8 +19,11 @@ import java.lang.classfile.instruction.SwitchCase;
 import java.lang.classfile.instruction.TableSwitchInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.DirectMethodHandleDesc;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -435,13 +438,17 @@ class ReadRegistrations {
         }
     }
 
-    static void read(byte[] bytes, String mode, boolean privateMembers) throws IOException {
+    static void read(byte[] bytes, String mode, boolean privateMembers, MessageDigest sourceDigests) throws IOException {
         var model = ClassFile.of().parse(bytes);
         String owner = symbol(model.thisClass().asInternalName());
         if (owner.equals("?")) {
             if (mode.equals("--settings") || mode.startsWith("--config-"))
                 throw new IOException("Unsupported settings class name");
             return;
+        }
+        if (sourceDigests != null) {
+            emitGoal(new StringBuilder(owner).append("\t<source-frame>\t-\tSHA256 ")
+                    .append(HexFormat.of().formatHex(sourceDigests.digest(bytes))));
         }
         if (mode.equals("--config-static-spec")) {
             if (model.fields().stream().noneMatch(f -> f.flags().has(java.lang.reflect.AccessFlag.STATIC)
@@ -1025,6 +1032,16 @@ class ReadRegistrations {
     public static void main(String[] args) throws IOException {
         var input = new DataInputStream(System.in);
         boolean privateMembers = args.length == 2 && args[0].equals("--tables") && args[1].equals("--private-members");
+        boolean pinnedSources = args.length == 2 && args[1].equals("--source-digest")
+                && Set.of("--tables", "--entities", "--guarded-item-use").contains(args[0]);
+        MessageDigest sourceDigests = null;
+        if (pinnedSources) {
+            try {
+                sourceDigests = MessageDigest.getInstance("SHA-256");
+            } catch (NoSuchAlgorithmException error) {
+                throw new IOException("Missing class-frame SHA-256", error);
+            }
+        }
         for (int size; (size = input.readInt()) != 0; ) {
             // A frame boundary separates releases, including ones with no methods.
             if (size == -1) {
@@ -1034,7 +1051,7 @@ class ReadRegistrations {
             if (size < 0 || size > 32 * 1024 * 1024) throw new IOException("Invalid class length");
             var bytes = new byte[size];
             input.readFully(bytes);
-            read(bytes, args.length == 1 || privateMembers ? args[0] : "", privateMembers);
+            read(bytes, args.length == 1 || privateMembers || pinnedSources ? args[0] : "", privateMembers, sourceDigests);
         }
     }
 }

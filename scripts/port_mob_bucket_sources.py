@@ -166,6 +166,16 @@ def catalog(release, tables, entity_methods, use_methods):
     return report
 
 
+def source_tables(reader, mode, hashes):
+    """Bind each parsed class to the bytes of its canonical archive member."""
+    tables, = method_groups([reader], mode, "--source-digest")
+    owners = {owner for (owner, name, desc), row in tables.items()
+              if (name, desc) == ("<source-frame>", "-")
+              and (digest := hashes.get(("class", owner + ".class")))
+              and row == [("SHA256", digest)]}
+    return {key: body for key, body in tables.items() if key[0] in owners and key[1] != "<source-frame>"}
+
+
 def scan(path):
     reader = Registrations()
     reader.markers = (*reader.markers, b"MobBucketItem", b"Item$Properties", b"RegistrySupplier")
@@ -176,11 +186,11 @@ def scan(path):
         mobs(*entry)
 
     release = Release(path, visit, normalize=False)
-    tables, = method_groups([reader], "--tables")
+    tables = source_tables(reader, "--tables", release.hashes)
     if not any(k[1:] == ("<type>", BUCKET) for k in tables):
         return dict(sha256=release.sha256, buckets={})
-    entity_methods, = method_groups([mobs], "--entities")
-    use_methods, = method_groups([reader], "--guarded-item-use")
+    entity_methods = source_tables(mobs, "--entities", release.hashes)
+    use_methods = source_tables(reader, "--guarded-item-use", release.hashes)
     return dict(sha256=release.sha256, buckets=catalog(release, tables, entity_methods, use_methods))
 
 
