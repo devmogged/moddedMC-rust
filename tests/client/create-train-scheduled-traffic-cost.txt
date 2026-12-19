@@ -212,6 +212,8 @@ client screen_key {"key":"key.keyboard.down"}
 client screen_key {"key":"key.keyboard.down"}
 client screen_key {"key":"key.keyboard.down"}
 client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screenshot {"name":"named-service-one-shot-selected"}
 client screen_key {"key":"enter"}
 client assert_result {"pointer":"/class","equals":null}
 tick 8
