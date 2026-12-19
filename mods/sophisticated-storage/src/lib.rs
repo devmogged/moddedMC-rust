@@ -593,7 +593,6 @@ fn open_view(
             });
     }
     if opened
-        && !storage.is_limited()
         && let Some(slot) = page.filter_slot()
         && let Ok(actions) = inventory_menu::require_result_actions()
     {
