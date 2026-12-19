@@ -5,6 +5,7 @@ mod cabins;
 mod cake_cave;
 pub(crate) mod caves;
 mod dino_bowl;
+mod donut_arch;
 pub(crate) mod ferrocave;
 mod layout;
 mod noise;

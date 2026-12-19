@@ -4,12 +4,13 @@ use moddedmc_api::{
     worldgen_procedural_structures::{Piece, PieceContext, Start, Structures},
 };
 
-use super::{abyssal_ruins, cabins, cake_cave, dino_bowl, ferrocave, ocean_trench};
+use super::{abyssal_ruins, cabins, cake_cave, dino_bowl, donut_arch, ferrocave, ocean_trench};
 
 const CABIN_TAG: u64 = 2;
 const RUINS_TAG: u64 = 3;
 const TRENCH_TAG: u64 = 4;
 const CAKE_CAVE_TAG: u64 = 5;
+const DONUT_ARCH_TAG: u64 = 7;
 
 const DINO_BOWL_TAG: u64 = 1;
 pub(super) const CHUNK_SIZE: i32 = 16;
@@ -33,7 +34,8 @@ pub(crate) fn register(
     structures.register(registry, cabins::ID, CABIN_TAG, start, carve)?;
     structures.register(registry, abyssal_ruins::ID, RUINS_TAG, start, carve)?;
     structures.register(registry, ocean_trench::ID, TRENCH_TAG, start, carve)?;
-    structures.register(registry, cake_cave::ID, CAKE_CAVE_TAG, start, carve)
+    structures.register(registry, cake_cave::ID, CAKE_CAVE_TAG, start, carve)?;
+    structures.register(registry, donut_arch::ID, DONUT_ARCH_TAG, start, carve)
 }
 
 fn start(region: &mut Start<'_>, context: ProceduralStructureStart) -> Option<Pos> {
@@ -43,6 +45,7 @@ fn start(region: &mut Start<'_>, context: ProceduralStructureStart) -> Option<Po
         RUINS_TAG => abyssal_ruins::start(region, context),
         TRENCH_TAG => ocean_trench::start(region, context),
         CAKE_CAVE_TAG => cake_cave::start(region, context),
+        DONUT_ARCH_TAG => donut_arch::start(region, context),
         _ => ferrocave::start(region, context),
     }
 }
@@ -54,6 +57,7 @@ fn carve(region: &mut Piece<'_>, context: PieceContext<'_>) {
         RUINS_TAG => abyssal_ruins::place(region, context),
         TRENCH_TAG => ocean_trench::carve(region, context),
         CAKE_CAVE_TAG => cake_cave::carve(region, context),
+        DONUT_ARCH_TAG => donut_arch::place(region, context),
         _ => ferrocave::carve(region, context),
     }
 }

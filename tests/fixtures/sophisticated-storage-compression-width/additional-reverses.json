@@ -1,0 +1,7 @@
+{
+  "maxNumberOfSlots": 3,
+  "additionalDecompressibleItems": [
+    "minecraft:honeycomb_block=4xminecraft:honeycomb",
+    "minecraft:glass=4xminecraft:glass_pane"
+  ]
+}

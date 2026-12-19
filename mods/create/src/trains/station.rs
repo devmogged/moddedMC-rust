@@ -564,9 +564,15 @@ fn place(
         template_visit: None,
     };
     stations.stations.push(station);
-    place_block(context, &selection, placed, state, || {
+    let result = place_block(context, &selection, placed, state, || {
         write(world, &stations)
-    })
+    });
+    if matches!(result, UseResult::Success)
+        && let Some(player) = context.player
+    {
+        crate::advancements::record_placer(world, position, player);
+    }
+    result
 }
 
 pub(super) fn claimed(world: World<'_>, selection: &Selection) -> bool {
@@ -594,7 +600,7 @@ fn schedule_item(item: &fastnbt::Value) -> Option<super::schedule_mail::ItemData
         return None;
     };
     let bytes: Vec<_> = data.iter().copied().map(i8::cast_unsigned).collect();
-    let mut settings = super::schedule_mail::ItemData::decode(&bytes)?;
+    let settings = super::schedule_mail::ItemData::decode(&bytes)?;
     if settings.append
         || (settings.station.is_none()
             && settings.station_filter.is_none()
@@ -602,9 +608,7 @@ fn schedule_item(item: &fastnbt::Value) -> Option<super::schedule_mail::ItemData
     {
         return None;
     }
-    // The source item is untouched. A reusable template always starts at
-    // its first authored entry, independent of the source item's old cursor.
-    settings.saved_progress = None;
+    // Compile a copy at the carried cursor without editing the Depot item.
     Some(settings)
 }
 
@@ -1680,17 +1684,51 @@ fn apply_templates(world: World<'_>, content: Content, runtime: &mut TrainRuntim
         if !installed.is_empty() {
             for (id, position) in installed {
                 runtime.reset_schedule_runner(id);
-                sound(
-                    world,
-                    pos(position),
-                    "minecraft:block.note_block.pling",
-                    1.0,
-                );
+                confirm_template(world, pos(position));
             }
             runtime.refresh(world);
         }
     }
     retry
+}
+
+/// StationBlockEntity.applyAutoSchedule (Create 6.0.10), after the copy is installed.
+fn confirm_template(world: World<'_>, position: Pos) {
+    use crate::advancements;
+    if let Some(owner) = advancements::block_data(world, position)
+        .as_ref()
+        .and_then(advancements::owner)
+    {
+        advancements::award(world, owner, "create:conductor");
+    }
+    if let Some(effects) = crate::EFFECTS.get() {
+        let center = coords(position).map(|value| f64::from(value) + 0.5);
+        effects.play_sound(
+            world,
+            center,
+            "create:confirm",
+            moddedmc_api::effects::SOUND_PLAYERS,
+            0.5,
+            0.8,
+        );
+        let [x, y, z] = center;
+        effects.particles(
+            world,
+            "minecraft:happy_villager",
+            [x, y + 0.5, z],
+            [0.35, 0.05, 0.35],
+            1.0,
+            8,
+        );
+        effects.particles(
+            world,
+            "minecraft:end_rod",
+            [x, y + 0.75, z],
+            [0.05, 1.0, 0.05],
+            0.005,
+            10,
+        );
+    }
 }
 
 fn settle_removals(
