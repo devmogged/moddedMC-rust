@@ -381,6 +381,9 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
     let Some(clicked) = event.world.entity_snapshot(event.position) else {
         return BreakDecision::Pass;
     };
+    if crate::compression::floor::blocks_break(event.world, event.position, &clicked) {
+        return BreakDecision::Denied;
+    }
     if crate::decoration::is_state(event.state) {
         let Some(mut drops) = crate::decoration::break_contents(&clicked) else {
             return BreakDecision::Denied;
@@ -535,6 +538,9 @@ fn non_player_break(event: NonPlayerBreak<'_>) -> BreakDecision {
         return BreakDecision::Pass;
     };
     if clicked.state != event.state {
+        return BreakDecision::Denied;
+    }
+    if crate::compression::floor::blocks_break(event.world, event.position, &clicked) {
         return BreakDecision::Denied;
     }
     if crate::decoration::is_state(event.state) {

@@ -220,6 +220,11 @@ impl LockTarget {
         }
         let container = Container::from_snapshot(world, position, snapshot)?;
         let inventory = container.inventory()?;
+        if crate::compression::floor::access(container.storage, inventory.entity_data())
+            != crate::compression::floor::Access::Ordinary
+        {
+            return None;
+        }
         Some(Self::Items(container, inventory))
     }
 
