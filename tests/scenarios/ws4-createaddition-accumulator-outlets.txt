@@ -1,0 +1,34 @@
+# A scarce single-cell supply goes UP first; a separate capped four-cell
+# bank must still accept FE from a physically touching but distinct owner.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+config-file ../fixtures/createaddition-accumulator-config/createaddition-common.toml createaddition/createaddition-common.toml
+start
+cmd forceload add 3200 3200 3215 3215
+await-cmd 30 \bcaa_outlet_chunks$ && execute if loaded 3204 100 3204 if loaded 3210 104 3210 run say caa_outlet_chunks
+cmd fill 3202 98 3202 3212 107 3212 minecraft:air
+cmd fill 3202 98 3202 3212 98 3212 minecraft:stone
+cmd setblock 3204 100 3204 createaddition:modular_accumulator
+cmd setblock 3204 101 3204 createaddition:tesla_coil[facing=up,powered=false]{energy:0}
+cmd setblock 3204 99 3204 createaddition:tesla_coil[facing=down,powered=false]{energy:0}
+cmd setblock 3205 100 3204 createaddition:tesla_coil[facing=east,powered=false]{energy:0}
+cmd fill 3210 100 3210 3210 104 3210 createaddition:modular_accumulator
+await-cmd 15 ^3210, 100, 3210 has the following block data: 400000$ && data get block 3210 100 3210 EnergyCapacity
+await-cmd 15 ^3210, 103, 3210 has the following block data: \[I; 3210, 100, 3210\]$ && data get block 3210 103 3210 Controller
+await-cmd 15 ^3210, 104, 3210 has the following block data: 100000$ && data get block 3210 104 3210 EnergyCapacity
+cmd tick freeze
+cmd data merge block 3204 100 3204 {EnergyContent:{energy:200}}
+cmd data merge block 3210 104 3210 {EnergyContent:{energy:200}}
+await-cmd 12 \bcaa_outlet_sources_ready$ && execute if data block 3204 100 3204 {EnergyContent:{energy:200}} if data block 3210 104 3210 {EnergyContent:{energy:200}} if data block 3210 100 3210 {EnergyContent:{energy:0}} if data block 3204 101 3204 {energy:0} if data block 3204 99 3204 {energy:0} if data block 3205 100 3204 {energy:0} run say caa_outlet_sources_ready
+cmd tick step 1
+await-cmd 12 \bcaa_outlet_scarce_top_first$ && execute if data block 3204 100 3204 {EnergyContent:{energy:0}} if data block 3204 101 3204 {energy:200} if data block 3204 99 3204 {energy:0} if data block 3205 100 3204 {energy:0} run say caa_outlet_scarce_top_first
+await-cmd 12 \bcaa_outlet_distinct_banks_paid$ && execute if data block 3210 100 3210 {EnergyContent:{energy:200},EnergyCapacity:400000} if data block 3210 104 3210 {EnergyContent:{energy:0},EnergyCapacity:100000} if data block 3210 103 3210 {Controller:[I;3210,100,3210]} run say caa_outlet_distinct_banks_paid
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start frozen
+cmd forceload add 3200 3200 3215 3215
+await-cmd 30 \bcaa_outlet_reloaded_chunks$ && execute if loaded 3204 100 3204 if loaded 3210 104 3210 run say caa_outlet_reloaded_chunks
+await-cmd 12 \bcaa_outlet_reloaded_custody$ && execute if data block 3204 100 3204 {EnergyContent:{energy:0}} if data block 3204 101 3204 {energy:200} if data block 3204 99 3204 {energy:0} if data block 3205 100 3204 {energy:0} if data block 3210 100 3210 {EnergyContent:{energy:200},EnergyCapacity:400000} if data block 3210 104 3210 {EnergyContent:{energy:0},EnergyCapacity:100000} run say caa_outlet_reloaded_custody
+reject-log (?i)panicked|trapped|failed to register|dependencies missing|settlement requires recovery
+stop
