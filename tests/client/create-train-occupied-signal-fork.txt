@@ -17,7 +17,11 @@ cmd fill -16 151 -14 11 157 7 minecraft:air
 cmd fill -16 150 -14 11 150 7 minecraft:stone
 cmd fill -12 151 1 8 151 1 create:track[shape=xo,turn=false,waterlogged=false]
 cmd forceload add -16 -52 11 7
-cmd fill -12 150 -50 -10 150 -15 minecraft:stone
+tick 20
+cmd execute if loaded -12 151 -50
+expect ^Test passed$
+cmd fill -13 151 -50 -8 157 -15 minecraft:air
+cmd fill -13 150 -50 -8 150 -15 minecraft:stone
 cmd fill -12 151 -50 -12 151 -7 create:track[shape=zo,turn=false,waterlogged=false]
 tick 20
 cmd railway -4 151 1
@@ -50,11 +54,12 @@ tick 10
 bot Builder use -10 150 -40
 cmd station -10 151 -40
 expect Track Station targets -12 151 -40 Connected
-cmd fill -7 151 -9 -7 151 0 create:track[shape=zo,turn=false,waterlogged=false]
-cmd fill -7 151 2 -7 151 7 create:track[shape=zo,turn=false,waterlogged=false]
-cmd setblock -7 151 1 create:track[shape=cr_o,turn=false,waterlogged=false]
+cmd fill -16 151 1 -13 151 1 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill -14 151 -9 -14 151 0 create:track[shape=zo,turn=false,waterlogged=false]
+cmd fill -14 151 2 -14 151 7 create:track[shape=zo,turn=false,waterlogged=false]
+cmd setblock -14 151 1 create:track[shape=cr_o,turn=false,waterlogged=false]
 tick 20
-cmd railway -7 151 1
+cmd railway -14 151 1
 expect Create railway: Graphs=2 .* Curves=1$
 cmd item replace entity Builder weapon.mainhand with create:track_signal
 cmd tp Builder -5.5 152 -0.5 90 35
@@ -65,50 +70,41 @@ bot Builder use -5 150 3
 tick 10
 cmd trainsignal -5 151 3
 expect Train Signal targets -6 151 1 Entry Green Powered=false$
-cmd item replace entity Builder weapon.mainhand with create:track_signal
-cmd tp Builder -4.5 152 0.5 180 35
-bot Builder await-teleport
-bot Builder use -7 151 0
-tick 10
-bot Builder use -5 150 0
-tick 10
-cmd trainsignal -5 151 0
-expect Train Signal targets -7 151 0 Entry Green Powered=false$
 cmd item replace entity Builder weapon.mainhand with create:track_station
-cmd tp Builder -4.5 152 6.5 180 35
+cmd tp Builder -11.5 152 6.5 180 35
 bot Builder await-teleport
-bot Builder use -7 151 4
+bot Builder use -14 151 4
 tick 10
-bot Builder use -6 150 6
+bot Builder use -13 150 6
 tick 10
-cmd station -6 151 6
-expect Track Station targets -7 151 4 Connected
-cmd tp Builder -4.3 152 6.5 90 35
+cmd station -13 151 6
+expect Track Station targets -14 151 4 Connected
+cmd tp Builder -11.3 152 6.5 90 35
 bot Builder await-teleport
 cmd item replace entity Builder weapon.mainhand with minecraft:air
-bot Builder use -6 151 6
+bot Builder use -13 151 6
 tick 10
-cmd station -6 151 6
+cmd station -13 151 6
 expect Assembling$
 cmd item replace entity Builder weapon.mainhand with create:railway_casing
-bot Builder use -7 151 5
+bot Builder use -14 151 5
 tick 10
-cmd execute if block -7 152 5 create:small_bogey[axis=z]
+cmd execute if block -14 152 5 create:small_bogey[axis=z]
 expect ^Test passed$
-cmd setblock -7 153 5 create:controls[facing=south,open=false,waterlogged=false]
+cmd setblock -14 153 5 create:controls[facing=south,open=false,waterlogged=false]
 cmd item replace entity Builder weapon.mainhand with create:super_glue
-bot Builder use -7 152 5 east
+bot Builder use -14 152 5 east
 tick 10
-bot Builder use -7 153 5 east
+bot Builder use -14 153 5 east
 tick 10
-cmd execute if entity @e[type=minecraft:marker,x=-6.5,y=152,z=5.5,distance=..0.3] run say north_car_glued
+cmd execute if entity @e[type=minecraft:marker,x=-13.5,y=152,z=5.5,distance=..0.3] run say north_car_glued
 expect \bnorth_car_glued$
 cmd item replace entity Builder weapon.mainhand with minecraft:air
 bot Builder input sneak
 tick 10
-bot Builder use -6 151 6
+bot Builder use -13 151 6
 tick 10
-cmd station -6 151 6
+cmd station -13 151 6
 expect Docked Carriages=1 WheelPoints=2$
 bot Builder input none
 cmd trainsignal -5 151 3
@@ -119,6 +115,8 @@ cmd tp Builder -0.5 152 -0.5 90 35
 bot Builder await-teleport
 bot Builder use -1 151 1
 tick 10
+cmd tp Builder -0.5 152 2.5 90 60
+bot Builder await-teleport
 bot Builder use -1 150 3
 tick 10
 cmd tp Builder -9.5 152 -8.5 180 35
@@ -244,7 +242,7 @@ cmd station -10 151 -40
 expect ^Fork Far targets .* Docked Carriages=1 WheelPoints=2
 cmd trainsignal -5 151 3
 expect Train Signal targets -6 151 1 Entry Red Powered=false$
-cmd station -6 151 6
+cmd station -13 151 6
 expect Docked Carriages=1 WheelPoints=2$
 client camera {"pos":[-8.5,151,-38.5],"yaw":104,"pitch":-5}
 client wait_chunks
