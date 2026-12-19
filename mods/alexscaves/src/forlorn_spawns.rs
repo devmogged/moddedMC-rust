@@ -53,6 +53,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     for extension in [
         WorldExtension::MonsterSpawnDark,
         WorldExtension::FaceSturdy,
+        WorldExtension::Dimension,
         WorldExtension::Random,
         WorldExtension::RawBrightness,
         WorldExtension::SkyLight,
@@ -60,6 +61,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     ] {
         content.require_extension(extension)?;
     }
+    entities::require_dimension_destinations()?;
     let native = mobs::require()?;
     native.require_extension(MobsExtension::NaturalSpawns)?;
     native.require_extension(MobsExtension::SpawnContext)
@@ -127,10 +129,19 @@ fn is_air(world: World<'_>, pos: Pos) -> Option<bool> {
 fn birth_column(
     start: Pos,
     maximum: i32,
+    max_y: i32,
     mut observe_air: impl FnMut(Pos) -> Option<bool>,
 ) -> Option<(Pos, bool)> {
+    if start.y > max_y {
+        return None;
+    }
     let mut pos = start;
     for step in 0..=maximum {
+        // Java returns air outside its exclusive build height, but the
+        // loaded-cell interface correctly refuses that address.
+        if pos.y == max_y {
+            return Some((pos, true));
+        }
         let is_air = observe_air(pos)?;
         if !is_air || step == maximum {
             return Some((pos, is_air));
@@ -138,6 +149,14 @@ fn birth_column(
         pos.y = pos.y.checked_add(1)?;
     }
     None
+}
+
+fn spawn_column(world: World<'_>, start: Pos, climb: i32) -> Option<(Pos, bool)> {
+    let height = entities::require_dimension_destinations()
+        .ok()?
+        .destination(world.dimension_id()?)?
+        .max_y;
+    birth_column(start, climb, height, |pos| is_air(world, pos))
 }
 
 fn feet_cell(mob: Entity<'_>) -> Option<Pos> {
@@ -163,7 +182,7 @@ fn moth_birth(world: World<'_>, moth: Entity<'_>, reason: u32, mut random: Spawn
     };
     // The released Gloomoth samples 3–7 steps and stops at the first
     // non-air cell without choosing another column or a fixed height.
-    if let Some((end, _)) = birth_column(start, 3 + extra as i32, |pos| is_air(world, pos)) {
+    if let Some((end, _)) = spawn_column(world, start, 3 + extra as i32) {
         moth.set_position(centered(end, 0.0));
         mobs.set_no_gravity(moth, true);
     }
@@ -179,7 +198,7 @@ fn vesper_birth(world: World<'_>, vesper: Entity<'_>, reason: u32, _: SpawnRando
     };
     // The end cell may still be air at the 100-step limit. Air starts
     // flight; a ceiling starts physical roosting beneath the cell.
-    let Some((end, open)) = birth_column(start, 100, |pos| is_air(world, pos)) else {
+    let Some((end, open)) = spawn_column(world, start, 100) else {
         return;
     };
     vesper.set_position(centered(end, body.max[1] - body.min[1]));
@@ -303,24 +322,28 @@ mod tests {
         };
         let ceiling = Pos { y: -34, ..start };
         assert_eq!(
-            birth_column(start, 100, |pos| Some(pos.y < ceiling.y)),
+            birth_column(start, 100, 320, |pos| Some(pos.y < ceiling.y)),
             Some((ceiling, false))
         );
         assert_eq!(
-            birth_column(start, 100, |_| Some(true)),
+            birth_column(start, 100, 320, |_| Some(true)),
             Some((Pos { y: 60, ..start }, true))
         );
         assert_eq!(
-            birth_column(start, 3, |_| Some(true)),
+            birth_column(start, 3, 320, |_| Some(true)),
             Some((Pos { y: -37, ..start }, true))
         );
         assert_eq!(
-            birth_column(start, 7, |pos| Some(pos.y < ceiling.y)),
+            birth_column(start, 7, 320, |pos| Some(pos.y < ceiling.y)),
             Some((ceiling, false))
         );
         assert_eq!(
-            birth_column(start, 100, |pos| (pos.y < -38).then_some(true)),
+            birth_column(start, 100, 320, |pos| (pos.y < -38).then_some(true)),
             None
+        );
+        assert_eq!(
+            birth_column(start, 100, -38, |pos| (pos.y < -38).then_some(true)),
+            Some((Pos { y: -38, ..start }, true))
         );
     }
 }
