@@ -373,6 +373,137 @@ pub struct Chutes {
     pub entries: HashMap<Pos, ChuteBlockEntity>,
     order: Vec<Pos>,
     shape_updates: HashSet<Pos>,
+    fan_sources: Vec<(Pos, u8, f32)>,
+    flowing: HashSet<Pos>,
+    flow_dirty: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Airflow {
+    push: f32,
+    pull: f32,
+}
+
+impl Airflow {
+    fn item_motion(self) -> f32 {
+        let pressure = (self.push + self.pull) / 64.0;
+        let gravity = if pressure > 0.0 { 0.0 } else { -4.0 };
+        (pressure.clamp(-20.0, 20.0) + gravity) / 20.0
+    }
+}
+
+fn input_sites(pos: Pos) -> [Pos; 5] {
+    let above = shift(pos, UP);
+    // The released enumeration checks the upper chute first, then reversed horizontal faces.
+    [
+        above,
+        shift(above, 3),
+        shift(above, 2),
+        shift(above, 5),
+        shift(above, 4),
+    ]
+}
+
+fn input_chutes(
+    entries: &HashMap<Pos, ChuteBlockEntity>,
+    pos: Pos,
+) -> impl Iterator<Item = Pos> + '_ {
+    input_sites(pos).into_iter().filter(move |other| {
+        entries
+            .get(other)
+            .is_some_and(|entry| entry.state.target(*other) == pos)
+    })
+}
+
+fn refresh_airflow(kinetics: &mut Kinetics) {
+    if kinetics.chutes.entries.is_empty() {
+        kinetics.chutes.fan_sources.clear();
+        kinetics.chutes.flowing.clear();
+        return;
+    }
+    let mut sources: Vec<_> = kinetics
+        .positions_of(crate::kinetics::KindBucket::Fan)
+        .into_iter()
+        .filter_map(|pos| {
+            let fan = kinetics.get(pos)?;
+            if let Kind::Fan(face @ (UP | DOWN)) = fan.kind
+                && kinetics.chutes.entries.contains_key(&shift(pos, face))
+            {
+                return Some((pos, face, fan.get_speed()));
+            }
+            None
+        })
+        .collect();
+    sources.sort_unstable_by_key(|(pos, _, _)| (pos.x, pos.y, pos.z));
+    let chutes = &mut kinetics.chutes;
+    if !chutes.flow_dirty && chutes.fan_sources == sources {
+        return;
+    }
+    chutes.fan_sources = sources;
+    chutes.flow_dirty = false;
+
+    let mut pending: Vec<_> = chutes
+        .fan_sources
+        .iter()
+        .filter(|(_, _, speed)| *speed != 0.0)
+        .map(|(pos, face, _)| shift(*pos, *face))
+        .collect();
+    let mut positions = HashSet::new();
+    while let Some(pos) = pending.pop() {
+        let Some(chute) = chutes.entries.get(&pos) else {
+            continue;
+        };
+        if positions.insert(pos) {
+            pending.push(chute.state.target(pos));
+            pending.extend(input_chutes(&chutes.entries, pos));
+        }
+    }
+    let mut ordered: Vec<_> = positions.iter().copied().collect();
+    ordered.sort_unstable_by_key(|pos| (pos.y, pos.x, pos.z));
+    let mut flow = HashMap::<Pos, Airflow>::with_capacity(ordered.len());
+    let fans: HashMap<_, _> = chutes
+        .fan_sources
+        .iter()
+        .map(|&(pos, face, speed)| ((pos, face), speed))
+        .collect();
+    // Every connection advances one level. Upward fan push splits over input
+    // chutes, while downward-facing fans or the sum of inputs pull from above.
+    for &pos in &ordered {
+        let state = chutes.entries[&pos].state;
+        let target = state.target(pos);
+        let push = fans
+            .get(&(shift(pos, DOWN), UP))
+            .copied()
+            .unwrap_or_else(|| {
+                flow.get(&target).map_or(0.0, |lower| {
+                    lower.push / input_chutes(&chutes.entries, target).count().max(1) as f32
+                })
+            });
+        flow.entry(pos).or_default().push = push;
+    }
+    for &pos in ordered.iter().rev() {
+        let pull = fans
+            .get(&(shift(pos, UP), DOWN))
+            .copied()
+            .unwrap_or_else(|| {
+                input_chutes(&chutes.entries, pos)
+                    .filter_map(|other| flow.get(&other))
+                    .map(|upper| upper.pull)
+                    .sum()
+            });
+        flow.entry(pos).or_default().pull = pull;
+    }
+    for pos in positions.union(&chutes.flowing) {
+        let Some(chute) = chutes.entries.get_mut(pos) else {
+            continue;
+        };
+        let next = flow.get(pos).copied().unwrap_or_default();
+        if chute.air.push != next.push || chute.air.pull != next.pull {
+            chute.air = next;
+            chute.dirty = true;
+        }
+    }
+    chutes.flowing = positions;
 }
 
 #[derive(Serialize, Deserialize)]
@@ -400,10 +531,16 @@ impl Default for ChuteData {
     }
 }
 
+pub(crate) struct BasinArrival {
+    item: TransportedItemStack,
+    position: f32,
+}
+
 pub struct ChuteBlockEntity {
     state: ChuteState,
     item: Option<TransportedItemStack>,
     item_position: f32,
+    air: Airflow,
     filter: Filter,
     filter_display: Option<TransportedItemStack>,
     dirty: bool,
@@ -424,6 +561,7 @@ impl ChuteBlockEntity {
             state,
             item,
             item_position: data.item_position,
+            air: Airflow::default(),
             filter: data.filter,
             filter_display: None,
             dirty: false,
@@ -457,9 +595,10 @@ impl ChuteBlockEntity {
         pos: Pos,
         before: &EntitySnapshot,
         item: &Value,
-    ) -> Option<(i32, Vec<u8>, TransportedItemStack)> {
+    ) -> Option<(i32, Vec<u8>, BasinArrival)> {
+        let rising = self.air.item_motion() > 0.0;
         if states.chutes.get(&before.state) != Some(&self.state)
-            || !can_directly_insert(world, states, pos, self.state)
+            || !can_directly_insert(world, states, pos, self.state, rising)
         {
             return None;
         }
@@ -474,18 +613,21 @@ impl ChuteBlockEntity {
         }
         let held = with_count(item, accepted);
         data.insert("Item".into(), held.clone());
-        // A regular downward admission starts at the top of the chute.
-        data.insert("ItemPosition".into(), Value::Float(1.0));
+        let position = if rising { 0.0 } else { 1.0 };
+        data.insert("ItemPosition".into(), Value::Float(position));
         Some((
             accepted,
             fastnbt::to_bytes(&data).ok()?,
-            TransportedItemStack::new(held),
+            BasinArrival {
+                item: TransportedItemStack::new(held),
+                position,
+            },
         ))
     }
 
-    pub(crate) fn apply_basin_arrival(&mut self, item: TransportedItemStack) {
-        self.item = Some(item);
-        self.item_position = 1.0;
+    pub(crate) fn apply_basin_arrival(&mut self, arrival: BasinArrival) {
+        self.item = Some(arrival.item);
+        self.item_position = arrival.position;
     }
 
     pub fn extract(&mut self, world: World<'_>, limit: i32, simulate: bool) -> Option<Value> {
@@ -533,6 +675,12 @@ pub fn event(world: World<'_>, chutes: &mut Chutes, states: &StateIds, event: &C
     if before.is_none() && after.is_none() && !chutes.entries.contains_key(&pos) {
         return;
     }
+    if before.map(|state| state.facing) != after.map(|state| state.facing)
+        || event.reason == content::UNLOADED
+        || !chutes.entries.contains_key(&pos)
+    {
+        chutes.flow_dirty = true;
+    }
     if event.reason == content::UNLOADED || after.is_none() {
         if let Some(old) = chutes.entries.remove(&pos) {
             if event.reason == content::STATE_CHANGED {
@@ -571,10 +719,11 @@ pub fn direct_insert(
     let Some(chute) = chutes.entries.get_mut(&pos) else {
         return 0;
     };
-    if !can_directly_insert(world, states, pos, chute.state) {
+    let rising = chute.air.item_motion() > 0.0;
+    if !can_directly_insert(world, states, pos, chute.state, rising) {
         return 0;
     }
-    chute.insert(item, 1.0, simulate)
+    chute.insert(item, if rising { 0.0 } else { 1.0 }, simulate)
 }
 
 pub(crate) fn supports_direct_input(
@@ -583,23 +732,48 @@ pub(crate) fn supports_direct_input(
     pos: Pos,
     state: u32,
 ) -> bool {
-    states
-        .chutes
-        .get(&state)
-        .is_some_and(|&chute| can_directly_insert(world, states, pos, chute))
+    states.chutes.get(&state).is_some_and(|&chute| {
+        let rising = world
+            .entity(pos)
+            .and_then(|data| fastnbt::from_bytes::<ChuteData>(&data).ok())
+            .is_some_and(|data| {
+                (Airflow {
+                    push: data.push,
+                    pull: data.pull,
+                })
+                .item_motion()
+                    > 0.0
+            });
+        can_directly_insert(world, states, pos, chute, rising)
+    })
 }
 
-fn can_directly_insert(world: World<'_>, states: &StateIds, pos: Pos, state: ChuteState) -> bool {
+fn can_directly_insert(
+    world: World<'_>,
+    states: &StateIds,
+    pos: Pos,
+    state: ChuteState,
+    rising: bool,
+) -> bool {
     state.active()
         && state.is_open()
         && !states
             .chutes
             .get(&read(world, shift(pos, UP)))
             .is_some_and(|above| above.facing == DOWN)
+        && (!rising
+            || input_sites(pos).into_iter().skip(1).any(|other| {
+                states
+                    .chutes
+                    .get(&read(world, other))
+                    .is_some_and(|chute| chute.target(other) == pos)
+            }))
 }
 
 fn landing_item(world: World<'_>, states: &StateIds, pos: Pos, chute: &mut ChuteBlockEntity) {
-    if !can_directly_insert(world, states, pos, chute.state) {
+    let rising = chute.air.item_motion() > 0.0;
+    let position = if rising { 0.0 } else { 1.0 };
+    if !can_directly_insert(world, states, pos, chute.state, rising) {
         return;
     }
     let (Some(&entities), Some(&stacks)) = (ENTITIES.get(), STACKS.get()) else {
@@ -630,7 +804,7 @@ fn landing_item(world: World<'_>, states: &StateIds, pos: Pos, chute: &mut Chute
                 return false;
             };
             let item = TransportedItemStack::new(item);
-            let inserted = chute.insert(&item, 1., true);
+            let inserted = chute.insert(&item, position, true);
             if inserted == 0 {
                 return false;
             }
@@ -645,7 +819,7 @@ fn landing_item(world: World<'_>, states: &StateIds, pos: Pos, chute: &mut Chute
             if !stacks.set_entity_stack(entity, &remainder) {
                 return false;
             }
-            chute.insert(&item, 1., false) > 0
+            chute.insert(&item, position, false) > 0
         });
         if accepted == Some(true) {
             break;
@@ -805,7 +979,7 @@ fn handle_downward_output(
     if state.facing != DOWN
         || read(world, below) == content::UNLOADED_STATE
         || world.face_sturdy(below, UP)
-        || crate::funnel::blocks_chute(&kinetics.funnels, below)
+        || crate::funnel::blocks_chute(&kinetics.funnels, below, DOWN)
     {
         return 0;
     }
@@ -814,6 +988,76 @@ fn handle_downward_output(
             STACKS
                 .get()
                 .and_then(|stacks| stacks.spawn(world, center(pos, -0.25), [0., -0.25, 0.], &bytes))
+                .is_some()
+        })
+    {
+        amount
+    } else {
+        0
+    }
+}
+
+fn handle_upward_output(
+    world: World<'_>,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    state: ChuteState,
+    item: &TransportedItemStack,
+    motion: f32,
+    simulate: bool,
+) -> i32 {
+    if !state.active() {
+        return 0;
+    }
+    let above = shift(pos, UP);
+    let amount = count(&item.item);
+    if state.is_open()
+        && let Some(container) = CONTAINERS.get().and_then(|api| api.at(world, above, DOWN))
+    {
+        return item
+            .bytes()
+            .and_then(|bytes| container.insert_stacked(&bytes, simulate))
+            .map_or(0, |rest| amount - stack_count(&rest));
+    }
+    let mut best = None;
+    let mut has_inputs = false;
+    for target in input_chutes(&kinetics.chutes.entries, pos) {
+        has_inputs = true;
+        let chute = &kinetics.chutes.entries[&target];
+        let speed = chute.air.item_motion();
+        if speed >= 0.0
+            && chute.accepted_count(item) > 0
+            && best.is_none_or(|(_, current_speed)| speed > current_speed)
+        {
+            best = Some((target, speed));
+        }
+    }
+    if let Some((target, _)) = best {
+        return kinetics
+            .chutes
+            .entries
+            .get_mut(&target)
+            .map_or(0, |chute| chute.insert(item, 0.0, simulate));
+    }
+    if has_inputs
+        || read(world, above) == content::UNLOADED_STATE
+        || world.face_sturdy(above, DOWN)
+        || crate::funnel::blocks_chute(&kinetics.funnels, above, UP)
+    {
+        return 0;
+    }
+    if simulate
+        || item.bytes().is_some_and(|bytes| {
+            STACKS
+                .get()
+                .and_then(|stacks| {
+                    stacks.spawn(
+                        world,
+                        center(pos, 1.0),
+                        [0.0, f64::from(motion) * 2.0, 0.0],
+                        &bytes,
+                    )
+                })
                 .is_some()
         })
     {
@@ -837,13 +1081,14 @@ fn extraction_count_visible(world: World<'_>, pos: Pos) -> bool {
         && !states.replaceable.contains(&state)
 }
 
-fn extract_from_above(
+fn extract_from_end(
     world: World<'_>,
     kinetics: &mut Kinetics,
     pos: Pos,
     chute: &ChuteBlockEntity,
+    direction: u8,
 ) -> Option<Value> {
-    let source = shift(pos, UP);
+    let source = shift(pos, direction);
     if kinetics.chutes.entries.contains_key(&source) || !chute.state.active() {
         return None;
     }
@@ -854,7 +1099,7 @@ fn extract_from_above(
     } else {
         Extraction::up_to(EXTRACTION_AMOUNT as i32)
     };
-    funnel::extract_at(world, kinetics, source, DOWN, extraction, false)
+    funnel::extract_at(world, kinetics, source, direction ^ 1, extraction, false)
 }
 
 pub(crate) fn extract_container_when(
@@ -903,10 +1148,9 @@ pub(crate) fn extract_container_when(
     extracting
 }
 
-fn advance(position: f32, output_ready: bool) -> f32 {
-    const GRAVITY: f32 = 4.0 / 20.0;
-    let next = position - GRAVITY;
-    if next < 0.5 && !output_ready {
+fn advance(position: f32, motion: f32, output_ready: bool) -> f32 {
+    let next = position + motion;
+    if !output_ready && (if motion > 0.0 { next > 0.5 } else { next < 0.5 }) {
         0.5
     } else {
         next
@@ -947,11 +1191,12 @@ fn checked_native_intake(
     states: &StateIds,
     pos: Pos,
     chute: &ChuteBlockEntity,
+    direction: u8,
 ) -> CheckedIntake {
     if chute.state.powered.is_some() || !chute.state.active() {
         return CheckedIntake::NotApplicable;
     }
-    let source = shift(pos, UP);
+    let source = shift(pos, direction);
     let Some(source_state) = plain_native_container(world, source) else {
         return CheckedIntake::NotApplicable;
     };
@@ -961,7 +1206,10 @@ fn checked_native_intake(
     if !resolved_native_tag(world, source) {
         return CheckedIntake::Retained;
     }
-    let Some(container) = CONTAINERS.get().and_then(|api| api.at(world, source, DOWN)) else {
+    let Some(container) = CONTAINERS
+        .get()
+        .and_then(|api| api.at(world, source, direction ^ 1))
+    else {
         return CheckedIntake::Retained;
     };
     let Some(batch) = extract_container_when(container, EXTRACTION_AMOUNT, true, |_| true) else {
@@ -1001,7 +1249,10 @@ fn checked_native_intake(
         return CheckedIntake::Retained;
     }
     tag.insert("Item".into(), batch.clone());
-    tag.insert("ItemPosition".into(), Value::Float(1.0));
+    tag.insert(
+        "ItemPosition".into(),
+        Value::Float(if direction == DOWN { 0.0 } else { 1.0 }),
+    );
     let (Ok(after), Ok(moved)) = (fastnbt::to_bytes(&tag), fastnbt::to_bytes(&batch)) else {
         return CheckedIntake::Retained;
     };
@@ -1034,17 +1285,28 @@ fn checked_native_outlet(
     chute: &ChuteBlockEntity,
     item: &TransportedItemStack,
     simulate: bool,
+    direction: u8,
 ) -> Option<i32> {
-    if chute.state.powered.is_some() || chute.state.facing != DOWN || !chute.state.active() {
+    if chute.state.powered.is_some()
+        || !chute.state.active()
+        || if direction == UP {
+            !chute.state.is_open()
+        } else {
+            chute.state.facing != DOWN
+        }
+    {
         return None;
     }
-    let target = shift(pos, DOWN);
+    let target = shift(pos, direction);
     let state = plain_native_container(world, target)?;
     let transfer = moddedmc_api::containers::require_mixed_item_transfer().ok()?;
     if !resolved_native_tag(world, target) {
         return Some(0);
     }
-    let Some(container) = CONTAINERS.get().and_then(|api| api.at(world, target, UP)) else {
+    let Some(container) = CONTAINERS
+        .get()
+        .and_then(|api| api.at(world, target, direction ^ 1))
+    else {
         return Some(0);
     };
     let (Some(bytes), Some(slots)) = (item.bytes(), container.slots()) else {
@@ -1110,7 +1372,10 @@ fn checked_native_outlet(
     let left = amount - accepted;
     if left == 0 {
         tag.insert("Item".into(), Value::Compound(HashMap::new()));
-        tag.insert("ItemPosition".into(), Value::Float(1.0));
+        tag.insert(
+            "ItemPosition".into(),
+            Value::Float(if direction == UP { 0.0 } else { 1.0 }),
+        );
     } else {
         tag.insert("Item".into(), with_count(&item.item, left));
     }
@@ -1152,11 +1417,15 @@ fn tick_items(
     pos: Pos,
     chute: &mut ChuteBlockEntity,
 ) {
+    let motion = chute.air.item_motion();
+    let rising = motion > 0.0;
+    let direction = if rising { UP } else { DOWN };
+    let entry = if rising { 0.0 } else { 1.0 };
     let Some(item) = chute.item.as_ref() else {
-        match checked_native_intake(world, states, pos, chute) {
+        match checked_native_intake(world, states, pos, chute, direction ^ 1) {
             CheckedIntake::Committed(item) => {
                 chute.item = Some(TransportedItemStack::new(item));
-                chute.item_position = 1.0;
+                chute.item_position = entry;
                 return;
             }
             CheckedIntake::Retained => {
@@ -1165,26 +1434,33 @@ fn tick_items(
             }
             CheckedIntake::NotApplicable => {}
         }
-        if let Some(item) = extract_from_above(world, kinetics, pos, chute) {
+        if let Some(item) = extract_from_end(world, kinetics, pos, chute, direction ^ 1) {
             chute.item = Some(TransportedItemStack::new(item));
-            chute.item_position = 1.;
+            chute.item_position = entry;
             chute.dirty = true;
         } else {
             landing_item(world, states, pos, chute);
         }
         return;
     };
+    let fallback = |kinetics: &mut Kinetics, simulate| {
+        if rising {
+            handle_upward_output(world, kinetics, pos, chute.state, item, motion, simulate)
+        } else {
+            handle_downward_output(world, kinetics, pos, chute.state, item, simulate)
+        }
+    };
     let old = chute.item_position;
-    let can_output = advance(old, true) >= 0.5
-        || checked_native_outlet(world, states, pos, chute, item, true).unwrap_or_else(|| {
-            handle_downward_output(world, kinetics, pos, chute.state, item, true)
-        }) > 0;
-    let next = advance(old, can_output);
-    if next < 0.0 {
-        let checked = checked_native_outlet(world, states, pos, chute, item, false);
-        let accepted = checked.unwrap_or_else(|| {
-            handle_downward_output(world, kinetics, pos, chute.state, item, false)
-        });
+    let moved = old + motion;
+    let before_middle = if rising { moved <= 0.5 } else { moved >= 0.5 };
+    let can_output = before_middle
+        || checked_native_outlet(world, states, pos, chute, item, true, direction)
+            .unwrap_or_else(|| fallback(kinetics, true))
+            > 0;
+    let next = advance(old, motion, can_output);
+    if if rising { next > 1.0 } else { next < 0.0 } {
+        let checked = checked_native_outlet(world, states, pos, chute, item, false, direction);
+        let accepted = checked.unwrap_or_else(|| fallback(kinetics, false));
         let Some(item) = chute.item.as_mut() else {
             return;
         };
@@ -1193,7 +1469,7 @@ fn tick_items(
             if rest == 0 {
                 remove_display(world, item);
                 chute.item = None;
-                chute.item_position = 1.0;
+                chute.item_position = entry;
             } else {
                 item.resize(world, rest);
             }
@@ -1245,6 +1521,8 @@ fn flush(world: World<'_>, pos: Pos, chute: &mut ChuteBlockEntity) {
     if chute.dirty {
         let mut data = ChuteData {
             item_position: chute.item_position,
+            push: chute.air.push,
+            pull: chute.air.pull,
             filter: chute.filter.clone(),
             ..ChuteData::default()
         };
@@ -1283,6 +1561,7 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
             chute.state = updated;
         }
     }
+    refresh_airflow(kinetics);
     let order = std::mem::take(&mut kinetics.chutes.order);
     for &pos in &order {
         let Some(mut chute) = kinetics.chutes.entries.remove(&pos) else {

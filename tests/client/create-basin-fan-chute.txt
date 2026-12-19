@@ -1,0 +1,67 @@
+# A Survival player pays a released Mixer recipe and recovers its alloy above a powered elbow.
+seed 12345
+area -8 144 -8 16 161 12
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 148 -8 16 158 12 minecraft:air
+cmd fill -8 147 -8 16 147 12 minecraft:smooth_stone
+cmd fill 5 151 -1 7 151 1 minecraft:smooth_stone
+cmd setblock 4 150 2 create:basin
+cmd setblock 5 149 2 create:chute
+cmd setblock 6 150 2 create:chute[facing=east,shape=normal,waterlogged=false]
+cmd setblock 6 151 2 create:chute
+cmd setblock 6 152 2 minecraft:barrel[facing=up,open=false]
+cmd setblock 5 147 2 create:creative_motor[facing=up]
+cmd setblock 5 148 2 create:encased_fan[facing=up]
+cmd setblock 4 152 2 create:mechanical_mixer
+cmd setblock 3 151 2 create:creative_motor[facing=up]
+cmd setblock 3 152 2 create:cogwheel[axis=y,waterlogged=false]
+tick 20
+cmd kinetics 3 151 2 128
+cmd kinetics 5 147 2 128
+tick 10
+cmd kinetics 5 148 2
+expect .*create:encased_fan.*Speed=128
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd tp TestClient 4.5 152 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:andesite 1
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 149 0.5
+tick 20
+cmd clear TestClient minecraft:andesite 0
+expect No items were found
+cmd tp TestClient 4.5 152 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_nugget 1
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 149 0.5
+tick 20
+cmd clear TestClient minecraft:iron_nugget 0
+expect No items were found
+tick 150
+cmd execute if data block 6 152 2 Items[{id:"create:andesite_alloy",count:1}] unless data block 6 152 2 Items[1] unless data block 4 150 2 InputItems.Items[0] unless data block 4 150 2 OutputItems.Items[0] unless data block 4 150 2 Overflow[0] unless data block 5 149 2 Item.id unless data block 6 150 2 Item.id unless data block 6 151 2 Item.id
+expect ^Test passed$
+cmd tp TestClient 6.5 152 0.5
+client look_at {"pos":[6.5,152.42,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,152,2]}
+client-step 5 use
+client-step 20 wait_ticks {"ticks":20}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"create:andesite_alloy"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"fan-lift-upper-barrel","hide_hud":false}
+client-step 5 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+tick 10
+cmd clear TestClient create:andesite_alloy 0
+expect Found 1 matching item
+cmd execute unless data block 6 152 2 Items[0]
+expect ^Test passed$
+client assert_no_render_errors
+stop
