@@ -69,25 +69,10 @@ fn parse(root: &toml::Table) -> (Settings, Vec<&'static str>) {
     };
     let mut invalid = Vec::new();
     let mut read = |option: StartupScalar<i64>| {
-        let Some(raw) = option
-            .section
-            .iter()
-            .try_fold(root, |table, &key| table.get(key)?.as_table())
-            .and_then(|section| section.get(option.key))
-        else {
-            return option.default;
-        };
-        match raw.as_integer().filter(|n| {
-            option
-                .bounds
-                .is_some_and(|(min, max)| (min..=max).contains(n))
-        }) {
-            Some(value) => value,
-            None => {
-                invalid.push(option.key);
-                option.default
-            }
-        }
+        option.read(root).unwrap_or_else(|key| {
+            invalid.push(key);
+            option.default
+        })
     };
     let settings = Settings {
         drawer_poll: read(release::DRAWER_POLL_INTERVAL),

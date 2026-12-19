@@ -1,4 +1,5 @@
 {
+  "startup_reader": "toml",
   "owner": "org/antarcticgardens/cna/config/ServerConfig",
   "startup_scalars": {
     "suToEnergy": {"path": ["suToEnergy"], "rule": ["f64", 0.0, 1.7976931348623157e+308]},

@@ -1,4 +1,5 @@
 {
+  "startup_reader": "toml",
   "owner": "com/lothrazar/storagenetwork/registry/ConfigRegistry",
   "startup_scalars": {
     "CHUNKLOADER_REFRESH_TICKS": {"path": ["storagenetwork", "chunkLoaderRefreshTicks"], "rule": ["i64", 1, 4096]},
