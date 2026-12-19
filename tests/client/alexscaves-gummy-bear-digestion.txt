@@ -26,11 +26,18 @@ cmd data merge entity @e[tag=digesting_bear,limit=1] {NoAI:1b,PersistenceRequire
 cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_gummy_bear"}] if entity @e[tag=digesting_bear]
 expect ^Test passed\. Count: 1$
 cmd tp TestClient 1032.5 101 1034.65 180 25
-client wait_ticks {"ticks":3}
+cmd item replace entity TestClient hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:swiftness"}]
+# Frozen simulation must broadcast the new slot before a client-dependent use.
+client-step 6 wait_ticks {"ticks":4}
+client hotbar_select {"slot":0}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:potion"}
+client close_screen
 client look_at {"pos":[1032.5,101.75,1032.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
-cmd item replace entity TestClient hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:swiftness"}]
 client-step 4 use {"ticks":1}
+client-step 4 wait_ticks {"ticks":3}
 cmd clear TestClient minecraft:potion 0
 expect No items were found
 cmd clear TestClient minecraft:glass_bottle 0
@@ -46,6 +53,7 @@ cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly
 expect ^Test passed$
 client screenshot {"name":"gummy-bear-paid-potion"}
 cmd item replace entity TestClient hotbar.1 with alexscaves:jelly_bean[minecraft:potion_contents={potion:"minecraft:swiftness"}] 4
+client-step 6 wait_ticks {"ticks":4}
 cmd clear TestClient alexscaves:jelly_bean 0
 expect Found 4 matching item
 cmd data get entity TestClient foodLevel
@@ -54,6 +62,10 @@ cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:glass_bot
 expect ^Test passed$
 client hotbar_select {"slot":1}
 client look_at {"pos":[1039.5,104.0,1039.0]}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/37/count","equals":4}
+client close_screen
 client screenshot {"name":"gummy-bear-canonical-bean"}
 client-step 25 use {"ticks":20}
 cmd data get entity TestClient active_effects
