@@ -175,7 +175,7 @@ fn proactive_target(
 ) -> bool {
     if matches!(
         crate::mob_catalog::logical_entity_id(mob),
-        crate::deep_one_combat::ID | crate::deep_one_knight::ID
+        crate::deep_one_combat::ID | crate::deep_one_knight::ID | crate::deep_one_mage::ID
     ) && matches!(
         reason,
         target_reason::RETALIATION | target_reason::ALLY_RETALIATION
