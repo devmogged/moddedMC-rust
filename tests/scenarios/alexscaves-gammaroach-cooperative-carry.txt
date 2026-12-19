@@ -1,0 +1,54 @@
+# Released Gammaroach cooperative Enemy pickup, self-driven transit, and drop.
+# No administrative mount; only the actual irradiated prey admits the goal.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 4096 4096 4159 4127
+await-cmd 30 ^Test passed$ && execute if loaded 4107 160 4109 if loaded 4142 160 4109
+cmd fill 4097 159 4097 4151 165 4120 minecraft:deepslate hollow
+botstart explorer
+await 20 \[bot\] joined as explorer
+bot physics manual
+cmd gamemode survival explorer
+cmd tp explorer 4118.5 160 4109.5
+await 12 \[bot\] teleported to .*4118\.5.*4109\.5
+cmd attribute explorer minecraft:max_health base set 100
+cmd effect give explorer minecraft:instant_health 1 5 true
+cmd summon alexscaves:gammaroach 4107.5 160 4109.5 {PersistenceRequired:1b,Tags:["cooperative_roach"]}
+cmd summon minecraft:zombie 4102.5 160 4109.5 {NoAI:1b,PersistenceRequired:1b,Tags:["chosen_enemy"]}
+cmd summon minecraft:zombie 4117.5 160 4109.5 {NoAI:1b,PersistenceRequired:1b,Tags:["too_close_to_prey"]}
+cmd summon minecraft:cow 4105.5 160 4108.5 {NoAI:1b,PersistenceRequired:1b,Tags:["not_enemy"]}
+await-cmd 8 ^Test passed$ && execute if entity @e[tag=cooperative_roach,type=alexscaves:gammaroach] unless entity @e[tag=cooperative_roach,nbt={Passengers:[{Tags:["chosen_enemy"]}]}]
+wait 2
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=cooperative_roach,nbt={Passengers:[{Tags:["chosen_enemy"]}]}]
+cmd effect give explorer alexscaves:irradiated 30 0 true
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=cooperative_roach,nbt={Passengers:[{Tags:["chosen_enemy"]}]}]
+await-cmd 6 following entity data: 19f$ && data get entity @e[tag=chosen_enemy,limit=1] Health
+# The roach itself walks east carrying that same actual rider. A controlling
+# native passenger or a visual-only fake rider cannot pass this transit witness.
+await-cmd 14 ^Test passed\. Count: 1$ && execute if entity @e[tag=cooperative_roach,x=4111,y=159,z=4107,dx=5,dy=3,dz=4,nbt={Passengers:[{Tags:["chosen_enemy"]}]}]
+await 14 \[bot\] entity sound: alexscaves:gammaroach_attack
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=cooperative_roach,nbt={Passengers:[{Tags:["chosen_enemy"]}]}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=chosen_enemy,x=4113,y=159,z=4107,dx=7,dy=3,dz=4]
+await-cmd 6 following entity data: 20f$ && data get entity @e[tag=too_close_to_prey,limit=1] Health
+await-cmd 6 following entity data: 10f$ && data get entity @e[tag=not_enemy,limit=1] Health
+# A second encounter goes away mid-carry. Stopping its real target goal must
+# release the original, still-living enemy rather than strand it as a rider.
+cmd effect clear explorer alexscaves:irradiated
+cmd kill @e[tag=cooperative_roach]
+cmd kill @e[tag=chosen_enemy]
+cmd kill @e[tag=too_close_to_prey]
+cmd tp explorer 4145.5 160 4109.5
+await 12 \[bot\] teleported to .*4145\.5.*4109\.5
+cmd summon alexscaves:gammaroach 4135.5 160 4109.5 {PersistenceRequired:1b,Tags:["stop_roach"]}
+cmd summon minecraft:zombie 4131.5 160 4109.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stop_enemy"]}
+cmd effect give explorer alexscaves:irradiated 30 0 true
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=stop_roach,nbt={Passengers:[{Tags:["stop_enemy"]}]}]
+cmd effect clear explorer alexscaves:irradiated
+await-cmd 8 ^Test passed$ && execute if entity @e[tag=stop_enemy] unless entity @e[tag=stop_roach,nbt={Passengers:[{Tags:["stop_enemy"]}]}]
+await-cmd 6 following entity data: 19f$ && data get entity @e[tag=stop_enemy,limit=1] Health
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
