@@ -84,3 +84,23 @@ class NeoForgeBlockItems(unittest.TestCase):
         methods[key][-1:-1] = duplicate
         methods[key[0], "<fields>", "-"].append(("STATIC", *field[1:]))
         self.assertFalse(neo.links(rows, methods, hashes))
+
+    def test_discarded_duplicate_suppresses_an_otherwise_exact_link(self):
+        rows, methods, hashes, _ = fixture()
+        caller = rows[0]["caller"]
+        duplicate = [*methods[caller][4:8], ("POP",)]
+        methods[caller][-1:-1] = duplicate
+        self.assertFalse(neo.links(rows, methods, hashes))
+
+    def test_opaque_only_class_can_use_another_initializers_registry(self):
+        rows, methods, hashes, _ = fixture()
+        caller = rows[0]["caller"]
+        root, key, _, register = methods[caller][4:8]
+        other = "demo/Optional", "<clinit>", "()V"
+        # No recognized factory row at all in this class. It still calls the
+        # same typed register with the same literal ID, ignoring the returned holder.
+        methods[other] = [("STATIC",), root, key, ("GETSTATIC", other[0], "S", neo.SUPPLIER),
+                          register, ("POP",), ("RETURN",)]
+        self.assertFalse(neo.links(rows, methods, hashes))
+        methods[other][2] = ("STRING", "other")
+        self.assertEqual(len(neo.links(rows, methods, hashes)), 1)
