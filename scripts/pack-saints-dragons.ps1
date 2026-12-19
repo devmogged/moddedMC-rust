@@ -9,4 +9,4 @@ $serverAssets = @{
     'assets/saintsdragons/geckolib/models/entity/ignivorus/ignivorus.geo.json' = 'data/saintsdragons/collision_rig/geometry'
     'assets/saintsdragons/geckolib/animations/entity/ignivorus/ignivorus.animation.json' = 'data/saintsdragons/collision_rig/animations'
 }
-& "$PSScriptRoot/pack-mod.ps1" -Crate saints-dragons -OutDir $OutDir -AssetPack $assetPack -IncludeStructureTemplates -ServerAssetCopies $serverAssets -Features original-assets
+& "$PSScriptRoot/pack-mod.ps1" -Crate saints-dragons -OutDir $OutDir -AssetPack $assetPack -IncludeStructureTemplates -ServerAssetCopies $serverAssets -ReplaceGuiTextures @('assets/saintsdragons/textures/gui/dragon_inventory_gui.png') -Features original-assets

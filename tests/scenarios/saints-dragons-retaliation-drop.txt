@@ -1,0 +1,177 @@
+mods target/mods/saints-dragons.mmc
+# Each attacker is tagged as potential prey. A retaliation kill is not a hunt.
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set midnight
+await 10 Set minecraft:overworld to 18000
+# Keep the observer outside pickup range after the kill.
+cmd tp tester 1034.5 100 1029.5
+cmd forceload add 1013 1013 1037 1037
+await-cmd 45 ^Test passed && execute if loaded 1013 100 1013 if loaded 1013 100 1037 if loaded 1037 100 1013 if loaded 1037 100 1037
+# Check effective hunger after each merge: a spawn can already be at 70.
+# Hunger 70 allows eating, but is above the 60 threshold for starting a hunt.
+# After each counterattack wait out the 60-tick fresh-drop search window.
+# Reuse the arena only after both the previous dragon and its drops are gone.
+cmd fill 1013 99 1013 1037 99 1037 minecraft:bedrock
+await 30 Successfully filled|No blocks were filled
+# Raevyx.
+cmd fill 1013 100 1013 1037 110 1037 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1013 104 1013 1037 104 1037 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd saintsdragons spawn raevyx 1025 100 1025
+await 30 saintsdragons:raevyx: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025,y=100,z=1025,distance=..16,sort=nearest,limit=1] add hunger_test
+await 10 Added tag
+cmd tp @e[tag=hunger_test,limit=1] 1025.5 100 1025.5 0 0
+await 10 Teleported Ravager
+# Keep the hit deterministic, not a test of the 35% reactive dodge.
+cmd data merge entity @e[tag=hunger_test,limit=1] {data:{"saintsdragons:hunger":{Hunger:70},"saintsdragons:raevyx_combat":{ai_dodge_cooldown:200}}}
+await-cmd 10 has the following entity data: 70$ && data get entity @e[tag=hunger_test,limit=1] data."saintsdragons:hunger".Hunger
+cmd summon minecraft:pig 1025.5 100 1028 {Health:1f,NoAI:1b,Tags:["challenger"]}
+await 10 Summoned new Pig
+cmd damage @e[tag=hunger_test,limit=1] 1 minecraft:mob_attack by @e[tag=challenger,limit=1]
+await 10 Applied 1 damage to Ravager
+await-cmd 30 ^Test passed && execute unless entity @e[tag=challenger]
+cmd tick freeze
+await 10 The game is frozen
+cmd tick sprint 80t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 has the following entity data: 70$ && data get entity @e[tag=hunger_test,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1025,y=100,z=1028,distance=..10,nbt={Item:{id:"minecraft:porkchop"}}]
+cmd tick unfreeze
+cmd kill @e[tag=hunger_test]
+await-cmd 10 ^Test passed && execute unless entity @e[tag=hunger_test]
+cmd kill @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..24]
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..24]
+# Varasuchus.
+cmd fill 1013 100 1013 1037 110 1037 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1013 104 1013 1037 104 1037 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd saintsdragons spawn varasuchus 1025 100 1025
+await 30 saintsdragons:varasuchus: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},x=1025,y=100,z=1025,distance=..16,sort=nearest,limit=1] add hunger_test
+await 10 Added tag
+cmd tp @e[tag=hunger_test,limit=1] 1025.5 100 1025.5 0 0
+await 10 Teleported Ravager
+cmd data merge entity @e[tag=hunger_test,limit=1] {data:{"saintsdragons:hunger":{Hunger:70}}}
+await-cmd 10 has the following entity data: 70$ && data get entity @e[tag=hunger_test,limit=1] data."saintsdragons:hunger".Hunger
+cmd summon minecraft:cow 1025.5 100 1028 {Health:1f,NoAI:1b,Tags:["challenger"]}
+await 10 Summoned new Cow
+cmd damage @e[tag=hunger_test,limit=1] 1 minecraft:mob_attack by @e[tag=challenger,limit=1]
+await 10 Applied 1 damage to Ravager
+await-cmd 30 ^Test passed && execute unless entity @e[tag=challenger]
+cmd tick freeze
+await 10 The game is frozen
+cmd tick sprint 80t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 has the following entity data: 70$ && data get entity @e[tag=hunger_test,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1025,y=100,z=1028,distance=..10,nbt={Item:{id:"minecraft:beef"}}]
+cmd tick unfreeze
+cmd kill @e[tag=hunger_test]
+await-cmd 10 ^Test passed && execute unless entity @e[tag=hunger_test]
+cmd kill @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..24]
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..24]
+# Cindervane.
+cmd fill 1013 100 1013 1037 110 1037 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1013 104 1013 1037 104 1037 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd cindervane spawn 1025 100 1025
+await 30 cindervane: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1025,y=100,z=1025,distance=..16,sort=nearest,limit=1] add hunger_test
+await 10 Added tag
+cmd tp @e[tag=hunger_test,limit=1] 1025.5 100 1025.5 0 0
+await 10 Teleported Ravager
+cmd data merge entity @e[tag=hunger_test,limit=1] {data:{"saintsdragons:hunger":{Hunger:70}}}
+await-cmd 10 has the following entity data: 70$ && data get entity @e[tag=hunger_test,limit=1] data."saintsdragons:hunger".Hunger
+cmd summon minecraft:chicken 1025.5 100 1028 {Health:1f,NoAI:1b,Tags:["challenger"]}
+await 10 Summoned new Chicken
+cmd damage @e[tag=hunger_test,limit=1] 1 minecraft:mob_attack by @e[tag=challenger,limit=1]
+await 10 Applied 1 damage to Ravager
+await-cmd 30 ^Test passed && execute unless entity @e[tag=challenger]
+cmd tick freeze
+await 10 The game is frozen
+cmd tick sprint 80t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 has the following entity data: 70$ && data get entity @e[tag=hunger_test,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1025,y=100,z=1028,distance=..10,nbt={Item:{id:"minecraft:chicken"}}]
+cmd tick unfreeze
+cmd kill @e[tag=hunger_test]
+await-cmd 10 ^Test passed && execute unless entity @e[tag=hunger_test]
+cmd kill @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..24]
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..24]
+# Ignivorus: the adult is six blocks tall; keep its entire body clear.
+cmd fill 1013 100 1013 1037 110 1037 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1013 109 1013 1037 109 1037 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd saintsdragons spawn ignivorus 1025 100 1025
+await 30 saintsdragons:ignivorus: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},x=1025,y=100,z=1025,distance=..16,sort=nearest,limit=1] add hunger_test
+await 10 Added tag
+cmd tp @e[tag=hunger_test,limit=1] 1025.5 100 1025.5 0 0
+await 10 Teleported Ravager
+cmd data merge entity @e[tag=hunger_test,limit=1] {data:{"saintsdragons:hunger":{Hunger:70}}}
+await-cmd 10 has the following entity data: 70$ && data get entity @e[tag=hunger_test,limit=1] data."saintsdragons:hunger".Hunger
+cmd summon minecraft:pig 1025.5 100 1031.0 {Health:1f,NoAI:1b,Tags:["challenger"]}
+await 10 Summoned new Pig
+cmd damage @e[tag=hunger_test,limit=1] 1 minecraft:mob_attack by @e[tag=challenger,limit=1]
+await 10 Applied 1 damage to Ravager
+await-cmd 30 ^Test passed && execute unless entity @e[tag=challenger]
+cmd tick freeze
+await 10 The game is frozen
+cmd tick sprint 80t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 has the following entity data: 70$ && data get entity @e[tag=hunger_test,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1025,y=100,z=1031,distance=..14,nbt={Item:{id:"minecraft:porkchop"}}]
+cmd tick unfreeze
+cmd kill @e[tag=hunger_test]
+await-cmd 10 ^Test passed && execute unless entity @e[tag=hunger_test]
+cmd kill @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..24]
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..24]
+# Volitans.
+cmd fill 1013 100 1013 1037 110 1037 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1013 104 1013 1037 104 1037 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd saintsdragons spawn volitans 1025 100 1025
+await 30 saintsdragons:volitans: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=1025,y=100,z=1025,distance=..16,sort=nearest,limit=1] add hunger_test
+await 10 Added tag
+cmd tp @e[tag=hunger_test,limit=1] 1025.5 100 1025.5 0 0
+await 10 Teleported Ravager
+cmd data merge entity @e[tag=hunger_test,limit=1] {data:{"saintsdragons:hunger":{Hunger:70}}}
+await-cmd 10 has the following entity data: 70$ && data get entity @e[tag=hunger_test,limit=1] data."saintsdragons:hunger".Hunger
+# A shallow basin holds still water. On a flat platform, currents can
+# move a surviving drop beyond the search radius within the 80 ticks.
+cmd fill 1023 98 1023 1028 98 1031 minecraft:bedrock
+await 30 Successfully filled|No blocks were filled
+cmd fill 1023 99 1027 1028 99 1031 minecraft:water
+await 10 Successfully filled
+# Keep Volitans in water to suppress the land-only reactive dodge.
+cmd fill 1023 99 1023 1028 99 1026 minecraft:water
+await 10 Successfully filled
+cmd tp @e[tag=hunger_test,limit=1] 1025.5 99.2 1025.5 0 0
+await 10 Teleported Ravager
+wait 1
+cmd summon minecraft:cod 1025.5 99.3 1028 {Health:1f,NoAI:1b,Tags:["challenger"]}
+await 10 Summoned new Cod
+cmd damage @e[tag=hunger_test,limit=1] 1 minecraft:mob_attack by @e[tag=challenger,limit=1]
+await 10 Applied 1 damage to Ravager
+await-cmd 30 ^Test passed && execute unless entity @e[tag=challenger]
+cmd tick freeze
+await 10 The game is frozen
+cmd tick sprint 80t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 has the following entity data: 70$ && data get entity @e[tag=hunger_test,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1025,y=100,z=1028,distance=..10,nbt={Item:{id:"minecraft:cod"}}]
+cmd tick unfreeze
+reject-log (?i)entity\.generic\.eat|saintsdragons:(raevyx|varasuchus|cindervane|ignivorus|volitans)_eat|panicked|failed to register|\[bot\] error
+bot quit
+stop

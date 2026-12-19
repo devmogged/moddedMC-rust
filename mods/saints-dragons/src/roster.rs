@@ -18,6 +18,23 @@ use crate::{
 pub const AMBIENT: u64 = 9;
 const SPAWN_TAG: u64 = 100;
 
+/// Match the effective entity id in the active pack, including custom mobs.
+pub(crate) fn has_entity_tag(target: Entity<'_>, tag: &str) -> bool {
+    let Some(tags) = crate::TAGS.get() else {
+        return false;
+    };
+    // Content mobs must not be mistaken for their vanilla network carrier.
+    let kind = MOBS
+        .get()
+        .and_then(|m| m.kind(target))
+        .unwrap_or_else(|| target.type_id());
+    if kind.contains(':') {
+        tags.contains("entity_type", tag, kind)
+    } else {
+        tags.contains("entity_type", tag, &format!("minecraft:{kind}"))
+    }
+}
+
 fn ordinary_idle_goals(name: &str, is_swarm: bool) -> impl Iterator<Item = (u64, u32, u32)> {
     // NulljawBrain uses only air movement. Its idle look must yield to the
     // float wander and pack follow goals, which also own LOOK.
@@ -1140,6 +1157,7 @@ pub fn finalize_spawn(world: World<'_>, mob: Entity<'_>) {
         crate::cindervane_wild::forget(mob.id());
         crate::cindervane_wild::clear_ineligible_link(mob);
     }
+    crate::binders::finish_air_release(mob);
     if kind
         .and_then(|kind| kind.strip_prefix("saintsdragons:"))
         .and_then(swarm::damage)
@@ -1248,9 +1266,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if crate::hunger::DRAGONS.contains(&name) {
         crate::dragon_config::apply(mob, name, &species.attributes());
-        if name == "raevyx" {
-            crate::baby::tick_raevyx_feeding(mob);
-        }
+        crate::baby::tick_roster_feeding(mob, kind);
         if crate::breed::breeds(name) {
             crate::breed::tick_age(mob);
         }

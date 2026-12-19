@@ -4,7 +4,7 @@ use fastnbt::Value;
 
 use moddedmc_api::{
     Command, Menu, MenuButton, Player, RegistrationError, Registry,
-    items::{Item, ItemDefaults, Items},
+    items::{Item, ItemDefaultsWithRemovals, Items},
 };
 
 use crate::{
@@ -232,7 +232,7 @@ const GOODS: &[Item<'static>] = &[
 
 pub fn register(
     items: Items,
-    defaults: ItemDefaults,
+    defaults: ItemDefaultsWithRemovals,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
     for item in GOODS {
@@ -268,6 +268,13 @@ pub fn register(
                     Value::String("Creative Mode only".into()),
                     Value::String(description.into()),
                 ]),
+            );
+        } else if item.id == MOOP_BUCKET {
+            // 0.9.88 passes only stacksTo(1) to the mob bucket. Keep the cod
+            // carrier for capture/release, not its newer fish food metadata.
+            components.insert(
+                "!minecraft:food".to_owned(),
+                Value::Compound(HashMap::new()),
             );
         } else if item.id == crate::mossback::KIND {
             components.insert("minecraft:max_stack_size".to_owned(), Value::Int(16));

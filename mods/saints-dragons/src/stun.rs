@@ -1,11 +1,6 @@
 //! 0.9.88 `DragonTamingStunComponent`: Atroxiia, Ignivorus, Raevyx and Volitans are tamed by
 //! weakening them to their stun health and feeding them while they are held down.
 
-use std::{
-    collections::HashMap,
-    sync::{Mutex, PoisonError},
-};
-
 use moddedmc_api::{
     abi::EntityBody,
     content::World,
@@ -13,7 +8,6 @@ use moddedmc_api::{
     entities::Entity,
     interaction::{UseMob, UseResult},
     mob_ai::goal_phase,
-    tick_count,
 };
 use serde::{Deserialize, Serialize};
 
@@ -162,20 +156,6 @@ impl Stun {
     }
 }
 
-#[derive(Default)]
-struct State {
-    fed: HashMap<i32, u64>,
-}
-
-static STATE: Mutex<Option<State>> = Mutex::new(None);
-
-fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
-    f(STATE
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get_or_insert_default())
-}
-
 fn profile(kind: &str) -> Option<&'static Profile> {
     PROFILES.iter().find(|profile| profile.kind == kind)
 }
@@ -231,10 +211,6 @@ fn threshold(profile: &Profile, max: f32) -> f32 {
     };
     (crate::dragon_config::extra(profile.kind, "taming_stun_health", f64::from(fallback)) as f32)
         .clamp(0.0, max)
-}
-
-pub fn forget(id: i32) {
-    with(|state| state.fed.remove(&id));
 }
 
 fn clear_stun(mob: Entity<'_>) {
@@ -451,19 +427,17 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     if !TAGS.get()?.contains("item", profile.foods, item) {
         return None;
     }
-    // shortcut: baby food taming and growth are a separate mechanic; babies ignore food here.
+    // Taming dispatches juvenile care to baby::interact before this adult handler.
     if crate::eggs::is_juvenile(mob) {
         return None;
     }
     let (health, max) = mobs.health(mob)?;
-    let now = tick_count();
     let tamed = taming::is_tamed(mob);
     let volitans = profile.kind == "saintsdragons:volitans";
     let ignivorus = profile.kind == "saintsdragons:ignivorus";
     let atroxiia = profile.kind == "saintsdragons:atroxiia";
     let raevyx = profile.kind == "saintsdragons:raevyx";
-    let shared_cooldown = volitans || ignivorus || atroxiia || raevyx;
-    if shared_cooldown && tamed && (click.sneaking || mobs.game_mode(player) == Some(3)) {
+    if tamed && (click.sneaking || mobs.game_mode(player) == Some(3)) {
         return None;
     }
     let legacy = crate::dragon_config::legacy_taming(profile.kind);
@@ -472,11 +446,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         mobs.message(player, &text(profile.dazed, profile.display), true);
         return Some(UseResult::Consume);
     }
-    let busy = with(|state| {
-        state.fed.retain(|_, until| *until > now);
-        state.fed.contains_key(&mob.id())
-    });
-    if (!volitans && !raevyx && busy) || (shared_cooldown && !crate::baby::start_eating(mob, 0)) {
+    if !crate::baby::start_eating(mob, 0) {
         mobs.message(player, &text(profile.still_eating, profile.display), true);
         return Some(UseResult::Consume);
     }
@@ -495,11 +465,8 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     } else {
         profile.cooldowns.0
     };
-    if shared_cooldown && !crate::baby::start_eating(mob, cooldown) {
+    if !crate::baby::start_eating(mob, cooldown) {
         return Some(UseResult::Consume);
-    }
-    if !volitans && !raevyx {
-        with(|state| state.fed.insert(mob.id(), now + cooldown));
     }
     if !click.creative {
         click.stack.shrink(1);

@@ -252,6 +252,7 @@ jobs:
             api/src
             docs
             mods/curios/resources/data/curios/curios/slots
+            mods/saints-dragons/resources/assets/saintsdragons/textures/gui
             tests/fixtures
             tests/scenarios
       - run: node --test .github/scripts/*.test.mjs scripts/*.test.mjs

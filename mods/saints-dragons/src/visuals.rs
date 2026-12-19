@@ -1,5 +1,7 @@
 //! Dragon animation state and stock-client model attached to the living carrier.
 
+mod hunt_clips;
+
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
@@ -212,16 +214,27 @@ pub(crate) fn interaction_eat(world: World<'_>, mob: Entity<'_>, species: &str) 
         .insert(mob.id(), display_tick(world) + ticks);
 }
 
+// 0.9.88 animation.<species>.eat, in 20 Hz ticks rounded up to the
+// end of the clip. A later successful bite restarts this controller.
 fn interaction_eat_ticks(species: &str) -> Option<u64> {
     match species {
         "stegonaut" => Some(21),
         "nulljaw" => Some(51),
-        _ => None,
+        _ => hunt_clips::ticks(species),
     }
 }
 
-fn eat_clip(until: Option<u64>, now: u64) -> Option<&'static str> {
-    until.filter(|&until| now < until).map(|_| "eat")
+fn interaction_clip(id: i32, species: &str, now: u64) -> Option<&'static str> {
+    if let Some(hurt) = hurt_clip(id, now) {
+        return Some(hurt);
+    }
+    interaction_eat_ticks(species.strip_prefix("baby_").unwrap_or(species))?;
+    INTERACTION_EAT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&id)
+        .filter(|until| now < **until)
+        .map(|_| "eat")
 }
 
 static STACKS: LazyLock<[Vec<u8>; PARTS]> = LazyLock::new(|| {
@@ -570,7 +583,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                     }
                 }
             });
-        layered_interaction("cindervane", clip, None, hurt_clip(mob.id(), now))
+        layered_interaction(
+            "cindervane",
+            clip,
+            None,
+            interaction_clip(mob.id(), "cindervane", now),
+        )
     });
 }
 
@@ -664,20 +682,12 @@ pub(crate) fn tick_species_layered(
     };
     draw(world, mob, species, view, &[description], |_| {
         let now = display_tick(world);
-        let eat =
-            if interaction_eat_ticks(species.strip_prefix("baby_").unwrap_or(species)).is_some() {
-                eat_clip(
-                    INTERACTION_EAT
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .get(&mob.id())
-                        .copied(),
-                    now,
-                )
-            } else {
-                None
-            };
-        layered_interaction(species, clip, layers, hurt_clip(mob.id(), now).or(eat))
+        layered_interaction(
+            species,
+            clip,
+            layers,
+            interaction_clip(mob.id(), species, now),
+        )
     });
 }
 

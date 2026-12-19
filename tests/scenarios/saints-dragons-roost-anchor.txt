@@ -1,0 +1,45 @@
+# DragonRoostComponent checks the whole containing structure, including
+# while awake, and retries when a marker becomes available after the mob.
+# Fresh release-assets world, seed 1796137205646843071.
+mods target/mods/saints-dragons-roosts/saints-dragons.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd gamerule minecraft:advance_time false
+cmd tp tester 352 100 384
+await 15 Teleported tester
+await-cmd 60 ^Test passed && execute positioned 344 63 376 if entity @e[type=minecraft:marker,tag=saintsdragons.sleep_anchor,distance=..8]
+# Keep the natural template and start, but move its marker beyond two blocks.
+cmd execute positioned 344 63 376 run tag @e[type=minecraft:marker,tag=saintsdragons.sleep_anchor,distance=..32] remove saintsdragons.sleep_anchor
+await-cmd 10 ^Test passed && execute positioned 344 63 376 unless entity @e[type=minecraft:marker,tag=saintsdragons.sleep_anchor,distance=..32]
+cmd execute positioned 344 63 376 run tag @e[type=minecraft:ravager,distance=..40] add template_resident
+await 10 Added tag
+cmd saintsdragons spawn varasuchus 344 63 376
+await 30 saintsdragons:varasuchus: spawned
+await-cmd 20 ^Test passed && execute positioned 344 63 376 if entity @e[type=minecraft:ravager,tag=!template_resident,distance=..8]
+cmd data merge entity @e[type=minecraft:ravager,tag=!template_resident,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},x=344,y=63,z=376,distance=..8,limit=1] {Tags:["anchor_probe"],PersistenceRequired:1b,data:{"saintsdragons:roost":{home:[344,63,376]}}}
+await 15 Modified entity data of Ravager
+await-cmd 20 has the following entity data: .*SleepPressure && data get entity @e[tag=anchor_probe,limit=1] data."saintsdragons:sleep"
+await-cmd 10 has the following entity data: \{home: \[344, 63, 376\]\}$ && data get entity @e[tag=anchor_probe,limit=1] data."saintsdragons:roost"
+cmd tick freeze
+cmd summon minecraft:marker 351.5 63 376.5 {Tags:["saintsdragons.sleep_anchor"]}
+cmd summon minecraft:marker 349.5 63 376.5 {Tags:["saintsdragons.sleep_anchor"]}
+cmd summon minecraft:marker 345.5 63 376.5 {Tags:["unrelated"]}
+cmd tick unfreeze
+await-cmd 10 ^Test passed && execute positioned 349 63 376 if entity @e[type=minecraft:marker,tag=saintsdragons.sleep_anchor,distance=..2]
+await-cmd 20 has the following entity data: \[349, 63, 376\] && data get entity @e[tag=anchor_probe,limit=1] data."saintsdragons:roost".anchor
+cmd save-all flush
+await 45 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 45 has the following entity data: \[349, 63, 376\] && data get entity @e[tag=anchor_probe,limit=1] data."saintsdragons:roost".anchor
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

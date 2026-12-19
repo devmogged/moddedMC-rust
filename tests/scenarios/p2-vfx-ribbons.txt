@@ -16,11 +16,24 @@ cmd saintsdragons spawn ignivorus 1025 300 1025
 await 10 saintsdragons:ignivorus: spawned \d+
 cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},x=1025,y=300,z=1025,distance=..8,limit=1] add breath_dragon
 await 5 Added tag 'breath_dragon' to Ravager
-cmd summon minecraft:iron_golem 1025.5 300 1030.5 {NoAI:1b,Tags:["breath_target"]}
+# DragonEntity.isAlly in 0.9.88 includes Iron Golems. Verify the ally
+# exclusion, then use the hostile attacker from p21 to create a ribbon.
+cmd summon minecraft:iron_golem 1025.5 300 1030.5 {NoAI:1b,Tags:["breath_ally"]}
 await 5 Summoned new Iron Golem
+cmd damage @e[tag=breath_dragon,limit=1] 1 minecraft:mob_attack by @e[tag=breath_ally,limit=1]
+await 5 Applied 1 damage to Ravager
+cmd tick sprint 20t
+await 30 \[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 has the following entity data: [0-9]+$ && data get entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".last_hurt
+await-cmd 10 has the following entity data: 0$ && data get entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".target
+await-cmd 10 has the following entity data: 100f$ && data get entity @e[tag=breath_ally,limit=1] Health
+cmd kill @e[tag=breath_ally]
+cmd tp @e[tag=breath_dragon,limit=1] 1025.5 300 1025.5 0 0
+cmd summon minecraft:husk 1025.5 300 1030.5 {NoAI:1b,Tags:["breath_target"]}
+await 5 Summoned new Husk
 cmd damage @e[tag=breath_dragon,limit=1] 1 minecraft:mob_attack by @e[tag=breath_target,limit=1]
 await 5 Applied 1 damage to Ravager
-await-cmd 5 has the following entity data: [1-9][0-9]* && data get entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".target
+await-cmd 15 has the following entity data: [1-9][0-9]* && data get entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".target
 cmd tick freeze
 await 5 The game is frozen
 # Slow stepping makes the exact ribbon creation tick easy to observe.
@@ -29,7 +42,7 @@ await 5 Set the target tick rate to 1\.0
 cmd tp @e[tag=breath_dragon,limit=1] 1025.5 300 1025.5 0 0
 await 5 Teleported Ravager to 1025\.5, 300, 1025\.5
 cmd tp @e[tag=breath_target,limit=1] 1025.5 300 1040.5
-await 5 Teleported Iron Golem to 1025\.5, 300, 1040\.5
+await 5 Teleported Husk to 1025\.5, 300, 1040\.5
 cmd data modify entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".next_decision set value 2147483647L
 await 5 Modified entity data of Ravager
 cmd data modify entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".age set value 9

@@ -1,0 +1,69 @@
+mods target/mods/saints-dragons.mmc
+# IvyCombatBrain.clearFriendlyReaction and IvyTheDragonMerchant.hurt:
+# a friendly hit (accepted OR rejected) must not erase another valid target.
+# Use a passive attacker, not a zombie she could just auto-acquire again.
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+await 10 Set minecraft:overworld to 6000
+cmd tp tester 1034.5 100 1029.5
+cmd forceload add 1013 1013 1037 1037
+await-cmd 45 ^Test passed && execute if loaded 1013 100 1013 if loaded 1013 100 1037 if loaded 1037 100 1013 if loaded 1037 100 1037
+cmd fill 1013 99 1013 1037 99 1037 minecraft:bedrock
+await 30 Successfully filled|No blocks were filled
+cmd fill 1013 100 1013 1037 110 1037 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd tick freeze
+await 10 The game is frozen
+cmd saintsdragons spawn ivy_oleander 1025 100 1025
+await 30 saintsdragons:ivy_oleander: spawned
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},x=1025,y=100,z=1025,distance=..5,limit=1] add ivy_check
+await 10 Added tag
+cmd tp @e[tag=ivy_check,limit=1] 1025.5 100 1025.5 0 0
+await 10 Teleported Villager
+cmd summon minecraft:cow 1025.5 100 1027.5 {NoAI:1b,Tags:["initiator"]}
+await 10 Summoned new Cow
+cmd attribute @e[tag=initiator,limit=1] minecraft:max_health base set 100
+cmd data merge entity @e[tag=initiator,limit=1] {Health:100f}
+await-cmd 10 Cow has the following entity data: 100(?:\.0)?f && data get entity @e[tag=initiator,limit=1] Health
+cmd summon minecraft:iron_golem 1027.5 100 1025.5 {NoAI:1b,Tags:["ally"]}
+await 10 Summoned new Iron Golem
+await-cmd 10 Iron Golem has the following entity data: 100(?:\.0)?f && data get entity @e[tag=ally,limit=1] Health
+await-cmd 10 following entity data: 20(?:\.0)?f && data get entity @e[tag=ivy_check,limit=1] Health
+# Native invulnerability frames reject the weaker repeat. Do not advance
+# a tick between the attacks, so the last native hurt timestamp belongs to the golem.
+cmd damage @e[tag=ivy_check,limit=1] 1 minecraft:mob_attack by @e[tag=initiator,limit=1]
+await 10 Applied 1 damage
+cmd damage @e[tag=ivy_check,limit=1] 3 minecraft:mob_attack by @e[tag=ally,limit=1]
+await 10 Applied 3 damage
+cmd damage @e[tag=ivy_check,limit=1] 1 minecraft:mob_attack by @e[tag=ally,limit=1]
+await 10 Target is invulnerable to the given damage type
+await-cmd 10 Villager has the following entity data: 17(?:\.0)?f && data get entity @e[tag=ivy_check,limit=1] Health
+cmd tick sprint 65t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 Cow has the following entity data: [1-9][0-9]?(?:\.\d+)?f && data get entity @e[tag=initiator,limit=1] Health
+await-cmd 10 Iron Golem has the following entity data: 100(?:\.0)?f && data get entity @e[tag=ally,limit=1] Health
+await-cmd 10 Villager has the following entity data: 17(?:\.0)?f && data get entity @e[tag=ivy_check,limit=1] Health
+cmd kill @e[tag=initiator]
+await 10 Killed Cow
+cmd tick sprint 30t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed && execute unless entity @e[tag=initiator]
+# Repeat after the hostile is gone. The golem must not be a deferred target.
+cmd tp @e[tag=ivy_check,limit=1] 1025.5 100 1025.5 0 0
+await 10 Teleported Villager
+cmd damage @e[tag=ivy_check,limit=1] 2 minecraft:mob_attack by @e[tag=ally,limit=1]
+await 10 Applied 2 damage
+cmd tick sprint 65t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 Iron Golem has the following entity data: 100(?:\.0)?f && data get entity @e[tag=ally,limit=1] Health
+await-cmd 10 Villager has the following entity data: 15(?:\.0)?f && data get entity @e[tag=ivy_check,limit=1] Health
+cmd tick unfreeze
+await 10 The game is running normally
+reject-log (?i)panic|panicked|\[bot\] error
+bot quit
+stop

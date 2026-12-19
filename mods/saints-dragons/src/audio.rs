@@ -194,27 +194,8 @@ pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
         // without spawning the food-drop hunting particles.
         crate::visuals::interaction_eat(world, dragon, "stegonaut");
     }
-    // DragonHuntAndEatBehaviour.spawnEatingParticles: use the actual food's texture.
-    if name != Some("stegonaut")
-        && let (Some(effects), Some(view), Some(body)) =
-            (EFFECTS.get(), dragon.view(), dragon.body())
-    {
-        let [x, _, z] = view.position;
-        let [min_x, min_y, min_z] = body.min;
-        let [max_x, max_y, max_z] = body.max;
-        let height = max_y - min_y;
-        let horizontal = ((max_x - min_x).min(max_z - min_z) * 0.35).max(0.15);
-        let vertical = (height * 0.25).max(0.15);
-        effects.particles_with_options(
-            world,
-            "minecraft:item",
-            [x, min_y + height * 0.65, z],
-            [horizontal, vertical, horizontal],
-            0.08,
-            12,
-            ParticleOption::Item(food),
-            None,
-        );
+    if name != Some("stegonaut") {
+        eating_particles(world, dragon, food);
     }
     if cfg!(feature = "original-assets")
         && let Some(name) = name
@@ -234,6 +215,36 @@ pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
         );
     } else {
         play(world, dragon, "entity.generic.eat", 0.9, 0.8);
+    }
+}
+
+/// DragonHuntAndEatBehaviour.consumeOne is not an interaction handler:
+/// only player feeding plays the species' moving eat sound. Hunters are adults.
+pub(crate) fn hunt_eat(world: World<'_>, dragon: Entity<'_>, species: &str, food: &str) {
+    crate::visuals::interaction_eat(world, dragon, species);
+    play(world, dragon, "entity.generic.eat", 1.0, 1.0);
+    eating_particles(world, dragon, food);
+}
+
+fn eating_particles(world: World<'_>, dragon: Entity<'_>, food: &str) {
+    // DragonHuntAndEatBehaviour.spawnEatingParticles: use the actual food's texture.
+    if let (Some(effects), Some(view), Some(body)) = (EFFECTS.get(), dragon.view(), dragon.body()) {
+        let [x, _, z] = view.position;
+        let [min_x, min_y, min_z] = body.min;
+        let [max_x, max_y, max_z] = body.max;
+        let height = max_y - min_y;
+        let horizontal = ((max_x - min_x).min(max_z - min_z) * 0.35).max(0.15);
+        let vertical = (height * 0.25).max(0.15);
+        effects.particles_with_options(
+            world,
+            "minecraft:item",
+            [x, min_y + height * 0.65, z],
+            [horizontal, vertical, horizontal],
+            0.08,
+            12,
+            ParticleOption::Item(food),
+            None,
+        );
     }
 }
 

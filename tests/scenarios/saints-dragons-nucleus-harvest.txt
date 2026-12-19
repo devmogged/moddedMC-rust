@@ -1,0 +1,92 @@
+# DraconianNucleusBlock.getDestroyProgress + DraconianNucleusBlockEntity.isHarvestable.
+# A player-placed idle controller nucleus breaks by hand. An active encounter
+# remains locked through an ordinary restart until the controller deactivates it.
+mods target/mods/saints-dragons.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1026.5 201 1025.5
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1026 199 1027
+cmd fill 1024 199 1024 1032 199 1033 minecraft:stone
+cmd fill 1024 200 1024 1032 211 1033 minecraft:air
+cmd tp tester 1026.5 200 1025.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with saintsdragons:draconian_nucleus
+bot hotbar 0
+wait 0.5
+bot use 1026 199 1027 up
+await-cmd 10 ^Test passed && execute if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=true]
+await-cmd 5 No items were found && clear tester saintsdragons:draconian_nucleus 0
+bot dig start 1026 200 1027 north
+wait 1.5
+bot dig finish
+await-cmd 5 ^Test passed && execute if block 1026 200 1027 minecraft:air
+cmd tp tester 1026.5 200 1027.5
+await-cmd 5 Found 1 matching item && clear tester saintsdragons:draconian_nucleus 0
+cmd tp tester 1026.5 200 1025.5
+wait 0.5
+bot use 1026 199 1027 up
+await-cmd 10 ^Test passed && execute if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=true]
+cmd item replace entity tester hotbar.1 with saintsdragons:draconian_controller
+bot hotbar 1
+wait 0.5
+bot use-item main
+await-cmd 10 following block data: 1b$ && data get block 1026 200 1027 wave
+bot hotbar 0
+wait 0.5
+bot dig start 1026 200 1027 north
+wait 1.5
+bot dig finish
+wait 1
+await-cmd 5 ^Test passed && execute if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=false] unless entity @e[type=minecraft:item]
+await-cmd 5 No items were found && clear tester saintsdragons:draconian_nucleus 0
+cmd save-all flush
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 following block data: 1b$ && data get block 1026 200 1027 wave
+bot hotbar 0
+wait 0.5
+bot dig start 1026 200 1027 north
+wait 1.5
+bot dig finish
+wait 1
+await-cmd 5 ^Test passed && execute if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=false]
+bot hotbar 1
+wait 0.5
+bot use-item main
+await-cmd 10 following block data: 0b$ && data get block 1026 200 1027 wave
+bot hotbar 0
+wait 0.5
+bot dig start 1026 200 1027 north
+wait 1.5
+bot dig finish
+await-cmd 5 ^Test passed && execute if block 1026 200 1027 minecraft:air
+cmd tp tester 1026.5 200 1027.5
+await-cmd 5 Found 1 matching item && clear tester saintsdragons:draconian_nucleus 0
+await-cmd 5 ^Test passed && execute at tester unless entity @e[type=minecraft:item,distance=..4]
+
+# A fresh world nucleus is also locked; Creative bypasses the restriction.
+cmd tp tester 1026.5 200 1025.5
+cmd setblock 1026 200 1027 saintsdragons:draconian_nucleus
+bot hotbar 2
+wait 0.5
+bot dig start 1026 200 1027 north
+wait 1.5
+bot dig finish
+wait 1
+await-cmd 5 ^Test passed && execute if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=false]
+cmd gamemode creative tester
+wait 0.5
+bot dig start 1026 200 1027 north
+await-cmd 5 ^Test passed && execute if block 1026 200 1027 minecraft:air
+await-cmd 5 Found 1 matching item && clear tester saintsdragons:draconian_nucleus 0
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop

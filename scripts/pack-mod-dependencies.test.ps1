@@ -1,4 +1,4 @@
-﻿# Inspect archives from the same packer used by hosted previews. Stub only Cargo.
+# Inspect archives from the same packer used by hosted previews. Stub only Cargo.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $target = (New-Item -ItemType Directory -Force (Join-Path $root 'target')).FullName
@@ -53,7 +53,48 @@ try {
     } catch {
         if ($_.Exception.Message -ne 'Invalid, self or duplicate dependency: create') { throw }
     }
-    Write-Host 'Pack-Mod dependency checks passed.'
+    $key = 'assets/saintsdragons/textures/gui/dragon_inventory_gui.png'
+    Set-Content -LiteralPath (Join-Path $profile.FullName "${prefix}saints_dragons.$ext") 'fixture'
+    $fixtureOverlay = Join-Path $scratch 'synthetic-gui-override.zip'
+    $overlayZip = [IO.Compression.ZipFile]::Open($fixtureOverlay, 'Create')
+    try {
+        $writer = $overlayZip.CreateEntry($key).Open()
+        try { $writer.WriteByte(7) } finally { $writer.Dispose() }
+    } finally { $overlayZip.Dispose() }
+    $defaultTexture = [IO.File]::ReadAllBytes((Join-Path $root "mods/saints-dragons/resources/$key"))
+    foreach ($overlay in @($false, $true)) {
+        $options = if ($overlay) { @{ AssetPack = $fixtureOverlay; ReplaceGuiTextures = @($key) } } else { @{} }
+        $out = Join-Path $scratch "saints-gui-$overlay"
+        & $packer -Crate 'saints-dragons' -OutDir $out @options
+        $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $out 'saints-dragons.mmc'))
+        try {
+            $entry = @($zip.Entries | Where-Object FullName -ceq $key)
+            if ($entry.Count -ne 1) { throw 'Missing or duplicate GUI texture' }
+            $stream = $entry[0].Open()
+            try { $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) }
+            finally { $stream.Dispose() }
+            $expected = if ($overlay) { [byte[]]@(7) } else { $defaultTexture }
+            if ($actual -ne [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([byte[]]$expected))) {
+                throw "Incorrect GUI texture precedence for overlay=$overlay"
+            }
+        } finally { $zip.Dispose() }
+    }
+    foreach ($case in @(
+        @{ options = @{ AssetPack = $fixtureOverlay }; message = 'Duplicate resource path:' },
+        @{ options = @{ ReplaceGuiTextures = @($key) }; message = 'Invalid or duplicate GUI texture override:' },
+        @{ options = @{ AssetPack = $fixtureOverlay; ReplaceGuiTextures = @($key, $key) }; message = 'Invalid or duplicate GUI texture override:' },
+        @{ options = @{ AssetPack = $fixtureOverlay; ReplaceGuiTextures = @($key, 'assets/saintsdragons/textures/gui/other.png') }; message = 'Missing requested asset definition override' },
+        @{ options = @{ AssetPack = $fixtureOverlay; ReplaceGuiTextures = @('assets/saintsdragons/textures/gui/other.json') }; message = 'Invalid or duplicate GUI texture override:' }
+    )) {
+        $options = $case.options
+        try {
+            & $packer -Crate 'saints-dragons' -OutDir (Join-Path $scratch 'rejected-gui') @options
+            throw 'Packer accepted an invalid GUI texture override'
+        } catch {
+            if (!$_.Exception.Message.StartsWith($case.message)) { throw }
+        }
+    }
+    Write-Host 'Pack-Mod dependency and GUI override checks passed.'
 } finally {
     $env:PATH = $previousPath
     if (Test-Path -LiteralPath $scratch) {

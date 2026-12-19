@@ -370,6 +370,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if !eligible(mob) || crate::stun::goal(goal_phase::CAN_START, world, mob) {
+        crate::senses::clear_unseen_defense(mob.id());
         if ai.target(mob).is_some() {
             crate::senses::set_combat_target(ai, world, mob, None);
         }
@@ -380,26 +381,32 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .attribute_value("minecraft:follow_range")
         .unwrap_or(FOLLOW)
         .max(32.0);
-    if ai.target(mob).is_some_and(|id| {
-        !locate(world, mob, id)
+    let in_range = |id| {
+        locate(world, mob, id)
             .is_some_and(|(v, _, _)| length(sub(v.position, view.position)) <= range)
-    }) {
+    };
+    if ai.target(mob).is_some_and(|id| !in_range(id)) {
         crate::senses::set_combat_target(ai, world, mob, None);
     }
     let mut state = State::load(mob);
     let busy = state.active.is_some();
-    if let Some(id) = crate::senses::owner_target(world, mob, true, usable) {
-        crate::senses::choose_ground_target(world, mob, id, 0, true, busy);
+    let defense = if let Some(id) = crate::senses::owner_target(world, mob, true, usable) {
+        Some((id, 0))
     } else if let Some(id) = crate::senses::owner_attack(world, mob, usable) {
-        crate::senses::choose_ground_target(world, mob, id, 1, true, busy);
+        Some((id, 1))
     } else if let Some((id, stamp)) = ai.last_hurt_by(mob)
         && stamp != state.last_hurt
         && usable(id)
     {
         state.last_hurt = stamp;
         state.save(mob);
-        crate::senses::choose_ground_target(world, mob, id, 2, true, busy);
-    } else if now() >= state.player_poll {
+        Some((id, 2))
+    } else {
+        None
+    };
+    if !crate::senses::defend_on_sight(world, mob, defense, |id, _| in_range(id), busy)
+        && now() >= state.player_poll
+    {
         state.player_poll = now() + 10;
         state.save(mob);
         if !taming::is_tamed(mob)
@@ -1707,7 +1714,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             MOBS.get()
                                 .and_then(|mobs| mobs.uuid(target))
                                 .map(|uuid| uuid.map(|byte| byte as i8)),
-                            target.can_freeze() == Some(true)
+                            can_freeze(target)
                                 && target
                                     .ticks_frozen()
                                     .is_some_and(|ticks| ticks >= FREEZE_THRESHOLD),
@@ -1864,6 +1871,14 @@ fn push(target: Entity<'_>, direction: [f64; 3], strength: f64, lift: f64) {
     }
 }
 
+// Both AtroxiiaFrostImpact and AtroxiiaGroundCombatBehaviour consult
+// LivingEntity.canFreeze. The native check sees the vanilla carrier and
+// equipment. Also honor the loaded pack's immunity for the effective kind.
+fn can_freeze(target: Entity<'_>) -> bool {
+    target.can_freeze() == Some(true)
+        && !crate::roster::has_entity_tag(target, "minecraft:freeze_immune_entity_types")
+}
+
 fn frost_ticks(current: i32, duration: i32) -> i32 {
     current.max(FREEZE_THRESHOLD.saturating_add(duration.max(1).saturating_mul(2)))
 }
@@ -1890,7 +1905,7 @@ fn frost(world: World<'_>, target: Entity<'_>, ticks: i32, particles: bool) {
     let ticks = ticks.max(1);
     target.add_effect("minecraft:slowness", ticks, 6, false, true);
     target.add_effect("minecraft:weakness", ticks, 1, false, true);
-    if target.can_freeze() == Some(true)
+    if can_freeze(target)
         && let Some(current) = target.ticks_frozen()
     {
         target.set_ticks_frozen(frost_ticks(current, ticks));

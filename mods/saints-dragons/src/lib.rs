@@ -124,6 +124,7 @@ static STRUCTURE_MOBS: OnceLock<mobs::StructureMobs> = OnceLock::new();
 static MOB_AI: OnceLock<MobAi> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static ITEM_DEFAULTS: OnceLock<items::ItemDefaults> = OnceLock::new();
+static CATALOG_DEFAULTS: OnceLock<items::ItemDefaultsWithRemovals> = OnceLock::new();
 static ITEMS: OnceLock<Items> = OnceLock::new();
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
@@ -171,6 +172,9 @@ impl Mod for SaintsDragons {
         content.require_extension(WorldExtension::EntityBlockBreak)?;
         content.require_extension(WorldExtension::StructurePieces)?;
         content.require_extension(WorldExtension::NamedStructurePieces)?;
+        if cfg!(feature = "original-assets") {
+            content.require_extension(WorldExtension::StructureBounds)?;
+        }
         spawners::require()?;
         content.require_comparator_output()?;
         content.require_block_material()?;
@@ -203,6 +207,7 @@ impl Mod for SaintsDragons {
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::Players)?;
         entities.require_extension(EntitiesExtension::Damage)?;
+        entities.require_extension(EntitiesExtension::CombatEffects)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
         entities.require_extension(EntitiesExtension::PlayerFlight)?;
         entities.require_extension(EntitiesExtension::Attackable)?;
@@ -295,14 +300,17 @@ impl Mod for SaintsDragons {
         crucible::require()?;
         ivy::require()?;
         nucleus::require()?;
+        interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
         let _ = INTERACTION.set(interaction);
         let _ = ITEMS.set(items::require()?);
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
+        let _ = CATALOG_DEFAULTS.set(items::require_defaults_with_removals()?);
         let resources = resources::require()?;
         resources.require_structure_switch()?;
         let _ = RESOURCES.set(resources);
         moddedmc_api::container_loot::require()?.require_pools()?;
+        taming::grooming::require()?;
         let stacks = stacks::require()?;
         stacks.require_extension(stacks::StacksExtension::Component)?;
         stacks.require_extension(stacks::StacksExtension::CraftingRemainder)?;
@@ -357,10 +365,15 @@ impl Mod for SaintsDragons {
                 result
             }
         })?;
+        interaction.on_player_block_permission(registry, nucleus::allow_break)?;
         interaction.on_player_will_destroy(registry, crucible::break_block)?;
         visuals::register(*ITEMS.get().ok_or(missing)?, registry)?;
         let defaults = *ITEM_DEFAULTS.get().ok_or(missing)?;
-        catalog::register(*ITEMS.get().ok_or(missing)?, defaults, registry)?;
+        catalog::register(
+            *ITEMS.get().ok_or(missing)?,
+            *CATALOG_DEFAULTS.get().ok_or(missing)?,
+            registry,
+        )?;
         venom_arrow::register(registry)?;
         binders::register(defaults, registry)?;
         interaction.on_use_item(registry, |click| match click.item {

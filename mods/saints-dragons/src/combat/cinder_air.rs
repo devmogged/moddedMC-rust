@@ -136,10 +136,7 @@ impl Course {
         } else {
             self.grounded_since = None;
         }
-        let prey = ENTITIES
-            .get()
-            .and_then(|e| e.with_entity(world, id, |t| hunt::prey_type("cindervane", t.type_id())))
-            .unwrap_or(false);
+        let prey = hunt::bite_only(world, mob, id);
         let delta = offset(feet, view.position);
         let origin = mob.body().map_or(view.position, |body| {
             std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5)

@@ -907,6 +907,17 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         },
         Some(crate::place_block),
     )?;
+    // 0.9.88 uses METAL, 5 hardness, 6 resistance and a correct tool.
+    // The furnace carrier still supplies the facing and lit=13 states.
+    content.set_block_material(
+        registry,
+        ID,
+        &content::BlockMaterial {
+            template: "minecraft:diamond_block",
+            hardness: None,
+            map_color: Some("color_black"),
+        },
+    )?;
     let automation = AUTOMATION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;

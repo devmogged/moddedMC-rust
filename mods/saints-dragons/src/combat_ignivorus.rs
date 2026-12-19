@@ -1079,21 +1079,17 @@ fn eligible(mob: Entity<'_>) -> bool {
         && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
 }
 
+pub(crate) fn ability_active(mob: Entity<'_>) -> bool {
+    State::load(mob).attack.is_some()
+}
+
 pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
     mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
         && !State::load(mob).binding_blocked(now())
 }
 
 fn bite_only_prey(world: World<'_>, mob: Entity<'_>, target: i32) -> bool {
-    MOB_AI
-        .get()
-        .and_then(|ai| ai.last_hurt_by(mob))
-        .is_none_or(|(attacker, _)| attacker != target)
-        && ENTITIES.get().and_then(|entities| {
-            entities.with_entity(world, target, |e| {
-                crate::hunt::prey_type("ignivorus", e.type_id())
-            })
-        }) == Some(true)
+    crate::hunt::bite_only(world, mob, target)
 }
 
 /// Taming stun interrupts flight and active abilities and clears phase two.

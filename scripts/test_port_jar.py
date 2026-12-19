@@ -293,6 +293,52 @@ class ImportTest(unittest.TestCase):
             self.assertFalse(scenario.exists())
             self.assertFalse((self.crate / "resources/data/demo/curios/slots/charm.json").exists())
 
+    def test_comment_only_entity_tag_alias_is_explicit_and_keeps_singular_bytes(self):
+        path = "demo/tags/entity_type/dragons.json"
+        current, legacy = "data/" + path, "data/" + path.replace("entity_type/", "entity_types/")
+        tag = {"replace": False, "values": ["demo:bird", {"id": "#demo:eggs", "required": False}]}
+        source = json.dumps(tag, indent=2)
+        for reverse in (True, False):
+            entries = [(current, source), (legacy, dict(tag, __comment="Legacy documentation"))]
+            archive = self.jar(dict(reversed(entries) if reverse else entries))
+            release = port_jar.Release(archive)
+            self.assertIn(path, release.issues)
+            release.resolve_entity_tag_comments(["demo/tags/entity_type/*"])
+            self.assertIn(path, release.issues)
+            release.resolve_entity_tag_comments([path])
+            self.assertNotIn(path, release.issues)
+            self.assertEqual(release.data[path][1], source.encode())
+            self.assertEqual(release.hashes["data", path], port_jar.decode(source.encode(), path)[1])
+        self.init(self.jar({RECIPE: SHAPED}, "seed.jar"))
+        args = ["--port", self.crate, "--select", path, "--write"]
+        row, = self.invoke(archive, *args, status=1)["data"]
+        self.assertIn("conflicting", row["status"])
+        self.assertFalse((self.crate / "resources" / current).exists())
+        self.invoke(archive, *args, "--resolve-entity-tag-comments")
+        self.assertEqual((self.crate / "resources" / current).read_bytes(), source.encode())
+        self.invoke(archive, "--port", self.crate, "--select", path, "--resolve-entity-tag-comments", "--check")
+        self.invoke(archive, "--select", "demo/tags/entity_type/*", "--resolve-entity-tag-comments", status=2)
+
+    def test_comment_alias_cannot_mask_changes_or_unsupported_data(self):
+        path = "demo/tags/entity_type/prey.json"
+        current, legacy = "data/" + path, "data/" + path.replace("entity_type/", "entity_types/")
+        tag = {"replace": False, "values": ["demo:bird", "demo:fish"]}
+        for change in (dict(values=list(reversed(tag["values"]))), dict(values=["demo:bird"]),
+                       dict(values=[{"id": "demo:bird", "required": False}, "demo:fish"]),
+                       dict(replace=True), dict(replace=0), dict(__comment={}),
+                       dict(extra=1), dict(conditions=[]), dict(values=["invalid id"])):
+            with self.subTest(change=change):
+                archive = self.jar({current: tag, legacy: dict(tag, __comment="notes") | change})
+                release = port_jar.Release(archive)
+                release.resolve_entity_tag_comments([path])
+                self.assertIn(path, release.issues)
+        for registry in ("item", "block"):
+            name = path.replace("entity_type", registry)
+            self.assertFalse(port_jar.comment_only_entity_alias(name, tag, dict(tag, __comment="x")))
+        for invalid in ({"values": [], "replace": True}, {"values": [], "extra": True},
+                        {"values": ["bad id"]}, {"values": [], "conditions": []}):
+            self.assertFalse(port_jar.comment_only_entity_alias(path, invalid, dict(invalid, __comment="x")))
+
     def test_extend_tags_preserves_local_members_and_stops_before_destructive_changes(self):
         path = "data/demo/tags/items/components.json"
         other = "data/demo/tags/items/added.json"

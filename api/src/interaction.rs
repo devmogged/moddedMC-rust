@@ -1511,21 +1511,59 @@ fn dispatch_entity_use(
     })
 }
 
-unsafe extern "C" fn encode_capture(
-    ctx: *mut std::ffi::c_void,
-    record: abi::Str,
-    out: abi::Sink,
+// Keep the encoder and any item metadata it borrows local to this one call.
+fn with_capture_encoder<F: FnOnce(&[u8]) -> Option<Vec<u8>>>(
+    encode: F,
+    call: impl FnOnce(*mut std::ffi::c_void, abi::CaptureMobFn) -> bool,
 ) -> bool {
-    guard("mob capture encoder", false, || {
-        // SAFETY: the encoder and entity record are borrowed for this synchronous call.
-        let encode = unsafe { &*ctx.cast::<fn(&[u8]) -> Option<Vec<u8>>>() };
-        let Some(stack) = encode(unsafe { record.bytes() }) else {
-            return false;
-        };
-        // SAFETY: the sink copies the stack synchronously.
-        unsafe { (out.put)(out.ctx, 0, abi::Str::new(&stack)) };
-        true
-    })
+    unsafe extern "C" fn run<F: FnOnce(&[u8]) -> Option<Vec<u8>>>(
+        ctx: *mut std::ffi::c_void,
+        record: abi::Str,
+        out: abi::Sink,
+    ) -> bool {
+        guard("mob capture encoder", false, || {
+            // SAFETY: the callback slot and record are borrowed for this synchronous call.
+            let (slot, record) = unsafe { (&mut *ctx.cast::<Option<F>>(), record.bytes()) };
+            let Some(stack) = slot.take().and_then(|encode| encode(record)) else {
+                return false;
+            };
+            // SAFETY: the sink copies the stack synchronously.
+            unsafe { (out.put)(out.ctx, 0, abi::Str::new(&stack)) };
+            true
+        })
+    }
+    let mut slot = Some(encode);
+    call((&raw mut slot).cast(), run::<F>)
+}
+
+#[test]
+fn capture_encoder_uses_click_context_once_and_can_decline() {
+    fn check(plan: impl FnOnce(&[u8]) -> Option<Vec<u8>>, expected: Option<&[u8]>) {
+        let mut bytes = Vec::<u8>::new();
+        let ok = with_capture_encoder(plan, |ctx, encode| {
+            let mut sink = || abi::Sink {
+                ctx: (&raw mut bytes).cast(),
+                put: crate::content::bytes,
+            };
+            // SAFETY: the encoder, record and output buffer outlive both synchronous calls.
+            unsafe {
+                let accepted = encode(ctx, abi::Str::new(b"mob"), sink());
+                assert!(!encode(ctx, abi::Str::new(b"mob"), sink()));
+                accepted
+            }
+        });
+        assert_eq!(ok, expected.is_some());
+        assert_eq!(bytes, expected.unwrap_or_default());
+    }
+    let mut item = b"named:".to_vec();
+    check(
+        |record| {
+            item.extend_from_slice(record);
+            Some(item)
+        },
+        Some(b"named:mob"),
+    );
+    check(|_| None, None);
 }
 
 impl Interaction {
@@ -1542,15 +1580,17 @@ impl Interaction {
         else {
             return false;
         };
-        // SAFETY: both handles and the synchronous encoder are borrowed for this call.
-        unsafe {
-            ((&raw const (*api).capture_target_mob).read())(
-                player.raw(),
-                target.raw(),
-                std::ptr::from_ref(&encode).cast_mut().cast(),
-                encode_capture,
-            )
-        }
+        with_capture_encoder(encode, |ctx, callback| {
+            // SAFETY: both handles and the synchronous encoder are borrowed for this call.
+            unsafe {
+                ((&raw const (*api).capture_target_mob).read())(
+                    player.raw(),
+                    target.raw(),
+                    ctx,
+                    callback,
+                )
+            }
+        })
     }
 }
 
@@ -1569,19 +1609,18 @@ pub fn require_mob_containers() -> Result<MobContainers, InterfaceUnavailable> {
 
 impl MobContainers {
     /// Consume one container in the clicked hand, including in Creative.
-    /// The encoder may only inspect the saved root and return a single filled stack.
-    /// Returning None declines capture without touching the mob or inventory.
-    pub fn capture(self, ctx: &mut UseMob<'_>, encode: fn(&[u8]) -> Option<Vec<u8>>) -> bool {
-        // SAFETY: the callback and all handles remain live until capture returns.
-        unsafe {
-            (self.0.capture)(
-                ctx.raw_player,
-                ctx.stack.raw,
-                ctx.raw_mob,
-                std::ptr::from_ref(&encode).cast_mut().cast(),
-                encode_capture,
-            )
-        }
+    /// Only transform the checkpointed root and click-local data into one filled
+    /// stack. Do not call the host from inside the encoder. Returning None declines
+    /// capture without touching the mob or inventory.
+    pub fn capture(
+        self,
+        ctx: &mut UseMob<'_>,
+        encode: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+    ) -> bool {
+        with_capture_encoder(encode, |data, callback| {
+            // SAFETY: the callback and all handles remain live until capture returns.
+            unsafe { (self.0.capture)(ctx.raw_player, ctx.stack.raw, ctx.raw_mob, data, callback) }
+        })
     }
 
     /// Publish a saved mob from one filled container. Empty data creates a fresh
@@ -1594,11 +1633,44 @@ impl MobContainers {
         at: [f64; 3],
         empty_container: &[u8],
     ) -> Option<MobRelease> {
-        // SAFETY: the active hand, mob record and stack are borrowed for this call.
+        self.release_hand(ctx.raw_player, &ctx.stack, kind, saved, at, empty_container)
+    }
+
+    /// Same transaction as release, from ordinary item use (no clicked block).
+    /// The host still checks the physical hand and destination, including collisions.
+    pub fn release_in_air(
+        self,
+        ctx: &mut UseItem<'_>,
+        kind: &str,
+        saved: &[u8],
+        at: [f64; 3],
+        empty_container: &[u8],
+    ) -> Option<MobRelease> {
+        self.release_hand(
+            ctx.player?.raw(),
+            &ctx.stack,
+            kind,
+            saved,
+            at,
+            empty_container,
+        )
+    }
+
+    fn release_hand(
+        self,
+        player: abi::EntityRef,
+        stack: &Stack<'_>,
+        kind: &str,
+        saved: &[u8],
+        at: [f64; 3],
+        empty_container: &[u8],
+    ) -> Option<MobRelease> {
+        // SAFETY: both entry points borrow the player and the matching live hand
+        // for the call. The host copies the mob record and empty stack synchronously.
         let hand = unsafe {
             (self.0.release)(
-                ctx.raw_player,
-                ctx.stack.raw,
+                player,
+                stack.raw,
                 crate::s(kind),
                 abi::Str::new(saved),
                 abi::Vec3(at),
@@ -1744,16 +1816,18 @@ impl UseMob<'_> {
         else {
             return false;
         };
-        // SAFETY: the active callback owns the handles and the encoder lives until return.
-        unsafe {
-            ((&raw const (*api).capture_mob).read())(
-                self.raw_player,
-                self.stack.raw,
-                self.raw_mob,
-                std::ptr::from_ref(&encode).cast_mut().cast(),
-                encode_capture,
-            )
-        }
+        with_capture_encoder(encode, |ctx, callback| {
+            // SAFETY: the active callback owns the handles and the encoder lives until return.
+            unsafe {
+                ((&raw const (*api).capture_mob).read())(
+                    self.raw_player,
+                    self.stack.raw,
+                    self.raw_mob,
+                    ctx,
+                    callback,
+                )
+            }
+        })
     }
 
     /// Atomically exchange the actual held stack and clicked actor payload or mod mob state.

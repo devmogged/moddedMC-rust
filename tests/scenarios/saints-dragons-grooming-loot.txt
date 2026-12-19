@@ -1,0 +1,52 @@
+# 0.9.88 DragonLootTables.dropGroomingLoot rolls once and replaces the
+# count of every result with the same brush yield. Plucking is independent.
+mods target/mods/saints-dragons.mmc
+datapack tests/scenarios/saints-dragons-fixtures/grooming grooming
+start
+cmd datapack enable "file/grooming" last
+await 10 Loaded datapack 'grooming'
+stop
+start
+await 30 moddedmc: loaded saints-dragons
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1034 1034
+await-cmd 40 ^Test passed$ && execute if loaded 1025 200 1025
+cmd fill 1024 199 1024 1034 199 1034 minecraft:stone
+cmd fill 1024 200 1024 1034 208 1034 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1027.5 200 1029.5 180 0
+await 10 Teleported tester
+cmd summon minecraft:ravager 1027.5 200 1027.5 {UUID:[I;114,225,336,447],Tags:["grooming"],CustomName:"Ember",Health:63f,PersistenceRequired:1b,NoAI:1b,data:{moddedmc:{mob:"saintsdragons:cindervane"}}}
+cmd item replace entity tester hotbar.0 with saintsdragons:creative_dragon_tame_meal
+bot hotbar 0
+bot expect entity-within 15 minecraft:ravager near 1027.5 200 1027.5 within 1 count 1
+await 20 \[bot\] expect entity ok minecraft:ravager
+bot use-entity ravager 1027.5 200 1027.5 main
+await 10 Dragon tamed
+cmd gamemode survival tester
+cmd item replace entity tester weapon.offhand with saintsdragons:golden_dragon_brush
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:-106b,id:"saintsdragons:golden_dragon_brush"}]
+bot use-entity ravager 1027.5 200 1027.5 off
+await 10 Brushed off (6|7|8|9|10) scales\.
+# Both stacks must use the *same* draw, never their JSON counts (31 and 20).
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"saintsdragons:cindervane_scale"}}]
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:6}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:6}}] run say equal-brush-roll-6
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:7}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:7}}] run say equal-brush-roll-7
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:8}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:8}}] run say equal-brush-roll-8
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:9}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:9}}] run say equal-brush-roll-9
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:10}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:10}}] run say equal-brush-roll-10
+await 10 \[Server\] equal-brush-roll-(6|7|8|9|10)
+cmd item replace entity tester weapon.offhand with saintsdragons:scale_plucker
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:-106b,id:"saintsdragons:scale_plucker"}]
+bot use-entity ravager 1027.5 200 1027.5 off
+await 10 You forcibly pluck a scale
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{id:"saintsdragons:cindervane_scale",count:3}]
+bot use-entity ravager 1027.5 200 1027.5 off
+await 10 A scale has already been forcibly plucked
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
