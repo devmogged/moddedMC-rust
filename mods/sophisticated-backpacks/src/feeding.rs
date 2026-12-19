@@ -91,7 +91,7 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     let Some(host) = HOST.get() else { return };
     let Ok(mut next) = NEXT.lock() else { return };
     next.retain(|(w, _, _), due| *w != world.id() || *due > now);
-    if closed_root(host, entity, id) != Some(true) {
+    if closed_root(host, world, entity, id) != Some(true) {
         return;
     }
     let Ok(_lock) = STORE_LOCK.try_lock() else {

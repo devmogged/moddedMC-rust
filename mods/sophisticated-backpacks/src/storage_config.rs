@@ -143,13 +143,19 @@ pub(super) fn configure() {
                 .ok()
                 .and_then(Config::parse)
                 .unwrap_or_else(|| {
-                    moddedmc_api::warn("Backpacks: invalid storage.json; using release defaults");
-                    Config::default()
+                    moddedmc_api::warn("Backpacks: invalid storage.json; sharing disabled");
+                    Config {
+                        allow_opening_other_player_backpacks: false,
+                        ..Config::default()
+                    }
                 }),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Config::default(),
             Err(_) => {
-                moddedmc_api::warn("Backpacks: cannot read storage.json; using release defaults");
-                Config::default()
+                moddedmc_api::warn("Backpacks: cannot read storage.json; sharing disabled");
+                Config {
+                    allow_opening_other_player_backpacks: false,
+                    ..Config::default()
+                }
             }
         },
     );

@@ -518,7 +518,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Ender Linker enrollment by secondary inventory click in either cursor direction, and by the original linker-plus-endpoint crafting recipe.
 - [ ] Stacked Ender Linkers split off one bound linker when targeting placed storage, with delivery to inventory or the ground when full.
 - [ ] Stash items without opening a backpack using a secondary inventory click, both with the backpack on the cursor and with it in a slot.
-- [ ] Open another player's worn backpack when both server and backpack access settings permit it.
+- [x] Open another player's worn backpack when both server and backpack access settings permit it.
+  [Stock Java](../tests/client/sophisticated-backpacks-worn-sharing.txt) verifies rear-body admission, shared cargo, private controls, and cold opt-out. [Survival](../tests/scenarios/sophisticated-backpacks-worn-sharing.txt), [server opt-out](../tests/scenarios/sophisticated-backpacks-worn-sharing-disabled.txt), and [Curios priority](../tests/scenarios/sophisticated-backpacks-worn-sharing-curios.txt) cover the physical carriers and conservation.
+- [ ] Worn guest opening follows the rendered torso when the wearer turns their head independently while moving.
+- [ ] Guests can enter a nested backpack through another player's worn backpack.
+- [ ] The worn guest view exposes the original linked and ordinary Backpack upgrade and settings menus without exposing the wearer's private template archive.
 - [x] Save, preview and apply personal backpack settings templates, including numbered and named templates.
   A [stock Survival check](../tests/client/sophisticated-backpacks-personal-templates.txt) saves both kinds, previews a far page, clips a preset when applying it to a smaller backpack after restart, and confirms another player cannot see either template.
 - [ ] Use datapack-provided Backpack settings templates and export personal settings templates in the original format.
