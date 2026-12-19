@@ -166,6 +166,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Kinetics: shafts, cogs, gearboxes, motors
   - [Hand Crank effort](../tests/scenarios/create-hand-crank-grip.txt): the interacting Extendo Grip turns the crank without charging exhaustion. Holding it only in the unused hand still charges the ordinary cost.
 - [x] Belts and item processing (press, mixer, millstone, saw, fans). [Spouts and drains](../tests/scenarios/create-bottling.txt) fill and empty honey bottles, turn dirt into grass and make sweet rolls with Create alone.
+- [ ] An Item Drain uses a matching emptying recipe before a held fluid handler; without a recipe it drains at most one bucket per item and waits if that full amount will not fit.
 - [x] An Item Drain gives its matching pulling belt funnel priority, retaining containers while that outlet refuses; without it, an adjacent Basin can accept the output directly.
   - The [cold native case](../tests/scenarios/create-item-drain-routed-containers.txt) confirms powered refusal, one chest payout after unpower, and one Basin payout when the funnel is absent. The [stock Java case](../tests/client/create-item-drain-routed-containers.txt) collects the Basin bottle and opens the paid chest.
 - [x] A Basin sends item outputs to a lower adjacent Basin via its open side outlet. A full receiver leaves the output upstream until it has room.

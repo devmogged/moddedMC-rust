@@ -27,7 +27,7 @@ fn item_id(bytes: &[u8]) -> Option<String> {
     }
 }
 
-fn with_count(bytes: &[u8], count: u32) -> Option<Vec<u8>> {
+pub(super) fn with_count(bytes: &[u8], count: u32) -> Option<Vec<u8>> {
     if count == 0 {
         return Some(Vec::new());
     }

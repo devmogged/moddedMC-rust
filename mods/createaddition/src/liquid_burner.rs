@@ -206,32 +206,104 @@ impl Burner {
             Fuel::Special => Heat::Seething,
         }
     }
-    fn fill_bucket(&mut self, id: &str) -> bool {
-        self.fill_bucket_with_capacity(id, crate::config::get().burner_capacity)
-    }
-    fn fill_bucket_with_capacity(&mut self, id: &str, capacity: i32) -> bool {
-        let amount = self.amount();
-        if self.creative || capacity.saturating_sub(amount) < BUCKET {
-            return false;
+    /// Propose (but do not publish) the remainder and matching tank fill of one
+    /// container. The hand or mechanical arm still owns the actual settlement.
+    fn empty_container(&mut self, id: &str, held: &[u8]) -> Option<Vec<u8>> {
+        use moddedmc_api::services::item_fluid;
+
+        if self.creative {
+            return None;
         }
-        if let Some(fluid) = self.fluid.as_mut() {
-            if fluid.get("id") != Some(&Value::String(id.into()))
-                || !match fluid.get("components") {
-                    None => true,
-                    Some(Value::Compound(components)) => components.is_empty(),
-                    _ => false,
-                }
-            {
-                return false;
+        let room = u32::try_from(
+            crate::config::get()
+                .burner_capacity
+                .checked_sub(self.amount())?,
+        )
+        .ok()?;
+        if room == 0 {
+            return None;
+        }
+        let single = refuel::with_count(held, 1)?;
+        let provider = item_fluid::for_item(id).filter(|p| p.tanks(&single).is_some());
+        let (fluid, amount, remainder) = if let Some(p) = provider {
+            let (resource, offered, first) = p.first_drain(&single, i32::MAX as u32)?;
+            // Use the resource selected by the container. If unavailable to this
+            // burner, do not fish through later tanks for a more favorable fuel.
+            let accepted = self.admit(&resource, offered.min(room))?;
+            let (amount, result) = if accepted == offered {
+                (offered, first)
+            } else {
+                p.plan(&single, &resource, accepted, false)?
+            };
+            if STACKS.get()?.info(&result)?.count != 1 {
+                return None;
             }
-            fluid.insert("amount".into(), Value::Int(amount + BUCKET));
+            (resource, amount, result)
         } else {
-            self.fluid = Some(Tag::from([
-                ("id".into(), Value::String(id.into())),
-                ("amount".into(), Value::Int(BUCKET)),
-            ]));
+            let source = match id {
+                "minecraft:lava_bucket" => "minecraft:lava".to_owned(),
+                "minecraft:water_bucket" => "minecraft:water".to_owned(),
+                _ => {
+                    moddedmc_api::fluid_world::require_registration()
+                        .ok()?
+                        .by_bucket(id)?
+                        .source
+                }
+            };
+            let resource = item_fluid::Fluid {
+                id: source,
+                components: Vec::new(),
+            };
+            if room < BUCKET as u32 || self.admit(&resource, BUCKET as u32)? != BUCKET as u32 {
+                return None;
+            }
+            let result = fastnbt::to_bytes(&Tag::from([
+                ("id".into(), Value::String("minecraft:bucket".into())),
+                ("count".into(), Value::Int(1)),
+            ]))
+            .ok()?;
+            (resource, BUCKET as u32, result)
+        };
+        let total = self.amount().checked_add(i32::try_from(amount).ok()?)?;
+        let mut tank = Tag::from([
+            ("id".into(), Value::String(fluid.id)),
+            ("amount".into(), Value::Int(total)),
+        ]);
+        if !fluid.components.is_empty() {
+            let fields: Tag = fastnbt::from_bytes(&fluid.components).ok()?;
+            if !fields.is_empty() {
+                tank.insert("components".into(), Value::Compound(fields));
+            }
         }
-        true
+        self.fluid = Some(tank);
+        Some(remainder)
+    }
+
+    fn admit(
+        &self,
+        resource: &moddedmc_api::services::item_fluid::Fluid,
+        limit: u32,
+    ) -> Option<u32> {
+        recipe(&resource.id)?;
+        if limit == 0 {
+            return None;
+        }
+        let offered = if resource.components.is_empty() {
+            Tag::new()
+        } else {
+            fastnbt::from_bytes(&resource.components).ok()?
+        };
+        if let Some(stored) = &self.fluid {
+            if self.fluid_id()? != resource.id {
+                return None;
+            }
+            match stored.get("components") {
+                None if offered.is_empty() => {}
+                Some(Value::Compound(actual)) if *actual == offered => {}
+                _ => return None,
+            }
+        }
+        Some(limit)
     }
     fn insert_fuel(&mut self, recipe: Recipe, force_overflow: bool) -> bool {
         let max_heat = crate::config::get().burner_max_heat;
@@ -674,20 +746,11 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
         burner.creative = true;
         spec.heat = spec.heat.creative_next();
     } else {
-        let fluid = match id {
-            "minecraft:lava_bucket" => Some("minecraft:lava"),
-            "createaddition:seed_oil_bucket" => Some("createaddition:seed_oil"),
-            "createaddition:bioethanol_bucket" => Some("createaddition:bioethanol"),
-            _ => None,
-        };
-        if fluid.is_some_and(|fluid| recipe(fluid).is_some() && burner.fill_bucket(fluid)) {
-            let Ok(bytes) = fastnbt::to_bytes(&Tag::from([
-                ("id".into(), Value::String("minecraft:bucket".into())),
-                ("count".into(), Value::Int(1)),
-            ])) else {
-                return BlockUseResult::Fail;
-            };
-            remainder = bytes;
+        if let Some(rest) = held
+            .as_deref()
+            .and_then(|stack| burner.empty_container(id, stack))
+        {
+            remainder = rest;
             consume = true;
             filled_bucket = true;
         } else {
