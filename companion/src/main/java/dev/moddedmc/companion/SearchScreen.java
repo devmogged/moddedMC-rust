@@ -17,6 +17,9 @@ final class SearchScreen extends ContainerScreen {
     final NativeScreens.Message open;
     private CatalogueSearch search;
     private final boolean statusTitle;
+    private long wheelToken;
+    private int wheelSequence;
+    private long wheelSamples;
     private CustomData lastStatus;
     private Component statusLabel;
 
@@ -77,6 +80,40 @@ final class SearchScreen extends ContainerScreen {
             return true;
         }
         return super.mouseClicked(event, doubleClick);
+    }
+
+    void enableWheel(long searchToken, long token, long samples) {
+        if (open.token() == searchToken && token > 0 && samples != 0 && wheelToken == 0) {
+            wheelToken = token;
+            wheelSamples = samples;
+        }
+    }
+
+    @Override public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
+        double delta = horizontal != 0 ? horizontal : vertical;
+        if (wheelToken != 0 && delta != 0 && minecraft.player != null
+                && minecraft.player.containerMenu == menu && !minecraft.player.isSpectator()) {
+            boolean shift = minecraft.hasShiftDown();
+            boolean command = net.minecraft.util.Util.getPlatform() == net.minecraft.util.Util.OS.OSX
+                    ? InputConstants.isKeyDown(InputConstants.KEY_LGUI) || InputConstants.isKeyDown(InputConstants.KEY_RGUI)
+                    : minecraft.hasControlDown();
+            for (var slot : menu.slots) {
+                if (mx < leftPos + slot.x || mx >= leftPos + slot.x + 16
+                        || my < topPos + slot.y || my >= topPos + slot.y + 16) continue;
+                boolean inventory = slot.index >= menu.getRowCount() * 9;
+                if (!inventory && (wheelSamples & (1L << slot.index)) == 0) break;
+                // Fabric uses the real hovered inventory slot. On a grid result, conflicting
+                // modifiers are ordinary scrolling, and Ctrl/Command works upwards only.
+                int mode = shift && (inventory || !command) ? delta < 0 ? 3 : 4
+                        : !inventory && !shift && command && delta > 0 ? 5 : 0;
+                if (mode != 0 && slot.hasItem()) {
+                    NativeScreens.wheel(wheelToken, ++wheelSequence, menu.getStateId(), slot.index, mode);
+                    return true;
+                }
+                break;
+            }
+        }
+        return super.mouseScrolled(mx,my,horizontal,vertical);
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
