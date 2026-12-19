@@ -202,6 +202,48 @@ class EntityTest(JavaFixture):
         with self.assertRaisesRegex(ValueError, "repeated egg"):
             bindings.select(jar, release, found, {"demo:songbird": rule, "demo:rare": rule | dict(eyes=0.5)})
 
+    def test_source_only_operand_preserves_exact_factory_but_cannot_generate(self):
+        source = dict(SOURCES)
+        source[ATTR + "Attributes"] = source[ATTR + "Attributes"].replace(
+            "MAX_HEALTH;", "MAX_HEALTH, WATER_MOVEMENT_EFFICIENCY;")
+        source["demo/Release"] = source["demo/Release"].replace(
+            "add(Attributes.MAX_HEALTH, Math.random())",
+            "add(Attributes.MAX_HEALTH, 20).add(Attributes.WATER_MOVEMENT_EFFICIENCY, 2)")
+        jar = self.jar(source=source)
+        _, catalog = entities.scan(jar)
+        self.assertNotIn("demo:fragile", catalog["supported"])
+        self.assertIn("minecraft:water_movement_efficiency", catalog["review"]["demo:fragile"])
+        row, = catalog["factory_review"].values()
+        self.assertEqual(row["holder"], "demo/Release.DYNAMIC")
+        self.assertEqual(row["class"], "demo/Finch")
+        self.assertEqual(row["size"], [0.35, 1.0])
+        self.assertEqual(row["source_attributes"], {
+            "minecraft:max_health": 20, "minecraft:water_movement_efficiency": 2})
+        self.assertEqual(row["blocked_attributes"], {"minecraft:water_movement_efficiency": 2})
+        self.assertNotIn("attributes", row)
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(port_native.main([str(jar), "--entities", "--json"]), 0)
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["factory_review"], json.loads(json.dumps(catalog["factory_review"])))
+        self.assertEqual(report["selected"], {})
+
+    def test_no_factory_review_for_incomplete_or_ambiguous_attribute_proof(self):
+        source = dict(SOURCES)
+        source[ATTR + "Attributes"] = source[ATTR + "Attributes"].replace(
+            "MAX_HEALTH;", "MAX_HEALTH, WATER_MOVEMENT_EFFICIENCY, UNKNOWN;")
+        for suffix in (
+            ".add(Attributes.MAX_HEALTH, Math.random())",
+            ".add(Attributes.WATER_MOVEMENT_EFFICIENCY, 1)",
+            ".add(Attributes.UNKNOWN, 1)",
+        ):
+            source["demo/Release"] = SOURCES["demo/Release"].replace(
+                "add(Attributes.MAX_HEALTH, Math.random())",
+                "add(Attributes.WATER_MOVEMENT_EFFICIENCY, 2)" + suffix)
+            with self.subTest(suffix=suffix):
+                _, catalog = entities.scan(self.jar(source=source))
+                self.assertNotIn("factory_review", catalog)
+                self.assertNotIn("demo:fragile", catalog["supported"])
+
     def test_inherited_pose_method_rules_out_default_dimensions(self):
         source = dict(SOURCES)
         source[ENTITY + "Pose"] = "public class Pose {}"
