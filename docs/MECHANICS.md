@@ -393,6 +393,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Limited Barrels
 - [x] Controllers and storage I/O
 - [x] Packing Tape and Storage Tool
+- [ ] Placed barrels render the material assigned to each of their seven individual surfaces.
 - [x] Stack and filter upgrades
 - [x] [Upgrade conversion in both directions](../tests/scenarios/sophisticated-storage-backpack-recipes.txt) with Backpacks and [storage-only recipes](../tests/scenarios/sophisticated-storage-solo-recipes.txt) without it
 - [x] [Held tanks](../tests/client/sophisticated-storage-held-cauldron.txt) collect and dispense water and lava through vanilla cauldrons. [Survival checks](../tests/scenarios/sophisticated-storage-held-cauldron.txt) cover the 334 mB top step, offhand use, refused mixtures, an Adventure guard and Nether water. [Recovery cases](../tests/fixtures/sophisticated-storage-cauldron.toml) check the cauldron and one filled result in hand, in inventory or on the ground. With a full inventory, [plain water and lava sources](../tests/scenarios/sophisticated-storage-held-source.txt) can also pay one marked ground tank. [Offhand recovery](../tests/fixtures/sophisticated-storage-held-source.toml) checks all 36 occupied slots by total and both sides of the source transfer. Waterlogged blocks do not use the source-to-air fallback.
