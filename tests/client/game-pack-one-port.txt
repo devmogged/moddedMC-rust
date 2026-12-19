@@ -1,22 +1,24 @@
-# Subject: exact moddedMC binary and counter.mmc. One reachable Java port only.
-# Set MODDEDMC_PACK_TRANSPORT=game and advertise an isolated, verified-unreachable HTTP URL.
-# Run once with an empty isolated client cache; the reconnect reuses that same cache.
+# Subject: exact game-pack-capable host and Companion, Java edition 26.3.
+# Pack the counter mod, then stage its two project-authored proof entries:
+#   python scripts/stage-game-pack-witness.py target/mods/counter.mmc RUN/mods/counter.mmc
+# Supply that staged counter as the only mod to the client harness. An ordinary counter
+# uses a vanilla stand-in and does not make the host generate a resource pack.
+# Set MODDEDMC_PACK_TRANSPORT=game and verify that the advertised loopback
+# MODDEDMC_PACK_URL cannot be reached. Leave the regular game listener reachable.
+# Use a fresh isolated test client. Reconnect without resetting its cache.
+# The server's per-connection counters, not this client fixture, prove zero new objects.
 seed 4123
 area -4 148 -4 4 154 4
 properties gamemode=survival
 gamerules deterministic
 start
-cmd fill -4 149 -4 4 149 4 minecraft:stone
-cmd setblock 0 150 0 demo:counter
+expect serving resource pack
 client join {"timeout_ms":150000}
-client wait_resource_pack {"timeout_ms":150000}
-client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
-client look_at {"pos":[0.5,150.5,0.5]}
-client-step 12 use {"ticks":1}
-client assert_chat {"text":"Counter:"}
+client wait_resource_pack {"required":true,"timeout_ms":150000}
+client wait_chunks
 client assert_no_render_errors
 client disconnect
 client reconnect {"timeout_ms":150000}
-client wait_resource_pack {"timeout_ms":150000}
+client wait_resource_pack {"required":true,"timeout_ms":150000}
 client assert_no_render_errors
 stop
