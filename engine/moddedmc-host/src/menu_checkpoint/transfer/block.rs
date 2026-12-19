@@ -1261,14 +1261,15 @@ pub fn settle_placement(
     )
 }
 
-/// Settle one plain water or lava source with its digital debits. Only this destination
-/// is marked for native flow in the existing recoverable cell transfer.
+/// Settle one native-selected fluid placement, any block loot and its digital
+/// debits. Only the actual destination is marked for native flow on replay.
 pub fn settle_fluid_source(
     world: &World,
     cells: &[ContentEntitySettlement],
     position: BlockPos,
     before: BlockStateId,
     after: BlockStateId,
+    drops: &[crate::menu_checkpoint::DropPlan],
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     settle_placement_inner(
         world,
@@ -1279,7 +1280,7 @@ pub fn settle_fluid_source(
             after,
             entity: None,
         }],
-        true,
+        Some(drops),
     )
 }
 
@@ -1290,14 +1291,14 @@ pub fn settle_placement_plan(
     cells: &[ContentEntitySettlement],
     plan: &[pumpkin_core::block::registry::JournaledPlacementCell],
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
-    settle_placement_inner(world, cells, plan, false)
+    settle_placement_inner(world, cells, plan, None)
 }
 
 fn settle_placement_inner(
     world: &World,
     cells: &[ContentEntitySettlement],
     plan: &[pumpkin_core::block::registry::JournaledPlacementCell],
-    fluid: bool,
+    fluid_drops: Option<&[crate::menu_checkpoint::DropPlan]>,
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
     let mut edits = settlement_edits(&dimension, cells)?;
@@ -1316,7 +1317,7 @@ fn settle_placement_inner(
         })
         .collect::<Vec<_>>();
     append_placement(&dimension, &mut cells, &mut edits, plan)?;
-    if fluid {
+    if let Some(drops) = fluid_drops {
         // The fluid entry is always the only placement, following its source edits.
         let destination = edits.last_mut().ok_or(ReplayError::Stale)?;
         let (_, pos) = destination
@@ -1327,6 +1328,9 @@ fn settle_placement_inner(
             dimension: dimension.clone(),
             pos,
         };
+        for drop in drops {
+            edits.push(crate::player_transactions::publication(drop).ok_or(ReplayError::Stale)?);
+        }
     }
     settle_cells(
         world,

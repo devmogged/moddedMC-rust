@@ -673,6 +673,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Constructor waterlogs an eligible block without replacing it or changing its other state properties.
 - [ ] Constructor water placement extinguishes burning candles and campfires with their native extinguish effects.
 - [ ] Constructor handles replaceable blocks as in the release, including the drops when it displaces a replaceable non-liquid.
+  [Survival](../tests/client/refinedstorage/constructor-displaced-plant.txt) preserves the native flower drop and break feedback while a real fluid Constructor spends one measure; the [four-boot native case](../tests/scenarios/refinedstorage-constructor-displaced-plant.txt) guards both directions, both halves of a sunflower across the two cases, existing wet sources, no-drop rules and cold recovery. Compound plant harvesting, native block entities and custom breaking callbacks remain outside this scope.
+- [ ] Constructor can replace the other fluid’s flowing vanilla block without paying into an existing source.
 - [x] Constructor places a paid water source in an ultra-warm dimension rather than applying the player bucket's vaporization.
 - [x] A Constructor with the Autocrafting Upgrade requests one whole measure of its missing fluid from a matching Processing Pattern and indicates the running or unavailable task.
   The [stock Survival workflow](../tests/client/refinedstorage/constructor-fluid-autorequest.txt) and [native lifecycle](../tests/scenarios/refinedstorage-constructor-fluid-autorequest.txt) prove one paid upgrade, a single pending whole-water task through restart, and one real source after the player returns the matching bucket.
