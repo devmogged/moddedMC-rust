@@ -69,3 +69,10 @@ class CraftRefusal(unittest.TestCase):
                                            "minecraft:string")
         with self.assertRaisesRegex(ValueError, "remaining"):
             craft.missing_ingredient_steps("demo", {0: "minecraft:string"}, "minecraft:saddle", "minecraft:string")
+
+    def test_harness_barrier_cannot_be_an_ingredient_or_result(self):
+        for grid, output in (({0: "minecraft:string", 1: craft.CRAFT_MARKER}, "minecraft:saddle"),
+                             ({0: "minecraft:string", 1: "minecraft:leather"}, craft.CRAFT_MARKER)):
+            with self.subTest(grid=grid, output=output):
+                with self.assertRaisesRegex(ValueError, "harness marker"):
+                    craft.missing_ingredient_steps("demo", grid, output, "minecraft:string")

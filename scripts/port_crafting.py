@@ -419,8 +419,9 @@ def missing_ingredient_steps(name, grid, output, missing):
     slots = [slot for slot, stack in grid.items() if stack == missing]
     if not slots:
         return None, []
-    if (output == CRAFT_MARKER or output in grid.values()
-            or any(not key.startswith("minecraft:") for key in grid.values())):
+    if CRAFT_MARKER in grid.values() or output == CRAFT_MARKER:
+        raise ValueError("missing-input controls cannot use the harness marker")
+    if output in grid.values() or any(not key.startswith("minecraft:") for key in grid.values()):
         raise ValueError("missing-input controls need vanilla ingredients and a distinct result")
     omitted = slots[0]
     incomplete = {slot: key for slot, key in grid.items() if slot != omitted}
