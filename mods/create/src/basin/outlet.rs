@@ -1,5 +1,5 @@
-//! The released Basin's lower-diagonal output, when the receiver is another Basin.
-//! Each queued liquid dose settles independently. Unported receiver types keep their existing behavior.
+//! Released lower-diagonal Basin outlets: items to Basins and Depots, liquids to Basins.
+//! Each queued liquid dose settles independently.
 
 use std::collections::HashMap;
 
@@ -12,7 +12,10 @@ use moddedmc_api::{
 };
 
 use super::{BASIN_SLOTS, Basin, BasinTanks, FluidStack, ID, is_basin, max_stack};
-use crate::{StateIds, kinetics::offset};
+use crate::{
+    StateIds, depot,
+    kinetics::{Kinetics, offset},
+};
 
 // Catnip Iterate.horizontalDirections uses Direction.from2DDataValue
 // 0..4; BasinBlockEntity.updateSpoutput keeps the last eligible side.
@@ -23,22 +26,37 @@ const SIDES: [(&str, [i32; 3]); 4] = [
     ("east", [1, 0, 0]),
 ];
 
-fn receiver(world: World<'_>, states: &StateIds, pos: Pos, delta: [i32; 3]) -> Option<Pos> {
+fn receiver(world: World<'_>, states: &StateIds, pos: Pos, delta: [i32; 3]) -> Option<Receiver> {
     let across = offset(pos, delta);
     let below = offset(across, [0, -1, 0]);
     let mut cells = [content::UNLOADED_STATE; 2];
-    if !world.read(&[across, below], &mut cells)
-        || !is_basin(states, cells[1])
-        || !world
-            .collision_shape(across)
-            .is_some_and(|boxes| boxes.is_empty())
-    {
+    if !world.read(&[across, below], &mut cells) {
         return None;
     }
-    Some(below)
+    let target = if is_basin(states, cells[1]) {
+        Receiver::Basin(below)
+    } else if states
+        .by_id
+        .get(&cells[1])
+        .is_some_and(|state| state.block == depot::ID)
+    {
+        Receiver::Depot(below)
+    } else {
+        return None;
+    };
+    world
+        .collision_shape(across)
+        .is_some_and(|boxes| boxes.is_empty())
+        .then_some(target)
 }
 
-pub(super) fn tick(world: World<'_>, pos: Pos, managed: &mut bool) {
+#[derive(Clone, Copy)]
+enum Receiver {
+    Basin(Pos),
+    Depot(Pos),
+}
+
+pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics, pos: Pos, managed: &mut bool) {
     let Some(states) = crate::states() else {
         return;
     };
@@ -55,7 +73,10 @@ pub(super) fn tick(world: World<'_>, pos: Pos, managed: &mut bool) {
         if !set_facing(world, states, pos, current[0], face) {
             return;
         }
-        forward_outputs(world, states, pos, target);
+        match target {
+            Receiver::Basin(target) => forward_outputs(world, states, pos, target),
+            Receiver::Depot(target) => forward_to_depot(world, states, kinetics, pos, target),
+        }
     } else if *managed && set_facing(world, states, pos, current[0], "down") {
         *managed = false;
     }
@@ -174,7 +195,10 @@ pub(super) fn has_active_receiver(world: World<'_>, pos: Pos) -> bool {
             .selector
             .strip_suffix(']')
             .is_some_and(|selector| selector.ends_with(face))
-            && receiver(world, states, pos, delta).is_some()
+            && matches!(
+                receiver(world, states, pos, delta),
+                Some(Receiver::Basin(_))
+            )
     })
 }
 
@@ -252,4 +276,71 @@ fn forward_fluids(source: &mut Basin, receiver: &mut Basin) -> bool {
         target.store(&mut receiver.data);
     }
     moved
+}
+
+fn forward_to_depot(
+    world: World<'_>,
+    states: &StateIds,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    target: Pos,
+) {
+    let Ok(cas) = multi_entity_cas::require() else {
+        return;
+    };
+    let Some(source_before) = world.entity_snapshot(pos) else {
+        return;
+    };
+    let Some(target_before) = world.entity_snapshot(target) else {
+        return;
+    };
+    if !is_basin(states, source_before.state)
+        || !states
+            .by_id
+            .get(&target_before.state)
+            .is_some_and(|state| state.block == depot::ID)
+    {
+        return;
+    }
+    let Some(mut source) = Basin::from_bytes(&source_before.nbt) else {
+        return;
+    };
+    let Some((slot, stack)) =
+        (0..BASIN_SLOTS).find_map(|i| Some((i, source.inventories[1].slot(i)?.clone())))
+    else {
+        return;
+    };
+    let Some((next_depot, depot_saved)) =
+        depot::prepare_basin_arrival(kinetics, target, &target_before, &stack.nbt())
+    else {
+        return;
+    };
+    if source.inventories[1]
+        .extract(slot, stack.amount, false)
+        .is_none()
+    {
+        return;
+    }
+    let Some(source_saved) = source.saved() else {
+        return;
+    };
+    if cas.compare(
+        world,
+        &[
+            Participant {
+                position: pos,
+                expected: &source_before,
+                replacement: &source_saved,
+            },
+            Participant {
+                position: target,
+                expected: &target_before,
+                replacement: &depot_saved,
+            },
+        ],
+    ) {
+        kinetics.depots.insert(target, next_depot);
+        world.update_comparator_output(pos);
+        world.update_comparator_output(target);
+    }
 }

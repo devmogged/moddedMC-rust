@@ -104,6 +104,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [Survival case](../tests/scenarios/create-basin-routing-below.txt) checks a blocked passage, a full receiver across restart, and a single transfer when a slot opens. The [Java client case](../tests/client/create-basin-routing-below.txt) collects the alloy from the lower Basin.
 - [x] A Basin sends each produced liquid batch to the lower adjacent Basin only when that entire batch fits. Later batches stay queued separately.
   The [Survival case](../tests/scenarios/create-basin-fluid-routing-below.txt) follows separate 125 mB batches of Crafts & Additions bioethanol across a restart. The [Java client case](../tests/client/create-basin-fluid-routing-below.txt) collects a full bucket after the final batch fits.
+- [x] A Basin sends item outputs to a lower adjacent Depot via its open side outlet. An occupied Depot leaves the output upstream.
+  The [Survival case](../tests/scenarios/create-basin-routing-depot.txt) keeps both the marked Depot item and the unpaid Basin output across restart. The [stock Java case](../tests/client/create-basin-routing-depot.txt) collects one alloy from the Depot.
 - [x] Contraptions
 - [x] Boilers and steam engines
 - [x] Packages, chain conveyors and mail
