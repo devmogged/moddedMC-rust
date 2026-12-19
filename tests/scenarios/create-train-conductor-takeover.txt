@@ -59,7 +59,10 @@ bot use 2450 100 2449
 wait 0.5
 cmd setblock 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false]
 cmd setblock 2451 102 2449 create:red_seat
-cmd summon minecraft:pig 2451.5 104.5 2449.5 {NoAI:1b,PersistenceRequired:1b,Tags:["TrainConductor"]}
+await-cmd 8 \bconductor_seat_ready$ && execute if block 2451 102 2449 create:red_seat run say conductor_seat_ready
+# The stock native NoAI path also suppresses gravity. Let the real pig fall
+# onto the seat, then require the actual carrier before assembling.
+cmd summon minecraft:pig 2451.5 104.5 2449.5 {PersistenceRequired:1b,Tags:["TrainConductor"]}
 await-cmd 10 \bvanilla_conductor_seated$ && execute as @e[type=minecraft:pig,tag=TrainConductor] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say vanilla_conductor_seated
 cmd item replace entity tester weapon.mainhand with create:super_glue
 wait 0.5
