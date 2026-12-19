@@ -150,6 +150,8 @@ const NOSORT_TOGGLE: u64 = 270;
 const MEMORY_COMPONENTS: u64 = 320;
 const SORT_COUNT: u64 = 321;
 const SORT_MODE: u64 = 323;
+const SETTINGS_SELECT_ALL: u64 = 324;
+const SETTINGS_CLEAR_ALL: u64 = 325;
 const DISPLAY_PAGE: u8 = 147;
 const DISPLAY_SLOT: u64 = 7100;
 const DISPLAY_ROTATE_LEFT: u64 = 7150;
@@ -4288,6 +4290,23 @@ fn open(
             control(48, linked::UNLINK, "minecraft:shears");
         }
     }
+    if let Some((memory, _)) = ctx.settings_page().filter(|_| !ctx.display_page()) {
+        let (select, clear) = if memory {
+            ("Remember all occupied slots", "Clear all remembered slots")
+        } else {
+            (
+                "Exclude all slots from sorting",
+                "Include all slots in sorting",
+            )
+        };
+        for (slot, tag, item, label) in [
+            (46, SETTINGS_SELECT_ALL, "minecraft:lime_dye", select),
+            (47, SETTINGS_CLEAR_ALL, "minecraft:red_dye", clear),
+        ] {
+            controls.push(Control { slot, tag });
+            stacks[usize::from(slot)] = processing::icon(item, label);
+        }
+    }
     if let Some((_, settings, (filters::Kind::Magnet, advanced, _))) = &filter {
         for (slot, tag, item, label) in [
             (
@@ -5562,6 +5581,12 @@ fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8) {
         }
         SORT_MODE if !memory && ctx.settings_page().is_some() => {
             bag.settings.sort_mode = bag.settings.sort_mode.next();
+        }
+        SETTINGS_SELECT_ALL | SETTINGS_CLEAR_ALL if !ctx.display_page() => {
+            let select = event.tag == SETTINGS_SELECT_ALL;
+            if !bag.settings.select_all(memory, select, &bag.items) {
+                return;
+            }
         }
         MEMORY_COMPONENTS if memory => {
             bag.settings.ignore_components = !bag.settings.ignore_components;
