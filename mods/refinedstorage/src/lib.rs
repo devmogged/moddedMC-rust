@@ -858,7 +858,7 @@ impl Mod for RefinedStorage {
 }
 
 /// The selected input's item tags offered as alternatives, one per catalogue slot.
-const ALTERNATIVE_SLOTS: usize = 26;
+const ALTERNATIVE_SLOTS: usize = 27;
 
 fn alternative_tags(api: Runtime, input: &Stack) -> Vec<String> {
     let mut tags = api
@@ -2344,23 +2344,29 @@ fn show_view(
                         tag: PROCESSING_OUTPUT_SELECT + index as u64,
                     });
                 }
-                slots[44] = Stack::of(if editor.sample_fluid {
-                    "minecraft:water_bucket"
-                } else {
-                    "minecraft:bucket"
-                })
-                .and_then(|icon| {
-                    decorated(
-                        &icon,
-                        Some(if editor.sample_fluid {
-                            "Sample fluid"
-                        } else {
-                            "Sample item"
-                        }),
-                        &[],
-                        false,
-                    )
-                });
+                if !alternatives_open {
+                    slots[44] = Stack::of(if editor.sample_fluid {
+                        "minecraft:water_bucket"
+                    } else {
+                        "minecraft:bucket"
+                    })
+                    .and_then(|icon| {
+                        decorated(
+                            &icon,
+                            Some(if editor.sample_fluid {
+                                "Sample fluid"
+                            } else {
+                                "Sample item"
+                            }),
+                            &[],
+                            false,
+                        )
+                    });
+                    controls.push(Control {
+                        slot: 44,
+                        tag: PROCESSING_SAMPLE_TYPE,
+                    });
+                }
                 slots[46] = indicator("minecraft:barrier");
                 slots[47] = indicator("minecraft:barrier");
                 slots[48] = indicator("minecraft:crafting_table");
@@ -2392,10 +2398,6 @@ fn show_view(
                     }
                 }
                 controls.extend([
-                    Control {
-                        slot: 44,
-                        tag: PROCESSING_SAMPLE_TYPE,
-                    },
                     Control {
                         slot: 46,
                         tag: PROCESSING_CLEAR_INPUTS,
