@@ -37,7 +37,7 @@ client wait_chunks
 cmd gamemode survival TestClient
 tick 30
 cmd execute if biome 2524 -32 2224 alexscaves:toxic_caves if entity @a[name=TestClient,advancements={alexscaves:alexscaves/discover_toxic_caves=true,alexscaves:alexscaves/enter_acid_with_armor=false,alexscaves:alexscaves/acid_create_rust=false,alexscaves:alexscaves/radon_bottle=false}]
-expect ^Test passed$
+expect ^Test passed\. Count: 1$
 cmd item replace entity TestClient armor.feet with minecraft:leather_boots
 cmd tp TestClient 2526.5 -32 2224.5
 tick 12
@@ -56,7 +56,7 @@ client-step 8 use {"ticks":1}
 cmd clear TestClient minecraft:bucket 0
 expect ^Found 1 matching item
 cmd execute if block 2529 -32 2228 alexscaves:acid if block 2528 -32 2228 alexscaves:rusty_barrel[facing=east] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/acid_create_rust=true}]
-expect ^Test passed$
+expect ^Test passed\. Count: 1$
 client screenshot {"name":"toxic-caves-paid-acid-and-rusted-barrel"}
 cmd tp TestClient 2532.5 -32 2233.5 180 0
 client wait_position {"pos":[2532.5,-32,2233.5],"tolerance":0.2}
@@ -76,7 +76,7 @@ expect ^Test passed$
 client-step 8 use {"ticks":1}
 client assert_sound {"id":"minecraft:item.bottle.fill","since_tick":0}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{ToxicVisit:1}}}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/radon_bottle=true}]
-expect ^Test passed$
+expect ^Test passed\. Count: 1$
 client disconnect
 restart
 client reconnect {"timeout_ms":60000}
