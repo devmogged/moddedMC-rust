@@ -1,4 +1,4 @@
-//! Released lower-diagonal Basin outlets: items to Basins and Depots, liquids to Basins.
+//! Released lower-diagonal Basin outlets: items to Basins, Depots and belts; liquids to Basins.
 //! Each queued liquid dose settles independently.
 
 use std::collections::HashMap;
@@ -14,8 +14,8 @@ use moddedmc_api::{
 
 use super::{BASIN_SLOTS, Basin, BasinTanks, FluidStack, ID, is_basin, max_stack};
 use crate::{
-    StateIds, depot,
-    kinetics::{Kinetics, offset},
+    StateIds, belt_inventory, depot,
+    kinetics::{Kind, Kinetics, offset},
 };
 
 // Catnip Iterate.horizontalDirections uses Direction.from2DDataValue
@@ -26,6 +26,8 @@ const SIDES: [(&str, [i32; 3]); 4] = [
     ("north", [0, 0, -1]),
     ("east", [1, 0, 0]),
 ];
+
+const OUTLET_FACES: [u8; 4] = [3, 4, 2, 5];
 
 const PREFERRED: &str = "PreferredSpoutput";
 const DISABLED: &str = "DisabledSpoutput";
@@ -116,7 +118,10 @@ pub(crate) fn wrench(
     if !basin.save(world, pos) {
         return Some(UseResult::Fail);
     }
-    let next = outlet_choice(world, states, pos, policy).map_or("down", |(face, _)| face);
+    let next = crate::with_world(world, |kinetics| {
+        outlet_choice(world, states, kinetics, pos, policy)
+    })
+    .map_or("down", |(face, _)| face);
     set_facing(world, states, pos, original, next);
     Some(UseResult::Success)
 }
@@ -124,10 +129,19 @@ pub(crate) fn wrench(
 fn outlet_choice(
     world: World<'_>,
     states: &StateIds,
+    kinetics: &Kinetics,
     pos: Pos,
     policy: Policy,
 ) -> Option<(&'static str, Receiver)> {
-    let (side, target) = policy.choose(|side| receiver(world, states, pos, SIDES[side].1))?;
+    let (side, target) = policy.choose(|side| {
+        let target = receiver(world, states, pos, SIDES[side].1)?;
+        if let Receiver::Belt(target) = target
+            && !belt_inventory::accepts_basin_outlet(kinetics, target, OUTLET_FACES[side])
+        {
+            return None;
+        }
+        Some(target)
+    })?;
     Some((SIDES[side].0, target))
 }
 
@@ -146,6 +160,8 @@ fn receiver(world: World<'_>, states: &StateIds, pos: Pos, delta: [i32; 3]) -> O
         .is_some_and(|state| state.block == depot::ID)
     {
         Receiver::Depot(below)
+    } else if matches!(states.kind(cells[1]), Some(Kind::Belt(_))) {
+        Receiver::Belt(below)
     } else {
         return None;
     };
@@ -159,6 +175,7 @@ fn receiver(world: World<'_>, states: &StateIds, pos: Pos, delta: [i32; 3]) -> O
 enum Receiver {
     Basin(Pos),
     Depot(Pos),
+    Belt(Pos),
 }
 
 pub(super) fn tick(
@@ -175,7 +192,7 @@ pub(super) fn tick(
     if !world.read(&[pos], &mut current) || !is_basin(states, current[0]) {
         return;
     }
-    let candidates = outlet_choice(world, states, pos, policy);
+    let candidates = outlet_choice(world, states, kinetics, pos, policy);
     if let Some((face, target)) = candidates {
         *managed = true;
         if !set_facing(world, states, pos, current[0], face) {
@@ -184,6 +201,11 @@ pub(super) fn tick(
         match target {
             Receiver::Basin(target) => forward_outputs(world, states, pos, target),
             Receiver::Depot(target) => forward_to_depot(world, states, kinetics, pos, target),
+            Receiver::Belt(target) => {
+                if let Some(side) = SIDES.iter().position(|(side, _)| *side == face) {
+                    forward_to_belt(world, states, kinetics, pos, target, OUTLET_FACES[side]);
+                }
+            }
         }
     } else if (*managed || policy.disabled != 0)
         && set_facing(world, states, pos, current[0], "down")
@@ -418,26 +440,12 @@ fn forward_to_depot(
     {
         return;
     }
-    let Some(mut source) = Basin::from_bytes(&source_before.nbt) else {
-        return;
-    };
-    let Some((slot, stack)) =
-        (0..BASIN_SLOTS).find_map(|i| Some((i, source.inventories[1].slot(i)?.clone())))
-    else {
+    let Some((output, source_saved)) = take_paid_item(&source_before.nbt) else {
         return;
     };
     let Some((next_depot, depot_saved)) =
-        depot::prepare_basin_arrival(kinetics, target, &target_before, &stack.nbt())
+        depot::prepare_basin_arrival(kinetics, target, &target_before, &output)
     else {
-        return;
-    };
-    if source.inventories[1]
-        .extract(slot, stack.amount, false)
-        .is_none()
-    {
-        return;
-    }
-    let Some(source_saved) = source.saved() else {
         return;
     };
     if cas.compare(
@@ -458,5 +466,42 @@ fn forward_to_depot(
         kinetics.depots.insert(target, next_depot);
         world.update_comparator_output(pos);
         world.update_comparator_output(target);
+    }
+}
+
+fn take_paid_item(saved: &[u8]) -> Option<(Value, Vec<u8>)> {
+    let mut source = Basin::from_bytes(saved)?;
+    let (slot, stack) =
+        (0..BASIN_SLOTS).find_map(|i| Some((i, source.inventories[1].slot(i)?.clone())))?;
+    source.inventories[1].extract(slot, stack.amount, false)?;
+    Some((stack.nbt(), source.saved()?))
+}
+
+fn forward_to_belt(
+    world: World<'_>,
+    states: &StateIds,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    target: Pos,
+    outlet: u8,
+) {
+    let Some(before) = world.entity_snapshot(pos) else {
+        return;
+    };
+    if !is_basin(states, before.state) {
+        return;
+    }
+    let Some((output, saved)) = take_paid_item(&before.nbt) else {
+        return;
+    };
+    let source = Participant {
+        position: pos,
+        expected: &before,
+        replacement: &saved,
+    };
+    if belt_inventory::settle_basin_arrival(world, kinetics, target, outlet, output, source)
+        .is_some()
+    {
+        world.update_comparator_output(pos);
     }
 }

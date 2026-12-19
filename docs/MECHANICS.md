@@ -108,6 +108,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [Survival case](../tests/scenarios/create-basin-routing-depot.txt) keeps both the marked Depot item and the unpaid Basin output across restart. The [stock Java case](../tests/client/create-basin-routing-depot.txt) collects one alloy from the Depot.
 - [x] A player can choose or disable a Basin's horizontal outlet with a Wrench. An obstructed preferred outlet falls back and is restored when the obstruction clears.
   The [cold Survival case](../tests/scenarios/create-basin-wrench-outlet.txt) routes one paid alloy, preserves a disabled face across restart, and restores the preferred route when an obstruction clears. The [stock Java case](../tests/client/create-basin-wrench-outlet.txt) selects and disables the west outlet.
+- [x] A Basin sends item outputs to a lower Belt. An occupied segment or a belt moving toward the Basin keeps the output upstream.
+  The [cold Survival case](../tests/scenarios/create-basin-routing-belt.txt) preserves both items across restart and runs the paid alloy to a Depot. The [direction case](../tests/scenarios/create-basin-belt-opposing.txt) confirms that a belt moving toward the outlet refuses the result until it stops. The [stock Java case](../tests/client/create-basin-routing-belt.txt) builds the belt, powers it, and collects the alloy.
 - [x] Contraptions
 - [x] Boilers and steam engines
 - [x] Packages, chain conveyors and mail
