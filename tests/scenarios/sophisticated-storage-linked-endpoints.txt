@@ -1,0 +1,155 @@
+# A linked standard barrel and chest expose one real bank even when the original is unloaded.
+mods target/mods/sophisticated-backpacks.mmc
+mods target/mods/sophisticated-storage.mmc
+start
+await 25 sophisticated_backpacks ready
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+cmd forceload add 1312 1024 1327 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028 if loaded 1320 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1312 99 1024 1327 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd fill 1312 100 1024 1327 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:barrel[facing=north]
+botstart linker
+await 25 \[bot\] joined as linker
+cmd gamemode survival linker
+cmd tp linker 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd data merge block 1028 100 1028 {Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LinkedBank:42}}},{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{SharedWitness:24}}}]}
+cmd item replace entity linker hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={LinkerSample:91}] 3
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:2,components:{"minecraft:custom_data":{LinkerSample:91}}}] unless data entity linker Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkerSample:91}}}].components."minecraft:custom_data"."moddedmc:data"
+# A nonempty secondary is refused without picking up or consuming any endpoint stock.
+cmd tp linker 1320.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1320\.5.*1025\.5
+cmd item replace entity linker hotbar.3 with sophisticatedstorage:chest[minecraft:custom_data={"sophisticatedstorage:wood":"spruce"}]
+bot hotbar 3
+bot place 1320 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1320 100 1028 sophisticatedstorage:chest
+cmd data merge block 1320 100 1028 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RefusedSecondary:73}}}]}
+bot hotbar 1
+bot use 1320 100 1028 north
+wait 1
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data" if data block 1320 100 1028 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RefusedSecondary:73}}}]
+bot hotbar 8
+bot use 1320 100 1028 north
+bot expect inventory-within 8 slot 0 minecraft:iron_ingot 1
+bot inventory-click 0 swap-5
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot hotbar 1
+bot use 1320 100 1028 north
+await-cmd 12 ^Test passed$ && execute unless data entity linker Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}] if data entity linker Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RefusedSecondary:73}}}]
+# Keep the original open in a second player while the remote player changes the same bank.
+botstart observer
+await 25 \[bot\] joined as observer
+botselect observer
+cmd gamemode survival observer
+cmd tp observer 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+botselect linker
+cmd item replace entity linker hotbar.2 with sophisticatedstorage:filter_upgrade[minecraft:custom_data={SharedUpgrade:66}]
+bot hotbar 8
+bot use 1320 100 1028 north
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+bot inventory-click 27 swap-2
+bot expect inventory-within 8 slot 27 sophisticatedstorage:filter_upgrade 1
+await-cmd 10 ^Test passed$ && execute unless data entity linker Inventory[{Slot:2b,id:"sophisticatedstorage:filter_upgrade"}]
+bot inventory-click 34 left
+bot expect inventory-within 8 slot 34 minecraft:book 1
+bot inventory-click 0 swap-6
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:6b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LinkedBank:42}}}]
+botselect observer
+bot expect inventory-within 8 slot 27 sophisticatedstorage:filter_upgrade 1
+bot expect inventory-within 8 slot 34 minecraft:book 1
+bot expect inventory-within 8 slot 1 minecraft:emerald 2
+bot expect inventory-within 8 slot 0 minecraft:air 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot quit
+botselect linker
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd tp linker 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+await-cmd 12 ^Test passed$ && execute if loaded 1028 100 1028 if data block 1028 100 1028 "sophisticatedstorage:shared_bank"
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 8 slot 1 minecraft:emerald 2
+bot expect inventory-within 8 slot 27 sophisticatedstorage:filter_upgrade 1
+bot expect inventory-within 8 slot 34 minecraft:book 1
+bot expect inventory-within 8 slot 0 minecraft:air 0
+bot inventory-click 0 swap-6
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# Mine, collect and spend a real member shell. The bank's marked stock and upgrades must not spill.
+cmd tp linker 1028.5 100 1024.8 0 25
+await 10 \[bot\] teleported to .*1024\.8
+cmd item replace entity linker hotbar.7 with minecraft:netherite_axe
+bot hotbar 7
+bot dig start 1028 100 1028 north
+wait 3
+bot dig finish
+await-cmd 12 ^Test passed$ && execute if block 1028 100 1028 minecraft:air
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..4,nbt={Item:{id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}}}}}}]
+await-cmd 12 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..4,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..4,nbt={Item:{id:"sophisticatedstorage:filter_upgrade"}}]
+cmd tp linker @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..4,limit=1,nbt={Item:{id:"sophisticatedstorage:barrel"}}]
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:1b,id:"sophisticatedstorage:barrel",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+cmd tp linker 1031.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1031\.5
+bot hotbar 1
+bot place 1031 99 1028 up
+await-cmd 12 ^Test passed$ && execute if data block 1031 100 1028 "sophisticatedstorage:shared_bank" unless data entity linker Inventory[{Slot:1b,id:"sophisticatedstorage:barrel"}]
+bot hotbar 8
+bot use 1031 100 1028 north
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+bot expect inventory-within 8 slot 1 minecraft:emerald 2
+bot expect inventory-within 8 slot 27 sophisticatedstorage:filter_upgrade 1
+bot expect inventory-within 8 slot 34 minecraft:book 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload remove 1028 1028
+botstart linker
+await 25 \[bot\] joined as linker
+cmd tp linker 1320.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1320\.5.*1025\.5
+await-cmd 35 ^Test passed$ && execute unless loaded 1031 100 1028 if loaded 1320 100 1028
+bot hotbar 8
+bot use 1320 100 1028 north
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+bot expect inventory-within 8 slot 27 sophisticatedstorage:filter_upgrade 1
+bot expect inventory-within 8 slot 34 minecraft:book 1
+bot inventory-click 27 swap-2
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:2b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{SharedUpgrade:66}}}]
+bot inventory-click 0 swap-6
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:6b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LinkedBank:42}}}]
+# A fresh paid linker can address an existing surviving endpoint without minting cargo.
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot hotbar 0
+bot use 1320 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkerSample:91}}}] unless data entity linker Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkerSample:91}}}].components."minecraft:custom_data"."moddedmc:data"
+bot hotbar 8
+bot use 1320 100 1028 north
+bot expect inventory-within 8 slot 1 minecraft:emerald 2
+bot expect inventory-within 8 slot 0 minecraft:air 0
+bot expect inventory-within 8 slot 27 minecraft:air 0
+bot inventory-click 1 swap-4
+await-cmd 12 ^Test passed$ && execute if data entity linker Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{SharedWitness:24}}}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop

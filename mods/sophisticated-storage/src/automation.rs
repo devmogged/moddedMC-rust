@@ -91,6 +91,8 @@ fn plan_inventory(
     let storage = storage(state)?;
     if crate::double_chests::is_double(state)
         || crate::packing::is_packed_bytes(entity)
+        // A single-cell producer cannot settle the linked archive atomically.
+        || crate::linked_storage::has_marker(entity)
         || compression::blocks_fallback(entity)
     {
         return None;

@@ -44,13 +44,18 @@ pub struct View {
 enum Linker {
     Blank,
     Target(u64),
+    PlacedStorage,
 }
 
 pub(super) fn target(raw: &[u8]) -> Option<u64> {
     match linker(raw)? {
         Linker::Target(id) => Some(id),
-        Linker::Blank => None,
+        Linker::Blank | Linker::PlacedStorage => None,
     }
+}
+
+fn is_bound(raw: &[u8]) -> bool {
+    matches!(linker(raw), Some(Linker::Target(_) | Linker::PlacedStorage))
 }
 
 const LINKER_MAX_COUNT: u32 = 64;
@@ -62,7 +67,7 @@ pub(super) fn clear_craft(recipe: &crafting::NativeRecipe<'_>) -> Option<craftin
     }
     let mut inputs = recipe.grid.iter().copied().filter(|raw| !raw.is_empty());
     let (_, linker) = held_single(inputs.next()?)?;
-    if inputs.next().is_some() || target(&linker).is_none() {
+    if inputs.next().is_some() || !is_bound(&linker) {
         return None;
     }
     Some(crafting::Finished {
@@ -124,7 +129,16 @@ fn linker(raw: &[u8]) -> Option<Linker> {
             None => Some(Linker::Blank),
             Some(Value::ByteArray(raw)) => {
                 let bytes: Vec<_> = raw.iter().map(|v| *v as u8).collect();
-                Some(Linker::Target(decode_id(&bytes)?))
+                // The placed Storage port shares the Core item and clear
+                // recipe, but a placed Storage bank is never a Backpack group.
+                if let Some(raw) = bytes.strip_prefix(b"SSB1")
+                    && let Ok(id) = <[u8; 8]>::try_from(raw)
+                    && u64::from_le_bytes(id) != 0
+                {
+                    Some(Linker::PlacedStorage)
+                } else {
+                    Some(Linker::Target(decode_id(&bytes)?))
+                }
             }
             _ => None,
         },
@@ -284,6 +298,7 @@ impl Store {
         }
         let state = linker(raw).ok_or("Use one valid Ender Linker.")?;
         match (self.group_view(endpoint, 0), state) {
+            (_, Linker::PlacedStorage) => Err("That Ender Linker belongs to placed Storage."),
             (Some(view), Linker::Blank) => set_target(raw, Some(view.group))
                 .map(Some)
                 .ok_or("Invalid linker data."),
@@ -336,7 +351,7 @@ impl Store {
         let raw = expected
             .as_deref()
             .ok_or("Put a bound Ender Linker in the first slot.")?;
-        if !matches!(linker(raw), Some(Linker::Target(_))) {
+        if !is_bound(raw) {
             return Err("Put a bound Ender Linker in the first slot.");
         }
         bag.items[0] = Some(set_target(raw, None).ok_or("Invalid linker data.")?);
