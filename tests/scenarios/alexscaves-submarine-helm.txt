@@ -6,10 +6,10 @@ cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 1024 1024 1039 1039
 await-cmd 60 ^Test passed$ && execute if loaded 1030 204 1030
-cmd fill 1024 199 1024 1039 199 1039 minecraft:stone
-await 20 Successfully filled 256 block
-cmd fill 1024 200 1024 1039 209 1039 minecraft:water
-await 20 Successfully filled 2560 block
+cmd fill 1024 199 1024 1039 210 1039 minecraft:glass hollow
+await-cmd 20 ^Test passed$ && execute if block 1030 205 1039 minecraft:glass if block 1030 199 1030 minecraft:glass
+cmd fill 1025 200 1025 1038 209 1038 minecraft:water
+await 20 Successfully filled 1960 block
 botstart pilot
 await 25 \[bot\] joined as pilot
 bot physics manual
@@ -24,23 +24,26 @@ await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=pilot,nbt={In
 bot hotbar 0
 bot look 0 0
 bot use-item main
-await-cmd 10 ^Test passed\. Count: 1$ && execute unless entity @a[name=pilot,nbt={Inventory:[{Slot:0b,id:"alexscaves:submarine"}]}] if entity @e[type=minecraft:interaction,x=1030.5,y=206,z=1028,distance=..6,limit=1]
-cmd tag @e[type=minecraft:interaction,x=1030.5,y=206,z=1028,distance=..6,limit=1,sort=nearest] add abyssal_helm
+await-cmd 10 ^Test passed\. Count: 1$ && execute unless entity @a[name=pilot,nbt={Inventory:[{Slot:0b,id:"alexscaves:submarine"}]}] if entity @e[type=alexscaves:submarine,x=1030.5,y=206,z=1028,distance=..6,limit=1]
+cmd tag @e[type=alexscaves:submarine,x=1030.5,y=206,z=1028,distance=..6,limit=1,sort=nearest] add abyssal_helm
 await 15 Added tag 'abyssal_helm'
 bot use-entity interaction 1030.5 206 1028 main
+await-cmd 10 ^Test passed\. Count: 1$ && execute as pilot on vehicle if entity @s[tag=abyssal_helm,type=alexscaves:submarine]
+wait 1
 bot expect riding minecraft:interaction
 await 15 \[bot\] expect riding ok minecraft:interaction
 await-cmd 15 ^Test passed$ && execute at pilot positioned ~ ~1.1 ~ if block ~ ~ ~ minecraft:water
 await-cmd 15 following entity data: 80[7-9]$|following entity data: 810$ && data get entity pilot active_effects[{id:"minecraft:water_breathing"}].duration
 bot action alexscaves:submarine_floodlights pressed
-await 15 \[bot\] did: action alexscaves:submarine_floodlights pressed
+await 15 \[bot\] sound: alexscaves:submarine_light_on
 bot input forward
 await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[tag=abyssal_helm,x=1030.5,y=205,z=1033,distance=..3,limit=1]
 bot input none
-await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[tag=abyssal_helm,x=1024,y=206,z=1024,dx=15,dy=4,dz=15]
+await-cmd 10 following entity data: 206\.\d+d$ && data get entity @e[tag=abyssal_helm,limit=1] Pos[1]
 bot action alexscaves:submarine_dive pressed
 await 15 \[bot\] did: action alexscaves:submarine_dive pressed
-await-cmd 20 ^Test passed$ && execute if entity @e[tag=abyssal_helm,x=1024,y=200,z=1024,dx=15,dy=5,dz=15] unless entity @e[tag=abyssal_helm,x=1024,y=206,z=1024,dx=15,dy=4,dz=15]
+await-cmd 20 following entity data: 20[0-4](?:\.\d+)?d$ && data get entity @e[tag=abyssal_helm,limit=1] Pos[1]
+await-cmd 10 following entity data: 20(?:\.0)?f$ && data get entity pilot Health
 cmd ride pilot dismount
 cmd effect clear pilot minecraft:water_breathing
 wait 1
@@ -48,6 +51,6 @@ await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=pilot,nbt=!{a
 bot quit
 stop
 start
-await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[tag=abyssal_helm,type=minecraft:interaction]
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[tag=abyssal_helm,type=alexscaves:submarine]
 reject-log (?i)panicked|failed to register
 stop

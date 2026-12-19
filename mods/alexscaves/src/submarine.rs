@@ -24,12 +24,13 @@ use moddedmc_api::{
     },
     player_actions::{self, ACTION_HELD, ACTION_PRESSED, PlayerActions},
     player_transactions::SlotEdit,
+    projectile_world::{self, NamedActors, ProjectileFactory, Summon},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
 };
 use serde::{Deserialize, Serialize};
 
-const ITEM: &str = "alexscaves:submarine";
+pub(crate) const ID: &str = "alexscaves:submarine";
 const SURFACE: &str = "alexscaves:submarine_surface";
 const DIVE: &str = "alexscaves:submarine_dive";
 const LIGHTS: &str = "alexscaves:submarine_floodlights";
@@ -48,6 +49,7 @@ const DISMOUNTS: [[f64; 3]; 4] = [
 
 struct Api {
     actors: Actors,
+    named: NamedActors,
     entities: Entities,
     mobs: Mobs,
     controls: Controls,
@@ -100,27 +102,54 @@ struct Hull {
 }
 
 impl Hull {
-    fn new(yaw: f32) -> Self {
+    fn new(yaw: Option<f32>) -> Self {
         Self {
-            kind: ITEM.into(),
+            kind: ID.into(),
             version: 1,
             lights: false,
             damage: 0,
             oxidation: 0,
             waxed: false,
-            initial_yaw: Some(yaw),
+            initial_yaw: yaw,
         }
     }
 
     fn read(bytes: &[u8]) -> Option<Self> {
         let hull: Self = serde_json::from_slice(bytes).ok()?;
-        (hull.kind == ITEM
+        (hull.kind == ID
             && hull.version == 1
             && hull.damage <= 4
             && hull.oxidation <= 3
             && hull.initial_yaw.is_none_or(f32::is_finite))
         .then_some(hull)
     }
+}
+
+struct HullFactory;
+
+impl ProjectileFactory for HullFactory {
+    fn default_payload(kind: &str, _: [f64; 3]) -> Option<Vec<u8>> {
+        (kind == ID)
+            .then(|| serde_json::to_vec(&Hull::new(None)).ok())
+            .flatten()
+    }
+
+    fn summon_payload(kind: &str, summon: Summon<'_>) -> Option<Vec<u8>> {
+        if kind != ID {
+            return None;
+        }
+        let mut hull = Hull::new(None);
+        hull.oxidation = bounded_release_field(summon, "Oxidization", 3)?;
+        hull.damage = bounded_release_field(summon, "DamageLevel", 4)?;
+        hull.lights = bounded_release_field(summon, "LightsOn", 1)? != 0;
+        hull.waxed = bounded_release_field(summon, "Waxed", 1)? != 0;
+        serde_json::to_vec(&hull).ok()
+    }
+}
+
+fn bounded_release_field(summon: Summon<'_>, key: &str, max: u8) -> Option<u8> {
+    let value = summon.number(key).unwrap_or_default();
+    (value.fract() == 0.0 && (0.0..=f64::from(max)).contains(&value)).then_some(value as u8)
 }
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -136,6 +165,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     tools.require_damage()?;
     let _ = API.set(Api {
         actors,
+        named: projectile_world::require_named_actors()?,
         entities,
         mobs: mobs::require()?,
         controls: native_entity::require_controls()?,
@@ -158,6 +188,8 @@ pub(crate) fn register_kind(kind: ActorKind) -> Result<(), RegistrationError> {
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let api = API.get().ok_or(RegistrationError::InvalidDefinition)?;
+    api.named
+        .register_physical::<HullFactory>(registry, ID, WIDTH, HEIGHT)?;
     let interact = interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     interact.on_use_actor(registry, maintain)?;
     for (id, label, key, phases) in [
@@ -195,7 +227,7 @@ fn hull_box(position: [f64; 3]) -> ([f64; 3], [f64; 3]) {
 }
 
 pub(crate) fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
-    if ctx.item != ITEM {
+    if ctx.item != ID {
         return UseResult::Pass;
     }
     let (Some(api), Some(kind), Some(player)) = (API.get(), KIND.get(), ctx.player) else {
@@ -216,7 +248,7 @@ pub(crate) fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     let Some(uuid) = world_uuid(ctx.world) else {
         return UseResult::Fail;
     };
-    let Ok(data) = serde_json::to_vec(&Hull::new(yaw)) else {
+    let Ok(data) = serde_json::to_vec(&Hull::new(Some(yaw))) else {
         return UseResult::Fail;
     };
     if api.debit.spawn(
@@ -444,7 +476,7 @@ pub(crate) fn actor_event(event: Event<'_>) -> bool {
     };
     match event.phase {
         Phase::Loaded => {
-            if !configure_helm(actor) {
+            if !api.named.assign(actor.entity, ID) || !configure_helm(actor) {
                 return false;
             }
             if let Some(yaw) = hull.initial_yaw.take() {

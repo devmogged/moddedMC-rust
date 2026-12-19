@@ -34,7 +34,10 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let catalog: Vec<Definition> = serde_json::from_str(include_str!("actor_catalog_2_0_2.json"))
         .map_err(|_| RegistrationError::InvalidDefinition)?;
     crate::submarine::register_kind(actors.register(registry, crate::submarine::actor_event)?)?;
-    for definition in catalog {
+    for definition in catalog
+        .into_iter()
+        .filter(|definition| definition.id != crate::submarine::ID)
+    {
         types.register::<Spawn>(
             registry,
             &definition.id,
