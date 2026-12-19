@@ -6,6 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 import port_entities as entities
+import port_mob_bucket_use
 from port_arch_factories import final_fields
 from port_classfile import constructor
 from port_crop_interactions import versioned_classes
@@ -106,7 +107,7 @@ def item_sites(tables):
     return routes, counts
 
 
-def catalog(release, tables, entity_methods):
+def catalog(release, tables, entity_methods, use_methods):
     known = list(entities.declarations(entity_methods))
     count_by_id = Counter(name for name, _, _ in known)
     count_by_field = Counter(field for _, field, _ in known)
@@ -157,7 +158,22 @@ def catalog(release, tables, entity_methods):
                            entity=entity, entity_factory=entity_factory, factory=row["factory"],
                            declared_methods=overrides, source_sha256=sources,
                            review="source-only operands; custom use, capture, payload and release are not verified")
+        use = use_methods.get((owner, "use", port_mob_bucket_use.USE))
+        if use:
+            names = {name for cls, name, _ in tables if cls == owner}
+            if interaction := port_mob_bucket_use.audit(owner, use, names, release.hashes, shadows):
+                report[key]["guarded_use"] = interaction
     return report
+
+
+def source_tables(reader, mode, hashes):
+    """Bind each parsed class to the bytes of its canonical archive member."""
+    tables, = method_groups([reader], mode, "--source-digest")
+    owners = {owner for (owner, name, desc), row in tables.items()
+              if (name, desc) == ("<source-frame>", "-")
+              and (digest := hashes.get(("class", owner + ".class")))
+              and row == [("SHA256", digest)]}
+    return {key: body for key, body in tables.items() if key[0] in owners and key[1] != "<source-frame>"}
 
 
 def scan(path):
@@ -170,11 +186,12 @@ def scan(path):
         mobs(*entry)
 
     release = Release(path, visit, normalize=False)
-    tables, = method_groups([reader], "--tables")
+    tables = source_tables(reader, "--tables", release.hashes)
     if not any(k[1:] == ("<type>", BUCKET) for k in tables):
         return dict(sha256=release.sha256, buckets={})
-    entity_methods, = method_groups([mobs], "--entities")
-    return dict(sha256=release.sha256, buckets=catalog(release, tables, entity_methods))
+    entity_methods = source_tables(mobs, "--entities", release.hashes)
+    use_methods = source_tables(reader, "--guarded-item-use", release.hashes)
+    return dict(sha256=release.sha256, buckets=catalog(release, tables, entity_methods, use_methods))
 
 
 def main(argv=None):

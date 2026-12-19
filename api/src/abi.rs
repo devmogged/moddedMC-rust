@@ -3249,7 +3249,52 @@ pub struct NativeMinecartsV1 {
     pub place: unsafe extern "C" fn(WorldRef, EntityRef, Pos, Str, Str) -> bool,
     /// Opt in to the displayed crafting table or jukebox's native interaction.
     pub enable_block_use: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Observe real native cart passage on an owned straight content rail.
+    pub register_straight_rail: unsafe extern "C" fn(Reg, Str, NativeRailPassFn) -> i32,
+    /// Register the owner of an exact persisted cart marker and cargo archive.
+    pub register_pre_destroy: unsafe extern "C" fn(Reg, Str, u64, NativeCartPreDestroyFn) -> i32,
+    /// Apply the marked owner's bounded cargo cells and archive as one transfer.
+    pub settle_mounted_cells: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        Pos,
+        u8,
+        *const OutputCellEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
 }
+
+/// The marked owner's final decision before accepted ordinary native minecart removal.
+pub type NativeCartPreDestroyFn = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
+
+/// Capture nonempty cells into the already reserved native cart archive.
+pub const NATIVE_CART_CAPTURE: u8 = 0;
+/// Replace clear loaded cells as the native cart archive releases ownership.
+pub const NATIVE_CART_PLACE: u8 = 1;
+
+/// Read-only witness valid for queuing work on an ordinary later world tick.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct NativeRailPass {
+    /// Session-local identity, equal to the borrowed world's SDK `World::id()`.
+    pub world: usize,
+    pub pos: Pos,
+    pub state: u32,
+    pub incarnation: u64,
+    pub cart: [u8; 16],
+    pub axis: u8,
+    /// Negative/zero/positive actual displacement along the rail's axis.
+    pub direction: i8,
+}
+
+/// East-west straight rail axis; positive passage goes east.
+pub const NATIVE_RAIL_X: u8 = 0;
+/// North-south straight rail axis; positive passage goes south.
+pub const NATIVE_RAIL_Z: u8 = 1;
+
+/// Borrowed passage; copy the record if needed, with no world mutations during the callback.
+pub type NativeRailPassFn = unsafe extern "C" fn(*const NativeRailPass);
 
 /// Largest compound `EntitiesV1::set_data` accepts.
 pub const MAX_ENTITY_DATA_BYTES: usize = 64 << 10;

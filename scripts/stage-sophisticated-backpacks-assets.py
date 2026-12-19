@@ -12,6 +12,11 @@ from zipfile import ZIP_DEFLATED, ZipFile
 PREFIX = "assets/sophisticatedbackpacks/"
 DATA = "data/sophisticatedbackpacks/registry/"
 SHA256 = "5038ab1218abf240fe9ee8ec8bc173dfa51764cc620bf6a49bfddcd8e6927422"
+PREVIEW_SHA256 = "eea39fac54d5b07b2f9c957e9ad7462717a9a9cf6225f0ac08131e797fc0353d"
+PREVIEW_ITEM = "sleeping_bag_preview"
+PREVIEW_MODEL = "sophisticatedbackpacks:item/" + PREVIEW_ITEM
+PREVIEW_TEXTURE = PREFIX + "textures/block/sleeping_bag.png"
+PREVIEW_COLOR = 0xff6f8598 - (1 << 32)  # opaque upstream default, signed ARGB
 TIERS = ("backpack", "copper_backpack", "iron_backpack", "gold_backpack",
          "diamond_backpack", "netherite_backpack")
 PARTS = ("base", "front_pouch", "left_pouch", "right_pouch", "straps")
@@ -21,12 +26,40 @@ def encode(value):
     return json.dumps(value, separators=(",", ":")).encode()
 
 
-def stage(jar, output):
-    if jar.resolve() == output.resolve():
-        raise ValueError("Output must differ from source JAR")
+def verify_release(jar, expected, version):
     with jar.open("rb") as stream:
-        if file_digest(stream, "sha256").hexdigest() != SHA256:
-            raise ValueError("Expected Sophisticated Backpacks 26.3-3.26.23.2266")
+        if file_digest(stream, "sha256").hexdigest() != expected:
+            raise ValueError(f"Expected Sophisticated Backpacks {version}")
+
+
+def stage_preview(jar):
+    # Read only the exact preview definition and its two asset dependencies.
+    # Do not copy a newer release's unrelated registries, models, or upgrade assets.
+    verify_release(jar, PREVIEW_SHA256, "26.3-3.26.26.2276 for the sleeping bag preview")
+    original = PREFIX + f"items/{PREVIEW_ITEM}.json"
+    model = PREFIX + f"models/item/{PREVIEW_ITEM}.json"
+    with ZipFile(jar) as source:
+        item, geometry, texture = (source.read(path) for path in (original, model, PREVIEW_TEXTURE))
+    definition = json.loads(item)
+    expected = {"type": "minecraft:model", "model": PREVIEW_MODEL,
+                "tints": [{"type": "sophisticatedbackpacks:sleeping_bag"}]}
+    if definition.get("model") != expected:
+        raise ValueError("Unexpected sleeping bag preview model")
+    definition["model"]["tints"] = [
+        {"type": "minecraft:custom_model_data", "index": 0, "default": PREVIEW_COLOR},
+    ]
+    return {
+        model: geometry,
+        PREVIEW_TEXTURE: texture,
+        PREFIX + f"moddedmc/item_definitions/{PREVIEW_ITEM}.json": encode(definition),
+    }
+
+
+def stage(jar, output, preview_jar=None):
+    sources = (jar,) if preview_jar is None else (jar, preview_jar)
+    if any(source.resolve() == output.resolve() for source in sources):
+        raise ValueError("Output must differ from source JAR")
+    verify_release(jar, SHA256, "26.3-3.26.23.2266")
     files = {}
     with ZipFile(jar) as source:
         for info in source.infolist():
@@ -77,6 +110,11 @@ def stage(jar, output):
         if value.get("model", {}).get("type") != "minecraft:model":
             raise ValueError(f"Unsupported release item model: {item}")
         files[PREFIX + "moddedmc/item_definitions/" + item + ".json"] = raw
+    if preview_jar is not None:
+        preview = stage_preview(preview_jar)
+        if preview.keys() & files.keys():
+            raise ValueError("Sleeping bag preview collides with existing asset")
+        files.update(preview)
     output.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(output, "w", ZIP_DEFLATED) as archive:
         for name, data in sorted(files.items()):
@@ -88,5 +126,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--sleeping-preview-jar", type=Path)
     args = parser.parse_args()
-    print(f"Staged {stage(args.jar, args.output)} release resources")
+    print(f"Staged {stage(args.jar, args.output, args.sleeping_preview_jar)} release resources")

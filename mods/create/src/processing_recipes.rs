@@ -333,7 +333,7 @@ impl Process {
 
 #[derive(Default)]
 pub struct RecipeBook {
-    by_item: HashMap<(Process, String), Vec<Recipe>>,
+    by_item: HashMap<Process, moddedmc_processing_ingredients::Candidates<Recipe>>,
     basin: Vec<Arc<BasinRecipe>>,
     auto_basin: Vec<(BasinProcess, Arc<AutomaticCraft>)>,
     auto_basin_inputs: [HashMap<String, Vec<usize>>; 2],
@@ -712,14 +712,25 @@ impl RecipeBook {
         let Some(ingredient) = raw.single_input() else {
             return;
         };
-        let mut items = HashSet::new();
-        read_ingredient(ingredient, &mut tag_values, &mut items);
+        let input = if kind == Process::Stonecutting {
+            // Vanilla stonecutting is not a NeoForge processing codec.
+            let mut items = HashSet::new();
+            read_ingredient(ingredient, &mut tag_values, &mut items);
+            moddedmc_processing_ingredients::RecipeInput::plain(items)
+        } else {
+            let Some(input) =
+                crate::release_machine_recipes::recipe_input(ingredient, &mut tag_values)
+            else {
+                return;
+            };
+            input
+        };
         let results = if let Some(result) = raw.result {
             vec![result]
         } else {
             raw.results
         };
-        if items.is_empty() || results.is_empty() {
+        if results.is_empty() {
             return;
         }
         let chances = results.iter().map(|result| result.chance).collect();
@@ -747,12 +758,7 @@ impl RecipeBook {
             chances,
             duration,
         };
-        for item in items {
-            self.by_item
-                .entry((kind, item))
-                .or_default()
-                .push(recipe.clone());
-        }
+        self.by_item.entry(kind).or_default().insert(input, recipe);
     }
 
     fn add_basin(
@@ -1219,7 +1225,7 @@ impl RecipeBook {
         item: &Value,
         filter: &crate::filtering::Filter,
     ) -> Vec<&Recipe> {
-        let Some(item) = item_id(item) else {
+        let Some(id) = item_id(item) else {
             return Vec::new();
         };
         let include_stonecutting = RECIPE_SETTINGS.get().map_or(
@@ -1228,8 +1234,8 @@ impl RecipeBook {
         );
         std::iter::once(Process::Cutting)
             .chain(include_stonecutting.then_some(Process::Stonecutting))
-            .filter_map(|kind| self.by_item.get(&(kind, item.to_owned())))
-            .flatten()
+            .filter_map(|kind| self.by_item.get(&kind))
+            .flat_map(|book| book.matching(id, || fastnbt::to_bytes(item).ok().map(Into::into)))
             .filter(|recipe| {
                 recipe
                     .outputs
@@ -1241,10 +1247,11 @@ impl RecipeBook {
     }
 
     pub fn find(&self, process: Process, item: &Value) -> Option<&Recipe> {
-        let key = (process, item_id(item)?.to_owned());
         self.by_item
-            .get(&key)?
-            .iter()
+            .get(&process)?
+            .matching(item_id(item)?, || {
+                fastnbt::to_bytes(item).ok().map(Into::into)
+            })
             .find(|recipe| recipe.outputs.iter().all(is_registered_output))
     }
 }

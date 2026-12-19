@@ -90,7 +90,12 @@ pub(crate) fn register(
             &Block {
                 id: block.id,
                 display_name: block.name,
-                entity: if block.id == crate::weighted_ejector::ID {
+                // Paid Cart Assemblers need a live entity before the first native
+                // cart passes after chunk load, even with no custom settings yet.
+                entity: if matches!(
+                    block.id,
+                    crate::weighted_ejector::ID | crate::cart_assembler_rail::ID
+                ) {
                     block.id
                 } else {
                     ""

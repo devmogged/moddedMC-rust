@@ -3,10 +3,12 @@
 
 import argparse
 import fnmatch
+import hashlib
 import json
 import re
 import shutil
 import sys
+import tempfile
 import time
 import zipfile
 from collections import Counter, defaultdict
@@ -317,17 +319,35 @@ impl<'a> RecipeEnvelope<'a> {{
 def machine_codec_module(rules):
     if selected := selected_machine_codec(rules):
         codec, family, ingredient, result = selected
-        level_rule = "Positive" if codec == "charging" else "NonNegative"
+        ordinary_input = """|raw, tags| {
+            let mut ids = std::collections::HashSet::new();
+            append_ingredient(raw, tags, &mut ids);
+            Some(ids.into_iter().collect())
+        }""" if codec == "create_processing" else "ingredient_items"
         template = f"""
+pub(crate) fn recipe_input(
+    raw: &serde_json::Value,
+    tags: &mut impl FnMut(&str) -> Vec<String>,
+) -> Option<moddedmc_processing_ingredients::RecipeInput> {{
+    moddedmc_processing_ingredients::RecipeInput::compile(
+        raw,
+        tags,
+        {ordinary_input},
+        |source, stacks| {{
+            let mut stack = result_template(source.get("id")?.as_str()?, source.get("components"))?;
+            stack.insert("count".into(), fastnbt::Value::Int(1));
+            let bytes = fastnbt::to_bytes(&stack).ok()?;
+            (stacks.info(&bytes)?.count == 1).then_some(bytes)
+        }},
+        moddedmc_processing_results::predicate_component,
+    )
+}}
+
 pub(crate) fn result_template(
     id: &str,
     components: Option<&serde_json::Value>,
 ) -> Option<moddedmc_processing_results::ItemTemplate> {{
-    moddedmc_processing_results::item_template(
-        id,
-        components,
-        moddedmc_processing_results::EnchantmentLevels::{level_rule},
-    )
+    moddedmc_processing_results::item_template(id, components)
 }}
 """
         return (machine_ingredient_module(ingredient)
@@ -391,9 +411,30 @@ pub(crate) fn current(resources: Resources) -> Option<{ready}> {{
 {machine_codec_module(rules)}""".encode()
 
 
-def stage_dependencies(paths, directory, package):
+def check_dependency_pin(path, expected_sha256):
+    with path.open("rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != expected_sha256:
+            raise ValueError(f"{path.stem}: staged native package differs from the expected SHA-256")
+
+
+def copy_dependency(path, staged, expected_sha256=None):
+    if expected_sha256 is None:
+        shutil.copyfile(path, staged)
+        return
+    # Hash what we copied, not the upstream pathname. A failed copy or pin
+    # must never create a loadable entry in the trial's mods directory.
+    with tempfile.TemporaryDirectory(prefix=".pin-", dir=staged.parent.parent) as tmp:
+        copy = Path(tmp) / staged.name
+        shutil.copyfile(path, copy)
+        check_dependency_pin(copy, expected_sha256)
+        native_manifest(copy)
+        copy.replace(staged)
+
+
+def stage_dependencies(paths, directory, package, *, native_pins=None):
     """Only explicitly supplied native packages may join the generated package."""
     dependencies = {}
+    native_pins = native_pins or {}
     mods = directory / "mods"
     mods.mkdir()
     for path in paths:
@@ -401,10 +442,12 @@ def stage_dependencies(paths, directory, package):
         if path.suffix != ".mmc" or name in dependencies or name == package:
             raise ValueError(f"expected a distinct .mmc dependency, got {path}")
         staged = mods / path.name
-        shutil.copyfile(path, staged)
+        copy_dependency(path, staged, native_pins.get(name))
         dependency = Release(staged)
         native_manifest(staged)
         dependencies[name] = dependency
+    if missing := native_pins.keys() - dependencies.keys():
+        raise ValueError("missing staged native provider: " + ", ".join(sorted(missing)))
     return dependencies
 
 

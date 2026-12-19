@@ -1,6 +1,6 @@
 {
   "type": "createaddition:charging",
-  "ingredients": [{"item": "minecraft:recovery_compass"}],
+  "ingredients": [{"type": "neoforge:difference","base": {"type": "neoforge:components","items": "minecraft:recovery_compass","components": {"minecraft:custom_data": {"processing_input": 19,"batch": 7},"minecraft:stored_enchantments": {"levels": {"minecraft:mending": 1,"minecraft:efficiency": 1}}}},"subtracted": {"type": "neoforge:components","items": "minecraft:recovery_compass","components": {"minecraft:enchantment_glint_override": true}}}],
   "energy": 100,
   "max_charge_rate": 50,
   "results": [

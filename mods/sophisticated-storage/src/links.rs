@@ -254,6 +254,14 @@ fn tool_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
         let data = tool_data(&mut stack)?;
         let mode = storage_tool::mode(data);
         if mode != storage_tool::Mode::Link {
+            if !event.player.is_some_and(|actor| {
+                actor.may_build()
+                    && actor
+                        .as_player()
+                        .is_some_and(|player| crate::within_storage_reach(&player, event.position))
+            }) {
+                return Some(false);
+            }
             return crate::locking::apply(event.world, event.position, &snapshot, mode);
         }
         if controller::is_controller(snapshot.state) {

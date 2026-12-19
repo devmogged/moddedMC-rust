@@ -276,7 +276,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3 | `deposit_carried` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
-| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
+| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
 | [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1 | `attach` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
@@ -4074,6 +4074,42 @@ table or jukebox interaction. The crafting grid uses the native screen and
 recipe manager. Jukebox variants retain the disc stack in the vehicle's saved
 data and play entity-bound record audio. Require the appended field with
 `Minecarts::require_block_use` before registration.
+
+### Native straight rail passage
+
+An owned, already-staged content block with a block entity can opt in through
+`Minecarts::register_straight_rail` after requiring `Minecarts::require_straight_rails`.
+Declare each state as `shape=north_south` or `shape=east_west`. It joins the native
+cart's normal flat movement and placement, with no additional boost or activation.
+The observer sees an actual native cart and loaded rail even for stationary
+occupancy, at most once per cart and rail cell per tick. It receives a world
+identity, cell, runtime state, block entity incarnation, cart UUID, axis and
+signed motion. It should only queue a receipt, not mutate the world. On an
+ordinary later tick, re-resolve the live UUID in that world and revalidate the
+exact cell and incarnation before performing gameplay.
+
+### Marked cart cargo and damage removal
+
+Require `Minecarts::require_pre_destroy` before enabling mounted cargo. Register
+an owned save archive and a namespaced marker with `register_pre_destroy`.
+The marker compound contains the exact canonical UUID in `Cart` and the native
+dimension identifier in `Dimension`. Atomically bind it with a reservation using
+`Entity::compare_data_archive`; the reservation does not own the source cells.
+
+`settle_mounted_cells` accepts one to eight exact loaded cells in the marked cart's
+world and the registering module's one archive. Use the owner's ordinary serial
+world tick to capture the actual cells or install cargo in clear cells. During an
+admitted native cart pre-destroy callback only placement for that exact cart is
+available. A native block entity uses exact NBT and zero incarnation. The same
+existing transfer settlement makes the cell and archive effects durable before it
+returns success. It does not pick a shape, replace an obstruction or invent cargo.
+
+The optional callback is only for marked ordinary rideable minecarts receiving
+an already-admitted damage removal, with native unmarked/other carts untouched.
+It does not handle administrative discard or transfer the cart itself. If the
+cargo can no longer be verified or no safe loaded exit fits, keep this owned
+cart. A stale marker is not cargo; after successful release it is safe to drop
+the ordinary cart according to the engine's usual rules.
 
 ## Native actor identity (`moddedmc:native_actor_identity` v1)
 

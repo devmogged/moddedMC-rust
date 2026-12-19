@@ -666,7 +666,7 @@ pub(crate) fn persist_with(
         kind: crate::upgrade_limits::Kind::of(storage),
         upgrade_start: page.item_count() as u8,
         upgrade_slots: upgrade_slots as u8,
-        primary_slots: inventory.capacity() as u8,
+        primary_slots: inventory.capacity() as u16,
         secondary_slots: 0,
         compression,
         compression_width: if compression {

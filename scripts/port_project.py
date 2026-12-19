@@ -4,7 +4,7 @@ import hashlib
 import json
 from collections import defaultdict
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -38,6 +38,7 @@ class Trial:
     resources: dict
     checks: dict
     catalog: list | None = None
+    native_pins: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -378,6 +379,11 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
     entry, release, declarations, updates = pair
     port = directory / ("references" if native else "crates") / package
     items, blocks = declarations["items"][0], declarations["blocks"][0]
+    for spec in blocks.values():
+        if proof := spec.get("provider_properties"):
+            provider = proof["provider"]
+            if provider not in dependencies or dependencies[provider].sha256 != proof["native_sha256"]:
+                raise ValueError(f"{provider}: staged native package disagrees with the block-provider receipt")
     review = []
     maps = port_item_maps.collect(release, items, blocks, review)
     # A joint trial can be retried with fewer members. Leave the original declarations intact.
@@ -497,7 +503,7 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
     return report, Selection(resources, queries, station_steps, {} if native else files)
 
 
-def finish(directory, packages, dependencies, report, selection):
+def finish(directory, packages, dependencies, report, selection, *, native_pins=None):
     creative = port_catalog.entries(selection.files, dependencies)
     probes_to_build, checks = probes(directory, selection.resources, selection.queries, report, dependencies.values())
     steps = list(selection.steps)
@@ -518,24 +524,26 @@ def finish(directory, packages, dependencies, report, selection):
         tests[directory / "checks.txt"] = scenario([*active, *probes_to_build], {}, {}, checks, [])
     report["gameplay_sha256"] = hashlib.sha256(tests[gameplay]).hexdigest()
     port_jar.write_files(tests)
-    return Trial([*packages, *probes_to_build], selection.resources, checks, creative)
+    return Trial([*packages, *probes_to_build], selection.resources, checks, creative, dict(native_pins or {}))
 
 
-def generate(directory, pair, dependency_paths, excluded=None, *, installed=None, all_stations=False, catalog=False):
+def generate(directory, pair, dependency_paths, excluded=None, *, installed=None, all_stations=False, catalog=False,
+             native_pins=None):
     entry, release, _, _ = pair
     source = identity(entry, release)
     package = installed_name(entry) if installed else package_id(entry, source)
     paths = list(dependency_paths)
     if installed:
         paths.append(port_jar.safe_path(installed / (package + ".mmc")))
-    dependencies = port_recipes.stage_dependencies(paths, directory, None if installed else package)
+    dependencies = port_recipes.stage_dependencies(paths, directory, None if installed else package,
+                                                  native_pins=native_pins)
     native = dependencies.pop(package) if installed else None
     report, selection = prepare(directory, pair, source, package, dependencies, excluded, native=native,
                                 all_stations=all_stations, catalog=catalog)
     if not selection:
         return report, None
     port_jar.write_files(selection.files)
-    trial = finish(directory, [package], dependencies, report, selection)
+    trial = finish(directory, [package], dependencies, report, selection, native_pins=native_pins)
     if native is None:
         report["tag_preflight"] = port_tags.preflight(report, {package: report}, dependencies.values())
     return report, trial

@@ -295,14 +295,14 @@ struct View {
     base_limit: u32,
     upgrade_start: u8,
     upgrade_slots: u8,
-    primary_slots: u8,
+    primary_slots: u16,
     secondary_slots: u8,
     compression: bool,
     compression_width: u8,
 }
 
 impl View {
-    const CONTEXT_LEN: usize = 40;
+    const CONTEXT_LEN: usize = 41;
 
     fn encode(self) -> [u8; Self::CONTEXT_LEN] {
         let mut context = [0; Self::CONTEXT_LEN];
@@ -316,7 +316,9 @@ impl View {
         context[26..34].copy_from_slice(&self.partner.to_le_bytes());
         context[34] = self.upgrade_start;
         context[35] = self.upgrade_slots;
-        context[36] = self.primary_slots;
+        let [low, high] = self.primary_slots.to_le_bytes();
+        context[36] = low;
+        context[40] = high;
         context[37] = self.secondary_slots;
         context[38] = u8::from(self.compression);
         context[39] = self.compression_width;
@@ -340,7 +342,7 @@ impl View {
             partner: u64::from_le_bytes(context.get(26..34)?.try_into().ok()?),
             upgrade_start: *context.get(34)?,
             upgrade_slots: *context.get(35)?,
-            primary_slots: *context.get(36)?,
+            primary_slots: u16::from_le_bytes([context[36], context[40]]),
             secondary_slots: *context.get(37)?,
             compression_width: context[39],
             compression: match context[38] {
@@ -549,6 +551,9 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     let primary = pair.as_ref().map_or(&snapshot, |c| &c.snapshot);
     if compression::blocks_fallback(&primary.nbt) {
         if event.with_item {
+            if let Some(result) = tiers::apply(event, storage, &snapshot) {
+                return result;
+            }
             // Crouching with a matching chest is the ordinary side-placement
             // gesture, not a request to open this partition empty-handed.
             if event.sneaking

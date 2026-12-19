@@ -46,8 +46,8 @@ public final class LogicalBlockShapes {
     private static final int MAX_PACKET = HEADER + SECTION_VOLUME * ENTRY_BYTES;
 
     record Shape(BlockState carrier, VoxelShape outline, VoxelShape collision) {}
-    record Catalog(Map<Integer, Shape> shapes, Map<Integer, BlockState> hiddenCarriers) {
-        static final Catalog EMPTY = new Catalog(Map.of(), Map.of());
+    record Catalog(Map<Integer, Shape> shapes, Map<Integer, BlockState> hiddenCarriers, Set<Integer> fixedTripwire) {
+        static final Catalog EMPTY = new Catalog(Map.of(), Map.of(), Set.of());
     }
     record ShapePair(VoxelShape outline, VoxelShape collision) {}
     record Section(int x, int y, int z) {}
@@ -188,6 +188,16 @@ public final class LogicalBlockShapes {
         return shape == null || shape.carrier != carrier ? null : collision ? shape.collision : shape.outline;
     }
 
+    /** Only a declared native cell may suppress the wire carrier's local connection-bit prediction. */
+    public static boolean retainTripwire(BlockGetter world, BlockPos pos, BlockState state) {
+        if (!(world instanceof ClientLevel client) || client != level
+                || !client.hasChunkAt(pos) || client.getBlockState(pos) != state) return false;
+        var id = stateId(world, pos);
+        if (id == null || !Companion.fixedTripwire(id)) return false;
+        var shape = Companion.logicalShape(id);
+        return shape != null && shape.carrier == state;
+    }
+
     static Integer stateId(BlockGetter world, BlockPos pos) {
         var current = level;
         // Movement queries can pass the loaded chunk directly.
@@ -262,7 +272,18 @@ public final class LogicalBlockShapes {
                     hidden.put(id, carrier);
                 }
             }
-            return new Catalog(Map.copyOf(result), Map.copyOf(hidden));
+            var fixed = new HashSet<Integer>();
+            if (catalog.has("fixed_tripwire")) {
+                var declared = catalog.getAsJsonArray("fixed_tripwire");
+                if (declared.size() > result.size()) throw new IOException("Too many fixed tripwire identities");
+                for (var value : declared) {
+                    int id = value.getAsBigDecimal().intValueExact();
+                    var shape = result.get(id);
+                    if (shape == null || !shape.carrier.is(net.minecraft.world.level.block.Blocks.TRIPWIRE) || !fixed.add(id))
+                        throw new IOException("Invalid fixed tripwire identity");
+                }
+            }
+            return new Catalog(Map.copyOf(result), Map.copyOf(hidden), Set.copyOf(fixed));
         } catch (IOException | RuntimeException error) {
             LoggerFactory.getLogger("moddedmc-companion").warn("Could not read logical block shapes", error);
             return Catalog.EMPTY;

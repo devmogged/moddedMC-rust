@@ -32,6 +32,7 @@ class Providers(dict):
         super().__init__()
         self.drinks = {}
         self.plain_properties = {}
+        self.native_pins = {}
 
 
 def declarations(methods, namespaces):
@@ -154,6 +155,7 @@ def providers(jars, packages, *, plain_pins=()):
                                factory=factory, sha256=release.sha256)
     if missing := locked.keys() - found:
         raise ValueError("missing pinned Java provider: " + ", ".join(sorted(missing)))
+    result.native_pins = {identity: native_hash for identity, (_, native_hash) in locked.items()}
     # A second trusted JAR can still shadow a supported class or its parent.
     result.plain_properties = {method: proof for method, proof in result.plain_properties.items()
                                if property_classes[method[0] + ".class"] == 1}

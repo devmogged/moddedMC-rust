@@ -1,0 +1,35 @@
+# An actually open native Barrel keeps its marked contents; close the menu and retry the same cart.
+mods target/mods/create.mmc
+start
+steps create-cart-assembler-paid-barrel
+cmd setblock 2567 101 2570 minecraft:powered_rail[shape=east_west,powered=false,waterlogged=false]
+botstart reader
+await 25 \[bot\] joined as reader
+cmd gamemode survival reader
+cmd tp reader 2571.5 102 2568.5
+await 8 \[bot\] teleported to .*2571\.5.*2568\.5
+botselect reader
+bot look-at 2571.5 103.5 2570.01
+wait 0.4
+bot use 2571 103 2570 north main 0.5 0.5 0.0
+wait 0.6
+bot expect slot 0 minecraft:copper_ingot 3
+await 8 \[bot\] expect inventory ok slot 0 copper_ingot 3
+
+cmd summon minecraft:minecart 2569.5 101.0625 2570.5 {Tags:["cart_candidate"],Motion:[0.4d,0.0d,0.0d]}
+await-cmd 10 \bcart_open_barrel_refused_owned_pass$ && execute if entity @e[type=minecraft:minecart,tag=cart_candidate,x=2575,y=101,z=2570,dx=1,dy=1,dz=1] if block 2571 102 2570 minecraft:slime_block if block 2571 103 2570 minecraft:barrel if data block 2571 103 2570 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}] unless entity @e[type=minecraft:block_display,x=2567,y=102,z=2570,dx=12,dy=2,dz=1] run say cart_open_barrel_refused_owned_pass
+bot expect slot 0 minecraft:copper_ingot 3
+await 8 \[bot\] expect inventory ok slot 0 copper_ingot 3
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+bot quit
+botselect tester
+
+# No replacement carrier or fixture inventory: release the same real minecart to the west.
+cmd setblock 2575 101 2571 minecraft:redstone_block
+cmd data merge entity @e[type=minecraft:minecart,tag=cart_candidate,limit=1] {Motion:[-0.4d,0.0d,0.0d]}
+await-cmd 12 \bcart_closed_barrel_mounted_original$ && execute if entity @e[type=minecraft:minecart,tag=cart_candidate,x=2567,y=101,z=2570,dx=3,dy=1,dz=1] if block 2571 102 2570 minecraft:air if block 2571 103 2570 minecraft:air run say cart_closed_barrel_mounted_original
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2566,y=102,z=2570,dx=5,dy=2,dz=1]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop
