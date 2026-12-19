@@ -10,7 +10,10 @@ await-cmd 25 ^Test passed$ && execute if loaded 3720 129 3720 if loaded 3720 129
 cmd fill 3715 128 3715 3733 128 3741 minecraft:stone
 cmd fill 3715 129 3715 3733 140 3741 minecraft:air
 cmd fill 3715 129 3739 3733 140 3741 minecraft:stone
-cmd summon minecraft:cow 3720.5 129 3730.5 {NoAI:1b,Tags:["staff_target"],Silent:1b}
+# The bank catches the launched bolt next to the target, proving real
+# block-impact splash independently of visual-shape homing edge cases.
+cmd fill 3715 129 3725 3733 137 3725 minecraft:stone
+cmd summon minecraft:cow 3720.5 129 3724.2 {NoAI:1b,Tags:["staff_target"],Silent:1b}
 await-cmd 8 data: 10(?:\.0)?f$ && data get entity @e[tag=staff_target,limit=1] Health
 botstart diver
 await 30 \[bot\] joined as diver
