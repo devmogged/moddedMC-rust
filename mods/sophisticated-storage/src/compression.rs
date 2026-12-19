@@ -20,6 +20,7 @@ use crate::{
 const STORAGE_UPGRADE: &str = "sophisticatedstorage:compression_upgrade";
 const PHYSICAL_MODE: &str = "sophisticatedstorage:compression_physical_v1";
 const BANK_SIZE: &str = "sophisticatedstorage:compression_bank_size";
+const DOUBLE: &str = "sophisticatedstorage:compression_joined_primary";
 const MIN_BANK: usize = 3;
 pub(crate) const MAX_BANK: usize = 9;
 const DEFAULT_MAX: usize = 5;
@@ -153,10 +154,33 @@ pub(crate) fn has_mode(data: &Compound) -> bool {
     data.contains_key(PHYSICAL_MODE) || data.contains_key(floor::PARTS)
 }
 
-/// Multiple ranges may only be owned by a standalone shell. The legacy one-at-zero
-/// form continues to support normal double chests.
-pub(crate) fn needs_single(data: &Compound) -> bool {
+/// Unrecognized forward ranges never become ordinary slots.
+pub(crate) fn has_ranges(data: &Compound) -> bool {
     data.get(PHYSICAL_MODE) == Some(&Value::Byte(2)) || data.contains_key(floor::PARTS)
+}
+
+fn mark_joined(data: &mut Compound) {
+    if has_ranges(data) {
+        data.insert(DOUBLE.into(), Value::Byte(1));
+    } else {
+        data.remove(DOUBLE);
+    }
+}
+
+/// A real join or a paid second installation marks the canonical half. An older
+/// out-of-profile pair has no such owner and remains closed; never guess from try order.
+pub(crate) fn joined_ranges(
+    storage: &crate::blocks::Storage,
+    main: &Compound,
+    side: &Compound,
+) -> bool {
+    main.get(DOUBLE) == Some(&Value::Byte(1))
+        && floor::access(storage, main) == floor::Access::ReadOnly
+        && !has_mode(side)
+        && !stack_upgrades::has_installed(side)
+        && !crate::linked_storage::is_marked(side)
+        && !crate::linked_storage::is_pair_primary(side)
+        && !crate::linked_storage::belongs_to_pair(side)
 }
 
 fn layout(data: &Compound) -> Option<partitions::Layout> {
@@ -180,7 +204,7 @@ pub(crate) fn protected(data: &Compound, slot: usize) -> bool {
 }
 
 pub(crate) fn active(storage: &crate::blocks::Storage, data: &Compound) -> bool {
-    if needs_single(data) {
+    if has_ranges(data) {
         return floor::access(storage, data) == floor::Access::ReadOnly;
     }
     !storage.is_limited()
@@ -308,31 +332,35 @@ pub(crate) fn rebind_on_join(
         return None;
     }
     let installed_owner = if left_mode { &*left } else { &*right };
-    if !active(storage, installed_owner)
-        || installed_owner.get(PHYSICAL_MODE) != Some(&Value::Byte(1))
-    {
+    if !active(storage, installed_owner) {
         return None;
     }
     if !left_mode {
-        // The primary did not change, so neither its persisted width nor its
-        // exact Compression contents should be reinterpreted.
+        // The existing primary keeps its actual ranges, including a hole left
+        // by a removed wrapper. Do not run its add lifecycle a second time.
+        if has_ranges(right) {
+            mark_joined(right);
+            return Some(true);
+        }
         return Some(false);
     }
+    // The released secondary moves each physical upgrade to the same upgrade
+    // slot on the primary. Its old cargo remains in the secondary's physical
+    // tail. Re-running each wrapper's onAdded allocates against the actual main.
     let count = crate::upgrade_slots::count(storage, right);
-    let before = crate::stack_upgrades::read_slots(right, count)?;
-    let after = crate::stack_upgrades::read_slots(left, count)?;
+    let before = stack_upgrades::read_slots(right, count)?;
+    let after = stack_upgrades::read_slots(left, count)?;
     let mut destination = Inventory::read_storage(&fastnbt::to_bytes(&*right).ok()?, storage)?;
     prepare(world, storage, &mut destination, &before, &after)?;
-    right.insert(
-        PHYSICAL_MODE.into(),
-        destination.entity_data().get(PHYSICAL_MODE)?.clone(),
-    );
-    right.insert(
-        BANK_SIZE.into(),
-        destination.entity_data().get(BANK_SIZE)?.clone(),
-    );
-    left.remove(PHYSICAL_MODE)?;
-    left.remove(BANK_SIZE);
+    mark_joined(destination.entity_data_mut());
+    for key in [PHYSICAL_MODE, BANK_SIZE, floor::PARTS, DOUBLE] {
+        left.remove(key);
+        if let Some(value) = destination.entity_data().get(key) {
+            right.insert(key.into(), value.clone());
+        } else {
+            right.remove(key);
+        }
+    }
     Some(true)
 }
 
@@ -364,20 +392,6 @@ pub(crate) fn admits_view(
         })
 }
 
-fn supported_owners(
-    container: &crate::double_chests::Container,
-    after: &[Option<Compound>],
-) -> bool {
-    container.other.is_none()
-        || after
-            .iter()
-            .flatten()
-            .filter(|stack| is_upgrade(stack))
-            .take(2)
-            .count()
-            < 2
-}
-
 pub(crate) fn install_menu(
     world: World<'_>,
     container: &crate::double_chests::Container,
@@ -385,10 +399,14 @@ pub(crate) fn install_menu(
     before: &[Option<Compound>],
     after: &[Option<Compound>],
 ) -> Option<()> {
-    if !owns_partition(container, config().width) || !supported_owners(container, after) {
+    if !owns_partition(container, config().width) {
         return None;
     }
-    prepare(world, container.storage, inventory, before, after)
+    prepare(world, container.storage, inventory, before, after)?;
+    if container.other.is_some() {
+        mark_joined(inventory.entity_data_mut());
+    }
+    Some(())
 }
 
 pub(crate) fn install(
@@ -497,9 +515,6 @@ pub(crate) fn change(
     let world = event.change.world;
     let mut changed_view = false;
     if after != saved {
-        if !supported_owners(container, &after) {
-            return None;
-        }
         let old = layout(inventory.entity_data())?;
         let limit = stack_upgrades::proposed_limit(container.storage, &after);
         // Resize only the partitions already installed using their own physical items.
@@ -511,6 +526,9 @@ pub(crate) fn change(
                 .iter()
                 .enumerate()
                 .any(|(i, s)| s.as_ref().is_some_and(is_upgrade) && s != &saved[i]);
+        if container.other.is_some() {
+            mark_joined(inventory.entity_data_mut());
+        }
         stack_upgrades::write_slots(inventory.entity_data_mut(), after);
     }
     event

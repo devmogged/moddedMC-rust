@@ -15,7 +15,7 @@ client wait_resource_pack
 client wait_chunks
 client camera {"pos":[5.5,150,1.5],"yaw":0,"pitch":24}
 cmd gamemode survival TestClient
-cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:iron_chest
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:iron_chest 2
 cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Bank:21}]
 cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Bank:22}]
 cmd item replace entity TestClient hotbar.2 with minecraft:packed_ice 3
@@ -86,6 +86,22 @@ client-step 20 slot_click {"slot":82,"button":0,"mode":"pickup"}
 client-step 20 slot_click {"slot":45,"button":0,"mode":"pickup"}
 cmd execute if data block 5 150 3 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:21}}}] if data block 5 150 3 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:22}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}]
 expect ^Test passed$
+client close_screen
+# Join a real empty half to the paid primary without duplicating or rebinding either range.
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":5}
+client look_at {"pos":[4.5,149.99,3.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 4 150 3 sophisticatedstorage:iron_chest[facing=north,type=left] if block 5 150 3 sophisticatedstorage:iron_chest[facing=north,type=right] if data block 5 150 3 UpgradeItems[{Slot:0b,components:{"minecraft:custom_data":{Bank:21}}}] if data block 5 150 3 UpgradeItems[{Slot:1b,components:{"minecraft:custom_data":{Bank:22}}}] unless data block 4 150 3 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:iron_chest"}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.53,3.08]}
+client-step 22 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/3)"}
+client assert_result {"pointer":"/slots/2/count","equals":27}
+client assert_result {"pointer":"/slots/6/count","equals":18}
+client screenshot {"name":"paired-independent-ice-and-gold"}
 client close_screen
 client disconnect
 restart

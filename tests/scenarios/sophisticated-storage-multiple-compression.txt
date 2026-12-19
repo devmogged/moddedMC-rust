@@ -35,7 +35,7 @@ cmd item replace block 1025 102 1025 container.0 with minecraft:gold_ingot 18
 await-cmd 25 ^Test passed$ && execute if data block 1025 101 1025 Items[{Slot:3b,id:"minecraft:gold_block",count:2}] unless data block 1025 102 1025 Items[0]
 cmd item replace block 1025 102 1025 container.0 with minecraft:gold_ingot[minecraft:custom_data={Bank:13}] 3
 await-cmd 12 ^Test passed$ && execute if data block 1025 101 1025 Items[{Slot:6b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{Bank:13}}}] unless data block 1025 102 1025 Items[0]
-# In the new writer, multiple banks have one physical owner; adding a chest cannot silently reparent them.
+# Each half of an ordinary pair can open the paid primary; the left side never owns ghost denominations.
 cmd tp tester 1028.5 100 1023.5
 await 10 \[bot\] teleported to .*1028\.5.*1023\.5
 cmd item replace entity tester hotbar.5 with sophisticatedstorage:iron_chest 4
@@ -58,31 +58,57 @@ await 12 expect inventory ok slot 82 sophisticatedstorage:compression_upgrade 1
 bot inventory-click 82 shift-left
 await-cmd 12 ^Test passed$ && execute if data block 1028 100 1025 UpgradeItems[{Slot:1b,components:{"minecraft:custom_data":{Bank:72}}}] unless data entity tester Inventory[{Slot:1b}]
 # Installing the second bank invalidates the old projected menu.
+# Deposit two material families through an ordinary hopper before joining.
+cmd setblock 1028 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1028 101 1025 container.0 with minecraft:blue_ice
+await-cmd 14 \[Server\] first blue paid$ && execute if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:blue_ice",count:1}] unless data block 1028 101 1025 Items[0] run say first blue paid
+cmd item replace block 1028 101 1025 container.0 with minecraft:gold_ingot 18
+await-cmd 23 \[Server\] first gold paid$ && execute if data block 1028 100 1025 Items[{Slot:3b,id:"minecraft:gold_block",count:2}] unless data block 1028 101 1025 Items[0] run say first gold paid
+cmd setblock 1028 101 1025 minecraft:air
 bot hotbar 5
 bot place 1027 99 1025 up
-await-cmd 12 ^Test passed$ && execute if block 1027 100 1025 sophisticatedstorage:iron_chest[type=single,facing=north] if block 1028 100 1025 sophisticatedstorage:iron_chest[type=single,facing=north] if data block 1028 100 1025 UpgradeItems[{Slot:0b,components:{"minecraft:custom_data":{Bank:71}}}] if data block 1028 100 1025 UpgradeItems[{Slot:1b,components:{"minecraft:custom_data":{Bank:72}}}] unless data block 1027 100 1025 UpgradeItems[0]
+await-cmd 12 \[Server\] retained right primary$ && execute if block 1027 100 1025 sophisticatedstorage:iron_chest[type=left,facing=north] if block 1028 100 1025 sophisticatedstorage:iron_chest[type=right,facing=north] if data block 1028 100 1025 UpgradeItems[{Slot:0b,components:{"minecraft:custom_data":{Bank:71}}}] if data block 1028 100 1025 UpgradeItems[{Slot:1b,components:{"minecraft:custom_data":{Bank:72}}}] unless data block 1027 100 1025 UpgradeItems[0] run say retained right primary
+cmd data merge block 1027 100 1025 {Items:[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Bank:73}}}]}
+bot hotbar 8
+bot use 1027 100 1025 north
+bot expect inventory-within 10 slot 4 minecraft:gold_ingot 18
+await 12 expect inventory ok slot 4 gold_ingot 18
+bot inventory-close
 cmd item replace entity tester hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Bank:81}]
 cmd item replace entity tester hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Bank:82}]
 cmd tp tester 1030.5 100 1023.5
 await 10 \[bot\] teleported to .*1030\.5.*1023\.5
+bot hotbar 5
 bot place 1030 99 1025 up
 await-cmd 12 ^Test passed$ && execute if block 1030 100 1025 sophisticatedstorage:iron_chest[type=single,facing=north]
-bot place 1031 99 1025 up
-await-cmd 12 ^Test passed$ && execute if block 1030 100 1025 sophisticatedstorage:iron_chest[type=left,facing=north] if block 1031 100 1025 sophisticatedstorage:iron_chest[type=right,facing=north] unless data entity tester Inventory[{id:"sophisticatedstorage:iron_chest"}]
 bot hotbar 8
 bot use 1030 100 1025 north
 bot expect inventory-within 10 slot 81 sophisticatedstorage:compression_upgrade 1
 await 12 expect inventory ok slot 81 sophisticatedstorage:compression_upgrade 1
 bot inventory-click 81 shift-left
-await-cmd 12 ^Test passed$ && execute if data block 1031 100 1025 UpgradeItems[{Slot:0b,components:{"minecraft:custom_data":{Bank:81}}}] unless data entity tester Inventory[{Slot:0b}]
+await-cmd 12 ^Test passed$ && execute if data block 1030 100 1025 UpgradeItems[{Slot:0b,components:{"minecraft:custom_data":{Bank:81}}}] unless data entity tester Inventory[{Slot:0b}]
 bot inventory-close
-bot use 1031 100 1025 north
+bot use 1030 100 1025 north
 bot expect inventory-within 10 slot 82 sophisticatedstorage:compression_upgrade 1
 await 12 expect inventory ok slot 82 sophisticatedstorage:compression_upgrade 1
 bot inventory-click 82 shift-left
-await 10 \[bot\] did: inventory-click 82 shift-left
-wait 1
-await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:82}}}] if data block 1031 100 1025 UpgradeItems[{Slot:0b,components:{"minecraft:custom_data":{Bank:81}}}] unless data block 1031 100 1025 UpgradeItems[{Slot:1b}] unless data block 1030 100 1025 UpgradeItems[0]
+await-cmd 12 \[Server\] both left payments$ && execute if data block 1030 100 1025 UpgradeItems[{Slot:1b,components:{"minecraft:custom_data":{Bank:82}}}] unless data entity tester Inventory[{Slot:1b}] run say both left payments
+cmd setblock 1030 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1030 101 1025 container.0 with minecraft:blue_ice
+await-cmd 14 \[Server\] paid left ice$ && execute if data block 1030 100 1025 Items[{Slot:0b,id:"minecraft:blue_ice",count:1}] unless data block 1030 101 1025 Items[0] run say paid left ice
+cmd item replace block 1030 101 1025 container.0 with minecraft:gold_ingot 18
+await-cmd 23 \[Server\] paid left gold$ && execute if data block 1030 100 1025 Items[{Slot:3b,id:"minecraft:gold_block",count:2}] unless data block 1030 101 1025 Items[0] run say paid left gold
+cmd setblock 1030 101 1025 minecraft:air
+bot hotbar 5
+bot place 1031 99 1025 up
+await-cmd 12 \[Server\] wrappers rebound$ && execute if block 1030 100 1025 sophisticatedstorage:iron_chest[type=left,facing=north] if block 1031 100 1025 sophisticatedstorage:iron_chest[type=right,facing=north] if data block 1031 100 1025 UpgradeItems[{Slot:0b,components:{"minecraft:custom_data":{Bank:81}}}] if data block 1031 100 1025 UpgradeItems[{Slot:1b,components:{"minecraft:custom_data":{Bank:82}}}] unless data block 1030 100 1025 UpgradeItems[0] unless data block 1031 100 1025 Items[0] if data block 1030 100 1025 Items[{Slot:0b,id:"minecraft:blue_ice",count:1}] if data block 1030 100 1025 Items[{Slot:3b,id:"minecraft:gold_block",count:2}] unless data entity tester Inventory[{id:"sophisticatedstorage:iron_chest"}] run say wrappers rebound
+# The old physical stock stayed in left; seed the now-empty new primary through the right hopper.
+cmd setblock 1031 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1031 101 1025 container.0 with minecraft:blue_ice
+await-cmd 14 \[Server\] new main ice$ && execute if data block 1031 100 1025 Items[{Slot:0b,id:"minecraft:blue_ice",count:1}] unless data block 1031 101 1025 Items[0] run say new main ice
+cmd item replace block 1031 101 1025 container.0 with minecraft:copper_ingot 9
+await-cmd 18 \[Server\] new main copper$ && execute if data block 1031 100 1025 Items[{Slot:3b,id:"minecraft:copper_block",count:1}] unless data block 1031 101 1025 Items[0] run say new main copper
+cmd setblock 1031 101 1025 minecraft:air
 bot quit
 stop
 start
@@ -94,5 +120,36 @@ cmd setblock 1025 100 1025 minecraft:hopper[facing=down,enabled=false]
 cmd data merge block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:62},{Slot:1b,id:"minecraft:dirt",count:64},{Slot:2b,id:"minecraft:dirt",count:64},{Slot:3b,id:"minecraft:dirt",count:64},{Slot:4b,id:"minecraft:dirt",count:64}]}
 cmd setblock 1026 100 1025 minecraft:air
 await-cmd 25 ^Test passed$ && execute if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:gold_ingot",count:64}] if data block 1025 101 1025 Items[{Slot:3b,id:"minecraft:gold_block",count:1}] if data block 1025 101 1025 Items[{Slot:4b,id:"minecraft:gold_ingot",count:7}] if data block 1025 101 1025 Items[{Slot:0b,id:"minecraft:blue_ice",count:1}] if data block 1025 101 1025 Items[{Slot:6b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{Bank:13}}}]
+botstart breaker
+await 20 \[bot\] joined as breaker
+cmd gamemode survival breaker
+cmd tp breaker 1027.5 100 1022.5
+await 10 \[bot\] teleported to .*1027\.5.*1022\.5
+cmd item replace entity breaker hotbar.7 with minecraft:netherite_axe
+bot hotbar 7
+bot dig start 1027 100 1025 north
+wait 3
+bot dig finish
+await-cmd 12 \[Server\] left paid independently$ && execute if block 1027 100 1025 minecraft:air if block 1028 100 1025 sophisticatedstorage:iron_chest[type=single] if entity @e[type=minecraft:item,x=1027,y=100,z=1025,distance=..4,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Bank:73}}}}] unless entity @e[type=minecraft:item,distance=..4,x=1027,y=100,z=1025,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] run say left paid independently
+bot hotbar 0
+bot use 1028 100 1025 north
+bot expect inventory-within 10 slot 4 minecraft:gold_ingot 18
+await 12 expect inventory ok slot 4 gold_ingot 18
+bot inventory-click 4 left
+bot expect inventory-within 10 cursor minecraft:gold_ingot 18
+await 12 expect inventory ok cursor gold_ingot 18
+bot inventory-click 81 left
+await-cmd 12 \[Server\] surviving right paid$ && execute if data entity breaker Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:18}] unless data block 1028 100 1025 Items[{Slot:3b}] if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:blue_ice",count:1}] run say surviving right paid
+bot inventory-close
+cmd tp breaker 1031.5 100 1022.5
+await 10 \[bot\] teleported to .*1031\.5.*1022\.5
+bot hotbar 7
+bot dig start 1031 100 1025 north
+wait 3
+bot dig finish
+await-cmd 12 \[Server\] main paid only its stock$ && execute if block 1031 100 1025 minecraft:air if block 1030 100 1025 sophisticatedstorage:iron_chest[type=single] if data block 1030 100 1025 Items[{Slot:0b,id:"minecraft:blue_ice",count:1}] if data block 1030 100 1025 Items[{Slot:3b,id:"minecraft:gold_block",count:2}] unless data block 1030 100 1025 UpgradeItems[0] if entity @e[type=minecraft:item,x=1031,y=100,z=1025,distance=..4,nbt={Item:{id:"minecraft:copper_block",count:1}}] run say main paid only its stock
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1031,y=100,z=1025,distance=..4,nbt={Item:{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:81}}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1031,y=100,z=1025,distance=..4,nbt={Item:{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:82}}}}]
+bot quit
 reject-log (?i)panicked|failed.*recovery|\[bot\] error:
 stop
