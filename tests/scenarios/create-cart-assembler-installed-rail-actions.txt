@@ -116,6 +116,51 @@ await-cmd 8 ^Test passed\. Count: 1$ && execute as tester on vehicle if entity @
 cmd ride tester dismount
 cmd tp tester 2573.5 101 2575.5
 await-cmd 12 ^Test passed\. Count: 2$ && execute if block 2576 102 2576 minecraft:air if block 2576 103 2576 minecraft:air if entity @e[type=minecraft:minecart,tag=occupied_cart,x=2576,y=101,z=2576,dx=1,dy=1,dz=1] if entity @e[type=minecraft:block_display,x=2575,y=102,z=2576,dx=3,dy=3,dz=1]
+# Independent signed rails: follow actual dry/submerged carts on matched simulation ticks.
+cmd tick freeze
+await 6 The game is frozen
+cmd fill 2573 100 2578 2584 100 2592 minecraft:stone
+cmd fill 2573 101 2578 2584 104 2592 minecraft:air
+cmd fill 2576 101 2579 2583 101 2579 minecraft:rail[shape=east_west]
+cmd setblock 2578 101 2579 create:cart_assembler[rail_type=controller_rail,backwards=true,shape=east_west,powered=false,waterlogged=false]
+cmd fill 2576 101 2590 2583 101 2590 minecraft:rail[shape=east_west,waterlogged=true]
+cmd setblock 2578 101 2590 create:cart_assembler[rail_type=controller_rail,backwards=true,shape=east_west,powered=false,waterlogged=true]
+cmd fill 2577 102 2589 2579 102 2591 minecraft:water
+# Approach from a real rail while moving west. A fitted eastbound Controller is the only eastward impulse.
+cmd setblock 2578 101 2578 minecraft:redstone_block
+cmd setblock 2578 101 2589 minecraft:redstone_block
+cmd tick step 8
+wait 0.6
+await-cmd 8 ^Test passed && execute if block 2578 101 2579 create:cart_assembler[rail_type=controller_rail,backwards=true,powered=true,waterlogged=false] if block 2578 101 2590 create:cart_assembler[rail_type=controller_rail,backwards=true,powered=true,waterlogged=true] if block 2579 101 2590 minecraft:rail[waterlogged=true] if block 2578 102 2590 minecraft:water
+cmd summon minecraft:minecart 2579.20 101.0625 2579.5 {Tags:["dry_kick"],Motion:[-0.20d,0d,0d]}
+cmd summon minecraft:minecart 2579.20 101.0625 2590.5 {Tags:["wet_kick"],Motion:[-0.20d,0d,0d]}
+cmd tick step 3
+await-cmd 8 ^Minecart has the following entity data: \[-0\.17 && data get entity @e[tag=dry_kick,limit=1] Motion
+await-cmd 8 ^Minecart has the following entity data: \[-0\.15 && data get entity @e[tag=wet_kick,limit=1] Motion
+# The positive step reverses the negative approach: 0.4 dry / 0.2 wet; after normal drag 0.384 / 0.1824.
+cmd tick step 1
+await-cmd 8 ^Minecart has the following entity data: \[0\.3840 && data get entity @e[tag=dry_kick,limit=1] Motion
+await-cmd 8 ^Minecart has the following entity data: \[0\.18240 && data get entity @e[tag=wet_kick,limit=1] Motion
+# The last checked conductor is west on X. It overrides east even for a westbound cart.
+cmd fill 2564 100 2583 2574 100 2589 minecraft:stone
+cmd fill 2564 101 2583 2574 102 2589 minecraft:air
+cmd fill 2565 101 2584 2573 101 2584 minecraft:rail[shape=east_west]
+cmd fill 2565 101 2586 2573 101 2586 minecraft:rail[shape=east_west]
+cmd setblock 2568 101 2584 create:cart_assembler[rail_type=activator_rail,shape=east_west]
+cmd setblock 2569 101 2584 create:cart_assembler[rail_type=detector_rail,shape=east_west]
+cmd setblock 2570 101 2584 create:cart_assembler[rail_type=activator_rail,shape=east_west]
+cmd setblock 2569 101 2586 create:cart_assembler[rail_type=detector_rail,shape=east_west]
+cmd summon minecraft:minecart 2569.5 101.1 2584.5 {Tags:["conductors"],Motion:[-0.08d,0.0d,0.0d]}
+cmd summon minecraft:minecart 2569.5 101.1 2586.5 {Tags:["clear_sides"],Motion:[-0.08d,0.0d,0.0d]}
+cmd fill 2565 101 2588 2573 101 2588 minecraft:rail[shape=east_west]
+cmd setblock 2569 101 2588 create:cart_assembler[rail_type=detector_rail,shape=east_west]
+cmd setblock 2570 101 2588 create:cart_assembler[rail_type=activator_rail,shape=east_west]
+cmd summon minecraft:minecart 2569.5 101.1 2588.5 {Tags:["east_only"],Motion:[0.08d,0.0d,0.0d]}
+cmd tick step 4
+await-cmd 8 ^Minecart has the following entity data: \[2570\. && data get entity @e[tag=conductors,limit=1] Pos
+await-cmd 8 ^Minecart has the following entity data: \[2568\. && data get entity @e[tag=clear_sides,limit=1] Pos
+await-cmd 8 ^Minecart has the following entity data: \[2568\. && data get entity @e[tag=east_only,limit=1] Pos
+cmd tick unfreeze
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
 bot quit
 stop
