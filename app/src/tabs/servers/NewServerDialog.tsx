@@ -42,7 +42,7 @@ export const HOSTING: {
   {
     id: "playit",
     title: "playit.gg",
-    blurb: "Free, works anywhere, no router changes. Recommended.",
+    blurb: "Game traffic only. A modded server also needs a reachable resource pack.",
     icon: Globe,
     steps: () => [
       "Make the server, then click Get a playit address at the top of its page.",
