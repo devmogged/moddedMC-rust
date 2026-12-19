@@ -50,7 +50,15 @@ expect energy=0 active=false set_rpm=-64 rpm=0
 cmd setblock -3 149 0 createaddition:creative_energy
 client-step 30 wait_ticks {"ticks":30}
 cmd createaddition_energy -2 149 0
-expect energy=960 active=true set_rpm=-64 rpm=-64
+expect energy=(960|1200) active=true set_rpm=-64 rpm=64
+# North-facing drive inverts the owner's requested sign. Cut its only real supply;
+# at 240 FE/t the 1,200 FE cell drains and the shaft stops with the same setting.
+cmd setblock -3 149 0 minecraft:air
+client-step 30 wait_ticks {"ticks":30}
+cmd createaddition_energy -2 149 0
+expect energy=0 active=false set_rpm=-64 rpm=0
+cmd setblock -3 149 0 createaddition:creative_energy
+client-step 30 wait_ticks {"ticks":30}
 # The same Speed key preserves the signed row from CAA to both other releases.
 cmd item replace entity TestClient hotbar.1 with create:clipboard
 client hotbar_select {"slot":1}
@@ -98,7 +106,7 @@ client reconnect
 client wait_chunks
 client-step 30 wait_ticks {"ticks":30}
 cmd createaddition_energy -2 149 0
-expect energy=960 active=true set_rpm=-64 rpm=-64
+expect energy=(960|1200) active=true set_rpm=-64 rpm=64
 cmd createaddition_energy 2 149 0
 expect energy=0 active=false set_rpm=0 rpm=0
 cmd data get block -6 149 0 ScrollValue

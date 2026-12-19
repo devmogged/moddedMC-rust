@@ -40,5 +40,31 @@ bot dig finish
 bot dig start 3054 100 3054 south
 await-cmd 5 following block data: -39$ && data get block 3054 100 3054 ScrollValue
 bot dig finish
+# The separate one-row pump key refuses stored Speed. It can copy a genuine zero.
+cmd setblock 3052 100 3052 createaddition:electric_pump[facing=east,powered=false,waterlogged=false]
+cmd setblock 3054 100 3052 createaddition:electric_pump[facing=east,powered=false,waterlogged=false]
+cmd tp tester 3052.5 100 3053.5
+wait 0.5
+bot dig start 3052 100 3052 south
+bot dig finish
+await-cmd 5 energy=0 active=false set_rpm=32 rpm=0 && createaddition_energy 3052 100 3052
+bot hotbar 0
+wait 0.5
+bot use 3052 100 3052 south main 0.5 0.5 0.96875
+wait 0.5
+bot click-label Previous values
+wait 0.5
+bot click-label Previous values
+wait 0.5
+bot click-label 0
+await-cmd 5 energy=0 active=false set_rpm=0 rpm=0 && createaddition_energy 3052 100 3052
+bot hotbar 1
+wait 0.5
+bot use 3052 100 3052 south
+await 5 Copied settings to clipboard
+await-cmd 5 following entity data: 0$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Settings.Value
+bot dig start 3054 100 3052 south
+await-cmd 5 energy=0 active=false set_rpm=0 rpm=0 && createaddition_energy 3054 100 3052
+bot dig finish
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 stop

@@ -472,7 +472,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Crushing Wheels offer the released diamond-to-grit recipe only while the diamond dust item tag has members; changing that tag in a datapack changes the next paid crush.
   The [survival client](../tests/client/createaddition-recipe-conditions.txt) retrieves the alternate output and then original grit from the same wheels after the tag reload.
 - [x] Electric motor and alternator
-- [ ] The electric motor's rear setting board and the electric pump's side setting board distinguish signed Speed from unsigned Settings; copy/paste respects the destination limit, and selecting RPM does not supply energy.
+- [x] The electric motor's rear setting board and the electric pump's side setting board distinguish signed Speed from unsigned Settings; copy/paste respects the destination limit, and selecting RPM does not supply energy.
 - [ ] Very large configured scroll ranges above the native board's supported span retain the original selectable and copyable settings.
 - [x] Wires and energy storage
 - [x] Tesla coil and liquid burner
