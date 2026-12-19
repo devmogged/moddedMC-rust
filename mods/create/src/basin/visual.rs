@@ -27,6 +27,7 @@ struct BasinVisual {
     speed: f32,
     items: Vec<Shown>,
     fluid_display: Option<i32>,
+    filter_displays: super::filter::Displays,
 }
 
 struct Shown {
@@ -71,9 +72,11 @@ impl Visuals {
                 basin.stacks.clear();
                 basin.fluid_units = 0;
                 let mut fluids = Vec::new();
+                let mut filter_sample = None;
                 basin.outlet_policy = super::outlet::Policy::default();
                 if let Some(data) = snapshot.as_deref().and_then(Basin::from_bytes) {
                     basin.outlet_policy = super::outlet::Policy::load(&data.data);
+                    filter_sample = data.recipe_filter.stack.clone();
                     basin.stacks.extend(data.inventories.iter().flat_map(|inv| {
                         (0..BASIN_SLOTS).filter_map(|slot| inv.slot(slot).cloned())
                     }));
@@ -86,6 +89,12 @@ impl Visuals {
                     basin.sync_fluids(world, displays, pos, &fluids);
                     basin.fluids = fluids;
                 }
+                super::filter::render(
+                    world,
+                    pos,
+                    filter_sample.as_ref(),
+                    &mut basin.filter_displays,
+                );
                 basin.snapshot = snapshot;
             }
             if basin.fluid_display.is_none() && !basin.fluids.is_empty() {
@@ -130,6 +139,7 @@ impl Visuals {
 
 impl BasinVisual {
     fn clear(&mut self, world: World<'_>, displays: Displays) {
+        super::filter::clear(world, &mut self.filter_displays);
         for shown in self.items.drain(..) {
             displays.remove(world, shown.id);
         }

@@ -1,0 +1,197 @@
+# Two paid schedules compete at a flat diamond. Before either train enters,
+# a westbound chain reservation bars the live northbound train. Forcing its
+# chosen exit red releases the stale advance claim, not a wheel's occupancy.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 2446.5 101 2447.5
+await-cmd 20 \bdiamond_loaded$ && execute if loaded 2432 99 2438 if loaded 2460 100 2449 if loaded 2444 100 2459 run say diamond_loaded
+cmd fill 2432 100 2438 2460 107 2460 minecraft:air
+cmd fill 2432 99 2438 2460 99 2460 minecraft:stone
+cmd fill 2436 100 2449 2456 100 2449 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill 2444 100 2440 2444 100 2459 create:track[shape=zo,turn=false,waterlogged=false]
+cmd setblock 2444 100 2449 create:track[shape=cr_o,turn=false,waterlogged=false]
+await-cmd 12 Create railway: Graphs=2 .* Curves=0$ && railway 2444 100 2449
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:track_signal 4
+
+# East-to-west pair, both boundaries facing actual travel.
+cmd tp tester 2447.5 101 2447.5 90 35
+wait 0.5
+bot use 2447 100 2449
+wait 0.5
+bot use 2447 99 2451
+await-cmd 8 Train Signal targets 2447 100 2449 Entry Green Powered=false$ && trainsignal 2447 100 2451
+cmd tp tester 2441.5 101 2447.5 90 35
+wait 0.5
+bot use 2441 100 2449
+wait 0.5
+bot use 2441 99 2451
+await-cmd 8 Train Signal targets 2441 100 2449 Entry Green Powered=false$ && trainsignal 2441 100 2451
+
+# South-to-north boundaries are on an independent straight graph.
+cmd tp tester 2446.5 101 2454.5 180 35
+wait 0.5
+bot use 2444 100 2453
+wait 0.5
+bot use 2446 99 2453
+await-cmd 8 Train Signal targets 2444 100 2453 Entry Green Powered=false$ && trainsignal 2446 100 2453
+cmd tp tester 2446.5 101 2445.5 180 35
+wait 0.5
+bot use 2444 100 2444
+wait 0.5
+bot use 2446 99 2444
+await-cmd 8 Train Signal targets 2444 100 2444 Entry Green Powered=false$ && trainsignal 2446 100 2444
+await-cmd 8 No items were found && clear tester create:track_signal 0
+
+cmd item replace entity tester weapon.mainhand with create:wrench
+cmd tp tester 2447.5 101 2452.5 180 35
+wait 0.5
+bot use 2447 100 2451
+await-cmd 8 Train Signal targets 2447 100 2449 Cross Green Powered=false$ && trainsignal 2447 100 2451
+cmd setblock 2441 100 2452 minecraft:redstone_block
+cmd setblock 2446 100 2452 minecraft:redstone_block
+await-cmd 8 Train Signal targets 2441 100 2449 Entry Red Powered=true$ && trainsignal 2441 100 2451
+await-cmd 8 Train Signal targets 2444 100 2453 Entry Red Powered=true$ && trainsignal 2446 100 2453
+
+# Build and pay for the real northbound crossing contender.
+cmd item replace entity tester weapon.mainhand with create:track_station 4
+cmd tp tester 2446.5 101 2458.5 180 35
+wait 0.6
+bot use 2444 100 2456
+wait 0.5
+bot use 2445 99 2458
+await-cmd 10 Track Station targets 2444 100 2456 Connected && station 2445 100 2458
+cmd tp tester 2446.5 101 2442.5 180 35
+wait 0.6
+bot use 2444 100 2441
+wait 0.5
+bot use 2445 99 2442
+await-cmd 10 Track Station targets 2444 100 2441 Connected && station 2445 100 2442
+cmd tp tester 2446.7 101 2458.5 90 35
+wait 0.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot use 2445 100 2458
+await-cmd 8 Assembling$ && station 2445 100 2458
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+wait 0.5
+bot use 2444 100 2457
+await-cmd 8 ^Test passed$ && execute if block 2444 101 2457 create:small_bogey[axis=z]
+cmd setblock 2444 102 2457 create:controls[facing=south,open=false,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:super_glue
+wait 0.5
+bot use 2444 101 2457 east
+wait 0.5
+bot use 2444 102 2457 east
+await-cmd 8 \bdiamond_north_train_glued$ && execute if entity @e[type=minecraft:marker,x=2444.5,y=101,z=2457.5,distance=..0.25] run say diamond_north_train_glued
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2445 100 2458
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2445 100 2458
+bot input none
+# The westbound timetable chooses the first ordinary exit past its chain signal.
+cmd item replace entity tester weapon.mainhand with create:track_station 2
+cmd tp tester 2440.5 101 2447.5 90 35
+wait 0.75
+bot use 2438 100 2449
+wait 0.5
+bot use 2440 99 2450
+await-cmd 10 Track Station targets 2438 100 2449 Connected && station 2440 100 2450
+cmd tp tester 2451.5 101 2447.5 90 35
+wait 0.75
+bot use 2449 100 2449
+wait 0.5
+bot use 2451 99 2450
+await-cmd 10 Track Station targets 2449 100 2449 Connected && station 2451 100 2450
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use 2451 100 2450
+await-cmd 8 Assembling$ && station 2451 100 2450
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+wait 0.5
+bot use 2450 100 2449
+await-cmd 8 ^Test passed$ && execute if block 2450 101 2449 create:small_bogey[axis=x]
+cmd setblock 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:super_glue
+wait 0.5
+bot use 2450 101 2449 south
+wait 0.5
+bot use 2450 102 2449 south
+await-cmd 8 \bdiamond_west_train_glued$ && execute if entity @e[type=minecraft:marker,x=2450.5,y=101,z=2449.5,distance=..0.25] run say diamond_west_train_glued
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2451 100 2450
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+bot input none
+cmd item replace entity tester weapon.mainhand with create:schedule[minecraft:custom_data={DiamondWest:51}] 1
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot use 2440 100 2450
+await 8 Destination selected
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await 8 One-way schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 15 \bwest_outside_forced_chain$ && execute if entity @e[type=minecraft:item_display,x=2447.75,y=99.5,z=2449,dx=3.5,dy=1.25,dz=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say west_outside_forced_chain
+
+cmd item replace entity tester weapon.mainhand with create:schedule[minecraft:custom_data={DiamondNorth:62}] 1
+cmd tp tester 2446.7 101 2442.5 90 35
+await 8 \[bot\] teleported to .*2446\.7.*2442\.5
+bot use 2445 100 2442
+await 8 Destination selected
+cmd tp tester 2446.7 101 2458.5 90 35
+await 8 \[bot\] teleported to .*2446\.7.*2458\.5
+bot use 2445 100 2458
+await 8 One-way schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 15 ^Track Station targets 2444 100 2456 Connected at [0-9.]+/[0-9.]+$ && station 2445 100 2458
+await-cmd 15 \bnorth_outside_forced_entry$ && execute if entity @e[type=minecraft:item_display,x=2444,y=99.5,z=2453.75,dx=1,dy=1.25,dz=3.5,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say north_outside_forced_entry
+
+# The westbound train alone can claim. It is still physically outside the
+# chain, and the north train will see red once its own lever is gone.
+cmd tick freeze
+await 5 The game is frozen
+cmd setblock 2441 100 2452 minecraft:air
+cmd tick sprint 2t
+await 10 \[bot\].*commands.tick.sprint.report
+cmd setblock 2446 100 2452 minecraft:air
+cmd tick sprint 7t
+await 10 \[bot\].*commands.tick.sprint.report
+await-cmd 8 Train Signal targets 2441 100 2449 Entry Red Powered=false$ && trainsignal 2441 100 2451
+await-cmd 8 Train Signal targets 2444 100 2453 Entry Red Powered=false$ && trainsignal 2446 100 2453
+await-cmd 8 \bwest_reserving_before_it_enters$ && execute if entity @e[type=minecraft:item_display,x=2447.75,y=99.5,z=2449,dx=3.5,dy=1.25,dz=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say west_reserving_before_it_enters
+await-cmd 8 \bnorth_held_by_other_train_lease$ && execute if entity @e[type=minecraft:item_display,x=2444,y=99.5,z=2453.75,dx=1,dy=1.25,dz=3.5,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say north_held_by_other_train_lease
+
+# Invalidate the exact selected exit before the first owner reaches the cut.
+# Only its lease is dropped. Its own chain stays closed until power is lifted.
+cmd setblock 2441 100 2452 minecraft:redstone_block
+cmd tick sprint 5t
+await 10 \[bot\].*commands.tick.sprint.report
+await-cmd 8 Train Signal targets 2441 100 2449 Entry Red Powered=true$ && trainsignal 2441 100 2451
+await-cmd 8 Train Signal targets 2444 100 2453 Entry Green Powered=false$ && trainsignal 2446 100 2453
+await-cmd 8 \bwest_still_stopped_on_its_approach$ && execute if entity @e[type=minecraft:item_display,x=2447.75,y=99.5,z=2449,dx=3.5,dy=1.25,dz=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say west_still_stopped_on_its_approach
+cmd tick unfreeze
+await-cmd 22 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2445 100 2442
+await-cmd 8 Train Signal targets 2441 100 2449 Entry Red Powered=true$ && trainsignal 2441 100 2451
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2445 100 2442
+await-cmd 8 Train Signal targets 2441 100 2449 Entry Red Powered=true$ && trainsignal 2441 100 2451
+await-cmd 8 Train Signal targets 2444 100 2453 Entry Green Powered=false$ && trainsignal 2446 100 2453
+cmd setblock 2441 100 2452 minecraft:air
+await-cmd 25 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 8 Create railway: Graphs=2 .* Curves=0$ && railway 2444 100 2449
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

@@ -1,0 +1,55 @@
+# Stock Java: the marked, owned carrier cues and transfers one genuine Irradiated level.
+# Capture the surviving pet and player HUD, not the absent original Forge absorption beam.
+seed 12345
+area 1030 149 1028 1044 155 1038
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1039
+cmd fill 1030 149 1028 1044 154 1038 minecraft:stone
+cmd fill 1031 150 1029 1043 153 1037 minecraft:air
+cmd fill 1039 150 1029 1039 153 1037 minecraft:glass
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1034.5 150 1033.5 -90 16
+client wait_position {"pos":[1034.5,150,1033.5],"tolerance":0.4}
+client wait_chunks
+cmd effect give TestClient minecraft:night_vision 600 0 true
+cmd item replace entity TestClient armor.head with alexscaves:hazmat_mask
+cmd item replace entity TestClient armor.chest with alexscaves:hazmat_chestplate
+cmd item replace entity TestClient armor.legs with alexscaves:hazmat_leggings
+cmd item replace entity TestClient armor.feet with alexscaves:hazmat_boots
+cmd summon minecraft:cow 1038.5 150 1035.5 {PersistenceRequired:1b,NoAI:1b,Tags:["ray_decoy"]}
+cmd effect give @e[tag=ray_decoy,limit=1] alexscaves:irradiated 180 0 false
+cmd effect give TestClient alexscaves:irradiated 180 2 false
+cmd summon alexscaves:raycat 1037.5 150 1033.5 {PersistenceRequired:1b,Sitting:1b,Tags:["ray_vet"],Health:2f}
+cmd data modify entity @e[tag=ray_vet,limit=1] Owner set from entity TestClient UUID
+cmd execute if entity @e[type=alexscaves:raycat,tag=ray_vet,nbt={Sitting:1b}] if data entity @e[tag=ray_vet,limit=1] Owner
+expect ^Test passed$
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect following entity data: 2b$
+cmd attribute @e[tag=ray_vet,limit=1] minecraft:max_health get
+expect is 24(?:\.0+)?$
+tick 590
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect following entity data: 2b$
+cmd data get entity @e[tag=ray_vet,limit=1] Health
+expect following entity data: 2(?:\.0)?f$
+tick 634
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect following entity data: 1b$
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}].duration
+expect following entity data: 2[0-9]{3}$
+cmd execute as @e[tag=ray_decoy,limit=1] if data entity @s active_effects[{id:"alexscaves:irradiated"}]
+expect ^Test passed$
+cmd data get entity @e[tag=ray_vet,limit=1] Health
+expect following entity data: (?:1[2-9]|2[0-4])(?:\.0)?f$
+client assert_sound {"id":"alexscaves:raycat_absorb","since_tick":0}
+client look_at {"pos":[1037.5,150.4,1033.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client screenshot {"name":"raycat-survival-irradiation-aid"}
+client assert_no_render_errors
+stop

@@ -967,7 +967,9 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
             .into_iter()
             .all(|id| target_available(values, &Target::Entity(id))),
         Target::Archive(key) => participant_available(values, key),
-        Target::Block { .. } | Target::Cell { .. } => transfer_available(values, target),
+        Target::Block { .. } | Target::Cell { .. } | Target::FluidCell { .. } => {
+            transfer_available(values, target)
+        }
     }
 }
 

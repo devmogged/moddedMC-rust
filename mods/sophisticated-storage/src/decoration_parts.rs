@@ -78,6 +78,26 @@ pub(super) fn plan(
     settle(colors, parts, credit, stock, true)
 }
 
+/// The Sleeping Upgrade spends one whole 24-part tint, all on the main
+/// channel. Use the same table slot and saved-credit rules as storage.
+pub(super) fn single_main(
+    before: i32,
+    color: i32,
+    credit: [u8; 3],
+    stock: [u32; 3],
+) -> Result<DyePlan, Refusal> {
+    if color == NO_TINT || color == before {
+        return Err(Refusal::Unchanged);
+    }
+    settle(
+        [color, NO_TINT],
+        rgb_parts(color, ITEM_PARTS),
+        credit,
+        stock,
+        true,
+    )
+}
+
 /// A programmed brush replaces both channels directly. An unset new color
 /// clears an old color without a debit. Unlike the table, portable saved
 /// parts can cover a charge without a physical dye stack present.

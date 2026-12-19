@@ -54,6 +54,103 @@ pub static PLAYER_FLUID_TRANSFER: abi::MixedFluidTransferV3 = abi::MixedFluidTra
     compare_player,
 };
 
+pub static SOURCE_PLACEMENT: abi::MixedFluidTransferV4 = abi::MixedFluidTransferV4 {
+    base: abi::MixedFluidTransferV3 {
+        base: abi::MixedFluidTransferV2 {
+            base: abi::MixedFluidTransferV1 {
+                size: size_of::<abi::MixedFluidTransferV4>(),
+                compare: compare_mixed,
+            },
+            plan: plan_provider_exchange,
+        },
+        compare_player,
+    },
+    place_source,
+};
+
+/// The exact postimage identifies the admitted plain source in both live
+/// settlement and cold replay. Liquid containers and plants are separate.
+pub fn admitted_machine_source(before: BlockStateId, after: BlockStateId) -> bool {
+    if after != Block::WATER.default_state.id && after != Block::LAVA.default_state.id {
+        return false;
+    }
+    let state = before.to_state();
+    let (wanted, _) = Fluid::fluid_state_of(after);
+    let (fluid, contents) = Fluid::fluid_state_of(before);
+    state.is_air() || (state.is_liquid() && fluid.matches_type(wanted) && !contents.is_source)
+}
+
+unsafe extern "C" fn place_source(
+    raw: WorldRef,
+    position: Pos,
+    expected_state: u32,
+    fluid: Str,
+    entities: *const abi::ContentEntityEdit,
+    count: usize,
+) -> bool {
+    use crate::menu_checkpoint::transfer::block::{decode_participant, settle_fluid_source};
+    if raw.is_null()
+        || fluid.ptr.is_null()
+        || (fluid.len != WATER.len() && fluid.len != LAVA.len())
+        || entities.is_null()
+        || !(1..abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
+    {
+        return false;
+    }
+    // SAFETY: the ABI lends the validated-length descriptors for this synchronous call.
+    let (Some(world), id, entities) = (unsafe {
+        (
+            world(raw),
+            fluid.str(),
+            std::slice::from_raw_parts(entities, count),
+        )
+    }) else {
+        return false;
+    };
+    let pos = block_pos(position);
+    let after = match id {
+        WATER => Block::WATER.default_state.id,
+        LAVA => Block::LAVA.default_state.id,
+        _ => return false,
+    };
+    if !crate::lock(&world.worldborder).contains_block(position.x, position.z) {
+        return false;
+    }
+    let Some(before) = world.get_block_state_id_if_loaded(&pos) else {
+        return false;
+    };
+    if before.as_u32() != expected_state
+        || !admitted_machine_source(before, after)
+        || (id == WATER && world.water_evaporates(&pos))
+    {
+        return false;
+    }
+    let Some(cells) = entities
+        .iter()
+        .map(decode_participant)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    if !cells
+        .iter()
+        .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement))
+    {
+        return false;
+    }
+    let Ok(changes) = settle_fluid_source(world, &cells, pos, before, after) else {
+        return false;
+    };
+    world
+        .level
+        .chunks_with_scheduled_ticks
+        .insert(pos.chunk_position());
+    for change in changes {
+        change.publish(world);
+    }
+    true
+}
+
 unsafe extern "C" fn compare_player(
     raw: WorldRef,
     actor: abi::EntityRef,

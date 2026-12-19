@@ -17,8 +17,9 @@ use crate::{
     STACKS, StateIds, addon_item_input,
     belt_inventory::{self, BasinOutlet},
     chute, depot,
+    fluids::item_drain,
     kinetics::{Kind, Kinetics, offset},
-    millstone,
+    millstone, saw_processing, weighted_ejector,
 };
 
 // Catnip Iterate.horizontalDirections uses Direction.from2DDataValue
@@ -169,6 +170,16 @@ fn receiver(world: World<'_>, states: &StateIds, pos: Pos, side: usize) -> Optio
         Receiver::Belt(below, BasinOutlet::Open)
     } else if states.kind(cells[1]) == Some(Kind::Millstone) {
         Receiver::Millstone(below)
+    } else if matches!(states.kind(cells[1]), Some(Kind::Saw(block)) if block.facing == 1) {
+        Receiver::Saw(below)
+    } else if states
+        .by_id
+        .get(&cells[1])
+        .is_some_and(|s| s.block == item_drain::ID)
+    {
+        Receiver::ItemDrain(below, OUTLET_FACES[side])
+    } else if matches!(states.kind(cells[1]), Some(Kind::WeightedEjector(_))) {
+        Receiver::Ejector(below)
     } else if chute::supports_direct_input(world, states, below, cells[1]) {
         Receiver::Chute(below)
     } else if addon_item_input::accepts_state(cells[1]) {
@@ -200,6 +211,9 @@ enum Receiver {
     Belt(Pos, BasinOutlet),
     Chute(Pos),
     Millstone(Pos),
+    Saw(Pos),
+    ItemDrain(Pos, u8),
+    Ejector(Pos),
     Addon(Pos, u8),
 }
 
@@ -250,6 +264,56 @@ pub(super) fn tick(
                 {
                     *mill = next;
                 }
+            }
+            Receiver::Saw(target) => {
+                if let Some(kinetic) = kinetics.get_mut(target)
+                    && let Some(next) = settle_paid_item(
+                        world,
+                        states,
+                        pos,
+                        target,
+                        |before, item| {
+                            if !matches!(states.kind(before.state), Some(Kind::Saw(block)) if block.facing == 1)
+                            {
+                                return None;
+                            }
+                            saw_processing::prepare_basin_arrival(
+                                kinetic.saw_processing.as_deref(),
+                                before,
+                                item,
+                            )
+                        },
+                    )
+                {
+                    kinetic.saw_processing = Some(Box::new(next));
+                }
+            }
+            Receiver::ItemDrain(target, direction) => {
+                if let Some(drain) = kinetics.item_drains.get_mut(&target)
+                    && let Some(next) =
+                        settle_paid_item(world, states, pos, target, |before, item| {
+                            if !states
+                                .by_id
+                                .get(&before.state)
+                                .is_some_and(|s| s.block == item_drain::ID)
+                            {
+                                return None;
+                            }
+                            drain.prepare_basin_arrival(before, direction, item)
+                        })
+                {
+                    *drain = next;
+                }
+            }
+            Receiver::Ejector(target) => {
+                let _ = settle_paid_item(world, states, pos, target, |before, item| {
+                    let Kind::WeightedEjector(facing) = states.kind(before.state)? else {
+                        return None;
+                    };
+                    let (accepted, saved) =
+                        weighted_ejector::prepare_charged_arrival(before, facing, item)?;
+                    Some((accepted, saved, ()))
+                });
             }
             Receiver::Addon(target, face) => {
                 let _ = settle_paid_item(world, states, pos, target, |before, item| {

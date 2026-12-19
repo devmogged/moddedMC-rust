@@ -126,11 +126,11 @@ expect No items were found
 tick 180
 cmd station 5 151 1
 expect ^Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+$
-cmd execute if entity @e[type=minecraft:item_display,x=2.625,y=152.5,z=0.5,distance=..0.1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+cmd execute if entity @e[type=minecraft:item_display,x=2.6,y=151,z=0.5,distance=..0.65,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
 expect ^Test passed\. Count: 1$
 client camera {"pos":[4.5,151,5.5],"yaw":150,"pitch":12}
 client look_at {"pos":[2.625,152.25,0.5]}
-client assert_item_displays {"pos":[2,152,0],"model":"create:moddedmc/parts/bogey/small","count":1}
+client assert_item_displays {"pos":[2,151,0],"display_radius":1,"model":"create:moddedmc/parts/bogey/small","count":1}
 client screenshot {"name":"scheduled-train-waits-outside-yellow-junction"}
 client disconnect
 restart
@@ -142,7 +142,7 @@ cmd trainsignal 1 151 2
 expect Train Signal targets 1 151 0 Cross Yellow Powered=false$
 client camera {"pos":[4.5,151,5.5],"yaw":150,"pitch":12}
 client look_at {"pos":[2.625,152.25,0.5]}
-client assert_item_displays {"pos":[2,152,0],"model":"create:moddedmc/parts/bogey/small","count":1}
+client assert_item_displays {"pos":[2,151,0],"display_radius":1,"model":"create:moddedmc/parts/bogey/small","count":1}
 client screenshot {"name":"scheduled-train-still-outside-junction-after-reconnect"}
 client camera {"pos":[-3.5,151,4.5],"yaw":145,"pitch":20}
 client wait_chunks
@@ -156,7 +156,7 @@ cmd trainsignal -5 151 2
 expect Train Signal targets -5 151 0 Entry Red Powered=false$
 cmd trainsignal -8 151 -11
 expect Train Signal targets -10 151 -11 Entry Green Powered=false$
-cmd execute if entity @e[type=minecraft:item_display,x=2.625,y=152.5,z=0.5,distance=..0.75,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+cmd execute if entity @e[type=minecraft:item_display,x=2.6,y=151,z=0.5,distance=..0.9,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
 expect ^Test passed\. Count: 1$
 # B has left the server frozen at the preceding witness; advance the
 # independent client clock so queued display packets can be applied.

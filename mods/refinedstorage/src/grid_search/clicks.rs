@@ -106,6 +106,9 @@ pub(crate) fn click(ctx: GhostClick<'_>) {
     let (Some(api), Ok(_guard)) = (RUNTIME.get().copied(), OPERATIONS.lock()) else {
         return;
     };
+    if super::catalogue::catalogue_click(api, &ctx) {
+        return;
+    }
     let Some(session) = SESSIONS
         .lock()
         .ok()
@@ -196,7 +199,7 @@ impl Gesture {
             providers: &providers,
             insert,
         };
-        let key = autocrafting::Item(self.item.clone());
+        let key = autocrafting::Resource::Item(self.item.clone());
         let mut moved = 0;
         let mut stored = 0;
         let mut voided = 0;

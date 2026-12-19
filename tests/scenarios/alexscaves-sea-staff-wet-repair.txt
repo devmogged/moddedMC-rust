@@ -1,0 +1,37 @@
+# Actual marked Sea Staff only repairs in a wet live player's physical slot.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd weather clear
+cmd forceload add 3712 3712 3743 3743
+await-cmd 30 ^Test passed$ && execute if loaded 3720 129 3720 if loaded 3729 129 3732
+cmd fill 3715 128 3715 3735 128 3736 minecraft:stone
+cmd fill 3715 129 3715 3735 135 3736 minecraft:air
+botstart diver
+await 30 \[bot\] joined as diver
+bot physics manual
+cmd gamemode survival diver
+bot hotbar 0
+# Compare a dry held staff with the same staff in water and an unenchanted offhand.
+cmd tp diver 3720.5 129 3720.5 0 0
+await 15 \[bot\] teleported to .*3720\.5.*3720\.5
+cmd item replace entity diver hotbar.0 with alexscaves:sea_staff[minecraft:damage=57,minecraft:custom_data={Marker:712}]
+cmd item replace entity diver weapon.offhand with alexscaves:sea_staff[minecraft:damage=61,minecraft:custom_data={Marker:713}]
+await-cmd 8 Applied enchantment .*seapairing && enchant diver alexscaves:seapairing 1
+cmd tick unfreeze
+wait 15
+await-cmd 8 data: 57$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+cmd fill 3727 129 3730 3731 131 3734 minecraft:water
+cmd effect give diver minecraft:water_breathing 120
+cmd tp diver 3729.5 129 3732.5
+await 15 \[bot\] teleported to .*3729\.5.*3732\.5
+await-cmd 8 ^Test passed$ && execute if block 3729 129 3732 minecraft:water if block 3729 130 3732 minecraft:water
+await-cmd 45 (?:data: 0$|Found no elements matching .*damage) && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 data: 712$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 8 data: 1$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:seapairing"
+await-cmd 8 data: 61$ && data get entity diver Inventory[{Slot:-106b}].components."minecraft:damage"
+await-cmd 8 data: 713$ && data get entity diver Inventory[{Slot:-106b}].components."minecraft:custom_data".Marker
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

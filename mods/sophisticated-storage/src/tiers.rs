@@ -61,17 +61,8 @@ pub(crate) fn apply(
         return None;
     }
     let hand = event.stack.read()?;
-    let mut stack: Compound = fastnbt::from_bytes(&hand).ok()?;
-    let Value::String(held) = stack.get("id")? else {
-        return None;
-    };
-    let (source, target) = upgrade_path(held)?;
-    let expected = block_id(source, storage)?;
-    if expected != storage.id {
-        return None;
-    }
-    let target = block_id(target, storage)?;
-    let next_storage = STORAGE.iter().find(|candidate| candidate.id == target)?;
+    let stack: Compound = fastnbt::from_bytes(&hand).ok()?;
+    let next_storage = target(storage, &stack)?;
     let container = Container::load(event.world, event.position)?;
     let clicked = if container.position == event.position {
         &container.snapshot
@@ -87,35 +78,24 @@ pub(crate) fn apply(
     {
         return None;
     }
-    let count = match stack.get("count") {
-        None => 1,
-        Some(Value::Int(count)) => *count,
-        _ => return Some(BlockUseResult::Fail),
-    };
     let paired = storage.family == Family::Chest && double_chests::is_double(snapshot.state);
-    let cost = if paired { 2 } else { 1 };
-    if count < cost || (paired && container.other.is_none()) {
+    if paired && container.other.is_none() {
         return Some(BlockUseResult::Fail);
     }
-    let next_hand = if event.creative {
-        hand.clone()
-    } else if count == cost {
-        Vec::new()
-    } else {
-        stack.insert("count".into(), Value::Int(count - cost));
-        fastnbt::to_bytes(&stack).ok()?
+    let Some(next_hand) = paid_hand(&hand, stack, if paired { 2 } else { 1 }, event.creative)
+    else {
+        return Some(BlockUseResult::Fail);
     };
     let destination = upgrade_state(snapshot.state, storage, next_storage)?;
     let mut inventory = container.inventory()?;
-    if crate::upgrade_slots::retier(storage, next_storage, inventory.entity_data_mut()).is_none() {
+    let Some(target_slots) = resize_inventory(
+        &mut inventory,
+        storage,
+        next_storage,
+        if container.other.is_some() { 2 } else { 1 },
+    ) else {
         return Some(BlockUseResult::Fail);
-    }
-    let target_slots = crate::upgrade_slots::configured_inventory(next_storage);
-    let target_total = target_slots * if container.other.is_some() { 2 } else { 1 };
-    if !inventory.resize(target_total) {
-        return Some(BlockUseResult::Fail);
-    }
-    crate::upgrade_slots::save_inventory(next_storage, inventory.entity_data_mut(), target_slots);
+    };
     let committed = if let Some((other_pos, other)) = &container.other {
         // Keep the Java menu's slot indices across the capacity increase.
         let mut left = Inventory::read_storage(&other.nbt, storage)?;
@@ -180,7 +160,55 @@ pub(crate) fn apply(
     }
 }
 
-fn upgrade_state(state: u32, storage: &Storage, target: &Storage) -> Option<u32> {
+pub(crate) fn target(storage: &Storage, stack: &Compound) -> Option<&'static Storage> {
+    let (source, target) = upgrade_path(crate::filters::item_id(stack)?)?;
+    if block_id(source, storage)? != storage.id {
+        return None;
+    }
+    let id = block_id(target, storage)?;
+    STORAGE.iter().find(|candidate| candidate.id == id)
+}
+
+pub(crate) fn paid_hand(
+    before: &[u8],
+    mut stack: Compound,
+    cost: i32,
+    creative: bool,
+) -> Option<Vec<u8>> {
+    let count = match stack.get("count") {
+        None => 1,
+        Some(Value::Int(count)) => *count,
+        _ => return None,
+    };
+    if count < cost {
+        return None;
+    }
+    if creative {
+        Some(before.to_vec())
+    } else if count == cost {
+        Some(Vec::new())
+    } else {
+        stack.insert("count".into(), Value::Int(count - cost));
+        fastnbt::to_bytes(&stack).ok()
+    }
+}
+
+pub(crate) fn resize_inventory(
+    inventory: &mut Inventory,
+    storage: &Storage,
+    target: &Storage,
+    cells: usize,
+) -> Option<usize> {
+    crate::upgrade_slots::retier(storage, target, inventory.entity_data_mut())?;
+    let per_cell = crate::upgrade_slots::configured_inventory(target);
+    inventory
+        .resize(per_cell.checked_mul(cells)?)
+        .then_some(())?;
+    crate::upgrade_slots::save_inventory(target, inventory.entity_data_mut(), per_cell);
+    Some(per_cell)
+}
+
+pub(crate) fn upgrade_state(state: u32, storage: &Storage, target: &Storage) -> Option<u32> {
     let api = API.get()?;
     let description = api.content.describe_state(state)?;
     let properties = description.strip_prefix(storage.id)?;

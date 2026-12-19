@@ -280,7 +280,7 @@ pub(crate) fn allows_menu(context: &[u8], slot: u8, stack: &[u8]) -> bool {
                 .as_ref()
                 .is_some_and(crate::tanks::accepts_upgrade)
         } else {
-            crate::stack_upgrades::accepts(stack)
+            crate::stack_upgrades::accepts(view, stack)
         }
     } else {
         allows_contents(view.kind, stack)
@@ -334,7 +334,16 @@ fn customize_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
     let item = named.or(decorated);
     let item =
         crate::decoration::decorate_drop(item.as_deref().unwrap_or(drop.stack), saved).or(item);
-    let result = if has_portable_contents(storage, saved) {
+    let linked = crate::linked_storage::has_marker(saved);
+    let result = if linked && storage.family != Family::Shulker {
+        API.get()
+            .and_then(|api| {
+                api.stacks
+                    .portable_block_entity(item.as_deref().unwrap_or(drop.stack), saved)
+            })
+            .or(item)
+    } else if linked || has_portable_contents(storage, saved) {
+        // A linked Shulker carries its color and endpoint, not the shared bank.
         attach(storage, item.as_deref().unwrap_or(drop.stack), saved).or(item)
     } else {
         item
@@ -372,6 +381,16 @@ fn box_item(storage: &Storage) -> Option<Vec<u8>> {
         ("count".into(), Value::Int(1)),
     ]))
     .ok()
+}
+
+/// Native single chest loot after a linked secondary pair is split: preserve
+/// the physical shell's wood, name and decoration, but no endpoint or cargo.
+pub(crate) fn ordinary_shell(state: u32, saved: &[u8]) -> Option<Vec<u8>> {
+    let storage = storage(state)?;
+    let plain = box_item(storage)?;
+    let wood = wood::decorate_drop(state, storage, &plain).unwrap_or(plain);
+    let named = names::decorate_item(&wood, saved).unwrap_or(wood);
+    Some(crate::decoration::decorate_drop(&named, saved).unwrap_or(named))
 }
 
 pub(crate) fn portable(storage: &Storage, saved: &[u8], state: u32) -> Option<Vec<u8>> {

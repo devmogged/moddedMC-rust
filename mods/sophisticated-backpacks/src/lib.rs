@@ -1539,6 +1539,46 @@ fn rename_from_screen(world: World<'_>, context: &[u8], name: &str) {
         });
 }
 
+fn guest_can_select_child(ctx: Context) -> bool {
+    ctx.parent.is_none() && ctx.link.is_none() && ctx.inception && ctx.child_page().is_some()
+}
+
+/// Guest navigation is only cargo, a physical child selector, and returning
+/// to the exact parent. Never dispatch guest tags to the owner's settings.
+fn guest_destination_supported(ctx: Context, destination: Destination) -> bool {
+    match destination {
+        Destination::Page(page) if page < UPGRADES => {
+            ctx.selector_page() == Some(page) || ctx.page < UPGRADES && page.abs_diff(ctx.page) <= 1
+        }
+        Destination::Page(page) => {
+            guest_can_select_child(ctx) && ctx.page < UPGRADES && page == SELECTOR + ctx.page
+        }
+        Destination::Child(slot) => {
+            guest_can_select_child(ctx) && ctx.selector_page().is_some() && slot < ctx.slots
+        }
+        Destination::HoveredChild(slot, _) => {
+            guest_can_select_child(ctx) && ctx.page < UPGRADES && slot < ctx.slots
+        }
+        Destination::Parent => ctx.link.is_none() && ctx.parent.is_some() && ctx.page < UPGRADES,
+        _ => false,
+    }
+}
+
+fn guest_navigation(ctx: Context, tag: u64) -> Option<Destination> {
+    let destination = if tag == RETURN_PARENT && ctx.parent.is_some() {
+        Destination::Parent
+    } else if let Some(slot) = ctx
+        .selector_page()
+        .and_then(|_| tag.checked_sub(OPEN_CHILD))
+        .and_then(|slot| usize::try_from(slot).ok())
+    {
+        Destination::Child(slot)
+    } else {
+        Destination::Page(u8::try_from(tag).ok()?)
+    };
+    guest_destination_supported(ctx, destination).then_some(destination)
+}
+
 fn placed_destination_supported(page: u8, destination: Destination) -> bool {
     match destination {
         Destination::Page(page) | Destination::RefreshFilter(page) => placed_page_supported(page),
@@ -2227,9 +2267,11 @@ fn active(context: Context) -> bool {
 
 fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> bool {
     if let Some(holder) = ctx.guest_holder {
-        return ctx.parent.is_none()
-            && ctx.page < UPGRADES
-            && worn::guest_can_view(world, entity, holder, ctx.root().0, ctx.root().1);
+        let cargo = ctx.page < UPGRADES;
+        return (cargo || guest_can_select_child(ctx))
+            && worn::guest_can_view(world, entity, holder, ctx.root().0, ctx.root().1)
+            && ((cargo && ctx.parent.is_none())
+                || with_cached_store(world, |store| store.valid_context(ctx)).unwrap_or(false));
     }
     if let Some(cell) = ctx.placed {
         placed_transfer::authorize(world, entity, ctx.root().0, ctx.root().1, cell)
@@ -2521,6 +2563,7 @@ fn changed(mut event: ManagedChange<'_>) {
                                 ctx.root().0,
                                 ctx.root().1,
                             )
+                            && (ctx.parent.is_none() || no_foreign_carrier(world, None, ctx.bag))
                     })
             })
             .unwrap_or(false)
@@ -3006,7 +3049,7 @@ fn open(
             context,
             destination,
         } if context.guest_holder.is_some() => {
-            if !matches!(destination, Destination::Page(page) if page < UPGRADES) {
+            if !guest_destination_supported(context, destination) {
                 return false;
             }
             context.guest_holder
@@ -3849,8 +3892,14 @@ fn open(
     ];
     let mut stacks = vec![None; SLOTS];
     let mut controls = Vec::new();
-    let template_screen =
-        template_view.map(|v| templates::Screen::new(v, &owner_templates, bag.items.len()));
+    let template_screen = if let Some(view) = template_view {
+        let Some(screen) = templates::Screen::new(view, &owner_templates, &bag) else {
+            return false;
+        };
+        Some(screen)
+    } else {
+        None
+    };
     if let Some(screen) = &template_screen {
         screen.draw(bag.items.len(), &mut stacks, &mut controls);
     } else if let Some(choices) = &choices {
@@ -4491,14 +4540,12 @@ fn open(
         stacks[48] = processing::icon("minecraft:bookshelf", "Personal settings templates");
     }
     if guest_holder.is_some() {
-        let cargo_page =
-            |tag| u8::try_from(tag).is_ok_and(|n| n < UPGRADES && n.abs_diff(page) == 1);
         for control in &controls {
-            if !cargo_page(control.tag) {
+            if guest_navigation(ctx, control.tag).is_none() {
                 stacks[usize::from(control.slot)] = None;
             }
         }
-        controls.retain(|control| cargo_page(control.tag));
+        controls.retain(|control| guest_navigation(ctx, control.tag).is_some());
     } else if ctx.settings_page().is_some()
         && !ctx.display_page()
         && storage_config::allows_opening_other_player_backpacks()
@@ -5279,16 +5326,13 @@ fn action(event: Action<'_>) {
         return;
     }
     if ctx.guest_holder.is_some() {
-        if let Ok(page) = u8::try_from(event.tag)
-            && page < UPGRADES
-            && page.abs_diff(ctx.page) == 1
-        {
+        if let Some(destination) = guest_navigation(ctx, event.tag) {
             queue(
                 event.world,
                 ctx.owner,
                 OpenRequest::From {
                     context: ctx,
-                    destination: Destination::Page(page),
+                    destination,
                 },
             );
         }
@@ -7892,6 +7936,13 @@ impl Mod for Backpacks {
         crafting::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .finish_recipes(reg, &recipe_ids, finish_recipe)?;
+        crafting::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .register_native_serializers(
+                reg,
+                &[(linked::CLEAR_RECIPE, Some(linked::LINKER))],
+                linked::clear_craft,
+            )?;
         for (id, name, _, _) in TIERS {
             item_defaults.add_item(
                 reg,

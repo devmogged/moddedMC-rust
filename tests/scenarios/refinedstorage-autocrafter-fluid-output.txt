@@ -1,0 +1,79 @@
+# Return one actual typed fluid product through an Importer. A different
+# fluid cannot finish the job, even when both volumes are one whole bucket.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add 2156 2148 2171 2162
+await-cmd 40 ^Test passed$ && execute if loaded 2160 100 2152 if loaded 2163 100 2153
+cmd fill 2156 99 2148 2171 99 2160 minecraft:stone
+cmd fill 2156 100 2148 2171 105 2160 minecraft:air
+cmd setblock 2160 100 2152 refinedstorage:creative_controller
+cmd setblock 2159 100 2152 refinedstorage:64b_fluid_storage_block
+cmd data merge block 2159 100 2152 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1000L}]}}
+cmd setblock 2160 100 2153 refinedstorage:pattern_grid
+cmd setblock 2161 100 2152 refinedstorage:autocrafter[facing=east]
+cmd setblock 2161 100 2151 refinedstorage:cable
+cmd setblock 2162 100 2151 refinedstorage:cable
+cmd setblock 2163 100 2151 refinedstorage:cable
+cmd setblock 2162 100 2152 minecraft:cauldron
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2160.5 100 2155.5 180 0
+await 10 \[bot\] teleported to .*2160\.5.*2155\.5
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket
+bot hotbar 0
+bot use 2160 100 2153
+wait 0.5
+bot inventory-click 48 left
+wait 0.4
+bot inventory-click 44 left
+wait 0.4
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 0 left
+wait 0.3
+bot inventory-click 9 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot expect slot 0 minecraft:water_bucket 1
+bot expect slot 9 minecraft:water_bucket 1
+bot inventory-close
+await-cmd 8 following block data: 81000L$ && data get block 2160 100 2153 refinedstorage_processing_editor.inputs[0].amount
+await-cmd 8 following block data: 81000L$ && data get block 2160 100 2153 refinedstorage_processing_editor.outputs[0].amount
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket"}].count
+cmd item replace entity tester hotbar.1 with minecraft:air
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+wait 0.4
+bot use 2160 100 2153
+await 8 Refined Storage processing Pattern encoded
+bot use 2161 100 2152
+await 8 Autocrafter Pattern installed
+bot use 2161 100 2152
+wait 0.4
+bot expect slot 0 minecraft:water_bucket 1
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 15 ^Test passed$ && execute if block 2162 100 2152 minecraft:water_cauldron[level=3] unless data block 2159 100 2152 refinedstorage_storage_block.fluids[0]
+await-cmd 8 following block data: 1000L$ && data get block 2161 100 2152 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[0].amount
+bot quit
+stop
+
+start
+cmd forceload add 2156 2148 2171 2162
+await-cmd 30 following block data: 1000L$ && data get block 2161 100 2152 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[0].amount
+cmd setblock 2162 100 2153 minecraft:lava_cauldron
+cmd setblock 2163 100 2152 refinedstorage:cable
+cmd setblock 2163 100 2153 refinedstorage:importer[facing=west]
+await-cmd 15 following block data: 1000L$ && data get block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].amount
+await-cmd 8 \bRS_STILL_WAITS_FOR_WATER$ && execute if data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}] if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if block 2162 100 2152 minecraft:water_cauldron[level=3] unless data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] run say RS_STILL_WAITS_FOR_WATER
+cmd setblock 2163 100 2152 refinedstorage:importer[facing=west]
+await-cmd 15 following block data: 1000L$ && data get block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].amount
+await-cmd 8 following block data: 1000L$ && data get block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].amount
+await-cmd 15 following block data: \[\]$ && data get block 2161 100 2152 refinedstorage_autocrafting.tasks
+await-cmd 8 \bRS_BOTH_OUTPUTS_CONSERVED$ && execute if block 2162 100 2152 minecraft:cauldron if block 2162 100 2153 minecraft:cauldron if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] run say RS_BOTH_OUTPUTS_CONSERVED
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+stop

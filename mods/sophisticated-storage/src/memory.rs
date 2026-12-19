@@ -253,6 +253,39 @@ impl PersonalPreset {
         }
     }
 
+    pub(crate) fn from_datapack(
+        inventory: &Inventory,
+        template: &sophisticated_template_data::Template,
+    ) -> Option<Self> {
+        let capacity = inventory.capacity();
+        let mut preset = Self::capture(inventory.entity_data(), capacity);
+        if let Some(memory) = &template.memory {
+            let stacks = crate::API.get()?.stacks;
+            preset.exact = !memory.ignore_components;
+            preset.memory = memory
+                .applicable(capacity, stacks, |slot| {
+                    inventory.preview(slot).map(|(_, raw)| raw)
+                })
+                .map(|(slot, sample)| {
+                    let value = if memory.ignore_components {
+                        Value::String(sample.id.clone())
+                    } else {
+                        Value::Compound(decode_stack(&sample.raw)?)
+                    };
+                    Some((slot.to_string(), value))
+                })
+                .collect::<Option<_>>()?;
+        }
+        if let Some(slots) = &template.no_sort {
+            preset.no_sort = slots
+                .iter()
+                .copied()
+                .filter(|&slot| slot < capacity)
+                .collect();
+        }
+        Some(preset)
+    }
+
     pub(crate) fn from_value(value: Value) -> Option<Self> {
         let Value::Compound(data) = value else {
             return None;
@@ -277,6 +310,20 @@ impl PersonalPreset {
 
     pub(crate) fn keeps(&self, slot: usize) -> bool {
         self.no_sort.contains(&slot)
+    }
+
+    pub(crate) fn apply_datapack(
+        self,
+        data: &mut Compound,
+        template: &sophisticated_template_data::Template,
+    ) {
+        if template.memory.is_some() {
+            data.insert(KEY.into(), Value::Compound(self.memory));
+            data.insert(STRICT.into(), Value::Byte(i8::from(self.exact)));
+        }
+        if template.no_sort.is_some() {
+            set_no_sort(data, self.no_sort);
+        }
     }
 
     pub(crate) fn apply(self, data: &mut Compound, capacity: usize) {
@@ -851,6 +898,35 @@ mod tests {
 #[cfg(test)]
 mod personal_preset_tests {
     use super::*;
+
+    #[test]
+    fn absent_datapack_categories_do_not_rewrite_existing_settings() {
+        let original = Compound::from([
+            (
+                KEY.into(),
+                Value::Compound(Compound::from([(
+                    "0".into(),
+                    Value::String("minecraft:diamond".into()),
+                )])),
+            ),
+            (STRICT.into(), Value::Byte(1)),
+            ("Items".into(), Value::Int(12)),
+        ]);
+        let mut destination = original.clone();
+        let template = sophisticated_template_data::Template {
+            memory: None,
+            no_sort: Some(vec![2]),
+        };
+        let preset = PersonalPreset {
+            no_sort: vec![2],
+            ..PersonalPreset::default()
+        };
+        preset.apply_datapack(&mut destination, &template);
+        assert_eq!(destination.get(KEY), original.get(KEY));
+        assert_eq!(destination.get(STRICT), original.get(STRICT));
+        assert_eq!(destination.get("Items"), original.get("Items"));
+        assert_eq!(no_sort_slots(&destination).collect::<Vec<_>>(), [2]);
+    }
 
     #[test]
     fn clips_slots_and_preserves_destination_cargo_and_extensions() {

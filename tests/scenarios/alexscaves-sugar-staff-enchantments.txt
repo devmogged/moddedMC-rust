@@ -1,0 +1,117 @@
+# Alex's Caves 2.0.2: enchant an actual held staff, pay in Survival,
+# compare separate orbit, straight and seeking mint casts and a cold long Hex.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1008 1071 1087
+await-cmd 30 ^Test passed$ && execute if loaded 1032 151 1032 if loaded 1064 151 1046
+cmd fill 1025 150 1025 1070 150 1070 minecraft:smooth_quartz
+cmd fill 1025 151 1025 1070 157 1070 minecraft:air
+botstart caster
+await 24 \[bot\] joined as caster
+bot physics manual
+cmd tp caster 1032.5 151 1032.5
+await 15 \[bot\] teleported to .*1032\.5.*151\.0.*1032\.5
+cmd gamemode survival caster
+cmd tick freeze
+cmd item replace entity caster hotbar.0 with alexscaves:sugar_staff
+bot hotbar 0
+await-cmd 8 [Ee]nchant.* && enchant caster alexscaves:multiple_mint 2
+await-cmd 8 following entity data: 2$ && data get entity caster Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:multiple_mint"
+bot look 0 0
+bot use-item main
+await-cmd 12 ^Test passed\. Count: 5$ && execute if entity @e[type=alexscaves:spinning_peppermint]
+await-cmd 8 following entity data: 1$ && data get entity caster Inventory[{Slot:0b}].components."minecraft:damage"
+cmd tick step 42
+wait 2.55
+await-cmd 10 ^Test passed\. Count: 5$ && execute positioned 1032.5 151.81 1032.5 unless entity @e[type=alexscaves:spinning_peppermint,distance=3.10..] if entity @e[type=alexscaves:spinning_peppermint,distance=1.25..3.10]
+cmd tick step 40
+wait 2.28
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:spinning_peppermint]
+
+cmd tp caster 1040.5 151 1032.5
+await 15 \[bot\] teleported to .*1040\.5.*151\.0.*1032\.5
+cmd item replace entity caster hotbar.0 with alexscaves:sugar_staff
+await-cmd 8 [Ee]nchant.* && enchant caster alexscaves:peppermint_punting 1
+bot look 0 0
+bot use-item main
+await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:spinning_peppermint]
+cmd tick step 12
+wait 0.86
+await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:spinning_peppermint,x=1036,y=152,z=1034,dx=9,dy=2,dz=15]
+bot use-item main
+await-cmd 8 following entity data: 1$ && data get entity caster Inventory[{Slot:0b}].components."minecraft:damage"
+cmd tick step 9
+wait 0.64
+bot use-item main
+await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=alexscaves:spinning_peppermint]
+await-cmd 8 following entity data: 2$ && data get entity caster Inventory[{Slot:0b}].components."minecraft:damage"
+cmd tick step 82
+wait 4.50
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=alexscaves:spinning_peppermint]
+
+cmd tp caster 1064.5 151 1032.5
+await 15 \[bot\] teleported to .*1064\.5.*151\.0.*1032\.5
+cmd item replace entity caster hotbar.0 with alexscaves:sugar_staff
+await-cmd 8 [Ee]nchant.* && enchant caster alexscaves:seekcandy 1
+cmd summon minecraft:cow 1064.5 151 1042.3 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["seek_cow"]}
+cmd summon minecraft:cow 1061.5 151 1032.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["seek_outside"]}
+bot look 0 0
+bot use-item main
+await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:spinning_peppermint]
+cmd tick step 45
+wait 2.70
+await-cmd 12 following entity data: [1-9](?:\.\d+)?f$ && data get entity @e[tag=seek_cow,limit=1] Health
+await-cmd 8 following entity data: 10f$ && data get entity @e[tag=seek_outside,limit=1] Health
+await-cmd 8 (?:^Test passed\. Count: [12]$|^Test failed$) && execute if entity @e[type=alexscaves:spinning_peppermint]
+bot use-item main
+await-cmd 8 following entity data: 1$ && data get entity caster Inventory[{Slot:0b}].components."minecraft:damage"
+cmd tick step 6
+wait 0.51
+bot use-item main
+await-cmd 8 following entity data: 2$ && data get entity caster Inventory[{Slot:0b}].components."minecraft:damage"
+cmd tick step 82
+wait 4.53
+
+cmd tp caster 1050.5 151 1032.5
+await 15 \[bot\] teleported to .*1050\.5.*151\.0.*1032\.5
+cmd item replace entity caster hotbar.0 with alexscaves:sugar_staff
+await-cmd 8 [Ee]nchant.* && enchant caster alexscaves:humungous_hex 2
+await-cmd 8 [Ee]nchant.* && enchant caster alexscaves:spell_lasting 3
+cmd summon minecraft:cow 1053.4 151 1032.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["hex_wider"]}
+cmd summon minecraft:cow 1053.4 151 1035.4 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["hex_beyond_radius"]}
+bot input sneak
+bot use-item main
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:sugar_staff_hex]
+await-cmd 8 following entity data: 1$ && data get entity caster Inventory[{Slot:0b}].components."minecraft:damage"
+bot input none
+cmd tick step 5
+wait 0.47
+await-cmd 8 following entity data: 9f$ && data get entity @e[tag=hex_wider,limit=1] Health
+await-cmd 8 following entity data: 10f$ && data get entity @e[tag=hex_beyond_radius,limit=1] Health
+# Stop normal hostile contact from exhausting the two geometry witnesses.
+cmd tp @e[tag=hex_wider,limit=1] 1058.5 151 1032.5
+cmd tick step 105
+wait 5.75
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:sugar_staff_hex]
+bot quit
+stop keep
+start frozen
+cmd forceload add 1040 1024 1055 1047
+await-cmd 30 ^Test passed$ && execute if loaded 1050 151 1032
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:sugar_staff_hex]
+botstart caster
+await 24 \[bot\] joined as caster
+bot physics manual
+cmd tick step 151
+wait 8.20
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:sugar_staff_hex]
+cmd tick step 30
+wait 1.92
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=alexscaves:sugar_staff_hex]
+await-cmd 8 following entity data: 10f$ && data get entity @e[tag=hex_beyond_radius,limit=1] Health
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

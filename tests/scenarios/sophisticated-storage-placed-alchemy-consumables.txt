@@ -1,0 +1,95 @@
+# Exact effective consumable components, paid ordinary inventory, and remainders.
+mods target/mods/sophisticated-storage.mmc
+mods target/mods/sophisticated-backpacks.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:barrel[facing=north]
+botstart porter
+await 25 \[bot\] joined as porter
+cmd gamemode survival porter
+cmd tp porter 1028.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1026\.5
+cmd item replace entity porter hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1}] unless data entity porter Inventory[{id:"sophisticatedstorage:advanced_alchemy_upgrade"}]
+cmd summon minecraft:cow 1030.5 100 1027.5 {NoAI:1b,PersistenceRequired:1b,Tags:["consumable_bystander"]}
+cmd effect give @e[tag=consumable_bystander,limit=1] minecraft:poison 120 0 true
+cmd effect give porter minecraft:slowness 120 0 true
+cmd effect give porter minecraft:speed 120 0 true
+cmd data merge block 1028 100 1028 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{entity_match:"players_and_entities",alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{AlchemyLot:7}}}}]}}}}],Items:[{Slot:0b,id:"minecraft:honey_bottle",count:3,components:{"minecraft:custom_data":{AlchemyLot:6}}},{Slot:1b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{AlchemyLot:7}}}]}
+wait 2
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 Items[{Slot:1b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{AlchemyLot:7}}}] unless data block 1028 100 1028 Items[{id:"minecraft:glass_bottle"}] if data entity @e[tag=consumable_bystander,limit=1] active_effects[{id:"minecraft:poison"}]
+cmd effect give porter minecraft:poison 120 0 true
+await-cmd 15 ^Test passed$ && execute unless data entity porter active_effects[{id:"minecraft:poison"}] if data entity porter active_effects[{id:"minecraft:slowness"}] if data entity porter active_effects[{id:"minecraft:speed"}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:honey_bottle",count:3,components:{"minecraft:custom_data":{AlchemyLot:6}}}] if data block 1028 100 1028 Items[{Slot:1b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{AlchemyLot:7}}}] if data block 1028 100 1028 Items[{id:"minecraft:glass_bottle",count:1}] if data entity @e[tag=consumable_bystander,limit=1] active_effects[{id:"minecraft:poison"}]
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028 if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:honey_bottle",count:3,components:{"minecraft:custom_data":{AlchemyLot:6}}}] if data block 1028 100 1028 Items[{Slot:1b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{AlchemyLot:7}}}] if data block 1028 100 1028 Items[{id:"minecraft:glass_bottle",count:1}]
+botstart porter
+await 25 \[bot\] joined as porter
+cmd gamemode survival porter
+cmd tp porter 1028.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1026\.5
+cmd effect give porter minecraft:poison 120 0 true
+await-cmd 15 ^Test passed$ && execute unless data entity porter active_effects[{id:"minecraft:poison"}] unless data block 1028 100 1028 Items[{id:"minecraft:honey_bottle",components:{"minecraft:custom_data":{AlchemyLot:7}}}] if data block 1028 100 1028 Items[{id:"minecraft:glass_bottle",count:2}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:honey_bottle",count:3,components:{"minecraft:custom_data":{AlchemyLot:6}}}]
+# The same real decoder in the portable upgrade still selects Honey and pays
+# with native use, not a separate hardcoded list in either port.
+cmd item replace entity porter hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity porter hotbar.1 with sophisticatedbackpacks:alchemy_upgrade
+# Portable filters deliberately decline opaque custom_data; the marked placed case above is separate.
+cmd item replace entity porter hotbar.2 with minecraft:honey_bottle
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 menu 90
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 8 slot 20 minecraft:comparator 1
+bot inventory-click 20 left
+bot expect inventory-within 8 slot 50 minecraft:lime_dye 1
+bot expect inventory-within 8 slot 83 minecraft:honey_bottle 1
+bot inventory-click 83 left
+bot expect inventory-within 8 cursor minecraft:honey_bottle 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 minecraft:honey_bottle 1
+bot expect cursor minecraft:honey_bottle 1
+bot inventory-click 83 left
+bot expect inventory-within 8 cursor minecraft:air 0
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 0 minecraft:paper 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 0 minecraft:air 0
+bot inventory-click 83 shift-left
+bot expect inventory-within 8 slot 0 minecraft:honey_bottle 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd effect give porter minecraft:speed 120 0 true
+cmd effect give porter minecraft:poison 120 0 true
+await-cmd 15 ^Test passed$ && execute unless data entity porter active_effects[{id:"minecraft:poison"}] if data entity porter active_effects[{id:"minecraft:speed"}]
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:glass_bottle 1
+await 10 expect inventory ok slot 0 glass_bottle 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot quit
+stop
+start
+await 25 sophisticated_backpacks ready
+botstart porter
+await 25 \[bot\] joined as porter
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:glass_bottle 1
+await 10 expect inventory ok slot 0 glass_bottle 1
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop

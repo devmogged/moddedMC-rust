@@ -2,7 +2,7 @@
 use crate::{
     API, MENU, View,
     double_chests::Container,
-    inventory::Compound,
+    inventory::{Compound, Inventory},
     memory::{self, PersonalPreset},
     pages::control_stack,
 };
@@ -59,6 +59,11 @@ type Archive = BTreeMap<String, Presets>;
 enum Choice {
     Number(usize),
     Name(String),
+    Pack {
+        generation: u64,
+        index: usize,
+        name: String,
+    },
 }
 
 #[derive(Clone)]
@@ -191,6 +196,19 @@ fn lookup<'a>(book: &'a Presets, key: &Choice) -> Option<&'a PersonalPreset> {
     match key {
         Choice::Number(n) => book.numbered.get(*n),
         Choice::Name(name) => book.named.get(name),
+        Choice::Pack { .. } => None,
+    }
+}
+
+fn selected(book: &Presets, key: &Choice, inventory: &Inventory) -> Option<PersonalPreset> {
+    if let Choice::Pack {
+        generation, index, ..
+    } = key
+    {
+        let template = sophisticated_template_data::get(*generation, *index)?;
+        PersonalPreset::from_datapack(inventory, &template)
+    } else {
+        lookup(book, key).cloned()
     }
 }
 
@@ -224,8 +242,9 @@ type Stacks = Vec<Option<Vec<u8>>>;
 fn draw(
     active: &mut Session,
     book: &Presets,
-    capacity: usize,
+    inventory: &Inventory,
 ) -> Option<(String, Stacks, Vec<Control>)> {
+    let capacity = inventory.capacity();
     let mut stacks = vec![None; 54];
     let mut controls = Vec::new();
     fn icon(
@@ -251,7 +270,9 @@ fn draw(
     let title = match &active.panel {
         Panel::List(list) => {
             let offset = list.saturating_mul(NAMED);
-            active.more = book.named.len().saturating_sub(offset) > NAMED;
+            let pack = sophisticated_template_data::current();
+            let total = book.named.len() + pack.as_ref().map_or(0, |(_, entries)| entries.len());
+            active.more = total.saturating_sub(offset) > NAMED;
             button!(
                 BACK,
                 BACK,
@@ -283,10 +304,37 @@ fn draw(
                     );
                 }
             }
-            for (i, name) in book.named.keys().skip(offset).take(NAMED).enumerate() {
+            let extra = book
+                .named
+                .keys()
+                .map(|name| Choice::Name(name.clone()))
+                .chain(pack.iter().flat_map(|(generation, entries)| {
+                    entries
+                        .iter()
+                        .enumerate()
+                        .map(|(index, entry)| Choice::Pack {
+                            generation: *generation,
+                            index,
+                            name: entry.label.clone(),
+                        })
+                }));
+            for (i, choice) in extra.skip(offset).take(NAMED).enumerate() {
                 let index = i + NUMBERED;
-                active.choices.push(Choice::Name(name.clone()));
-                button!(18 + index, PREVIEW + index, "minecraft:book", name);
+                match &choice {
+                    Choice::Name(name) => {
+                        button!(18 + index, PREVIEW + index, "minecraft:book", name)
+                    }
+                    Choice::Pack { name, .. } => {
+                        button!(
+                            18 + index,
+                            PREVIEW + index,
+                            "minecraft:enchanted_book",
+                            &format!("Datapack: {name}")
+                        );
+                    }
+                    Choice::Number(_) => return None,
+                }
+                active.choices.push(choice);
             }
             stacks[49] = Some(control_stack(
                 "minecraft:name_tag",
@@ -297,7 +345,9 @@ fn draw(
         Panel::Preview {
             key, preset, page, ..
         } => {
-            if *page >= capacity.div_ceil(PAGE) || lookup(book, key) != Some(preset) {
+            if *page >= capacity.div_ceil(PAGE)
+                || selected(book, key, inventory).as_ref() != Some(preset)
+            {
                 return None;
             }
             button!(BACK, BACK, "minecraft:arrow", "Back to personal templates");
@@ -333,6 +383,7 @@ fn draw(
             match key {
                 Choice::Number(n) => format!("Preview template {}", n + 1),
                 Choice::Name(name) => format!("Preview: {name}"),
+                Choice::Pack { name, .. } => sophisticated_template_data::preview_title(name),
             }
         }
     };
@@ -364,7 +415,7 @@ fn show(
         choices: Vec::new(),
         more: false,
     };
-    let (title, stacks, controls) = draw(&mut active, book, container.slots())?;
+    let (title, stacks, controls) = draw(&mut active, book, &container.inventory()?)?;
     let &menu = MENU.get()?;
     let context = id.to_le_bytes();
     let list = matches!(active.panel, Panel::List(_));
@@ -462,7 +513,7 @@ pub(crate) fn action(
         (Panel::List(page), NEXT) if active.more => Panel::List(page + 1),
         (Panel::List(list), tag) if (PREVIEW..PREVIEW + NUMBERED + NAMED).contains(&tag) => {
             let key = active.choices.get(tag - PREVIEW)?.clone();
-            let preset = lookup(book, &key)?.clone();
+            let preset = selected(book, &key, &container.inventory()?)?;
             Panel::Preview {
                 list,
                 key,
@@ -512,12 +563,23 @@ pub(crate) fn action(
             page: page + 1,
         },
         (Panel::Preview { key, preset, .. }, APPLY) => {
-            if lookup(book, &key) != Some(&preset) {
-                return None;
-            }
             let mut inv = container.inventory()?;
-            let capacity = inv.capacity();
-            preset.apply(inv.entity_data_mut(), capacity);
+            if let Choice::Pack {
+                generation, index, ..
+            } = key
+            {
+                let template = sophisticated_template_data::get(generation, index)?;
+                if PersonalPreset::from_datapack(&inv, &template).as_ref() != Some(&preset) {
+                    return None;
+                }
+                preset.apply_datapack(inv.entity_data_mut(), &template);
+            } else {
+                if lookup(book, &key) != Some(&preset) {
+                    return None;
+                }
+                let capacity = inv.capacity();
+                preset.apply(inv.entity_data_mut(), capacity);
+            }
             container.commit(world, inv).then_some(())?;
             crate::pages::schedule_refresh(world, target.position);
             return memory::open(world, player, target);

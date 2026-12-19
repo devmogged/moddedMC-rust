@@ -70,24 +70,29 @@ def constructor(methods, owner, desc):
     return code, {name: kind for name, kind in fields if writes[name] == 1}
 
 
-def definition(code, i, spec, *, parameter=False, receiver=None, reviewed=False):
+def definition(code, i, spec, *, parameter=False, receiver=None, review_key=False, exact_instance=False, reviewed=False):
     """Match the entire assignment, including the builder receiver and the default operand."""
     builder = spec + "$Builder"
     name, kind = code[i][2:]
     minimum = 1 if receiver is not None else 2
-    boolean = kind == f"L{spec}$BooleanValue;"
+    generic = kind == f"L{spec}$ConfigValue;"
+    bool_kind, int_kind = f"L{spec}$BooleanValue;", f"L{spec}$IntValue;"
+    boolean = kind == bool_kind or (generic and i > 0
+                                   and code[i-1] == ("INVOKEVIRTUAL", builder, "define", f"({STRING}Z){bool_kind}"))
     double_kind = f"L{spec}$DoubleValue;"
     double = not parameter and (kind == double_kind or (
-        kind == f"L{spec}$ConfigValue;" and i > 0
+        generic and i > 0
         and code[i-1] == ("INVOKEVIRTUAL", builder, "defineInRange", f"({STRING}DDD){double_kind}")
     ))
+    integer = kind == int_kind or (generic and i > 0 and
+                                  code[i-1] == ("INVOKEVIRTUAL", builder, "defineInRange", f"({STRING}III){int_kind}"))
     literal = "DOUBLE" if double else "INT"
     if boolean and not parameter:
-        call = ("INVOKEVIRTUAL", builder, "define", f"({STRING}Z){kind}")
+        call = ("INVOKEVIRTUAL", builder, "define", f"({STRING}Z){bool_kind}")
         start, bounds = i - 3, []
-    elif double or kind == f"L{spec}$IntValue;":
+    elif double or integer:
         primitive = "DDD" if double else "III"
-        returned = double_kind if double else kind
+        returned = double_kind if double else int_kind
         call = ("INVOKEVIRTUAL", builder, "defineInRange", f"({STRING}{primitive}){returned}")
         start = i - 5
         if start < minimum or any(len(op) != 2 or op[0] != literal for op in code[i-3:i-1]):
@@ -96,8 +101,9 @@ def definition(code, i, spec, *, parameter=False, receiver=None, reviewed=False)
         bounds = [parse(code[i-3][1]), parse(code[i-2][1])]
     else:
         raise ValueError(f"{name}: unsupported type {kind}")
-    if (start < minimum or code[i-1] != call or len(code[start]) < 2 or (not reviewed and len(code[start]) != 2) or code[start][0] != "STRING"
-            or receiver is None and not double and not reviewed and code[start][1] != name
+    if (start < minimum or code[i-1] != call or len(code[start]) < 2
+            or (not reviewed and len(code[start]) != 2) or code[start][0] != "STRING"
+            or receiver is None and not review_key and not double and not reviewed and code[start][1] != name
             or len(code[start+1]) != 2
             or code[start+1][0] != ("LOAD" if parameter else literal)):
         raise ValueError(f"{name}: expected key and direct default for {call[2]}")
@@ -131,11 +137,58 @@ def definition(code, i, spec, *, parameter=False, receiver=None, reviewed=False)
     if receiver is not None:
         if code[:start] != [receiver]:
             raise ValueError(f"{name}: expected original static builder")
+    elif exact_instance and start != 2:
+        raise ValueError(f"{name}: expected exact startup builder receiver prefix")
     elif start < 2 or code[start-2:start] != [("LOAD", "0"), ("LOAD", "1")]:
         raise ValueError(f"{name}: unknown builder")
     if not parameter and not (bounds[0] <= value <= bounds[1] if bounds else value in (0, 1)):
         raise ValueError(f"{name}: default outside declared range")
     return dict(key=key, operand=value if bounds else bool(value), bounds=bounds)
+
+
+def startup_constructor(code, owner, spec, fields, writes):
+    """Read a plain constructor's balanced native settings sections and leaf assignments."""
+    builder = spec + "$Builder"
+    kind = f"L{builder};"
+    if code[1:3] != [("LOAD", "0"), ("INVOKESPECIAL", "java/lang/Object", "<init>", "()V")]:
+        raise ValueError("expected plain settings constructor")
+    push = ("INVOKEVIRTUAL", builder, "push", f"({STRING}){kind}")
+    pop = ("INVOKEVIRTUAL", builder, "pop", f"(){kind}")
+    comment = ("INVOKEVIRTUAL", builder, "comment", f"({STRING}){kind}")
+    scopes, seen, sections, rows = [], set(), set(), {}
+    start = 3
+    for end in range(start, len(code) - 1):
+        op = code[end]
+        if op[0] not in ("POP", "PUTFIELD"):
+            continue
+        step = code[start:end+1]
+        start = end + 1
+        if len(step) > 3 and step[:2] == [("LOAD", "1"), pop] and scopes:
+            scopes.pop()
+            step = step[:1] + step[2:]
+        if step == [("LOAD", "1"), pop, ("POP",)] and scopes:
+            scopes.pop()
+        elif (len(step) >= 4 and step[0] == ("LOAD", "1") and step[-3][0] == "STRING"
+                and step[-2:] == [push, ("POP",)] and (len(step) - 4) % 2 == 0
+                and all(step[n][0] in ("TEXT", "STRING") and step[n+1] == comment
+                        for n in range(1, len(step)-3, 2))):
+            section = " ".join(step[-3][1:])
+            if len(scopes) == 16 or not re.fullmatch(r"[A-Za-z0-9_ -]+", section) or (*scopes, section) in seen:
+                raise ValueError("ambiguous instance settings section")
+            scopes.append(section)
+            sections.add(tuple(scopes))
+        elif op[:2] == ("PUTFIELD", owner) and fields.get(op[2]) == op[3] and writes[op[2:]] == 1:
+            row = definition(step, len(step)-1, spec, review_key=True, exact_instance=True)
+            key = (*scopes, row["key"])
+            if not port_config_static.ID.fullmatch(key[-1]) or key in seen or key in sections:
+                raise ValueError("ambiguous instance setting")
+            seen.add(key)
+            rows[op[2]] = dict(row, path=list(key), signature="INSTANCE:" + op[3], builder="argument 1", spec=spec)
+        else:
+            raise ValueError("unknown code in settings constructor")
+    if scopes or start != len(code) - 1:
+        raise ValueError("incomplete instance settings sections")
+    return rows
 
 
 def group(methods, child, spec, desc, slots=(3, 4)):
@@ -217,6 +270,10 @@ def profiles(methods, owner, spec, writes):
     except ValueError as error:
         result["review"][owner] = str(error)
         return result
+    try:
+        result["startup_scalars"] = startup_constructor(code, owner, spec, fields, writes)
+    except ValueError as error:
+        result["startup_review"] = str(error)
     scalars = {}
     for i, op in enumerate(code):
         if op[:2] != ("PUTFIELD", owner):
@@ -276,18 +333,18 @@ def profiles(methods, owner, spec, writes):
         except ValueError as error:
             result["review"][name] = dict(type=kind, reason=str(error))
     # Only the original, field-matched Boolean/Int contract can feed select().
-    # These are leaf keys, not resolved config paths: refuse duplicates even
-    # if separate push/pop scopes might disambiguate them at runtime.
+    # Reviewed leaf policy does not name a section. A duplicate excludes it even
+    # when the independent startup reader proves fully qualified, distinct paths.
     counts = Counter(value["key"] for _, _, value, _, _ in scalars.values())
     for name, (kind, mutable, value, factory, strict) in scalars.items():
         key = value["key"]
         if counts[key] != 1:
             result["review"][name] = dict(type=kind, reason=f"{name}: ambiguous settings key {key!r}")
-        elif not strict:
+        elif strict:
+            result["initializers" if mutable else "values"][name] = value
+        else:
             result["review"][name] = dict(type=kind, reason=f"{name}: review literal key and type",
                                           literal=dict(factory=factory, **value))
-        else:
-            result["initializers" if mutable else "values"][name] = value
     return result
 
 
@@ -492,6 +549,28 @@ def native_type(param, rule):
     return rule[0]
 
 
+def startup_scalar(owner, row, name, policy):
+    value = row.get("startup_scalars", {}).get(name)
+    if value is None:
+        reason = row.get("startup_review") or row["review"].get("<clinit>", {}).get("reason") \
+            or "unsupported startup scalar"
+        raise ValueError(f"{owner}.{name}: {reason}")
+    if not isinstance(policy, dict) or policy.keys() != {"path", "rule"} or policy["path"] != value["path"]:
+        raise ValueError(f"{owner}.{name}: review exact startup configuration path")
+    rule, bounds = policy["rule"], value["bounds"]
+    if (type(value["operand"]) is int and rule
+            and isinstance(rule, list) and rule[0] in ("i32", "i64")):
+        if rule[1:] != bounds or any(type(n) is not int for n in rule[1:]) \
+                or not -(2**31) <= bounds[0] <= bounds[1] < 2**31:
+            raise ValueError(f"{owner}.{name}: review exact signed bounds")
+        kind = rule[0]
+    else:
+        kind = native_type(value, rule)
+    return dict(group=None, keys=[value["key"]], types=[kind], defaults=[value["operand"]],
+                declaring=owner, config_path=value["path"], builder=value["builder"], spec=value["spec"],
+                descriptor=value["signature"], startup=True, **({"bounds": bounds} if bounds else {}))
+
+
 def select_forwarded(row, child, schema):
     if (not isinstance(schema, dict) or schema.keys() != {"fields", "parameters"}
             or not isinstance(schema["fields"], list) or not schema["fields"]
@@ -548,11 +627,15 @@ def select_reviewed_leaves(owner, row, schema):
 def select(report, policy, *, proof=None):
     import port_config_fields
     maps = ("groups", "values", "initializers", "literals", "static_specs", "ranged_static_specs",
-            "additional_values", "forwarded", "additional_forwarded", "catnip_bools", "reviewed_leaves")
-    if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", "provider", *maps}
+            "additional_values", "forwarded", "additional_forwarded", "catnip_bools",
+            "startup_scalars", "reviewed_leaves")
+    if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", "provider", "startup_reader", *maps}
             or not isinstance(policy.get("owner"), str)
             or not all(isinstance(policy.get(k, {}), dict) for k in maps)):
         raise ValueError("expected settings owner, groups or values")
+
+    if "startup_reader" in policy and (policy["startup_reader"] != "toml" or not policy.get("startup_scalars")):
+        raise ValueError("TOML startup reader requires selected startup scalars")
 
     def builder(name):
         row = report["owners"].get(name)
@@ -638,6 +721,14 @@ def select(report, policy, *, proof=None):
             if name in chosen:
                 raise ValueError(f"{owner}.{name}: duplicate settings field")
             chosen[name] = field
+    for name, binding in policy.get("startup_scalars", {}).items():
+        if name in chosen:
+            raise ValueError(f"{owner}.{name}: duplicate startup setting")
+        chosen[name] = startup_scalar(owner, row, name, binding)
+        if "startup_reader" in policy:
+            if chosen[name]["types"] not in (["bool"], ["i32"], ["i64"], ["f64"]):
+                raise ValueError(f"{name}: unsupported TOML scalar type")
+            chosen[name]["startup_reader"] = "toml"
     for name, field in port_config_fields.select(row, policy.get("literals", {}), LIMITS):
         if name in chosen:
             raise ValueError(f"{name}: duplicate settings field")
@@ -657,7 +748,7 @@ def check_update(before, after):
         old, new = before[name], after[name]
         identity = ("group", "label", "descriptor", "factory", "parameters")
         if "config_path" in old or "config_path" in new:
-            identity += ("declaring", "keys", "types", "config_path", "builder", "spec")
+            identity += ("declaring", "keys", "types", "config_path", "builder", "spec", "startup")
         if "bounds" in old or "bounds" in new:
             identity += ("declaring", "keys", "types", "bounds")
         if any(old.get(key) != new.get(key) for key in identity):
@@ -668,11 +759,25 @@ def check_update(before, after):
 
 def module(chosen):
     lines = ["// Generated by scripts/port_settings.py from reviewed release defaults."]
+    if any(row.get("startup_reader") for row in chosen.values()):
+        lines.extend(("", "pub(crate) use moddedmc_startup_settings::StartupScalar;", ""))
+    elif any(row.get("startup") for row in chosen.values()):
+        lines.extend((
+            "",
+            "#[derive(Clone, Copy)]",
+            "pub(crate) struct StartupScalar<T> {",
+            "    pub(crate) section: &'static [&'static str],",
+            "    pub(crate) key: &'static str,",
+            "    pub(crate) default: T,",
+            "    pub(crate) bounds: Option<(T, T)>,",
+            "}",
+            "",
+        ))
     names = set()
     previous = None
     for field, row in sorted(chosen.items(), key=lambda pair: (pair[1]["group"] or "", pair[0])):
         name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", field).upper()
-        emitted = {name, name + "_MIN", name + "_MAX"} if "bounds" in row else {name}
+        emitted = {name, name + "_MIN", name + "_MAX"} if "bounds" in row and not row.get("startup") else {name}
         if not re.fullmatch(r"[A-Z][A-Z0-9_]*", name) or emitted & names:
             raise ValueError(f"invalid or ambiguous settings identifier {field}")
         names.update(emitted)
@@ -688,6 +793,21 @@ def module(chosen):
             kind, title = "(" + ", ".join(row["types"]) + ")", "(" + ", ".join(values) + ")"
         else:
             kind, title = row["types"][0], values[0]
+        if row.get("startup"):
+            *section, leaf = row["config_path"]
+            limits = "None"
+            if "bounds" in row:
+                low, high = row["bounds"]
+                limits = f"Some(({low}, {high}))"
+            lines.extend((
+                f"pub(crate) const {name}: StartupScalar<{kind}> = StartupScalar {{",
+                f"    section: &{json.dumps(section)},",
+                f"    key: {json.dumps(leaf)},",
+                f"    default: {title},",
+                f"    bounds: {limits},",
+                "};",
+            ))
+            continue
         lines.append(f"pub(crate) const {name}: {kind} = {title};")
         if "bounds" in row:
             low, high = row["bounds"]

@@ -34,6 +34,7 @@ dependencies = [
  "fastnbt",
  "flate2",
  "moddedmc-api",
+ "moddedmc-startup-settings",
  "serde",
  "serde_json",
  "sha2",
@@ -328,6 +329,7 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "moddedmc-startup-settings",
  "rand 0.9.5",
  "serde_json",
  "toml",
@@ -353,6 +355,7 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "moddedmc-startup-settings",
  "serde",
  "serde_json",
  "toml",
@@ -1059,6 +1062,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "moddedmc-startup-settings"
+version = "0.1.0"
+dependencies = [
+ "toml",
+]
+
+[[package]]
 name = "musketmod"
 version = "0.1.0"
 dependencies = [
@@ -1733,6 +1743,16 @@ dependencies = [
  "moddedmc-api",
  "serde",
  "serde_json",
+ "sophisticated-consumable-data",
+ "sophisticated-template-data",
+]
+
+[[package]]
+name = "sophisticated-consumable-data"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
 ]
 
 [[package]]
@@ -1742,6 +1762,16 @@ dependencies = [
  "fastnbt",
  "moddedmc-api",
  "serde_json",
+ "sophisticated-consumable-data",
+ "sophisticated-template-data",
+]
+
+[[package]]
+name = "sophisticated-template-data"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
 ]
 
 [[package]]
@@ -1756,6 +1786,7 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "moddedmc-startup-settings",
  "toml",
 ]
 

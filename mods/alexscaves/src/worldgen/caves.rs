@@ -4,11 +4,13 @@ use moddedmc_api::{
     worldgen_procedural_structures::{Piece, PieceContext, Start, Structures},
 };
 
-use super::{abyssal_ruins, cabins, dino_bowl, ferrocave, ocean_trench};
+use super::{abyssal_ruins, cabins, cake_cave, dino_bowl, donut_arch, ferrocave, ocean_trench};
 
 const CABIN_TAG: u64 = 2;
 const RUINS_TAG: u64 = 3;
 const TRENCH_TAG: u64 = 4;
+const CAKE_CAVE_TAG: u64 = 5;
+const DONUT_ARCH_TAG: u64 = 7;
 
 const DINO_BOWL_TAG: u64 = 1;
 pub(super) const CHUNK_SIZE: i32 = 16;
@@ -31,7 +33,9 @@ pub(crate) fn register(
     structures.register(registry, dino_bowl::ID, DINO_BOWL_TAG, start, carve)?;
     structures.register(registry, cabins::ID, CABIN_TAG, start, carve)?;
     structures.register(registry, abyssal_ruins::ID, RUINS_TAG, start, carve)?;
-    structures.register(registry, ocean_trench::ID, TRENCH_TAG, start, carve)
+    structures.register(registry, ocean_trench::ID, TRENCH_TAG, start, carve)?;
+    structures.register(registry, cake_cave::ID, CAKE_CAVE_TAG, start, carve)?;
+    structures.register(registry, donut_arch::ID, DONUT_ARCH_TAG, start, carve)
 }
 
 fn start(region: &mut Start<'_>, context: ProceduralStructureStart) -> Option<Pos> {
@@ -40,6 +44,8 @@ fn start(region: &mut Start<'_>, context: ProceduralStructureStart) -> Option<Po
         CABIN_TAG => cabins::start(region, context),
         RUINS_TAG => abyssal_ruins::start(region, context),
         TRENCH_TAG => ocean_trench::start(region, context),
+        CAKE_CAVE_TAG => cake_cave::start(region, context),
+        DONUT_ARCH_TAG => donut_arch::start(region, context),
         _ => ferrocave::start(region, context),
     }
 }
@@ -50,6 +56,8 @@ fn carve(region: &mut Piece<'_>, context: PieceContext<'_>) {
         CABIN_TAG => cabins::place(region, context),
         RUINS_TAG => abyssal_ruins::place(region, context),
         TRENCH_TAG => ocean_trench::carve(region, context),
+        CAKE_CAVE_TAG => cake_cave::carve(region, context),
+        DONUT_ARCH_TAG => donut_arch::place(region, context),
         _ => ferrocave::carve(region, context),
     }
 }
@@ -58,9 +66,23 @@ pub(super) fn add_pieces(
     region: &mut Start<'_>,
     context: ProceduralStructureStart,
     center: Pos,
+    extents: [i32; 2],
+    biome: &str,
+    biome_top: Option<i32>,
+) -> bool {
+    add_padded_pieces(region, context, center, extents, biome, biome_top, [2, 1])
+}
+
+/// Allow an owning cave slice to finish a bounded rim or river that crosses its
+/// vertical segment, while leaving the existing ore and other cave margins unchanged.
+pub(super) fn add_padded_pieces(
+    region: &mut Start<'_>,
+    context: ProceduralStructureStart,
+    center: Pos,
     [max_height, max_width]: [i32; 2],
     biome: &str,
     biome_top: Option<i32>,
+    [lower_padding, upper_padding]: [i32; 2],
 ) -> bool {
     let above = biome_distance(region, center, DIRECTIONS[1], max_height, biome) - 5;
     let below = biome_distance(region, center, DIRECTIONS[0], max_height, biome) - 5;
@@ -86,12 +108,12 @@ pub(super) fn add_pieces(
                 let corner_z = center.z + chunk_z * CHUNK_SIZE;
                 let min = Pos {
                     x: corner_x,
-                    y: (corner_y - 2).max(context.bottom_y),
+                    y: (corner_y - lower_padding).max(context.bottom_y),
                     z: corner_z,
                 };
                 let max = Pos {
                     x: corner_x + CHUNK_SIZE - 1,
-                    y: (corner_y + CHUNK_SIZE).min(context.top_y - 1),
+                    y: (corner_y + CHUNK_SIZE - 1 + upper_padding).min(context.top_y - 1),
                     z: corner_z + CHUNK_SIZE - 1,
                 };
                 let mut payload = [0; CAVE_PAYLOAD_SIZE + 4];

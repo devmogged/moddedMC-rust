@@ -65,6 +65,7 @@ mod blaze_burner;
 mod bracket;
 mod brass_diodes;
 mod brass_tunnel;
+mod cart_assembler_rail;
 mod chain_drive;
 mod chassis;
 mod chute;
@@ -103,6 +104,8 @@ mod lectern_controller;
 mod linked_controller;
 mod mounted_bells;
 mod mounted_burners;
+mod mounted_contacts;
+mod mounted_dispensing;
 mod nixie_tube;
 mod placard;
 mod redstone_link;
@@ -110,10 +113,12 @@ mod redstone_memory;
 mod release_armor;
 mod release_catalog;
 mod release_factories;
+mod release_fluids;
 mod release_machine_recipes;
 mod release_saved_fields;
 mod release_settings;
 mod sequenced_gearshift;
+mod server_settings;
 mod signal_displays;
 mod toolbox;
 mod value_settings;
@@ -164,6 +169,7 @@ mod potato_cannon;
 mod press;
 mod processing_recipes;
 mod pulley;
+mod release_models;
 mod sail;
 mod sandpaper;
 mod saw;
@@ -187,6 +193,7 @@ mod worldgen;
 mod wrench_rotate;
 mod wrenchable;
 mod zinc;
+
 use kinetics::{Be, FACES, Kind, Kinetics, Level, face_axis, offset};
 
 const AXES: [&str; 3] = ["x", "y", "z"];
@@ -349,6 +356,7 @@ impl Mod for Create {
         content.require_extension(WorldExtension::Signal)?;
         content.require_extension(WorldExtension::Destroy)?;
         content.require_extension(WorldExtension::FaceSturdy)?;
+        content.require_extension(WorldExtension::SupportFaces)?;
         content.require_extension(WorldExtension::CollisionShape)?;
         content.require_extension(WorldExtension::Outline)?;
         content.require_state_shapes()?;
@@ -385,6 +393,7 @@ impl Mod for Create {
         logistics_checkout::require()?;
         logistics_port::require(content)?;
         let entities = entities::require()?;
+        entities.require_registry_id()?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Data)?;
@@ -430,6 +439,7 @@ impl Mod for Create {
         let _ = ITEM_INPUT.set(item_input);
         let _ = DISPLAYS.set(stacks::require_displays()?);
         display_model::start()?;
+        seat::require()?;
         deployer::start_display_alternatives();
         deployer::require()?;
         belt_inventory::start()?;
@@ -767,6 +777,7 @@ impl Mod for Create {
         interaction.on_block_attack_start(registry, clipboard::attack_start)?;
         interaction.on_pre_use_ray(registry, |context| {
             weighted_ejector::targeting::use_ray(context)
+                || cart_assembler_rail::pre_use(context)
                 || logistics_chain::pre_use_ray(context)
                 || trains::relocation::pre_use_ray(context)
                 || trains::portable::pre_use_ray(context)
@@ -2553,6 +2564,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     logistics_port::tick(world, time, events);
     logistics_table::tick(world, time, events);
     potato_cannon::tick(world);
+    mounted_contacts::release_expired(world);
     if events.is_empty() && !logistics_port::mail_needs_sync(world, time, events) {
         let id = world.id();
         if is_empty_world(id) {
@@ -2579,6 +2591,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let mut level = WorldLevel { world, states };
         let mut gantry_changed = false;
         for event in events {
+            cart_assembler_rail::event(world, event);
             if states.observers.contains_key(&event.state)
                 || states.observers.contains_key(&event.previous)
             {
@@ -2822,13 +2835,13 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                             bearing.clear_displays(world);
                         }
                         if let Some(piston) = &mut be.piston {
-                            piston.clear_displays(world);
+                            piston.clear_displays(world, pos);
                         }
                         for gantry in &mut be.gantries {
                             gantry.clear_displays(world);
                         }
                         if let Some(pulley) = &mut be.pulley {
-                            pulley.clear_displays(world);
+                            pulley.clear_displays(world, pos);
                         }
                     }
                     kinetics.unload(pos);
@@ -2980,7 +2993,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         fluids::item_drain::tick(world, kinetics);
         addon_item_output::tick(world, kinetics);
         addon_stationary_item_output::tick(world, kinetics);
-        chute::tick(world, states, kinetics);
+        chute::tick(world, states, kinetics, time);
         funnel::tick(world, kinetics);
         content_observer::tick(world, states, kinetics);
         redstone_link::tick(world, states, &mut kinetics.redstone_links);
@@ -3758,14 +3771,6 @@ fn entity_inside(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
     let Some(states) = states() else { return };
     if basin::is_basin(states, state) {
         basin::on_landed(world, pos, entity);
-        return;
-    }
-    if states
-        .by_id
-        .get(&state)
-        .is_some_and(|entry| seat::is_seat(entry.block))
-    {
-        seat::on_landed(world, pos, entity);
         return;
     }
     if states

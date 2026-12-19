@@ -1,0 +1,14 @@
+# Disabling hostile seating leaves pacific mobs and players able to use seats.
+mods target/mods/create.mmc
+config-file ../fixtures/create-seat-mob-policy/server.toml create/server.toml
+start
+steps create-seat-mob-policy
+wait 1.5
+await-cmd 8 ^Test passed$ && execute if entity @e[tag=seat_policy_zombie] if entity @e[tag=seat_policy_slime] unless entity @e[type=minecraft:item_display,x=2451.5,y=101.0625,z=2449.5,distance=..0.2,nbt={data:{"create:seat":{}}}] unless entity @e[type=minecraft:item_display,x=2453.5,y=101.0625,z=2449.5,distance=..0.2,nbt={data:{"create:seat":{}}}]
+cmd tp tester 2456.5 101 2451.5
+wait 0.5
+bot use 2456 101 2449 south
+await-cmd 8 \bseat_policy_player_boards$ && execute as tester on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say seat_policy_player_boards
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

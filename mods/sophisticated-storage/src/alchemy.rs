@@ -1,13 +1,14 @@
-//! Bounded placed-player Alchemy: an unspent timed lease until durable finish.
+//! A placed Alchemy upgrade pays one exact consumable for the selected living target.
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos,
+    Pos, abi,
     content::{self, ContentEvent, World},
     effects,
     entities::{self, Entity},
     interaction, mobs,
     stacks::{self, PotionEffect},
 };
+use sophisticated_consumable_data::{ConsumeEffect, first_effect};
 use std::{
     collections::HashMap,
     sync::{
@@ -32,10 +33,11 @@ const ADVANCED: &str = "sophisticatedstorage:advanced_alchemy_upgrade";
 const MILK: &str = "minecraft:milk_bucket";
 const LOWER_HEALTH: usize = 18;
 const RAISE_HEALTH: usize = 27;
+const MATCH_TARGET: usize = 43;
 
 struct Pending {
     target: i32,
-    player_uuid: [u8; 16],
+    target_uuid: [u8; 16],
     incarnation: u64,
     upgrade_slot: usize,
     upgrade: Compound,
@@ -194,11 +196,15 @@ fn activity(condition: Condition, entity: Entity<'_>) -> bool {
             .ok()
             .and_then(|host| host.fall_distance(entity))
             .is_some_and(|distance| distance > 2.0),
-        Condition::OnFire => entity.player_activity().is_some_and(|state| state.burning),
+        Condition::OnFire => entity.player_activity().map_or_else(
+            || entity.flags() & abi::ENTITY_NONPLAYER_BURNING != 0,
+            |state| state.burning,
+        ),
         Condition::Mining => entity.player_activity().is_some_and(|state| state.mining),
-        Condition::Sprinting => entity
-            .player_activity()
-            .is_some_and(|state| state.sprinting),
+        Condition::Sprinting => entity.player_activity().map_or_else(
+            || entity.flags() & abi::ENTITY_NONPLAYER_SPRINTING != 0,
+            |state| state.sprinting,
+        ),
         Condition::NegativeEffect => has_harmful_effect(entity),
         _ => false,
     }
@@ -210,21 +216,66 @@ enum AlchemyItem {
     Potion,
     Splash,
     Ominous,
+    GoldenApple,
+    Effects,
 }
 
 impl AlchemyItem {
     fn of(item: &Compound) -> Option<Self> {
         match filters::item_id(item)? {
-            MILK if is_milk(item) => Some(Self::Milk),
+            MILK => is_milk(item).then_some(Self::Milk),
             "minecraft:potion" => Some(Self::Potion),
             "minecraft:splash_potion" => Some(Self::Splash),
             "minecraft:ominous_bottle" => Some(Self::Ominous),
-            _ => None,
+            "minecraft:golden_apple" => Some(Self::GoldenApple),
+            _ => Some(Self::Effects),
         }
     }
 
     fn potion(self) -> bool {
         matches!(self, Self::Potion | Self::Splash)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Targets {
+    Players,
+    Both,
+    Entities,
+}
+
+impl Targets {
+    const STATES: [(Self, &'static str, &'static str, &'static str); 3] = [
+        (Self::Players, "players", "minecraft:player_head", "Players"),
+        (
+            Self::Both,
+            "players_and_entities",
+            "minecraft:golden_helmet",
+            "Players and Entities",
+        ),
+        (
+            Self::Entities,
+            "entities",
+            "minecraft:cow_spawn_egg",
+            "Entities",
+        ),
+    ];
+
+    fn selected(settings: &Compound) -> Self {
+        let saved = filters::string(settings, "entity_match", "");
+        Self::STATES
+            .iter()
+            .find_map(|&(mode, key, ..)| (saved == key).then_some(mode))
+            .unwrap_or(Self::Both)
+    }
+
+    fn admits(self, player: bool) -> bool {
+        self == Self::Both || (self == Self::Players) == player
+    }
+
+    fn advance(self, settings: &mut Compound) {
+        let (_, key, ..) = Self::STATES[(self as usize + 1) % Self::STATES.len()];
+        settings.insert("entity_match".into(), Value::String(key.into()));
     }
 }
 
@@ -314,6 +365,48 @@ fn potion_effects(raw: &[u8]) -> Option<Vec<PotionEffect>> {
     (!found.is_empty()).then_some(found)
 }
 
+fn consumable_effect(raw: &[u8]) -> Option<ConsumeEffect> {
+    let component = crate::API
+        .get()?
+        .stacks
+        .component(raw, "minecraft:consumable")?;
+    first_effect(&component, false)
+}
+
+fn consumable_default(effect: &ConsumeEffect) -> Option<Condition> {
+    match effect {
+        ConsumeEffect::Apply(list) => Some(
+            list.first()
+                .map_or(Condition::Never, |effect| Condition::for_effect(&effect.id)),
+        ),
+        ConsumeEffect::Clear | ConsumeEffect::Remove(_) => Some(Condition::NegativeEffect),
+        // The placed editor still needs exact full holder-set admission for tags.
+        ConsumeEffect::RemoveTag(_) | ConsumeEffect::WorldAction => None,
+    }
+}
+
+fn consumable_target(effect: &ConsumeEffect, entity: Entity<'_>, matching: EffectMatch) -> bool {
+    let Ok(host) = effects::require() else {
+        return false;
+    };
+    match effect {
+        ConsumeEffect::Apply(list) => matching.should_apply(list, |wanted| {
+            host.effect_instance(entity, &wanted.id)
+                .is_some_and(|active| !matching.amplifier || active.amplifier >= wanted.amplifier)
+        }),
+        ConsumeEffect::Clear => true,
+        ConsumeEffect::Remove(ids) => host.active_effects(entity).is_some_and(|active| {
+            let has = |id: &String| active.iter().any(|(_, key)| key == id);
+            if matching.all {
+                ids.iter().all(has)
+            } else {
+                ids.iter().any(has)
+            }
+        }),
+        ConsumeEffect::RemoveTag(_) | ConsumeEffect::WorldAction => false,
+    }
+}
+
 fn sample_kind(item: &Compound, raw: &[u8]) -> Option<Condition> {
     let native = interaction::require_durable_consumable()
         .ok()?
@@ -324,11 +417,23 @@ fn sample_kind(item: &Compound, raw: &[u8]) -> Option<Condition> {
             (filters::item_id(&remainder) == Some("minecraft:bucket"))
                 .then_some(Condition::NegativeEffect)
         }
-        AlchemyItem::Ominous => Some(Condition::Always),
+        AlchemyItem::Ominous | AlchemyItem::GoldenApple => Some(Condition::Always),
         AlchemyItem::Potion | AlchemyItem::Splash => {
             Some(Condition::for_effect(&potion_effects(raw)?.first()?.id))
         }
+        AlchemyItem::Effects => consumable_default(&consumable_effect(raw)?),
     }
+}
+
+fn apple_target(item: &Compound, entity: Entity<'_>, matching: EffectMatch) -> bool {
+    if entity.registry_id() == "minecraft:zombie_villager" {
+        return entity.flags() & abi::ENTITY_ZOMBIE_CURE_READY != 0;
+    }
+    entity.as_player().is_some()
+        && fastnbt::to_bytes(item)
+            .ok()
+            .and_then(|raw| consumable_effect(&raw))
+            .is_some_and(|effect| consumable_target(&effect, entity, matching))
 }
 
 struct Sample {
@@ -340,6 +445,18 @@ struct Sample {
 impl Sample {
     fn for_target(item: Compound, entity: Entity<'_>, matching: EffectMatch) -> Option<Self> {
         let kind = AlchemyItem::of(&item)?;
+        if kind == AlchemyItem::GoldenApple && !apple_target(&item, entity, matching) {
+            return None;
+        }
+        if kind == AlchemyItem::Effects {
+            // The released generic definition only admits players. The
+            // dedicated potion and cure definitions keep their native targets.
+            entity.as_player()?;
+            let sample = consumable_effect(&fastnbt::to_bytes(&item).ok()?)?;
+            if !consumable_target(&sample, entity, matching) {
+                return None;
+            }
+        }
         let described = if kind.potion() {
             let raw = fastnbt::to_bytes(&item).ok()?;
             let offered = potion_effects(&raw)?;
@@ -373,6 +490,9 @@ impl Sample {
     }
 
     fn admits(&self, bottle: &Compound, raw: &[u8], matching: EffectMatch) -> bool {
+        if self.kind == AlchemyItem::Effects {
+            return bottle == &self.item;
+        }
         if AlchemyItem::of(bottle) != Some(self.kind) {
             return false;
         }
@@ -404,6 +524,13 @@ pub(crate) fn edit_rule(
     }
     if !matches!(count, 4 | 8) {
         return None;
+    }
+    if count == 8 && slot == MATCH_TARGET {
+        if !cursor.is_empty() {
+            return None;
+        }
+        Targets::selected(settings).advance(settings);
+        return Some(());
     }
     if count == 8
         && let Some((_, key, ..)) = MATCH_OPTIONS.iter().find(|(control, ..)| *control == slot)
@@ -519,6 +646,11 @@ pub(crate) fn render_rules(
         }
     }
     if count == 8 {
+        let (_, _, icon, label) = Targets::STATES[Targets::selected(settings) as usize];
+        out[MATCH_TARGET] = Some(crate::pages::control_stack(
+            icon,
+            &format!("Alchemy targets: {label}"),
+        )?);
         for (slot, key, icon, enabled, disabled) in MATCH_OPTIONS {
             let label = if settings.get(key) == Some(&Value::Byte(0)) {
                 disabled
@@ -579,19 +711,15 @@ fn allowed_sample(
     Some(sample)
 }
 
-fn eligible(entity: Entity<'_>, pos: Pos) -> Option<([u8; 16], f32, f32)> {
-    let player = entity.as_player()?;
-    let point = player.position();
-    let within = [point.x, point.y, point.z]
-        .into_iter()
-        .zip([pos.x, pos.y, pos.z])
-        .all(|(p, b)| p >= f64::from(b) - RANGE && p < f64::from(b) + 1.0 + RANGE);
+fn eligible(entity: Entity<'_>) -> Option<([u8; 16], f32, f32)> {
     let mobs = mobs::require().ok()?;
-    if !within || !matches!(mobs.game_mode(entity)?, 0 | 2) {
+    if entity.as_player().is_some() && !matches!(mobs.game_mode(entity)?, 0 | 2) {
         return None;
     }
     let (health, max) = mobs.health(entity)?;
-    Some((mobs.uuid(entity)?, health, max))
+    (health.is_finite() && health > 0.0 && max.is_finite() && max > 0.0)
+        .then(|| Some((mobs.uuid(entity)?, health, max)))
+        .flatten()
 }
 
 pub(crate) fn changed(world: World<'_>, pos: Pos) {
@@ -660,11 +788,8 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             entities.with_entity(world, pending.target, |entity| {
                 finish(world, pos, entity, pending)
             });
-        } else if let Some(prepared) = entities.players(world).into_iter().find_map(|id| {
-            entities
-                .with_entity(world, id, |entity| plan(world, pos, entity, now))
-                .flatten()
-        }) && let Ok(mut run) = RUNNING.lock()
+        } else if let Some(prepared) = plan(world, pos, now)
+            && let Ok(mut run) = RUNNING.lock()
             && let Some(entry) = run.get_mut(&world.id()).and_then(|p| p.get_mut(&pos))
         {
             entry.pending = Some(prepared);
@@ -672,71 +797,108 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     }
 }
 
-fn plan(world: World<'_>, pos: Pos, entity: Entity<'_>, now: u64) -> Option<Pending> {
-    let (player_uuid, health, max) = eligible(entity, pos)?;
+fn plan(world: World<'_>, pos: Pos, now: u64) -> Option<Pending> {
     let container = Container::load(world, pos)?;
     if container.position != pos || crate::compression::blocks_fallback(&container.snapshot.nbt) {
         return None;
     }
     let inventory = container.inventory()?;
     let upgrades = installed(&container, &inventory)?;
-    let native = interaction::require_durable_consumable().ok()?;
-    for (upgrade_slot, upgrade) in upgrades
-        .into_iter()
+    let entries = upgrades
+        .iter()
         .enumerate()
-        .filter_map(|(i, s)| s.map(|s| (i, s)))
-    {
-        let Some(rules) = rules(&upgrade) else {
-            continue;
-        };
-        let matching = EffectMatch::from_settings(
-            filters::settings(&upgrade)?,
-            slots(filters::item_id(&upgrade)?) == Some(8),
-        );
-        for rule in rules {
-            let Some(sample) =
-                allowed_sample(rule, health, max, |condition| activity(condition, entity))
-                    .and_then(|sample| Sample::for_target(sample, entity, matching))
-            else {
-                continue;
+        .filter_map(|(index, upgrade)| {
+            let upgrade = upgrade.as_ref()?;
+            let entries = rules(upgrade)?;
+            let settings = filters::settings(upgrade)?;
+            let advanced = slots(filters::item_id(upgrade)?) == Some(8);
+            let targets = if advanced {
+                Targets::selected(settings)
+            } else {
+                Targets::Both
             };
-            for source_slot in inventory.occupied().map(|s| s as usize) {
-                let Some((source_count, bottle, raw)) = inventory
-                    .preview(source_slot)
-                    .and_then(|(count, raw)| Some((count, decode_stack(&raw)?, raw)))
-                else {
-                    continue;
-                };
-                if !sample.admits(&bottle, &raw, matching) {
-                    continue;
-                }
-                let Some(use_time) = native
-                    .describe(&raw)
-                    .map(|use_| use_.ticks)
-                    .filter(|&ticks| (1..=200).contains(&ticks))
-                else {
-                    continue;
-                };
-                return Some(Pending {
-                    target: entity.id(),
-                    player_uuid,
-                    incarnation: container.snapshot.incarnation,
-                    upgrade_slot,
-                    upgrade,
-                    source_slot,
-                    source_count,
-                    bottle,
-                    due: now.saturating_add(u64::from(use_time)),
-                });
-            }
-        }
+            Some((
+                index,
+                upgrade,
+                entries,
+                targets,
+                EffectMatch::from_settings(settings, advanced),
+            ))
+        })
+        .collect::<Vec<_>>();
+    if entries.is_empty() || inventory.occupied().next().is_none() {
+        return None;
     }
-    None
+    let native = interaction::require_durable_consumable().ok()?;
+    let entities = entities::require().ok()?;
+    let min = [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) - RANGE);
+    let max = [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) + 1.0 + RANGE);
+    let exclude = abi::ENTITY_NON_LIVING
+        | if entries.iter().any(|entry| entry.3.admits(true)) {
+            0
+        } else {
+            abi::ENTITY_IS_PLAYER
+        };
+    entities
+        .entities_matching(world, min, max, -1, exclude)
+        .into_iter()
+        .find_map(|id| {
+            entities
+                .with_entity(world, id, |entity| {
+                    let (target_uuid, health, max) = eligible(entity)?;
+                    let player = entity.as_player().is_some();
+                    for &(upgrade_slot, upgrade, rules, targets, matching) in &entries {
+                        if !targets.admits(player) {
+                            continue;
+                        }
+                        for rule in rules {
+                            let Some(sample) = allowed_sample(rule, health, max, |condition| {
+                                activity(condition, entity)
+                            })
+                            .and_then(|sample| Sample::for_target(sample, entity, matching)) else {
+                                continue;
+                            };
+                            for source_slot in inventory.occupied().map(|s| s as usize) {
+                                let Some((source_count, bottle, raw)) =
+                                    inventory.preview(source_slot).and_then(|(count, raw)| {
+                                        Some((count, decode_stack(&raw)?, raw))
+                                    })
+                                else {
+                                    continue;
+                                };
+                                if !sample.admits(&bottle, &raw, matching) {
+                                    continue;
+                                }
+                                let Some(use_time) = native
+                                    .describe(&raw)
+                                    .map(|use_| use_.ticks)
+                                    .filter(|&ticks| (1..=200).contains(&ticks))
+                                else {
+                                    continue;
+                                };
+                                return Some(Pending {
+                                    target: entity.id(),
+                                    target_uuid,
+                                    incarnation: container.snapshot.incarnation,
+                                    upgrade_slot,
+                                    upgrade: upgrade.clone(),
+                                    source_slot,
+                                    source_count,
+                                    bottle,
+                                    due: now.saturating_add(u64::from(use_time)),
+                                });
+                            }
+                        }
+                    }
+                    None
+                })
+                .flatten()
+        })
 }
 
 fn finish(world: World<'_>, pos: Pos, entity: Entity<'_>, pending: Pending) -> Option<()> {
-    let (player_uuid, health, _) = eligible(entity, pos)?;
-    if player_uuid != pending.player_uuid || !health.is_finite() || health <= 0.0 {
+    let (target_uuid, _, _) = eligible(entity)?;
+    if target_uuid != pending.target_uuid {
         return None;
     }
     let container = Container::load(world, pos)?;
@@ -757,8 +919,8 @@ fn finish(world: World<'_>, pos: Pos, entity: Entity<'_>, pending: Pending) -> O
     }
     let bottle = decode_stack(&raw)?;
     // The release chooses the rule when use begins, not after its duration.
-    // Keep authority over the exact player, upgrade, source and bottle, but
-    // a player who surfaced, landed or stopped mining still finishes drinking.
+    // Keep the exact live target, upgrade, source and item. A target that
+    // surfaced, landed or walked out of range still finishes the started use.
     if bottle != pending.bottle {
         return None;
     }

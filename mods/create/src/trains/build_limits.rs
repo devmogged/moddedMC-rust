@@ -1,7 +1,9 @@
 //! The three construction bounds in Create 6.0.10 CTrains, independent of
 //! running train speed/fuel. Configuration is read from Create's server.toml.
 use serde::Deserialize;
-use std::{fs::File, io::Read, sync::LazyLock};
+use std::sync::LazyLock;
+
+use crate::server_settings;
 
 #[derive(Clone, Copy)]
 pub(super) struct BuildLimits {
@@ -55,43 +57,40 @@ impl From<Settings> for BuildLimits {
     }
 }
 
-const MAX_SETTINGS_BYTES: u64 = 64 * 1024;
-static SETTINGS: LazyLock<String> = LazyLock::new(|| {
-    let path = moddedmc_api::data_dir().join("server.toml");
-    let result = (|| {
-        let file = match File::open(&path) {
-            Ok(file) => file,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
-            Err(err) => return Err(err.to_string()),
-        };
-        let mut source = String::new();
-        file.take(MAX_SETTINGS_BYTES + 1)
-            .read_to_string(&mut source)
-            .map_err(|err| err.to_string())?;
-        if source.len() as u64 > MAX_SETTINGS_BYTES {
-            return Err("server.toml exceeds the configuration size limit".into());
-        }
-        Ok(source)
-    })();
-    result.unwrap_or_else(|error| {
-        moddedmc_api::warn(&format!(
-            "Create: cannot read train configuration from {}: {error}",
-            path.display()
-        ));
-        String::new()
-    })
-});
+pub(super) fn train_impacts_enabled() -> bool {
+    static ENABLED: LazyLock<bool> = LazyLock::new(|| parse_impacts(server_settings::source()));
+    *ENABLED
+}
+
+fn parse_impacts(source: &str) -> bool {
+    toml::from_str::<toml::Value>(source)
+        .ok()
+        .and_then(|root| root.get("trains")?.get("trainsCauseDamage")?.as_bool())
+        .unwrap_or(true)
+}
+
+#[cfg(test)]
+#[test]
+fn train_impacts_default_on_and_obey_the_released_server_switch() {
+    assert!(parse_impacts(""));
+    assert!(!parse_impacts("[trains]\ntrainsCauseDamage = false"));
+    assert!(parse_impacts(
+        "[trains.trainStats]\ntrainsCauseDamage = false"
+    ));
+}
 
 pub(super) static LIMITS: LazyLock<BuildLimits> =
-    LazyLock::new(|| match toml::from_str::<ServerSettings>(&SETTINGS) {
-        Ok(settings) => settings.trains.into(),
-        Err(error) => {
-            moddedmc_api::warn(&format!(
-                "Create: cannot parse train construction settings: {error}"
-            ));
-            BuildLimits::default()
-        }
-    });
+    LazyLock::new(
+        || match toml::from_str::<ServerSettings>(server_settings::source()) {
+            Ok(settings) => settings.trains.into(),
+            Err(error) => {
+                moddedmc_api::warn(&format!(
+                    "Create: cannot parse train construction settings: {error}"
+                ));
+                BuildLimits::default()
+            }
+        },
+    );
 
 /// The released Train maxSpeed/maxTurnSpeed/acceleration units per tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -190,7 +189,7 @@ fn parse_motion(source: &str) -> Option<MotionSettings> {
 }
 
 static MOTION: LazyLock<MotionSettings> = LazyLock::new(|| {
-    parse_motion(&SETTINGS).unwrap_or_else(|| {
+    parse_motion(server_settings::source()).unwrap_or_else(|| {
         moddedmc_api::warn("Create: cannot parse train motion settings");
         MotionSettings::default()
     })

@@ -1,6 +1,17 @@
 {
   "cast_peppermint": "alexscaves:moddedmc/cast_peppermint",
   "cast_sugar_hex": "alexscaves:moddedmc/cast_sugar_hex",
+  "gumball_0": "alexscaves:moddedmc/gumball_0",
+  "gumball_1": "alexscaves:moddedmc/gumball_1",
+  "gumball_2": "alexscaves:moddedmc/gumball_2",
+  "gumball_3": "alexscaves:moddedmc/gumball_3",
+  "gumball_4": "alexscaves:moddedmc/gumball_4",
+  "gumball_5": "alexscaves:moddedmc/gumball_5",
+  "gumball_6": "alexscaves:moddedmc/gumball_6",
+  "gumball_7": "alexscaves:moddedmc/gumball_7",
+  "gumball_8": "alexscaves:moddedmc/gumball_8",
+  "gumball_9": "alexscaves:moddedmc/gumball_9",
+  "gumball_10": "alexscaves:moddedmc/gumball_10",
   "melted_caramel": "alexscaves:moddedmc/melted_caramel",
   "nuclear_siren_idle": {
     "model": {"type": "minecraft:empty"}

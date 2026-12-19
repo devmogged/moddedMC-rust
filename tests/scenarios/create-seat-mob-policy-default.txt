@@ -1,0 +1,9 @@
+# The release default accepts both ordinary and non-Monster-class hostile mobs.
+mods target/mods/create.mmc
+start
+steps create-seat-mob-policy
+await-cmd 10 \bseat_policy_zombie_boards$ && execute as @e[tag=seat_policy_zombie,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say seat_policy_zombie_boards
+await-cmd 10 \bseat_policy_slime_boards$ && execute as @e[tag=seat_policy_slime,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say seat_policy_slime_boards
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

@@ -269,7 +269,7 @@ impl MixerData {
                 *active = Some(recipe);
                 return true;
             }
-            self.brew = Brew::find(world, &basin);
+            self.brew = Brew::find(world, &basin, heat);
             return self.brew.is_some();
         }
         if self.ticks >= STROKE_END {
@@ -323,9 +323,10 @@ impl MixerData {
             return true;
         }
         self.ticks += 1;
+        let heat = crate::basin_heat::at(world, offset(basin_pos, [0, -1, 0]));
         if let Some(brew) = &self.brew {
             if let Some(mut staged) = basin::Basin::load_for_processing(world, basin_pos)
-                .and_then(|basin| brew.apply(world, &basin))
+                .and_then(|basin| brew.apply(world, &basin, heat))
             {
                 let _ = staged.save(world, basin_pos);
             }
@@ -334,7 +335,6 @@ impl MixerData {
         let Some(bound) = bound else {
             return true;
         };
-        let heat = crate::basin_heat::at(world, offset(basin_pos, [0, -1, 0]));
         if let Some(mut basin) = basin::Basin::load_for_processing(world, basin_pos)
             .and_then(|basin| bound.apply(book, world, &basin, heat))
             && basin.save(world, basin_pos)

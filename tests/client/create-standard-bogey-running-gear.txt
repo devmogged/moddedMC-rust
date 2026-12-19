@@ -1,0 +1,99 @@
+# Create 6.0.10: paid small/large bogeys draw different running gear and both roll with a mounted driver.
+seed 20261210
+area -24 150 -6 24 159 8
+gamerules deterministic
+config-file ../fixtures/create-train-manual-curve/server.toml create/server.toml
+start
+bot join Builder
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd tp Builder 11.5 152 -0.5 90 35
+bot Builder await-teleport
+cmd execute if loaded -24 150 -6 if loaded 24 150 -6 if loaded -24 150 8 if loaded 24 150 8 run say running_gear_terrain_loaded
+expect running_gear_terrain_loaded$
+cmd fill -24 151 -6 24 159 8 minecraft:air
+cmd fill -24 150 -6 24 150 8 minecraft:smooth_stone
+cmd fill -22 151 1 22 151 1 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+cmd railway 6 151 1
+expect Create railway: Graphs=1
+cmd gamemode survival Builder
+cmd item replace entity Builder weapon.mainhand with create:track_station
+tick 10
+bot Builder use 9 151 1
+tick 10
+bot Builder use 11 150 2
+cmd station 11 151 2
+expect Track Station targets 9 151 1 Connected
+cmd item replace entity Builder weapon.mainhand with minecraft:air
+tick 10
+bot Builder use 11 151 2
+cmd station 11 151 2
+expect Track Station targets 9 151 1 Connected .* Assembling$
+cmd item replace entity Builder weapon.mainhand with create:railway_casing 2
+tick 10
+bot Builder use 10 151 1
+tick 10
+bot Builder use 13 151 1
+tick 10
+bot Builder use 13 151 1
+cmd execute if block 10 152 1 create:small_bogey[axis=x] if block 13 152 1 create:large_bogey[axis=x]
+expect ^Test passed$
+cmd execute unless data entity Builder Inventory[{id:"create:railway_casing"}]
+expect ^Test passed$
+cmd setblock 11 152 1 minecraft:stone
+cmd setblock 12 152 1 minecraft:stone
+cmd setblock 11 153 1 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity Builder weapon.mainhand with create:super_glue
+tick 10
+bot Builder use 10 152 1 south
+tick 10
+bot Builder use 11 153 1 south
+tick 10
+bot Builder use 11 152 1 south
+tick 10
+bot Builder use 12 152 1 south
+cmd item replace entity Builder weapon.mainhand with minecraft:air
+bot Builder input sneak
+tick 10
+bot Builder use 11 151 2
+cmd station 11 151 2
+expect Docked Carriages=1 WheelPoints=4$
+bot Builder input none
+cmd tp Builder 17.5 151 5.5
+bot Builder await-teleport
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[11.5,151,-3.25],"yaw":0,"pitch":8}
+client look_at {"pos":[11.5,151.8,1.5]}
+client-step 10 assert_display_mesh {"pos":[11,151,1],"model":"create:moddedmc/parts/bogey/small","display_radius":4,"count":1,"layers":[{"texture":"create:textures/block/bogey/frame.png","quads":106,"full_bright":false},{"texture":"create:textures/block/bogey/frame2.png","quads":112,"full_bright":false},{"texture":"create:textures/block/bogey/wheel.png","quads":40,"full_bright":false}]}
+client-step 10 assert_display_mesh {"pos":[11,151,1],"model":"create:moddedmc/parts/bogey/large","display_radius":4,"count":1,"layers":[{"texture":"create:textures/block/bogey/frame.png","quads":45,"full_bright":false},{"texture":"create:textures/block/bogey/piston.png","quads":94,"full_bright":false},{"texture":"create:textures/block/bogey/wheel.png","quads":42,"full_bright":false}]}
+client-step 10 assert_display_mesh {"pos":[11,151,1],"model":"create:moddedmc/parts/bogey/small_wheels","display_radius":4,"count":2,"layers":[{"texture":"create:textures/block/axis.png","quads":16,"full_bright":false},{"texture":"create:textures/block/axis_top.png","quads":4,"full_bright":false},{"texture":"create:textures/block/bogey/wheel.png","quads":256,"full_bright":false}]}
+client-step 10 assert_display_mesh {"pos":[11,151,1],"model":"create:moddedmc/parts/bogey/large_wheels","display_radius":4,"count":1,"layers":[{"texture":"create:textures/block/bogey/wheel.png","quads":352,"full_bright":false}]}
+client-step 10 assert_display_mesh {"pos":[11,151,1],"model":"create:moddedmc/parts/bogey/drive_belt","display_radius":4,"count":1,"layers":[{"texture":"create:textures/block/bogey/belt.png","quads":44,"full_bright":false}]}
+client-step 10 assert_display_mesh {"pos":[11,151,1],"model":"create:moddedmc/parts/bogey/drive_piston","display_radius":4,"count":1,"layers":[{"texture":"create:textures/block/bogey/piston.png","quads":152,"full_bright":false}]}
+client-step 10 assert_display_mesh {"pos":[11,151,1],"model":"create:moddedmc/parts/bogey/drive_pin","display_radius":4,"count":1,"layers":[{"texture":"create:textures/block/bogey/piston.png","quads":20,"full_bright":false}]}
+client screenshot {"name":"two-paid-bogeys-with-mounted-running-gear"}
+client camera {"pos":[11.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[11.5,151.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,151,2]}
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display] run say running_gear_driver_mounted
+expect running_gear_driver_mounted$
+# Small axles share a model and phase; the client interpolation probe deliberately rejects duplicate models.
+cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small_wheels"}}}] transformation.left_rotation[0]
+expect entity data: -?0(\.0+)?f$
+client key_press {"mapping":"key.forward","phase":"hold"}
+client-step 26 assert_item_display_interpolation {"models":["create:moddedmc/parts/bogey/large_wheels"],"ticks":22}
+cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small_wheels"}}}] transformation.left_rotation[0]
+expect entity data: -?0\.[0-9]*[1-9][0-9]*f$
+client key_press {"mapping":"key.forward","phase":"release"}
+tick 5
+cmd data get entity TestClient Pos
+cmd execute if entity @a[name=TestClient,x=-14,y=151,z=0.6,dx=21.5,dy=6,dz=1.4] run say running_gear_train_departed
+expect running_gear_train_departed$
+client assert_no_render_errors
+stop
