@@ -1,0 +1,53 @@
+# A blank marked schedule is a valid Depot item, but cannot dispatch a train.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-train
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schedule[minecraft:custom_data={BlankStationTicket:17}] 1
+bot hotbar 0
+cmd tp tester 2451.5 102.5 2450.5 0 90
+await 8 \[bot\] teleported to .*2451\.5.*2450\.5
+bot drop-item
+wait 0.3
+cmd tp tester 2451.5 101 2453.5 180 28
+await 8 \[bot\] teleported to .*2451\.5.*2453\.5
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Auto Schedule ready$ && station 2451 100 2450
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 8 \bblank_schedule_in_depot_not_ground$ && execute unless entity @e[type=minecraft:item,x=2451.5,y=101,z=2450.5,distance=..2,nbt={Item:{id:"create:schedule"}}] run say blank_schedule_in_depot_not_ground
+await-cmd 8 ^Track Station targets 2439 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 20 Docked Carriages=1 WheelPoints=2 Auto Schedule ready$ && station 2451 100 2450
+cmd tp tester 2451.5 101 2452.5 180 30
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+bot use 2451 100 2450 south
+await 8 Train Station schedule template returned
+await-cmd 8 \bblank_schedule_restituted_exactly$ && execute if data entity tester Inventory[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{BlankStationTicket:17}}}] run say blank_schedule_restituted_exactly
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+# The same unprogrammed item also uses the standard hopper menu/ingress path.
+cmd setblock 2451 101 2450 minecraft:hopper[facing=down,enabled=true]
+cmd tp tester 2451.5 101 2452.5 180 20
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+bot use 2451 101 2450 south
+bot expect inventory-within 5 menu 41
+await 8 \[bot\] expect inventory ok menu 41$
+await-cmd 8 \bblank_schedule_in_hopper_menu$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BlankStationTicket:17}}}] run say blank_schedule_in_hopper_menu
+bot inventory-click 32 shift-left
+await-cmd 8 No items were found && clear tester create:schedule 0
+bot inventory-close
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Auto Schedule ready$ && station 2451 100 2450
+await-cmd 8 ^Test passed$ && execute unless data block 2451 101 2450 Items[0]
+cmd tp tester 2451.5 101 2452.5 180 30
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+bot use 2451 100 2450 south
+await 8 Train Station schedule template returned
+await-cmd 8 \bblank_hopper_schedule_restituted_exactly$ && execute if data entity tester Inventory[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{BlankStationTicket:17}}}] run say blank_hopper_schedule_restituted_exactly
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error:
+bot quit
+stop
