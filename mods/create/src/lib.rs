@@ -691,6 +691,7 @@ impl Mod for Create {
             depot::ID,
             basin::ID,
             item_vault::ID,
+            trains::station::ID,
         ]
         .into_iter()
         .chain(logistics_port::blocks())
@@ -708,6 +709,7 @@ impl Mod for Create {
                 Some(depot::ID) => depot::comparator_output(world, pos),
                 Some(basin::ID) => basin::comparator_output(world, pos),
                 Some(item_vault::ID) => item_vault::comparator_output(world, pos, states),
+                Some(trains::station::ID) => trains::station::comparator_output(world, pos),
                 _ if toolbox::is_toolbox(state) => toolbox::comparator_output(world, pos),
                 _ => logistics_stock::logistics_comparator(world, pos, state),
             }
@@ -3749,6 +3751,10 @@ fn entity_inside(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
         return;
     }
     let Some(states) = states() else { return };
+    if states.by_id.get(&state).map(|known| known.block) == Some(trains::station::ID) {
+        trains::station::receive_landed_template(world, pos, state, entity);
+        return;
+    }
     if basin::is_basin(states, state) {
         basin::on_landed(world, pos, entity);
         return;
