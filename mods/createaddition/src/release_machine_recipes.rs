@@ -65,7 +65,9 @@ pub(crate) struct RecipeEnvelope<'a> {
 
 impl<'a> RecipeEnvelope<'a> {
     pub(crate) fn decode(raw: &'a serde_json::Value) -> Option<Self> {
-        (raw.get("type")?.as_str()? == "createaddition:charging").then_some(Self { raw })
+        (raw.get("type")?.as_str()? == "createaddition:charging"
+            && moddedmc_recipe_conditions::enabled(raw))
+        .then_some(Self { raw })
     }
 
     pub(crate) fn energy(&self) -> Option<i32> {

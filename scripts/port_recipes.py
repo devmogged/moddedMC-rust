@@ -82,6 +82,17 @@ def machine_recipe_policy(release, rules):
     found = {value.get("type") for name, (value, _) in release.data.items()
              if name.split("/")[1] == "recipe" and isinstance(value, dict)
              and isinstance(value.get("type"), str) and name not in release.issues}
+    if codec:
+        # These codecs consume the actual merged resource again at every generation. Do not
+        # emit a working-looking next-release adapter for a rule its native reader cannot model.
+        # Per-world tag contents are purposely not evaluated by the offline importer.
+        for name, (value, _) in release.data.items():
+            if (name.split("/")[1] == "recipe" and isinstance(value, dict)
+                    and value.get("type") in kinds and value.keys() & CONDITIONS):
+                try:
+                    bind(predicate(value, live_tags=True), {})
+                except ValueError as error:
+                    raise ValueError(f"{name}: unsupported machine recipe condition: {error}") from error
     if missing := set(kinds) - found:
         raise ValueError(f"machine recipe family missing in pinned release: {min(missing)}")
     return rules
@@ -248,6 +259,8 @@ def machine_envelope_module(codec, family):
         return '''
 #[derive(serde::Deserialize)]
 pub(crate) struct RawRecipe {
+    #[serde(flatten)]
+    pub(crate) conditions: moddedmc_recipe_conditions::Fields,
     #[serde(rename = "type")]
     pub(crate) recipe_type: String,
     #[serde(default)]
@@ -297,7 +310,9 @@ pub(crate) struct RecipeEnvelope<'a> {{
 
 impl<'a> RecipeEnvelope<'a> {{
     pub(crate) fn decode(raw: &'a serde_json::Value) -> Option<Self> {{
-        (raw.get("type")?.as_str()? == "{family}").then_some(Self {{ raw }})
+        (raw.get("type")?.as_str()? == "{family}"
+            && moddedmc_recipe_conditions::enabled(raw))
+        .then_some(Self {{ raw }})
     }}
 
     pub(crate) fn energy(&self) -> Option<i32> {{

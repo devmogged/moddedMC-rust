@@ -313,21 +313,8 @@ impl Book {
         }) {
             return;
         }
-        if let Some(conditions) = raw.get("neoforge:conditions") {
-            let Some(conditions) = conditions.as_array() else {
-                return;
-            };
-            if !conditions.iter().all(|condition| {
-                condition["type"] == "neoforge:mod_loaded"
-                    && condition["modid"].as_str().is_some_and(|name| {
-                        id.split_once(':')
-                            .is_some_and(|(namespace, _)| namespace == name)
-                    })
-            }) {
-                return;
-            }
-            // For the five source IE recipes, a registered IE output is the
-            // local capability check; absent output => no usable recipe.
+        if !moddedmc_recipe_conditions::enabled(raw) {
+            return;
         }
         let amount = match result.get("count") {
             Some(value) => value

@@ -597,7 +597,7 @@ fn view(pos: Pos, saved: &EntitySnapshot, tank: &Tank) -> View {
         primary_slots: 0,
         secondary_slots: 0,
         compression: false,
-        compression_width: 0,
+        compression_mask: 0,
     }
 }
 
