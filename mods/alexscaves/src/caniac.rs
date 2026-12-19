@@ -196,6 +196,7 @@ fn sweep(world: World<'_>, mob: Entity<'_>, pose: abi::EntityView, hand: usize) 
     ) else {
         return;
     };
+    let owner = crate::licowitch::live_owner(world, mob);
     let center = hand_center(pose.position, pose.body_yaw, scale, hand);
     let strong = roll < 0.1;
     let amount = damage as f32 * if strong { 1.5 } else { 1.0 };
@@ -211,6 +212,7 @@ fn sweep(world: World<'_>, mob: Entity<'_>, pose: abi::EntityView, hand: usize) 
                     || matches!(mobs.game_mode(other), Some(1 | 3))
                     || crate::mob_catalog::logical_entity_id(other) == ID
                     || mobs.allied(other, mob)
+                    || crate::licowitch::owner_spares(world, owner, other)
                 {
                     return None;
                 }
@@ -242,7 +244,16 @@ impl StatefulGoal for Combat {
                 entities::require()
                     .ok()
                     .and_then(|api| {
-                        api.with_entity(world, id, |entity| entity.flags() & ENTITY_ALIVE != 0)
+                        api.with_entity(world, id, |entity| {
+                            entity.flags() & ENTITY_ALIVE != 0
+                                && (crate::mob_catalog::logical_entity_id(entity)
+                                    == "minecraft:player"
+                                    || !crate::licowitch::owner_spares(
+                                        world,
+                                        crate::licowitch::live_owner(world, mob),
+                                        entity,
+                                    ))
+                        })
                     })
                     .unwrap_or(false)
             });

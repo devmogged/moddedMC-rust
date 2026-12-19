@@ -19,6 +19,7 @@ use crate::{
 
 pub(crate) const ID: &str = "alexscaves:licowitch";
 const WITCH: &str = "minecraft:witch";
+const OWNER_KEY: &str = "alexscaves:licowitch_owner";
 const SUMMONS: [(f32, &str); 6] = [
     (0.10, "alexscaves:candicorn"),
     (0.20, "alexscaves:gummy_bear"),
@@ -31,7 +32,9 @@ const SUMMONS: [(f32, &str); 6] = [
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::Random)?;
     content.require_extension(WorldExtension::ClipColliders)?;
-    entities::require()?.require_extension(EntitiesExtension::WorldRandom)?;
+    let entities = entities::require()?;
+    entities.require_extension(EntitiesExtension::WorldRandom)?;
+    entities.require_extension(EntitiesExtension::Data)?;
     let ai = mob_ai::require()?;
     ai.require_extension(MobAiExtension::Combat)?;
     ai.require_extension(MobAiExtension::RuntimeNavigator)?;
@@ -396,6 +399,11 @@ fn play(world: World<'_>, witch: Entity<'_>, cue: &str) {
     }
 }
 
+#[derive(Deserialize, Serialize)]
+struct Owner {
+    uuid: IntArray,
+}
+
 #[derive(Default, Deserialize, Serialize)]
 struct Possessions {
     owned: Vec<IntArray>,
@@ -445,7 +453,7 @@ fn summon_spot(world: World<'_>, target: &Target) -> Option<[f64; 3]> {
         if let Some(floor) = crate::melted_caramel::ground_below(world, [px, py, pz])
             && world
                 .clip_colliders(eyes, [floor[0], floor[1] + 1., floor[2]])
-                .is_none()
+                .is_some_and(|trace| !trace.hit)
         {
             return Some(floor);
         }
@@ -464,6 +472,10 @@ fn try_summon(world: World<'_>, witch: Entity<'_>, victim: &Target) -> bool {
         }
         let position = summon_spot(world, victim)?;
         let kind = summon_kind(world.random_float()?);
+        let owner = fastnbt::to_bytes(&Owner {
+            uuid: uuid_words(api.uuid(witch)?),
+        })
+        .ok()?;
         let id =
             api.spawn_with_reason(world, kind, position, vanilla_spawn_reason::MOB_SUMMONED)?;
         es.with_entity(world, id, |mob| {
@@ -475,7 +487,7 @@ fn try_summon(world: World<'_>, witch: Entity<'_>, victim: &Target) -> bool {
                 return false;
             };
             possessions.owned.push(uuid_words(uuid));
-            if !possessions.save(api, witch) {
+            if !mob.set_data(OWNER_KEY, &owner) || !possessions.save(api, witch) {
                 mob.discard();
                 return false;
             }
@@ -538,6 +550,29 @@ fn release_on_death(world: World<'_>, witch: Entity<'_>) {
 
 fn is_possessable(kind: &str) -> bool {
     SUMMONS.iter().any(|(_, id)| *id == kind)
+}
+
+// The offspring retains its reverse reference across close/reload. Verify the
+// caster's ownership before using it, so an unowned mob never gains protection.
+pub(crate) fn live_owner(world: World<'_>, minion: Entity<'_>) -> Option<i32> {
+    let owner = fastnbt::from_bytes::<Owner>(&minion.data(OWNER_KEY)?).ok()?;
+    let api = mobs::require().ok()?;
+    let own_uuid = api.uuid(minion)?;
+    let id = api.by_uuid(world, &read_uuid(&owner.uuid)?)?;
+    let valid = entities::require().ok()?.with_entity(world, id, |caster| {
+        api.kind(caster) == Some(ID)
+            && caster.flags() & ENTITY_ALIVE != 0
+            && Possessions::load(api, caster).contains(own_uuid)
+    })?;
+    valid.then_some(id)
+}
+
+pub(crate) fn owner_spares(world: World<'_>, owner: Option<i32>, victim: Entity<'_>) -> bool {
+    let (Some(owner), Ok(es), Ok(api)) = (owner, entities::require(), mobs::require()) else {
+        return false;
+    };
+    owner == victim.id()
+        || es.with_entity(world, owner, |witch| friendly_spell(api, witch, victim)) == Some(true)
 }
 
 pub(crate) fn friendly_spell(api: Mobs, witch: Entity<'_>, victim: Entity<'_>) -> bool {
