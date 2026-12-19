@@ -60,6 +60,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     )?;
     goals.add(reg, ID, 5, NativeGoal::LookAround)?;
     let targets = mob_ai::require_timed_goals().map_err(missing)?;
+    // The native logical-kind filter excludes Gingerbread Men from the Husk selector.
     for target in ["minecraft:player", "minecraft:husk"] {
         targets.add_target(
             reg,
@@ -194,10 +195,8 @@ impl SpellClock {
 fn target_is_eligible(witch: Entity<'_>, victim: Entity<'_>) -> bool {
     let need = native_target_predicate::VALID | native_target_predicate::CAN_ATTACK;
     victim.flags() & ENTITY_ALIVE != 0
-        && mob_ai::require_goal_control().is_ok_and(|g| g.target_predicates(witch, victim.id()) & need == need)
-        // In vanilla this is a Husk-class selector. The logical Gingerbread Man
-        // only happens to use a Husk carrier and is not an eligible Husk.
-        && logical_entity_id(victim) != "alexscaves:gingerbread_man"
+        && mob_ai::require_goal_control()
+            .is_ok_and(|g| g.target_predicates(witch, victim.id()) & need == need)
 }
 
 #[derive(Default)]
