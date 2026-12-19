@@ -40,6 +40,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Raycat's original absorption-beam presentation and posture transitions. Mid-charge target disappearance and recapture were not verified by the radiation-aid scenarios.
 - [ ] Geothermal vent neighbor-derived smoke state
 - [ ] Geothermal vent Radon bottling
+- [ ] Toxic Caves survival advancement branch: discover the biome, wade into acid with damageable ordinary armor, earn nearby credit for an actual corroding metal block, and collect Radon.
+  The [native Survival route](../tests/scenarios/alexscaves-toxic-paid-progression.txt) visits generated Toxic Caves at seed 12345, credits the genuine acid bath with ordinary boots but not Hazmat, and spends one acid bucket to rust a barrel without also rewarding a farther Survival player or closer Spectator. A capped vent refuses the marked bottles; an open vent takes one and plays the fill sound. All four advancements and the Radon survive a cold restart. The chamber is constructed for the interaction controls, not naturally generated vent evidence.
+- [ ] Toxic Caves armor corrosion: each eligible non-Hazmat armor slot has a separate five-percent one-point wear roll, honoring Creative, native durability enchantments, and the equipment break event. Acid swim sound cadence and the original client corrosion event remain separate.
 - [ ] Toxic Caves acid mixing and adjacent corrosion
   The [combined reaction](../tests/scenarios/alexscaves-acid-mix-corrosion.txt) checks that water conversion does not suppress horizontal corrosion and that barrel facing is retained.
 - [ ] Marine Snow restoration and Abyssal shell support
