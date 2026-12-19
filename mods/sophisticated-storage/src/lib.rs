@@ -359,15 +359,20 @@ impl View {
         start..start + usize::from(self.upgrade_slots)
     }
 
+    fn protected_prefix(self, page: pages::Page) -> usize {
+        let width = usize::from(self.compression_width);
+        if width == 0 {
+            return page.item_count();
+        }
+        width
+            .saturating_sub(page.range().start)
+            .min(page.item_count())
+    }
+
     fn access(self, page: pages::Page) -> Vec<Access> {
         let mut access = page.access();
         if self.compression {
-            let width = usize::from(self.compression_width);
-            let end = if width == 0 {
-                page.item_count()
-            } else {
-                width.min(page.item_count())
-            };
+            let end = self.protected_prefix(page);
             access[..end].fill(Access {
                 take: false,
                 insert: false,
@@ -389,6 +394,9 @@ impl View {
         inventory: &Inventory,
     ) -> Option<Vec<Option<Vec<u8>>>> {
         let mut stacks = page.stacks(inventory)?;
+        if self.compression {
+            page.clear_unavailable_controls(&mut stacks);
+        }
         if self.compression
             && page.index == 0
             && let Some(world) = world
@@ -409,12 +417,7 @@ impl View {
         let mut limits = page.limits(self.base_limit);
         limits[self.upgrade_range()].fill(1);
         if self.compression {
-            let width = usize::from(self.compression_width);
-            let end = if width == 0 {
-                page.item_count()
-            } else {
-                width.min(page.item_count())
-            };
+            let end = self.protected_prefix(page);
             limits[..end].fill(0);
         }
         limits
@@ -553,18 +556,17 @@ fn open_view(
     };
     let view = container.view(page);
     let width = if view.compression {
-        let Some(width) = container
-            .inventory()
-            .and_then(|inventory| compression::width(inventory.entity_data()))
-        else {
+        if view.compression_width == 0 || usize::from(view.compression_width) > container.slots() {
             return false;
-        };
-        width
+        }
+        view.protected_prefix(page)
     } else {
         0
     };
     let controls = if view.compression {
-        compression::controls(view.position, width)
+        let mut controls = compression::controls(view.position, width);
+        controls.extend(page.next_control(view.position));
+        controls
     } else {
         page.controls(view.position)
     };
@@ -579,7 +581,7 @@ fn open_view(
     };
     let name = names::menu_name(&container.snapshot.nbt);
     let mut title = if view.compression {
-        "Compression Upgrade".to_owned()
+        page.title("Compression Upgrade")
     } else {
         page.title(name.as_deref().unwrap_or(storage.name))
     };
@@ -603,9 +605,10 @@ fn open_view(
     );
     if view.compression {
         return opened
-            && inventory_menu::require_result_actions().is_ok_and(|actions| {
-                actions.allow(player, menu, view.menu_id(), (1 << width) - 1)
-            });
+            && (width == 0
+                || inventory_menu::require_result_actions().is_ok_and(|actions| {
+                    actions.allow(player, menu, view.menu_id(), (1 << width) - 1)
+                }));
     }
     if opened
         && let Some(slot) = page.filter_slot()
@@ -657,8 +660,7 @@ fn valid_menu(event: Validity<'_>) -> bool {
                 .page(view.page)
                 .is_some_and(|page| container.view(page) == view)
                 && (!view.compression
-                    || view.page == 0
-                        && container.other.is_none()
+                    || container.other.is_none()
                         && container.inventory().is_some_and(|inventory| {
                             compression::active(container.storage, inventory.entity_data())
                         }))
