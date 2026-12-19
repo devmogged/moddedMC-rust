@@ -38,6 +38,10 @@ const PAIRED: &str = "sophisticatedstorage:paired_bank";
 const SIDE: &str = "sophisticatedstorage:paired_bank_side";
 const PORTABLE: &str = "pumpkin:portable_block_entity";
 const RELOCATE_ATTEMPTS: u8 = 8;
+// An old bound Linker checks endpoint dimension before it pays, without
+// opening Data. Its legacy check must not enroll another shell in a wide bank.
+// '!' cannot begin a Minecraft dimension; this prefix is archive-wire only.
+const WIDE_DIM: &str = "!ssw1!";
 
 static SAVED: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
@@ -198,7 +202,7 @@ impl Endpoint {
         world.dimension_id() == Some(self.dimension.as_str()) && self.positions().any(|p| p == pos)
     }
 
-    fn decode(value: &Value) -> Option<Self> {
+    fn decode(value: &Value, wide: bool) -> Option<Self> {
         let Value::Compound(fields) = value else {
             return None;
         };
@@ -209,7 +213,11 @@ impl Endpoint {
             return None;
         };
         Some(Self {
-            dimension: dimension.clone(),
+            dimension: if wide {
+                dimension.strip_prefix(WIDE_DIM)?.to_owned()
+            } else {
+                dimension.clone()
+            },
             position: position.as_ref().try_into().ok()?,
             partner: match fields.get("Partner") {
                 None => None,
@@ -219,10 +227,15 @@ impl Endpoint {
         })
     }
 
-    fn encode(&self) -> Value {
+    fn encode(&self, wide: bool) -> Value {
+        let dimension = if wide {
+            format!("{WIDE_DIM}{}", self.dimension)
+        } else {
+            self.dimension.clone()
+        };
         let position = IntArray::new(self.position.to_vec());
         let mut fields = Compound::from([
-            ("Dimension".into(), Value::String(self.dimension.clone())),
+            ("Dimension".into(), Value::String(dimension)),
             ("Position".into(), Value::IntArray(position)),
         ]);
         if let Some(other) = self.partner {
@@ -300,7 +313,8 @@ impl Archive {
             let Value::ByteArray(data) = fields.get("Data")? else {
                 return None;
             };
-            let data = data.iter().map(|&byte| byte as u8).collect();
+            let data: Vec<_> = data.iter().map(|&byte| byte as u8).collect();
+            let (_, wide) = crate::inventory::bank_payload(&data);
             let Value::List(endpoints) = fields.get("Endpoints")? else {
                 return None;
             };
@@ -312,7 +326,7 @@ impl Archive {
                 let member = read_id(fields.get("Member")?)?;
                 if member > next
                     || members
-                        .insert(member, Endpoint::decode(endpoint)?)
+                        .insert(member, Endpoint::decode(endpoint, wide)?)
                         .is_some()
                 {
                     return None;
@@ -342,7 +356,7 @@ impl Archive {
             let id = i64::try_from(id).ok()?;
             let data = ByteArray::new(bank.data.iter().map(|&byte| byte as i8).collect());
                 let endpoints = bank.endpoints.iter().map(|(&id, endpoint)| {
-                    let mut endpoint = endpoint.encode();
+                    let mut endpoint = endpoint.encode(crate::inventory::bank_payload(&bank.data).1);
                     let Value::Compound(fields) = &mut endpoint else { return None };
                     fields.insert("Member".into(), Value::Long(i64::try_from(id).ok()?));
                     Some(endpoint)
@@ -568,7 +582,7 @@ impl SharedBank {
     }
 
     pub(crate) fn data(&self) -> &[u8] {
-        &self.bank().data
+        crate::inventory::bank_payload(&self.bank().data).0
     }
 
     pub(crate) fn inventory(&self) -> Option<Inventory> {
@@ -759,8 +773,8 @@ impl SharedBank {
         let saved = inventory.encode_bank(self.profile())?;
         let mut archive = self.archive.clone();
         let bank = archive.banks.get_mut(&self.id)?;
-        if fastnbt::from_bytes::<Compound>(&bank.data).ok()?
-            == fastnbt::from_bytes::<Compound>(&saved).ok()?
+        if fastnbt::from_bytes::<Compound>(crate::inventory::bank_payload(&bank.data).0).ok()?
+            == fastnbt::from_bytes::<Compound>(crate::inventory::bank_payload(&saved).0).ok()?
         {
             return Some(false);
         }

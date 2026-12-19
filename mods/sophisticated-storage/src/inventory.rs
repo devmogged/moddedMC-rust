@@ -7,6 +7,14 @@ use crate::{blocks::Storage, locking, upgrade_slots};
 // Private second item page inside a saved Ender bank only. Physical block
 // entities continue to use their ordinary, release-compatible byte slot IDs.
 const BANK_TAIL: &str = "sophisticatedstorage:bank_tail_items";
+// Deliberately not a legal NBT root type. Pre-wide packages treat Data as
+// opaque while editing other banks, and cannot open this as a smaller chest.
+const WIDE_BANK: &[u8] = b"SSW\x01";
+pub(crate) fn bank_payload(bytes: &[u8]) -> (&[u8], bool) {
+    bytes
+        .strip_prefix(WIDE_BANK)
+        .map_or((bytes, false), |inner| (inner, true))
+}
 
 pub(crate) type Compound = HashMap<String, Value>;
 
@@ -42,11 +50,13 @@ impl Inventory {
     /// A wide bank is two bounded byte-indexed lists, not one physical cell
     /// with an oversized slot declaration. All logical indices remain stable.
     pub(crate) fn read_bank(bytes: &[u8], storage: &Storage) -> Option<Self> {
-        let mut entity: Compound = fastnbt::from_bytes(bytes).ok()?;
+        let (inner, wide) = bank_payload(bytes);
+        let mut entity: Compound = fastnbt::from_bytes(inner).ok()?;
         let half = upgrade_slots::MAX_INVENTORY;
-        let total = match entity.get(upgrade_slots::INVENTORY_KEY) {
-            Some(Value::Int(n)) if *n > half as i32 => usize::try_from(*n).ok()?,
-            _ => return Self::from_storage_entity(entity, storage),
+        let total = match (wide, entity.get(upgrade_slots::INVENTORY_KEY)) {
+            (true, Some(Value::Int(n))) if *n > half as i32 => usize::try_from(*n).ok()?,
+            (true, _) | (false, Some(Value::Int(181..))) => return None,
+            (false, _) => return Self::from_storage_entity(entity, storage),
         };
         if storage.family != crate::blocks::Family::Chest || total > 2 * half {
             return None;
@@ -222,7 +232,9 @@ impl Inventory {
         self.entity.insert("Items".into(), Self::item_list(head)?);
         self.entity.insert(BANK_TAIL.into(), Self::item_list(tail)?);
         upgrade_slots::save_inventory(storage, &mut self.entity, length);
-        fastnbt::to_bytes(&self.entity).ok()
+        let mut wire = WIDE_BANK.to_vec();
+        fastnbt::to_writer(&mut wire, &self.entity).ok()?;
+        Some(wire)
     }
 
     fn item_list(slots: &[Option<Compound>]) -> Option<Value> {
@@ -740,22 +752,31 @@ mod atomic_pages {
         let decoded = Inventory::read_bank(&raw, chest).unwrap();
         assert_eq!(decoded.slots, inv.slots);
         assert!(Inventory::read_storage(&raw, chest).is_none());
-        let mut data: Compound = fastnbt::from_bytes(&raw).unwrap();
+        assert!(fastnbt::from_bytes::<Compound>(&raw).is_err());
+        let (inner, wide) = bank_payload(&raw);
+        assert!(wide);
+        assert!(Inventory::read_bank(inner, chest).is_none());
+        let mut data: Compound = fastnbt::from_bytes(inner).unwrap();
+        let wire = |data: &Compound| {
+            let mut out = WIDE_BANK.to_vec();
+            fastnbt::to_writer(&mut out, data).unwrap();
+            out
+        };
         data.remove(BANK_TAIL);
-        assert!(Inventory::read_bank(&fastnbt::to_bytes(&data).unwrap(), chest).is_none());
+        assert!(Inventory::read_bank(&wire(&data), chest).is_none());
         data.insert(
             BANK_TAIL.into(),
             Value::List(vec![
                 fastnbt::nbt!({"Slot":-1i8,"id":"minecraft:iron_ingot"}),
             ]),
         );
-        assert!(Inventory::read_bank(&fastnbt::to_bytes(&data).unwrap(), chest).is_none());
+        assert!(Inventory::read_bank(&wire(&data), chest).is_none());
         data.insert(BANK_TAIL.into(), Value::List(vec![]));
         data.insert(
             upgrade_slots::INVENTORY_KEY.into(),
             Value::Int(cap as i32 + 1),
         );
-        assert!(Inventory::read_bank(&fastnbt::to_bytes(&data).unwrap(), chest).is_none());
+        assert!(Inventory::read_bank(&wire(&data), chest).is_none());
     }
 
     #[test]
