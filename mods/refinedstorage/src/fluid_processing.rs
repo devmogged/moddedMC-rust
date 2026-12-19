@@ -38,12 +38,16 @@ pub(crate) fn supports(task: &Task<Resource>) -> bool {
         return true;
     }
     let supported = |pattern: &crate::task::TaskPattern<Resource>| {
+        // Once a task contains fluid, its external providers may also have an
+        // item-only input (e.g. a returned marked catalyst). The physical sink
+        // still has to simulate and admit all inputs in one staged operation.
         pattern.layout.external
+            && !pattern.layout.ingredients.is_empty()
             && pattern
                 .layout
                 .ingredients
                 .iter()
-                .any(|ingredient| matches!(&ingredient.inputs[..], [Resource::Fluid(_)]))
+                .all(|ingredient| !ingredient.inputs.is_empty())
     };
     let patterns = &task.patterns;
     let mut roots = patterns
@@ -60,7 +64,7 @@ pub(crate) fn supports(task: &Task<Resource>) -> bool {
         return true;
     }
     // Every non-root provider must feed exactly one next provider through
-    // an exact typed fluid. Existing before_insert/after_insert, not ordinary
+    // an exact typed resource. Existing before_insert/after_insert, not ordinary
     // disk free space, owns each dispatched intermediate across restarts.
     linear_intermediates(root, patterns.len(), patterns.iter().map(|p| &p.layout))
 }
@@ -94,10 +98,9 @@ fn linear_intermediates<'a>(
                     if produced != wanted {
                         continue;
                     }
-                    // Only exact, unambiguous fluid intermediates have the
-                    // in-task receipt path. Items may still be drawn from disk.
-                    if !matches!(wanted, Resource::Fluid(_))
-                        || ingredient.inputs.len() != 1
+                    // Both item and fluid returns use exact pre-storage
+                    // receipts. Never infer a supplier from a fuzzy alternative.
+                    if ingredient.inputs.len() != 1
                         || provider == consumer
                         || provider == root
                         || source[consumer].is_some_and(|known| known != provider)
@@ -456,20 +459,19 @@ struct PendingReceipt {
 /// Before storage, the released task may keep a dispatched child's output as
 /// its own intermediate. After storage, only actually stored stock may credit
 /// a root. Both phases are just plans until the same provider debit commits.
-pub(crate) struct FluidReceipts {
+pub(crate) struct ResourceReceipts {
     resource: Resource,
     unclaimed: u32,
     cells: Vec<PendingReceipt>,
 }
 
-impl FluidReceipts {
+impl ResourceReceipts {
     pub(crate) fn plan(
         world: World<'_>,
         net: &network::Network,
-        fluid: &crate::fluid_storage::Resource,
+        resource: Resource,
         amount: u32,
     ) -> Self {
-        let resource = Resource::Fluid(fluid.clone());
         let mut unclaimed = u64::from(amount);
         let mut cells = Vec::new();
         for site in crate::autocrafters(net) {
@@ -482,7 +484,14 @@ impl FluidReceipts {
             let Some(mut state) = autocrafting::Autocrafter::decode(&root) else {
                 continue;
             };
-            if !state.tasks.iter().any(uses_fluid) {
+            if !state.tasks.iter().any(|task| match &resource {
+                Resource::Fluid(_) => uses_fluid(task),
+                Resource::Item(_) => task.patterns.iter().any(|pattern| {
+                    !pattern.root
+                        && matches!(&pattern.progress, crate::task::Progress::External(work)
+                        if work.expected_outputs.get(&resource) > 0)
+                }),
+            }) {
                 continue;
             }
             let initial = unclaimed;
@@ -567,6 +576,43 @@ mod chain_admission {
     }
 
     #[test]
+    fn admission_follows_a_component_preserving_item_between_measured_stages() {
+        let marked = |variant| {
+            use fastnbt::Value;
+            let stack = Stack::of("minecraft:stick").unwrap();
+            let mut nbt: crate::settings::Compound = fastnbt::from_bytes(&stack.raw).unwrap();
+            nbt.insert(
+                "components".into(),
+                Value::Compound(std::collections::HashMap::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(std::collections::HashMap::from([(
+                        "PatternSeal".into(),
+                        Value::Int(variant),
+                    )])),
+                )])),
+            );
+            Resource::Item(Stack::parse(&fastnbt::to_bytes(&nbt).unwrap()).unwrap())
+        };
+        let mut middle = stage(marked(11), fluid("minecraft:water"));
+        let first = stage(fluid("minecraft:lava"), marked(11));
+        let last = stage(
+            fluid("minecraft:water"),
+            Resource::Item(Stack::of("minecraft:water_bucket").unwrap()),
+        );
+        assert!(linear_intermediates(
+            2,
+            3,
+            [&first, &middle, &last].into_iter()
+        ));
+        middle.ingredients[0].inputs[0] = marked(12);
+        assert!(!linear_intermediates(
+            2,
+            3,
+            [&first, &middle, &last].into_iter()
+        ));
+    }
+
+    #[test]
     fn links_three_external_providers_by_exact_intermediates_not_listing_order() {
         let water = fluid("minecraft:water");
         let lava = fluid("minecraft:lava");
@@ -588,7 +634,7 @@ mod chain_admission {
     }
 
     #[test]
-    fn does_not_admit_an_ambiguous_fork_or_an_item_intermediate() {
+    fn does_not_admit_an_ambiguous_fork_or_a_reverse_root_dependency() {
         let water = fluid("minecraft:water");
         let lava = fluid("minecraft:lava");
         let honey = fluid("create:honey");
