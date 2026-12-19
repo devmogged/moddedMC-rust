@@ -385,6 +385,11 @@ pub struct Blocks {
     bell_actors: Option<Vec<crate::mounted_bells::Actor>>,
     #[serde(
         default,
+        skip_serializing_if = "crate::mounted_contacts::Actors::is_empty"
+    )]
+    linear_contacts: crate::mounted_contacts::Actors,
+    #[serde(
+        default,
         skip_serializing_if = "crate::contraption_controls::DisabledActors::is_empty"
     )]
     pub(crate) disabled_actors: crate::contraption_controls::DisabledActors,
@@ -415,6 +420,19 @@ fn mail_container_slots(items: &[Value]) -> Option<HashSet<i8>> {
 }
 
 impl Blocks {
+    pub(crate) fn tick_linear_contacts(
+        &mut self,
+        world: World<'_>,
+        owner: crate::mounted_contacts::Owner,
+        frame: Frame,
+        cancelled: bool,
+    ) -> bool {
+        let mut contacts = std::mem::take(&mut self.linear_contacts);
+        let changed = contacts.tick(world, owner, self, frame, cancelled);
+        self.linear_contacts = contacts;
+        changed
+    }
+
     pub(crate) fn tick_bells(
         &mut self,
         world: World<'_>,

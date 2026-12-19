@@ -413,6 +413,10 @@ impl GantryContraption {
     }
 
     pub fn clear_displays(&mut self, world: World<'_>) {
+        crate::mounted_contacts::clear_owner(
+            world,
+            crate::mounted_contacts::Owner::Gantry(self.anchor()),
+        );
         self.blocks.clear_break_progress(world);
         self.displays.clear(world);
     }
@@ -477,6 +481,18 @@ impl GantryContraption {
         true
     }
 
+    fn update_moving_contacts(&mut self, world: World<'_>, cancelled: bool) -> bool {
+        let anchor = self.anchor();
+        let translation = FACES[usize::from(self.gantry_axis)]
+            .map(|axis| f64::from(axis) * f64::from(self.offset));
+        self.blocks.tick_linear_contacts(
+            world,
+            crate::mounted_contacts::Owner::Gantry(anchor),
+            collider::Frame::translated(anchor, translation),
+            cancelled,
+        )
+    }
+
     fn tick(
         &mut self,
         world: World<'_>,
@@ -485,6 +501,7 @@ impl GantryContraption {
         dirty: &mut bool,
     ) -> bool {
         if self.gantry_axis > 5 || self.facing > 5 || !self.offset.is_finite() {
+            self.clear_displays(world);
             return true;
         }
         let shaft = kinetics.get(self.shaft_pos()).and_then(|be| {
@@ -498,11 +515,13 @@ impl GantryContraption {
             if self.disassemble(world, checks) {
                 return true;
             }
+            *dirty |= self.update_moving_contacts(world, true);
             self.show(world);
             return false;
         };
         let speed = crate::sequenced_gearshift::limit_step(self.sequenced_offset_limit, speed);
         if speed == 0.0 {
+            *dirty |= self.update_moving_contacts(world, false);
             self.show(world);
             return false;
         }
@@ -516,6 +535,7 @@ impl GantryContraption {
         let next = axis + order * speed;
         let leaving = (axis + 0.5).floor() + 0.5 < next + 0.5;
         if (leaving != (speed * order < 0.0)) && !shaft.can_assemble_on(speed) {
+            *dirty |= self.update_moving_contacts(world, true);
             return self.disassemble(world, checks);
         }
         let direction = if speed > 0.0 {
@@ -553,6 +573,7 @@ impl GantryContraption {
         );
         *dirty |= storage_changed;
         if stalled {
+            *dirty |= self.update_moving_contacts(world, true);
             self.show(world);
             return false;
         }
@@ -560,6 +581,7 @@ impl GantryContraption {
             .blocks
             .is_colliding_with_world(world, cell, direction, &HashSet::new(), None)
         {
+            *dirty |= self.update_moving_contacts(world, true);
             return self.disassemble(world, checks);
         }
         self.offset = next_offset;
@@ -574,6 +596,7 @@ impl GantryContraption {
             translation(before),
             translation(self.offset),
         );
+        *dirty |= self.update_moving_contacts(world, false);
         self.age = self.age.saturating_add(1);
         self.show(world);
         false
