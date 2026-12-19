@@ -1,0 +1,46 @@
+# Create 6.0.10: a saturated sneak click cannot reset a pending analog redstone transition.
+mods target/mods/create.mmc
+start
+await 10 registered content block create:analog_lever
+cmd forceload add 0 0
+await-cmd 20 ^Test passed && execute if loaded 4 150 4
+cmd fill 0 148 0 8 154 8 minecraft:air
+cmd fill 0 149 0 8 149 8 minecraft:stone
+cmd setblock 4 150 4 create:analog_lever[face=floor,facing=north]
+cmd setblock 3 150 4 minecraft:redstone_wire
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 4.5 150 6.5 180 25
+await 5 Teleported tester to
+bot look 180 25
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 5 AnalogLeverInitial$ && execute if block 4 150 4 create:analog_lever[face=floor,facing=north] if block 3 150 4 minecraft:redstone_wire[power=0] run say AnalogLeverInitial
+bot use 4 150 4 up
+await 5 \[bot\] sound: (?:minecraft:)?block\.lever\.click$
+await-cmd 5 block data: 1$ && data get block 4 150 4 State
+await-cmd 5 block data: 15$ && data get block 4 150 4 ChangeTimer
+cmd tick step 15
+await-cmd 5 AnalogLeverSettledHigh$ && execute if block 3 150 4 minecraft:redstone_wire[power=1] run say AnalogLeverSettledHigh
+bot input sneak
+bot use 4 150 4 up
+await 5 \[bot\] sound: (?:minecraft:)?block\.lever\.click$
+await-cmd 5 block data: 0$ && data get block 4 150 4 State
+await-cmd 5 block data: 15$ && data get block 4 150 4 ChangeTimer
+cmd tick step 5
+await-cmd 5 block data: 10$ && data get block 4 150 4 ChangeTimer
+bot use 4 150 4 up
+await 5 \[bot\] sound: (?:minecraft:)?block\.lever\.click$
+await-cmd 5 block data: 0$ && data get block 4 150 4 State
+await-cmd 5 block data: 10$ && data get block 4 150 4 ChangeTimer
+cmd tick step 9
+await-cmd 5 AnalogLeverBeforeDeadline$ && execute if block 3 150 4 minecraft:redstone_wire[power=1] run say AnalogLeverBeforeDeadline
+await-cmd 5 block data: 1$ && data get block 4 150 4 ChangeTimer
+cmd tick step 1
+await-cmd 5 AnalogLeverOnDeadline$ && execute if block 3 150 4 minecraft:redstone_wire[power=0] run say AnalogLeverOnDeadline
+await-cmd 5 block data: 0$ && data get block 4 150 4 ChangeTimer
+bot input none
+cmd tick unfreeze
+reject-log (?i)panicked|trapped|\[bot\] error
+stop
