@@ -32,8 +32,6 @@ use super::{
 };
 use crate::{DISPLAYS, ENTITIES, door_control::DoorControl, offset};
 
-// The stock driver's straight throttle is three quarters of train top speed.
-const MANUAL_SPEED_SCALE: f64 = 0.75;
 const ARRIVAL_EPSILON: f64 = 1.0e-6;
 const SWITCH_UPDATE_INTERVAL: u64 = 10;
 pub(super) const SIGNAL_CLEARANCE: f64 = 1.0 / 8.0;
@@ -1604,6 +1602,24 @@ impl TrainRuntime {
     }
 }
 
+/// Released manual control applies the current itinerary throttle to the
+/// configured straight limit, then caps it by the cab's local turn/slow limit.
+fn manual_speed_cap(straight: f64, turn: Option<f64>, throttle: f64, slow: bool) -> f64 {
+    let cap = turn.unwrap_or(straight) * if slow { 0.25 } else { 1.0 };
+    cap.min(straight * throttle)
+}
+
+#[cfg(test)]
+#[test]
+fn manual_motion_caps_curves_reverse_and_carried_throttle_independently() {
+    assert_eq!(manual_speed_cap(0.0, Some(0.5), 1.0, false), 0.0);
+    assert_eq!(manual_speed_cap(0.5, None, 0.5, false), 0.25);
+    assert_eq!(manual_speed_cap(0.125, Some(0.25), 1.0, false), 0.125);
+    assert_eq!(manual_speed_cap(2.0, Some(0.5), 1.0, false), 0.5);
+    assert_eq!(manual_speed_cap(2.0, Some(0.5), 1.0, true), 0.125);
+    assert_eq!(manual_speed_cap(2.0, Some(0.5), 0.03125, true), 0.0625);
+}
+
 #[allow(clippy::too_many_arguments)]
 fn tick_driver(
     world: World<'_>,
@@ -1652,10 +1668,17 @@ fn tick_driver(
     } else {
         driver.forward
     };
-    let on_turn = [train.end_wheel(true), train.end_wheel(false)]
+    // The cab follows its own carriage's leading and trailing edges. A trailer
+    // still in the bend does not keep a different cab at the turn limit.
+    let on_turn = train.carriages.get(driver.carriage).is_some_and(|cab| {
+        [
+            cab.wheels.first().and_then(|wheels| wheels.first()),
+            cab.wheels.last().and_then(|wheels| wheels.last()),
+        ]
         .into_iter()
         .flatten()
-        .any(|point| point.edge(graph).is_some_and(|edge| edge.turn.is_some()));
+        .any(|point| point.edge(graph).is_some_and(|edge| edge.turn.is_some()))
+    });
     if throttle != 0.0 {
         fuel::burn(train, !forward);
     }
@@ -1669,18 +1692,19 @@ fn tick_driver(
             vehicle.exhaust_driver(player, driver.speed);
         });
     }
-    let mut top_speed = if on_turn {
-        fuel::speed_limit(train, true)
-    } else {
-        fuel::speed_limit(train, false) * MANUAL_SPEED_SCALE
-    };
-    if driver
+    let straight = fuel::speed_limit(train, false) * super::build_limits::manual_speed_modifier();
+    let slow = driver
         .remote
-        .map_or(throttle < 0.0, |remote| remote.input.slow)
-    {
-        top_speed *= 0.25;
+        .map_or(throttle * cab_sign < 0.0, |remote| remote.input.slow);
+    let top_speed = manual_speed_cap(
+        straight,
+        on_turn.then(|| fuel::speed_limit(train, true)),
+        train.throttle,
+        slow,
+    );
+    if slow {
         driver.reversing =
-            driver.remote.is_none() && !jump && driver.seat != 0 && driver.speed <= 0.0;
+            driver.remote.is_none() && !jump && driver.seat != 0 && driver.speed * cab_sign <= 0.0;
     }
     let braking_distance = fuel::braking_distance(train, driver.speed);
     let stop = if jump {
@@ -1764,7 +1788,7 @@ fn tick_driver(
         target = 0.0;
     }
     if let Some((_, distance)) = buffer {
-        let slowdown = fuel::speed_limit(train, false) * MANUAL_SPEED_SCALE * distance / 10.0;
+        let slowdown = straight * distance / 10.0;
         if distance < 10.0 && slowdown < driver.speed.abs() {
             driver.speed += (slowdown - driver.speed.abs()) * 0.5 * driver.speed.signum();
         } else if distance <= braking_distance {
