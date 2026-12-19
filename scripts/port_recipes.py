@@ -317,9 +317,23 @@ impl<'a> RecipeEnvelope<'a> {{
 def machine_codec_module(rules):
     if selected := selected_machine_codec(rules):
         codec, family, ingredient, result = selected
+        level_rule = "Positive" if codec == "charging" else "NonNegative"
+        template = f"""
+pub(crate) fn result_template(
+    id: &str,
+    components: Option<&serde_json::Value>,
+) -> Option<moddedmc_processing_results::ItemTemplate> {{
+    moddedmc_processing_results::item_template(
+        id,
+        components,
+        moddedmc_processing_results::EnchantmentLevels::{level_rule},
+    )
+}}
+"""
         return (machine_ingredient_module(ingredient)
                 + machine_result_module(result)
                 + machine_envelope_module(codec, family)
+                + template
                 + """
 // Create ProcessingOutput rolls each nominal result unit, before any machine batch multiplier.
 pub(crate) fn roll_processing_count(

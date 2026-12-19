@@ -86,6 +86,17 @@ impl<'a> RecipeEnvelope<'a> {
     }
 }
 
+pub(crate) fn result_template(
+    id: &str,
+    components: Option<&serde_json::Value>,
+) -> Option<moddedmc_processing_results::ItemTemplate> {
+    moddedmc_processing_results::item_template(
+        id,
+        components,
+        moddedmc_processing_results::EnchantmentLevels::NonNegative,
+    )
+}
+
 // Create ProcessingOutput rolls each nominal result unit, before any machine batch multiplier.
 pub(crate) fn roll_processing_count(
     count: i32,
