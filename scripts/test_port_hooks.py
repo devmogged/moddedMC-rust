@@ -81,6 +81,34 @@ SOURCES = {
 
 
 class BindingSelectionTest(unittest.TestCase):
+    @unittest.skipUnless(
+        (Path(__file__).resolve().parent.parent / "mods/create/hook-checks.json").is_file(),
+        "mods/create/hook-checks.json is not checked out in sparse CI",
+    )
+    def test_release_redstone_bindings_do_not_claim_runtime_or_match_wrong_overload(self):
+        mapping = port_hooks.aliases()
+        owner = "com/simibubi/create/content/redstone/analogLever/AnalogLeverBlock"
+        parent = "net/minecraft/world/level/block/FaceAttachedHorizontalDirectionalBlock"
+        method = ("getDirectSignal(Lnet/minecraft/world/level/block/state/BlockState;"
+                  "Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;"
+                  "Lnet/minecraft/core/Direction;)I")
+        exact = dict(owner=owner, method=method, kind="override",
+                     targets=[parent + "." + method])
+        wrong = dict(exact, method=method[:-1] + "J",
+                     targets=[parent + "." + method[:-1] + "J"])
+        row = dict(port="mods/create", hooks=[exact, wrong], registrations=[])
+        port_actions.bind(row)
+        triage = port_hooks.triage(row, mapping)
+        self.assertEqual(triage[port_actions.key(exact)]["operations"],
+                         ["moddedmc:interaction.on_redstone"])
+        self.assertEqual(triage[port_actions.key(exact)]["evidence"], "linked")
+        self.assertEqual(triage[port_actions.key(exact)]["activity"], "unknown")
+        self.assertEqual(triage[port_actions.key(wrong)]["sdk_review"], "unmapped")
+        self.assertEqual(triage[port_actions.key(wrong)]["evidence"], "unobserved")
+        self.assertEqual(row["actions"][port_actions.key(exact)]["scenarios"], ["create-analog-lever"])
+        port_hooks.select([row], ["mechanic:Create/Displays and redstone controls"])
+        self.assertEqual(row["hooks"], [exact])
+
     def test_body_effect_is_separate_from_hook_registration_and_needs_server_evidence(self):
         call = "net/minecraft/world/entity/player/Player.causeFoodExhaustion(F)V"
         sample = dict(method="use()V", kind="override", targets=["base"], calls=[call])
@@ -359,13 +387,44 @@ class HookTest(JavaFixture):
             self.assertEqual(checks["other"]["status"], "unobserved")
             # A partially known target list still needs review, even if the
             # known targets happen to have a single alias between them.
-            with patch.dict(task, sdk_review="ambiguous"):
+            native = "moddedmc:mob_ai.on_hurt"
+            with (patch.dict(task, native_operation=native),
+                  patch.dict(row["actions"][site], native_operation=native)):
+                # An already validated name refines a positive exact link,
+                # not a partial, mixed, or otherwise unusable mapping.
                 port_plan.factory_checks([output], row)
-                self.assertEqual(output["checks"]["limit"]["status"], "ambiguous")
-                with patch.dict(task, native_operation="moddedmc:mob_ai.on_hurt"):
+                self.assertEqual(output["checks"]["limit"]["sdk"], [native])
+                self.assertEqual(output["checks"]["limit"]["status"], "linked")
+                self.assertEqual(output["checks"]["limit"]["scenarios"], ["cargo"])
+                for fields, status in [
+                    ({"sdk_review": "ambiguous"}, "ambiguous"),
+                    ({"kinds": ["override", "subscriber"]}, "ambiguous"),
+                    ({"activity": "disabled"}, "disabled"),
+                    ({"activity": "client_only"}, "client_only"),
+                    ({"activity": "load"}, "load"),
+                    ({"evidence": "stale"}, "stale"),
+                    ({"evidence": "unobserved"}, "unlinked"),
+                ]:
+                    with self.subTest(fields=fields), patch.dict(task, fields):
+                        port_plan.factory_checks([output], row)
+                        self.assertEqual(output["checks"]["limit"]["status"], status)
+                        self.assertNotIn(native, output["checks"]["limit"]["sdk"])
+                        self.assertNotIn("native_operation", output["checks"]["limit"])
+                        self.assertNotIn("scenarios", output["checks"]["limit"])
+                with patch.dict(row["modules"], {hook["owner"]: {"enabledByDefault": False}}):
                     port_plan.factory_checks([output], row)
-                    self.assertEqual(output["checks"]["limit"]["sdk"], ["moddedmc:mob_ai.on_hurt"])
-                    self.assertEqual(output["checks"]["limit"]["status"], "linked")
+                    self.assertEqual(output["checks"]["limit"]["status"], "unlinked")
+                    self.assertEqual(output["checks"]["limit"]["module_default"], "disabled")
+                    self.assertNotIn("scenarios", output["checks"]["limit"])
+                with patch.dict(row["actions"][site], native_operation="moddedmc:other.hook"):
+                    port_plan.factory_checks([output], row)
+                    self.assertEqual(output["checks"]["limit"]["status"], "unlinked")
+                    self.assertNotIn("scenarios", output["checks"]["limit"])
+                with patch.dict(row["actions"][site], scenarios=[]):
+                    port_plan.factory_checks([output], row)
+                    self.assertEqual(output["checks"]["limit"]["status"], "unlinked")
+                    self.assertNotIn("native_operation", output["checks"]["limit"])
+                    self.assertNotIn("scenarios", output["checks"]["limit"])
             with patch.dict(task, evidence="stale"):
                 port_plan.factory_checks([output], row)
                 self.assertEqual(output["checks"]["limit"]["status"], "stale")

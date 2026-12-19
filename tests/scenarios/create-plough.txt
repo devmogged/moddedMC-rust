@@ -48,8 +48,7 @@ cmd data get block 2620 101 2620 Piston.Contraption.Blocks.Actors[0].Plough
 wait 0.3
 expect block data: 1b
 cmd save-all flush
-wait 0.5
-expect Saved the game
+await 25 Saved the game
 stop
 start
 botstart tester
@@ -73,9 +72,7 @@ cmd data get block 2626 102 2620 Items[0].id
 cmd data get block 2626 102 2620 Items[0].count
 wait 0.4
 expect-all block data: "minecraft:snowball" && block data: 5$
-cmd save-all flush
-wait 0.75
-expect Saved the game
+# The waited-for clean stop already saves the settled position and chest.
 stop
 start
 botstart tester

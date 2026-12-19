@@ -1,0 +1,13 @@
+{
+  "type": "createaddition:liquid_burning",
+  "ingredients": [
+    {
+      "type": "neoforge:single",
+      "fluid": "railways:paint",
+      "amount": 1000
+    }
+  ],
+  "burn_time": 180000,
+  "superheated": true,
+  "results": []
+}

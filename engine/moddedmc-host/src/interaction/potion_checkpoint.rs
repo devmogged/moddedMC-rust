@@ -5,7 +5,7 @@ use crate::{
     menu_checkpoint::{
         self, DropPlan,
         transfer::{
-            Edit, Storage, Target, Transfer,
+            Edit, ReplayError, Storage, Target, Transfer,
             block::{ContentEntitySettlement, decode_participant, wait, with_fenced_content},
             entity::{self, LiveEntityStorage},
             player::{
@@ -87,7 +87,7 @@ pub unsafe extern "C" fn finish_placed_cells(
     {
         return false;
     }
-    // SAFETY: the world, player and count initialized descriptors are borrowed for this call.
+    // SAFETY: the world, target and count initialized descriptors are borrowed for this call.
     let (Some(world), Some(base), Some(source), Some(stack)) = (
         unsafe { content::world(raw_world) },
         unsafe { content::entity(raw) },
@@ -99,21 +99,28 @@ pub unsafe extern "C" fn finish_placed_cells(
     ) else {
         return false;
     };
-    let Some(player) = base.get_player() else {
-        return false;
-    };
+    let actor = base.get_entity();
     if stack.item_count != 1
-        || player.is_creative()
-        || player.is_spectator()
-        || !player.living_entity.is_alive()
-        || player.get_entity().is_removed()
-        || crate::interaction::has_staged_hand_use(player)
-        || !std::ptr::eq(world, player.world().as_ref())
+        || base
+            .get_living_entity()
+            .is_none_or(|living| !living.is_alive())
+        || actor.is_removed()
+        || !std::ptr::eq(world, actor.world.load().as_ref())
     {
         return false;
     }
-    if return_food_container {
-        return crate::player_transactions::finish_placed_food(world, player, &stack, source);
+    if let Some(player) = base.get_player() {
+        if player.is_creative()
+            || player.is_spectator()
+            || crate::interaction::has_staged_hand_use(player)
+        {
+            return false;
+        }
+        if return_food_container {
+            return crate::player_transactions::finish_placed_food(world, player, &stack, source);
+        }
+    } else if return_food_container {
+        return false;
     }
     finish_source(world, base, stack, false, Source::Placed(source), false)
 }
@@ -226,6 +233,11 @@ fn finish_source(
         && stack.item == &Item::GOLDEN_APPLE
         && let Some(villager) = base.cast_any().downcast_ref::<ZombieVillagerEntity>()
     {
+        // A registered mob may use this vanilla carrier without being a
+        // vanilla zombie villager. Placed automation must not convert it.
+        if matches!(&source, Source::Placed(_)) && crate::mobs::registered_kind(base).is_some() {
+            return false;
+        }
         return villager.can_cure()
             && commit_native_use(
                 world,
@@ -354,9 +366,45 @@ fn settle_placed(world: &World, source: &[ContentEntitySettlement], output: Opti
     let Some(gate) = world.try_entity_checkpoint() else {
         return false;
     };
+    settle_placed_fenced(world, &gate, source, output, None)
+}
+
+// Placed Alchemy uses both existing storage participants under one entity
+// checkpoint. Reacquiring the gate or routing mob records to cell storage
+// would refuse a valid animal drink.
+struct PlacedActor<'a, 'world, 'gate> {
+    actor: &'a mut LiveEntityStorage<'world, 'gate>,
+    cells: &'a mut dyn Storage,
+}
+
+impl Storage for PlacedActor<'_, '_, '_> {
+    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        if *target == Target::Entity(self.actor.id) {
+            self.actor.read(target)
+        } else {
+            self.cells.read(target)
+        }
+    }
+
+    fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
+        if edit.target == Target::Entity(self.actor.id) {
+            self.actor.apply(edit)
+        } else {
+            self.cells.apply(edit)
+        }
+    }
+}
+
+fn settle_placed_fenced(
+    world: &World,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    source: &[ContentEntitySettlement],
+    output: Option<Edit>,
+    entity: Option<&mut LiveEntityStorage<'_, '_>>,
+) -> bool {
     with_fenced_content(
         world,
-        &gate,
+        gate,
         &[],
         source,
         |server, _, _, _, mut edits, storage| {
@@ -366,9 +414,23 @@ fn settle_placed(world: &World, source: &[ContentEntitySettlement], output: Opti
                 edits,
             };
             let path = saved_data::world_save_path(world);
-            match crate::player_transactions::commit_with_publications(
-                &path, &transfer, world, server, storage,
-            ) {
+            let result = if let Some(actor) = entity {
+                crate::player_transactions::commit_with_publications(
+                    &path,
+                    &transfer,
+                    world,
+                    server,
+                    &mut PlacedActor {
+                        actor,
+                        cells: storage,
+                    },
+                )
+            } else {
+                crate::player_transactions::commit_with_publications(
+                    &path, &transfer, world, server, storage,
+                )
+            };
+            match result {
                 TransferOutcome::Rejected(_) => false,
                 TransferOutcome::Applied => true,
                 TransferOutcome::CommittedPending(_) => {
@@ -496,7 +558,12 @@ fn commit_potion(
                 before: Some(entity::encode(&storage.dimension, id, &record)?),
                 after: Some(entity::encode(&storage.dimension, id, &next)?),
             });
-            Some(settle(world, source, actor, &mut storage))
+            Some(match source {
+                Source::Placed(source) => {
+                    settle_placed_fenced(world, &gate, &source, actor, Some(&mut storage))
+                }
+                Source::Archive(_) => settle(world, source, actor, &mut storage),
+            })
         };
         attempt().unwrap_or(false)
     })

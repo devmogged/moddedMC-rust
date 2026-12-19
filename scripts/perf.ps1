@@ -226,11 +226,11 @@ try {
     if (-not $vanilla) { $manifest.tick_report_interval = [int]$env:MODDEDMC_TICK_STATS }
     $env:MODDEDMC_BOT_BENCH = '1'
     $effectiveFlags = if ($Companion) {
-        [uint32]65535
+        [uint32]131071
     } elseif ($env:MODDEDMC_BOT_COMPANION_FLAGS) {
         [uint32]$env:MODDEDMC_BOT_COMPANION_FLAGS
     } else {
-        [uint32]15873
+        [uint32]81409
     }
     if ($Uncompressed) {
         $effectiveFlags = [uint32]($effectiveFlags -band (-bnot 2048))

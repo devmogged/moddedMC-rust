@@ -1,0 +1,88 @@
+# Check a real stationary drill and retained paid storage cargo, not /setblock destroy.
+mods target/mods/create.mmc target/mods/sophisticated-storage.mmc target/fixtures/host_non_player_break_output_fixture.dll
+config-file ../fixtures/sophisticated-storage-auto-packed/common.json sophisticated-storage/common.json
+start
+await 40 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 2576 2576 2591 2591
+await-cmd 30 ^Test passed$ && execute if loaded 2582 100 2580
+cmd fill 2577 99 2577 2587 108 2587 minecraft:air
+cmd fill 2577 99 2577 2587 99 2587 minecraft:stone
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2582.5 100 2582.5
+await 10 \[bot\] teleported to .*2582\.5
+cmd gamemode survival tester
+cmd setblock 2580 100 2580 create:creative_motor[facing=east]
+cmd kinetics 2580 100 2580 0
+cmd setblock 2582 100 2580 minecraft:stone
+cmd item replace entity tester hotbar.0 with create:mechanical_drill
+bot hotbar 0
+wait 0.5
+bot place 2580 100 2580 east
+await-cmd 8 ^Test passed$ && execute if block 2581 100 2580 create:mechanical_drill[facing=east] unless data entity tester Inventory[{Slot:0b,id:"create:mechanical_drill"}]
+cmd kinetics 2580 100 2580 -128
+await-cmd 15 ^Test passed\. Count: 1$ && execute if block 2582 100 2580 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cobblestone"}}]
+cmd kinetics 2580 100 2580 0
+cmd setblock 2582 100 2580 minecraft:iron_ore
+cmd kinetics 2580 100 2580 -128
+await-cmd 15 ^Test passed\. Count: 1$ && execute if block 2582 100 2580 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:raw_iron",count:1}}]
+cmd kinetics 2580 100 2580 0
+cmd setblock 2582 100 2580 abi_scopedbreak:deny
+cmd kinetics 2580 100 2580 -128
+await 15 abi scopedbreak deny
+await-cmd 6 ^Test passed$ && execute if block 2582 100 2580 abi_scopedbreak:deny unless entity @e[type=minecraft:item,nbt={Item:{id:"abi_scopedbreak:deny"}}]
+cmd kinetics 2580 100 2580 0
+# This block entity owns its break. With no partner, its real callback refuses
+# the requested payout. A refusal must leave the shell and produce nothing.
+cmd setblock 2582 100 2580 abi_scopedbreak:lower
+cmd kinetics 2580 100 2580 -128
+await 15 abi scopedbreak drop=true explosion=false .*committed=false
+await-cmd 8 ^Test passed$ && execute if block 2582 100 2580 abi_scopedbreak:lower unless entity @e[type=minecraft:item,nbt={Item:{id:"abi_scopedbreak:lower"}}]
+cmd kinetics 2580 100 2580 0
+cmd setblock 2582 100 2580 minecraft:air
+# Normal controls have already been observed. Keep their drops apart from the
+# inventory slot used to recover the paid portable barrel below.
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:cobblestone"}}]
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:raw_iron"}}]
+cmd clear tester minecraft:cobblestone
+cmd clear tester minecraft:raw_iron
+cmd item replace entity tester hotbar.1 with sophisticatedstorage:barrel
+bot hotbar 1
+wait 0.5
+bot place 2582 99 2580 up
+await-cmd 8 ^Test passed$ && execute if block 2582 100 2580 sophisticatedstorage:barrel unless data entity tester Inventory[{Slot:1b,id:"sophisticatedstorage:barrel"}]
+cmd data merge block 2582 100 2580 {Items:[{Slot:26b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{MachineStock:1}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{MachineSlot:2}}}]}
+cmd tp tester 2586.5 100 2584.5
+await 8 \[bot\] teleported to .*2586\.5
+cmd kinetics 2580 100 2580 -128
+await-cmd 15 ^Test passed$ && execute if block 2582 100 2580 minecraft:air
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:item_model":"sophisticatedstorage:packed_storage","minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:26b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{MachineStock:1}}}],UpgradeItems:[{id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{MachineSlot:2}}}]}}}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:filter_upgrade"}}]
+# Physically pick up and re-place the same shell away from the drill, before
+# checking its retained inventory through an ordinary menu after a restart.
+cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}},limit=1]
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity" unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}]
+cmd tp tester 2585.5 100 2583.5
+await 10 \[bot\] teleported to .*2585\.5
+bot hotbar 0
+bot place 2585 99 2581 up
+await-cmd 10 ^Test passed$ && execute if block 2585 100 2581 sophisticatedstorage:barrel if data block 2585 100 2581 Items[{Slot:26b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{MachineStock:1}}}] if data block 2585 100 2581 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{MachineSlot:2}}}] unless data entity tester Inventory[{Slot:0b}]
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 2585 100 2581
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2585.5 100 2583.5
+await 10 \[bot\] teleported to .*2585\.5
+bot hotbar 8
+bot use 2585 100 2581 south
+bot expect inventory-within 10 slot 26 minecraft:diamond 11
+bot inventory-click 26 swap-3
+bot expect inventory-within 10 slot 26 minecraft:air 0
+await 12 \[bot\] expect inventory ok slot 26 air 0
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:3b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{MachineStock:1}}}] if data block 2585 100 2581 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{MachineSlot:2}}}] unless data block 2585 100 2581 Items[0]
+bot quit
+stop

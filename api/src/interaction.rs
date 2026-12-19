@@ -228,13 +228,13 @@ pub fn require_placed_consumable_cells() -> Result<PlacedConsumableCells, Interf
 }
 
 impl PlacedConsumableCells {
-    /// Consume a single detached item for a player. Debit the source in the
-    /// replacements. Either account for its remainder there or, for food,
-    /// set `return_food_container` to give the whole remainder to the player.
+    /// Consume a single detached item for a live target in this world's tick.
+    /// Debit the source and account for its remainder in the replacements.
+    /// The food fallback gives a remainder to a player only.
     pub fn finish(
         self,
         world: World<'_>,
-        player: Entity<'_>,
+        target: Entity<'_>,
         stack: &[u8],
         cells: &[crate::multi_entity_cas::Participant<'_>],
         return_food_container: bool,
@@ -246,7 +246,7 @@ impl PlacedConsumableCells {
         unsafe {
             (self.0.finish_cells)(
                 world.raw(),
-                player.raw(),
+                target.raw(),
                 abi::Str::new(stack),
                 cells.as_ptr(),
                 cells.len(),
@@ -1401,6 +1401,25 @@ pub struct UseMob<'a> {
     raw_player: abi::EntityRef,
     raw_mob: abi::EntityRef,
     api: InterfacePrefix<abi::InteractionV1>,
+}
+
+impl UseMob<'_> {
+    /// The exact entity-relative hit and native target facing for this click.
+    pub fn hit(&self) -> Option<abi::EntityUseHit> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::InteractionV1, entity_use_hit))?;
+        let mut result = abi::EntityUseHit::default();
+        // SAFETY: the target, hand and output are borrowed for this callback.
+        unsafe {
+            ((&raw const (*api).entity_use_hit).read())(
+                self.raw_mob,
+                self.stack.raw,
+                &raw mut result,
+            )
+        }
+        .then_some(result)
+    }
 }
 
 /// Vanilla `Mob.mobInteract`; anything but `Pass` ends the click there.

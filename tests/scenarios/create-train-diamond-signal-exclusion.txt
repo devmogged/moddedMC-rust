@@ -1,0 +1,164 @@
+# Two independent Create graphs share an at-grade diamond, never a turnout.
+# A northbound train owns its whole signalled crossing section; the other
+# paid timetable must wait off the diamond, including after cold restart.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2446.5 101 2447.5
+await-cmd 20 \bdiamond_loaded$ && execute if loaded 2432 99 2438 if loaded 2460 100 2449 if loaded 2444 100 2459 run say diamond_loaded
+cmd fill 2432 100 2438 2460 107 2460 minecraft:air
+cmd fill 2432 99 2438 2460 99 2460 minecraft:stone
+cmd fill 2436 100 2449 2456 100 2449 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill 2444 100 2440 2444 100 2459 create:track[shape=zo,turn=false,waterlogged=false]
+cmd setblock 2444 100 2449 create:track[shape=cr_o,turn=false,waterlogged=false]
+await-cmd 12 Create railway: Graphs=2 .* Curves=0$ && railway 2444 100 2449
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:track_signal 4
+
+# East-to-west pair, both boundaries facing actual travel.
+cmd tp tester 2447.5 101 2447.5 90 35
+wait 0.5
+bot use 2447 100 2449
+wait 0.5
+bot use 2447 99 2451
+await-cmd 8 Train Signal targets 2447 100 2449 Entry Green Powered=false$ && trainsignal 2447 100 2451
+cmd tp tester 2441.5 101 2447.5 90 35
+wait 0.5
+bot use 2441 100 2449
+wait 0.5
+bot use 2441 99 2451
+await-cmd 8 Train Signal targets 2441 100 2449 Entry Green Powered=false$ && trainsignal 2441 100 2451
+
+# South-to-north boundaries are on an independent straight graph.
+cmd tp tester 2446.5 101 2454.5 180 35
+wait 0.5
+bot use 2444 100 2453
+wait 0.5
+bot use 2446 99 2453
+await-cmd 8 Train Signal targets 2444 100 2453 Entry Green Powered=false$ && trainsignal 2446 100 2453
+cmd tp tester 2446.5 101 2445.5 180 35
+wait 0.5
+bot use 2444 100 2444
+wait 0.5
+bot use 2446 99 2444
+await-cmd 8 Train Signal targets 2444 100 2444 Entry Green Powered=false$ && trainsignal 2446 100 2444
+await-cmd 8 No items were found && clear tester create:track_signal 0
+
+# Build and pay for the real northbound crossing owner.
+cmd item replace entity tester weapon.mainhand with create:track_station 4
+cmd tp tester 2446.5 101 2448.5 180 35
+wait 0.6
+bot use 2444 100 2446
+wait 0.5
+bot use 2445 99 2448
+await-cmd 10 Track Station targets 2444 100 2446 Connected && station 2445 100 2448
+cmd tp tester 2446.5 101 2442.5 180 35
+wait 0.6
+bot use 2444 100 2441
+wait 0.5
+bot use 2445 99 2442
+await-cmd 10 Track Station targets 2444 100 2441 Connected && station 2445 100 2442
+cmd tp tester 2446.7 101 2448.5 90 35
+wait 0.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot use 2445 100 2448
+await-cmd 8 Assembling$ && station 2445 100 2448
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+wait 0.5
+bot use 2444 100 2447
+await-cmd 8 ^Test passed$ && execute if block 2444 101 2447 create:small_bogey[axis=z]
+cmd setblock 2444 102 2447 create:controls[facing=south,open=false,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:super_glue
+wait 0.5
+bot use 2444 101 2447 east
+wait 0.5
+bot use 2444 102 2447 east
+await-cmd 8 \bdiamond_north_train_glued$ && execute if entity @e[type=minecraft:marker,x=2444.5,y=101,z=2447.5,distance=..0.25] run say diamond_north_train_glued
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2445 100 2448
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2445 100 2448
+bot input none
+await-cmd 8 Train Signal targets 2444 100 2453 Entry Red Powered=false$ && trainsignal 2446 100 2453
+await-cmd 8 Train Signal targets 2447 100 2449 Entry Red Powered=false$ && trainsignal 2447 100 2451
+await-cmd 8 Train Signal targets 2441 100 2449 Entry Green Powered=false$ && trainsignal 2441 100 2451
+
+# The westbound timetable is not on the perpendicular path and cannot turn.
+cmd item replace entity tester weapon.mainhand with create:track_station 2
+cmd tp tester 2440.5 101 2447.5 90 35
+wait 0.75
+bot use 2438 100 2449
+wait 0.5
+bot use 2440 99 2450
+await-cmd 10 Track Station targets 2438 100 2449 Connected && station 2440 100 2450
+cmd tp tester 2451.5 101 2447.5 90 35
+wait 0.75
+bot use 2449 100 2449
+wait 0.5
+bot use 2451 99 2450
+await-cmd 10 Track Station targets 2449 100 2449 Connected && station 2451 100 2450
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use 2451 100 2450
+await-cmd 8 Assembling$ && station 2451 100 2450
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+wait 0.5
+bot use 2450 100 2449
+await-cmd 8 ^Test passed$ && execute if block 2450 101 2449 create:small_bogey[axis=x]
+cmd setblock 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:super_glue
+wait 0.5
+bot use 2450 101 2449 south
+wait 0.5
+bot use 2450 102 2449 south
+await-cmd 8 \bdiamond_west_train_glued$ && execute if entity @e[type=minecraft:marker,x=2450.5,y=101,z=2449.5,distance=..0.25] run say diamond_west_train_glued
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2451 100 2450
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+bot input none
+cmd item replace entity tester weapon.mainhand with create:schedule[minecraft:custom_data={DiamondWest:51}] 1
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot use 2440 100 2450
+await 8 Destination selected
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await 8 One-way schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 22 \bdiamond_west_held_warm$ && execute if entity @e[type=minecraft:item_display,x=2449.4,y=100,z=2449.5,distance=..0.55,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say diamond_west_held_warm
+await-cmd 8 Train Signal targets 2447 100 2449 Entry Red Powered=false$ && trainsignal 2447 100 2451
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 10 Docked Carriages=1 WheelPoints=2$ && station 2445 100 2448
+await-cmd 8 Train Signal targets 2447 100 2449 Entry Red Powered=false$ && trainsignal 2447 100 2451
+await-cmd 20 \bdiamond_west_held_cold$ && execute if loaded 2447 100 2451 if entity @e[type=minecraft:item_display,x=2447.75,y=99.5,z=2449,dx=3.7,dy=1.25,dz=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say diamond_west_held_cold
+
+# Move the *actual* blocking train off the protected section with a paid ticket.
+cmd item replace entity tester weapon.mainhand with create:schedule[minecraft:custom_data={DiamondNorth:62}] 1
+cmd tp tester 2446.7 101 2442.5 90 35
+await 8 \[bot\] teleported to .*2446\.7.*2442\.5
+bot use 2445 100 2442
+await 8 Destination selected
+cmd tp tester 2446.7 101 2448.5 90 35
+await 8 \[bot\] teleported to .*2446\.7.*2448\.5
+bot use 2445 100 2448
+await 8 One-way schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 25 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2445 100 2442
+await-cmd 25 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 8 Train Signal targets 2447 100 2449 Entry Green Powered=false$ && trainsignal 2447 100 2451
+await-cmd 8 Create railway: Graphs=2 .* Curves=0$ && railway 2444 100 2449
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

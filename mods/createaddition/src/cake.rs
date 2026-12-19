@@ -35,18 +35,21 @@ pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
-fn selector(kind: usize, bites: u8) -> String {
-    format!("createaddition:{}[bites={bites}]", CAKES[kind].0)
+fn selector(kind: usize, bites: u8) -> Option<String> {
+    let properties = crate::release_models::bites_domain::property(bites)?;
+    Some(format!("createaddition:{}[{properties}]", CAKES[kind].0))
 }
 
 fn states() -> &'static HashMap<u32, (usize, u8)> {
     STATES.get_or_init(|| {
         (0..CAKES.len())
             .flat_map(|kind| {
-                (0..7).filter_map(move |bites| {
-                    let id = CONTENT.get()?.state(&selector(kind, bites))?;
-                    Some((id, (kind, bites)))
-                })
+                crate::release_models::bites_domain::VALUES
+                    .into_iter()
+                    .filter_map(move |bites| {
+                        let id = CONTENT.get()?.state(&selector(kind, bites)?)?;
+                        Some((id, (kind, bites)))
+                    })
             })
             .collect()
     })
@@ -61,7 +64,7 @@ pub fn place(args: Placement<'_>) -> Option<u32> {
     let content = CONTENT.get()?;
     let vanilla = content.state("minecraft:cake[bites=0]")?;
     (args.world.can_survive(args.position, vanilla) == Some(true))
-        .then(|| content.state(&selector(kind, 0)))
+        .then(|| content.state(&selector(kind, 0)?))
         .flatten()
 }
 
@@ -89,16 +92,23 @@ pub fn register(reg: &mut Registry<'_>, placement: Place) -> Result<(), Registra
     for (kind, &(name, title)) in CAKES.iter().enumerate() {
         let id = format!("createaddition:{name}");
         let item_model = format!("createaddition:item/{name}");
-        let props: Vec<_> = (0..7).map(|bites| format!("bites={bites}")).collect();
-        let physical: Vec<_> = (0..7)
-            .map(|bites| format!("minecraft:cake[bites={bites}]"))
+        let props: Vec<_> = crate::release_models::bites_domain::VALUES
+            .into_iter()
+            .map(crate::release_models::bites_domain::property)
+            .collect::<Option<_>>()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let physical: Vec<_> = props
+            .iter()
+            .map(|properties| format!("minecraft:cake[{properties}]"))
             .collect();
-        let states: Vec<_> = (0..7)
-            .map(|i| {
+        let states: Vec<_> = props
+            .iter()
+            .zip(&physical)
+            .map(|(&properties, physical)| {
                 Some(State {
-                    properties: &props[i],
-                    physical: &physical[i],
-                    model: crate::release_models::model(&id, &props[i])?,
+                    properties,
+                    physical,
+                    model: crate::release_models::model(&id, properties)?,
                     rotating_model: "",
                     x: 0,
                     y: 0,
@@ -123,8 +133,9 @@ pub fn register(reg: &mut Registry<'_>, placement: Place) -> Result<(), Registra
         moddedmc_api::block_physics::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .set(reg, &id, 0.5, 0.5, false, "minecraft:white_wool")?;
-        for bites in 0..7 {
-            api.set_comparator_output(reg, &selector(kind, bites), comparator(bites))?;
+        for bites in crate::release_models::bites_domain::VALUES {
+            let selector = selector(kind, bites).ok_or(RegistrationError::InvalidDefinition)?;
+            api.set_comparator_output(reg, &selector, comparator(bites))?;
         }
     }
     Ok(())
@@ -192,7 +203,7 @@ pub fn use_block(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     let next = if bites == 6 {
         api.state("minecraft:air")?
     } else {
-        api.state(&selector(kind, bites + 1))?
+        api.state(&selector(kind, bites + 1)?)?
     };
     // CACakeBlock.eat has no game event or sound; it awards the cake-slice
     // statistic and adds 3 food and 0.3 saturation modifier before advancing.

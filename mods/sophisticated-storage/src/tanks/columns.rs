@@ -1,5 +1,6 @@
 //! Vertically joined tank cells. Each segment retains its own fluid partition
 //! so removing a segment cannot strand the rest of the column's liquid.
+use crate::tiers::Attempt;
 use fastnbt::Value;
 use moddedmc_api::{
     Pos,
@@ -532,11 +533,33 @@ pub(super) fn upgrade(
     before: &[u8],
     held: &Compound,
 ) -> Option<BlockUseResult> {
+    Some(
+        match upgrade_at(event, event.position, before, held, false)? {
+            Attempt::Applied => BlockUseResult::Success,
+            Attempt::NotApplied => BlockUseResult::Fail,
+            Attempt::Refused(message) => {
+                crate::tiers::feedback(event, &message);
+                BlockUseResult::Fail
+            }
+        },
+    )
+}
+
+pub(super) fn upgrade_at(
+    event: &UseBlock<'_>,
+    pos: Pos,
+    before: &[u8],
+    held: &Compound,
+    include_single: bool,
+) -> Option<Attempt> {
     let id = filters::item_id(held)?;
     crate::tiers::upgrade_path(id)?;
-    let column = Column::load(event.world, event.position)?;
+    let column = Column::load(event.world, pos)?;
     let count = column.len() as i32;
-    if count == 1 {
+    if !column.fully_loaded() {
+        return Some(Attempt::NotApplied);
+    }
+    if count == 1 && !include_single {
         return None;
     }
     let root = column.root();
@@ -546,7 +569,7 @@ pub(super) fn upgrade(
         return None;
     };
     if *held_count < count {
-        return Some(BlockUseResult::Fail);
+        return Some(crate::tiers::insufficient(held, count));
     }
     let player = event.player?;
     let hand = if event.main_hand {
@@ -566,7 +589,7 @@ pub(super) fn upgrade(
             .iter()
             .any(|(_, _, tank)| !super::fits_upgrade_slots(&tank.data, tank.tier, target_tier))
     {
-        return Some(BlockUseResult::Fail);
+        return Some(Attempt::NotApplied);
     }
     let fluid = fluid.to_owned();
     let mut column_cells = column.0;
@@ -615,10 +638,13 @@ pub(super) fn upgrade(
             None,
         )
     {
-        refresh_form(event.world, event.position);
-        Some(BlockUseResult::Success)
+        refresh_form(event.world, pos);
+        for (site, ..) in &cells {
+            event.world.update_comparator_output(*site);
+        }
+        Some(Attempt::Applied)
     } else {
-        Some(BlockUseResult::Fail)
+        Some(Attempt::NotApplied)
     }
 }
 

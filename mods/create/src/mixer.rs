@@ -16,6 +16,9 @@ use crate::{
     processing_recipes::{BasinProcess, BoundBasinRecipe, RecipeBook},
 };
 
+mod brewing;
+use brewing::Brew;
+
 pub const ID: &str = "create:mechanical_mixer";
 const MINIMUM_RPM: f32 = 30.0;
 const PROCESSING_STROKE: u8 = 20;
@@ -116,6 +119,8 @@ pub struct MixerData {
     processing_ticks: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     recipe: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    brew: Option<Brew>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -129,7 +134,7 @@ pub struct Mixer {
 
 impl Mixer {
     pub(crate) fn moves_basin_contents(&self) -> bool {
-        self.data.recipe.is_some() && self.data.ticks <= PROCESSING_STROKE
+        self.data.active() && self.data.ticks <= PROCESSING_STROKE
     }
 
     pub fn load(data: MixerData) -> Self {
@@ -151,7 +156,7 @@ impl Mixer {
         let Some((displays, content)) = BLOCK_DISPLAYS.get().zip(CONTENT.get()) else {
             return;
         };
-        let active = self.data.recipe.is_some();
+        let active = self.data.active();
         let tick = self.data.ticks;
         let head_speed = if !active {
             rpm / 2.0
@@ -219,7 +224,7 @@ pub fn tick(world: World<'_>, time: u64, states: &StateIds, kinetics: &mut Kinet
         let rpm = be.get_speed();
         let speed = rpm.abs();
         let mixer = be.mixer.get_or_insert_with(Default::default);
-        if mixer.data.recipe.is_some() || (speed >= MINIMUM_RPM && time.is_multiple_of(5)) {
+        if mixer.data.active() || (speed >= MINIMUM_RPM && time.is_multiple_of(5)) {
             be.dirty |=
                 mixer
                     .data
@@ -231,6 +236,10 @@ pub fn tick(world: World<'_>, time: u64, states: &StateIds, kinetics: &mut Kinet
 }
 
 impl MixerData {
+    fn active(&self) -> bool {
+        self.recipe.is_some() || self.brew.is_some()
+    }
+
     fn advance(
         &mut self,
         world: World<'_>,
@@ -243,24 +252,26 @@ impl MixerData {
         let basin_pos = offset(pos, [0, -2, 0]);
         let mut state = [content::UNLOADED_STATE];
         if !world.read(&[basin_pos], &mut state) || !basin::is_basin(states, state[0]) {
-            let changed = self.recipe.is_some() || self.ticks != 0 || self.processing_ticks != 0;
+            let changed = self.active() || self.ticks != 0 || self.processing_ticks != 0;
             if changed {
                 *self = Self::default();
                 *active = None;
             }
             return changed;
         }
-        let Some(recipe) = self.recipe.as_deref() else {
+        if !self.active() {
             let heat = crate::basin_heat::at(world, offset(basin_pos, [0, -1, 0]));
-            if let Some(recipe) = basin::Basin::load_for_processing(world, basin_pos)
-                .and_then(|basin| book.matching_basin(world, BasinProcess::Mixing, &basin, heat))
-            {
+            let Some(basin) = basin::Basin::load_for_processing(world, basin_pos) else {
+                return false;
+            };
+            if let Some(recipe) = book.matching_basin(world, BasinProcess::Mixing, &basin, heat) {
                 self.recipe = Some(recipe.id().to_owned());
                 *active = Some(recipe);
                 return true;
             }
-            return false;
-        };
+            self.brew = Brew::find(world, &basin, heat);
+            return self.brew.is_some();
+        }
         if self.ticks >= STROKE_END {
             *self = Self::default();
             *active = None;
@@ -277,14 +288,23 @@ impl MixerData {
             self.ticks += 1;
             return true;
         }
-        if active.is_none() {
-            *active = book.restore_basin(BasinProcess::Mixing, recipe);
-        }
-        let Some(bound) = active.as_ref() else {
-            self.ticks += 1;
-            return true;
+        let bound = if self.brew.is_some() {
+            None
+        } else {
+            let Some(recipe) = self.recipe.as_deref() else {
+                self.ticks += 1;
+                return true;
+            };
+            if active.is_none() {
+                *active = book.restore_basin(BasinProcess::Mixing, recipe);
+            }
+            let Some(bound) = active.as_ref() else {
+                self.ticks += 1;
+                return true;
+            };
+            Some(bound)
         };
-        let duration = bound.duration();
+        let duration = bound.map_or(0, BoundBasinRecipe::duration);
         if self.processing_ticks == 0 {
             let speed_factor = if duration > 0 {
                 duration as f32 / 100.0
@@ -304,6 +324,17 @@ impl MixerData {
         }
         self.ticks += 1;
         let heat = crate::basin_heat::at(world, offset(basin_pos, [0, -1, 0]));
+        if let Some(brew) = &self.brew {
+            if let Some(mut staged) = basin::Basin::load_for_processing(world, basin_pos)
+                .and_then(|basin| brew.apply(world, &basin, heat))
+            {
+                let _ = staged.save(world, basin_pos);
+            }
+            return true;
+        }
+        let Some(bound) = bound else {
+            return true;
+        };
         if let Some(mut basin) = basin::Basin::load_for_processing(world, basin_pos)
             .and_then(|basin| bound.apply(book, world, &basin, heat))
             && basin.save(world, basin_pos)

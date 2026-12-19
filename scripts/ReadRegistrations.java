@@ -19,8 +19,12 @@ import java.lang.classfile.instruction.SwitchCase;
 import java.lang.classfile.instruction.TableSwitchInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.DirectMethodHandleDesc;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 class ReadRegistrations {
@@ -434,13 +438,17 @@ class ReadRegistrations {
         }
     }
 
-    static void read(byte[] bytes, String mode, boolean privateMembers) throws IOException {
+    static void read(byte[] bytes, String mode, boolean privateMembers, MessageDigest sourceDigests) throws IOException {
         var model = ClassFile.of().parse(bytes);
         String owner = symbol(model.thisClass().asInternalName());
         if (owner.equals("?")) {
             if (mode.equals("--settings") || mode.startsWith("--config-"))
                 throw new IOException("Unsupported settings class name");
             return;
+        }
+        if (sourceDigests != null) {
+            emitGoal(new StringBuilder(owner).append("\t<source-frame>\t-\tSHA256 ")
+                    .append(HexFormat.of().formatHex(sourceDigests.digest(bytes))));
         }
         if (mode.equals("--config-static-spec")) {
             if (model.fields().stream().noneMatch(f -> f.flags().has(java.lang.reflect.AccessFlag.STATIC)
@@ -457,8 +465,42 @@ class ReadRegistrations {
             }
             emitGoal(fields);
             for (var method : model.methods()) {
-                if (method.methodName().equalsString("<clinit>"))
+                if (method.methodName().equalsString("<clinit>")) {
                     tableMethod(owner, method, "<clinit>", symbol(method.methodType().stringValue()), true);
+                } else if (method.flags().has(java.lang.reflect.AccessFlag.STATIC)
+                        && method.flags().has(java.lang.reflect.AccessFlag.PRIVATE)
+                        && Set.of("()V", "()Ljava/lang/String;", "(Ljava/lang/Object;)Z")
+                              .contains(method.methodType().stringValue())) {
+                    tableMethod(owner, method, symbol(method.methodName().stringValue()),
+                            symbol(method.methodType().stringValue()), true);
+                }
+            }
+            // A private static helper can be called by a nestmate or retained as a
+            // method handle. Only emit closed direct-call evidence for a top-level class.
+            if (model.findAttribute(java.lang.classfile.Attributes.nestHost()).isEmpty()
+                    && model.findAttribute(java.lang.classfile.Attributes.nestMembers()).isEmpty()) {
+                var sites = new StringBuilder(owner).append("\t<config-static-calls>\t-");
+                for (var method : model.methods()) {
+                    if (method.code().isEmpty()) continue;
+                    for (var element : method.code().get()) {
+                        if (element instanceof InvokeInstruction call
+                                && call.owner().asInternalName().equals(owner)
+                                && call.type().equalsString("()V")) {
+                            sites.append("\tCALL ").append(symbol(call.name().stringValue()));
+                        }
+                        if (sites.length() > 4 * 1024 * 1024) throw new IOException("Oversized static config calls");
+                    }
+                }
+                for (var entry : model.constantPool()) {
+                    if (entry instanceof java.lang.classfile.constantpool.MethodHandleEntry handle) {
+                        var ref = handle.reference();
+                        if (ref.owner().asInternalName().equals(owner) && ref.type().equalsString("()V")) {
+                            sites.append("\tHANDLE ").append(symbol(ref.name().stringValue()));
+                        }
+                    }
+                    if (sites.length() > 4 * 1024 * 1024) throw new IOException("Oversized static config calls");
+                }
+                emitGoal(sites);
             }
             return;
         }
@@ -468,6 +510,27 @@ class ReadRegistrations {
         }
         if (mode.equals("--config-writes")) {
             settingWrites(model, owner, true);
+            return;
+        }
+        if (mode.equals("--plain-properties")) {
+            if (!model.flags().has(java.lang.reflect.AccessFlag.PUBLIC)) return;
+            for (var method : model.methods()) {
+                var access = method.flags();
+                if (!access.has(java.lang.reflect.AccessFlag.PUBLIC) || !access.has(java.lang.reflect.AccessFlag.STATIC)
+                        || !method.methodType().equalsString("()Lnet/minecraft/world/item/Item$Properties;")) continue;
+                String name = symbol(method.methodName().stringValue());
+                if (!name.equals("?")) tableMethod(owner, method, name, method.methodType().stringValue());
+            }
+            return;
+        }
+        if (mode.equals("--guarded-item-use")) {
+            for (var method : model.methods()) {
+                if (!method.methodName().equalsString("use")
+                        || !method.methodType().equalsString(
+                                "(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;"
+                                + "Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;")) continue;
+                tableMethod(owner, method, "use", method.methodType().stringValue(), true);
+            }
             return;
         }
         if (mode.equals("--tables") || mode.equals("--settings")) {
@@ -484,6 +547,10 @@ class ReadRegistrations {
         }
         if (mode.equals("--factory-services")) {
             serviceFactorySites(model, owner);
+            return;
+        }
+        if (mode.equals("--settings-facades")) {
+            settingsFacadeDeclarations(model, owner);
             return;
         }
         boolean voices = mode.equals("--mob-sounds") || mode.equals("--behavior");
@@ -800,6 +867,9 @@ class ReadRegistrations {
                 case java.lang.classfile.instruction.LoadInstruction l -> "LOAD " + l.slot();
                 case java.lang.classfile.instruction.StoreInstruction s -> "STORE " + s.slot();
                 case java.lang.classfile.instruction.IncrementInstruction i -> "INC " + i.slot() + " " + i.constant();
+                case java.lang.classfile.instruction.TypeCheckInstruction t when settings
+                        && t.opcode() == java.lang.classfile.Opcode.INSTANCEOF ->
+                        "INSTANCEOF " + symbol(t.type().asInternalName());
                 case NewReferenceArrayInstruction a -> "ARRAY " + symbol(a.componentType().asInternalName());
                 // Keep display-label concatenation distinct from a computed key or default.
                 case InvokeDynamicInstruction d when settings
@@ -898,6 +968,24 @@ class ReadRegistrations {
     }
 
 
+    // Source-only signatures: existing service-site public rows do not prove
+    // interface ownership, or distinguish abstract dispatch from static calls.
+    static void settingsFacadeDeclarations(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        emitGoal(new StringBuilder(owner).append("\t<settings-facade>\t-"));
+        if (!model.flags().has(java.lang.reflect.AccessFlag.INTERFACE)) return;
+        for (var method : model.methods()) {
+            var flags = method.flags();
+            if (!flags.has(java.lang.reflect.AccessFlag.PUBLIC)
+                    || !flags.has(java.lang.reflect.AccessFlag.ABSTRACT)
+                    || flags.has(java.lang.reflect.AccessFlag.STATIC) || method.code().isPresent()) continue;
+            String name = symbol(method.methodName().stringValue());
+            String descriptor = symbol(method.methodType().stringValue());
+            if (!name.equals("?") && !descriptor.equals("?"))
+                emitGoal(new StringBuilder(owner).append('\t').append(name).append('\t').append(descriptor)
+                        .append("\tINTERFACE_INSTANCE"));
+        }
+    }
+
     // Source-only witnesses for local ServiceLoader BlockEntityType suppliers.
     // Keep class literals and verified lambda shapes out of existing table formats.
     static void serviceFactorySites(java.lang.classfile.ClassModel model, String owner) throws IOException {
@@ -966,6 +1054,16 @@ class ReadRegistrations {
     public static void main(String[] args) throws IOException {
         var input = new DataInputStream(System.in);
         boolean privateMembers = args.length == 2 && args[0].equals("--tables") && args[1].equals("--private-members");
+        boolean pinnedSources = args.length == 2 && args[1].equals("--source-digest")
+                && Set.of("--tables", "--entities", "--guarded-item-use").contains(args[0]);
+        MessageDigest sourceDigests = null;
+        if (pinnedSources) {
+            try {
+                sourceDigests = MessageDigest.getInstance("SHA-256");
+            } catch (NoSuchAlgorithmException error) {
+                throw new IOException("Missing class-frame SHA-256", error);
+            }
+        }
         for (int size; (size = input.readInt()) != 0; ) {
             // A frame boundary separates releases, including ones with no methods.
             if (size == -1) {
@@ -975,7 +1073,7 @@ class ReadRegistrations {
             if (size < 0 || size > 32 * 1024 * 1024) throw new IOException("Invalid class length");
             var bytes = new byte[size];
             input.readFully(bytes);
-            read(bytes, args.length == 1 || privateMembers ? args[0] : "", privateMembers);
+            read(bytes, args.length == 1 || privateMembers || pinnedSources ? args[0] : "", privateMembers, sourceDigests);
         }
     }
 }

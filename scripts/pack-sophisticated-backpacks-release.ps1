@@ -1,6 +1,8 @@
 # Pack the exact local Sophisticated Backpacks release art and tool registry.
 param(
     [string] $ReleaseJar,
+    # Optional authorized 26.3-3.26.26.2276 JAR, for sleeping-bag preview art only.
+    [string] $SleepingPreviewJar,
     [string] $OutDir,
     [switch] $Release
 )
@@ -13,7 +15,9 @@ if (!$ReleaseJar) {
 $root = Split-Path $PSScriptRoot -Parent
 $assetPack = Join-Path $root "target\backpacks-release-$([Guid]::NewGuid()).zip"
 try {
-    python -B (Join-Path $PSScriptRoot 'stage-sophisticated-backpacks-assets.py') $ReleaseJar $assetPack
+    $stageArgs = @($ReleaseJar, $assetPack)
+    if ($SleepingPreviewJar) { $stageArgs += @('--sleeping-preview-jar', $SleepingPreviewJar) }
+    python -B (Join-Path $PSScriptRoot 'stage-sophisticated-backpacks-assets.py') @stageArgs
     if ($LASTEXITCODE) { throw "Backpack release asset staging failed ($LASTEXITCODE)" }
     $packArgs = @{
         Crate = 'sophisticated-backpacks'

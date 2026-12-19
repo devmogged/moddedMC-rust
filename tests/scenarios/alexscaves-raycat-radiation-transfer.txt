@@ -1,0 +1,79 @@
+# Alex's Caves 2.0.2 Raycat: two native choices, bounded double delay, exact one-level transfer.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed && execute if loaded 1031 150 1031 if loaded 1047 150 1031
+cmd fill 1025 149 1026 1054 154 1036 minecraft:stone
+cmd fill 1026 150 1027 1053 153 1035 minecraft:air
+cmd fill 1038 150 1027 1038 153 1035 minecraft:glass
+cmd fill 1043 150 1027 1043 153 1035 minecraft:glass
+cmd fill 1045 150 1027 1045 153 1035 minecraft:glass
+cmd fill 1046 150 1027 1046 153 1030 minecraft:glass
+cmd fill 1046 150 1032 1046 153 1035 minecraft:glass
+cmd fill 1047 150 1031 1047 153 1031 minecraft:glass
+botstart keeper
+await 30 \[bot\] joined as keeper
+bot physics manual
+cmd tp keeper 1041.5 150 1031.5
+await 15 \[bot\] teleported to .*1041\.5.*1031\.5
+cmd gamemode survival keeper
+cmd tick freeze
+# Real owner with full protective equipment, so dose can be assayed without changing the health mechanics.
+cmd item replace entity keeper armor.head with alexscaves:hazmat_mask
+cmd item replace entity keeper armor.chest with alexscaves:hazmat_chestplate
+cmd item replace entity keeper armor.legs with alexscaves:hazmat_leggings
+cmd item replace entity keeper armor.feet with alexscaves:hazmat_boots
+cmd summon minecraft:cow 1033.5 150 1031.5 {PersistenceRequired:1b,NoAI:1b,Tags:["owner_decoy"]}
+cmd summon minecraft:cow 1052.5 150 1031.5 {PersistenceRequired:1b,NoAI:1b,Tags:["wild_dose"]}
+cmd effect give keeper alexscaves:irradiated 180 2 false
+cmd effect give @e[tag=owner_decoy,limit=1] alexscaves:irradiated 180 0 false
+cmd effect give @e[tag=wild_dose,limit=1] alexscaves:irradiated 180 0 false
+# Sitting controls movement without disabling AI. Wild Raycat is in a small pen with the
+# afflicted player 5 blocks away and the eligible cow 6 away, so distance alone would choose the player.
+cmd summon alexscaves:raycat 1031.5 150 1031.5 {PersistenceRequired:1b,Sitting:1b,Tags:["keeper_ray"],Health:2f,Owner:[I;-1261719165,-973326754,-1588483595,1320720137]}
+cmd summon alexscaves:raycat 1046.5 150 1031.5 {PersistenceRequired:1b,Tags:["wild_ray"],Health:2f}
+await-cmd 10 ^Test passed && execute if entity @e[type=alexscaves:raycat,tag=keeper_ray,nbt={Sitting:1b}] if entity @e[type=alexscaves:raycat,tag=wild_ray]
+await-cmd 10 following entity data: 2b$ && data get entity keeper active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 10 following entity data: 2(?:\.0)?f$ && data get entity @e[tag=keeper_ray,limit=1] Health
+await-cmd 10 is 24(?:\.0+)?$ && attribute @e[tag=keeper_ray,limit=1] minecraft:max_health get
+await-cmd 10 is 24(?:\.0+)?$ && attribute @e[tag=wild_ray,limit=1] minecraft:max_health get
+cmd tick sprint 590
+await 60 commands.tick.sprint.report
+# Neither cat can complete the double delay and charge by tick 590.
+await-cmd 10 following entity data: 2b$ && data get entity keeper active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 10 ^Test passed && execute as @e[tag=wild_dose,limit=1] if data entity @s active_effects[{id:"alexscaves:irradiated"}]
+await-cmd 10 following entity data: 2(?:\.0)?f$ && data get entity @e[tag=keeper_ray,limit=1] Health
+cmd tick sprint 634
+await 60 commands.tick.sprint.report
+# Full maximum delay plus charged animation, before the earliest possible second transfer.
+await-cmd 10 following entity data: 1b$ && data get entity keeper active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 10 following entity data: 2[0-9]{3}$ && data get entity keeper active_effects[{id:"alexscaves:irradiated"}].duration
+await-cmd 10 ^Test passed && execute as @e[tag=owner_decoy,limit=1] if data entity @s active_effects[{id:"alexscaves:irradiated"}]
+await-cmd 10 ^Test passed && execute as @e[tag=wild_dose,limit=1] unless data entity @s active_effects[{id:"alexscaves:irradiated"}]
+await-cmd 10 following entity data: (?:1[2-9]|2[0-4])(?:\.0)?f$ && data get entity @e[tag=keeper_ray,limit=1] Health
+await-cmd 10 following entity data: (?:1[2-9]|2[0-4])(?:\.0)?f$ && data get entity @e[tag=wild_ray,limit=1] Health
+# Separate native pulse control: irradiation heals this Raycat one point each ten ticks.
+cmd summon alexscaves:raycat 1028.5 150 1034.5 {PersistenceRequired:1b,Sitting:1b,Tags:["pulse_ray"],Health:2f,Owner:[I;-1261719165,-973326754,-1588483595,1320720137]}
+cmd effect give @e[tag=pulse_ray,limit=1] alexscaves:irradiated 30 0 false
+cmd tick sprint 30
+await 10 commands.tick.sprint.report
+await-cmd 10 following entity data: 5(?:\.0)?f$ && data get entity @e[tag=pulse_ray,limit=1] Health
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart keeper
+await 30 \[bot\] joined as keeper
+bot physics manual
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed && execute if loaded 1031 150 1031 if loaded 1047 150 1031
+await-cmd 10 following entity data: 1b$ && data get entity keeper active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 10 ^Test passed && execute as @e[tag=wild_dose,limit=1] unless data entity @s active_effects[{id:"alexscaves:irradiated"}]
+await-cmd 10 following entity data: (?:1[2-9]|2[0-4])(?:\.0)?f$ && data get entity @e[tag=keeper_ray,limit=1] Health
+bot quit
+stop

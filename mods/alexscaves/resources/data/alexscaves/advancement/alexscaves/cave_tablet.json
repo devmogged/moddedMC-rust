@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:cave_tablet"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.cave_tablet.title",
+      "fallback": "Cave Tablet"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.cave_tablet.desc",
+      "fallback": "Find a Cave Tablet."
+    }
+  },
+  "parent": "alexscaves:alexscaves/root",
+  "criteria": {
+    "cave_tablet": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexscaves:cave_tablet"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

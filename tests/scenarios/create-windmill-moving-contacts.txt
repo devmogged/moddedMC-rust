@@ -1,0 +1,30 @@
+# Windmills reuse the same transformed contact actor, not the mechanical RPM
+# setting or elevator floor behavior. Stopping releases the fixed receiver.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2311.5 100 2312.5 0 0
+await-cmd 30 ^Test passed && execute if loaded 2306 98 2306 if loaded 2316 98 2316
+cmd fill 2306 98 2306 2316 98 2316 minecraft:stone
+cmd fill 2306 99 2306 2316 106 2316 minecraft:air
+cmd setblock 2310 100 2310 create:windmill_bearing[facing=up]
+cmd setblock 2310 99 2310 create:shaft[axis=y,waterlogged=false]
+cmd fill 2310 101 2310 2310 105 2310 minecraft:slime_block
+cmd fill 2309 101 2310 2309 104 2310 minecraft:white_wool
+cmd fill 2311 101 2310 2311 104 2310 minecraft:white_wool
+cmd setblock 2311 105 2310 create:redstone_contact[facing=east,powered=false]
+cmd setblock 2311 105 2308 create:redstone_contact[facing=south,powered=false]
+cmd setblock 2310 105 2308 create:redstone_contact[facing=west,powered=false]
+cmd setblock 2312 105 2308 minecraft:redstone_lamp[lit=false]
+wait 0.5
+bot use 2310 100 2310
+await-cmd 12 at 2310 99 2310 Speed=1 Stress=0 Capacity=512 && kinetics 2310 99 2310
+await-cmd 24 ^Test passed$ && execute if block 2311 105 2310 minecraft:air if block 2311 105 2308 create:redstone_contact[facing=south,powered=true] if block 2310 105 2308 create:redstone_contact[facing=west,powered=false] if block 2312 105 2308 minecraft:redstone_lamp[lit=true]
+bot use 2310 100 2310
+await-cmd 12 at 2310 99 2310 Speed=0\b && kinetics 2310 99 2310
+await-cmd 8 ^Test passed$ && execute if block 2310 105 2309 create:redstone_contact[facing=north,powered=false] if block 2311 105 2308 create:redstone_contact[facing=south,powered=false] if block 2310 105 2308 create:redstone_contact[facing=west,powered=false] if block 2312 105 2308 minecraft:redstone_lamp[lit=false]
+reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error
+bot quit
+stop

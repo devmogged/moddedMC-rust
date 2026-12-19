@@ -203,7 +203,8 @@ def discrepancies(report, checks, log):
 
 
 def dependency_effects(args):
-    providers = port_effects.providers(args.dependency_jar, args.dependency)
+    providers = port_effects.providers(args.dependency_jar, args.dependency,
+                                      plain_pins=getattr(args, "plain_properties_provider", ()))
     args.asset_jar.extend(p for p in args.dependency_jar if p not in args.asset_jar)
     return providers
 
@@ -211,6 +212,9 @@ def dependency_effects(args):
 def asset_options(parser):
     parser.add_argument("--dependency-jar", type=Path, action="append", default=[],
                         help="Java release for a trusted --dependency, supplying item profiles, effects and assets")
+    parser.add_argument("--plain-properties-provider", action="append", default=[],
+                        metavar="MOD_ID:JAVA_SHA256:MMC_SHA256",
+                        help="explicitly pin both canonical dependency artifacts before importing plain block items")
     parser.add_argument("--asset-jar", type=Path, action="append", default=[], help="local assets of a dependency")
     parser.add_argument("--asset-library", type=Path, action="append", default=[],
                         help="search a local directory or release manifest for referenced textures and models")
@@ -241,7 +245,8 @@ def verify(directory, report, trial, args, project=None, *, members=None):
         mods = stage / "mods"
         mods.mkdir(parents=True)
         for name in [*report["dependencies"], *trial.packages[1:]]:
-            shutil.copyfile(directory / "mods" / f"{name}.mmc", mods / f"{name}.mmc")
+            path = directory / "mods" / f"{name}.mmc"
+            port_recipes.copy_dependency(path, mods / path.name, trial.native_pins.get(name))
         builds = [report["package"]]
         manifests[report["package"]] = project / "Cargo.toml"
 
@@ -274,6 +279,8 @@ def verify(directory, report, trial, args, project=None, *, members=None):
 
     capture = inspect_pack if trial.catalog else None
     scenario = directory / ("checks.txt" if trial.checks else "gameplay.txt")
+    for name, expected in trial.native_pins.items():
+        port_recipes.check_dependency_pin(stage / "mods" / f"{name}.mmc", expected)
     port_trial.build_and_run(stage, builds, scenario, args, assets, report["dependencies"], check, manifests=manifests,
                              capture=None if trial.checks else capture)
     log = (stage / "scenario.log").read_text(encoding="utf-8", errors="replace")
@@ -284,7 +291,8 @@ def verify(directory, report, trial, args, project=None, *, members=None):
         mods = play / "mods"
         mods.mkdir(parents=True)
         for name in [*report["dependencies"], *members]:
-            shutil.copyfile(stage / "mods" / f"{name}.mmc", mods / f"{name}.mmc")
+            path = stage / "mods" / f"{name}.mmc"
+            port_recipes.copy_dependency(path, mods / path.name, trial.native_pins.get(name))
         port_trial.build_and_run(play, [], directory / "gameplay.txt", args, assets, capture=capture)
     if project and not issues:
         custom = port_jar.safe_path(project / "tests/extension.txt")
@@ -292,7 +300,8 @@ def verify(directory, report, trial, args, project=None, *, members=None):
             extra = stage / (stage.name + "-extra")
             extra.mkdir()
             port_recipes.stage_dependencies([stage / "mods" / f"{p}.mmc"
-                                             for p in [*report["dependencies"], *members]], extra, None)
+                                             for p in [*report["dependencies"], *members]], extra, None,
+                                            native_pins=trial.native_pins)
             port_trial.build_and_run(extra, [], custom, args, assets)
     return issues
 
@@ -312,7 +321,7 @@ def checked_issues(directory, report, trial, args, *, members=None):
         return issues
 
 
-def attempt(root, row, pair, args):
+def attempt(root, row, pair, args, *, native_pins=None):
     if isinstance(pair, Exception):
         raise pair
     excluded = {}
@@ -323,7 +332,7 @@ def attempt(root, row, pair, args):
         port_trial.workspace(directory)
         report, trial = port_project.generate(directory, pair, args.dependency, excluded,
                                               installed=args.verify_installed, all_stations=args.all_stations,
-                                              catalog=args.catalog)
+                                              catalog=args.catalog, native_pins=native_pins)
         if "installed" in report:
             row["installed"] = report["installed"]
         port_tags.show_preflight(report)
@@ -426,7 +435,7 @@ def run(args):
             try:
                 if not isinstance(pair, Exception):
                     port_creatures.attach(pair, creatures)
-                attempt(root, row, pair, args)
+                attempt(root, row, pair, args, native_pins=providers.native_pins)
             except ERRORS as error:
                 row.update(status="failed", error=str(error)[:1024])
             fields = ("items", "foods", "blocks", "crops", "mobs", "recipes", "guarded", "inactive", "player_recipes", "unlocks", "tag_members",

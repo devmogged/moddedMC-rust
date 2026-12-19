@@ -1,0 +1,53 @@
+# A stock Java Survival player pays water and wart, but the configured disabled Mixer keeps both.
+seed 12345
+area -8 145 -8 12 158 12
+gamerules deterministic
+config-file ../fixtures/create-mixer-brewing-disabled/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 12 157 12 minecraft:air
+cmd fill -8 148 -8 12 148 12 minecraft:smooth_stone
+cmd setblock 4 149 0 minecraft:smooth_stone
+cmd setblock 4 149 2 create:basin
+cmd setblock 4 148 2 create:blaze_burner[blaze=kindled,facing=north]
+cmd setblock 4 151 2 create:mechanical_mixer
+cmd setblock 3 150 2 create:creative_motor[facing=up]
+cmd setblock 3 151 2 create:cogwheel[axis=y,waterlogged=false]
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 0.5
+client hotbar_select {"slot":8}
+client camera {"pos":[4.5,150,0.5],"yaw":0,"pitch":45}
+client look_at {"pos":[4.5,149.6,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,2]}
+cmd item replace entity TestClient hotbar.8 with minecraft:water_bucket
+client-step 20 wait_ticks {"ticks":20}
+client-step 5 use
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd data get block 4 149 2 InputTanks[0].TankContent.Fluid.amount
+expect block data: 1000$
+cmd item replace entity TestClient hotbar.8 with minecraft:nether_wart
+cmd tp TestClient 4.5 151 2.5 0 90
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 150 0.5 0 45
+tick 20
+cmd clear TestClient minecraft:nether_wart 0
+expect No items were found
+client look_at {"pos":[4.5,149.6,2.5]}
+cmd kinetics 3 150 2 128
+tick 200
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if data block 4 149 2 {InputTanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}]} if data block 4 149 2 InputItems.Items[{id:"minecraft:nether_wart",count:1}] unless data block 4 149 2 OutputTanks[0].TankContent.Fluid
+expect ^Test passed$
+client look_at {"pos":[4.5,149.6,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,2]}
+client assert_fluid_boxes {"pos":[4,149,2],"count":1,"sprites":["minecraft:block/water_still"]}
+client screenshot {"name":"vanilla-mixer-brewing-disabled-water-and-wart","hide_hud":true}
+client assert_no_render_errors
+stop

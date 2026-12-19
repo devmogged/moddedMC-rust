@@ -1,0 +1,16 @@
+# The preview has its own item ID; the temporary bed remains itemless.
+mods target/mods/sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd give tester sophisticatedbackpacks:sleeping_bag_preview 1
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"sophisticatedbackpacks:sleeping_bag_preview",count:1}]
+cmd give tester sophisticatedbackpacks:sleeping_bag_preview[minecraft:custom_model_data={colors:[-65450]}] 1
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"sophisticatedbackpacks:sleeping_bag_preview",count:1,components:{"minecraft:custom_model_data":{colors:[-65450]}}}]
+await-cmd 8 Found 2 matching item && clear tester sophisticatedbackpacks:sleeping_bag_preview 0
+await-cmd 8 (?i)(unknown|invalid).*sophisticatedbackpacks:sleeping_bag && give tester sophisticatedbackpacks:sleeping_bag 1
+reject-log (?i)panicked|failed to register|\[bot\] error:
+bot quit
+stop

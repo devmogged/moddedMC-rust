@@ -208,10 +208,51 @@ pub fn chain_status(
 /// Pairs are validated against the live transmitter and receiver by the caller.
 /// A bridge is traversable from either end but has one owning transmitter.
 pub fn discover_with_bridges(
-    mut probe: impl FnMut(Pos) -> Result<Option<Node>, ()>,
+    probe: impl FnMut(Pos) -> Result<Option<Node>, ()>,
     origin: Pos,
     bridges: &[(Pos, Pos)],
 ) -> Result<Network, Error> {
+    let (nodes, controller) = component(probe, origin, bridges)?;
+    let controller = controller.ok_or(Error::MissingController)?;
+    let mut positions: Vec<_> = nodes.keys().copied().collect();
+    positions.sort_by_key(|p| (p.x, p.y, p.z));
+    let mut drives = Vec::new();
+    let mut storage_blocks = Vec::new();
+    let mut external = Vec::new();
+    let mut transmitters = Vec::new();
+    for pos in positions {
+        let node = nodes[&pos];
+        match node.role {
+            Role::Drive => drives.push(pos),
+            Role::Storage => storage_blocks.push(pos),
+            Role::External => external.push((pos, node.face)),
+            Role::Wireless => transmitters.push(pos),
+            _ => {}
+        }
+    }
+    let bridges = bridges
+        .iter()
+        .copied()
+        .filter(|(a, b)| nodes.contains_key(a) && nodes.contains_key(b))
+        .collect();
+    Ok(Network {
+        controller,
+        nodes,
+        drives,
+        storage_blocks,
+        external,
+        transmitters,
+        bridges,
+    })
+}
+
+/// Follow the exact same physical face, color, relay and loaded-cell rules for
+/// a segment whose sole Controller may live across a paid Network Card.
+pub(crate) fn component(
+    mut probe: impl FnMut(Pos) -> Result<Option<Node>, ()>,
+    origin: Pos,
+    bridges: &[(Pos, Pos)],
+) -> Result<(HashMap<Pos, Node>, Option<Pos>), Error> {
     let initial = probe(origin)
         .map_err(|_| Error::Unloaded)?
         .ok_or(Error::MissingController)?;
@@ -270,37 +311,7 @@ pub fn discover_with_bridges(
             }
         }
     }
-    let controller = controller.ok_or(Error::MissingController)?;
-    let mut positions: Vec<_> = nodes.keys().copied().collect();
-    positions.sort_by_key(|p| (p.x, p.y, p.z));
-    let mut drives = Vec::new();
-    let mut storage_blocks = Vec::new();
-    let mut external = Vec::new();
-    let mut transmitters = Vec::new();
-    for pos in positions {
-        let node = nodes[&pos];
-        match node.role {
-            Role::Drive => drives.push(pos),
-            Role::Storage => storage_blocks.push(pos),
-            Role::External => external.push((pos, node.face)),
-            Role::Wireless => transmitters.push(pos),
-            _ => {}
-        }
-    }
-    let bridges = bridges
-        .iter()
-        .copied()
-        .filter(|(a, b)| nodes.contains_key(a) && nodes.contains_key(b))
-        .collect();
-    Ok(Network {
-        controller,
-        nodes,
-        drives,
-        storage_blocks,
-        external,
-        transmitters,
-        bridges,
-    })
+    Ok((nodes, controller))
 }
 
 /// Inactive physical nodes can still carry cable connections, but a remote

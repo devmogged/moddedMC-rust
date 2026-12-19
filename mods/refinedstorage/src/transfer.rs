@@ -501,7 +501,7 @@ impl Port {
     }
 }
 
-fn set_resource_filter(
+pub(crate) fn set_resource_filter(
     items: &mut Filters,
     fluids: &mut [Option<Resource>; FILTER_SLOTS],
     fluid_edit: bool,
@@ -523,7 +523,7 @@ fn set_resource_filter(
     items.set(index, item) || removed
 }
 
-fn clear_resource_filters(
+pub(crate) fn clear_resource_filters(
     items: &mut Filters,
     fluids: &mut [Option<Resource>; FILTER_SLOTS],
 ) -> bool {
@@ -546,7 +546,7 @@ fn allows_fluid(
     }) == allowlist
 }
 
-fn fluid_edit(saved: &Compound) -> Option<bool> {
+pub(crate) fn fluid_edit(saved: &Compound) -> Option<bool> {
     match saved.get("fluid_edit") {
         None | Some(Value::Byte(0)) => Some(false),
         Some(Value::Byte(1)) => Some(true),
@@ -554,7 +554,7 @@ fn fluid_edit(saved: &Compound) -> Option<bool> {
     }
 }
 
-fn decode_fluid_filters(
+pub(crate) fn decode_fluid_filters(
     saved: &Compound,
     items: &Filters,
 ) -> Option<[Option<Resource>; FILTER_SLOTS]> {
@@ -587,7 +587,7 @@ fn decode_fluid_filters(
     Some(fluids)
 }
 
-fn encode_fluid_filters(fluids: &[Option<Resource>; FILTER_SLOTS]) -> Option<Value> {
+pub(crate) fn encode_fluid_filters(fluids: &[Option<Resource>; FILTER_SLOTS]) -> Option<Value> {
     fluids
         .iter()
         .map(|resource| {

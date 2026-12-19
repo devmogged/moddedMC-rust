@@ -1,0 +1,40 @@
+# Stock brewing disabled: paid water and reagent stay, even across a cold boot.
+mods target/mods/create.mmc
+config-file ../fixtures/create-mixer-brewing-disabled/server.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1029.5 104 1026.5 90 35
+await-cmd 30 ^Test passed && execute if loaded 1022 103 1022 if loaded 1031 108 1029
+cmd fill 1022 103 1022 1031 108 1029 minecraft:air
+cmd fill 1022 103 1022 1031 103 1029 minecraft:stone
+cmd setblock 1027 104 1026 create:basin
+cmd setblock 1027 103 1026 create:blaze_burner[blaze=kindled,facing=north]
+cmd setblock 1027 106 1026 create:mechanical_mixer
+cmd setblock 1026 105 1026 create:creative_motor[facing=up]
+cmd setblock 1026 106 1026 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 15 ^create:creative_motor\[facing=up\] at 1026 105 1026 Speed=64(?:\.0)? Stress= && kinetics 1026 105 1026 64
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
+bot use 1027 104 1026
+await-cmd 12 block data: 1000$ && data get block 1027 104 1026 InputTanks[0].TankContent.Fluid.amount
+await-cmd 12 Found 1 matching item && clear tester minecraft:bucket 0
+cmd item replace entity tester weapon.mainhand with minecraft:nether_wart
+cmd tp tester 1027.5 105 1026.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 1029.5 104 1026.5 90 35
+await-cmd 15 block data: "minecraft:nether_wart"$ && data get block 1027 104 1026 InputItems.Items[0].id
+wait 8
+await-cmd 10 \bmixer_brewing_disabled$ && execute if data block 1027 104 1026 {InputTanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}]} if data block 1027 104 1026 InputItems.Items[{id:"minecraft:nether_wart",count:1}] unless data block 1027 104 1026 OutputTanks[0].TankContent.Fluid run say mixer_brewing_disabled
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1029.5 104 1026.5 90 35
+wait 8
+await-cmd 10 \bmixer_brewing_disabled$ && execute if data block 1027 104 1026 {InputTanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}]} if data block 1027 104 1026 InputItems.Items[{id:"minecraft:nether_wart",count:1}] unless data block 1027 104 1026 OutputTanks[0].TankContent.Fluid run say mixer_brewing_disabled
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+stop

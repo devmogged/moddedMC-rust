@@ -1,0 +1,50 @@
+# Two real machine stages: wrong base and tool must not pay; a released copy-with-count
+# transitional stack retains its definition components, then the authored weighted result pays.
+mods target/mods/create.mmc
+datapack tests/fixtures/assembly-workpieces assembly-workpieces
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2600.5 101 2598.5 90 -75
+await-cmd 20 ^Test passed && execute if loaded 2595 100 2595 if loaded 2606 106 2607
+cmd fill 2595 99 2595 2606 99 2607 minecraft:stone
+cmd fill 2595 100 2595 2606 106 2607 minecraft:air
+cmd gamemode survival tester
+cmd setblock 2600 100 2600 create:depot
+cmd setblock 2599 102 2600 create:creative_motor[facing=east]
+cmd setblock 2600 102 2600 create:mechanical_press[facing=east]
+cmd kinetics 2599 102 2600 128
+cmd summon minecraft:item 2600.5 101.5 2600.5 {Item:{id:"minecraft:recovery_compass",count:1},PickupDelay:32767s}
+await-cmd 10 ^Test passed && execute if data block 2600 100 2600 HeldItem.Item{id:"minecraft:recovery_compass"}
+wait 2
+await-cmd 8 ^Test passed && execute if data block 2600 100 2600 HeldItem.Item{id:"minecraft:recovery_compass"}
+bot use 2600 100 2600 up
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{id:"minecraft:recovery_compass"}]
+cmd summon minecraft:item 2600.5 101.5 2600.5 {Item:{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{grade:1},"minecraft:enchantment_glint_override":1b}},PickupDelay:32767s}
+await-cmd 15 ^Test passed && execute if data block 2600 100 2600 HeldItem.Item{id:"create:incomplete_track",count:1,components:{"minecraft:custom_data":{serial:306,"create:sequenced_assembly":{id:"assembly_test:stamped_track",step:1}},"minecraft:enchantment_glint_override":1b}}
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2600.5 101 2598.5 90 -75
+await-cmd 15 ^Test passed && execute if data block 2600 100 2600 HeldItem.Item{components:{"minecraft:custom_data":{serial:306,"create:sequenced_assembly":{step:1}}}}
+cmd setblock 2600 102 2600 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 2600 103 2600 create:chute
+cmd setblock 2600 104 2600 minecraft:chest
+cmd item replace block 2600 104 2600 container.0 with minecraft:flint[minecraft:custom_data={grade:3}]
+await-cmd 10 ^Test passed && execute if data block 2600 102 2600 Deployer.HeldItem{components:{"minecraft:custom_data":{grade:3}}}
+wait 2
+await-cmd 8 ^Test passed && execute if data block 2600 102 2600 Deployer.HeldItem{count:1} if data block 2600 100 2600 HeldItem.Item{components:{"minecraft:custom_data":{serial:306,"create:sequenced_assembly":{step:1}}}}
+cmd setblock 2600 102 2600 minecraft:air
+cmd setblock 2600 102 2600 create:deployer[axis_along_first=true,facing=down]
+cmd item replace block 2600 104 2600 container.0 with minecraft:flint[minecraft:custom_data={grade:2}]
+await-cmd 15 ^Test passed && execute if data block 2600 100 2600 HeldItem.Item{id:"create:track",count:2,components:{"minecraft:custom_data":{paid:307}}} unless data block 2600 102 2600 Deployer.HeldItem.id
+bot use 2600 100 2600 up
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{id:"create:track",count:2,components:{"minecraft:custom_data":{paid:307}}}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

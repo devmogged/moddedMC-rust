@@ -7,9 +7,9 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
     content::{Content, EntitySnapshot, World, WorldExtension},
-    entities::{self, EntitiesExtension},
+    entities::{self, EntitiesExtension, Entity},
     interaction::{BlockAttackStart, BlockUseResult, Interaction, InteractionExtension, UseBlock},
-    player_transactions::{self, BlockEntityEdit, SlotEdit},
+    player_transactions::{self, BlockEntityEdit, CellEdit, SlotEdit},
     stacks::{self, StacksExtension},
 };
 
@@ -170,6 +170,130 @@ pub(crate) fn deposit(
     (!event.sneaking).then_some(BlockUseResult::Consume)
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct FrontGesture {
+    slot: usize,
+    bulk: bool,
+    sneaking: bool,
+}
+
+pub(crate) struct FrontHand<'a> {
+    pub slot: u8,
+    pub selected: u8,
+    pub clicked: &'a [u8],
+    pub current: &'a [u8],
+}
+
+pub(crate) fn front_gesture(
+    event: &UseBlock<'_>,
+    snapshot: &EntitySnapshot,
+    shell: &Storage,
+) -> Option<(FrontGesture, Vec<u8>)> {
+    let direction = Direction::read(snapshot.state)?;
+    if !event.with_item || event.state != snapshot.state || event.face != direction.front {
+        return None;
+    }
+    let raw = event.stack.read()?;
+    if event.sneaking && dye_color(&raw).is_none() {
+        return None;
+    }
+    Some((
+        FrontGesture {
+            slot: direction.slot(shell.slots, event.hit.map(f64::from)),
+            bulk: !event.sneaking && double_click(event.world, snapshot.incarnation),
+            sneaking: event.sneaking,
+        },
+        raw,
+    ))
+}
+
+pub(crate) fn apply_linked_front(
+    world: World<'_>,
+    actor: Entity<'_>,
+    container: &Container,
+    gesture: FrontGesture,
+    hand: FrontHand<'_>,
+) -> Option<bool> {
+    let bank = container.shared_bank()?;
+    let storage = container.storage;
+    let mut inventory = container.inventory()?;
+    let same_hand = crate::inventory::decode_stack(hand.clicked)
+        .is_some_and(|clicked| Some(clicked) == crate::inventory::decode_stack(hand.current));
+    let mut changes = if gesture.bulk {
+        quote_bulk(world, storage, actor, &mut inventory, gesture.slot, false)?
+    } else {
+        Vec::new()
+    };
+    if changes.is_empty() {
+        if !same_hand {
+            return None;
+        }
+        if !gesture.sneaking
+            && !gesture.bulk
+            && let Some(next) = quote_deposit(
+                world,
+                storage,
+                &mut inventory,
+                gesture.slot,
+                hand.current,
+                false,
+            )
+        {
+            changes.push((u32::from(hand.slot), next, hand.current.to_vec()));
+        } else if gesture.sneaking || crate::general_config::get().count_dyeing {
+            // The released dye lives on the physical shell, even though the
+            // canonical inventory determines which compartments are occupied.
+            let occupied = inventory.occupied().collect::<Vec<_>>();
+            let cell = &container.snapshot;
+            let mut physical: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
+            let next = dye_slots(
+                &mut physical,
+                &occupied,
+                gesture.slot,
+                gesture.sneaking,
+                hand.current,
+            )?;
+            let replacement = fastnbt::to_bytes(&physical).ok()?;
+            let committed = player_transactions::require().ok()?.compare(
+                world,
+                actor,
+                &[SlotEdit {
+                    slot: u32::from(hand.slot),
+                    expected: hand.current,
+                    replacement: &next,
+                }],
+                Some(BlockEntityEdit {
+                    position: container.position,
+                    expected: cell,
+                    replacement: &replacement,
+                }),
+            );
+            if committed {
+                crate::limited_visual::changed(world, container.position);
+            }
+            return Some(committed);
+        } else {
+            return None;
+        }
+    }
+    let cell = &container.snapshot;
+    bank.commit_front(
+        world,
+        actor,
+        CellEdit {
+            position: container.position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+            expected: Some(&cell.nbt),
+            replacement_state: cell.state,
+            replacement: Some(&cell.nbt),
+        },
+        &edits(&changes),
+        hand.selected,
+        inventory,
+    )
+}
+
 fn deposit_front(
     event: &UseBlock<'_>,
     storage: &Storage,
@@ -182,15 +306,7 @@ fn deposit_front(
     }
     let mut inventory = inventory;
     let hand = event.stack.read()?;
-    let info = API.get()?.stacks.info(&hand)?;
-    let base_limit = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
-    let limit = stack_limit(base_limit, &hand, info.max_count);
-    let (remaining, stored) =
-        crate::voiding::insert_slot(&mut inventory, storage, slot, &hand, limit, false)?;
-    let next = remainder(&hand, remaining)?;
-    if stored {
-        crate::compacting::on_insert(event.world, storage, &mut inventory, &hand, false);
-    }
+    let next = quote_deposit(event.world, storage, &mut inventory, slot, &hand, true)?;
     automation::persist_with(
         event.world,
         event.position,
@@ -207,9 +323,23 @@ fn apply_count_dye(
     snapshot: &EntitySnapshot,
     slot: usize,
 ) -> Option<bool> {
-    let api = API.get()?;
     let hand = event.stack.read()?;
-    let item: Compound = fastnbt::from_bytes(&hand).ok()?;
+    let occupied = Inventory::read(&snapshot.nbt, storage.slots)?
+        .occupied()
+        .collect::<Vec<_>>();
+    let mut data: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    let next = dye_slots(&mut data, &occupied, slot, event.sneaking, &hand)?;
+    let saved = fastnbt::to_bytes(&data).ok()?;
+    let committed = event.compare_hand_block(&hand, &next, snapshot, &saved);
+    if committed {
+        crate::limited_visual::changed(event.world, event.position);
+    }
+    Some(committed)
+}
+
+fn dye_color(hand: &[u8]) -> Option<String> {
+    let api = API.get()?;
+    let item: Compound = fastnbt::from_bytes(hand).ok()?;
     let Value::String(id) = item.get("id")? else {
         return None;
     };
@@ -217,15 +347,28 @@ fn apply_count_dye(
     if !crate::shulkers::COLORS.contains(&dye_item) {
         return None;
     }
-    let dye: Compound = fastnbt::from_bytes(&api.stacks.component(&hand, "minecraft:dye")?).ok()?;
-    let Value::String(color) = dye.get("value")? else {
+    let mut dye: Compound =
+        fastnbt::from_bytes(&api.stacks.component(hand, "minecraft:dye")?).ok()?;
+    let Value::String(color) = dye.remove("value")? else {
         return None;
     };
-    if !crate::shulkers::COLORS.contains(&color.as_str()) {
-        return None;
-    }
-    let occupied = Inventory::read(&snapshot.nbt, storage.slots)?;
-    let mut data: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    crate::shulkers::COLORS
+        .contains(&color.as_str())
+        .then_some(color)
+}
+
+fn dye_slots(
+    data: &mut Compound,
+    occupied: &[u32],
+    slot: usize,
+    all: bool,
+    hand: &[u8],
+) -> Option<Vec<u8>> {
+    let color = dye_color(hand)?;
+    let count = i32::try_from(API.get()?.stacks.info(hand)?.count)
+        .ok()?
+        .checked_sub(1)?;
+    let next = remainder(hand, count)?;
     let Value::Compound(colors) = data
         .entry(SLOT_COLORS.into())
         .or_insert_with(|| Value::Compound(Compound::new()))
@@ -233,29 +376,17 @@ fn apply_count_dye(
         return None;
     };
     let mut updated = false;
-    for slot in occupied
-        .occupied()
-        .filter(|index| event.sneaking || *index as usize == slot)
+    for &index in occupied
+        .iter()
+        .filter(|&&index| all || index as usize == slot)
     {
-        let key = slot.to_string();
-        if !matches!(colors.get(&key), Some(Value::String(old)) if old == color) {
+        let key = index.to_string();
+        if !matches!(colors.get(&key), Some(Value::String(old)) if *old == color) {
             colors.insert(key, Value::String(color.clone()));
             updated = true;
         }
     }
-    if !updated {
-        return None;
-    }
-    let count = i32::try_from(api.stacks.info(&hand)?.count)
-        .ok()?
-        .checked_sub(1)?;
-    let next = remainder(&hand, count)?;
-    let saved = fastnbt::to_bytes(&data).ok()?;
-    let committed = event.compare_hand_block(&hand, &next, snapshot, &saved);
-    if committed {
-        crate::limited_visual::changed(event.world, event.position);
-    }
-    Some(committed)
+    updated.then_some(next)
 }
 
 pub(crate) fn slot_color(data: &Compound, slot: usize) -> u32 {
@@ -284,21 +415,72 @@ fn double_click(world: World<'_>, incarnation: u64) -> bool {
     times.insert((world.id(), incarnation), now).is_some()
 }
 
-fn deposit_inventory(
-    event: &UseBlock<'_>,
+type Change = (u32, Vec<u8>, Vec<u8>);
+type Changes = Vec<Change>;
+
+fn edits(changes: &[Change]) -> Vec<SlotEdit<'_>> {
+    changes
+        .iter()
+        .map(|(slot, replacement, expected)| SlotEdit {
+            slot: *slot,
+            expected,
+            replacement,
+        })
+        .collect()
+}
+
+fn quote_deposit(
+    world: World<'_>,
     storage: &Storage,
-    snapshot: &EntitySnapshot,
-    mut inventory: Inventory,
+    inventory: &mut Inventory,
     slot: usize,
-) -> Option<bool> {
-    let player = event.player?;
+    hand: &[u8],
+    allow_void: bool,
+) -> Option<Vec<u8>> {
+    let info = API.get()?.stacks.info(hand)?;
+    let base_limit = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
+    let limit = stack_limit(base_limit, hand, info.max_count);
+    let (remaining, stored) =
+        quote_offer(inventory, storage, slot, hand, limit, false, allow_void)?;
+    let next = remainder(hand, remaining)?;
+    if stored {
+        compacting::on_insert(world, storage, inventory, hand, false);
+    }
+    Some(next)
+}
+
+fn quote_offer(
+    inventory: &mut Inventory,
+    storage: &Storage,
+    slot: usize,
+    stack: &[u8],
+    limit: u32,
+    existing_only: bool,
+    allow_void: bool,
+) -> Option<(i32, bool)> {
+    if allow_void {
+        crate::voiding::insert_slot(inventory, storage, slot, stack, limit, existing_only)
+    } else {
+        // Linked input uses the same non-destructive admission as its hoppers.
+        inventory
+            .insert_slot(slot, stack, limit, existing_only)
+            .map(|remaining| (remaining, true))
+    }
+}
+
+fn quote_bulk(
+    world: World<'_>,
+    storage: &Storage,
+    player: Entity<'_>,
+    inventory: &mut Inventory,
+    slot: usize,
+    allow_void: bool,
+) -> Option<Changes> {
     let api = API.get()?;
-    let transactions = player_transactions::require().ok()?;
     let mut changes = Vec::new();
     let mut last_stored = None;
-    // The released face gesture can seed only a selected remembered
-    // compartment when it has no physical sample. Ordinary empty slots
-    // still refuse bulk deposit. The actual filter is checked per offer.
+    // A remembered empty compartment can be seeded by the bulk gesture, but
+    // an ordinary empty compartment cannot. Each offer must match its exact filter.
     let authored_empty =
         inventory.empty_slot(slot) && crate::memory::reserved(inventory.entity_data(), slot);
     let base_limit = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
@@ -310,13 +492,14 @@ fn deposit_inventory(
             continue;
         };
         let limit = stack_limit(base_limit, &stack, info.max_count);
-        if let Some((remaining, stored)) = crate::voiding::insert_slot(
-            &mut inventory,
+        if let Some((remaining, stored)) = quote_offer(
+            inventory,
             storage,
             slot,
             &stack,
             limit,
             !authored_empty,
+            allow_void,
         ) {
             if stored {
                 last_stored = Some(changes.len());
@@ -324,24 +507,26 @@ fn deposit_inventory(
             changes.push((player_slot, remainder(&stack, remaining)?, stack));
         }
     }
-    changes.last()?;
     if let Some(index) = last_stored {
-        crate::compacting::on_insert(
-            event.world,
-            storage,
-            &mut inventory,
-            &changes[index].2,
-            false,
-        );
+        compacting::on_insert(world, storage, inventory, &changes[index].2, false);
     }
-    let edits = changes
-        .iter()
-        .map(|(slot, replacement, expected)| SlotEdit {
-            slot: *slot,
-            expected,
-            replacement,
-        })
-        .collect::<Vec<_>>();
+    Some(changes)
+}
+
+fn deposit_inventory(
+    event: &UseBlock<'_>,
+    storage: &Storage,
+    snapshot: &EntitySnapshot,
+    mut inventory: Inventory,
+    slot: usize,
+) -> Option<bool> {
+    let player = event.player?;
+    let transactions = player_transactions::require().ok()?;
+    let changes = quote_bulk(event.world, storage, player, &mut inventory, slot, true)?;
+    if changes.is_empty() {
+        return None;
+    }
+    let edits = edits(&changes);
     automation::persist_with(
         event.world,
         event.position,
@@ -396,8 +581,8 @@ fn take_front(
     if snapshot.state != event.state || packing::is_packed_bytes(&snapshot.nbt) {
         return None;
     }
-    let mut inventory = Inventory::read(&snapshot.nbt, storage.slots)?;
     let container = Container::from_snapshot(event.world, event.position, snapshot.clone())?;
+    let mut inventory = container.inventory()?;
     let seed = inventory.take_one(slot, None)?;
     let retries = compacting::retries(
         event.world,
@@ -409,6 +594,14 @@ fn take_front(
     let count = if event.sneaking { native } else { 1 };
     let expected = inventory.take(slot, count, None)?;
     let taken = inventory.take(slot, count, Some(&expected))?;
+    if let Some(bank) = container.shared_bank() {
+        let committed =
+            bank.pay_front(event.world, event.position, event.player, inventory, &taken)?;
+        if committed {
+            compacting::schedule(event.world, retries);
+        }
+        return Some(committed);
+    }
     let transfer = player_transactions::require_durable_block_overflow_give().ok()?;
     let saved = automation::persist_with(
         event.world,

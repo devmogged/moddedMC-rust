@@ -364,6 +364,8 @@ pub fn block_permission(ctx: &PlayerBlockPermission<'_>) -> bool {
             let mut state = [moddedmc_api::content::UNLOADED_STATE];
             ctx.world.read(&[ctx.position], &mut state)
                 && state[0] == ctx.state
+                && (node.is_none_or(|node| node.role != crate::Role::Storage)
+                    || crate::disk::can_mine(api, ctx.world, ctx.position, ctx.state))
                 && node.is_none_or(|node| {
                     provider_can_build(api, ctx.world, ctx.position, node.role, &actor.uuid)
                 })

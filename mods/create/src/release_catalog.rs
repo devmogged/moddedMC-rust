@@ -90,7 +90,12 @@ pub(crate) fn register(
             &Block {
                 id: block.id,
                 display_name: block.name,
-                entity: if block.id == crate::weighted_ejector::ID {
+                // Paid Cart Assemblers need a live entity before the first native
+                // cart passes after chunk load, even with no custom settings yet.
+                entity: if matches!(
+                    block.id,
+                    crate::weighted_ejector::ID | crate::cart_assembler_rail::ID
+                ) {
                     block.id
                 } else {
                     ""
@@ -123,6 +128,11 @@ pub(crate) fn register(
         )?;
         if block.itemless {
             content.set_block_itemless(registry, block.id, None)?;
+        }
+        if block.id == crate::cart_assembler_rail::ID {
+            for state in &states {
+                crate::cart_assembler_rail::register_shape(content, registry, state.properties)?;
+            }
         }
         if matches!(block.id, "create:fake_track" | "create:minecart_anchor") {
             for state in &states {

@@ -38,8 +38,17 @@ pub fn prepare<T: Settings, R>(
 ) -> Option<(EntitySnapshot, Vec<u8>, R)> {
     let snapshot = world.entity_snapshot(site)?;
     let mut root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
-    let mut settings = T::decode(&root)?;
-    let result = change(&mut settings)?;
-    settings.encode(&mut root)?;
+    let result = edit_image::<T, _>(&mut root, change)?;
     Some((snapshot, fastnbt::to_bytes(&root).ok()?, result))
+}
+
+/// Apply a settings edit to a staged image without publishing a second owner.
+pub fn edit_image<T: Settings, R>(
+    root: &mut Compound,
+    change: impl FnOnce(&mut T) -> Option<R>,
+) -> Option<R> {
+    let mut settings = T::decode(root)?;
+    let result = change(&mut settings)?;
+    settings.encode(root)?;
+    Some(result)
 }

@@ -1,7 +1,7 @@
 use fastnbt::Value;
 use moddedmc_api::{interaction::BlockItemPlaced, stacks::MAX_STACK_BYTES, text_localization};
 
-use crate::{blocks::storage, inventory::Compound};
+use crate::{blocks::storage, inventory::Compound, release_block_components::PLAN};
 
 const ITEM_NAME: &str = "minecraft:custom_name";
 const STORAGE_NAME: &str = "displayName";
@@ -13,36 +13,44 @@ fn item_name(item: &Compound) -> Option<&Value> {
     components.get(ITEM_NAME)
 }
 
+pub(crate) fn player_item_name(item: &Compound) -> Option<String> {
+    // Native mod items may use "paper" as a carrier. Only explicit item data
+    // can override the registered logical name in upgrade feedback.
+    let json = serde_json::to_string(item_name(item)?).ok()?;
+    text_localization::require().ok()?.resolve(&json)
+}
+
 /// A packed item's current custom name overrides its previously saved name.
-pub(crate) fn restore_item_name(item: &Compound, saved: &mut Compound) {
-    if let Some(name) = item_name(item) {
-        saved.insert(STORAGE_NAME.into(), name.clone());
-    }
+pub(crate) fn restore_item_name(id: &str, item: &Compound, saved: &mut Compound) -> bool {
+    PLAN.place(id, item, saved)
 }
 
 pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
-    if storage(event.state).is_none() {
-        return;
-    }
-    let name = || {
-        let item: Compound = fastnbt::from_bytes(event.original).ok()?;
-        item_name(&item).cloned()
-    };
-    let (Some(name), Some(snapshot)) = (name(), event.world.entity_snapshot(event.position)) else {
+    let Some(storage) = storage(event.state) else {
         return;
     };
-    if snapshot.state != event.state {
+    let Ok(item) = fastnbt::from_bytes::<Compound>(event.original) else {
+        return;
+    };
+    if !PLAN.has_item_data(storage.id, &item) {
         return;
     }
+    let Some(snapshot) = event
+        .world
+        .entity_snapshot(event.position)
+        .filter(|s| s.state == event.state)
+    else {
+        return;
+    };
     let Ok(mut saved) = fastnbt::from_bytes::<Compound>(&snapshot.nbt) else {
         return;
     };
-    if saved.get(STORAGE_NAME) == Some(&name) {
-        return;
-    }
-    saved.insert(STORAGE_NAME.into(), name);
-    if let Ok(next) = fastnbt::to_bytes(&saved) {
-        event.world.compare_entity(event.position, &snapshot, &next);
+    if restore_item_name(storage.id, &item, &mut saved)
+        && let Ok(bytes) = fastnbt::to_bytes(&saved)
+    {
+        event
+            .world
+            .compare_entity(event.position, &snapshot, &bytes);
     }
 }
 
@@ -52,17 +60,19 @@ pub(crate) fn menu_name(saved: &[u8]) -> Option<String> {
     text_localization::require().ok()?.resolve(&json)
 }
 
-pub(crate) fn decorate_item(item: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
-    let mut saved: Compound = fastnbt::from_bytes(saved).ok()?;
-    let name = saved.remove(STORAGE_NAME)?;
-    let mut item: Compound = fastnbt::from_bytes(item).ok()?;
-    let Value::Compound(components) = item
-        .entry("components".into())
-        .or_insert_with(|| Value::Compound(Compound::new()))
-    else {
-        return None;
-    };
-    components.insert(ITEM_NAME.into(), name);
-    let item = fastnbt::to_bytes(&item).ok()?;
-    (item.len() <= MAX_STACK_BYTES).then_some(item)
+pub(crate) fn decorate_item(id: &str, item: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
+    PLAN.rolled(id, item, saved, MAX_STACK_BYTES)
+}
+
+/// Columns have no ordinary rolled item in the original. Their *paid packed group*
+/// collects the name through its own validated packing path, not a block loot rule.
+pub(crate) fn packed<'a>(block: &'a [&'a str; 1]) -> moddedmc_block_components::Projection<'a> {
+    if crate::tanks::is_id(block[0]) {
+        moddedmc_block_components::Projection {
+            blocks: block,
+            fields: PLAN.fields,
+        }
+    } else {
+        PLAN
+    }
 }

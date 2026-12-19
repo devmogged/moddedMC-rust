@@ -7,7 +7,7 @@ use fastnbt::Value;
 
 use moddedmc_api::{
     Pos,
-    content::{self, BlockUpdate, World},
+    content::{self, BlockUpdate, EntitySnapshot, World},
     interaction::{UseOnBlock, UseResult},
     multi_entity_cas::{self, Participant},
 };
@@ -16,8 +16,10 @@ use super::{BASIN_SLOTS, Basin, BasinStack, BasinTanks, FluidStack, ID, is_basin
 use crate::{
     STACKS, StateIds, addon_item_input,
     belt_inventory::{self, BasinOutlet},
-    depot,
+    chute, crusher, depot,
+    fluids::item_drain,
     kinetics::{Kind, Kinetics, offset},
+    millstone, saw_processing, weighted_ejector,
 };
 
 // Catnip Iterate.horizontalDirections uses Direction.from2DDataValue
@@ -122,11 +124,13 @@ pub(crate) fn wrench(
     if !basin.save(world, pos) {
         return Some(UseResult::Fail);
     }
-    let next = crate::with_world(world, |kinetics| {
+    let (next, queue_local_fluid) = crate::with_world(world, |kinetics| {
         outlet_choice(world, states, kinetics, pos, policy)
     })
-    .map_or("down", |(face, _)| face);
-    set_facing(world, states, pos, original, next);
+    .map_or(("down", false), |(face, target)| {
+        (face, matches!(target, Receiver::ItemDrain(..)))
+    });
+    set_facing(world, states, pos, original, next, queue_local_fluid);
     Some(UseResult::Success)
 }
 
@@ -166,6 +170,22 @@ fn receiver(world: World<'_>, states: &StateIds, pos: Pos, side: usize) -> Optio
         Receiver::Depot(below)
     } else if matches!(states.kind(cells[1]), Some(Kind::Belt(_))) {
         Receiver::Belt(below, BasinOutlet::Open)
+    } else if states.kind(cells[1]) == Some(Kind::Millstone) {
+        Receiver::Millstone(below)
+    } else if matches!(states.kind(cells[1]), Some(Kind::Saw(block)) if block.facing == 1) {
+        Receiver::Saw(below)
+    } else if states
+        .by_id
+        .get(&cells[1])
+        .is_some_and(|s| s.block == item_drain::ID)
+    {
+        Receiver::ItemDrain(below, OUTLET_FACES[side])
+    } else if matches!(states.kind(cells[1]), Some(Kind::WeightedEjector(_))) {
+        Receiver::Ejector(below)
+    } else if chute::supports_direct_input(world, states, below, cells[1]) {
+        Receiver::Chute(below)
+    } else if crusher::basin_intake_facing(states, cells[1], OUTLET_FACES[side]).is_some() {
+        Receiver::Crusher(below, OUTLET_FACES[side])
     } else if addon_item_input::accepts_state(cells[1]) {
         Receiver::Addon(below, OUTLET_FACES[side] ^ 1)
     } else {
@@ -178,8 +198,8 @@ fn receiver(world: World<'_>, states: &StateIds, pos: Pos, side: usize) -> Optio
             return None;
         }
         return match target {
-            Receiver::Basin(_) | Receiver::Depot(_) | Receiver::Addon(_, _) => Some(target),
             Receiver::Belt(below, _) => Some(Receiver::Belt(below, BasinOutlet::ThroughFunnel)),
+            other => Some(other),
         };
     }
     world
@@ -193,6 +213,12 @@ enum Receiver {
     Basin(Pos),
     Depot(Pos),
     Belt(Pos, BasinOutlet),
+    Chute(Pos),
+    Millstone(Pos),
+    Saw(Pos),
+    ItemDrain(Pos, u8),
+    Ejector(Pos),
+    Crusher(Pos, u8),
     Addon(Pos, u8),
 }
 
@@ -213,13 +239,112 @@ pub(super) fn tick(
     let candidates = outlet_choice(world, states, kinetics, pos, policy);
     if let Some((face, target)) = candidates {
         *managed = true;
-        if !set_facing(world, states, pos, current[0], face) {
+        if !set_facing(
+            world,
+            states,
+            pos,
+            current[0],
+            face,
+            matches!(target, Receiver::ItemDrain(..)),
+        ) {
             return;
         }
         match target {
             Receiver::Basin(target) => forward_outputs(world, states, pos, target),
             Receiver::Depot(target) => forward_to_depot(world, states, kinetics, pos, target),
-            Receiver::Addon(target, face) => forward_to_addon(world, states, pos, target, face),
+            Receiver::Chute(target) => {
+                if let Some(chute) = kinetics.chutes.entries.get_mut(&target)
+                    && let Some(item) =
+                        settle_paid_item(world, states, pos, target, |before, item| {
+                            chute.prepare_basin_arrival(world, states, target, before, item)
+                        })
+                {
+                    chute.apply_basin_arrival(item);
+                }
+            }
+            Receiver::Millstone(target) => {
+                if let Some(mill) = kinetics
+                    .get_mut(target)
+                    .and_then(|be| be.millstone.as_deref_mut())
+                    && let Some(next) =
+                        settle_paid_item(world, states, pos, target, |before, item| {
+                            if states.kind(before.state) != Some(Kind::Millstone) {
+                                return None;
+                            }
+                            millstone::prepare_basin_arrival(mill, before, item)
+                        })
+                {
+                    *mill = next;
+                }
+            }
+            Receiver::Saw(target) => {
+                if let Some(kinetic) = kinetics.get_mut(target)
+                    && let Some(next) = settle_paid_item(
+                        world,
+                        states,
+                        pos,
+                        target,
+                        |before, item| {
+                            if !matches!(states.kind(before.state), Some(Kind::Saw(block)) if block.facing == 1)
+                            {
+                                return None;
+                            }
+                            saw_processing::prepare_basin_arrival(
+                                kinetic.saw_processing.as_deref(),
+                                before,
+                                item,
+                            )
+                        },
+                    )
+                {
+                    kinetic.saw_processing = Some(Box::new(next));
+                }
+            }
+            Receiver::ItemDrain(target, direction) => {
+                if let Some(drain) = kinetics.item_drains.get_mut(&target)
+                    && let Some(next) =
+                        settle_paid_item(world, states, pos, target, |before, item| {
+                            if !states
+                                .by_id
+                                .get(&before.state)
+                                .is_some_and(|s| s.block == item_drain::ID)
+                            {
+                                return None;
+                            }
+                            drain.prepare_basin_arrival(before, direction, item)
+                        })
+                {
+                    *drain = next;
+                }
+            }
+            Receiver::Ejector(target) => {
+                let _ = settle_paid_item(world, states, pos, target, |before, item| {
+                    let Kind::WeightedEjector(facing) = states.kind(before.state)? else {
+                        return None;
+                    };
+                    let (accepted, saved) =
+                        weighted_ejector::prepare_charged_arrival(before, facing, item)?;
+                    Some((accepted, saved, ()))
+                });
+            }
+            Receiver::Crusher(target, direction) => {
+                if let Some(controller) = kinetics.crushers.get_mut(&target)
+                    && let Some(next) =
+                        settle_paid_item(world, states, pos, target, |before, item| {
+                            let facing =
+                                crusher::basin_intake_facing(states, before.state, direction)?;
+                            controller.prepare_basin_arrival(facing, before, item)
+                        })
+                {
+                    *controller = next;
+                }
+            }
+            Receiver::Addon(target, face) => {
+                let _ = settle_paid_item(world, states, pos, target, |before, item| {
+                    let (accepted, saved) = addon_item_input::prepare(before, face, item)?;
+                    Some((accepted, saved, ()))
+                });
+            }
             Receiver::Belt(target, aperture) => {
                 if let Some(side) = SIDES.iter().position(|(side, _)| *side == face) {
                     forward_to_belt(
@@ -240,7 +365,7 @@ pub(super) fn tick(
             .get(&current[0])
             .is_some_and(|state| state.selector.ends_with("=down]"));
         if (*managed || policy.disabled != 0 || policy.has_pending_items)
-            && set_facing(world, states, pos, current[0], "down")
+            && set_facing(world, states, pos, current[0], "down", false)
         {
             *managed = false;
             down = true;
@@ -251,7 +376,14 @@ pub(super) fn tick(
     }
 }
 
-fn set_facing(world: World<'_>, states: &StateIds, pos: Pos, current: u32, face: &str) -> bool {
+fn set_facing(
+    world: World<'_>,
+    states: &StateIds,
+    pos: Pos,
+    current: u32,
+    face: &str,
+    queue_local_fluid: bool,
+) -> bool {
     let Some(next) = states
         .by_selector
         .get(&format!("{ID}[facing={face}]"))
@@ -260,11 +392,34 @@ fn set_facing(world: World<'_>, states: &StateIds, pos: Pos, current: u32, face:
         return false;
     };
     current == next
-        || world.write(&[BlockUpdate {
-            position: pos,
-            state: next,
-            flags: content::UPDATE_ALL,
-        }]) == 1
+        || ((!queue_local_fluid || queue_drain_batches(world, states, pos, current))
+            && world.write(&[BlockUpdate {
+                position: pos,
+                state: next,
+                flags: content::UPDATE_ALL,
+            }]) == 1)
+}
+
+fn queue_drain_batches(world: World<'_>, states: &StateIds, pos: Pos, current: u32) -> bool {
+    let Some(before) = world.entity_snapshot(pos) else {
+        return false;
+    };
+    if before.state != current || !is_basin(states, current) {
+        return false;
+    }
+    let Some(mut source) = Basin::from_bytes(&before.nbt) else {
+        return false;
+    };
+    let Some(mut tanks) = BasinTanks::load(&source.data) else {
+        return false;
+    };
+    if tanks.move_whole_outputs(|dose| queue_fluid(&mut source.data, dose)) == 0 {
+        return true;
+    }
+    tanks.store(&mut source.data);
+    source
+        .saved()
+        .is_some_and(|after| world.compare_entity(pos, &before, &after))
 }
 
 fn forward_outputs(world: World<'_>, states: &StateIds, pos: Pos, target: Pos) {
@@ -376,7 +531,13 @@ pub(super) fn active_receiver_capabilities(
             None
         }
     });
-    (active.is_some(), matches!(active, Some(Receiver::Basin(_))))
+    // A Drain advertises a fluid capability horizontally, but explicitly
+    // forbids filling it. The release pays into the spillway before the
+    // capability rejects the dose, so leave those fluid batches queued.
+    (
+        active.is_some(),
+        matches!(active, Some(Receiver::Basin(_) | Receiver::ItemDrain(..))),
+    )
 }
 
 // The released Basin uses Overflow, separate from hand-accessible OutputItems.
@@ -610,43 +771,34 @@ fn forward_to_depot(
     }
 }
 
-fn forward_to_addon(world: World<'_>, states: &StateIds, pos: Pos, target: Pos, face: u8) {
-    let Ok(cas) = multi_entity_cas::require() else {
-        return;
-    };
-    let Some(source_before) = world.entity_snapshot(pos) else {
-        return;
-    };
+fn settle_paid_item<T>(
+    world: World<'_>,
+    states: &StateIds,
+    pos: Pos,
+    target: Pos,
+    mut propose: impl FnMut(&EntitySnapshot, &Value) -> Option<(i32, Vec<u8>, T)>,
+) -> Option<T> {
+    let cas = multi_entity_cas::require().ok()?;
+    let source_before = world.entity_snapshot(pos)?;
     if !is_basin(states, source_before.state) {
-        return;
+        return None;
     }
-    let Some(mut source) = Basin::from_bytes(&source_before.nbt) else {
-        return;
-    };
-    let (origin, accepted, target_before, target_saved) = {
+    let mut source = Basin::from_bytes(&source_before.nbt)?;
+    let (origin, accepted, target_before, target_saved, update) = {
         let mut offered = paid_items(&source).peekable();
-        if offered.peek().is_none() {
-            return;
-        }
-        let Some(target_before) = world.entity_snapshot(target) else {
-            return;
-        };
+        offered.peek()?;
+        let target_before = world.entity_snapshot(target)?;
         // Java continues through Overflow after a receiver rejects one batch.
-        let Some((origin, accepted, target_saved)) = offered.find_map(|(origin, item)| {
-            let (accepted, saved) = addon_item_input::prepare(&target_before, face, &item)?;
-            Some((origin, accepted, saved))
-        }) else {
-            return;
-        };
-        (origin, accepted, target_before, target_saved)
+        let (origin, accepted, target_saved, update) = offered.find_map(|(origin, item)| {
+            let (accepted, saved, update) = propose(&target_before, &item)?;
+            let accepted = u32::try_from(accepted).ok().filter(|&amount| amount > 0)?;
+            Some((origin, accepted, saved, update))
+        })?;
+        (origin, accepted, target_before, target_saved, update)
     };
-    if debit_paid_item(&mut source, origin, accepted as u32).is_none() {
-        return;
-    }
-    let Some(source_saved) = source.saved() else {
-        return;
-    };
-    if cas.compare(
+    debit_paid_item(&mut source, origin, accepted)?;
+    let source_saved = source.saved()?;
+    if !cas.compare(
         world,
         &[
             Participant {
@@ -661,9 +813,11 @@ fn forward_to_addon(world: World<'_>, states: &StateIds, pos: Pos, target: Pos, 
             },
         ],
     ) {
-        world.update_comparator_output(pos);
-        world.update_comparator_output(target);
+        return None;
     }
+    world.update_comparator_output(pos);
+    world.update_comparator_output(target);
+    Some(update)
 }
 
 #[derive(Clone, Copy)]

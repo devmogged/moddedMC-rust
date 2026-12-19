@@ -38,5 +38,6 @@
   "train",
   "train_casing_00",
   "train_crash",
-  "train_crash_backwards"
+  "train_crash_backwards",
+  "train_roadkill"
 ]

@@ -1,0 +1,6 @@
+{
+  "type": "createaddition:charging",
+  "ingredients": [{"item": "minecraft:clock"}],
+  "energy": 100, "max_charge_rate": 50,
+  "results": [{"id":"minecraft:iron_nugget","components":{"processing_test:unknown":{}}}]
+}

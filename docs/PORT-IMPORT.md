@@ -2,6 +2,45 @@
 
 Use Python 3.11 or newer. Point the importer at a local release you have verified. It never loads Java classes, copies art or writes to the port by default. Check redistribution rights before committing any data. Keep the JAR and reports under ignored `cache/`.
 
+## Porting held fluid handlers
+
+Use the SDK's `item_fluid::ItemFluid::first_drain` when the original requests a fluid
+by amount rather than by ID. The proposal contains the actual resource, amount and
+replacement item, not just the first occupied tank. Keep the original limit and order:
+Create calls its emptying recipe before its one-bucket handler fallback; the CAA burner
+simulates the whole container before checking fuel and requoting to fit; Refined's Fabric
+Fluid Grid finds an extractable resource before applying its click quantity. Return the
+provider's full replacement through the port's existing player or machine settlement.
+
+## Loader conditions on machine recipes
+
+The existing machine codecs in `scripts/port_recipes.py` bind the released condition grammar
+to the native reload reader. Create processing, Tesla charging and energising use the merged
+datapack at play time. An installed native package, an item tag and a fluid tag are distinct
+sources: never infer one from the output item's namespace. Unknown or conflicting loader
+representations do not activate a machine recipe. The offline selector cannot know a player's
+tag contents and does not simulate them.
+
+Machine rules can own the native recipes for a reviewed namespace and set of serializers
+under `fluid_recipes`. The current three releases generate 42 packaged recipes: Create's
+Mixing, Compacting and Spout inputs, Crafts & Additions' Basin, Spout and burner fuels,
+and New Age's Thorium mixing recipe. The common sized fluid
+input understands direct IDs, tags and component-tested holder sets; a missing NeoForge
+size is one bucket, not zero. Fabric droplet conversion still requires source-specific
+units. A burner checks a one-bucket plain sample but spends only 100 mB; a Basin or
+Spout spends the recipe amount. The release-file selection does not restrict a player's
+live recipe path. Unsupported recipe envelopes must be reviewed before adopting them.
+
+Derive Java mod-id aliases from checked-in module locks using
+`python scripts/port_filters.py --aliases mods --check`. Update with `--write`; when
+aliases actually change, provide `--against <previous-mods-directory>` containing the old
+module locks and manifests. Ports without a declared alias are looked up by their literal native package ID, not by their data namespace. Static crafting prerequisites already migrated from the original
+recipe can be generated with `port_filters.py <release.jar> --port <port> --package-prerequisites`.
+A mod-specific `--defer namespace:condition` leaves a separate *top-level conjunct* to its
+owner; it does not implement a config, or make an unknown OR/NOT safe to simplify.
+Use `--against <old-release.jar>` to update an existing switch: the complete previous Rust
+output must reproduce even if the new release removed or renamed a recipe.
+
 ## Prepare releases from Modrinth
 
 ```sh
@@ -159,6 +198,12 @@ python scripts/port_fluids.py cache/addon.jar --port mods/demo --check --scenari
 python scripts/port_batch.py cache/addon.jar --port-dir mods/demo --modules --adopt fluids --write
 ```
 
+The same module can emit native world-fluid definitions instead of a dyed family. The Create, Create Crafts & Additions, and Alex's Caves policies name the reviewed Java fields. The pass follows the registered source/flow relationship, bucket and block, extracts literal density, viscosity and flow-builder values, and confirms each referenced release resource. It writes Rust definitions only, never copies art.
+
+Loader and SDK choices are independent. For example, an Alex's Caves fluid type's light argument is not the light of the placed block. Its native projection retains the released Acid block's emission, existing bucket display names, and current placement settings explicitly. Forge path and sound callbacks, custom reactions and Create renderer-specific tint/transparency are not generated. Dynamic property setters, duplicate fields and unproven supplier links fail before write.
+
+Run the same `--check` command with the pinned JAR. On a release update use `--against` or the normal guarded module refresh; source, flow, bucket, resource or ABI changes require review. Run the port's ordinary bucket placement, flow, recovery and reaction scenarios after regeneration.
+
 Wire the generated table into the native fluid and item registries, then run the generated scenario with Create and the addon installed. It drives powered mixers and checks that the inputs disappear and the exact outputs appear. The module lock covers the Rust table, recipes and tags. Use [module updates](#update-generated-modules-inside-a-handwritten-port) for later releases. Changed factory or helper bytecode requires another review. Contact effects, pipe interactions and feature configuration need separate gameplay work.
 
 ## Generate release settings and verify saved slots
@@ -172,9 +217,15 @@ python scripts/port_batch.py cache/release.jar --modules --port-dir mods/demo --
 python scripts/port_batch.py cache/update.jar --modules --port-dir mods/demo --against cache/release.jar
 ```
 
+Use `python scripts/port_settings.py cache/release.jar --source-facades` to inspect a different shape: a packaged cross-loader builder, a literal configuration path, a complete balanced settings method and direct or exactly forwarded primitive arguments. This reports Saints Dragons' Worldroot and armor call sites even though the normal settings owner list does not select its facade. The reader preserves the builder references and their class fingerprints, not its loader implementation, call order outside the inspected method, live defaults or native eligibility. Check the real provider and consumption policy separately. This flag cannot be used with `--port` or `--write`.
+
 Select the owner in `settings-rules.json`. For scalar fields, specify a native type and the exact supported bounds, or just `bool`. For a repeated group, specify the class and its two ordered integer parameters. See [Backpacks](../mods/sophisticated-backpacks/settings-rules.json) and [Storage](../mods/sophisticated-storage/settings-rules.json). Connect the generated constants in `src/release_settings.rs` to the existing Rust defaults. Keep saved data and server overrides separate. The first write only creates a missing file. Use the module updater afterwards.
 
 Use `additional_values` when the release splits final settings across several builder classes. Map each exact JVM class name to the same field rules used in `values`. Check which builder the live configuration actually uses before adding an owner. The importer reads each selected field only from that class in the same release. An absent constructor, duplicate field, computed default or change to the reviewed bounds stops generation. For Backpacks this keeps tier sizes, Inception, mob loot, container rules and carry limits in one generated module.
+
+Use `startup_scalars` to generate the exact section path, key, default and bounds together. The generated Rust bindings replace the matching startup parser inputs, as in [Crafts & Additions](../mods/createaddition/settings-rules.json), [New Age](../mods/create-new-age/settings-rules.json) and [Simple Storage Network](../mods/storagenetwork/settings-rules.json). The reader follows balanced Forge/NeoForge builder sections in a straight-line builder constructor or static initializer. A private initializer helper must have one direct call and no seen re-entry or method handle. The reader checks single writers and refuses computed keys; it does not prove reflection or external mutation. Literal lists can coexist with scalar bindings without generating their policies. Keep custom fallbacks, warnings and saved data handling in the native port. An original setting no gameplay code reads need not have a native binding.
+
+For TOML-backed ports, add `"startup_reader": "toml"` beside `startup_scalars` and depend on [the shared reader](../shared/startup-settings). Generated bindings then read their exact nested table, key, default and numeric bounds directly. `binding.or_default(&table)` silently rejects invalid values; `binding.read(&table)` distinguishes malformed values from missing ones so the port can warn. Only use the floating-point `clamped` reader for a consumer that intentionally saturates its configured override. JSON, non-scalar lists, file failure and reload behavior remain port-owned.
 
 For an upgrade configured through a shared library, inspect `forwarded` in
 the scan. It records the constructor, any local factory, the label and the
@@ -297,6 +348,8 @@ The [trade policy](../mods/quark/trade-rules.json) pins a reviewed handler finge
 A [control pool](../tests/fixtures/quark-fisherman-legs/pool) samples two offers but supplies only one bread sale. The native package must add the other offer. A Survival player tries the plain carrier, then pays the real item for one emerald. The scenario checks exact slots, totals, drops and uses before and after a normal restart. A separate [disabled config](../tests/fixtures/quark-fisherman-legs/disabled.json) leaves just the control. This does not test random selection rates, forced crashes or client art.
 
 A reviewed `static_specs` settings policy selects final booleans and bounded integers from a single Forge-family builder. The importer checks the original receiver, each key and section, all assignments, and the final build. The [Veggies Delight fixture](../tests/fixtures/port-import/veggies-settings/settings-rules.json) reproduces 17 constants. Use `port_settings.py $jar --port $fixture --check` to detect changes. Each reviewed mechanic selects its own merchant handler. The native plan only credits the matching generated file; it does not infer a runtime toggle or a mod port.
+
+The `stress` module reads selected Registrate block builder chains from the exact local release. Create defaults come from `CStress`; block-specific overrides live under `[kinetics.stressValues.v2.impact]` and `[kinetics.stressValues.v2.capacity]` in the port’s `server.toml`. Create: New Age’s deferred registry binds literal coefficients instead; Crafts & Additions binds its own integer configuration, with the released float divisor only on the per-256-RPM paths. See the [three-mod native production line](../tests/scenarios/released-kinetic-stress.txt). Use `--modules --adopt stress` with the port’s reviewed `stress-rules.json` and pinned archive. Computed registration chains or unrecognized suppliers are held rather than emitted as a zero or a global config default.
 
 For direct Catnip `ConfigBase.b` calls, a [Catnip settings policy](../mods/create-central-kitchen/settings-rules.json) binds the declared Java field to its literal config key. The generated boolean is named after the key, even if the backing field differs. The reader requires same-instance initialization, literal defaults, bounded comment arrays and one field write; computed defaults and alternate constructors are not imported. Central Kitchen uses these constants as the defaults for its existing recipe toggles, without changing the config file format.
 
@@ -808,6 +861,7 @@ For a separate client run, set `MODDEDMC_HARNESS_MODEL_REPORT=1` and `MODDEDMC_P
 ## Generate menu dimensions and stage GUI art
 
 Use [layout rules](../mods/storagenetwork/layouts-rules.json) to bind an ordered size enum, a group of fixed-size screens, or both. The class-file reader follows bounded enum lookups and integer switches. A fixed screen must forward literal dimensions or use the vanilla three-argument `AbstractContainerScreen` constructor without overriding its 176×166 dimensions. Optional `watch` entries name classes whose slot positioning or layout math still needs review. The generator owns only `src/release_layouts.rs`. An update that changes a bound size, reorders the enum or changes a watched class stops for review. Check the actual menu actions and coordinates before adopting a replacement.
+The same layout pass can bind a released motor or pump scroll control (`scroll_boards`; see [Crafts & Additions](../mods/createaddition/layouts-rules.json)). It follows the actual field from construction through bounds, default, wrench policy and installation in the behaviour list. Native boards use the generated signed/unsigned row, clipboard key and editor range. The owner still decides which face and hit are valid, resolves its live configured or tier limit, and commits machine state; opening a board never pays FE. Custom selectors, supplier arithmetic and changed callbacks are not inferred from class names.
 
 For a fixed inventory handler, bind its class and reviewed superclass in
 `handlers` as in [the cable rack](../mods/storagenetwork/layouts-rules.json).
@@ -889,16 +943,53 @@ For a new binding, compare the suggested `rules` with the states the port
 registers. Put the reviewed entries in the port's `models-rules.json`.
 Each key is a block ID with at most one `*` in its path. Its value lists all
 selectors for one property, or `[""]` for a fixed model. A release may specify
-direct variants or mutually exclusive multipart conditions. Rotations, weights,
-multiple axes and overlapping layers require a separate implementation.
+direct variants or mutually exclusive multipart conditions. The ordinary
+selector list does not flatten overlapping layers or guess a multi-axis domain.
 
 Run `--port mods/NAME --write` to create `src/release_models.rs`. This step
-also traces model parents and textures in the release alone. No release art
-is copied. Call `release_models::model(id, properties)` when registering states.
+also traces model parents and textures in the release alone. These selector
+rules reference rather than copy release art. Call `release_models::model(id, properties)` when registering states.
+Use `{"states":[...],"domain":"numeric"}` to generate a `VALUES` list of
+released `u8` values and a checked property lookup, as with Create Crafts &
+Additions cake bites and New Age street-light levels. Use `"domain":"enum"`
+for a named property such as New Age Blaze heat or Refined Storage status.
+List enum states in the reviewed native order: the generated `ALL` list and
+variants keep that order. Neither form infers thresholds, progression, extra
+native axes or unverified Java enum values. Unrecognized states stay unbound.
 Handle missing matches explicitly. A property used only by the native port can
 be omitted from the lookup when it has no bearing on the release model.
 For example, a New Age street light uses its light level in both wiring modes.
 The port still owns the interaction, state transitions, physical shape and drops.
+
+For actual multipart assemblies, set
+`"multipart":{"axes":{"facing":["north","south"],"lit":["false","true"]},"local":"minecraft:block/stone"}`
+with the complete, reviewed domain and a vanilla fallback. This importer checks exact
+conditions, cardinal rotations and inherited assets in the pinned source. It emits
+Rust registration and optional fallback metadata, never release elements or textures.
+Weighted choices, unsigned or signed noncardinal angles, UV locking, custom loaders
+and empty selections are not guessed. A port may supply `"native":{"mode":["passive"]}`
+for explicit compatibility-only properties. With local art present, those states
+keep their registered old model and orientation instead of matching a partial set of
+unrelated source layers. A valid source with no matching layer also keeps the
+registered model. The art check lists reviewed native extension states as unbound.
+A broken installed archive is not the same as an absent one.
+
+When original artwork is absent, the stock resource pack instead uses a registered
+per-state fallback. Optional `"missing_models":["block/connector/large/passive"]`
+provides a vanilla replacement for exact source model IDs only when their release
+is absent. A renderer with access to the local release can assemble the real layers
+as it builds that installation's resource pack. Create encased pipes, New Age heat
+pipes and Crafts & Additions connectors use this opt-in. The package does not contain
+these assemblies' original model geometry. Keep Create's
+[separate asset license](https://github.com/Creators-of-Create/Create/blob/mc1.21.1-6.0.10/LICENSE.md)
+and [BUJA's other asset holds](BUJA.md) distinct from the ports' code license notices.
+A host can send its generated resource pack to players: keeping the source JAR or
+cache out of Git does not grant redistribution rights. Use withheld files only
+for isolated, private validation. Keep them off shared hosts unless you have
+the relevant permission; `MODDEDMC_PACKAGED_ASSETS_ONLY=1` disables local JAR reads.
+Existing unrelated models are outside this conversion. Adopt the Rust and optional
+fallback metadata using `--modules --adopt models --write`. Block shapes, energy,
+fluid behavior and interactions still belong to the native port.
 
 For portable blocks with a saved integer amount, first check the release's
 item property and its helpers. If the property divides the amount by capacity,
@@ -1188,7 +1279,9 @@ The same dependency enables `farmersdelight:cutting` in add-ons. Use `--board` f
 python scripts/port_jar.py cache/FarmersDelight.jar --port mods/farmersdelight --select "farmersdelight/recipe/cutting/*.json" --select "farmersdelight/recipe/salvaging/*.json" --recipe-type farmersdelight:cutting --board cache/board.txt --partial
 ```
 
-The bot deposits one item, tries a wrong tool, checks that the board kept its input, then uses the selected tool. It checks wear, the emptied board and each collected item count. The reader accepts a single tool ingredient or alternatives. An ability alone cannot supply a tool. A separately declared tag or item can. Chance results and unsupported ingredients stay in review. A board stores no recipe ID, so the suites also report matching input and tool examples from dependencies and leave those paths out. Overlap through untested tag members is still possible.
+The bot deposits one item, tries a wrong tool, checks that the board kept its input, then uses the selected tool. It checks wear, the emptied board and each collected item count. The reader accepts a single tool ingredient or alternatives. An ability alone cannot supply a tool. A separately declared tag or item can. Chance results and unsupported ingredients stay in review by default. A board stores no recipe ID, so the suites also report matching input and tool examples from dependencies and leave those paths out. Overlap through untested tag members is still possible.
+
+Add `--board-random` to a focused `--board` selection to sample recipes with at least one guaranteed output and distinct one-item bonuses. Use an isolated pack with the selected recipes and their required board provider. Each cut checks ingredient debit, one tool wear, exact guaranteed drops and no extra items; the sample must include both a hit and a miss for each bonus. The declared chances bound the number of cuts, not an expected frequency range. Drop accounting covers the player and items collected within six blocks of the board; it cannot rule out escaped or delayed drops. Generating the script is not a gameplay result. Multi-item bonuses, all-random recipes, and samples over the 256-per-recipe or 512-per-scenario budget stay in review; narrow larger selections. The default suites and generated resources are unchanged.
 
 The board converter moves legacy flat item IDs and counts into the stack and
 keeps any chance on the result. Mixed formats and legacy NBT need review.
@@ -1305,20 +1398,24 @@ python scripts/port_batch.py $jar --port-dir mods/quark --verify-actions target/
 
 Zeta play handlers use the declaring module's annotation. `default_on` assumes the release default, `disabled` is explicitly off and `conditional` has an overlap rule. Category requirements, installed mods, settings and runtime subscriptions can still change activation. Load events, client-only hooks, ambiguous declarations and handlers without a known gate have separate groups (`load`, `client_only`, `ambiguous`, `unknown`). On updates the selector keeps the same site on both sides so a change of default does not manufacture a removed handler.
 
-Use `--plan --json` and look up the exact JVM handler under `releases[].hooks.sites` for its targets, module flags,
-SDK candidates and any reviewed Rust path, `MECHANICS.md` checkbox and checks.
-A linked scenario is a candidate to run, not proof that it passed or that the checkbox is complete.
-Keep disabled and client-only sites separate from active server work, and review ambiguous SDK mappings before relying on them.
-For unobserved sites, `name_only_scenarios` lists at most five same-port filename matches; these do not create bindings,
-select runnable checks or change the evidence status.
+Use `--plan --json` and look up the exact JVM handler under `releases[].hooks.sites`
+for targets, module flags, SDK candidates and any reviewed Rust path, `MECHANICS.md`
+checkbox and scenario files. Links are not passing tests or a completed checkbox.
+Keep disabled, client-only and ambiguous declarations separate from active server
+work. For unobserved sites with `default_on` or `unknown` activity and an unambiguous
+SDK candidate, `name_only_scenarios` may list up to five same-port scenario filenames
+matching the owning class. These hints do not create bindings, select runnable checks
+or change evidence.
 
-A reviewed `hook-checks.json` entry may name a `native_operation` such as `moddedmc:equipment.on_blocking_hurt`.
-Use the complete owner, method and JVM descriptor as the key. Include review notes, a Rust path and at least one
-server or client scenario. The importer checks the public SDK module, ABI table, method and a call in that source file;
-it does not infer receiver types or prove runtime behavior. Java event-class hints remain under `operations`.
-Reviewed calls rank separately instead of counting again as event-class guesses.
-Use `--select 'native:moddedmc:equipment.on_blocking_hurt'` to find reviewed calls only. An outdated handler,
-method, call or test cannot provide that link.
+A reviewed `hook-checks.json` entry may name a `native_operation` such as
+`moddedmc:equipment.on_blocking_hurt`. Key it by the full JVM owner, method and
+descriptor; include a review note, Rust path and at least one local server or client
+scenario. The importer checks SDK module, ABI, method and visible source-call spelling,
+not receiver types, activation, runtime control flow or execution. Event-class hints
+remain under `operations`, and reviewed calls rank separately. Use
+`--select 'native:moddedmc:equipment.on_blocking_hurt'` to select reviewed source sites.
+An unmatched handler, missing SDK method or source call, or missing reviewed scenario
+file makes the binding stale. A present scenario is not evidence that it passed.
 
 ### Find checks affected by an update
 
@@ -1713,7 +1810,7 @@ python scripts/port_native.py cache/new.jar --entities cache/entities.json --por
 python scripts/port_native.py cache/new.jar --entities mods/demo/entity-rules.json --port mods/demo --check
 ```
 
-The JDK reader follows a Forge or NeoForge entity registry through its constructor and the exact holder passed to the attribute creation event. Two creatures can use the same builder. The pack plan uses these identities to suggest goals and sounds even when a class name differs from the species ID. Review the unsupported entries and any custom constructor, events, superclass defaults, networking options and mixins.
+The JDK reader follows a Forge or NeoForge entity registry through its constructor and the exact holder passed to the attribute creation event. Two creatures can use the same builder. The pack plan uses these identities to suggest goals and sounds even when a class name differs from the species ID. Review the unsupported entries and any custom constructor, events, superclass defaults, networking options and mixins. A `factory_review` row records a proven factory and a complete literal Java attribute builder with a source-only operand. It is not selectable for generation. The recorded values are arguments to the Java builder, not observed in-game values; computed, repeated or unknown operands do not produce a reviewed factory row.
 
 Keep the carrier choices in a JSON map. See [Alex's Caves](../mods/alexscaves/entity-rules.json) for a shipping example. Omit `eyes` when the release provides an explicit eye height or inherits the standing default from a recognized vanilla parent. For a custom body, review the class and its ancestors before supplying an override. Include an egg only after checking its upstream binding. The generator verifies its label and model presence. Use `extra_attributes` only for reviewed carrier adjustments. They cannot replace an upstream value.
 
@@ -2120,6 +2217,8 @@ Supply the local release through `MODDEDMC_ASSET_JARS` and run the server or cli
 
 ## Generate native biome spawns
 
+The spawn inspection report (`--spawns --json`) lists `pool_tag_sources` when a literal Forge or NeoForge spawn modifier references a biome tag packaged in the same namespace. Each entry keeps both resource fingerprints and the explicit mob IDs and counts. Tag members remain direct declarations: an optional entry, nested tag or duplicate is not expanded or counted as a live biome. The MoAnimals release spells its raccoon registry ID `moanimals:racoon`; the report uses that actual ID, not the filename. A selector reference does not prove the mob can spawn, its environment predicate, tag resolution or data-pack priority, so these rows do not enable native generation.
+
 Start with `python scripts/port_native.py cache/sample.jar --spawns --json`.
 The reader joins Forge and NeoForge spawn events to the registered entity
 holder, predicate and biome data. It understands vanilla monster darkness,
@@ -2368,6 +2467,18 @@ python scripts/port_jar.py cache/cei.jar --port mods/create-enchantment-industry
 
 The suite also checks the selected machine inputs and outputs against available registrations. In a joint trial, different Deployer tools and different saw filter outputs can select distinct recipes. When stonecutting and Create cutting share a tested input and filter, the saw cycles through both. The trial checks each delivery on a fresh depot without resetting the saw. Competing Create recipes for the same selection go to review.
 
+## Import sequenced assembly recipes
+
+Select the released `create:sequenced_assembly` serializer, not just a directory name. The recipe importer translates the old `transitionalItem` and nested `{item: ...}` result spellings along with modern stacks. It keeps weighted final outputs (for example 120, not a 100% roll), stage order, whole item predicates, the source's tool-retention flag, fluid units and the declared external stage parameters. Unknown processors, ambiguous field aliases, unsupported item NBT and empty final pools stay in review; empty-pool consumption is not implemented. Ordinary loader conditions still apply; optional track materials are not made unconditional.
+
+For example, run against an existing exact local archive:
+
+```sh
+python scripts/port_jar.py cache/railways.jar --port mods/railways --select 'railways/recipe/sequenced_assembly/*' --recipe-type create:sequenced_assembly
+```
+
+The generated Create reader owns the common stage envelope. The generated Crafts & Additions and New Age payment readers are shared between standalone and nested stages: Tesla requires both FE and charge rate, while the Energiser defaults an omitted FE cost to zero. An external machine must still register its processor and make its own payment. A passing import does not establish that the item's release, the external machine or its energy network is available in the pack.
+
 ## Check Create basins
 
 ```sh
@@ -2377,7 +2488,9 @@ python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/rec
 
 Use the same selection and reviewed recipe types with `--write` to import and `--check` to compare. The importer translates wrapped results, legacy item fields, processing times, heat and fluid amounts with declared units. It preserves the paint color on Steam 'n' Rails inputs and results. For separate `fluid_ingredients` arrays or inline Fabric fluids, verify the release's units per bucket and pass `--basin-bucket 81000` or `--basin-bucket 1000`. Other inline stacks use millibuckets unless the stack declares a unit. Fractional millibuckets, unknown NBT and ambiguous fields require review.
 
-`--basin` generates a scenario that loads Create and the port. Run it in a disposable world. It puts ingredients in fresh basins, powers real mixers and presses, supplies heat where needed and checks that the inputs are gone and the expected items and fluids are present. Up to 64 item ingredients can share nine input slots. Use `--ingredient` to specify an item or block tag example and `--fluid c:milk=minecraft:milk` for a fluid tag. The report lists all cases and skips. For random products the check requires real inputs, consumption and guaranteed products on every attempt, plus at least one hit per random item across the sample. Duplicate output IDs and custom cooling need separate checks. A successful transformation covers the supplied combination. It does not establish exact processing time, all tag variants or interactions with other packs.
+`--basin` generates a scenario that loads Create and the port. Run it in a disposable world. It puts ingredients in fresh basins, powers real mixers and presses, supplies heat where needed and checks that the inputs are gone and the expected items and fluids are present. Up to 64 item ingredients can share nine input slots. Use `--ingredient` to specify an item or block tag example and `--fluid c:milk=minecraft:milk` for a fluid tag. The report lists all cases and skips. For random products the check requires real inputs, consumption and guaranteed products on every attempt, plus at least one hit per random item across the sample. Duplicate output IDs need separate checks. A successful transformation covers the supplied combination. It does not establish exact processing time, all tag variants or interactions with other packs.
+
+For deterministic cooled or frozen recipes, supply `--basin-thermal` with a reviewed JSON mapping from `cooled` and/or `frozen` to a provider's `block`, literal `properties` and optional scalar `nbt`. The [CMR example](../tests/fixtures/port-import/cmr-basin-thermal.json) binds two Snowman Cooler states to finite fuel. The generator requires actual machine RPM and the exact seeded item/tank image, then checks consumption and exact outputs against a separately powered insufficient-heat control. The latter uses the cooled provider for a frozen recipe when supplied, or no provider otherwise. Missing providers stay unsupported. The [CMR regression](../tests/scenarios/cmr-basin-thermal.txt) applies this to both ice recipes, frozen cake and the smithing press. It tests the chosen provider states, not how players fuel them or whether the result survives restart.
 
 ## Retry conflicting recipes
 
@@ -2390,3 +2503,43 @@ python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/
 Repeat the original selection, tag examples, filtering and dependency flags. `--retry-failed` checks the input slots, expected IDs and counts in order and regenerates only failing grids from the JAR. A partial run or changed grid requires a fresh sweep. A previous match describes the old run only. Rerun the whole selection when the installed mods or recipes change.
 
 Use `--polymorph` when multiple recipes share a grid. Include a current Polymorph package and bot in the test setup. The bot asks the open table for the recipe by ID, waits for the server to list it and takes the result in Survival. Two seconds between cases keep the player within the default command rate. A successful selection verifies that a player can obtain the item with Polymorph. It does not change the default recipe.
+
+## Trace vegetation source resources without enabling them
+
+Run `python scripts/port_worldgen_sources.py PATH_TO_RELEASE.jar` to inspect exact NeoForge vegetation modifiers that reference a named local placed feature and a named local configured feature. The report keeps each resource's byte fingerprint and the declared selector and placement types. It does not expand tags or interpret a custom feature or filter. This separates the Veggies Delight modifiers that refer to Farmer's Delight filters and wild-crop features from the MoAnimals duckweed patch that still needs rotated-provider and placement review. The command is read-only and does not alter the pack importer, native trial selection or any generated data.
+
+## Trace a special crafting recipe to its Java constructor
+
+In the factory report, `crafting_serializer_factories` links an owned recipe resource to a literal serializer ID, the registration field and the recipe class. The reader recognizes a direct `SimpleCraftingRecipeSerializer` constructor reference from NeoForge's DeferredRegister or Chameleon's typed recipe registry. For example, the locked Veggies Delight release points to Sweet Potato Dough, and Storage Drawers points to five classes for upgrades and keys. The four-release replay records both the counts and source fingerprints.
+
+This is source evidence only. A same-key registration in the inspected initializer, a versioned class shadow or a computed factory leaves the case in review. The report records the packaged recipe and class bytes; it does not decide whether the recipe loads, infer its ingredients or payment, or generate a native recipe.
+
+A `retained_remainder` review entry identifies a tag-guarded copy of the original input to the same remainder slot. It requires the exact public typed callback loop and its public forwarding method, and records a tag field reference rather than assuming which items are in the tag. This spots cases like Veggies Delight's filled catalyst that must not be tested as an empty-bucket remainder. First supply a compatible native recipe and verify a single marked catalyst, actual ingredient debit and output. Match rules, stacked inputs and live conservation stay in review.
+
+A `stateful_crafting_result` entry identifies a different shape: the public assembly callback copies a stack from a context object and returns that same copy after a component update. The locked Storage Drawers Add Upgrade case writes `minecraft:block_entity_data` when that data exists; otherwise it reads or defaults `minecraft:custom_data` and writes that component. Both paths pass a copied tag and the lookup provider to the same context encoder call. This is a reason to keep the recipe in review, not a generated output or proof of the encoder's payload, selected input, matcher or debit. The context helper and encoder are identified by their call sites and declarations; their behavior is not modeled. Before enabling a native recipe, verify both branches with marked source metadata and account separately for what the craft consumed and returned.
+
+## Generate crafting finishers that keep a paid ingredient's state
+
+A released serializer can use an ordinary crafting grid but still need native code to select the input whose state goes into the output. The finisher pass extracts that selection rather than reconstructing a recipe ID from item names. Its Rust selectors run **after** the host matches an existing recipe: they do not register a recipe, enable a disabled item or pay a second result.
+
+- Next-tier wrappers select the one declared mod item used once in the shaped pattern. The input is not inferred from the result name: the two Magnet routes select different paid upgrades. A reviewed plain ingredient such as the Backpack upgrade base does not gain a state-copy callback. The original matching item-enabled condition must be present; this pass does not reinterpret Sophisticated Core configuration.
+- Recoloring uses the original input tag and copies only block-entity data. It groups observed colors, without inventing absent variants or interpreting every default tint as a separate item.
+- A storage upgrade declares its allowed source items, the paid part, and the destination. Its port retains the contents and returns the **source** tier's part. Enchanted-book upgrades carry the exact released enchantment and level, including zero.
+
+Run `python scripts/port_recipe_shapes.py PATH_TO_EXACT_GAMEPLAY_JAR --port mods/PORT` to compare, or add `--write` to update only `src/release_finishers.rs`. A port's `finish-rules.json` records the gameplay source separately when its ordinary `module-lock.json` deliberately tracks a different release's configuration. For a shared release the standard `port_batch.py --modules --adopt finish` and `--regenerate finish` flow also works. Ambiguous inputs and unknown conditions are not generalized. The native port still owns duplicate-input protection, disabled recipes, contents transfer and slot remainders.
+
+### Released block item components
+
+A committed `block-components-rules.json` identifies one exact gameplay JAR, reviewed block
+families, block-entity save keys, and the remaining functions implemented by the port. To
+regenerate `src/release_block_components.rs`, pass the local release and that policy to
+`python scripts/port_loot_injections.py <jar> --block-components <policy>`. It emits the
+Rust allow-list to stdout; pass `--check <module>` to compare without writing. It does not
+redistribute release tables. The same selector handles
+entry-level Forge-style `copy_name`, pool modifier `copy_components`, and table functions.
+Only ordinary, single, same-item drops are eligible; the normal loot roll (including
+survives-explosion) happens first. A condition on the function, an alternative item, a
+changed release, or an unowned function stops generation. The Rust operation only projects
+explicit fields onto an existing item/placement. Storage packing, Toolbox inventory and
+Controller energy remain separate native operations. Placement is enabled only after
+checking the original block entity's item-component reader, not inferred from loot alone.

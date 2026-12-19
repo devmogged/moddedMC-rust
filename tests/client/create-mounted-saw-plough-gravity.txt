@@ -1,0 +1,113 @@
+# The stock client collects each machine's selected loose material after real movement, not a generated table.
+seed 4051
+area 0 148 5 15 158 23
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 0 149 5 15 149 23 minecraft:stone
+cmd fill 0 150 5 15 157 23 minecraft:air
+cmd setblock 5 150 10 create:creative_motor[facing=up]
+cmd setblock 5 150 18 create:creative_motor[facing=up]
+tick 8
+cmd kinetics 5 150 10 0
+cmd kinetics 5 150 18 0
+cmd setblock 5 151 10 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2 151 10 4 151 10 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 6 151 10 minecraft:slime_block
+cmd setblock 6 152 10 create:mechanical_saw[facing=east]
+cmd setblock 6 151 9 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd setblock 8 152 10 minecraft:oak_log[axis=y]
+cmd setblock 8 153 10 minecraft:sand
+cmd setblock 8 154 10 minecraft:red_sand
+cmd setblock 8 155 10 minecraft:sandstone
+cmd setblock 5 151 18 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 0 151 18 4 151 18 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 6 151 18 minecraft:slime_block
+cmd setblock 6 151 19 minecraft:slime_block
+cmd setblock 6 152 18 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd setblock 7 151 19 create:mechanical_plough[facing=east,waterlogged=false]
+cmd setblock 9 150 19 minecraft:stone
+cmd setblock 9 151 19 minecraft:rail[shape=east_west,waterlogged=false]
+cmd setblock 9 152 19 minecraft:sand
+cmd setblock 10 150 19 minecraft:farmland[moisture=7]
+cmd setblock 10 151 19 minecraft:wheat[age=7]
+cmd setblock 5 150 14 create:creative_motor[facing=up]
+tick 8
+cmd kinetics 5 150 14 0
+cmd setblock 5 151 14 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2 151 14 4 151 14 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 6 151 14 minecraft:slime_block
+cmd setblock 6 152 14 create:mechanical_drill[facing=east]
+cmd setblock 6 151 13 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd setblock 8 152 14 minecraft:oak_planks
+cmd setblock 8 153 14 alexscaves:unrefined_waste
+cmd setblock 8 154 14 alexscaves:guano_block
+cmd setblock 8 155 14 alexscaves:metal_swarf
+cmd setblock 8 156 14 minecraft:sandstone
+tick 8
+client join
+client wait_resource_pack {"required":true}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 9.5 150 6.4
+client wait_chunks
+cmd execute if block 8 152 10 minecraft:oak_log if block 8 153 10 minecraft:sand if block 8 154 10 minecraft:red_sand
+expect ^Test passed$
+cmd execute if block 9 151 19 minecraft:rail if block 9 152 19 minecraft:sand
+expect ^Test passed$
+cmd execute if block 8 152 14 minecraft:oak_planks if block 8 153 14 alexscaves:unrefined_waste if block 8 154 14 alexscaves:guano_block if block 8 155 14 alexscaves:metal_swarf if block 8 156 14 minecraft:sandstone
+expect ^Test passed$
+cmd kinetics 5 150 14 -128
+cmd kinetics 5 150 10 -128
+cmd kinetics 5 150 18 -128
+tick 240
+cmd execute if block 8 152 10 minecraft:oak_log if block 8 153 10 minecraft:sand if block 8 154 10 minecraft:air if block 8 155 10 minecraft:sandstone
+expect ^Test passed$
+cmd execute if data block 9 151 9 Items[{Slot:0b,id:"minecraft:red_sand",count:1}] unless data block 9 151 9 Items[{id:"minecraft:oak_log"}]
+expect ^Test passed$
+cmd execute if block 9 151 19 minecraft:air if block 9 152 19 minecraft:air if block 10 151 19 minecraft:wheat[age=7]
+expect ^Test passed$
+cmd execute if data block 11 152 18 Items[{Slot:0b,id:"minecraft:sand",count:1}] if data block 11 152 18 Items[{Slot:1b,id:"minecraft:rail",count:1}]
+expect ^Test passed$
+cmd execute if data block 9 151 13 Items[{Slot:0b,id:"alexscaves:metal_swarf",count:1}]
+expect ^Test passed$
+cmd execute if data block 9 151 13 Items[{Slot:1b,id:"alexscaves:guano",count:4}] if data block 9 151 13 Items[{Slot:2b,id:"alexscaves:unrefined_waste",count:1}] if data block 9 151 13 Items[{Slot:3b,id:"minecraft:oak_planks",count:1}]
+expect ^Test passed$
+client look_at {"pos":[9.5,151.5,9.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,151,9]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client-step 4 slot_click {"slot":0,"button":0}
+client-step 4 slot_click {"slot":54,"button":0}
+client close_screen
+cmd tp TestClient 11.5 150 15.4
+client wait_chunks
+client look_at {"pos":[11.5,152.5,18.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,152,18]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client-step 4 slot_click {"slot":0,"button":0}
+client-step 4 slot_click {"slot":55,"button":0}
+client-step 4 slot_click {"slot":1,"button":0}
+client-step 4 slot_click {"slot":56,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:red_sand",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:sand",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:rail",count:1}]
+expect ^Test passed$
+cmd tp TestClient 11.9 150 11.3
+client wait_chunks
+client look_at {"pos":[9.5,151.5,13.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,151,13]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client-step 4 slot_click {"slot":0,"button":0}
+client-step 4 slot_click {"slot":57,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:metal_swarf",count:1}] unless data block 9 151 13 Items[{id:"alexscaves:metal_swarf"}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

@@ -1,0 +1,27 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:guano"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.discover_forlorn_hollows.title",
+      "fallback": "Forlorn Hollows"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.discover_forlorn_hollows.desc",
+      "fallback": "Visit the Forlorn Hollows."
+    },
+    "frame": "goal"
+  },
+  "parent": "alexscaves:alexscaves/cave_map",
+  "criteria": {
+    "discover": {
+      "trigger": "minecraft:location",
+      "conditions": {
+        "location": {
+          "biomes": "alexscaves:forlorn_hollows"
+        }
+      }
+    }
+  }
+}

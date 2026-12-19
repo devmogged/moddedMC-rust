@@ -39,7 +39,7 @@ fn stack(id: &str, contents: Option<Value>) -> Value {
     Value::Compound(fields)
 }
 
-pub(super) fn empty(item: &Value) -> Option<(FluidStack, Value)> {
+pub(crate) fn empty(item: &Value) -> Option<(FluidStack, Value)> {
     let id = item_id(item)?;
     let (kind, _) = BOTTLES.iter().find(|(_, bottle)| *bottle == id)?;
     let contents = field(item, "components").and_then(|fields| field(fields, CONTENTS));
@@ -82,9 +82,120 @@ pub(super) fn fill(id: &str, fluid: &FluidStack) -> Option<(u32, Value)> {
     Some((BOTTLE_VOLUME, stack(bottle, Some(contents.clone()))))
 }
 
+// A brewing recipe can only round-trip the supported bottle and its potion
+// contents. Never strip other item or fluid components to make a match.
+pub(crate) fn brewing_input(fluid: &FluidStack) -> Option<Value> {
+    if fluid.id == "minecraft:water"
+        && fluid
+            .components
+            .as_ref()
+            .is_none_or(|patch| matches!(patch, Value::Compound(fields) if fields.is_empty()))
+    {
+        return Some(stack(
+            "minecraft:potion",
+            Some(Value::Compound(HashMap::from([(
+                "potion".into(),
+                Value::String("minecraft:water".into()),
+            )]))),
+        ));
+    }
+    let Value::Compound(fields) = fluid.components.as_ref()? else {
+        return None;
+    };
+    if fields.len() != 2 || !fields.contains_key(BOTTLE_TYPE) {
+        return None;
+    }
+    fill(GLASS, fluid).map(|(_, bottle)| bottle)
+}
+
+pub(crate) fn is_plain_vanilla_brew(bottle: &Value) -> bool {
+    matches!(
+        field(bottle, "components").and_then(|components| field(components, CONTENTS)),
+        Some(Value::Compound(contents)) if contents.len() == 1
+            && matches!(contents.get("potion"), Some(Value::String(potion)) if potion.starts_with("minecraft:"))
+    )
+}
+
+pub(crate) fn brewing_fluid(bottle: &Value) -> Option<FluidStack> {
+    let Value::Compound(fields) = bottle else {
+        return None;
+    };
+    if fields.len() != 3 || fields.get("count") != Some(&Value::Int(1)) {
+        return None;
+    }
+    let Some(Value::Compound(components)) = fields.get("components") else {
+        return None;
+    };
+    if components.len() != 1 {
+        return None;
+    }
+    let contents = components.get(CONTENTS)?;
+    if item_id(bottle) == Some("minecraft:potion")
+        && matches!(contents, Value::Compound(fields) if fields.len() == 1
+            && matches!(fields.get("potion"), Some(Value::String(potion)) if potion == "minecraft:water"))
+    {
+        return Some(FluidStack {
+            id: "minecraft:water".into(),
+            amount: BOTTLE_VOLUME,
+            components: None,
+        });
+    }
+    empty(bottle).map(|(fluid, _)| fluid)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn brewing_distinguishes_plain_vanilla_and_decorated_potions() {
+        let water = FluidStack {
+            id: "minecraft:water".into(),
+            amount: 1_000,
+            components: None,
+        };
+        let bottle = brewing_input(&water).unwrap();
+        assert_eq!(item_id(&bottle), Some("minecraft:potion"));
+        assert!(is_plain_vanilla_brew(&bottle));
+        let decoded = brewing_fluid(&bottle).unwrap();
+        assert!(decoded.same_fluid_same_components(&water));
+        let splash = stack(
+            "minecraft:splash_potion",
+            Some(fastnbt::nbt!({"potion":"minecraft:water"})),
+        );
+        let splash_fluid = brewing_fluid(&splash).unwrap();
+        assert_eq!(splash_fluid.id, FLUID);
+        assert_eq!(brewing_input(&splash_fluid), Some(splash));
+        let decorated = stack(
+            "minecraft:potion",
+            Some(fastnbt::nbt!({"potion":"minecraft:awkward","custom_name":"keep"})),
+        );
+        let (decorated_fluid, _) = empty(&decorated).unwrap();
+        let round_trip = brewing_input(&decorated_fluid).unwrap();
+        assert_eq!(round_trip, decorated);
+        assert!(!is_plain_vanilla_brew(&round_trip));
+        let extra = fastnbt::nbt!({
+            "id": "minecraft:potion", "count": 1,
+            "components": {"minecraft:potion_contents": {"custom_name":"owned"}, "minecraft:damage": 1},
+        });
+        assert!(brewing_fluid(&extra).is_none());
+    }
+
+    #[test]
+    fn brewing_decorated_water_keeps_its_potion_components() {
+        let decorated_water = stack(
+            "minecraft:potion",
+            Some(
+                fastnbt::nbt!({"potion":"minecraft:water","custom_name":"keep","custom_color":5461356}),
+            ),
+        );
+        let brewed_fluid = brewing_fluid(&decorated_water).unwrap();
+        assert_eq!(brewed_fluid.id, FLUID);
+        assert_eq!(
+            fill(GLASS, &brewed_fluid),
+            Some((BOTTLE_VOLUME, decorated_water))
+        );
+    }
 
     #[test]
     fn potion_containers_keep_complete_components_and_separate_bottle_types() {

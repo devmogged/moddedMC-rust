@@ -1,0 +1,63 @@
+# The stock player places both links. The excluded inventory never appears in the Request Table.
+# Provide the pinned 26.1.2-1.13.2 JAR through MODDEDMC_ASSET_JARS for original art.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/storagenetwork-link-admission.toml storagenetwork/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setworldspawn 0 150 -2
+cmd setblock 0 150 2 storagenetwork:master
+cmd setblock 0 150 1 storagenetwork:request
+cmd setblock -2 150 2 minecraft:barrel
+cmd setblock 2 150 2 minecraft:chest
+cmd item replace block -2 150 2 container.0 with minecraft:diamond[minecraft:custom_data={ExcludedStock:1}] 5
+cmd item replace block 2 150 2 container.0 with minecraft:oak_log 3
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with storagenetwork:storage_kabel 2
+client hotbar_select {"slot":0}
+client camera {"pos":[-0.5,150,-0.5],"yaw":0,"pitch":24}
+client look_at {"pos":[-0.5,149.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,149,2]}
+client-step 12 use {"ticks":1}
+client camera {"pos":[1.5,150,-0.5],"yaw":0,"pitch":24}
+client look_at {"pos":[1.5,149.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,149,2]}
+client-step 12 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block -1 150 2 storagenetwork:storage_kabel[west=none] if block 1 150 2 storagenetwork:storage_kabel[east=inventory] unless data entity TestClient Inventory[{id:"storagenetwork:storage_kabel"}] run say PAID_LINKS_PLACED
+expect PAID_LINKS_PLACED
+client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":17}
+client look_at {"pos":[0.5,150.5,1.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client screenshot {"name":"request-shows-only-allowed-storage"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":17}
+client look_at {"pos":[0.5,150.5,1.05]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+cmd execute if data block -2 150 2 Items[{Slot:0b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{ExcludedStock:1}}}] run say EXCLUDED_STOCK_UNTOUCHED
+expect EXCLUDED_STOCK_UNTOUCHED
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

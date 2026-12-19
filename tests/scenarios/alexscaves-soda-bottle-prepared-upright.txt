@@ -1,0 +1,25 @@
+# The naturally selected upright Soda Bottle, not the separate sideways template.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+await-cmd 12 ^Test passed$ && execute unless loaded -2285 -15 -1403
+cmd execute positioned -2288 -26 -1408 run locate structure alexscaves:soda_bottle
+await 30 alexscaves:soda_bottle is at \[-2288, ~, -1408\]
+await-cmd 12 ^Test passed$ && execute unless loaded -2285 -15 -1403
+cmd forceload add -2285 -1403
+await-cmd 75 ^Test passed$ && execute if loaded -2285 -15 -1403
+await-cmd 12 ^Test passed$ && execute if block -2288 -27 -1403 alexscaves:sugar_glass if block -2283 -26 -1403 alexscaves:purple_soda[level=0] if block -2285 -2 -1403 alexscaves:sugar_glass if block -2283 -4 -1403 minecraft:air unless block -2283 -28 -1403 minecraft:air unless block -2283 -28 -1403 minecraft:cave_air unless block -2283 -28 -1403 minecraft:water unless block -2283 -28 -1403 #minecraft:ice
+cmd setblock -2277 -27 -1403 minecraft:lodestone
+await-cmd 12 ^Test passed$ && execute if block -2277 -27 -1403 minecraft:lodestone
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start
+cmd forceload add -2285 -1403
+await-cmd 75 ^Test passed$ && execute if loaded -2285 -15 -1403
+await-cmd 12 ^Test passed$ && execute if block -2288 -27 -1403 alexscaves:sugar_glass if block -2283 -26 -1403 alexscaves:purple_soda[level=0] if block -2285 -2 -1403 alexscaves:sugar_glass if block -2283 -4 -1403 minecraft:air unless block -2283 -28 -1403 minecraft:air unless block -2283 -28 -1403 minecraft:cave_air unless block -2283 -28 -1403 minecraft:water unless block -2283 -28 -1403 #minecraft:ice
+await-cmd 12 ^Test passed$ && execute if block -2277 -27 -1403 minecraft:lodestone
+stop

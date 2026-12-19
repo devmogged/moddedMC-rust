@@ -1,4 +1,4 @@
-//! One exact placed-consumable settlement for Storage's player-facing upgrades.
+//! Pay a placed Storage upgrade's native consumable and return its remainder together.
 use moddedmc_api::{content::World, entities::Entity, interaction};
 
 use crate::{
@@ -19,7 +19,7 @@ pub(crate) fn settle(
     container: &Container,
     inventory: &Inventory,
     slot: usize,
-    player: Entity<'_>,
+    target: Entity<'_>,
     stack: &[u8],
     policy: Remainder,
 ) -> Option<()> {
@@ -50,7 +50,7 @@ pub(crate) fn settle(
         }
     }
     if !container.commit_with(updated, |cells| {
-        transaction.finish(world, player, stack, cells, return_container)
+        transaction.finish(world, target, stack, cells, return_container)
     }) {
         return None;
     }

@@ -939,7 +939,7 @@ pub fn process(
     let Some(held) = &deployer.held_item else {
         return Hold;
     };
-    let Some(recipe) = item_id(held).and_then(|id| recipes.deploy(&item.item, id)) else {
+    let Some(recipe) = recipes.deploy(&item.item, held) else {
         return Pass;
     };
     if deployer.phase == Phase::Waiting {

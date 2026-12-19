@@ -1,11 +1,14 @@
 """Inspect and regenerate real release blockstates without running a mod."""
 
 import hashlib
+import io
 import json
 import tempfile
 import unittest
 import zipfile
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 import port_art_trial
 import port_jar
@@ -64,6 +67,126 @@ class StateModels(unittest.TestCase):
         self.assertIn('"lit=true" => "demo:block/blue"', rust.read_text())
         self.assertNotIn("demo:block/red", rust.read_text())
         self.assertEqual(hand.read_text(), "mod release_models;\n")
+
+    def test_release_domains_emit_numeric_properties_and_reviewed_enum_order(self):
+        jar = self.jar(extra=False)
+        with zipfile.ZipFile(jar, "a") as z:
+            z.writestr("assets/demo/blockstates/meter.json", json.dumps({"variants": {
+                f"level={level}": {"model": "minecraft:block/stone"} for level in (0, 2, 10)
+            }}))
+        policy = {
+            "demo:lamp": {"states": ["lit=true", "lit=false"], "domain": "enum"},
+            "demo:meter": {"states": ["level=0", "level=10", "level=2"], "domain": "numeric"},
+        }
+        out = models.module(models.select(jar, policy)).decode()
+        self.assertIn('pub(crate) enum Lit {', out)
+        self.assertIn('pub(crate) const ALL: [Self; 2] = [Self::True, Self::False];', out)
+        self.assertIn('Self::False => "lit=false"', out)
+        self.assertIn('pub(crate) const VALUES: [u8; 3] = [0, 2, 10];', out)
+        self.assertIn('10 => "level=10"', out)
+        self.assertIn('"level=10" => "minecraft:block/stone"', out)
+        self.assertIn('_ => return None', out)
+        policy["demo:lamp"]["domain"] = "numeric"
+        with self.assertRaisesRegex(ValueError, "numeric.*u8"):
+            models.select(jar, policy)
+
+    def test_multipart_validates_inherited_layer_and_generates_local_registrations(self):
+        jar = self.jar(extra=False)
+        with zipfile.ZipFile(jar, "a") as z:
+            def add(path, data):
+                z.writestr(f"assets/demo/{path}.json", json.dumps(data))
+
+            child = {"parent": "demo:block/part", "textures": {"skin": "demo:block/glass"}}
+            add("models/block/body", child)
+            add("models/block/branch", child)
+            add("models/block/part", {"textures": {"particle": "#skin"}, "elements": [{
+                "from": [4, 0, 4], "to": [12, 4, 12],
+                "faces": {"up": {"texture": "#skin", "uv": [1, 2, 5, 6]},
+                          "north": {"texture": "#skin", "cullface": "north"}}
+            }]})
+            add("blockstates/pipe", {"multipart": [
+                {"apply": {"model": "demo:block/body"}},
+                {"when": {"open": "true"}, "apply": {"model": "demo:block/branch", "x": 90}},
+            ]})
+        local = models.select(jar, {"demo:pipe": {"multipart": {
+            "axes": {"open": ["false", "true"]}, "local": "minecraft:block/stone"}}})
+        self.assertEqual(local["blocks"]["demo:pipe"], {
+            "open=false": "minecraft:block/stone", "open=true": "minecraft:block/stone"})
+        self.assertEqual(local["model_fallbacks"], {})
+        self.assertEqual(local["local_multipart"], {"demo:pipe": "minecraft:block/stone"})
+        native = models.module(local)
+        self.assertIn(b'content.set_multipart_model(registry, "demo:pipe")?', native)
+        self.assertNotIn(b"open=true", native)
+        fallback = models.select(jar, {"demo:pipe": {"multipart": {
+            "axes": {"open": ["false", "true"]}, "local": "minecraft:block/stone",
+            "missing_models": ["block/body"]}}})
+        self.assertEqual(len(fallback["model_fallbacks"]), 1)
+        data = fallback["model_fallbacks"]["resources/assets/demo/moddedmc/block_model_fallbacks.json"]
+        self.assertEqual(json.loads(data), {"block/body": "minecraft:block/stone"})
+        extended = models.select(jar, {"demo:pipe": {"multipart": {
+            "axes": {"open": ["false", "true"]}, "local": "minecraft:block/stone", "native": {"open": ["service"]}}}})
+        data = extended["model_fallbacks"]["resources/assets/demo/moddedmc/multipart_native.json"]
+        self.assertEqual(json.loads(data), {"pipe": {"open": ["service"]}})
+        states = extended["blocks"]
+        rows = [({"open": key.split("=")[1]}, value) for key, value in states["demo:pipe"].items()]
+        rows.append(({"open": "service"}, "demo:block/legacy"))
+        allowed = models.compare(states, {"demo:pipe": rows}, extended["native_extensions"])
+        self.assertEqual(allowed["unbound_states"], ["demo:pipe[open=service]"])
+        self.assertEqual(allowed["failed_blocks"], [])
+        self.assertEqual(models.compare(states, {"demo:pipe": rows})["failed_blocks"], ["demo:pipe"])
+
+        # Exercise the real write path: no combination can stage source art.
+        assets = "resources/assets/demo/moddedmc/"
+        for keep_native, keep_fallback in [(False, False), (True, False), (False, True), (True, True)]:
+            with self.subTest(native=keep_native, fallback=keep_fallback):
+                port = self.root / f"port-{keep_native}-{keep_fallback}"
+                port.mkdir()
+                policy = {"axes": {"open": ["false", "true"]}, "local": "minecraft:block/stone"}
+                resources = set()
+                if keep_native:
+                    policy["native"] = {"open": ["service"]}
+                    resources.add(assets + "multipart_native.json")
+                if keep_fallback:
+                    policy["missing_models"] = ["block/body"]
+                    resources.add(assets + "block_model_fallbacks.json")
+                (port / models.RULES).write_text(json.dumps({"demo:pipe": {"multipart": policy}}))
+                with patch("sys.argv", ["port_state_models", str(jar), "--port", str(port), "--write"]):
+                    with redirect_stdout(io.StringIO()):
+                        self.assertEqual(models.main(), 0)
+                self.assertEqual({p.relative_to(port).as_posix() for p in port.rglob("*") if p.is_file()},
+                                 {models.OUTPUT, models.RULES, *resources})
+
+    def test_multipart_leaves_unsupported_layers_unported(self):
+        jar = self.jar("no_composite", extra=False)
+        layer = {"model": "demo:block/red"}
+        choices = [
+            ("weighted", [{"apply": [layer, layer]}], "without weights"),
+            ("array", [{"apply": [layer]}], "without weights"),
+            ("uvlock", [{"apply": dict(layer, uvlock=True)}], "uvlock"),
+            ("unreviewed", [{"when": {"open": "true|false"}, "apply": layer}], "reviewed values"),
+            ("rotate", [{"apply": dict(layer, y=12)}], "quarter turns"),
+            ("no_empty", [{"when": {"open": "true"}, "apply": layer}], "missing.*layers"),
+        ]
+        with zipfile.ZipFile(jar, "a") as z:
+            for name, rules, _ in choices:
+                z.writestr(f"assets/demo/blockstates/{name}.json", json.dumps({"multipart": rules}))
+        for name, _, error in choices:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, error):
+                models.select(jar, {f"demo:{name}": {"multipart": {"axes": {"open": ["true", "false"]}, "local": "minecraft:block/stone"}}})
+
+    def test_domain_rejects_ambiguous_families_and_names(self):
+        jar = self.jar(extra=True)
+        with self.assertRaisesRegex(ValueError, "inconsistent enum domain"):
+            models.select(jar, {
+                "demo:lamp": {"states": ["lit=true", "lit=false"], "domain": "enum"},
+                "demo:wall_lamp": {"states": ["lit=false", "lit=true"], "domain": "enum"},
+            })
+        with zipfile.ZipFile(jar, "a") as z:
+            z.writestr("assets/demo/blockstates/owner.json", json.dumps({"variants": {
+                "owner=self": {"model": "minecraft:block/stone"}
+            }}))
+        with self.assertRaisesRegex(ValueError, "Rust variant"):
+            models.select(jar, {"demo:owner": {"states": ["owner=self"], "domain": "enum"}})
 
     def test_incomplete_art_policy_and_source_drift_fail(self):
         jar = self.jar()
@@ -160,8 +283,9 @@ class StateModels(unittest.TestCase):
 
     def test_native_report_checks_each_binding_even_with_identical_model_roots(self):
         (self.root / models.RULES).write_text(json.dumps(self.rules))
-        expected = port_art_trial.state_expectations({"demo": (self.root, [self.jar()])}, ["demo:lamp"])
+        expected, extensions = port_art_trial.state_expectations({"demo": (self.root, [self.jar()])}, ["demo:lamp"])
         self.assertEqual(set(expected), {"demo:lamp"})
+        self.assertEqual(extensions, {})
         off, on = "minecraft:block/stone", "demo:block/red"
         path = self.root / "native-models.json"
         entries = [[{"lit": "false", "mode": "auto"}, off],

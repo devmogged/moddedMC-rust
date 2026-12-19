@@ -37,6 +37,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     multi_entity_cas::require_player_removal()?;
     let output = block_output::require()?;
     output.require_multi_cell_break()?;
+    multi_entity_cas::require_player_cells()?;
     output.require_non_player_break()?;
     fluid_world::require()?;
     moddedmc_api::mobs::require()?;
@@ -141,8 +142,24 @@ impl Payload {
         let item = blocks::storage(root.state)
             .and_then(|storage| crate::wood::decorate_drop(root.state, storage, &item))
             .unwrap_or(item);
-        let item = crate::names::decorate_item(&item, &root.nbt).unwrap_or(item);
-        let mut item: Compound = fastnbt::from_bytes(&packing::wrap_item(&item)?).ok()?;
+        let item = crate::names::packed(&[&self.id])
+            .rolled(
+                &self.id,
+                &item,
+                &root.nbt,
+                moddedmc_api::stacks::MAX_STACK_BYTES,
+            )
+            .unwrap_or(item);
+        let linked = self
+            .data
+            .first()
+            .is_some_and(crate::linked_storage::is_pair_primary);
+        let item = if linked {
+            item
+        } else {
+            packing::wrap_item(&item)?
+        };
+        let mut item: Compound = fastnbt::from_bytes(&item).ok()?;
         let mut group = Compound::from([(
             "cells".into(),
             Value::List(self.data.iter().cloned().map(Value::Compound).collect()),
@@ -228,6 +245,15 @@ pub(crate) fn finish_upgrade(
         return None;
     }
     let mut payload = Payload::decode(&item)?;
+    // Group recipes do not yet resize the separate canonical bank. Never
+    // make a linked shell appear upgraded without moving its real contents.
+    if payload
+        .data
+        .iter()
+        .any(crate::linked_storage::is_pair_primary)
+    {
+        return None;
+    }
     let result = decode_stack(recipe.result)?;
     let id = filters::item_id(&result)?;
     if tanks::is_id(&payload.id) {
@@ -290,6 +316,12 @@ pub(crate) fn seal(event: &UseBlock<'_>, clicked: &EntitySnapshot) -> Option<Blo
     let worn = packing::tape_remainder(&before, !tanks::is_state(clicked.state))?;
     let apply = || {
         let cells = cells(event.world, event.position, clicked.state, false)?;
+        if cells
+            .iter()
+            .any(|(_, c)| crate::linked_storage::has_marker(&c.nbt))
+        {
+            return None;
+        }
         let payload = Payload::from_cells(&cells)?;
         if payload.encode(&cells.first()?.1).is_none() {
             event.action_bar("This storage contains too much item data to pack.");
@@ -356,6 +388,9 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
     let Some(clicked) = event.world.entity_snapshot(event.position) else {
         return BreakDecision::Pass;
     };
+    if crate::compression::floor::blocks_break(event.world, event.position, &clicked) {
+        return BreakDecision::Denied;
+    }
     if crate::decoration::is_state(event.state) {
         let Some(mut drops) = crate::decoration::break_contents(&clicked) else {
             return BreakDecision::Denied;
@@ -376,6 +411,9 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
             drops.push(table);
         }
         return settle_removal(&event, &[(event.position, clicked)], &drops);
+    }
+    if double_chests::is_double(event.state) && crate::linked_storage::has_marker(&clicked.nbt) {
+        return linked_player_break(&event, &clicked).unwrap_or(BreakDecision::Denied);
     }
     let packed = packing::is_packed_bytes(&clicked.nbt);
     let automatic = crate::general_config::drop_packed();
@@ -404,6 +442,67 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
         Some(None) => BreakDecision::Pass,
         None => BreakDecision::Denied,
     }
+}
+
+/// A linked chest has a single bank but two paid physical blocks. Its
+/// primary travels together; a secondary loses only the shell that was mined.
+fn linked_player_break(event: &PlayerBreak<'_>, clicked: &EntitySnapshot) -> Option<BreakDecision> {
+    if !event.allowed || clicked.state != event.state {
+        return None;
+    }
+    let container = double_chests::Container::load(event.world, event.position)?;
+    let primary = container.shared_bank()?.is_primary();
+    let cells = [(container.position, container.snapshot), container.other?];
+    let clicked_index = cells.iter().position(|(p, c)| {
+        *p == event.position && c.incarnation == clicked.incarnation && c.nbt == clicked.nbt
+    })?;
+    let want_drop = event.drop_block && !creative(event)?;
+    if primary {
+        let drops = if want_drop {
+            vec![Payload::from_cells(&cells)?.encode(&cells[0].1)?]
+        } else {
+            Vec::new()
+        };
+        return Some(settle_removal(event, &cells, &drops));
+    }
+    // Either half of a secondary pair can survive independently. Drop
+    // an ordinary shell from the clicked side, not another membership.
+    let main = fastnbt::from_bytes(&cells[0].1.nbt).ok()?;
+    let side = fastnbt::from_bytes(&cells[1].1.nbt).ok()?;
+    let (broken, survivor) = crate::linked_storage::split_pair(&main, &side, clicked_index == 0)?;
+    let surviving = 1 - clicked_index;
+    let after = fastnbt::to_bytes(&survivor).ok()?;
+    let mut edits = removal_edits(&cells)?;
+    edits[surviving].replacement_state = double_chests::single_state(cells[surviving].1.state)?;
+    edits[surviving].replacement = Some(&after);
+    let drop = if want_drop {
+        Some(crate::shulkers::ordinary_shell(
+            cells[clicked_index].1.state,
+            &fastnbt::to_bytes(&broken).ok()?,
+        )?)
+    } else {
+        None
+    };
+    let slot = event.player.player_selected_slot()?;
+    let hand = event
+        .player
+        .player_inventory_stack(slot)
+        .unwrap_or_default();
+    let drops: Vec<_> = drop.as_deref().into_iter().collect();
+    multi_entity_cas::require_player_cells()
+        .ok()?
+        .compare(
+            event.world,
+            event.player,
+            &[SlotEdit {
+                slot,
+                expected: &hand,
+                replacement: &hand,
+            }],
+            &edits,
+            &drops,
+        )
+        .then_some(BreakDecision::Committed)
 }
 
 /// A missing decision rejects an invalid group. Some(None) leaves an empty,
@@ -448,6 +547,9 @@ fn non_player_break(event: NonPlayerBreak<'_>) -> BreakDecision {
     if clicked.state != event.state {
         return BreakDecision::Denied;
     }
+    if crate::compression::floor::blocks_break(event.world, event.position, &clicked) {
+        return BreakDecision::Denied;
+    }
     if crate::decoration::is_state(event.state) {
         let Some(mut drops) = crate::decoration::break_contents(&clicked) else {
             return BreakDecision::Denied;
@@ -465,6 +567,37 @@ fn non_player_break(event: NonPlayerBreak<'_>) -> BreakDecision {
         }
         let cell = (event.position, clicked);
         return settle_native_removal(&event, &cell.1, std::slice::from_ref(&cell), &drops);
+    }
+    if double_chests::is_double(event.state) && crate::linked_storage::has_marker(&clicked.nbt) {
+        let apply = || {
+            let container = double_chests::Container::load(event.world, event.position)?;
+            if !container.shared_bank()?.is_primary() {
+                // Non-player split requires a stateful surviving sibling and a
+                // native loot roll in the same decision, not two separate writes.
+                return None;
+            }
+            let cells = [(container.position, container.snapshot), container.other?];
+            // Consult the native loot table just once at the destroyed cell.
+            // In particular an explosion that rolls no chest must not mint one.
+            let drops = if event.drop_items {
+                let rolled = event.drops_at(event.position, clicked.state)?;
+                match rolled.as_slice() {
+                    [] => Vec::new(),
+                    [item]
+                        if decode_stack(item).and_then(|stack| {
+                            Some(filters::item_id(&stack)? == blocks::storage(clicked.state)?.id)
+                        }) == Some(true) =>
+                    {
+                        vec![Payload::from_cells(&cells)?.encode(&cells[0].1)?]
+                    }
+                    _ => return None,
+                }
+            } else {
+                Vec::new()
+            };
+            Some(settle_native_removal(&event, &clicked, &cells, &drops))
+        };
+        return apply().unwrap_or(BreakDecision::Denied);
     }
     let packed = packing::is_packed_bytes(&clicked.nbt);
     if !packed && !crate::general_config::drop_packed() {
@@ -659,7 +792,7 @@ pub(crate) fn place(ctx: &PreUseRay<'_>) -> bool {
         let mut payload = Payload::decode(&stack)?;
         // As in ordinary placement, the current item name wins over the
         // stored one. Restore it on the primary cell in the same transaction.
-        crate::names::restore_item_name(&stack, payload.data.first_mut()?);
+        crate::names::packed(&[&payload.id]).place(&payload.id, &stack, payload.data.first_mut()?);
         let (clicked, face) = ctx.block?;
         let fluids = fluid_world::require().ok()?;
         let origin = if fluids.inspect(ctx.world, clicked)?.replaceable {
@@ -682,6 +815,16 @@ pub(crate) fn place(ctx: &PreUseRay<'_>) -> bool {
                     ..origin
                 })
                 .collect()
+        };
+        let bank_move = if chest {
+            crate::linked_storage::prepare_pair_move(
+                ctx.world,
+                positions[0],
+                positions[1],
+                &payload.data,
+            )?
+        } else {
+            None
         };
         let height = positions.len();
         let prepared = positions
@@ -756,7 +899,9 @@ pub(crate) fn place(ctx: &PreUseRay<'_>) -> bool {
                     replacement: &[],
                 }],
                 &edits,
-                None,
+                bank_move
+                    .as_ref()
+                    .map(crate::linked_storage::PairMove::edit),
                 collision_mask,
             )
             .then_some(())?;

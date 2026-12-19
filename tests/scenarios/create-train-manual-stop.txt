@@ -1,0 +1,46 @@
+# Zero manual modifier stops a physically mounted driver, not an unfueled schedule.
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-manual-stop/server.toml create/server.toml
+start
+steps create-track-and-bogey
+steps create-assemble-train
+cmd gamemode survival tester
+cmd tp tester 2451.5 101 2452.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+bot use 2451 100 2450
+await 8 Drive with W/S
+bot input forward
+wait 1.8
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:player,name=tester,x=2450.5,y=102,z=2449.5,distance=..2]
+bot input none
+bot input sneak
+wait 0.4
+bot input none
+cmd item replace entity tester weapon.mainhand with create:schedule[minecraft:custom_data={ManualOnly:1}]
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot use 2440 100 2450
+await 8 Destination selected
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 25 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot input sneak
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 entity data: \[B;.*116b, 97b, 114b, 103b, 101b, 116b, 3b, 0b, 0b, 0b, 3b, 0b, 0b, 9b, -121b, 0b, 0b, 0b, 100b, 0b, 0b, 9b, -111b && data get entity tester Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

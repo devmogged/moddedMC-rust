@@ -1,6 +1,8 @@
 """Check mechanical grids, recipe overlap and independent processing drops."""
 
+import json
 import unittest
+from types import SimpleNamespace
 
 import port_basin
 import port_depot
@@ -9,6 +11,7 @@ import port_jar
 import port_mechanical
 import port_pack
 import port_processing
+import port_recipes
 
 
 PATTERN = {
@@ -22,6 +25,49 @@ TAGS = {"demo:plates": "demo:sheet"}
 
 
 class MechanicalTest(unittest.TestCase):
+    def test_generated_fluid_files_follow_the_pinned_namespace_not_the_players_directory(self):
+        source = {"type": "createaddition:liquid_burning", "ingredients": [
+            {"type": "neoforge:single", "fluid": "lava"}], "burn_time": 90, "results": []}
+        entry = source, json.dumps(source).encode()
+        release = SimpleNamespace(inline_bucket=1000, issues={}, data={
+            "demo/recipe/extra/subfolder.json": entry, "other/recipe/oil.json": entry,
+            "demo/recipe/compat/legacy.json": ({"type": source["type"], "input": {}}, b"")})
+        rule = {"fluid_recipes": {"namespace": "demo", "serializers": [source["type"]],
+                                  "conditions": "preserve", "exclude_prefix": "compat/"}}
+        files = port_recipes.machine_fluid_resources(release, rule)
+        self.assertEqual(set(files), {"resources/data/demo/recipe/extra/subfolder.json"})
+        self.assertEqual(json.loads(next(iter(files.values())))["ingredients"], [
+            {"type": "neoforge:single", "fluid": "minecraft:lava", "amount": 1000}])
+        rule["fluid_recipes"]["serializers"].append("create:filling")
+        with self.assertRaisesRegex(ValueError, "no demo sized-fluid recipes for create:filling"):
+            port_recipes.machine_fluid_resources(release, rule)
+        rule["fluid_recipes"]["serializers"] = [source["type"], source["type"]]
+        with self.assertRaisesRegex(ValueError, "supported fluid consumers"):
+            port_recipes.machine_fluid_resources(release, rule)
+        rule["fluid_recipes"]["serializers"] = [source["type"]]
+        rule["fluid_recipes"].pop("exclude_prefix")
+        with self.assertRaisesRegex(ValueError, "expected one sized fluid input"):
+            port_recipes.machine_fluid_resources(release, rule)
+
+    def test_sized_fluids_generate_for_mixing_spouting_and_fuel(self):
+        water = {"type": "neoforge:single", "fluid": "water"}
+        base = {"type": "create:mixing", "ingredients": [{"item": "demo:thorium"}, water],
+                "results": [{"id": "demo:thorium", "count": 2}]}
+        self.assertEqual(port_jar.target_recipe(base)["ingredients"][1], dict(water, fluid="minecraft:water", amount=1000))
+        source = {"type": "neoforge:components", "fluids": ["water", "demo:tea"], "components": {}, "strict": True}
+        spout = dict(base, type="create:filling", ingredients=[{"item": "demo:cup"}, source], results=[{"id": "demo:drink"}])
+        self.assertEqual(port_jar.target_recipe(spout)["ingredients"][1], dict(source, fluids=["minecraft:water", "demo:tea"], amount=1000))
+        gate = [{"type": "neoforge:tag_empty", "tag": "c:example"}]
+        fuel = {"type": "createaddition:liquid_burning", "neoforge:conditions": gate, "burn_time": 10000,
+                "ingredients": [{"type": "neoforge:tag", "tag": "c:fuel", "amount": 375}], "results": []}
+        self.assertEqual(port_jar.target_recipe(fuel), fuel)
+        for invalid in [0, -1, None, False, 1.5, 2**31]:
+            with self.assertRaises(ValueError):
+                port_jar.target_recipe(dict(base, ingredients=[dict(water, amount=invalid)]))
+        for raw, output, bucket in [(water, False, 81000), ({"fluid": "water"}, False, 1000), ({"fluid": "water"}, True, 1000)]:
+            with self.assertRaises(ValueError):
+                port_basin.convert_fluid(raw, output, bucket)
+
     def test_an_asymmetric_grid_keeps_internal_gaps_and_both_orientations(self):
         recipe = port_jar.target_recipe(PATTERN)
         self.assertEqual(recipe["result"], {"id": "demo:shaft", "count": 2})

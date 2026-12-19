@@ -24,11 +24,13 @@ use pumpkin_core::{
     world::{BlockCellCheckpoint, World},
 };
 use pumpkin_data::{Block, BlockDirection, BlockStateId, item_stack::ItemStack};
+use pumpkin_inventory::player::player_inventory::PlayerInventory;
 use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_world::level::SyncChunk;
 use std::sync::Arc;
 
+pub mod adjacent;
 mod linked;
 pub use linked::{LINKED_ITEM_ACTIONS, LINKED_ITEM_TRANSFER};
 
@@ -548,15 +550,114 @@ fn decode_deposit(
     })
 }
 
-pub static NATIVE_INVENTORY_TRANSFER: abi::NativeInventoryTransferV2 =
-    abi::NativeInventoryTransferV2 {
-        base: abi::NativeInventoryTransferV1 {
-            size: size_of::<abi::NativeInventoryTransferV2>(),
-            deposit: deposit_inventory,
-            withdraw: withdraw_inventory_guarded,
+pub static NATIVE_INVENTORY_TRANSFER: abi::NativeInventoryTransferV3 =
+    abi::NativeInventoryTransferV3 {
+        base: abi::NativeInventoryTransferV2 {
+            base: abi::NativeInventoryTransferV1 {
+                size: size_of::<abi::NativeInventoryTransferV3>(),
+                deposit: deposit_inventory,
+                withdraw: withdraw_inventory_guarded,
+            },
+            transfer_menu,
         },
-        transfer_menu,
+        deposit_carried,
     };
+
+fn carried_source(slot: u8, source: ItemStack, moved: &ItemStack) -> Option<PlayerEnd> {
+    let slot = usize::from(slot);
+    if (slot >= PlayerInventory::MAIN_SIZE && slot != PlayerInventory::OFF_HAND_SLOT)
+        || moved.is_empty()
+        || moved.item_count > moved.get_max_stack_size()
+        || moved.item_count > source.item_count
+        || !crate::player_transactions::same(&source.copy_with_count(moved.item_count), moved)
+    {
+        return None;
+    }
+    Some(PlayerEnd::Deposit {
+        slot: Some(slot),
+        source,
+    })
+}
+
+#[test]
+fn carried_deposit_checks_count_identity_and_physical_slot() {
+    use pumpkin_data::item::Item;
+    let source = ItemStack::new(3, &Item::DIAMOND);
+    let moved = source.copy_with_count(2);
+    for slot in [0, 35, 40] {
+        assert!(matches!(
+            carried_source(slot, source.clone(), &moved),
+            Some(PlayerEnd::Deposit { slot: Some(actual), source: original })
+                if actual == usize::from(slot) && original.item_count == 3
+        ));
+    }
+    for slot in [36, 37, 38, 39, 41] {
+        assert!(carried_source(slot, source.clone(), &moved).is_none());
+    }
+    assert!(carried_source(0, source.clone(), &source.copy_with_count(4)).is_none());
+    assert!(carried_source(0, source, &ItemStack::new(2, &Item::EMERALD)).is_none());
+}
+
+unsafe extern "C" fn deposit_carried(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    native: *const abi::LinkedItemSlot,
+    cell: *const abi::ContentEntityEdit,
+    moved: Str,
+    source_slot: u8,
+    source: Str,
+) -> bool {
+    // SAFETY: each non-null descriptor and handle is borrowed for this call.
+    let (Some(world), Some(player), native, cell) = (unsafe {
+        (
+            world(raw),
+            crate::native::player(player),
+            native.as_ref(),
+            cell.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let (Some(moved), Some(source)) = (read_exact_stack(moved), read_exact_stack(source)) else {
+        return false;
+    };
+    let Some(end) = carried_source(source_slot, source, &moved) else {
+        return false;
+    };
+    match (native, cell) {
+        (Some(slot), None) => {
+            let Some(expected) = stack_or_empty(slot.expected) else {
+                return false;
+            };
+            let change = NativeMenuTransfer {
+                position: slot.position,
+                state: slot.state,
+                slot: slot.slot,
+                face: slot.face,
+                expected,
+                moved,
+                player_end: end,
+            };
+            crate::player_transactions::transfer_carried_deposit(
+                world,
+                player,
+                &change.moved,
+                &change.player_end,
+                MenuTarget::Native(&change),
+            )
+        }
+        (None, Some(cell)) => decode_participant(cell).is_some_and(|cell| {
+            crate::player_transactions::transfer_carried_deposit(
+                world,
+                player,
+                &moved,
+                &end,
+                MenuTarget::Cell(cell),
+            )
+        }),
+        _ => false,
+    }
+}
 
 fn catalogue_end(
     cursor: &ItemStack,

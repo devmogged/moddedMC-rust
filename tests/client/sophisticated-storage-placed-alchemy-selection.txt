@@ -39,6 +39,10 @@ client-step 20 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
 client-step 20 slot_click {"slot":33,"button":0}
+# Explicitly keep this player's potion-selection test in Players mode even
+# when the later splash has a cow in earshot.
+client-step 16 slot_click {"slot":43,"button":0}
+client-step 16 slot_click {"slot":43,"button":0}
 client-step 16 slot_click {"slot":73,"button":0}
 client-step 16 slot_click {"slot":0,"button":0}
 client-step 16 slot_click {"slot":73,"button":0}

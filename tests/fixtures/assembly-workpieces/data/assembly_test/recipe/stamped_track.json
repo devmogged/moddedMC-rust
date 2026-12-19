@@ -1,0 +1,73 @@
+{
+  "type": "create:sequenced_assembly",
+  "ingredient": {
+    "type": "neoforge:components",
+    "items": "minecraft:recovery_compass",
+    "components": {
+      "minecraft:custom_data": {
+        "grade": 1
+      }
+    },
+    "strict": false
+  },
+  "loops": 1,
+  "transitional_item": {
+    "id": "create:incomplete_track",
+    "components": {
+      "minecraft:custom_data": {
+        "serial": 306
+      },
+      "minecraft:enchantment_glint_override": true
+    }
+  },
+  "sequence": [
+    {
+      "type": "create:pressing",
+      "ingredients": [
+        {
+          "item": "create:incomplete_track"
+        }
+      ],
+      "results": [
+        {
+          "id": "create:incomplete_track"
+        }
+      ]
+    },
+    {
+      "type": "create:deploying",
+      "ingredients": [
+        {
+          "item": "create:incomplete_track"
+        },
+        {
+          "type": "neoforge:components",
+          "items": "minecraft:flint",
+          "components": {
+            "minecraft:custom_data": {
+              "grade": 2
+            }
+          },
+          "strict": false
+        }
+      ],
+      "results": [
+        {
+          "id": "create:incomplete_track"
+        }
+      ]
+    }
+  ],
+  "results": [
+    {
+      "id": "create:track",
+      "count": 2,
+      "chance": 120,
+      "components": {
+        "minecraft:custom_data": {
+          "paid": 307
+        }
+      }
+    }
+  ]
+}

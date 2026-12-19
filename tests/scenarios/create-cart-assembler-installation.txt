@@ -1,0 +1,143 @@
+# Exact Create 6.0.10 Cart Assembler item installation and rail restitution.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2570.5 101 2568.5
+await-cmd 20 \bcart_install_area_loaded$ && execute if loaded 2568 100 2568 if loaded 2574 104 2574 run say cart_install_area_loaded
+cmd fill 2568 100 2568 2574 100 2574 minecraft:stone
+cmd fill 2568 101 2568 2574 104 2574 minecraft:air
+cmd setblock 2570 101 2570 minecraft:detector_rail[powered=false,shape=east_west,waterlogged=false]
+cmd setblock 2572 101 2570 create:controller_rail[backwards=true,shape=north_south,waterlogged=false]
+cmd setblock 2571 101 2573 minecraft:stone
+cmd setblock 2570 101 2573 minecraft:rail[shape=ascending_east,waterlogged=false]
+await-cmd 8 \bcart_install_setup_distinct_rails$ && execute if block 2570 101 2573 minecraft:rail[shape=ascending_east] if block 2572 101 2570 create:controller_rail[backwards=true,shape=north_south] run say cart_install_setup_distinct_rails
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:cart_assembler 2
+await-cmd 8 \bcart_installation_slot0_create_cart_assembler$ && execute if data entity tester Inventory[{Slot:0b,id:"create:cart_assembler",count:2}] run say cart_installation_slot0_create_cart_assembler
+bot hotbar 0
+bot look-at 2570.5 101.05 2570.5
+bot use 2570 101 2570 up main 0.5 0.05 0.5
+await-cmd 10 \bcart_install_detector_exact$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=detector_rail,shape=east_west,powered=false,backwards=true,waterlogged=false] run say cart_install_detector_exact
+await-cmd 8 \bFound 1 matching items?.*on player tester$ && clear tester create:cart_assembler 0
+await-cmd 8 \bNo items were found.*on player tester$ && clear tester minecraft:detector_rail 0
+# Bare stone and a supported ascending rail are both refusal controls.
+bot look-at 2571.5 100.99 2569.5
+await-cmd 8 \bcart_install_stone_action_ready$ && execute if block 2571 100 2569 minecraft:stone if data entity tester Inventory[{Slot:0b,id:"create:cart_assembler",count:1}] run say cart_install_stone_action_ready
+bot use 2571 100 2569 up
+await 8 Place your Cart Assembler on a rail block$
+await-cmd 8 \bcart_install_stone_refused$ && execute if block 2571 101 2569 minecraft:air run say cart_install_stone_refused
+cmd tp tester 2570.5 101 2571.5
+await 8 \[bot\] teleported to .*2570\.5.*2571\.5
+bot look-at 2570.5 101.38 2573.5
+await-cmd 8 \bcart_install_slope_action_ready$ && execute if block 2570 101 2573 minecraft:rail[shape=ascending_east] if data entity tester Inventory[{Slot:0b,id:"create:cart_assembler",count:1}] run say cart_install_slope_action_ready
+bot use 2570 101 2573 up main 0.5 0.38 0.5
+await 8 Place your Cart Assembler on a rail block$
+await-cmd 8 \bcart_install_slope_unchanged$ && execute if block 2570 101 2573 minecraft:rail[shape=ascending_east] run say cart_install_slope_unchanged
+await-cmd 8 \bFound 1 matching items?.*on player tester$ && clear tester create:cart_assembler 0
+# Copy an existing Controller Rail direction, not the apparent player heading.
+cmd gamemode creative tester
+cmd tp tester 2572.5 101 2571.5
+await 8 \[bot\] teleported to .*2572\.5.*2571\.5
+bot look-at 2572.5 101.05 2570.5
+bot use 2572 101 2570 up main 0.5 0.05 0.5
+await-cmd 10 \bcart_install_controller_copies_direction$ && execute if block 2572 101 2570 create:cart_assembler[rail_type=controller_rail,shape=north_south,backwards=true] run say cart_install_controller_copies_direction
+await-cmd 8 \bFound 1 matching items?.*on player tester$ && clear tester create:cart_assembler 0
+cmd item replace entity tester hotbar.1 with create:wrench
+await-cmd 8 \bcart_installation_slot1_create_wrench$ && execute if data entity tester Inventory[{Slot:1b,id:"create:wrench",count:1}] run say cart_installation_slot1_create_wrench
+bot hotbar 1
+bot input sneak
+wait 0.35
+bot look-at 2572.5 101.24 2570.99
+bot use 2572 101 2570 south main 0.5 0.24 1.0
+wait 0.35
+bot input none
+await-cmd 8 \bcart_install_wrench_restores_controller$ && execute if block 2572 101 2570 create:controller_rail[backwards=true,shape=north_south] run say cart_install_wrench_restores_controller
+await-cmd 8 \bFound 1 matching items?.*on player tester$ && clear tester create:cart_assembler 0
+await-cmd 8 \bNo items were found.*on player tester$ && clear tester create:controller_rail 0
+cmd gamemode survival tester
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2570.5 101 2568.5
+await-cmd 20 \bcart_install_cold_area_loaded$ && execute if loaded 2568 100 2568 if loaded 2574 104 2574 run say cart_install_cold_area_loaded
+await-cmd 8 \bcart_install_cold_shell_and_rail$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=detector_rail,shape=east_west] if block 2572 101 2570 create:controller_rail[backwards=true,shape=north_south] run say cart_install_cold_shell_and_rail
+# The paid shell is a real block entity after cold load. A piston must neither push it nor pull it off its rail.
+cmd setblock 2569 101 2570 minecraft:piston[facing=east]
+cmd setblock 2569 101 2572 minecraft:piston[facing=east]
+cmd setblock 2570 101 2572 minecraft:stone
+cmd setblock 2568 101 2570 minecraft:redstone_block
+cmd setblock 2568 101 2572 minecraft:redstone_block
+await-cmd 12 ^Test passed$ && execute if block 2569 101 2572 minecraft:piston[extended=true] if block 2571 101 2572 minecraft:stone if block 2569 101 2570 minecraft:piston[extended=false] if block 2570 101 2570 create:cart_assembler[rail_type=detector_rail] if block 2571 101 2570 minecraft:air
+cmd setblock 2568 101 2570 minecraft:air
+cmd setblock 2568 101 2572 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2569 101 2572 minecraft:piston[extended=false]
+cmd setblock 2569 101 2570 minecraft:air
+cmd setblock 2569 101 2572 minecraft:air
+cmd setblock 2568 101 2570 minecraft:sticky_piston[facing=east]
+cmd setblock 2568 101 2572 minecraft:sticky_piston[facing=east]
+cmd setblock 2567 101 2570 minecraft:redstone_block
+cmd setblock 2567 101 2572 minecraft:redstone_block
+await-cmd 12 ^Test passed$ && execute if block 2569 101 2570 minecraft:piston_head if block 2569 101 2572 minecraft:piston_head
+cmd setblock 2570 101 2572 minecraft:stone
+cmd setblock 2567 101 2570 minecraft:air
+cmd setblock 2567 101 2572 minecraft:air
+await-cmd 12 ^Test passed$ && execute if block 2568 101 2572 minecraft:sticky_piston[extended=false] if block 2569 101 2572 minecraft:stone if block 2570 101 2572 minecraft:air if block 2568 101 2570 minecraft:sticky_piston[extended=false] if block 2569 101 2570 minecraft:air if block 2570 101 2570 create:cart_assembler[rail_type=detector_rail,shape=east_west]
+# An immovable paid shell must still accept a real rail exchange after both piston attempts.
+cmd item replace entity tester hotbar.2 with minecraft:powered_rail
+bot hotbar 2
+bot look-at 2570.5 101.28 2570.0
+wait 0.4
+# A thin carrier may report UP here although this ray actually meets the shell's north lip.
+# Refuse that gesture before ordinary rail placement; the paid hand and both cells stay intact.
+bot use 2570 101 2570 up main 0.5 0.15625 0.622
+await-cmd 8 ^Test passed$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=detector_rail] if block 2570 102 2570 minecraft:air if data entity tester Inventory[{Slot:2b,id:"minecraft:powered_rail",count:1}]
+# Now click the true upper face from an elevated footing; the single held rail changes ownership.
+cmd setblock 2570 102 2569 minecraft:smooth_stone
+cmd tp tester 2570.5 103 2569.5
+bot look-at 2570.5 102 2570.5
+wait 0.4
+bot use 2570 101 2570 up main 0.5 1.0 0.5
+await-cmd 8 ^Test passed$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=powered_rail,shape=east_west,powered=false] if data entity tester Inventory[{Slot:2b,id:"minecraft:detector_rail",count:1}]
+cmd setblock 2570 102 2569 minecraft:air
+cmd tp tester 2570.5 101 2568.5
+bot look-at 2570.5 101.28 2570.0
+wait 0.4
+bot use 2570 101 2570 north main 0.5 0.28 0.0
+await-cmd 8 ^Test passed$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=detector_rail,shape=east_west] if data entity tester Inventory[{Slot:2b,id:"minecraft:powered_rail",count:1}]
+cmd item replace entity tester hotbar.1 with minecraft:diamond_pickaxe
+await-cmd 8 \bcart_installation_slot1_minecraft_diamond_pickaxe$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:diamond_pickaxe",count:1}] run say cart_installation_slot1_minecraft_diamond_pickaxe
+# All ordinary slots are occupied: the one displaced rail must be a real pickup, never a second hand copy.
+cmd give tester minecraft:cobblestone 2304
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:cobblestone"}}]
+cmd item replace entity tester hotbar.2 with minecraft:powered_rail 2
+bot hotbar 2
+bot look-at 2570.5 101.28 2570.0
+wait 0.4
+bot use 2570 101 2570 north main 0.5 0.28 0.0
+await-cmd 8 ^Test passed$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=powered_rail,shape=east_west] if data entity tester Inventory[{Slot:2b,id:"minecraft:powered_rail",count:1}] unless data entity tester Inventory[{id:"minecraft:detector_rail"}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2570.5,y=101,z=2570.5,distance=..5,nbt={Item:{id:"minecraft:detector_rail",count:1}}]
+cmd clear tester minecraft:cobblestone
+cmd tp tester 2570.5 101 2570.5
+await-cmd 12 \bFound 1 matching items?.*on player tester$ && clear tester minecraft:detector_rail 0
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=2570.5,y=101,z=2570.5,distance=..5,nbt={Item:{id:"minecraft:detector_rail"}}]
+cmd tp tester 2570.5 101 2568.5
+bot hotbar 1
+bot look-at 2570.5 101.45 2570.5
+wait 0.35
+bot dig start 2570 101 2570 up
+wait 6
+bot dig finish
+await-cmd 12 \bcart_install_survival_break_cleared$ && execute if block 2570 101 2570 minecraft:air run say cart_install_survival_break_cleared
+cmd tp tester 2570.5 101 2570.5
+await-cmd 10 \bFound 2 matching items?.*on player tester$ && clear tester create:cart_assembler 0
+await-cmd 10 \bFound 1 matching items?.*on player tester$ && clear tester minecraft:detector_rail 0
+await-cmd 8 \bFound 2 matching items?.*on player tester$ && clear tester minecraft:powered_rail 0
+await-cmd 8 \bNo items were found.*on player tester$ && clear tester create:controller_rail 0
+reject-log (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error:
+bot quit
+stop

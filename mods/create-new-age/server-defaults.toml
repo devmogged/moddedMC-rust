@@ -6,6 +6,7 @@ conductivityMultiplier = 1.0
 maxPathfindingDepth = 24
 energiserSpeedMultiplier = 1.0
 overheatingMultiplier = 1.0
+# Present in the original configuration, but not read by the 1.2.0 release.
 passiveHeatSourceMultiplier = 1.0
 passivePipeHeatLoss = 1.0
 boilerRequiredHeatMultiplier = 1.0

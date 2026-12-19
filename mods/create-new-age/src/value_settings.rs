@@ -1,16 +1,13 @@
 //! Released New Age scroll behaviours through Create's shared value service.
+use crate::release_layouts::MOTOR_SCROLL;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     content::{self, Content, EntitySnapshot, World},
     interaction::UseBlock,
-    services::{self, create_value_settings as api},
+    services::create_value_settings as api,
 };
-use std::{
-    collections::HashMap,
-    panic::{AssertUnwindSafe, catch_unwind},
-    sync::OnceLock,
-};
+use std::{collections::HashMap, sync::OnceLock};
 
 type Tag = HashMap<String, Value>;
 static SETTINGS: OnceLock<api::ValueSettingsV2> = OnceLock::new();
@@ -41,23 +38,23 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let settings = SETTINGS.get().ok_or(RegistrationError::InvalidDefinition)?;
     for (tier, id) in IDS.iter().enumerate() {
-        let (key, label) = match tier {
-            0..=2 => ("Speed", "Rotation speed (RPM)"),
-            3..=4 => ("Stress Multiplier", "Stress multiplier (%)"),
-            _ => ("Settings", "Light level"),
+        let (key, label, wrench) = match tier {
+            0..=2 => (
+                MOTOR_SCROLL.clipboard_key,
+                "Rotation speed (RPM)",
+                MOTOR_SCROLL.requires_wrench,
+            ),
+            3..=4 => ("Stress Multiplier", "Stress multiplier (%)", false),
+            _ => ("Settings", "Light level", true),
         };
         settings.register(
             reg,
             &format!("create_new_age:{id}"),
             key,
             label,
-            if matches!(tier, 3..=4) {
-                0
-            } else {
-                api::REQUIRE_WRENCH
-            },
-            read,
-            write,
+            if wrench { api::REQUIRE_WRENCH } else { 0 },
+            api::read_board::<SettingsOwner>,
+            api::write_board::<SettingsOwner>,
         )?;
     }
     Ok(())
@@ -140,15 +137,13 @@ fn reading(tier: usize, tag: &Tag, purpose: u32) -> api::Reading {
     match tier {
         0..=2 => {
             let max = cfg.motor_speed[tier];
-            let rpm = number(tag, "ScrollValue", 16).clamp(-max, max);
-            api::Reading {
-                row: i32::from(rpm >= 0),
-                value: rpm.abs(),
-                min: 0,
-                max,
-                step: 1,
-                rows: 2,
-            }
+            MOTOR_SCROLL
+                .reading(
+                    number(tag, "ScrollValue", MOTOR_SCROLL.default),
+                    max,
+                    purpose,
+                )
+                .expect("validated motor tier range")
         }
         3..=4 => {
             let i = tier - 3;
@@ -210,109 +205,75 @@ fn live(
     Some((content, snapshot, tag, tier, selector))
 }
 
-fn read_live(world: World<'_>, ctx: &api::Context) -> Option<api::Reading> {
-    let (_, _, tag, tier, _) = live(world, ctx)?;
-    Some(reading(tier, &tag, ctx.purpose))
-}
+struct SettingsOwner;
+impl api::BoardOwner for SettingsOwner {
+    fn read(world: World<'_>, ctx: &api::Context) -> Option<api::Reading> {
+        let (_, _, tag, tier, _) = live(world, ctx)?;
+        Some(reading(tier, &tag, ctx.purpose))
+    }
 
-fn write_live(
-    world: World<'_>,
-    ctx: &api::Context,
-    expected: api::Reading,
-    row: i32,
-    value: i32,
-) -> Option<bool> {
-    let (content, snapshot, mut tag, tier, selector) = live(world, ctx)?;
-    if reading(tier, &tag, ctx.purpose) != expected || !(0..expected.rows).contains(&row) {
-        return None;
-    }
-    if ctx.purpose == api::EDIT
-        && (!(expected.min..=expected.max).contains(&value)
-            || (value != expected.max && (value - expected.min) % expected.step != 0))
-    {
-        return None;
-    }
-    let next = match tier {
-        0..=2 => value.clamp(1, expected.max) * if row == 0 { -1 } else { 1 },
-        3..=4 => {
-            let cfg = crate::config::get();
-            let i = tier - 3;
-            let percent = extension_selection(
-                (cfg.extension_multiplier[i] * 100.) as i32,
-                cfg.extension_step[i],
-                value,
+    fn write(
+        world: World<'_>,
+        ctx: &api::Context,
+        expected: api::Reading,
+        row: i32,
+        value: i32,
+    ) -> Option<bool> {
+        let (content, snapshot, mut tag, tier, selector) = live(world, ctx)?;
+        if reading(tier, &tag, ctx.purpose) != expected || !(0..expected.rows).contains(&row) {
+            return None;
+        }
+        if ctx.purpose == api::EDIT
+            && (!(expected.min..=expected.max).contains(&value)
+                || (value != expected.max && (value - expected.min) % expected.step != 0))
+        {
+            return None;
+        }
+        let next = match tier {
+            0..=2 => MOTOR_SCROLL.selection(
+                crate::config::get().motor_speed[tier],
                 ctx.purpose,
-            );
-            tag.insert(
-                "stressMultiplier".into(),
-                Value::Float(percent as f32 / 100.),
-            );
-            percent
-        }
-        _ => value.clamp(0, 15),
-    };
-    tag.insert("ScrollValue".into(), Value::Int(next));
-    let bytes = fastnbt::to_bytes(&tag).ok()?;
-    if tier == 5 && matches!(tag.get("energy"),Some(Value::Long(n)) if *n > 0) {
-        let mode = if selector.contains("mode=pull") {
-            "pull"
-        } else {
-            "inert"
+                row,
+                value,
+            )?,
+            3..=4 => {
+                let cfg = crate::config::get();
+                let i = tier - 3;
+                let percent = extension_selection(
+                    (cfg.extension_multiplier[i] * 100.) as i32,
+                    cfg.extension_step[i],
+                    value,
+                    ctx.purpose,
+                );
+                tag.insert(
+                    "stressMultiplier".into(),
+                    Value::Float(percent as f32 / 100.),
+                );
+                percent
+            }
+            _ => value.clamp(0, 15),
         };
-        let state = content.state(&format!(
-            "create_new_age:street_light[light_level={next},mode={mode}]"
-        ))?;
-        if state != snapshot.state {
-            return Some(world.compare_replace_entity(
-                ctx.position,
-                &snapshot,
-                state,
-                Some(&bytes),
-            ));
+        tag.insert("ScrollValue".into(), Value::Int(next));
+        let bytes = fastnbt::to_bytes(&tag).ok()?;
+        if tier == 5 && matches!(tag.get("energy"),Some(Value::Long(n)) if *n > 0) {
+            let mode = if selector.contains("mode=pull") {
+                "pull"
+            } else {
+                "inert"
+            };
+            let level =
+                crate::release_models::light_level_domain::property(u8::try_from(next).ok()?)?;
+            let state =
+                content.state(&format!("create_new_age:street_light[{level},mode={mode}]"))?;
+            if state != snapshot.state {
+                return Some(world.compare_replace_entity(
+                    ctx.position,
+                    &snapshot,
+                    state,
+                    Some(&bytes),
+                ));
+            }
         }
+        Some(world.compare_entity(ctx.position, &snapshot, &bytes))
     }
-    Some(world.compare_entity(ctx.position, &snapshot, &bytes))
-}
-
-unsafe extern "C" fn read(ctx: *const api::Context, out: *mut api::Reading) -> bool {
-    catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: service lends both pointers for the synchronous callback.
-        let Some((ctx, out)) = unsafe { ctx.as_ref() }.zip(unsafe { out.as_mut() }) else {
-            return false;
-        };
-        // SAFETY: the service lends the world for the duration of read.
-        let Some(value) =
-            (unsafe { services::with_borrowed_world(ctx.world, |world| read_live(world, ctx)) })
-                .flatten()
-        else {
-            return false;
-        };
-        *out = value;
-        true
-    }))
-    .unwrap_or(false)
-}
-
-unsafe extern "C" fn write(
-    ctx: *const api::Context,
-    expected: *const api::Reading,
-    row: i32,
-    value: i32,
-) -> bool {
-    catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: service lends both pointers and the world for this callback.
-        let Some((ctx, expected)) = unsafe { ctx.as_ref() }.zip(unsafe { expected.as_ref() })
-        else {
-            return false;
-        };
-        // SAFETY: the service lends the world for the duration of write.
-        unsafe {
-            services::with_borrowed_world(ctx.world, |world| {
-                write_live(world, ctx, *expected, row, value)
-            })
-        }
-        .flatten()
-        .unwrap_or(false)
-    }))
-    .unwrap_or(false)
 }

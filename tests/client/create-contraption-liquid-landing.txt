@@ -1,0 +1,70 @@
+# Real Survival GUI, vanilla source displacement and exact cargo through rejoin.
+seed 4051
+area 0 148 5 15 158 17
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill 0 149 5 15 149 17 minecraft:stone
+cmd fill 0 150 5 15 157 17 minecraft:air
+cmd setblock 5 150 10 create:creative_motor[facing=up]
+tick 8
+cmd kinetics 5 150 10 0
+cmd setblock 5 151 10 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2 151 10 4 151 10 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 6 151 10 minecraft:slime_block
+cmd setblock 6 152 10 minecraft:barrel[facing=up,open=false]
+tick 8
+client join
+client wait_resource_pack {"required":true}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={LiquidCargo:481}] 12
+cmd tp TestClient 6.5 150 7.4
+client wait_chunks
+client look_at {"pos":[6.5,152.5,10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,152,10]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client-step 4 slot_click {"slot":54,"button":0}
+client-step 4 slot_click {"slot":15,"button":0}
+client close_screen
+cmd execute if data block 6 152 10 Items[{Slot:15b,id:"minecraft:iron_ingot",count:12,components:{"minecraft:custom_data":{LiquidCargo:481}}}]
+expect ^Test passed$
+cmd setblock 9 152 10 minecraft:water[level=0]
+cmd execute if block 9 152 10 minecraft:water[level=0]
+expect ^Test passed$
+cmd kinetics 5 150 10 -128
+tick 55
+cmd data get block 5 151 10
+cmd data get block 9 152 10
+cmd execute if block 5 151 10 create:sticky_mechanical_piston[state=extended]
+expect ^Test passed$
+cmd execute if block 9 152 10 minecraft:barrel[facing=up,open=false]
+expect ^Test passed$
+cmd execute if data block 9 152 10 Items[{Slot:15b,id:"minecraft:iron_ingot",count:12,components:{"minecraft:custom_data":{LiquidCargo:481}}}]
+expect ^Test passed$
+cmd execute unless block 6 152 10 minecraft:barrel unless entity @e[type=minecraft:item,x=9.5,y=152.5,z=10.5,distance=..4]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 9.5 150 7.4
+client wait_chunks
+client look_at {"pos":[9.5,152.5,10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,152,10]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client-step 4 slot_click {"slot":15,"button":0}
+client-step 4 slot_click {"slot":54,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:12,components:{"minecraft:custom_data":{LiquidCargo:481}}}] unless data block 9 152 10 Items[0] unless entity @e[type=minecraft:item,x=9.5,y=152.5,z=10.5,distance=..4]
+expect ^Test passed$
+client assert_no_render_errors
+stop
