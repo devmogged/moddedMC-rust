@@ -22,7 +22,7 @@ use std::{
 };
 
 use crate::{
-    API, BLOCK_REACH_SQUARED,
+    API,
     blocks::{Family, STORAGE, Storage},
     double_chests::Container,
     filters,
@@ -833,16 +833,9 @@ fn pay(raw: &Compound, kind: Linker, id: u64) -> Option<HeldPayment> {
 }
 
 fn in_reach(actor: Entity<'_>, position: Pos) -> bool {
-    let Some(player) = actor.as_player() else {
-        return false;
-    };
-    let point = player.position();
-    [point.x, point.y, point.z]
-        .into_iter()
-        .zip([position.x, position.y, position.z])
-        .map(|(point, cell)| (point - f64::from(cell) - 0.5).powi(2))
-        .sum::<f64>()
-        <= BLOCK_REACH_SQUARED
+    actor
+        .as_player()
+        .is_some_and(|player| crate::within_storage_reach(&player, position))
 }
 
 pub(crate) fn use_tool(

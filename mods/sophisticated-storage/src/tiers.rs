@@ -264,6 +264,13 @@ pub(crate) fn controller(event: &UseBlock<'_>, clicked: &EntitySnapshot) -> Opti
     let id = crate::filters::item_id(&initial)?;
     upgrade_path(id)?;
     let player = event.player?;
+    if !player.may_build()
+        || !player
+            .as_player()
+            .is_some_and(|actor| crate::within_storage_reach(&actor, event.position))
+    {
+        return Some(BlockUseResult::Fail);
+    }
     let slot = if event.main_hand {
         player.player_selected_slot()?
     } else {

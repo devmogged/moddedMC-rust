@@ -53,6 +53,11 @@ cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:copper_to_
 client camera {"pos":[2.5,150,1.5],"yaw":0,"pitch":24}
 client look_at {"pos":[2.5,150.53,3.08]}
 client hotbar_select {"slot":0}
+cmd gamemode adventure TestClient
+client-step 24 use {"ticks":1}
+cmd execute if block 3 150 3 sophisticatedstorage:copper_chest[type=left] if block 4 150 3 sophisticatedstorage:copper_chest[type=right] if block 1 150 3 sophisticatedstorage:copper_barrel if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:4,components:{"minecraft:custom_data":{Bought:3}}}]
+expect ^Test passed$
+cmd gamemode survival TestClient
 client-step 24 use {"ticks":1}
 cmd execute if block 3 150 3 sophisticatedstorage:iron_chest[type=left] if block 4 150 3 sophisticatedstorage:iron_chest[type=right] if block 1 150 3 sophisticatedstorage:iron_barrel if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:1,components:{"minecraft:custom_data":{Bought:3}}}]
 expect ^Test passed$

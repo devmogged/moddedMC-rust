@@ -13,7 +13,7 @@ cmd setblock 1026 100 1025 sophisticatedstorage:copper_barrel[facing=north]
 cmd setblock 1027 100 1025 sophisticatedstorage:copper_chest[facing=north,type=single,waterlogged=false]
 cmd setblock 1028 100 1025 sophisticatedstorage:gold_barrel[facing=north]
 cmd setblock 1031 100 1025 sophisticatedstorage:copper_barrel[facing=north]
-cmd data merge block 1026 100 1025 {Items:[{Slot:2b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Owner:1}}}]}
+cmd data merge block 1026 100 1025 {Items:[{Slot:2b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Owner:1}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{PaidFilter:1}}}]}
 cmd data merge block 1027 100 1025 {Items:[{Slot:44b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{Owner:2}}}]}
 botstart Porter
 await 15 \[bot\] joined as Porter
@@ -22,6 +22,12 @@ cmd tp Porter 1025.5 100 1023.5
 await 10 \[bot\] teleported to .*1025\.5.*1023\.5
 cmd item replace entity Porter hotbar.0 with sophisticatedstorage:copper_to_iron_tier_upgrade[minecraft:custom_data={Paid:3}] 3
 bot hotbar 0
+# May-build protects normal network members as well as linked endpoints.
+cmd gamemode adventure Porter
+bot use 1025 100 1025 north
+await 8 \[bot\] did: use 1025 100 1025 north
+await-cmd 8 ^Test passed$ && execute if block 1026 100 1025 sophisticatedstorage:copper_barrel if block 1027 100 1025 sophisticatedstorage:copper_chest if data entity Porter Inventory[{Slot:0b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:3,components:{"minecraft:custom_data":{Paid:3}}}]
+cmd gamemode survival Porter
 bot use 1025 100 1025 north
 await-cmd 6 ^Test passed$ && execute if block 1026 100 1025 sophisticatedstorage:iron_barrel[facing=north] if block 1027 100 1025 sophisticatedstorage:iron_chest[facing=north,type=single] if block 1028 100 1025 sophisticatedstorage:gold_barrel if block 1031 100 1025 sophisticatedstorage:copper_barrel if data entity Porter Inventory[{Slot:0b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:1,components:{"minecraft:custom_data":{Paid:3}}}]
 await-cmd 6 ^Test passed$ && execute if data block 1026 100 1025 Items[{Slot:2b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Owner:1}}}] if data block 1027 100 1025 Items[{Slot:44b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{Owner:2}}}]
@@ -98,6 +104,7 @@ start
 await 20 moddedmc: loaded sophisticated-storage
 await-cmd 25 ^Test passed$ && execute if loaded 1026 100 1025 if block 1026 100 1025 sophisticatedstorage:gold_barrel if data block 1026 100 1025 Items[{Slot:2b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Owner:1}}}] if data block 1027 100 1025 Items[{Slot:44b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{Owner:2}}}]
 await-cmd 8 ^Test passed$ && execute if block 1024 101 1025 sophisticatedstorage:copper_tank[form=top] if data block 1024 100 1025 {tankFluid:{id:"minecraft:water",amount:9250}}
+await-cmd 8 ^Test passed$ && execute if data block 1026 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{PaidFilter:1}}}]
 botstart Porter
 await 15 \[bot\] joined as Porter
 cmd tp Porter 1026.5 100 1027.6
