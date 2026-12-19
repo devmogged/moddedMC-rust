@@ -67,9 +67,20 @@ cmd tp keeper 1041.5 150 1029.5 0 0
 await 15 \[bot\] teleported to .*1041\.5.*1029\.5
 wait 1
 await-cmd 5 following entity data: 80f$ && data get entity @e[tag=candy_far,limit=1] Health
+cmd tick freeze
 cmd data merge entity @e[tag=candy_charge,limit=1] {NoAI:0b}
 bot attack minecraft:cow 1041.5 150 1031.5
 await 10 \[bot\] did: attack minecraft:cow
+await-cmd 5 following entity data: 79f$ && data get entity @e[tag=candy_far,limit=1] Health
+cmd tick step 8
+wait 1
+await-cmd 5 following entity data: \[ && data get entity @e[tag=candy_charge,limit=1] Pos
+await-cmd 5 following entity data: \[ && data get entity @e[tag=candy_charge,limit=1] Motion
+cmd tick step 12
+wait 1
+await-cmd 5 following entity data: \[ && data get entity @e[tag=candy_charge,limit=1] Pos
+await-cmd 5 following entity data: \[ && data get entity @e[tag=candy_charge,limit=1] Motion
+cmd tick unfreeze
 await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1041.5 150 1031.5 if entity @e[tag=candy_charge,distance=..3]
 # Direct health on both the owner-selected target and untouched collateral.
 await-cmd 10 following entity data: (?:[1-6][0-9])(?:\.\d+)?f$ && data get entity @e[tag=candy_far,limit=1] Health
