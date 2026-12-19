@@ -145,6 +145,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] The Hose Pulley can place and reclaim finite registered liquid sources, not just water and lava. It uses one bucket per source block.
   [Survival](../tests/scenarios/create-hose-registered-fluids.txt) transfers Honey, Bioethanol and Ink in both directions, with a restart before reclaiming Bioethanol. The [Java client](../tests/client/create-hose-registered-fluids.txt) checks all three placed source models; the Ink texture uses the port's fallback.
 
+- [x] An ordinary open pipe places a finite registered liquid source after buffering one bucket, and can pump that source back into a tank.
+  The [Survival case](../tests/scenarios/create-open-pipe-registered-fluids.txt) and [Java client case](../tests/client/create-open-pipe-registered-fluids.txt) feed and reclaim honey, bioethanol, and ink.
+
 ## Create More Recipes
 - [x] Snow golem capture with the empty cooler
 - [x] Snowman cooler, block spout and smithing press
