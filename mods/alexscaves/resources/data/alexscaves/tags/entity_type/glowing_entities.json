@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:glow_squid",
+    "minecraft:blaze",
+    "minecraft:enderman",
+    "minecraft:allay",
+    "minecraft:magma_cube",
+    "minecraft:phantom",
+    "minecraft:warden",
+    "alexscaves:teletor",
+    "alexscaves:magnetron",
+    "alexscaves:boundroid",
+    "alexscaves:notor",
+    "alexscaves:nucleeper",
+    "alexscaves:radgill",
+    "alexscaves:raycat",
+    "alexscaves:gossamer_worm",
+    "alexscaves:tremorzilla"
+  ]
+}

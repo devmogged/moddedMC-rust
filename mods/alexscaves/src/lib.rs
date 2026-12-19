@@ -44,6 +44,7 @@ mod ferrouslime;
 mod formations;
 mod galena;
 mod heart;
+mod hullbreaker;
 mod lanternfish_school;
 mod magnet;
 mod magnetic_light;
