@@ -42,4 +42,3 @@ client wait_chunks
 client screenshot {"name":"candy-cavity-naturally-born-gumbeeper"}
 client assert_no_render_errors
 stop
-

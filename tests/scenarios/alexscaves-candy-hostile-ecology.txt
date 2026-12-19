@@ -31,4 +31,3 @@ await-cmd 8 data: (?:4|10|16)(?:\.0)?f$ && execute positioned -2242.5 -24 -1535.
 reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
 bot quit
 stop
-
