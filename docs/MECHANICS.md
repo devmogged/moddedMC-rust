@@ -519,7 +519,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   [The Inception switch](../tests/client/sophisticated-backpacks-inception-toggle.txt) pauses nested automation without taking away direct access to a child backpack. It refuses new nesting until enabled again and keeps the switch through restart. The [upgrade shortcut](../tests/scenarios/sophisticated-backpacks-inception-toggle.txt) controls the same installed upgrade.
 - [x] Pause and resume the basic Tool Swapper using the installed upgrade toggle.
 - [ ] Ender Linker enrollment by secondary inventory click in either cursor direction, and by the original linker-plus-endpoint crafting recipe.
-- [ ] Stacked Ender Linkers split off one bound linker when targeting placed storage, with delivery to inventory or the ground when full.
+- [x] Crafting with a bound Ender Linker alone clears one linker without clearing the linked inventory or the rest of its stack.
+  The vanilla player crafting grid produces one cleared copy and leaves the linked cargo and the other bound units intact (Java 26.3 client fixture).
+- [x] Stacked Ender Linkers split off one bound linker when targeting placed storage, with delivery to inventory or the ground when full.
+  Survival client inventory/drop/pickup and a two-boot native split/secondary-link regression preserve exact counts, components, and independent group cargo.
+- [ ] Ender Linkers show blank, bound, pending and named-target tooltips and use the released sounds and particles for successful and refused linking.
 - [ ] Stash items without opening a backpack using a secondary inventory click, both with the backpack on the cursor and with it in a slot.
 - [x] Open another player's worn backpack when both server and backpack access settings permit it.
   [Stock Java](../tests/client/sophisticated-backpacks-worn-sharing.txt) verifies rear-body admission, shared cargo, private controls, and cold opt-out. [Survival](../tests/scenarios/sophisticated-backpacks-worn-sharing.txt), [server opt-out](../tests/scenarios/sophisticated-backpacks-worn-sharing-disabled.txt), and [Curios priority](../tests/scenarios/sophisticated-backpacks-worn-sharing-curios.txt) cover the physical carriers and conservation.

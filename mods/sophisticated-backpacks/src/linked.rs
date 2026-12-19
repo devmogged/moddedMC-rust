@@ -53,6 +53,48 @@ pub(super) fn target(raw: &[u8]) -> Option<u64> {
     }
 }
 
+const LINKER_MAX_COUNT: u32 = 64;
+pub(super) const CLEAR_RECIPE: &str = "sophisticatedcore:ender_linker_clear";
+
+pub(super) fn clear_craft(recipe: &crafting::NativeRecipe<'_>) -> Option<crafting::Finished> {
+    if recipe.recipe != CLEAR_RECIPE || recipe.serializer != CLEAR_RECIPE {
+        return None;
+    }
+    let mut inputs = recipe.grid.iter().copied().filter(|raw| !raw.is_empty());
+    let (_, linker) = held_single(inputs.next()?)?;
+    if inputs.next().is_some() || target(&linker).is_none() {
+        return None;
+    }
+    Some(crafting::Finished {
+        result: set_target(&linker, None)?,
+        remainders: Vec::new(),
+    })
+}
+
+fn held_single(raw: &[u8]) -> Option<(u32, Vec<u8>)> {
+    let count = transfers::amount(raw)?;
+    (1..=LINKER_MAX_COUNT)
+        .contains(&count)
+        .then(|| transfers::counted(raw, 1))
+        .flatten()
+        .map(|single| (count, single))
+}
+
+pub(super) fn held_target(raw: &[u8]) -> Option<u64> {
+    let (_, single) = held_single(raw)?;
+    target(&single)
+}
+
+pub(super) fn splits_blank(raw: &[u8]) -> bool {
+    held_single(raw)
+        .is_some_and(|(count, single)| count > 1 && linker(&single) == Some(Linker::Blank))
+}
+
+pub(super) struct HeldLink {
+    pub(super) hand: Vec<u8>,
+    pub(super) extra: Stack,
+}
+
 impl Group {
     pub(super) fn primary(&self) -> u64 {
         self.primary
@@ -203,6 +245,31 @@ impl Store {
         Ok(())
     }
 
+    pub(super) fn enroll_held(
+        &mut self,
+        endpoint: u64,
+        owner: [u8; 16],
+        raw: &[u8],
+    ) -> Result<HeldLink, &'static str> {
+        let (count, single) = held_single(raw).ok_or("Use a valid Ender Linker stack.")?;
+        // Plan the remainder before enrolling: an error must not change the group.
+        let remainder = transfers::counted(raw, count - 1).ok_or("Invalid linker data.")?;
+        let result = self.enroll(endpoint, owner, &single, None)?;
+        Ok(if count == 1 {
+            HeldLink {
+                hand: result.unwrap_or_default(),
+                extra: None,
+            }
+        } else {
+            // An unbound stack produces one target item. A target stack consumes
+            // just one unit when it adds a secondary and produces no extra item.
+            HeldLink {
+                hand: remainder,
+                extra: result,
+            }
+        })
+    }
+
     pub(super) fn enroll(
         &mut self,
         endpoint: u64,
@@ -319,4 +386,72 @@ fn empty_except(bag: &Bag, exception: Option<usize>) -> bool {
             .enumerate()
             .all(|(slot, stack)| Some(slot) == exception || stack.is_none())
         && bag.upgrades.iter().all(Option::is_none)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn blank(count: i32) -> Vec<u8> {
+        fastnbt::to_bytes(&HashMap::from([
+            ("id", Value::String(LINKER.into())),
+            ("count", Value::Int(count)),
+            (
+                "components",
+                Value::Compound(HashMap::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(HashMap::from([("LinkerMark".into(), Value::Int(37))])),
+                )])),
+            ),
+        ]))
+        .unwrap()
+    }
+
+    #[test]
+    fn placed_linker_pays_one_unit_per_binding_or_join() {
+        let mut store = Store {
+            next: 2,
+            ..Store::default()
+        };
+        store.bags.insert(1, Bag::new(0));
+        store.bags.insert(2, Bag::new(0));
+        let blank_stack = blank(3);
+        let result = store.enroll_held(1, [0; 16], &blank_stack).unwrap();
+        assert_eq!(transfers::amount(&result.hand), Some(2));
+        assert!(held_target(&result.hand).is_none());
+        let bound = result.extra.unwrap();
+        let group = target(&bound).unwrap();
+        assert_eq!(store.group_view(1, 0).unwrap().group, group);
+        assert_eq!(custom_data(&bound).unwrap()["LinkerMark"], Value::Int(37));
+        let bound_stack = transfers::counted(&bound, 2).unwrap();
+        let result = store.enroll_held(2, [0; 16], &bound_stack).unwrap();
+        assert_eq!(transfers::amount(&result.hand), Some(1));
+        assert_eq!(target(&result.hand), Some(group));
+        assert!(result.extra.is_none());
+        assert_eq!(store.group_view(2, 0).unwrap().group, group);
+    }
+
+    #[test]
+    fn clear_recipe_clears_one_linker_and_rejects_extra_inputs_or_blank() {
+        let blank = blank(1);
+        let bound = set_target(&blank, Some(3)).unwrap();
+        let stack = transfers::counted(&bound, 3).unwrap();
+        let recipe = |grid| crafting::NativeRecipe {
+            serializer: CLEAR_RECIPE,
+            recipe: CLEAR_RECIPE,
+            width: 2,
+            height: 2,
+            grid,
+        };
+        let cleared = clear_craft(&recipe(vec![&[], &stack, &[], &[]])).unwrap();
+        assert_eq!(transfers::amount(&cleared.result), Some(1));
+        assert_eq!(linker(&cleared.result), Some(Linker::Blank));
+        assert_eq!(
+            custom_data(&cleared.result).unwrap()["LinkerMark"],
+            Value::Int(37)
+        );
+        assert!(cleared.remainders.is_empty());
+        assert!(clear_craft(&recipe(vec![&stack, &blank, &[], &[]])).is_none());
+        assert!(clear_craft(&recipe(vec![&blank, &[], &[], &[]])).is_none());
+    }
 }

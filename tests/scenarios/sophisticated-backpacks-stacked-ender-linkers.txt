@@ -1,0 +1,141 @@
+# One blank linker is paid per placed binding; bound stacks pay one per secondary.
+mods target/mods/sophisticated-backpacks.mmc
+start
+await 20 sophisticated_backpacks ready
+cmd difficulty peaceful
+botstart linker
+await 30 \[bot\] joined as linker
+cmd gamemode survival linker
+cmd tp linker 1025.5 100 1028.5 180 30
+await 10 teleported to .*1025\.5.*1028\.5
+cmd forceload add 1024 1024 1039 1039
+await-cmd 15 ^Test passed$ && execute if loaded 1025 99 1026
+cmd fill 1020 99 1020 1031 99 1032 minecraft:stone
+cmd fill 1020 100 1020 1031 103 1032 minecraft:air
+cmd item replace entity linker hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity linker hotbar.1 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity linker hotbar.3 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity linker hotbar.4 with sophisticatedbackpacks:netherite_backpack
+bot hotbar 0
+bot input sneak
+bot place 1025 99 1026 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1026 sophisticatedbackpacks:netherite_backpack_block
+bot hotbar 1
+bot place 1026 99 1026 up
+await-cmd 10 ^Test passed$ && execute if block 1026 100 1026 sophisticatedbackpacks:netherite_backpack_block
+bot hotbar 3
+bot place 1024 99 1026 up
+await-cmd 10 ^Test passed$ && execute if block 1024 100 1026 sophisticatedbackpacks:netherite_backpack_block
+bot hotbar 4
+bot place 1025 99 1027 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1027 sophisticatedbackpacks:netherite_backpack_block
+bot input none
+cmd scoreboard objectives add ender_split dummy
+cmd scoreboard players set first_bound ender_split 1
+cmd item replace entity linker hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_data={StackMarker:42}] 3
+bot hotbar 2
+bot use 1025 100 1026 south
+await-cmd 12 ^first_bound has 1 ender_split$ && execute if data entity linker Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:2,components:{"minecraft:custom_data":{StackMarker:42}}}] unless data entity linker Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StackMarker:42}}}].components."minecraft:custom_data"."moddedmc:data" run scoreboard players get first_bound ender_split
+
+# A second blank binds to the same group and coalesces with its exact sibling.
+cmd scoreboard players set bound_stacked ender_split 2
+bot use 1025 100 1026 south
+await-cmd 12 ^bound_stacked has 2 ender_split$ && execute if data entity linker Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StackMarker:42}}}] unless data entity linker Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:2,components:{"minecraft:custom_data":{StackMarker:42}}}].components."minecraft:custom_data"."moddedmc:data" run scoreboard players get bound_stacked ender_split
+cmd item replace entity linker hotbar.5 with minecraft:diamond[minecraft:custom_data={InventoryGroup:130}] 3
+bot hotbar 8
+bot use 1025 100 1026 south
+bot expect inventory-within 8 slot 86 minecraft:diamond 3
+bot inventory-click 0 swap-5
+bot expect inventory-within 8 slot 0 minecraft:diamond 3
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd scoreboard players set target_remainder ender_split 3
+bot hotbar 0
+bot use 1026 100 1026 south
+await-cmd 12 ^target_remainder has 3 ender_split$ && execute if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StackMarker:42}}}].components."minecraft:custom_data"."moddedmc:data" run scoreboard players get target_remainder ender_split
+
+# When full, exactly one newly bound linker is placed on the ground.
+cmd item replace entity linker hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_data={StackMarker:73}] 3
+cmd item replace entity linker hotbar.1 with minecraft:stick
+cmd item replace entity linker hotbar.3 with minecraft:stick
+cmd item replace entity linker hotbar.4 with minecraft:stick
+cmd item replace entity linker hotbar.5 with minecraft:stick
+cmd item replace entity linker hotbar.6 with minecraft:stick
+cmd item replace entity linker hotbar.7 with minecraft:stick
+cmd item replace entity linker hotbar.8 with minecraft:stick
+cmd item replace entity linker inventory.0 with minecraft:stick
+cmd item replace entity linker inventory.1 with minecraft:stick
+cmd item replace entity linker inventory.2 with minecraft:stick
+cmd item replace entity linker inventory.3 with minecraft:stick
+cmd item replace entity linker inventory.4 with minecraft:stick
+cmd item replace entity linker inventory.5 with minecraft:stick
+cmd item replace entity linker inventory.6 with minecraft:stick
+cmd item replace entity linker inventory.7 with minecraft:stick
+cmd item replace entity linker inventory.8 with minecraft:stick
+cmd item replace entity linker inventory.9 with minecraft:stick
+cmd item replace entity linker inventory.10 with minecraft:stick
+cmd item replace entity linker inventory.11 with minecraft:stick
+cmd item replace entity linker inventory.12 with minecraft:stick
+cmd item replace entity linker inventory.13 with minecraft:stick
+cmd item replace entity linker inventory.14 with minecraft:stick
+cmd item replace entity linker inventory.15 with minecraft:stick
+cmd item replace entity linker inventory.16 with minecraft:stick
+cmd item replace entity linker inventory.17 with minecraft:stick
+cmd item replace entity linker inventory.18 with minecraft:stick
+cmd item replace entity linker inventory.19 with minecraft:stick
+cmd item replace entity linker inventory.20 with minecraft:stick
+cmd item replace entity linker inventory.21 with minecraft:stick
+cmd item replace entity linker inventory.22 with minecraft:stick
+cmd item replace entity linker inventory.23 with minecraft:stick
+cmd item replace entity linker inventory.24 with minecraft:stick
+cmd item replace entity linker inventory.25 with minecraft:stick
+cmd item replace entity linker inventory.26 with minecraft:stick
+
+cmd scoreboard players set ground_settled ender_split 4
+bot hotbar 2
+bot use 1025 100 1027 south
+await-cmd 15 ^ground_settled has 4 ender_split$ && execute positioned 1025.5 100 1028.5 if data entity @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StackMarker:73}}}}] Item.components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:2,components:{"minecraft:custom_data":{StackMarker:73}}}] unless data entity linker Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" run scoreboard players get ground_settled ender_split
+cmd scoreboard players set ground_count ender_split 0
+cmd execute positioned 1025.5 100 1028.5 as @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedcore:ender_linker"}}] run scoreboard players add ground_count ender_split 1
+await-cmd 10 ^ground_count has 1 ender_split$ && scoreboard players get ground_count ender_split
+cmd item replace entity linker hotbar.4 with minecraft:air
+cmd scoreboard players set recovered ender_split 5
+await-cmd 10 ^recovered has 5 ender_split$ && execute if data entity linker Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StackMarker:73}}}].components."minecraft:custom_data"."moddedmc:data" run scoreboard players get recovered ender_split
+bot hotbar 4
+bot use 1024 100 1026 south
+cmd scoreboard players set ground_link_used ender_split 6
+await-cmd 12 ^ground_link_used has 6 ender_split$ && execute unless data entity linker Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker"}] run scoreboard players get ground_link_used ender_split
+cmd item replace entity linker hotbar.7 with minecraft:emerald[minecraft:custom_data={GroundGroup:200}] 2
+bot hotbar 8
+bot use 1025 100 1027 south
+bot expect inventory-within 8 slot 88 minecraft:emerald 2
+bot inventory-click 0 swap-7
+bot expect inventory-within 8 slot 0 minecraft:emerald 2
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot quit
+stop
+
+# Both independently enrolled pairs expose their own exact canonical cargo cold.
+start
+await 20 sophisticated_backpacks ready
+botstart linker
+await 30 \[bot\] joined as linker
+cmd tp linker 1025.5 100 1028.5 180 30
+await 10 teleported to .*1025\.5.*1028\.5
+bot hotbar 8
+bot use 1026 100 1026 south
+bot expect inventory-within 8 slot 0 minecraft:diamond 3
+bot inventory-click 0 swap-5
+cmd scoreboard players set inventory_group ender_split 7
+await-cmd 12 ^inventory_group has 7 ender_split$ && execute if data entity linker Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{InventoryGroup:130}}}] run scoreboard players get inventory_group ender_split
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot use 1024 100 1026 south
+bot expect inventory-within 8 slot 0 minecraft:emerald 2
+bot inventory-click 0 swap-7
+cmd scoreboard players set ground_group ender_split 8
+await-cmd 12 ^ground_group has 8 ender_split$ && execute if data entity linker Inventory[{Slot:7b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{GroundGroup:200}}}] if data entity linker Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:2,components:{"minecraft:custom_data":{StackMarker:73}}}] unless data entity linker Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" run scoreboard players get ground_group ender_split
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop
