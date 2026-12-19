@@ -142,6 +142,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] A powered open pipe can use Builder's Tea to give a nearby player brief Haste I without particles or a status icon. Leaving the outlet's area lets Haste expire.
   The [Survival case](../tests/scenarios/create-builder-tea-shower.txt) feeds a bottle to an Item Drain, and the [Java client case](../tests/client/create-builder-tea-shower.txt) checks the outlet and that the effect does not follow the player.
 
+- [x] The Hose Pulley can place and reclaim finite registered liquid sources, not just water and lava. It uses one bucket per source block.
+  [Survival](../tests/scenarios/create-hose-registered-fluids.txt) transfers Honey, Bioethanol and Ink in both directions, with a restart before reclaiming Bioethanol. The [Java client](../tests/client/create-hose-registered-fluids.txt) checks all three placed source models; the Ink texture uses the port's fallback.
+
 ## Create More Recipes
 - [x] Snow golem capture with the empty cooler
 - [x] Snowman cooler, block spout and smithing press
