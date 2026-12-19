@@ -199,10 +199,10 @@ impl Orientation {
         }
         let cap = (length * 12.0 / (width / 6.0).max(1.0)) as f32;
         let mut difference = wrap(self.target - self.yaw);
-        if difference.abs() == 180.0 {
+        if (difference.abs() - 180.).abs() < 1.0e-5 {
             let actual = wrap(yaw_from_vector(delta) - self.yaw);
-            if actual != 0.0 {
-                difference = difference.abs().copysign(actual);
+            if actual != 0.0 && actual.is_sign_positive() != difference.is_sign_positive() {
+                difference += 360.0_f32.copysign(actual);
             }
         }
         self.yaw = (self.yaw + difference.clamp(-cap, cap)).rem_euclid(360.0);
@@ -295,6 +295,17 @@ mod rotation_tests {
             );
         }
         assert_eq!(wrap(rotating.display_angle(3)), -90.);
+    }
+
+    #[test]
+    fn real_displacement_breaks_a_straight_reversal_tie() {
+        let mut right = Orientation::new(3);
+        let mut left = right;
+        let reverse = [-0.3, 0.0, 0.0];
+        assert!(right.update(Mode::Rotate, reverse, [0.0, 0.0, 0.2], Some([1., 0.]), 3.));
+        assert!(left.update(Mode::Rotate, reverse, [0.0, 0.0, -0.2], Some([1., 0.]), 3.));
+        assert_eq!(right.display_angle(3), -12.0);
+        assert_eq!(left.display_angle(3), 12.0);
     }
 
     #[test]

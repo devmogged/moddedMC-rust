@@ -382,6 +382,7 @@ impl Ride {
         let mode = self.load.mode;
         if mode != Mode::Locked
             && let Some(view) = cart.view()
+            && view.motion != [0.0; 3]
         {
             let tangent = self.tangent(world, point);
             orientation.update(mode, view.motion, delta, tangent, self.width);
@@ -781,24 +782,23 @@ impl MountedCarts {
                     CartAction::Mount | CartAction::MountAccelerate | CartAction::MountDirected
                         if !occupied =>
                     {
-                        let Some(mode) = fastnbt::from_bytes(&shell.nbt)
+                        if let Some(mode) = fastnbt::from_bytes(&shell.nbt)
                             .ok()
                             .as_ref()
                             .and_then(Mode::from_tag)
-                        else {
-                            return;
-                        };
-                        self.mount(
-                            world,
-                            cart,
-                            checks,
-                            kinetics,
-                            Mount {
-                                passage,
-                                heading: rail.heading(),
-                                mode,
-                            },
-                        );
+                        {
+                            self.mount(
+                                world,
+                                cart,
+                                checks,
+                                kinetics,
+                                Mount {
+                                    passage,
+                                    heading: rail.heading(),
+                                    mode,
+                                },
+                            );
+                        }
                     }
                     CartAction::Demount | CartAction::DemountBrake => {
                         self.demount(world, cart, checks, passage, rail.heading());

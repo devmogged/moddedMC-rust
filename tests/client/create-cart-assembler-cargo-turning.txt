@@ -91,5 +91,43 @@ client screenshot {"name":"rotating-cargo-after-bend"}
 client camera {"pos":[9.5,151,19.5],"yaw":55,"pitch":0}
 client look_at {"pos":[6.5,152.5,21.5]}
 client screenshot {"name":"locked-cargo-after-bend"}
+# Reboot before delivery; a sword aimed at the resolved native cart must open up the same freight arrangement seen riding.
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with minecraft:netherite_sword
+client hotbar_select {"slot":1}
+client camera {"pos":[8.5,151,8.48],"yaw":90,"pitch":30}
+client look_at {"pos":[6.5,151.32,8.48]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 attack {"ticks":1}
+cmd execute if block 6 152 8 minecraft:slime_block if block 7 152 8 minecraft:barrel[facing=east] if data block 7 152 8 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartBend:41}}}] unless entity @e[type=minecraft:minecart,tag=turn_body]
+expect ^Test passed$
+client camera {"pos":[9.6,151,8.5],"yaw":90,"pitch":14}
+client look_at {"pos":[7.53,152.4,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,152,8]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:copper_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client close_screen
+client camera {"pos":[8.5,151,21.48],"yaw":90,"pitch":30}
+client look_at {"pos":[6.5,151.32,21.48]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 attack {"ticks":1}
+cmd execute if block 6 152 21 minecraft:slime_block if block 6 152 20 minecraft:barrel[facing=north] if data block 6 152 20 Items[{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{CartBend:41}}}] unless entity @e[type=minecraft:minecart,tag=lock_body]
+expect ^Test passed$
+client camera {"pos":[8.6,151,20.5],"yaw":90,"pitch":14}
+client look_at {"pos":[6.53,152.4,20.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,152,20]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client close_screen
 client assert_no_render_errors
 stop
