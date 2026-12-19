@@ -99,35 +99,7 @@ impl ProcessingOutput {
     }
 }
 
-pub(super) fn json_to_nbt(value: &Json) -> Option<Value> {
-    match value {
-        Json::Null => None,
-        Json::Bool(v) => Some(Value::Byte(i8::from(*v))),
-        Json::Number(n) if n.is_f64() => Some(Value::Double(n.as_f64()?)),
-        Json::Number(n) => {
-            let n = n.as_i64()?;
-            Some(i32::try_from(n).map_or(Value::Long(n), Value::Int))
-        }
-        Json::String(s) => Some(Value::String(s.clone())),
-        Json::Array(values) => {
-            let items = values.iter().map(json_to_nbt).collect::<Option<Vec<_>>>()?;
-            // NBT lists carry a single element type.
-            if items
-                .windows(2)
-                .any(|pair| std::mem::discriminant(&pair[0]) != std::mem::discriminant(&pair[1]))
-            {
-                return None;
-            }
-            Some(Value::List(items))
-        }
-        Json::Object(values) => Some(Value::Compound(
-            values
-                .iter()
-                .map(|(key, value)| Some((key.clone(), json_to_nbt(value)?)))
-                .collect::<Option<_>>()?,
-        )),
-    }
-}
+pub(super) use moddedmc_processing_ingredients::json_to_nbt;
 
 #[cfg(test)]
 mod tests {

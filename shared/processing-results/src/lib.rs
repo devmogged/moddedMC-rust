@@ -6,12 +6,6 @@ use std::collections::HashMap;
 
 pub type ItemTemplate = HashMap<String, Nbt>;
 
-#[derive(Clone, Copy)]
-pub enum EnchantmentLevels {
-    Positive,
-    NonNegative,
-}
-
 fn identifier(raw: &str) -> Option<String> {
     let (ns, path) = raw.split_once(':').unwrap_or(("minecraft", raw));
     let allowed = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b);
@@ -47,23 +41,21 @@ pub fn json_to_nbt(value: &Json) -> Option<Nbt> {
 }
 
 /// Keep complete result data. The host must still validate the result against its item and component registries.
-pub fn item_template(
-    id: &str,
-    patch: Option<&Json>,
-    levels_policy: EnchantmentLevels,
-) -> Option<ItemTemplate> {
-    let min_level = match levels_policy {
-        EnchantmentLevels::Positive => 1,
-        EnchantmentLevels::NonNegative => 0,
-    };
+pub fn item_template(id: &str, patch: Option<&Json>) -> Option<ItemTemplate> {
     let id = identifier(id)?;
     if id == "minecraft:air" {
         return None;
     }
     let mut stack = HashMap::from([("id".into(), Nbt::String(id))]);
-    let Some(patch) = patch else {
-        return Some(stack);
-    };
+    if let Some(patch) = patch {
+        stack.insert("components".into(), Nbt::Compound(component_patch(patch)?));
+    }
+    Some(stack)
+}
+
+fn component_patch(patch: &Json) -> Option<HashMap<String, Nbt>> {
+    // 1.21.1 can encode 0..255, but the stock 26.3 ItemEnchantments codec only
+    // accepts 1..255. Reject a zero-bearing recipe rather than dropping that entry.
     let mut parts = HashMap::new();
     let mut hidden = Vec::new();
     for (raw, value) in patch.as_object()? {
@@ -103,9 +95,7 @@ pub fn item_template(
             let mut out = HashMap::new();
             for (ench, level) in levels {
                 let n = i32::try_from(level.as_i64()?).ok()?;
-                if !(min_level..=255).contains(&n)
-                    || out.insert(identifier(ench)?, Nbt::Int(n)).is_some()
-                {
+                if !(1..=255).contains(&n) || out.insert(identifier(ench)?, Nbt::Int(n)).is_some() {
                     return None;
                 }
             }
@@ -154,31 +144,73 @@ pub fn item_template(
             }
         }
     }
-    stack.insert("components".into(), Nbt::Compound(parts));
-    Some(stack)
+    Some(parts)
+}
+
+/// Project one release component predicate onto its saved 26.3 value. A 1.21.1
+/// enchantment also has a per-component visibility flag; other hidden components and
+/// the whole-item tooltip switch must not affect a non-strict enchantment predicate.
+pub fn predicate_component(key: &str, value: &Json) -> Option<(String, Nbt, Option<bool>)> {
+    let key = identifier(key)?;
+    let visibility = if matches!(
+        key.as_str(),
+        "minecraft:enchantments" | "minecraft:stored_enchantments"
+    ) && value.get("levels").is_some()
+    {
+        Some(
+            !value
+                .get("show_in_tooltip")
+                .map_or(Some(true), Json::as_bool)?,
+        )
+    } else {
+        None
+    };
+    let raw = Json::Object(serde_json::Map::from_iter([(key.clone(), value.clone())]));
+    let target = component_patch(&raw)?.remove(&key)?;
+    Some((key, target, visibility))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use EnchantmentLevels::{NonNegative, Positive};
     use serde_json::json;
+
+    #[test]
+    fn input_enchantments_project_their_own_visibility_but_flat_target_components_do_not() {
+        let (key, saved, hidden) =
+            predicate_component("enchantments", &json!({"levels":{"unbreaking":1}})).unwrap();
+        assert_eq!(key, "minecraft:enchantments");
+        assert_eq!(saved, fastnbt::nbt!({"minecraft:unbreaking":1i32}));
+        assert_eq!(hidden, Some(false));
+        let (_, _, hidden) = predicate_component(
+            "stored_enchantments",
+            &json!({"levels":{"mending":1},"show_in_tooltip":false}),
+        )
+        .unwrap();
+        assert_eq!(hidden, Some(true));
+        assert_eq!(
+            predicate_component("minecraft:enchantments", &json!({"minecraft:unbreaking":1}),)
+                .unwrap()
+                .2,
+            None
+        );
+    }
 
     #[test]
     fn missing_empty_removed_and_false_remain_distinct() {
         let raw = json!({"!minecraft:rarity":{}, "enchantment_glint_override":false,
             "custom_data":{"id":17, "n":3147483648_i64, "enabled":false, "ratio":0.25}});
-        let none = item_template("quartz", None, Positive).unwrap();
+        let none = item_template("quartz", None).unwrap();
         assert_eq!(
             none.get("id"),
             Some(&Nbt::String("minecraft:quartz".into()))
         );
         assert!(!none.contains_key("components"));
         assert_eq!(
-            item_template("quartz", Some(&json!({})), Positive).unwrap()["components"],
+            item_template("quartz", Some(&json!({}))).unwrap()["components"],
             fastnbt::nbt!({})
         );
-        let actual = item_template("quartz", Some(&raw), Positive).unwrap();
+        let actual = item_template("quartz", Some(&raw)).unwrap();
         assert_eq!(
             actual["components"],
             fastnbt::nbt!({
@@ -193,7 +225,7 @@ mod tests {
         let raw = json!({"stored_enchantments":{"levels":{"channeling":1},"show_in_tooltip":false},
             "minecraft:enchantments":{"levels":{"minecraft:unbreaking":2},"show_in_tooltip":false},
             "minecraft:tooltip_display":{"hide_tooltip":true,"hidden_components":["minecraft:attribute_modifiers","minecraft:enchantments"]}});
-        let patch = item_template("minecraft:enchanted_book", Some(&raw), Positive).unwrap();
+        let patch = item_template("minecraft:enchanted_book", Some(&raw)).unwrap();
         assert_eq!(
             patch["components"],
             fastnbt::nbt!({
@@ -203,20 +235,18 @@ mod tests {
             })
         );
         assert!(
-            item_template(
-                "paper",
-                Some(&json!({"enchantments":{"unbreaking":0}})),
-                Positive
+            item_template("paper", Some(&json!({"enchantments":{"unbreaking":-1}})),).is_none()
+        );
+        assert!(item_template("paper", Some(&json!({"enchantments":{"unbreaking":0}}))).is_none());
+        assert!(
+            predicate_component(
+                "stored_enchantments",
+                &json!({"levels":{"mending":1,"efficiency":0}})
             )
             .is_none()
         );
         assert!(
-            item_template(
-                "paper",
-                Some(&json!({"enchantments":{"unbreaking":0}})),
-                NonNegative
-            )
-            .is_some()
+            predicate_component("enchantments", &json!({"levels":{"unbreaking":255}})).is_some()
         );
     }
 
@@ -235,13 +265,10 @@ mod tests {
             json!({"enchantments":{"levels":{},"show_in_tooltip":false},"!tooltip_display":{}}),
             json!({"enchantments":{"levels":{},"show_in_tooltip":false},"tooltip_display":{"unknown":1}}),
         ] {
-            assert!(
-                item_template("paper", Some(&bad), Positive).is_none(),
-                "{bad}"
-            );
+            assert!(item_template("paper", Some(&bad)).is_none(), "{bad}");
         }
         for bad in ["", "minecraft:", "bad id", "foo:bar:baz", "minecraft:air"] {
-            assert!(item_template(bad, None, Positive).is_none());
+            assert!(item_template(bad, None).is_none());
         }
     }
 }

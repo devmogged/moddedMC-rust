@@ -10,6 +10,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+moddedmc-processing-ingredients = { path = "../../shared/processing-ingredients" }
 moddedmc-processing-results = { path = "../../shared/processing-results" }
 moddedmc-api.workspace = true
 serde = { version = "1", features = ["derive"] }
