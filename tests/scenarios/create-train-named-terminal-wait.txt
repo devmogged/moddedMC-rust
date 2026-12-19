@@ -15,6 +15,10 @@ bot use-item main
 await 8 \[bot\] dialog button: Wait at destination 1 -> create:mail_schedule/4/stop_groups$
 bot click create:mail_schedule/4/stop_groups/1: powered
 await 8 Destination wait saved
+bot use-item main
+await 8 \[bot\] dialog button: Run itinerary once
+bot click-label Run itinerary once
+await 8 Schedule will run once
 # The origin is explicitly powered: its state cannot satisfy a destination wait.
 cmd setblock 2481 99 2450 minecraft:redstone_block
 await-cmd 8 \bnamed_train_distinct_power_preimage$ && execute if loaded 2481 99 2450 if loaded 2440 99 2450 if block 2481 99 2450 minecraft:redstone_block if block 2440 99 2450 minecraft:stone run say named_train_distinct_power_preimage

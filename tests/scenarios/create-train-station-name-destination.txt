@@ -19,6 +19,10 @@ bot use-item main
 await 8 \[bot\] dialog button: Destination name -> create:mail_schedule/2/station_filter$
 bot click create:mail_schedule/2/station_filter/Ore *
 await 8 Destination name saved
+bot use-item main
+await 8 \[bot\] dialog button: Run itinerary once
+bot click-label Run itinerary once
+await 8 Schedule will run once
 cmd tp tester 2481.5 101 2451.5 180 35
 await 8 \[bot\] teleported to .*2481\.5.*2451\.5
 bot use 2481 100 2450

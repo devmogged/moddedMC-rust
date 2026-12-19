@@ -603,6 +603,12 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 );
                 return UseResult::Fail;
             };
+            let resume = settings.saved_progress.or_else(|| {
+                (settings.cycle_choice == Some(true)
+                    && settings.following.is_empty()
+                    && settings.station.as_ref() == Some(&selection))
+                .then_some(0)
+            });
             let schedule = if let Some(program) = settings.program {
                 schedule::Schedule::new_mail(world, content, train, selection, program)
             } else if let Some(filter) = settings.station_filter {
@@ -613,7 +619,7 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                     selection,
                     filter,
                     settings.following_filters,
-                    settings.saved_progress,
+                    resume,
                 )
             } else if let Some(destination) = settings.station {
                 let destinations = std::iter::once(destination)
@@ -626,14 +632,7 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                     super::driving::message(player, "The destination station is unavailable");
                     return UseResult::Fail;
                 }
-                schedule::Schedule::new(
-                    world,
-                    content,
-                    train,
-                    selection,
-                    destinations,
-                    settings.saved_progress,
-                )
+                schedule::Schedule::new(world, content, train, selection, destinations, resume)
             } else {
                 super::driving::message(
                     player,
@@ -667,7 +666,7 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 super::driving::message(player, "Invalid or unavailable destination wait");
                 return UseResult::Fail;
             }
-            schedule.arrive_if_resuming_here(train.dock(), settings.saved_progress);
+            schedule.arrive_if_resuming_here(train.dock(), resume);
             let status = schedule.status().to_owned();
             train.schedule = Some(schedule);
             if !write(world, &data) {

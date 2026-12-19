@@ -362,10 +362,9 @@ impl Schedule {
         let Some(repeat) = choice else {
             return Some(());
         };
-        if repeat && self.named.is_none() {
-            if self.stops.len() < 3 {
-                return None;
-            }
+        // A one-entry schedule repeats the wait at its own station and
+        // does not need a rail route from that station to itself.
+        if repeat && self.named.is_none() && self.stops.len() > 2 {
             let network = railway::read(&world).ok()?;
             let graph = train.graph(&network)?;
             let (last, last_offset) = station_point(world, content, &network, self.stops.last()?)?;
@@ -1457,6 +1456,14 @@ impl ScheduleRunner {
             train.schedule.as_mut().expect("active schedule").condition = Some(condition);
             return (changed, false);
         }
+        let repeat_here = train.dock().is_some_and(|dock| {
+            train.schedule.as_ref().is_some_and(|schedule| {
+                schedule.named.is_none()
+                    && schedule.cycle_choice == Some(true)
+                    && schedule.stops.len() == 2
+                    && schedule.destination() == Some(dock)
+            })
+        });
         let Some(schedule) = train.schedule.as_mut() else {
             return (false, false);
         };
@@ -1483,6 +1490,10 @@ impl ScheduleRunner {
         let Some(destination) = schedule.destination().cloned() else {
             return (false, false);
         };
+        if repeat_here {
+            schedule.arrive();
+            return (true, false);
+        }
         if self.revision != railway::revision() {
             self.route = None;
             self.revision = railway::revision();
