@@ -8,7 +8,7 @@ mod dino_bowl;
 mod donut_arch;
 pub(crate) mod ferrocave;
 mod layout;
-mod licowitch_tower;
+pub(crate) mod licowitch_tower;
 mod noise;
 mod noise_tables;
 mod ocean_trench;

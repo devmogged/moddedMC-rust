@@ -22,6 +22,8 @@ const RELEASE: &str = "b528fda49cfc0c1b7b6c2cc074a60570a96f17d057e1707c4e6d88871
 const SIZE: [i32; 3] = [28, 31, 23];
 const DEPTH: i32 = 35;
 const SUPPORT_MAX: i32 = 5;
+pub(crate) const ORDINARY_LOOT: &str = "alexscaves:chests/licowitch_tower";
+pub(crate) const SECRET_LOOT: &str = "alexscaves:chests/licowitch_tower_secret";
 const MARKER: &str = "minecraft:structure_block";
 const ROTATIONS: [Rotation; 4] = [
     Rotation::None,
@@ -39,8 +41,8 @@ enum Loot {
 impl Loot {
     fn table(self) -> &'static str {
         match self {
-            Self::Ordinary => "alexscaves:chests/licowitch_tower",
-            Self::Secret => "alexscaves:chests/licowitch_tower_secret",
+            Self::Ordinary => ORDINARY_LOOT,
+            Self::Secret => SECRET_LOOT,
         }
     }
 }
