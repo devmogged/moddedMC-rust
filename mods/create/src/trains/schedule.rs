@@ -1704,6 +1704,32 @@ pub(super) struct ScheduleRunner {
     signal_wait_subticks: u8,
 }
 
+/// Advance a timetable's delay or wait condition, but never its navigation.
+/// A Depot can install a new automatic timetable after the player has boarded.
+pub(super) fn tick_dwell(
+    world: World<'_>,
+    content: Content,
+    train: &mut Train,
+    station: Option<Pos>,
+) -> Option<bool> {
+    let schedule = train.schedule.as_mut()?;
+    if !schedule.running() {
+        return None;
+    }
+    if schedule.waiting > 0 {
+        schedule.waiting -= 1;
+        return Some(true);
+    }
+    if !schedule.should_wait_at_stop() || !schedule.condition.as_ref().is_some_and(|c| !c.ready()) {
+        return None;
+    }
+    // Lend the authoritative carriage bodies to the wait, then put it back.
+    let mut condition = schedule.condition.take()?;
+    let changed = condition.tick(world, content, train, station);
+    train.schedule.as_mut().expect("active schedule").condition = Some(condition);
+    Some(changed)
+}
+
 impl ScheduleRunner {
     fn estimated_ticks(&self, train: &Train, network: &RailwayData, learned: i32) -> Option<i32> {
         let distance = self
@@ -1912,18 +1938,7 @@ impl ScheduleRunner {
     ) -> (bool, bool) {
         self.distance_to_signal = None;
         self.distance_to_destination = None;
-        // Take the wait state temporarily to lend the authoritative carriage
-        // bodies immutably. Persist completion before attempting departure.
-        if let Some(mut condition) = train.schedule.as_mut().and_then(|schedule| {
-            (!schedule.finished
-                && schedule.waiting == 0
-                && schedule.should_wait_at_stop()
-                && schedule.condition.as_ref().is_some_and(|c| !c.ready()))
-            .then(|| schedule.condition.take())
-            .flatten()
-        }) {
-            let changed = condition.tick(world, content, train, station);
-            train.schedule.as_mut().expect("active schedule").condition = Some(condition);
+        if let Some(changed) = tick_dwell(world, content, train, station) {
             return (changed, false);
         }
         let repeat_here = train.dock().is_some_and(|dock| {
@@ -1937,10 +1952,6 @@ impl ScheduleRunner {
         let Some(schedule) = train.schedule.as_mut() else {
             return (false, false);
         };
-        if schedule.waiting > 0 {
-            schedule.waiting -= 1;
-            return (true, false);
-        }
         if schedule.finish_if_ready() || schedule.advance_named() {
             return (true, false);
         }
