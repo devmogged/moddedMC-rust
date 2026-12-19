@@ -1,4 +1,4 @@
-# Stock Java pays the wildcard and rides the longer available fork; the short route stays forced even after reconnect.
+# Stock Java pays the wildcard and sees the train dock at the clear fork after reconnecting.
 seed 12345
 area -16 149 -14 11 159 7
 gamerules deterministic
@@ -167,5 +167,102 @@ client camera {"pos":[-8.5,151,-8.5],"yaw":104,"pitch":-5}
 client wait_chunks
 client look_at {"pos":[-11.5,152.5,-9.5]}
 client screenshot {"name":"clear-fork-far-after-reconnect"}
+
+# The first train stays at Fork Far. A new train gets one exact-name ticket to
+# Fork Near, now beyond the back of a lone signal. It must not depart at all.
+bot join Switchman
+cmd op Switchman
+cmd gamemode survival Switchman
+cmd tp Switchman -6.5 152 -0.5 -90 35
+bot Switchman await-teleport
+cmd setblock -7 151 4 minecraft:air
+cmd setblock -7 151 3 minecraft:air
+tick 20
+cmd item replace entity Switchman weapon.mainhand with create:track_signal
+bot Switchman use -7 151 1
+tick 10
+bot Switchman use -7 150 3
+tick 10
+cmd trainsignal -7 151 3
+expect Train Signal targets -7 151 1 Entry (?:Green|Red) Powered=false$
+cmd tp Switchman 3.5 152 -0.5 90 35
+bot Switchman await-teleport
+cmd item replace entity Switchman weapon.mainhand with minecraft:air
+tick 10
+bot Switchman use 3 151 2
+cmd station 3 151 2
+expect Track Station targets 1 151 1 Connected .* Assembling$
+cmd item replace entity Switchman weapon.mainhand with create:railway_casing
+tick 10
+bot Switchman use 2 151 1
+cmd execute if block 2 152 1 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 2 153 1 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity Switchman weapon.mainhand with create:super_glue
+tick 10
+bot Switchman use 2 152 1 south
+tick 10
+bot Switchman use 2 153 1 south
+cmd execute if entity @e[type=minecraft:marker,x=2.5,y=152,z=1.5,distance=..0.25] run say cross_train_glued
+expect \bcross_train_glued$
+cmd item replace entity Switchman weapon.mainhand with minecraft:air
+bot Switchman input sneak
+tick 10
+bot Switchman use 3 151 2
+cmd station 3 151 2
+expect Docked Carriages=1 WheelPoints=2$
+bot Switchman input none
+cmd tp Switchman 10.5 151 6.5
+bot Switchman await-teleport
+cmd item replace entity TestClient hotbar.0 with create:schedule 1
+client camera {"pos":[3.5,151,5.5],"yaw":0,"pitch":0}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client type_text {"text":"Fork Near"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 8
+client camera {"pos":[3.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[3.5,151.5,2.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:schedule 0
+expect No items were found
+tick 240
+cmd station 3 151 2
+expect Docked Carriages=1 WheelPoints=2
+cmd station -8 151 2
+expect ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$
+
+# Powering the back of the boundary still cannot admit the service. After a
+# facing unpowered box is installed, the *same already-paid* ticket may depart.
+cmd setblock -7 151 4 minecraft:redstone_block
+tick 80
+cmd trainsignal -7 151 3
+expect Train Signal targets -7 151 1 Entry Red Powered=true$
+cmd station 3 151 2
+expect Docked Carriages=1 WheelPoints=2
+cmd tp Switchman -6.5 152 -0.5 90 35
+bot Switchman await-teleport
+cmd item replace entity Switchman weapon.mainhand with create:track_signal
+bot Switchman use -7 151 1
+tick 10
+bot Switchman use -6 150 -1
+tick 10
+cmd trainsignal -6 151 -1
+expect Train Signal targets -7 151 1 Entry (?:Green|Red) Powered=false$
+cmd clear Switchman create:track_signal 0
+expect No items were found
+tick 300
+cmd station -8 151 2
+expect ^Fork Near targets .*Docked Carriages=1 WheelPoints=2
+cmd trainsignal -7 151 3
+expect Train Signal targets -7 151 1 Entry Red Powered=true$
+cmd station -10 151 -10
+expect ^Fork Far targets .*Docked Carriages=1 WheelPoints=2
+client camera {"pos":[-7.5,151,4.5],"yaw":140,"pitch":-3}
+client look_at {"pos":[-8.5,152.5,1.5]}
+client wait_chunks
+client screenshot {"name":"second-ticket-arrives-through-paired-boundary"}
 client assert_no_render_errors
 stop

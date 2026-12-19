@@ -23,7 +23,7 @@ use super::{
     schedule_groups::Waits,
     schedule_instructions::Instruction,
     schedule_mail::{ItemData, Program, StopWait},
-    signal::{ForcedEdges, SignalPlan},
+    signal::{NavigationBoundaries, SignalPlan},
     station,
     targeting::{Selection, directed_edge, locate, pos, state_at},
     travelling_point::{TravellingPoint, next_edges},
@@ -1175,13 +1175,13 @@ impl RouteTrafficCosts {
 
     fn passage(
         &self,
-        forced: &ForcedEdges<'_>,
+        bounds: &NavigationBoundaries<'_>,
         edge: &TrackEdge,
         start: f64,
         end: f64,
         own: i32,
     ) -> f64 {
-        self.cost(&edge.from, &edge.to, own) + forced.cost(edge, start, end)
+        self.cost(&edge.from, &edge.to, own) + bounds.cost(edge, start, end)
     }
 
     fn cost(&self, from: &TrackNodeLocation, to: &TrackNodeLocation, own: i32) -> f64 {
@@ -1266,10 +1266,15 @@ mod traffic_tests {
             .insert(nodes[4].clone(), vec![(42, 350), (42, 350)]);
         let direct = graph.edge(&nodes[1], &nodes[4]).unwrap();
         let reverse = graph.edge(&nodes[4], &nodes[1]).unwrap();
-        let mut red = ForcedEdges::default();
-        red.insert(direct, 6.0);
-        red.insert(direct, 18.0);
-        red.insert(direct, 18.0); // A second box on the same boundary.
+        let mut red = NavigationBoundaries::default();
+        red.insert(direct, 6.0, true);
+        red.insert(direct, 18.0, true);
+        red.insert(direct, 18.0, true); // A second box on the same boundary.
+        assert!(red.cost(reverse, 0.0, reverse.length()).is_infinite());
+        assert_eq!(red.cost(reverse, 0.0, 1.0), 0.0);
+        for at in [6.0, 18.0] {
+            red.insert(reverse, direct.length() - at, false);
+        }
         assert_eq!(red.cost(reverse, 0.0, reverse.length()), 0.0);
         let here = TravellingPoint::new(direct, 8.0);
         let priced = |destination| {
@@ -1416,7 +1421,7 @@ impl Route {
                  prior: Option<BorrowedKey<'a>>,
                  frontier: &mut BinaryHeap<_>,
                  costs: &mut HashMap<BorrowedKey<'a>, Prior<'a>>| {
-                    if costs.get(&edge).is_none_or(|&(old, _)| cost < old) {
+                    if cost.is_finite() && costs.get(&edge).is_none_or(|&(old, _)| cost < old) {
                         costs.insert(edge, (cost, prior));
                         // Nonnegative finite doubles have the same order as their bits.
                         frontier.push(Reverse((cost.to_bits(), edge)));
@@ -1467,6 +1472,9 @@ impl Route {
         } else {
             search_cost =
                 distance - start.offset() + cost_edge(start_edge, start.offset(), distance);
+        }
+        if !search_cost.is_finite() {
+            return None;
         }
         Some(Self {
             search_cost,
@@ -1650,7 +1658,7 @@ impl ScheduleRunner {
                 let route =
                     Route::with_cost(graph, wheel, edge, offset, content, gauges, |edge, a, b| {
                         traffic.endpoints.passage(
-                            traffic.signals.forced_boundaries(),
+                            traffic.signals.navigation_boundaries(),
                             edge,
                             a,
                             b,
@@ -1755,7 +1763,7 @@ impl ScheduleRunner {
                 let route =
                     Route::with_cost(graph, wheel, edge, offset, content, gauges, |edge, a, b| {
                         traffic.endpoints.passage(
-                            traffic.signals.forced_boundaries(),
+                            traffic.signals.navigation_boundaries(),
                             edge,
                             a,
                             b,
@@ -1927,7 +1935,7 @@ impl ScheduleRunner {
                         content,
                         gauges,
                         |edge, a, b| {
-                            parked.passage(signals.forced_boundaries(), edge, a, b, train.id)
+                            parked.passage(signals.navigation_boundaries(), edge, a, b, train.id)
                         },
                     )
                 },
