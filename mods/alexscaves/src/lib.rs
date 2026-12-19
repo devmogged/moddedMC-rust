@@ -71,6 +71,7 @@ mod gammaroach;
 mod gloomoth_light;
 mod grottoceratops;
 mod gumbeeper;
+mod gummy_bear;
 mod heart;
 mod hullbreaker;
 mod ink_bombs;
@@ -248,6 +249,7 @@ impl Mod for AlexsCaves {
         caramel_cube::require(content)?;
         caniac::require(content)?;
         candicorn::require()?;
+        gummy_bear::require(content)?;
         aquatic_life::require(content)?;
         actor_catalog::require()?;
         mine_guardian::require(content)?;
@@ -398,6 +400,7 @@ impl Mod for AlexsCaves {
         release_sounds::register(registry)?;
         ferrouslime::register(registry)?;
         sea_pig::register(registry)?;
+        gummy_bear::register(registry)?;
         aquatic_life::register(registry)?;
         actor_catalog::register(registry)?;
         mine_guardian::register(registry)?;

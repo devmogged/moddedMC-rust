@@ -1,0 +1,78 @@
+# Stock Java 26.3 player feeds a genuine potion and eats a canonical jelly bean.
+# The matching native scenario runs the bear's full admitted 48,000/72,000-tick
+# sleep and ordinary Licoroot scratch, then picks up the real output. Here a
+# controlled stack with that same potion tests the stock client use and effect.
+seed 12345
+area 1026 100 1026 1048 108 1038
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd forceload add 1024 1024 1055 1039
+cmd fill 1026 100 1026 1048 108 1038 minecraft:smooth_quartz hollow
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd effect give TestClient minecraft:night_vision 600 0 true
+cmd tp TestClient 1032.5 101 1035.25 180 30
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_gummy_bear
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,100.99,1032.5]}
+client-step 4 use {"ticks":1}
+cmd tag @e[type=alexscaves:gummy_bear,limit=1] add digesting_bear
+cmd data merge entity @e[tag=digesting_bear,limit=1] {NoAI:1b,PersistenceRequired:1b,Pos:[1032.5d,101d,1032.5d],Motion:[0d,0d,0d]}
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_gummy_bear"}] if entity @e[tag=digesting_bear]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient 1032.5 101 1034.65 180 25
+cmd item replace entity TestClient hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:swiftness"}]
+# Frozen simulation must broadcast the new slot before a client-dependent use.
+client-step 6 wait_ticks {"ticks":4}
+client hotbar_select {"slot":0}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:potion"}
+client close_screen
+client look_at {"pos":[1032.5,101.75,1032.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 4 use {"ticks":1}
+client-step 4 wait_ticks {"ticks":3}
+cmd clear TestClient minecraft:potion 0
+expect No items were found
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 1 matching item
+client assert_sound {"id":"alexscaves:gummy_bear_eat","since_tick":0}
+cmd data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[2]
+expect following entity data: (?:-69|25)b$
+cmd data merge entity @e[tag=digesting_bear,limit=1] {NoAI:0b}
+tick 18
+cmd data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[1]
+expect following entity data: (?:10[5-9]|110|4[1-6])b$
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
+expect ^Test passed$
+client screenshot {"name":"gummy-bear-paid-potion"}
+# Match all components of a released Swiftness batch, not the generic blank item.
+cmd item replace entity TestClient hotbar.1 with alexscaves:jelly_bean[minecraft:potion_contents={potion:"minecraft:swiftness"},minecraft:food={nutrition:0,saturation:0.0f,can_always_eat:1b},minecraft:consumable={animation:"eat",sound:"minecraft:entity.generic.eat",consume_seconds:0.8f,has_consume_particles:1b,on_consume_effects:[{type:"apply_effects",probability:1.0f,effects:[{id:"minecraft:speed",duration:3600,amplifier:0,ambient:0b,show_particles:1b,show_icon:1b}]}]}] 4
+client-step 6 wait_ticks {"ticks":4}
+cmd clear TestClient alexscaves:jelly_bean 0
+expect Found 4 matching item
+cmd data get entity TestClient foodLevel
+expect following entity data: 20$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:glass_bottle"}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:jelly_bean"}]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1039.5,104.0,1039.0]}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/37/count","equals":4}
+client close_screen
+client screenshot {"name":"gummy-bear-canonical-bean"}
+client-step 25 use {"ticks":20}
+cmd data get entity TestClient active_effects
+expect minecraft:speed
+cmd clear TestClient alexscaves:jelly_bean 0
+expect Found 3 matching item
+client screenshot {"name":"gummy-bear-actual-speed"}
+client assert_no_render_errors
+stop
