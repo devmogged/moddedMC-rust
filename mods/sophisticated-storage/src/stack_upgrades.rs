@@ -598,10 +598,13 @@ pub(crate) fn drop_installed(
     ) else {
         return;
     };
+    // An unknown wrapper cannot execute, but a validated later layout still owns
+    // the real items in UpgradeItems. Drop these exact stacks, never its virtual quotes.
+    let paid_compression = crate::compression::active(storage, inventory.entity_data())
+        || crate::compression::floor::access(storage, inventory.entity_data())
+            == crate::compression::floor::Access::ReadOnly;
     for stack in upgrades.iter().flatten() {
-        if (supported(stack)
-            || (crate::compression::active(storage, inventory.entity_data())
-                && crate::compression::is_upgrade(stack)))
+        if (supported(stack) || (paid_compression && crate::compression::is_upgrade(stack)))
             && let Ok(bytes) = fastnbt::to_bytes(stack)
             && api
                 .stacks

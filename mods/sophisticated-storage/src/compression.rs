@@ -2,6 +2,8 @@
 //! The removal view exposes read-only physical stock, not overlapping calculated amounts.
 use std::{collections::BTreeMap, sync::OnceLock};
 
+pub(super) mod floor;
+
 use fastnbt::Value;
 use moddedmc_api::{
     content::World,

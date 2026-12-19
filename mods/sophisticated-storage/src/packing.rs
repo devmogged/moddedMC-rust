@@ -151,9 +151,20 @@ pub(crate) fn is_packed(entity: &Compound) -> bool {
 }
 
 pub(crate) fn allow_break(event: &PlayerBlockPermission<'_>) -> bool {
-    event.action != PlayerBlockAction::Destroy
-        || event.sneaking
-        || excessive_drops(event.world, event.position, event.state).is_none()
+    if event.action != PlayerBlockAction::Destroy {
+        return true;
+    }
+    if let Some(storage) = storage(event.state)
+        && let Some(data) = event
+            .world
+            .entity(event.position)
+            .and_then(|b| fastnbt::from_bytes::<Compound>(&b).ok())
+        && crate::compression::floor::access(storage, &data)
+            == crate::compression::floor::Access::Invalid
+    {
+        return false;
+    }
+    event.sneaking || excessive_drops(event.world, event.position, event.state).is_none()
 }
 
 pub(crate) fn warn_on_attack(event: &BlockAttackStart<'_>) {
