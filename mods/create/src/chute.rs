@@ -5,17 +5,18 @@ use std::collections::{HashMap, HashSet};
 use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
+    abi::EntityView,
     content::{
         self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
         State, World,
     },
-    entities::{ENTITY_ALIVE, ENTITY_ITEM},
+    entities::{ENTITY_ALIVE, ENTITY_ITEM, Entity},
     interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CONTAINERS, DIRECTIONS, DISPLAYS, ENTITIES, STACKS, StateIds, WRENCH,
+    CONTAINERS, DIRECTIONS, DISPLAYS, EFFECTS, ENTITIES, STACKS, StateIds, WRENCH,
     belt_inventory::{
         self, TransportedItemStack, count, item_display, remove_display, render_stack, with_count,
     },
@@ -385,6 +386,17 @@ struct Airflow {
 }
 
 impl Airflow {
+    fn pull_range(self) -> f32 {
+        let pull = self.pull - self.push;
+        if pull >= 128.0 {
+            3.0
+        } else if pull >= 64.0 {
+            2.0
+        } else {
+            (pull / 32.0).clamp(0.0, 1.0)
+        }
+    }
+
     fn item_motion(self) -> f32 {
         let pressure = (self.push + self.pull) / 64.0;
         let gravity = if pressure > 0.0 { 0.0 } else { -4.0 };
@@ -500,6 +512,7 @@ fn refresh_airflow(kinetics: &mut Kinetics) {
         let next = flow.get(pos).copied().unwrap_or_default();
         if chute.air.push != next.push || chute.air.pull != next.pull {
             chute.air = next;
+            chute.pull_dirty = true;
             chute.dirty = true;
         }
     }
@@ -541,6 +554,9 @@ pub struct ChuteBlockEntity {
     item: Option<TransportedItemStack>,
     item_position: f32,
     air: Airflow,
+    bottom_pull_distance: f32,
+    pull_dirty: bool,
+    entity_search_cooldown: u8,
     filter: Filter,
     filter_display: Option<TransportedItemStack>,
     dirty: bool,
@@ -562,6 +578,9 @@ impl ChuteBlockEntity {
             item,
             item_position: data.item_position,
             air: Airflow::default(),
+            bottom_pull_distance: 0.0,
+            pull_dirty: true,
+            entity_search_cooldown: 0,
             filter: data.filter,
             filter_display: None,
             dirty: false,
@@ -776,27 +795,40 @@ fn landing_item(world: World<'_>, states: &StateIds, pos: Pos, chute: &mut Chute
     if !can_directly_insert(world, states, pos, chute.state, rising) {
         return;
     }
-    let (Some(&entities), Some(&stacks)) = (ENTITIES.get(), STACKS.get()) else {
-        return;
-    };
     let [x, y, z] = center(pos, 1.0);
     let min = [x - 0.5, y - 0.05, z - 0.5];
     let max = [x + 0.5, y + 0.05, z + 0.5];
+    collect_loose_item(world, chute, min, max, |_, view| {
+        (view.on_ground
+            && view.motion[1] <= 0.0
+            && (view.position[1] - y).abs() <= 0.0001
+            && view.position[0].floor() == f64::from(pos.x)
+            && view.position[2].floor() == f64::from(pos.z))
+        .then_some(position)
+    });
+}
+
+fn collect_loose_item(
+    world: World<'_>,
+    chute: &mut ChuteBlockEntity,
+    min: [f64; 3],
+    max: [f64; 3],
+    item_position: impl Fn(Entity<'_>, EntityView) -> Option<f32>,
+) {
+    let (Some(&entities), Some(&stacks)) = (ENTITIES.get(), STACKS.get()) else {
+        return;
+    };
     for id in entities.entities_in(world, min, max, 0) {
         let accepted = entities.with_entity(world, id, |entity| {
             let Some(view) = entity.view() else {
                 return false;
             };
-            if view.kind & ENTITY_ITEM == 0
-                || entity.flags() & ENTITY_ALIVE == 0
-                || !view.on_ground
-                || view.motion[1] > 0.0
-                || (view.position[1] - y).abs() > 0.0001
-                || view.position[0].floor() != f64::from(pos.x)
-                || view.position[2].floor() != f64::from(pos.z)
-            {
+            if view.kind & ENTITY_ITEM == 0 || entity.flags() & ENTITY_ALIVE == 0 {
                 return false;
             }
+            let Some(position) = item_position(entity, view) else {
+                return false;
+            };
             let Some(item) = stacks
                 .entity_stack(entity)
                 .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
@@ -824,6 +856,122 @@ fn landing_item(world: World<'_>, states: &StateIds, pos: Pos, chute: &mut Chute
         if accepted == Some(true) {
             break;
         }
+    }
+}
+
+fn tick_suction(
+    world: World<'_>,
+    states: &StateIds,
+    pos: Pos,
+    chute: &mut ChuteBlockEntity,
+    time: u64,
+) {
+    let rising = chute.air.item_motion() > 0.0;
+    if std::mem::take(&mut chute.pull_dirty)
+        || time.is_multiple_of(u64::from(crate::fan::FAN_BLOCK_CHECK_RATE))
+    {
+        let range = chute.air.pull_range();
+        let distance =
+            if rising && range > 0.0 && !states.chutes.contains_key(&read(world, shift(pos, DOWN)))
+            {
+                crate::fan::chute_pull_limit(world, pos, range)
+            } else {
+                0.0
+            };
+        if distance != chute.bottom_pull_distance {
+            chute.bottom_pull_distance = distance;
+            chute.dirty = true;
+        }
+    }
+
+    chute.entity_search_cooldown = chute.entity_search_cooldown.saturating_sub(1);
+    if !rising
+        || !chute.state.active()
+        || chute.bottom_pull_distance <= 0.0
+        || chute.item.is_some()
+        || chute.entity_search_cooldown > 0
+    {
+        return;
+    }
+    // Released findEntities scans the centered bottom column every five ticks.
+    chute.entity_search_cooldown = 5;
+    let [x, y, z] = center(pos, 0.0);
+    let inflate = f64::from(0.45_f32);
+    let min = [
+        x - inflate,
+        y - f64::from(chute.bottom_pull_distance) - inflate,
+        z - inflate,
+    ];
+    let max = [x + inflate, y + inflate, z + inflate];
+    collect_loose_item(world, chute, min, max, |entity, _| {
+        let body = entity.body()?;
+        Some(((body.min[1] + body.max[1]) / 2.0 - y) as f32)
+    });
+}
+
+fn show_airflow(world: World<'_>, pos: Pos, chute: &ChuteBlockEntity) {
+    let Some(effects) = EFFECTS.get() else {
+        return;
+    };
+    if chute.air.push == 0.0 && chute.air.pull == 0.0 {
+        return;
+    }
+    let motion = chute.air.item_motion();
+    let rising = motion > 0.0;
+    let speed = motion.abs();
+    if speed == 0.0 {
+        return;
+    }
+    let clear = |face| {
+        world
+            .collision_shape(shift(pos, face))
+            .is_some_and(|shape| shape.is_empty())
+    };
+    let emit = |id, start: f64, end: f64| {
+        // Release particles start in the middle half of the opening and occur
+        // with probability twice the speed. The receiver uses this as a path.
+        const SAMPLE_COUNT: u32 = 1 << 24;
+        let random = || f64::from(belt_inventory::next_int(SAMPLE_COUNT)) / f64::from(SAMPLE_COUNT);
+        if random() >= f64::from(speed) * 2.0 {
+            return;
+        }
+        effects.custom_particles(
+            world,
+            id,
+            [
+                f64::from(pos.x) + 0.25 + random() / 2.0,
+                f64::from(pos.y) + start,
+                f64::from(pos.z) + 0.25 + random() / 2.0,
+            ],
+            [0.0, end - start, 0.0],
+            speed,
+            0,
+            32.0,
+        );
+    };
+    const OUTLET: &str = "create:chute_airflow_outlet";
+    const WINDOW: &str = "create:chute_airflow_window";
+    const SUCTION: &str = "create:chute_airflow_suction";
+    if rising && chute.state.is_open() && clear(UP) {
+        emit(OUTLET, 1.0, 2.0);
+    }
+    if chute.state.facing != DOWN {
+        return;
+    }
+    if chute.state.shape == Shape::Window {
+        if rising {
+            emit(WINDOW, 0.0, 1.0);
+        } else {
+            emit(WINDOW, 1.0, 0.0);
+        }
+    }
+    if !rising && clear(DOWN) {
+        emit(OUTLET, 0.0, -1.0);
+    }
+    if rising && chute.state.active() && chute.bottom_pull_distance > 0.0 {
+        let start = -f64::from(chute.bottom_pull_distance);
+        emit(SUCTION, start, 0.0);
+        emit(SUCTION, start, 0.0);
     }
 }
 
@@ -1523,6 +1671,7 @@ fn flush(world: World<'_>, pos: Pos, chute: &mut ChuteBlockEntity) {
             item_position: chute.item_position,
             push: chute.air.push,
             pull: chute.air.pull,
+            bottom_air_flow_distance: chute.bottom_pull_distance,
             filter: chute.filter.clone(),
             ..ChuteData::default()
         };
@@ -1537,7 +1686,7 @@ fn flush(world: World<'_>, pos: Pos, chute: &mut ChuteBlockEntity) {
     }
 }
 
-pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
+pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics, time: u64) {
     if kinetics.chutes.shape_updates.is_empty() && kinetics.chutes.order.is_empty() {
         return;
     }
@@ -1567,9 +1716,32 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
         let Some(mut chute) = kinetics.chutes.entries.remove(&pos) else {
             continue;
         };
+        tick_suction(world, states, pos, &mut chute, time);
+        show_airflow(world, pos, &chute);
         tick_items(world, states, kinetics, pos, &mut chute);
         flush(world, pos, &mut chute);
         kinetics.chutes.entries.insert(pos, chute);
     }
     kinetics.chutes.order = order;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn suction_uses_the_release_cutoffs_and_subtracts_the_opposite_push() {
+        for (pull, push, range) in [
+            (0.0, 128.0, 0.0),
+            (16.0, 0.0, 0.5),
+            (32.0, 0.0, 1.0),
+            (63.0, 0.0, 1.0),
+            (64.0, 0.0, 2.0),
+            (127.0, 0.0, 2.0),
+            (128.0, 0.0, 3.0),
+            (64.0, 32.0, 1.0),
+        ] {
+            assert_eq!(Airflow { push, pull }.pull_range(), range);
+        }
+    }
 }
