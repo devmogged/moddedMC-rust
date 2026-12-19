@@ -39,9 +39,13 @@ cmd effect give TestClient minecraft:night_vision 120 0 true
 cmd tp @e[tag=candy_stock,limit=1] 1063.5 101 1067.5 -90 0
 cmd data merge entity @e[tag=candy_stock,limit=1] {NoAI:0b}
 tick 70
-cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if entity @e[tag=candy_stock] unless entity @e[type=alexscaves:gumball]
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if entity @e[tag=candy_stock] unless entity @e[type=alexscaves:gumball] unless data entity @e[tag=candy_stock,limit=1] data."alexscaves:gumbeeper_ammo"
 expect ^Test passed$
 cmd fill 1069 101 1058 1069 104 1080 minecraft:air
+# After the refusal proof, start the same exposed actor at a normal five-block duel distance.
+cmd tp @e[tag=candy_stock,limit=1] 1070.5 101 1067.5 -90 0
+cmd execute positioned 1070.5 101 1067.5 if entity @e[tag=candy_stock,distance=..0.25]
+expect ^Test passed\. Count: 1$
 tick 86
 # These direct receipts distinguish a missed real shot from failed native acquisition.
 cmd data get entity @e[tag=candy_stock,limit=1] Pos

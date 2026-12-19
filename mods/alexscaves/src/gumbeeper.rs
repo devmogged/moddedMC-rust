@@ -7,6 +7,7 @@ use std::{
 
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
+    abi::{EntityChange, SET_YAW},
     content::{Content, Difficulty, World, WorldExtension},
     effects::{self, SOUND_HOSTILE},
     entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity},
@@ -34,7 +35,11 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     for extension in [WorldExtension::ClipColliders, WorldExtension::Random] {
         content.require_extension(extension)?;
     }
-    for extension in [EntitiesExtension::Damage, EntitiesExtension::Data] {
+    for extension in [
+        EntitiesExtension::Damage,
+        EntitiesExtension::Data,
+        EntitiesExtension::Movement,
+    ] {
         entities::require()?.require_extension(extension)?;
     }
     for extension in [
@@ -358,7 +363,7 @@ impl StatefulGoal for Duel {
             }
             return;
         }
-        let yaw = f64::from(view.yaw).to_radians();
+        let yaw = f64::from(view.body_yaw).to_radians();
         let muzzle = [
             view.position[0] - yaw.sin() * 0.4,
             view.position[1] + 0.3,
@@ -393,6 +398,16 @@ impl StatefulGoal for Duel {
                 self.backwards = false;
             } else if distance_sq < 5.0_f64.powi(2) {
                 self.backwards = true;
+            }
+            // AttackGoal calls Mob.lookAt(..., 30, 30) while strafing. The
+            // generic SDK look control turns the head only; motion uses entity yaw.
+            if separation[0].abs() + separation[2].abs() > f64::EPSILON {
+                let desired = -separation[0].atan2(separation[2]).to_degrees() as f32;
+                mob.change(&EntityChange {
+                    mask: SET_YAW,
+                    yaw: crate::mob_catalog::turn(view.yaw, desired, 30.),
+                    ..Default::default()
+                });
             }
             ai.strafe(
                 mob,
