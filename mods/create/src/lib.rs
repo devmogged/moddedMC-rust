@@ -114,6 +114,7 @@ mod release_machine_recipes;
 mod release_saved_fields;
 mod release_settings;
 mod sequenced_gearshift;
+mod server_settings;
 mod signal_displays;
 mod toolbox;
 mod value_settings;
@@ -430,6 +431,7 @@ impl Mod for Create {
         let _ = ITEM_INPUT.set(item_input);
         let _ = DISPLAYS.set(stacks::require_displays()?);
         display_model::start()?;
+        seat::require()?;
         deployer::start_display_alternatives();
         deployer::require()?;
         belt_inventory::start()?;
@@ -3758,14 +3760,6 @@ fn entity_inside(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
     let Some(states) = states() else { return };
     if basin::is_basin(states, state) {
         basin::on_landed(world, pos, entity);
-        return;
-    }
-    if states
-        .by_id
-        .get(&state)
-        .is_some_and(|entry| seat::is_seat(entry.block))
-    {
-        seat::on_landed(world, pos, entity);
         return;
     }
     if states

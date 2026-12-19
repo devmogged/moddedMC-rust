@@ -1,6 +1,5 @@
 use std::{
     collections::{HashMap, HashSet},
-    fs,
     sync::{Arc, OnceLock, Weak},
 };
 
@@ -76,20 +75,10 @@ impl Default for RecipeSettings {
 
 pub(crate) fn read_server_settings() {
     RECIPE_SETTINGS.get_or_init(|| {
-        let path = moddedmc_api::data_dir().join("server.toml");
-        let result = match fs::read_to_string(&path) {
-            Ok(source) => {
-                toml::from_str::<ServerSettings>(&source).map_err(|error| error.to_string())
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return RecipeSettings::default();
-            }
-            Err(error) => Err(error.to_string()),
-        };
-        match result {
+        match toml::from_str::<ServerSettings>(crate::server_settings::source()) {
             Ok(config) => config.recipes,
             Err(error) => {
-                moddedmc_api::warn(&format!("Create: cannot read {}: {error}", path.display()));
+                moddedmc_api::warn(&format!("Create: cannot parse recipe settings: {error}"));
                 RecipeSettings::default()
             }
         }
