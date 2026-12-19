@@ -1,0 +1,98 @@
+# Alex's Caves 2.0.2: actual wild Tremorsaurus attacks on its original logical prey.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:fall_damage false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1328 1488 1375 1535
+await-cmd 25 ^Test passed$ && execute if loaded 1345 150 1511 if loaded 1368 150 1511
+cmd fill 1334 149 1502 1373 149 1525 minecraft:stone
+cmd fill 1334 150 1502 1373 157 1525 minecraft:air
+cmd fill 1334 150 1502 1334 156 1525 minecraft:stone
+cmd fill 1373 150 1502 1373 156 1525 minecraft:stone
+cmd fill 1334 150 1502 1373 156 1502 minecraft:stone
+cmd fill 1334 150 1525 1373 156 1525 minecraft:stone
+# The actual observing player is already nearby when the ordinary egg fires.
+botstart witness
+await 20 \[bot\] joined as witness
+bot physics manual
+cmd gamemode creative witness
+cmd tp witness 1347.5 150 1511.5 90 0
+await 12 \[bot\] teleported to .*1347\.5.*1511\.5
+cmd setblock 1342 150 1511 minecraft:dispenser[facing=east]
+cmd item replace block 1342 150 1511 container.0 with alexscaves:spawn_egg_tremorsaurus
+cmd setblock 1342 151 1511 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1343.5 150 1511.5 if entity @e[type=alexscaves:tremorsaurus,distance=..4]
+cmd execute positioned 1343.5 150 1511.5 run tag @e[type=alexscaves:tremorsaurus,sort=nearest,limit=1,distance=..4] add biting_tremor
+cmd setblock 1342 151 1511 minecraft:air
+cmd setblock 1342 150 1511 minecraft:air
+# A nearby Creative witness is not game for the original close-player acquisition.
+wait 6
+await-cmd 5 following entity data: 20(?:\.0)?f$ && data get entity witness Health
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:tremorsaurus,tag=biting_tremor]
+cmd setblock 1351 150 1511 minecraft:dispenser[facing=east]
+cmd item replace block 1351 150 1511 container.0 with alexscaves:spawn_egg_grottoceratops
+cmd setblock 1351 151 1511 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1352.5 150 1511.5 if entity @e[type=alexscaves:grottoceratops,distance=..4]
+cmd execute positioned 1352.5 150 1511.5 run tag @e[type=alexscaves:grottoceratops,sort=nearest,limit=1,distance=..4] add bite_prey
+cmd setblock 1351 151 1511 minecraft:air
+cmd setblock 1351 150 1511 minecraft:air
+# Same native actor takes the normal named prey path; neither target nor HP is assigned.
+await-cmd 45 goals alexscaves:tremorsaurus .*running=\[[^\]]*custom:2801651534150435515 && moddedmc goals alexscaves:tremorsaurus
+await-cmd 22 following entity data: (?:[1-4][0-9]|[1-9])(?:\.[0-9]+)?f$ && data get entity @e[tag=bite_prey,limit=1] Health
+await-cmd 5 ^Test passed$ && execute if block 1345 149 1511 minecraft:stone if block 1352 149 1511 minecraft:stone
+cmd kill @e[tag=biting_tremor]
+cmd kill @e[tag=bite_prey]
+# Wait past native death removal so the next egg cannot retag the previous adult.
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=biting_tremor] unless entity @e[tag=bite_prey]
+# The next adult uses the original flying-prey branch, not a damage test command.
+cmd setblock 1360 150 1518 minecraft:dispenser[facing=east]
+cmd item replace block 1360 150 1518 container.0 with alexscaves:spawn_egg_tremorsaurus
+cmd setblock 1360 151 1518 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1361.5 150 1518.5 if entity @e[type=alexscaves:tremorsaurus,distance=..4]
+cmd execute positioned 1361.5 150 1518.5 run tag @e[type=alexscaves:tremorsaurus,sort=nearest,limit=1,distance=..4] add shaking_tremor
+cmd setblock 1360 151 1518 minecraft:air
+cmd setblock 1360 150 1518 minecraft:air
+cmd tp witness 1364.5 150 1518.5 90 0
+cmd setblock 1368 150 1518 minecraft:dispenser[facing=east]
+cmd item replace block 1368 150 1518 container.0 with alexscaves:spawn_egg_subterranodon
+cmd setblock 1368 151 1518 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1369.5 150 1518.5 if entity @e[type=alexscaves:subterranodon,distance=..4]
+cmd execute positioned 1369.5 150 1518.5 run tag @e[type=alexscaves:subterranodon,sort=nearest,limit=1,distance=..4] add shake_prey
+cmd setblock 1368 151 1518 minecraft:air
+cmd setblock 1368 150 1518 minecraft:air
+await-cmd 45 goals alexscaves:tremorsaurus .*running=\[[^\]]*custom:6669378782277970952 && moddedmc goals alexscaves:tremorsaurus
+await-cmd 22 following entity data: (?:1[0-9]|[1-9])(?:\.[0-9]+)?f$ && data get entity @e[tag=shake_prey,limit=1] Health
+await 12 \[bot\] (?:entity )?sound: (?:alexscaves:)?tremorsaurus_throw
+await-cmd 5 ^Test passed$ && execute if entity @e[tag=shaking_tremor] if block 1369 149 1518 minecraft:stone
+cmd kill @e[tag=shaking_tremor]
+cmd execute if entity @e[tag=shake_prey] run kill @e[tag=shake_prey]
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=shaking_tremor] unless entity @e[tag=shake_prey]
+# A third original adult gets a continuous view of an ordinary Survival player,
+# not a forced target. A bounded flat paddock keeps even a wandering adult within
+# the released eight-block scan radius; this same player was Creative above.
+cmd fill 1340 150 1505 1340 155 1517 minecraft:stone
+cmd fill 1352 150 1505 1352 155 1517 minecraft:stone
+cmd fill 1340 150 1505 1352 155 1505 minecraft:stone
+cmd fill 1340 150 1517 1352 155 1517 minecraft:stone
+cmd tp witness 1346.5 150 1511.5 90 0
+await 12 \[bot\] teleported to .*1346\.5.*1511\.5
+cmd setblock 1342 150 1511 minecraft:dispenser[facing=east]
+cmd item replace block 1342 150 1511 container.0 with alexscaves:spawn_egg_tremorsaurus
+cmd setblock 1342 151 1511 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1343.5 150 1511.5 if entity @e[type=alexscaves:tremorsaurus,distance=..4]
+cmd execute positioned 1343.5 150 1511.5 run tag @e[type=alexscaves:tremorsaurus,sort=nearest,limit=1,distance=..4] add player_hunting_tremor
+cmd setblock 1342 151 1511 minecraft:air
+cmd setblock 1342 150 1511 minecraft:air
+cmd attribute witness minecraft:max_health base set 100
+cmd effect give witness minecraft:instant_health 1 5 true
+await-cmd 8 following entity data: 100(?:\.0)?f$ && data get entity witness Health
+cmd gamemode survival witness
+await-cmd 3 ^Test passed\. Count: 1$ && execute at @e[tag=player_hunting_tremor,limit=1] if entity @a[name=witness,gamemode=survival,distance=..8]
+await-cmd 35 goals alexscaves:tremorsaurus .*running=\[[^\]]*custom:11329868928665571088 && moddedmc goals alexscaves:tremorsaurus
+await-cmd 18 following entity data: (?:9[0-5]|[1-8][0-9]|[1-9])(?:\.[0-9]+)?f$ && data get entity witness Health
+cmd gamemode creative witness
+bot quit
+stop
