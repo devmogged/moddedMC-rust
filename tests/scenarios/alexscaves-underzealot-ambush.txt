@@ -50,4 +50,3 @@ cmd tick rate 20
 reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop
-

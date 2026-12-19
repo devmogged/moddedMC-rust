@@ -46,4 +46,3 @@ client wait_chunks
 client screenshot {"name":"underzealot-reemerged-across-solid-wall"}
 client assert_no_render_errors
 stop
-
