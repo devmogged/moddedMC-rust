@@ -4176,7 +4176,7 @@ fn open(
                     && let Some(enabled) = raw.as_deref().and_then(tool_swapper::upgrade_enabled)
                 {
                     control(
-                        20 + slot as u8,
+                        MAX_UPGRADES * 3 + slot as u8,
                         tool_swapper::TOGGLE + slot as u64,
                         if enabled {
                             "minecraft:lime_dye"

@@ -21,9 +21,9 @@ client-step 12 use {"ticks":1}
 client-step 12 slot_click {"slot":49,"button":0}
 client-step 12 slot_click {"slot":82,"button":0}
 client-step 12 slot_click {"slot":0,"button":0}
-client-step 12 slot_click {"slot":20,"button":0}
+client-step 12 slot_click {"slot":30,"button":0}
 client read_screen
-client assert_result {"pointer":"/slots/20/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
 client-step 12 slot_click {"slot":0,"button":1,"mode":"swap"}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}
@@ -75,18 +75,12 @@ client-step 12 slot_click {"slot":49,"button":0}
 client-step 12 slot_click {"slot":82,"button":0}
 client-step 12 slot_click {"slot":0,"button":0}
 client read_screen
-client assert_result {"pointer":"/class","equals":null}
-client hotbar_select {"slot":0}
-client look_at {"pos":[5.5,156,7.5]}
-client-step 12 use {"ticks":1}
-client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
-client-step 12 slot_click {"slot":49,"button":0}
-client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
-client assert_result {"pointer":"/slots/20/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
 client screenshot {"name":"paused-advanced-tool-swapper-after-crafting"}
-client-step 12 slot_click {"slot":20,"button":0}
+client-step 12 slot_click {"slot":30,"button":0}
 client read_screen
-client assert_result {"pointer":"/slots/20/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
 client close_screen
 client assert_no_render_errors
 client disconnect

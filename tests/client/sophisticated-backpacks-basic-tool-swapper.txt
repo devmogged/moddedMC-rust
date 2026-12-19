@@ -27,10 +27,10 @@ client-step 12 slot_click {"slot":49,"button":0}
 client-step 12 slot_click {"slot":82,"button":0}
 client-step 12 slot_click {"slot":0,"button":0}
 client read_screen
-client assert_result {"pointer":"/slots/20/item","equals":"minecraft:lime_dye"}
-client-step 12 slot_click {"slot":20,"button":0}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
+client-step 12 slot_click {"slot":30,"button":0}
 client read_screen
-client assert_result {"pointer":"/slots/20/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
 client screenshot {"name":"paused-basic-tool-swapper"}
 client-step 12 slot_click {"slot":45,"button":0}
 client-step 12 slot_click {"slot":83,"button":0}
@@ -57,10 +57,10 @@ client-step 12 use {"ticks":1}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
 client-step 12 slot_click {"slot":49,"button":0}
 client read_screen
-client assert_result {"pointer":"/slots/20/item","equals":"minecraft:gray_dye"}
-client-step 12 slot_click {"slot":20,"button":0}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
+client-step 12 slot_click {"slot":30,"button":0}
 client read_screen
-client assert_result {"pointer":"/slots/20/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
 client close_screen
 client hotbar_select {"slot":4}
 client-step 8 wait_ticks {"ticks":8}
@@ -93,9 +93,9 @@ client-step 12 slot_click {"slot":84,"button":0}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}
 client-step 12 slot_click {"slot":49,"button":0}
-client-step 12 slot_click {"slot":20,"button":0}
+client-step 12 slot_click {"slot":30,"button":0}
 client read_screen
-client assert_result {"pointer":"/slots/20/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
 client-step 12 slot_click {"slot":0,"button":0}
 client-step 12 slot_click {"slot":89,"button":0}
 client close_screen
