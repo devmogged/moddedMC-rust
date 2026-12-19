@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
-const full = () => ({ root: true, engine: true });
+const full = () => ({ root: true, engine: true, app: true });
 
 export function classify(paths) {
   if (!paths) return full();
-  const gates = { root: false, engine: false };
+  const gates = { root: false, engine: false, app: false };
   for (const path of paths) {
     // Changes to CI itself must exercise both workspaces.
     if (/^\.github\/(scripts\/ci-changes\.|workflows\/ci\.yml$)/.test(path)) return full();
@@ -16,7 +16,9 @@ export function classify(paths) {
       return full();
     }
     if (/^(engine(?:\/|$)|patches\/)/.test(path)) gates.engine = true;
-    else if (/^(mods\/|recompiler\/|host\/|agent\/|packer\/|app\/src-tauri\/|Cargo\.lock$|scripts\/check\.ps1$)/.test(path)) gates.root = true;
+    // The desktop app is its own Cargo workspace and npm project.
+    else if (/^app\//.test(path)) gates.app = true;
+    else if (/^(mods\/|recompiler\/|host\/|agent\/|packer\/|Cargo\.lock$|scripts\/check\.ps1$)/.test(path)) gates.root = true;
     else return full();
   }
   return gates;
