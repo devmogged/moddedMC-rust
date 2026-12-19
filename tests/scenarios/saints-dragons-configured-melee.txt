@@ -1,0 +1,58 @@
+# Diagnostic for a configured zero multiplier. Helmet is a same-file control.
+mods target/mods/saints-dragons.mmc
+config-file ../fixtures/saints-dragons-combat-config/melee.toml saints-dragons/server/tools_and_armor.toml
+start
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics off
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:freeze_damage true
+cmd tp tester 1027.5 120 1027.5
+await 10 Teleported tester
+cmd forceload add 1024 1024 1055 1039
+await-cmd 45 ^Test passed && execute if loaded 1046 120 1032
+cmd fill 1024 119 1024 1047 119 1035 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 120 1024 1047 127 1035 minecraft:air
+await 30 Successfully filled|No blocks were filled
+
+cmd item replace entity tester armor.head with saintsdragons:dragonlord_helmet
+await 10 Replaced a slot on tester
+await-cmd 8 Armor for entity tester is 23(?:\.0)?$ && attribute tester minecraft:armor get
+cmd item replace entity tester hotbar.0 with saintsdragons:dragonlord_sword
+await 10 Replaced a slot on tester
+cmd summon minecraft:ravager 1027.5 120 1029.5 {NoAI:1b,Tags:["ctl_vanilla"]}
+await 10 Summoned new Ravager
+bot expect entity minecraft:ravager near 1027.5 120 1029.5 within 1 count 1
+await 10 \[bot\] expect entity ok
+wait 1.1
+bot attack ravager 1027.5 120 1029.5
+await 10 \[bot\] did: attack
+await-cmd 10 ^Test passed && execute if entity @e[tag=ctl_vanilla,limit=1] unless entity @e[tag=ctl_vanilla,nbt={Health:100f},limit=1]
+cmd tp @e[tag=ctl_vanilla,limit=1] 1038.5 120 1033.5
+await 10 Teleported Ravager
+cmd saintsdragons spawn ignivorus 1027 120 1032
+await 20 saintsdragons:ignivorus: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},x=1027.5,y=120,z=1032.5,distance=..1,limit=1] add ctl_dragon
+await 10 Added tag
+cmd data merge entity @e[tag=ctl_dragon,limit=1] {NoAI:1b,Health:450.0f}
+await 10 Modified entity data|Nothing changed
+cmd attribute @e[tag=ctl_dragon,limit=1] minecraft:armor base set 0
+await 10 The base value for attribute Armor
+cmd tp tester 1027.5 120 1029.5 0 0
+await 10 Teleported tester
+await-cmd 10 following entity data: 450(?:\.0)?f$ && data get entity @e[tag=ctl_dragon,limit=1] Health
+bot expect entity minecraft:ravager near 1027.5 120 1032.5 within 1 count 1
+await 10 \[bot\] expect entity ok
+wait 1.1
+bot attack ravager 1027.5 120 1032.5
+await 10 \[bot\] did: attack
+wait 0.5
+cmd scoreboard objectives add sd_melee_hit dummy
+await 10 ^Created new objective .*sd_melee_hit
+cmd data get entity @e[tag=ctl_dragon,limit=1] Health
+await 10 following entity data: 450(?:\.0)?f$
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error
