@@ -135,7 +135,7 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_state_models.select(entry["jar"], policy, expected=entry["sha256"])
                 expected = port_state_models.module(chosen)
-                resources = chosen.get("definitions", {})
+                resources = chosen.get("definitions", {}) | chosen.get("baked_models", {})
                 row.update(port_state_models.summary(chosen))
                 if products is not None:
                     products["models_source"] = chosen

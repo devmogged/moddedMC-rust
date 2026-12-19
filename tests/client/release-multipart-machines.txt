@@ -1,0 +1,52 @@
+# Exact blockstate layers, not a replacement cube/old base-only model.
+seed 4051
+area -10 143 -10 12 157 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -10 150 -10 12 157 12 minecraft:air
+cmd fill -10 149 -10 12 149 12 minecraft:smooth_stone
+cmd setblock -6 150 2 minecraft:stone
+cmd setblock -4 150 2 createaddition:connector[facing=east,mode=push,variant=girder,rotation=none]
+cmd setblock -3 150 2 minecraft:stone
+cmd setblock -1 151 2 createaddition:large_connector[facing=up,mode=none,variant=girder,rotation=none]
+cmd setblock -1 152 2 minecraft:stone
+cmd setblock 1 150 2 createaddition:small_light_connector[facing=north,mode=pull,variant=girder,powered=false,rotation=none]
+cmd setblock 1 150 1 minecraft:stone
+cmd setblock 3 150 2 createaddition:large_connector[facing=up,mode=passive,variant=default,rotation=none]
+cmd setblock 3 151 2 minecraft:stone
+cmd setblock -3 150 5 create:encased_fluid_pipe[down=false,up=false,north=true,south=true,west=false,east=false]
+cmd setblock -1 150 5 create:encased_fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false]
+cmd setblock 2 150 5 create_new_age:heat_pipe
+cmd setblock 3 150 5 create_new_age:heat_pipe
+cmd setblock 6 150 5 create_new_age:heat_pipe
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.5 150 -2.5
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":9}
+client assert_model {"pos":[-4,150,2],"expected":"createaddition:block/moddedmc/release_layers/connector/11"}
+client assert_result {"pointer":"/quad_sprites","equals":["create:block/andesite_casing","create:block/girder","createaddition:block/connector/copper_push"]}
+client assert_model {"pos":[-1,151,2],"expected":"createaddition:block/moddedmc/release_layers/large_connector/25"}
+client assert_result {"pointer":"/quad_sprites","equals":["create:block/andesite_casing","create:block/girder","createaddition:block/connector/gold_none"]}
+client assert_model {"pos":[1,150,2],"expected":"createaddition:block/moddedmc/release_layers/small_light_connector/29"}
+client assert_result {"pointer":"/quad_sprites","equals":["create:block/andesite_casing","create:block/girder","createaddition:block/connector/bulb_off","createaddition:block/connector/copper_pull"]}
+client assert_model {"pos":[3,150,2],"expected":"createaddition:block/connector/large/passive"}
+client screenshot {"name":"released-connector-layers","hide_hud":true}
+cmd execute if block -3 150 5 create:encased_fluid_pipe[north=true,south=true] if block -1 150 5 create:encased_fluid_pipe[down=true,up=true]
+expect Test passed
+client assert_item_displays {"pos":[-3,150,5],"model":"create:moddedmc/multipart/encased_fluid_pipe","count":1}
+client assert_item_displays {"pos":[-1,150,5],"model":"create:moddedmc/multipart/encased_fluid_pipe","count":1}
+client assert_model {"pos":[2,150,5],"expected":"create_new_age:block/heat_pipe/native_32"}
+client assert_model {"pos":[3,150,5],"expected":"create_new_age:block/heat_pipe/native_16"}
+client assert_model {"pos":[6,150,5],"expected":"create_new_age:block/heat_pipe/native_0"}
+client assert_result {"pointer":"/quad_sprites","equals":["create_new_age:block/heat_pipe"]}
+cmd tp TestClient 1.5 150 1.5
+client camera {"pos":[1.5,150,1.5],"yaw":0,"pitch":18}
+client screenshot {"name":"released-pipe-layers","hide_hud":true}
+client assert_no_render_errors
+stop

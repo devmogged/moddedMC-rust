@@ -351,7 +351,7 @@ pub fn register(
             .zip(&props)
             .map(|(k, properties)| {
                 Some(match k {
-                    Kind::Pipe(mask) => format!("create_new_age:block/heat_pipe/native_{mask}"),
+                    Kind::Pipe(mask) => crate::release_models::heat_pipe_model(*mask)?.into(),
                     Kind::Heater(_) => crate::release_models::model(HEATER, properties)?.into(),
                     Kind::Stirling(_) => "create_new_age:block/stirling_engine".into(),
                     Kind::Rod(_, lit) => format!(

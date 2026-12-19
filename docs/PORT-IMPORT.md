@@ -889,12 +889,12 @@ For a new binding, compare the suggested `rules` with the states the port
 registers. Put the reviewed entries in the port's `models-rules.json`.
 Each key is a block ID with at most one `*` in its path. Its value lists all
 selectors for one property, or `[""]` for a fixed model. A release may specify
-direct variants or mutually exclusive multipart conditions. Rotations, weights,
-multiple axes and overlapping layers require a separate implementation.
+direct variants or mutually exclusive multipart conditions. The ordinary
+selector list does not flatten overlapping layers or guess a multi-axis domain.
 
 Run `--port mods/NAME --write` to create `src/release_models.rs`. This step
-also traces model parents and textures in the release alone. No release art
-is copied. Call `release_models::model(id, properties)` when registering states.
+also traces model parents and textures in the release alone. These selector
+rules reference rather than copy release art. Call `release_models::model(id, properties)` when registering states.
 Use `{"states":[...],"domain":"numeric"}` to generate a `VALUES` list of
 released `u8` values and a checked property lookup, as with Create Crafts &
 Additions cake bites and New Age street-light levels. Use `"domain":"enum"`
@@ -906,6 +906,33 @@ Handle missing matches explicitly. A property used only by the native port can
 be omitted from the lookup when it has no bearing on the release model.
 For example, a New Age street light uses its light level in both wiring modes.
 The port still owns the interaction, state transitions, physical shape and drops.
+
+For actual multipart assemblies, set
+`"multipart":{"axes":{"facing":["north","south"],"lit":["false","true"]}}`
+with the complete, reviewed domain for the selected release block. The shared
+baker layers exact conditions, resolves inherited textures, and folds cardinal
+rotation into geometry, face UVs and cull faces. For a permitted-to-ship release,
+it emits reviewed model JSON and a Rust state lookup, not textures or source JARs.
+Check the release's asset license and carry its existing notice before adopting
+generated geometry. Weights, UV locking, custom loaders, cross-namespace geometry,
+mixed ambient-occlusion modes and empty state compositions need review rather than an
+approximate bake. A block backed by boolean-mask states may declare `"bits"` in
+native bit order and an optional `"path"` to replace a prior baked model family.
+A reviewed `"native"` property domain can describe additional compatibility-only
+states such as connector `mode=passive`. The art check lists them as unbound
+without treating a runtime fallback as a release model.
+
+For assets not bundled by the port, set `"local":"minecraft:block/copper_block"`
+alongside the reviewed axes instead of `"bits"` or `"path"`. The generated
+binding registers the existing host multipart display with a vanilla fallback and
+emits no artwork. The operator can supply the exact local release JAR for the
+original layers. Create 6.0.10 encased pipes use this path under the upstream
+[separate assets license](https://github.com/Creators-of-Create/Create/blob/mc1.21.1-6.0.10/LICENSE.md).
+New Age heat pipes and Crafts & Additions connectors bake static models instead;
+their packages include their existing [BSD](../mods/create-new-age/LICENSE.md) and
+[MIT](../mods/createaddition/LICENSE.md) notices. External texture references are
+not copied. Review the result using the existing `--modules --adopt models --write`
+flow; code owns shapes, interactions and energy or fluid behavior as before.
 
 For portable blocks with a saved integer amount, first check the release's
 item property and its helpers. If the property divides the amount by capacity,

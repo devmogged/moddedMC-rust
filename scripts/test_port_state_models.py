@@ -87,6 +87,82 @@ class StateModels(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "numeric.*u8"):
             models.select(jar, policy)
 
+    def test_multipart_composes_inherited_layer_and_rotates_cardinal_faces(self):
+        jar = self.jar(extra=False)
+        with zipfile.ZipFile(jar, "a") as z:
+            def add(path, data):
+                z.writestr(f"assets/demo/{path}.json", json.dumps(data))
+
+            child = {"parent": "demo:block/part", "textures": {"skin": "demo:block/glass"}}
+            add("models/block/body", child)
+            add("models/block/branch", child)
+            add("models/block/part", {"textures": {"particle": "#skin"}, "elements": [{
+                "from": [4, 0, 4], "to": [12, 4, 12],
+                "faces": {"up": {"texture": "#skin", "uv": [1, 2, 5, 6]},
+                          "north": {"texture": "#skin", "cullface": "north"}}
+            }]})
+            add("blockstates/pipe", {"multipart": [
+                {"apply": {"model": "demo:block/body"}},
+                {"when": {"open": "true"}, "apply": {"model": "demo:block/branch", "x": 90}},
+            ]})
+        chosen = models.select(jar, {"demo:pipe": {"multipart": {"axes": {"open": ["false", "true"]}}}})
+        target = chosen["blocks"]["demo:pipe"]["open=true"].replace(":", "/models/") + ".json"
+        combined = json.loads(chosen["baked_models"]["resources/assets/" + target])
+        self.assertEqual(len(combined["elements"]), 2)
+        self.assertEqual(combined["elements"][0]["from"], [4, 0, 4])
+        self.assertEqual(combined["elements"][1]["from"], [4, 4, 12])
+        self.assertEqual(combined["elements"][1]["to"], [12, 12, 16])
+        self.assertIn("north", combined["elements"][1]["faces"])
+        for element in combined["elements"]:
+            for face in element["faces"].values():
+                self.assertEqual(combined["textures"][face["texture"][1:]], "demo:block/glass")
+        self.assertIn(b'"open=true"', models.module(chosen))
+        self.assertIn(b"fn multipart_model(", models.module(chosen))
+        local = models.select(jar, {"demo:pipe": {"multipart": {
+            "axes": {"open": ["false", "true"]}, "local": "minecraft:block/stone"}}})
+        self.assertEqual(local["baked_models"], {})
+        self.assertEqual(local["local_multipart"], {"demo:pipe": "minecraft:block/stone"})
+        self.assertIn(b'content.set_multipart_model(registry, "demo:pipe")?', models.module(local))
+        self.assertNotIn(b"fn multipart_model(", models.module(local))
+        extended = models.select(jar, {"demo:pipe": {"multipart": {
+            "axes": {"open": ["false", "true"]}, "native": {"open": ["service"]}}}})
+        states = extended["blocks"]
+        rows = [({"open": key.split("=")[1]}, value) for key, value in states["demo:pipe"].items()]
+        rows.append(({"open": "service"}, "demo:block/legacy"))
+        allowed = models.compare(states, {"demo:pipe": rows}, extended["native_extensions"])
+        self.assertEqual(allowed["unbound_states"], ["demo:pipe[open=service]"])
+        self.assertEqual(allowed["failed_blocks"], [])
+        self.assertEqual(models.compare(states, {"demo:pipe": rows})["failed_blocks"], ["demo:pipe"])
+
+        state = {"axes": {"open": ["false", "true"]}, "bits": ["open"],
+                 "path": "block/pipe/native_{mask:02x}"}
+        selected = models.select(jar, {"demo:pipe": {"multipart": state}})
+        self.assertEqual(selected["masks"]["demo:pipe"], {
+            0: "demo:block/pipe/native_00", 1: "demo:block/pipe/native_01"})
+        self.assertIn(b"fn pipe_model(mask: u8)", models.module(selected))
+        self.assertNotIn(b"fn multipart_model(", models.module(selected))
+        for changes in ({"bits": ["bad"]}, {"bits": ["open", "open"]},
+                        {"path": "block/../outside_{mask}"}, {"path": "block/same"}):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "mask|legacy"):
+                models.select(jar, {"demo:pipe": {"multipart": dict(state, **changes)}})
+
+    def test_multipart_leaves_unsupported_layers_unported(self):
+        jar = self.jar("no_composite", extra=False)
+        layer = {"model": "demo:block/red"}
+        choices = [
+            ("weighted", [{"apply": [layer, layer]}], "without weights"),
+            ("uvlock", [{"apply": dict(layer, uvlock=True)}], "uvlock"),
+            ("unreviewed", [{"when": {"open": "true|false"}, "apply": layer}], "reviewed values"),
+            ("rotate", [{"apply": dict(layer, y=12)}], "quarter turns"),
+            ("no_empty", [{"when": {"open": "true"}, "apply": layer}], "missing.*geometry"),
+        ]
+        with zipfile.ZipFile(jar, "a") as z:
+            for name, rules, _ in choices:
+                z.writestr(f"assets/demo/blockstates/{name}.json", json.dumps({"multipart": rules}))
+        for name, _, error in choices:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, error):
+                models.select(jar, {f"demo:{name}": {"multipart": {"axes": {"open": ["true", "false"]}}}})
+
     def test_domain_rejects_ambiguous_families_and_names(self):
         jar = self.jar(extra=True)
         with self.assertRaisesRegex(ValueError, "inconsistent enum domain"):
@@ -196,8 +272,9 @@ class StateModels(unittest.TestCase):
 
     def test_native_report_checks_each_binding_even_with_identical_model_roots(self):
         (self.root / models.RULES).write_text(json.dumps(self.rules))
-        expected = port_art_trial.state_expectations({"demo": (self.root, [self.jar()])}, ["demo:lamp"])
+        expected, extensions = port_art_trial.state_expectations({"demo": (self.root, [self.jar()])}, ["demo:lamp"])
         self.assertEqual(set(expected), {"demo:lamp"})
+        self.assertEqual(extensions, {})
         off, on = "minecraft:block/stone", "demo:block/red"
         path = self.root / "native-models.json"
         entries = [[{"lit": "false", "mode": "auto"}, off],
