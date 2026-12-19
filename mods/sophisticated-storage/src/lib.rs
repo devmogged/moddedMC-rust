@@ -284,10 +284,11 @@ struct View {
     primary_slots: u8,
     secondary_slots: u8,
     compression: bool,
+    compression_width: u8,
 }
 
 impl View {
-    const CONTEXT_LEN: usize = 39;
+    const CONTEXT_LEN: usize = 40;
 
     fn encode(self) -> [u8; Self::CONTEXT_LEN] {
         let mut context = [0; Self::CONTEXT_LEN];
@@ -304,6 +305,7 @@ impl View {
         context[36] = self.primary_slots;
         context[37] = self.secondary_slots;
         context[38] = u8::from(self.compression);
+        context[39] = self.compression_width;
         context
     }
 
@@ -326,6 +328,7 @@ impl View {
             upgrade_slots: *context.get(35)?,
             primary_slots: *context.get(36)?,
             secondary_slots: *context.get(37)?,
+            compression_width: context[39],
             compression: match context[38] {
                 0 => false,
                 1 => true,
@@ -359,7 +362,13 @@ impl View {
     fn access(self, page: pages::Page) -> Vec<Access> {
         let mut access = page.access();
         if self.compression {
-            access.fill(Access {
+            let width = usize::from(self.compression_width);
+            let end = if width == 0 {
+                page.item_count()
+            } else {
+                width.min(page.item_count())
+            };
+            access[..end].fill(Access {
                 take: false,
                 insert: false,
             });
@@ -400,7 +409,13 @@ impl View {
         let mut limits = page.limits(self.base_limit);
         limits[self.upgrade_range()].fill(1);
         if self.compression {
-            limits[..compression::MAX_BANK.min(page.item_count())].fill(0);
+            let width = usize::from(self.compression_width);
+            let end = if width == 0 {
+                page.item_count()
+            } else {
+                width.min(page.item_count())
+            };
+            limits[..end].fill(0);
         }
         limits
     }
@@ -688,7 +703,7 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         return;
     };
     if view.compression {
-        if compression::remove(&mut event, &container, page, view, inventory).is_some() {
+        if compression::change(&mut event, &container, page, view, inventory).is_some() {
             upgrade_visual::refresh(world, container.position);
             container.update_comparators(world);
         }
