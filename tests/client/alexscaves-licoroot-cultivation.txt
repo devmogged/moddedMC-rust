@@ -67,10 +67,11 @@ cmd clear TestClient minecraft:bone_meal 0
 expect Found (?:5[0-9]|6[0-3]) matching item
 cmd execute if block 1032 201 1032 alexscaves:licoroot[axis=y] if block 1032 209 1032 alexscaves:licoroot[axis=y] if block 1032 200 1032 alexscaves:block_of_chocolate[axis=y]
 expect ^Test passed$
-cmd gamemode creative TestClient
+# Gameplay and payment are already proved. Spectator holds the aerial camera.
+cmd gamemode spectator TestClient
 cmd tp TestClient 1042.5 207 1042.5 135 -8
 client wait_chunks
-client camera {"pos":[1042.5,207,1042.5],"yaw":135,"pitch":-8}
+client wait_position {"pos":[1042.5,207,1042.5],"tolerance":0.2}
 client look_at {"pos":[1032.5,209.5,1032.5]}
 client screenshot {"name":"licoroot-grown-trunk-and-canopy"}
 client assert_no_render_errors
