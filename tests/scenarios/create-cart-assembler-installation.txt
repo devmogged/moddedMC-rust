@@ -66,6 +66,49 @@ await 25 \[bot\] joined as tester
 cmd tp tester 2570.5 101 2568.5
 await-cmd 20 \bcart_install_cold_area_loaded$ && execute if loaded 2568 100 2568 if loaded 2574 104 2574 run say cart_install_cold_area_loaded
 await-cmd 8 \bcart_install_cold_shell_and_rail$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=detector_rail,shape=east_west] if block 2572 101 2570 create:controller_rail[backwards=true,shape=north_south] run say cart_install_cold_shell_and_rail
+# The paid shell is a real block entity after cold load. A piston must neither push it nor pull it off its rail.
+cmd setblock 2569 101 2570 minecraft:piston[facing=east]
+cmd setblock 2569 101 2572 minecraft:piston[facing=east]
+cmd setblock 2570 101 2572 minecraft:stone
+cmd setblock 2568 101 2570 minecraft:redstone_block
+cmd setblock 2568 101 2572 minecraft:redstone_block
+await-cmd 12 ^Test passed$ && execute if block 2569 101 2572 minecraft:piston[extended=true] if block 2571 101 2572 minecraft:stone if block 2569 101 2570 minecraft:piston[extended=false] if block 2570 101 2570 create:cart_assembler[rail_type=detector_rail] if block 2571 101 2570 minecraft:air
+cmd setblock 2568 101 2570 minecraft:air
+cmd setblock 2568 101 2572 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2569 101 2572 minecraft:piston[extended=false]
+cmd setblock 2569 101 2570 minecraft:air
+cmd setblock 2569 101 2572 minecraft:air
+cmd setblock 2568 101 2570 minecraft:sticky_piston[facing=east]
+cmd setblock 2568 101 2572 minecraft:sticky_piston[facing=east]
+cmd setblock 2567 101 2570 minecraft:redstone_block
+cmd setblock 2567 101 2572 minecraft:redstone_block
+await-cmd 12 ^Test passed$ && execute if block 2569 101 2570 minecraft:piston_head if block 2569 101 2572 minecraft:piston_head
+cmd setblock 2570 101 2572 minecraft:stone
+cmd setblock 2567 101 2570 minecraft:air
+cmd setblock 2567 101 2572 minecraft:air
+await-cmd 12 ^Test passed$ && execute if block 2568 101 2572 minecraft:sticky_piston[extended=false] if block 2569 101 2572 minecraft:stone if block 2570 101 2572 minecraft:air if block 2568 101 2570 minecraft:sticky_piston[extended=false] if block 2569 101 2570 minecraft:air if block 2570 101 2570 create:cart_assembler[rail_type=detector_rail,shape=east_west]
+# An immovable paid shell must still accept a real rail exchange after both piston attempts.
+cmd item replace entity tester hotbar.2 with minecraft:powered_rail
+bot hotbar 2
+bot look-at 2570.5 101.28 2570.0
+wait 0.4
+# A thin carrier may report UP here although this ray actually meets the shell's north lip.
+# Refuse that gesture before ordinary rail placement; the paid hand and both cells stay intact.
+bot use 2570 101 2570 up main 0.5 0.15625 0.622
+await-cmd 8 ^Test passed$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=detector_rail] if block 2570 102 2570 minecraft:air if data entity tester Inventory[{Slot:2b,id:"minecraft:powered_rail",count:1}]
+# Now click the true upper face from an elevated footing; the single held rail changes ownership.
+cmd setblock 2570 102 2569 minecraft:smooth_stone
+cmd tp tester 2570.5 103 2569.5
+bot look-at 2570.5 102 2570.5
+wait 0.4
+bot use 2570 101 2570 up main 0.5 1.0 0.5
+await-cmd 8 ^Test passed$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=powered_rail,shape=east_west,powered=false] if data entity tester Inventory[{Slot:2b,id:"minecraft:detector_rail",count:1}]
+cmd setblock 2570 102 2569 minecraft:air
+cmd tp tester 2570.5 101 2568.5
+bot look-at 2570.5 101.28 2570.0
+wait 0.4
+bot use 2570 101 2570 north main 0.5 0.28 0.0
+await-cmd 8 ^Test passed$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=detector_rail,shape=east_west] if data entity tester Inventory[{Slot:2b,id:"minecraft:powered_rail",count:1}]
 cmd item replace entity tester hotbar.1 with minecraft:diamond_pickaxe
 await-cmd 8 \bcart_installation_slot1_minecraft_diamond_pickaxe$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:diamond_pickaxe",count:1}] run say cart_installation_slot1_minecraft_diamond_pickaxe
 bot hotbar 1

@@ -7,7 +7,7 @@ use moddedmc_api::{
     block_output::{self, BreakDecision, CellEdit, NonPlayerBreak, PlayerBreak},
     content::{self, CollisionBox, Content, ContentEvent, World},
     effects::SOUND_PLAYERS,
-    interaction::PreUseRay,
+    interaction::{BlockUseResult, PreUseRay, UseBlock},
     mobs, multi_entity_cas,
     player_transactions::SlotEdit,
     stacks,
@@ -466,6 +466,18 @@ fn install(
         fastnbt::to_bytes(&crate::belt_inventory::with_count(item, amount - 1)).ok()?
     };
     settle(ctx, pos, prior, next, &after, None)
+}
+
+/// A rail exchange only commits at the server-validated hit above the physical hand.
+/// When a client predicts a different carrier face, do not let vanilla place its
+/// paid rail next to this shell. No slot, world cell or drop belongs to this path.
+pub(crate) fn refuse_unmatched_exchange(ctx: &UseBlock<'_>) -> Option<BlockUseResult> {
+    if !ctx.with_item || known(ctx.state).is_none() {
+        return None;
+    }
+    let stack = fastnbt::from_bytes::<Value>(&ctx.stack.read()?).ok()?;
+    Rail::from_item(crate::processing_recipes::item_id(&stack)?)?;
+    Some(BlockUseResult::Consume)
 }
 
 pub(crate) fn pre_use(ctx: &PreUseRay<'_>) -> bool {

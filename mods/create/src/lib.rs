@@ -3472,6 +3472,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 
 /// `useItemOn` for the mod's blocks.
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = cart_assembler_rail::refuse_unmatched_exchange(context) {
+        return result;
+    }
     if let Some(result) = value_settings::use_block(context) {
         return result;
     }
