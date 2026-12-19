@@ -452,7 +452,12 @@ impl BlockBreakingMovementBehaviour {
                 return Tick::Stalled;
             }
             self.settling_column = None;
-            if self.breakable(world, block_pos(column.last_pos)).is_some() {
+            let aim = block_pos(column.last_pos);
+            let can_resume = self.breakable(world, aim).is_some();
+            if self.plough {
+                plough::visit(world, aim, motion, speed);
+            }
+            if can_resume {
                 self.breaking_pos = Some(column.last_pos);
                 self.speed = block_breaking_speed(speed);
                 return Tick::Stalled;
@@ -489,18 +494,17 @@ impl BlockBreakingMovementBehaviour {
             return Tick::Stalled;
         }
         self.breaking_pos = None;
-        let snow = if self.plough && block == "minecraft:snow" {
-            plough::snow_drops(world, target)
+        // BlockBreakingMovementBehaviour.tickBreaker (Create 6.0.10)
+        // finishes the overlay at the aim but breaks the topmost FallingBlock.
+        // The subclass callback takes the old aim and the selected block's state.
+        let (broken_pos, broken_block) = falling_column_target(world, target, block);
+        // The Saw overrides onBlockBroken without calling the superclass.
+        // Drill and Plough keep the original aim and revisit it after settling.
+        let settling = !self.saw && falling_block(&broken_block);
+        let snow = if self.plough && broken_block == "minecraft:snow" {
+            plough::snow_drops(world, broken_pos)
         } else {
             Vec::new()
-        };
-        // BlockBreakingMovementBehaviour.tickBreaker (Create 6.0.10):
-        // finish the overlay where the drill is actually aimed, but remove the
-        // top of a contiguous FallingBlock column before returning to that aim.
-        let (broken_pos, settling) = if !self.saw && !self.plough {
-            drill_column_top(world, target, &block)
-        } else {
-            (target, false)
         };
         let Some(mut drops) = destroy_and_drops(world, broken_pos) else {
             return Tick::Travel;
@@ -513,9 +517,9 @@ impl BlockBreakingMovementBehaviour {
         }
         drops.extend(snow);
         let mut broken = vec![(broken_pos, drops)];
-        if self.saw && !saw::is_leaf(&block) {
+        if self.saw && !saw::is_leaf(&broken_block) {
             broken.extend(
-                saw::tree_positions(world, target, &block)
+                saw::tree_positions(world, target, &broken_block)
                     .filter_map(|pos| Some((pos, destroy_and_drops(world, pos)?))),
             );
         }
@@ -526,27 +530,31 @@ impl BlockBreakingMovementBehaviour {
     }
 }
 
-fn drill_column_top(world: World<'_>, target: Pos, original_block: &str) -> (Pos, bool) {
-    let mut top = target;
-    let mut falling = vanilla_falling_block(original_block);
+fn falling_column_target(world: World<'_>, target: Pos, initial: String) -> (Pos, String) {
+    let (mut top, mut block) = (target, initial);
     for _ in 0..384 {
         let Some(y) = top.y.checked_add(1) else { break };
         let above = Pos { y, ..top };
-        if !moving_breakable(world, above, false).is_some_and(|(_, id)| vanilla_falling_block(&id))
-        {
+        let Some((_, id)) =
+            moving_breakable(world, above, false).filter(|(_, id)| falling_block(id))
+        else {
             break;
-        }
+        };
         top = above;
-        falling = true;
+        block = id;
     }
-    (top, falling)
+    (top, block)
 }
 
-// Stock 26.3's vanilla FallingBlock family. Fallable alone is not enough:
+// Stock 26.3's vanilla FallingBlock family plus exact authored add-on descendants.
 // brushable suspicious blocks do not inherit FallingBlock in Create's source.
-fn vanilla_falling_block(id: &str) -> bool {
+fn falling_block(id: &str) -> bool {
     let Some(path) = id.strip_prefix("minecraft:") else {
-        return false;
+        // Native gravity also includes non-FallingBlock behavior, such as
+        // Alex's Guano Layer. Ported packs explicitly name Java descendants.
+        return TAGS
+            .get()
+            .is_some_and(|tags| tags.contains("block", "moddedmc:java_falling_blocks", id));
     };
     matches!(
         path,
