@@ -57,7 +57,8 @@ client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":0}
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
 client assert_result {"pointer":"/slots/83/count","equals":0}
-client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client slot_click {"slot":83,"button":0,"mode":"pickup"}
+client wait_ticks {"ticks":12}
 client read_screen
 client assert_result {"pointer":"/slots/83/item","equals":"minecraft:water_bucket"}
 client assert_result {"pointer":"/cursor/count","equals":0}
