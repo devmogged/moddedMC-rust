@@ -422,6 +422,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Real-client processing and collection
 
 ## Create Crafts & Additions
+- [x] Crushing Wheels offer the released diamond-to-grit recipe only while the diamond dust item tag has members; changing that tag in a datapack changes the next paid crush.
+  The [survival client](../tests/client/createaddition-recipe-conditions.txt) retrieves the alternate output and then original grit from the same wheels after the tag reload.
 - [x] Electric motor and alternator
 - [x] Wires and energy storage
 - [x] Tesla coil and liquid burner
@@ -725,6 +727,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Client parity
 
 ## Sophisticated Storage
+- [ ] The shared item-enabled setting controls the availability of cross-mod storage/backpack upgrade recipes independently of whether the other package is installed.
 - [x] Magnet upgrade
 - [x] Barrels, chests and shulker boxes in all tiers
 - [x] Shulker boxes always reject other shulkers. Setting [`containerItemsDisallowed`](../tests/scenarios/sophisticated-storage-nesting-restricted.txt) in `sophisticated-storage/shulker.json` also rejects backpacks unless [`canBePlacedInContainerItems`](../tests/scenarios/sophisticated-storage-nesting-override.txt) is enabled in `sophisticated-backpacks/storage.json`.

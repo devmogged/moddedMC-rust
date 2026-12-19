@@ -42,43 +42,6 @@ const TABLE_SHAPE: &[ShapeBox] = &[
     },
 ];
 
-// Both conversion directions reference the same backpack upgrade, even for mismatched stack tiers.
-const BACKPACK_UPGRADES: &[&str] = &[
-    "sophisticatedbackpacks:advanced_alchemy_upgrade",
-    "sophisticatedbackpacks:advanced_compacting_upgrade",
-    "sophisticatedbackpacks:advanced_feeding_upgrade",
-    "sophisticatedbackpacks:advanced_filter_upgrade",
-    "sophisticatedbackpacks:advanced_jukebox_upgrade",
-    "sophisticatedbackpacks:advanced_magnet_upgrade",
-    "sophisticatedbackpacks:advanced_pickup_upgrade",
-    "sophisticatedbackpacks:advanced_void_upgrade",
-    "sophisticatedbackpacks:alchemy_upgrade",
-    "sophisticatedbackpacks:auto_blasting_upgrade",
-    "sophisticatedbackpacks:auto_smelting_upgrade",
-    "sophisticatedbackpacks:auto_smoking_upgrade",
-    "sophisticatedbackpacks:blasting_upgrade",
-    "sophisticatedbackpacks:compacting_upgrade",
-    "sophisticatedbackpacks:crafting_upgrade",
-    "sophisticatedbackpacks:feeding_upgrade",
-    "sophisticatedbackpacks:filter_upgrade",
-    "sophisticatedbackpacks:jukebox_upgrade",
-    "sophisticatedbackpacks:magnet_upgrade",
-    "sophisticatedbackpacks:pickup_upgrade",
-    "sophisticatedbackpacks:smelting_upgrade",
-    "sophisticatedbackpacks:smoking_upgrade",
-    "sophisticatedbackpacks:stack_downgrade_tier_1",
-    "sophisticatedbackpacks:stack_downgrade_tier_2",
-    "sophisticatedbackpacks:stack_downgrade_tier_3",
-    "sophisticatedbackpacks:stack_upgrade_omega_tier",
-    "sophisticatedbackpacks:stack_upgrade_starter_tier",
-    "sophisticatedbackpacks:stack_upgrade_tier_1",
-    "sophisticatedbackpacks:stack_upgrade_tier_2",
-    "sophisticatedbackpacks:stack_upgrade_tier_3",
-    "sophisticatedbackpacks:stack_upgrade_tier_4",
-    "sophisticatedbackpacks:stonecutter_upgrade",
-    "sophisticatedbackpacks:void_upgrade",
-];
-
 const ITEMS: &[(&str, &str, &str, u8)] = &[
     (
         "sophisticatedstorage:advanced_alchemy_upgrade",
@@ -334,13 +297,7 @@ const FINISHERS: &[(&str, &str)] = &[
 ];
 
 pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let resources =
-        moddedmc_api::resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    if resources.packaged_mod_present("sophisticated-backpacks") != Some(true) {
-        for id in BACKPACK_UPGRADES {
-            resources.disable_pack_item(reg, id)?;
-        }
-    }
+    crate::release_conditions::register(reg)?;
 
     let items = items::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     let defaults = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;

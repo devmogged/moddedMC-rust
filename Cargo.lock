@@ -274,6 +274,7 @@ dependencies = [
  "moddedmc-api",
  "moddedmc-processing-ingredients",
  "moddedmc-processing-results",
+ "moddedmc-recipe-conditions",
  "rustc-hash",
  "serde",
  "serde_json",
@@ -334,6 +335,7 @@ dependencies = [
  "moddedmc-api",
  "moddedmc-processing-ingredients",
  "moddedmc-processing-results",
+ "moddedmc-recipe-conditions",
  "moddedmc-startup-settings",
  "rand 0.9.5",
  "serde_json",
@@ -352,6 +354,7 @@ name = "create-ultimate-factory"
 version = "0.1.0"
 dependencies = [
  "moddedmc-api",
+ "moddedmc-recipe-conditions",
 ]
 
 [[package]]
@@ -362,6 +365,7 @@ dependencies = [
  "moddedmc-api",
  "moddedmc-processing-ingredients",
  "moddedmc-processing-results",
+ "moddedmc-recipe-conditions",
  "moddedmc-startup-settings",
  "serde",
  "serde_json",
@@ -1086,6 +1090,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "moddedmc-recipe-conditions"
+version = "0.1.0"
+dependencies = [
+ "moddedmc-api",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "moddedmc-startup-settings"
 version = "0.1.0"
 dependencies = [
@@ -1785,6 +1798,7 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "moddedmc-recipe-conditions",
  "serde_json",
  "sophisticated-consumable-data",
  "sophisticated-template-data",
