@@ -5,6 +5,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProtocolTest {
+    @Test void gamePackTransportRequiresAHashedOffer() {
+        int mask = Protocol.GAME_PACK_ASSETS;
+        assertNotEquals(0, ByteBuffer.wrap(Protocol.hello()).getInt(Short.BYTES) & mask);
+        assertNull(Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE)
+                .putShort(Protocol.VERSION).putInt(mask).array()));
+        var answer = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE + 52)
+                .putShort(Protocol.VERSION).putInt(mask | Protocol.HASHED_ASSETS).array());
+        assertNotNull(answer);
+        assertEquals(mask | Protocol.HASHED_ASSETS, answer.flags());
+        assertNotNull(answer.offer().manifest());
+        var http = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE + 52)
+                .putShort(Protocol.VERSION).putInt(Protocol.HASHED_ASSETS).array());
+        assertNotNull(http);
+        assertEquals(0, http.flags() & mask);
+    }
+
     @Test void helloAdvertisesExtendedEntityLeasesAndAnswerMasksIt() {
         var hello = ByteBuffer.wrap(Protocol.hello());
         assertEquals(Protocol.VERSION, hello.getShort());

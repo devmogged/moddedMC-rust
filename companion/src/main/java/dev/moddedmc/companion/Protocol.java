@@ -22,11 +22,12 @@ final class Protocol {
     static final int LOGICAL_BLOCK_MODELS = 0x2000;
     static final int MOB_IDENTITY = 0x4000;
     static final int DISTANT_TERRAIN_LOD = 0x8000;
+    static final int GAME_PACK_ASSETS = 0x10000;
     static final int FLAGS = HASHED_ASSETS | PLAYER_ACTIONS | BLOCK_DISPLAY_USE | ZIP_ASSETS
             | PRE_USE_RAY | LOGICAL_SHAPES | CUSTOM_EFFECTS | LOGICAL_SHAPE_RUNS
             | DISPLAY_VISIBILITY_TAGS | EXTENDED_ENTITY_LEASES
             | COMPACT_CHUNKS | STREAM_COMPRESSION | COMPACT_ENTITY_ANIMATION
-            | LOGICAL_BLOCK_MODELS | MOB_IDENTITY | DISTANT_TERRAIN_LOD;
+            | LOGICAL_BLOCK_MODELS | MOB_IDENTITY | DISTANT_TERRAIN_LOD | GAME_PACK_ASSETS;
     static final int HEADER_SIZE = Short.BYTES + Integer.BYTES;
 
     static byte[] hello() {
@@ -40,7 +41,7 @@ final class Protocol {
         int flags = data.getInt() & FLAGS;
         boolean hashed = (flags & HASHED_ASSETS) != 0;
         boolean zipOnly = (flags & ZIP_ASSETS) != 0;
-        if (hashed && zipOnly) return null;
+        if ((hashed && zipOnly) || ((flags & GAME_PACK_ASSETS) != 0 && !hashed)) return null;
         if (!hashed && !zipOnly) return new Answer(flags, null);
         if (data.remaining() < (hashed ? 32 + 20 : 20)) return null;
         byte[] manifest = hashed ? new byte[32] : null;
