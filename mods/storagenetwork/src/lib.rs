@@ -25,6 +25,7 @@ mod preferences;
 mod process;
 mod receiver;
 mod release_layouts;
+mod release_settings;
 mod remote;
 mod scheduler;
 mod search;

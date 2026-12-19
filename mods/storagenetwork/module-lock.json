@@ -10,6 +10,13 @@
         "layouts-rules.json": "136dcc653cfefd39273b5257bd740936fe441a5f8950a80e913d0fdc79841e4b"
       },
       "sha256": "a2682ceec4431190ed19d57c0e9de9b0824b820a60b1d9821530bded32d13cce"
+    },
+    "settings": {
+      "path": "src/release_settings.rs",
+      "rules": {
+        "settings-rules.json": "a8c36a815c99e1c5d5dc0671ac285693a55e411e091863333dcb6f3f52325b02"
+      },
+      "sha256": "d130851b7c18001d017c2a20013237444db7510d137434185d0854dababc7952"
     }
   },
   "package": "storagenetwork",

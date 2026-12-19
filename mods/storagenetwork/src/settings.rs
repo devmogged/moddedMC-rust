@@ -1,9 +1,11 @@
 //! Settings from the pinned 26.1.2-1.13.2 ConfigRegistry general table.
 
 use moddedmc_api::{Pos, content::Content};
-use std::{ops::RangeInclusive, sync::OnceLock};
+use std::sync::OnceLock;
 
-pub(crate) const DEFAULT_IO_TICKS: u64 = 30;
+use crate::release_settings::{self as release, StartupScalar};
+
+pub(crate) const DEFAULT_IO_TICKS: u64 = release::IO_DEFAULT_SPEED.default as u64;
 
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) struct Settings {
@@ -16,11 +18,11 @@ pub(crate) struct Settings {
 }
 
 const DEFAULT: Settings = Settings {
-    drawer_poll: 10,
-    exchange_buffer: 1024,
+    drawer_poll: release::DRAWER_POLL_INTERVAL.default,
+    exchange_buffer: release::EXCHANGEBUFFER.default as u32,
     io_ticks: DEFAULT_IO_TICKS,
-    remote_threshold: -1,
-    chunk_refresh: 20,
+    remote_threshold: release::ITEMRANGE.default,
+    chunk_refresh: release::CHUNKLOADER_REFRESH_TICKS.default,
     excluded_blocks: None,
 };
 
@@ -56,35 +58,43 @@ pub(crate) fn load() {
 }
 
 fn parse(root: &toml::Table) -> (Settings, Vec<&'static str>) {
-    let Some(value) = root.get("storagenetwork") else {
+    let [section] = release::IO_DEFAULT_SPEED.section else {
+        return (DEFAULT, vec!["storagenetwork table"]);
+    };
+    let Some(value) = root.get(*section) else {
         return (DEFAULT, Vec::new());
     };
     let Some(general) = value.as_table() else {
         return (DEFAULT, vec!["storagenetwork table"]);
     };
     let mut invalid = Vec::new();
-    let mut read = |key: &'static str, range: RangeInclusive<i64>, default| {
-        let Some(raw) = general.get(key) else {
-            return default;
+    let mut read = |option: StartupScalar<i64>| {
+        let Some(raw) = option
+            .section
+            .iter()
+            .try_fold(root, |table, &key| table.get(key)?.as_table())
+            .and_then(|section| section.get(option.key))
+        else {
+            return option.default;
         };
-        match raw.as_integer().filter(|value| range.contains(value)) {
+        match raw.as_integer().filter(|n| {
+            option
+                .bounds
+                .is_some_and(|(min, max)| (min..=max).contains(n))
+        }) {
             Some(value) => value,
             None => {
-                invalid.push(key);
-                default
+                invalid.push(option.key);
+                option.default
             }
         }
     };
     let settings = Settings {
-        drawer_poll: read("drawerPollInterval", 1..=4096, DEFAULT.drawer_poll),
-        exchange_buffer: read(
-            "exchangeBufferSize",
-            1..=5000,
-            i64::from(DEFAULT.exchange_buffer),
-        ) as u32,
-        io_ticks: read("ioDefaultSpeed", 1..=4096, DEFAULT.io_ticks as i64) as u64,
-        remote_threshold: read("remoteMaxRange", -1..=8_388_607, DEFAULT.remote_threshold),
-        chunk_refresh: read("chunkLoaderRefreshTicks", 1..=4096, DEFAULT.chunk_refresh),
+        drawer_poll: read(release::DRAWER_POLL_INTERVAL),
+        exchange_buffer: read(release::EXCHANGEBUFFER) as u32,
+        io_ticks: read(release::IO_DEFAULT_SPEED) as u64,
+        remote_threshold: read(release::ITEMRANGE),
+        chunk_refresh: read(release::CHUNKLOADER_REFRESH_TICKS),
         excluded_blocks: general.get("NotallowedBlocks").and_then(|value| {
             let parsed: Option<Vec<String>> = value.as_array().and_then(|entries| {
                 entries
