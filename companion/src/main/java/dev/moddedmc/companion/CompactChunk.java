@@ -32,7 +32,8 @@ import org.slf4j.LoggerFactory;
  */
 final class CompactChunk {
     private static final Logger LOGGER = LoggerFactory.getLogger("moddedmc-companion");
-    private static final int VERSION = 4;
+    private static final int VERSION_V4 = 4;
+    private static final int VERSION_V5 = 5;
     private static final int BIOME_REPEAT_TAG = 0xFF;
     private static final int SECTION_VOLUME = 4096;
 
@@ -112,7 +113,7 @@ final class CompactChunk {
         FriendlyByteBuf in = new FriendlyByteBuf(Unpooled.wrappedBuffer(payload));
         try {
             int version = in.readUnsignedByte();
-            if (version != VERSION) {
+            if (version != VERSION_V4 && version != VERSION_V5) {
                 throw new IllegalArgumentException("Unsupported compact_chunk version: " + version);
             }
             int chunkCount = readBoundedVarInt(in, 256);
@@ -138,16 +139,18 @@ final class CompactChunk {
                     ParsedSectionHeader sh;
                     if (mode == 0) {
                         int dIdx = readBoundedVarInt(in, dictLen - 1);
-                        sh = new ParsedSectionHeader(0, 0, new int[] {dict[dIdx]}, null, null);
+                        sh = new ParsedSectionHeader(0, 0, new int[] {dict[dIdx]}, new int[] {dIdx}, null, null);
                     } else if (mode == 1) {
                         int bits = in.readUnsignedByte();
                         int palLen = readBoundedVarInt(in, 256);
                         int[] pal = new int[palLen];
+                        int[] dictIds = new int[palLen];
                         for (int pi = 0; pi < palLen; pi++) {
                             int dIdx = readBoundedVarInt(in, dictLen - 1);
                             pal[pi] = dict[dIdx];
+                            dictIds[pi] = dIdx;
                         }
-                        sh = new ParsedSectionHeader(1, bits, pal, null, null);
+                        sh = new ParsedSectionHeader(1, bits, pal, dictIds, null, null);
                     } else if (mode == 2) {
                         int bits = in.readUnsignedByte();
                         if (bits < 1 || bits > 16) {
@@ -169,14 +172,14 @@ final class CompactChunk {
                         for (int wi = 0; wi < packedLen; wi++) {
                             packed[wi] = in.readLong();
                         }
-                        sh = new ParsedSectionHeader(2, bits, pal, packed, null);
+                        sh = new ParsedSectionHeader(2, bits, pal, null, packed, null);
                     } else {
                         throw new IllegalArgumentException("Invalid compact_chunk block mode: " + mode);
                     }
 
                     byte[] biomeNoLen = readBiomeWireWithoutLen(in, prevBiomeNoLen);
                     prevBiomeNoLen = biomeNoLen;
-                    secHeaders.add(new ParsedSectionHeader(sh.mode, sh.bits, sh.palette, sh.packedLongs, biomeNoLen));
+                    secHeaders.add(new ParsedSectionHeader(sh.mode, sh.bits, sh.palette, sh.dictIndices, sh.packedLongs, biomeNoLen));
                 }
 
                 // Block entities wire slice (exact vanilla format)
@@ -234,24 +237,56 @@ final class CompactChunk {
             in.readBytes(rcBytes);
 
             // Pass 2: range-decode block sections first (matching encoder order)
-            var rc = new RangeDecoder(rcBytes);
+            boolean isV5 = version == VERSION_V5;
+            var rc = isV5 ? null : new RangeDecoder(rcBytes);
+            var decV5 = isV5 ? new CompactChunkV5.BinRangeDecoder(rcBytes) : null;
+            var blockModelsV5 = isV5 ? new CompactChunkV5.BlockModels() : null;
+            var lightModelsV5 = isV5 ? new CompactChunkV5.LightModels() : null;
+            int[] aboveOfV5 = isV5 ? new int[dictLen] : null;
+            int[] dictToLocalV5 = isV5 ? new int[dictLen] : null;
+            if (isV5) {
+                java.util.Arrays.fill(aboveOfV5, -1);
+                java.util.Arrays.fill(dictToLocalV5, -1);
+            }
             int[] escapePos = new int[] {0};
             int[] mtf = new int[256];
             var allDecodedSections = new ArrayList<List<DecodedSection>>(chunkCount);
+            int[] prevTopV5 = isV5 ? new int[256] : null;
             for (int ci = 0; ci < chunkCount; ci++) {
                 var ch = headers.get(ci);
                 var decodedSecs = new ArrayList<DecodedSection>(ch.sections.size());
+                if (isV5) {
+                    java.util.Arrays.fill(prevTopV5, -1);
+                }
                 for (var sh : ch.sections) {
                     if (sh.mode == 0) {
+                        if (isV5) {
+                            java.util.Arrays.fill(prevTopV5, sh.dictIndices[0]);
+                        }
                         decodedSecs.add(new DecodedSection(true, sh.palette[0], 0, null, null, sh.biomeNoLen));
                     } else if (sh.mode == 1) {
-                        int[] indices = decodeBlockSection(sh.palette.length, rc, escapes, escapePos, mtf);
+                        int[] indices = isV5
+                                ? CompactChunkV5.decodeBlockSection(
+                                        sh.palette.length,
+                                        sh.dictIndices,
+                                        prevTopV5,
+                                        aboveOfV5,
+                                        dictToLocalV5,
+                                        blockModelsV5,
+                                        decV5,
+                                        escapes,
+                                        escapePos,
+                                        mtf)
+                                : decodeBlockSection(sh.palette.length, rc, escapes, escapePos, mtf);
                         int[] states = new int[SECTION_VOLUME];
                         for (int i = 0; i < SECTION_VOLUME; i++) {
                             states[i] = sh.palette[indices[i]];
                         }
                         decodedSecs.add(new DecodedSection(false, 0, sh.bits, sh.palette, states, sh.biomeNoLen));
                     } else {
+                        if (isV5) {
+                            java.util.Arrays.fill(prevTopV5, -1);
+                        }
                         int[] states = unpackLongs(sh.packedLongs, SECTION_VOLUME, sh.bits);
                         if (sh.palette.length > 0) {
                             for (int i = 0; i < SECTION_VOLUME; i++) {
@@ -310,14 +345,14 @@ final class CompactChunk {
                             skyUpdates.add(arr);
                         }
                     } else if (m == 2) {
-                        decodeLightNibbles(nibs, true, rc);
+                        if (isV5) { lightModelsV5.decodeNibbles(nibs, true, decV5); } else { decodeLightNibbles(nibs, true, rc); }
                         skyMask.set(bit);
                         skyUpdates.add(packNibbles(nibs));
                     } else if (m == 3) {
                         skyMask.set(bit);
                         skyUpdates.add(packSlice(baseSky, si << 12));
                     } else { // m == 4
-                        decodeLightResidual(res, true, rc);
+                        if (isV5) { lightModelsV5.decodeResidual(res, true, decV5); } else { decodeLightResidual(res, true, rc); }
                         int base = si << 12;
                         for (int i = 0; i < SECTION_VOLUME; i++) {
                             nibs[i] = (byte) ((baseSky[base + i] + res[i]) & 0xF);
@@ -343,7 +378,7 @@ final class CompactChunk {
                             blockUpdates.add(arr);
                         }
                     } else if (m == 2) {
-                        decodeLightNibbles(nibs, false, rc);
+                        if (isV5) { lightModelsV5.decodeNibbles(nibs, false, decV5); } else { decodeLightNibbles(nibs, false, rc); }
                         blockMask.set(bit);
                         blockUpdates.add(packNibbles(nibs));
                     } else if (m == 3) {
@@ -354,7 +389,7 @@ final class CompactChunk {
                             emptyBlockMask.set(bit);
                         }
                     } else { // m == 4
-                        decodeLightResidual(res, false, rc);
+                        if (isV5) { lightModelsV5.decodeResidual(res, false, decV5); } else { decodeLightResidual(res, false, rc); }
                         int base = si << 12;
                         for (int i = 0; i < SECTION_VOLUME; i++) {
                             nibs[i] = (byte) ((baseBlk[base + i] + res[i]) & 0xF);
@@ -1021,7 +1056,7 @@ final class CompactChunk {
         }
     }
 
-    private record ParsedSectionHeader(int mode, int bits, int[] palette, long[] packedLongs, byte[] biomeNoLen) {}
+    private record ParsedSectionHeader(int mode, int bits, int[] palette, int[] dictIndices, long[] packedLongs, byte[] biomeNoLen) {}
 
     private record ParsedChunkHeader(int x, int z, List<ParsedSectionHeader> sections, byte[] blockEntitiesWire) {}
 
