@@ -628,23 +628,28 @@ impl Servers {
                 "The server folder must be a local directory.".into(),
             ));
         }
-        let file = read_server_file(&dir).await.ok_or_else(|| missing(name))?;
+        read_server_file(&dir).await.ok_or_else(|| missing(name))?;
         if guard.running.is_some() {
             return Err((
                 StatusCode::CONFLICT,
                 format!("Stop {name} before deleting it."),
             ));
         }
-        crate::backups::purge_server(name).await?;
-        if let Err(err) = tokio::fs::remove_dir_all(&dir).await {
-            // Keep a partially removed server visible so deletion can be retried.
-            if matches!(
-                tokio::fs::try_exists(dir.join("server.json")).await,
-                Ok(false)
-            ) {
-                let _ = write_server_file(&dir, &file).await;
-            }
-            return Err(internal(format!("Could not remove {name}: {err}")));
+        // Move the folder aside first: a rename fails whole, so the backups go only once it has.
+        let trash = self.root.join(format!(".{name}.deleting"));
+        let _ = tokio::fs::remove_dir_all(&trash).await;
+        tokio::fs::rename(&dir, &trash)
+            .await
+            .map_err(|err| internal(format!("Could not remove {name}: {err}")))?;
+        if let Err(err) = crate::backups::purge_server(name).await {
+            let _ = tokio::fs::rename(&trash, &dir).await;
+            return Err(err);
+        }
+        if let Err(err) = tokio::fs::remove_dir_all(&trash).await {
+            warn!(
+                "{name}: deleted, but could not remove {}: {err}",
+                trash.display()
+            );
         }
         *guard = Managed::new();
         info!("deleted {name}");
