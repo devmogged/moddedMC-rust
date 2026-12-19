@@ -1543,8 +1543,13 @@ fn guest_can_select_child(ctx: Context) -> bool {
     ctx.parent.is_none() && ctx.link.is_none() && ctx.inception && ctx.child_page().is_some()
 }
 
-/// Public pages of the currently worn bag are distinct from either player's
-/// private template archive and the wearer's consent to share it.
+fn guest_filter_page(page: u8) -> bool {
+    (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES).contains(&page)
+}
+
+/// AnotherPlayer::onUpgradeChanged and BackpackContainer::openSettings use the
+/// same worn wrapper. Neither player's private templates nor the wearer's
+/// sharing preference are shared bag pages.
 fn guest_destination_supported(ctx: Context, destination: Destination) -> bool {
     match destination {
         Destination::Page(page) if page < UPGRADES => {
@@ -1553,7 +1558,13 @@ fn guest_destination_supported(ctx: Context, destination: Destination) -> bool {
                 || ctx.page == UPGRADES && page == 0
                 || ctx.settings_page().is_some_and(|(_, back)| back == page)
         }
-        Destination::Page(page) if page == UPGRADES => ctx.page <= UPGRADES,
+        Destination::Page(page) if page == UPGRADES => {
+            ctx.page <= UPGRADES || guest_filter_page(ctx.page)
+        }
+        Destination::Page(page) if guest_filter_page(page) => {
+            ctx.page == UPGRADES || ctx.page == page
+        }
+        Destination::RefreshFilter(page) => guest_filter_page(ctx.page) && page == ctx.page,
         Destination::Page(page) if (MEMORY_PAGE..NOSORT_PAGE + UPGRADES).contains(&page) => {
             ctx.page < UPGRADES
                 && (page == MEMORY_PAGE + ctx.page || page == NOSORT_PAGE + ctx.page)
@@ -1601,6 +1612,12 @@ fn guest_settings_edit(ctx: Context, tag: u64) -> bool {
         } else {
             tag == SORT_MODE || (NOSORT_TOGGLE..NOSORT_TOGGLE + PAGE_SIZE as u64).contains(&tag)
         }
+}
+
+// These controls edit only the installed filter through its existing exact-stack
+// compare and read the active guest's own cursor; a ghost sample is never a debit.
+fn guest_filter_edit(ctx: Context, tag: u64) -> bool {
+    guest_filter_page(ctx.page) && (GHOST..FILTER_TARGET + PAGE_SIZE as u64).contains(&tag)
 }
 
 fn guest_navigation(ctx: Context, tag: u64) -> Option<Destination> {
@@ -2307,7 +2324,8 @@ fn active(context: Context) -> bool {
 fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> bool {
     if let Some(holder) = ctx.guest_holder {
         let cargo = ctx.page < UPGRADES;
-        let public_menu = ctx.page == UPGRADES || ctx.settings_page().is_some();
+        let public_menu =
+            ctx.page == UPGRADES || ctx.settings_page().is_some() || guest_filter_page(ctx.page);
         return (cargo || guest_can_select_child(ctx) || public_menu)
             && worn::guest_can_view(world, entity, holder, ctx.root().0, ctx.root().1)
             && ((cargo && ctx.parent.is_none())
@@ -2577,6 +2595,13 @@ fn route(context: &[u8], stack: &[u8]) -> u64 {
         .filter(|&slot| accepts(context, slot as u8, stack))
         .fold(0, |mask, slot| mask | (1 << slot))
 }
+/// Re-check both the physical wearer and any selected child before mutating a
+/// guest's view. A read-only native screen lease alone never authorizes a write.
+fn guest_write_allowed(world: World<'_>, viewer: Entity<'_>, ctx: Context, holder: Owner) -> bool {
+    worn::guest_allowed(world, viewer, holder, ctx.root().0, ctx.root().1)
+        && (ctx.parent.is_none() || no_foreign_carrier(world, None, ctx.bag))
+}
+
 fn changed(mut event: ManagedChange<'_>) {
     let Ok(ctx) = serde_json::from_slice::<Context>(event.context) else {
         return;
@@ -2595,15 +2620,7 @@ fn changed(mut event: ManagedChange<'_>) {
             .and_then(|host| {
                 host.entities
                     .with_entity(world, ctx.owner.entity, |viewer| {
-                        ctx.owner.matches(viewer)
-                            && worn::guest_allowed(
-                                world,
-                                viewer,
-                                holder,
-                                ctx.root().0,
-                                ctx.root().1,
-                            )
-                            && (ctx.parent.is_none() || no_foreign_carrier(world, None, ctx.bag))
+                        ctx.owner.matches(viewer) && guest_write_allowed(world, viewer, ctx, holder)
                     })
             })
             .unwrap_or(false)
@@ -4583,12 +4600,15 @@ fn open(
         for control in &controls {
             if guest_navigation(ctx, control.tag).is_none()
                 && !guest_settings_edit(ctx, control.tag)
+                && !guest_filter_edit(ctx, control.tag)
             {
                 stacks[usize::from(control.slot)] = None;
             }
         }
         controls.retain(|control| {
-            guest_navigation(ctx, control.tag).is_some() || guest_settings_edit(ctx, control.tag)
+            guest_navigation(ctx, control.tag).is_some()
+                || guest_settings_edit(ctx, control.tag)
+                || guest_filter_edit(ctx, control.tag)
         });
     } else if ctx.settings_page().is_some()
         && !ctx.display_page()
@@ -5364,13 +5384,21 @@ fn action(event: Action<'_>) {
                 && e.as_player()
                     .is_some_and(|p| p.name() == event.player.name())
                 && authorized_context(event.world, e, ctx)
+                && ctx.guest_holder.is_none_or(|holder| {
+                    !(guest_filter_edit(ctx, event.tag) || guest_settings_edit(ctx, event.tag))
+                        || guest_write_allowed(event.world, e, ctx, holder)
+                })
         })
         .unwrap_or(false);
     if !valid {
         return;
     }
     if ctx.guest_holder.is_some() {
-        if let Some((memory, page)) = ctx.settings_page()
+        if let Some(slot) = ctx.filter_slot()
+            && guest_filter_edit(ctx, event.tag)
+        {
+            edit_filter(&event, ctx, slot);
+        } else if let Some((memory, page)) = ctx.settings_page()
             && guest_settings_edit(ctx, event.tag)
         {
             edit_settings(&event, ctx, memory, page);

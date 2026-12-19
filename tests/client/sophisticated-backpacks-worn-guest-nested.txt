@@ -87,6 +87,11 @@ client assert_result {"pointer":"/slots/48/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/slots/53/item","equals":"minecraft:air"}
 client-step 20 slot_click {"slot":1,"button":0}
 client screenshot {"name":"worn-guest-shared-memory"}
+client-step 20 slot_click {"slot":52,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:arrow"}
+client-step 20 slot_click {"slot":1,"button":0}
 client-step 20 slot_click {"slot":45,"button":0}
 client-step 20 slot_click {"slot":47,"button":0}
 client read_screen
@@ -134,6 +139,15 @@ bot Wearer hotbar 0
 bot Wearer use-item main
 tick 20
 bot Wearer expect slot 1 minecraft:gold_ingot 3
+bot Wearer inventory-click 49 left
+tick 10
+bot Wearer expect slot 1 minecraft:paper 1
+bot Wearer inventory-click 1 shift-left
+tick 8
+cmd execute if data entity Wearer Inventory[{id:"sophisticatedbackpacks:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{WornNested:53}}}]
+expect ^Test passed$
+bot Wearer inventory-click 45 left
+tick 10
 bot Wearer inventory-click 47 left
 tick 10
 bot Wearer expect slot 45 minecraft:arrow 1

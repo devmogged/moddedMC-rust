@@ -74,8 +74,11 @@ cmd item replace entity guest hotbar.1 with sophisticatedbackpacks:stack_upgrade
 bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
 await 10 expect inventory ok slot 49 smithing_table 1
 bot inventory-click 49 left
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
+await 10 expect inventory ok slot 45 arrow 1
 bot expect inventory-within 8 slot 0 minecraft:paper 1
-await 10 expect inventory ok slot 0 paper 1
+bot expect inventory-within 8 slot 82 minecraft:paper 1
+await 10 expect inventory ok slot 82 paper 1
 bot inventory-click 82 shift-left
 await-cmd 12 \[Server\] guest paid marked upgrade$ && execute unless data entity guest Inventory[{Slot:1b}] run say guest paid marked upgrade
 bot expect inventory-within 8 slot 1 minecraft:paper 1
@@ -89,6 +92,8 @@ bot expect inventory-within 8 slot 48 minecraft:air 0
 bot expect inventory-within 8 slot 53 minecraft:air 0
 bot inventory-click 1 left
 await 10 Memory slot selected
+bot expect inventory-within 8 slot 1 minecraft:gold_ingot 1
+await 10 expect inventory ok slot 1 gold_ingot 1
 bot inventory-click 45 left
 bot expect inventory-within 8 slot 47 minecraft:bundle 1
 await 10 expect inventory ok slot 47 bundle 1
@@ -158,6 +163,8 @@ bot expect inventory-within 8 slot 48 minecraft:bookshelf 1
 bot expect inventory-within 8 slot 53 minecraft:lime_dye 1
 bot inventory-click 1 left
 await 10 Memory slot cleared
+bot expect inventory-within 8 slot 1 minecraft:gold_ingot 3
+await 10 expect inventory ok slot 1 gold_ingot 3
 bot inventory-click 45 left
 bot expect inventory-within 8 slot 47 minecraft:bundle 1
 bot inventory-click 47 left
