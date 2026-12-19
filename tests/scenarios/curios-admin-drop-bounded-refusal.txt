@@ -1,0 +1,143 @@
+# Actual Survival payments: 33 equipped + 32 cosmetic distinct physical stacks.
+# Prove a refused 65-stack command has no payout, then recover all 65 via 1+64.
+mods target/mods/curios.mmc
+datapack tests/fixtures/curios-test-slots curios-test-slots
+config-file ../fixtures/curios-grants.json curios/curios.json
+start
+await 30 moddedmc: loaded curios
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd execute at tester run fill ~-1 ~-1 ~-1 ~1 ~-1 ~1 minecraft:stone
+cmd curios set charm tester 33
+await 8 Curios slots for tester: charm = 33$
+cmd give tester minecraft:emerald[minecraft:max_stack_size=1,minecraft:custom_data={bounded_drop:71}] 33
+await-cmd 8 Found 33 matching item && clear tester minecraft:emerald 0
+bot action curios:open_curios pressed
+bot expect inventory-within 6 menu 72
+await 8 expect inventory ok menu 72$
+# Every physical source cell is routed through ordinary managed quick-move.
+bot inventory-click 36 shift-left
+bot inventory-click 37 shift-left
+bot inventory-click 38 shift-left
+bot inventory-click 39 shift-left
+bot inventory-click 40 shift-left
+bot inventory-click 41 shift-left
+bot inventory-click 42 shift-left
+bot inventory-click 43 shift-left
+bot inventory-click 44 shift-left
+bot inventory-click 45 shift-left
+bot inventory-click 46 shift-left
+bot inventory-click 47 shift-left
+bot inventory-click 48 shift-left
+bot inventory-click 49 shift-left
+bot inventory-click 50 shift-left
+bot inventory-click 51 shift-left
+bot inventory-click 52 shift-left
+bot inventory-click 53 shift-left
+bot inventory-click 54 shift-left
+bot inventory-click 55 shift-left
+bot inventory-click 56 shift-left
+bot inventory-click 57 shift-left
+bot inventory-click 58 shift-left
+bot inventory-click 59 shift-left
+bot inventory-click 60 shift-left
+bot inventory-click 61 shift-left
+bot inventory-click 62 shift-left
+bot inventory-click 63 shift-left
+bot inventory-click 64 shift-left
+bot inventory-click 65 shift-left
+bot inventory-click 66 shift-left
+bot inventory-click 67 shift-left
+bot inventory-click 68 shift-left
+bot inventory-click 69 shift-left
+bot inventory-click 70 shift-left
+bot inventory-click 71 shift-left
+bot expect inventory-within 6 slot 33 minecraft:emerald 1
+await 8 expect inventory ok slot 33 emerald 1
+await-cmd 8 No items were found on player tester$ && clear tester minecraft:emerald 0
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+cmd give tester minecraft:emerald[minecraft:max_stack_size=1,minecraft:custom_data={bounded_drop:72}] 32
+await-cmd 8 Found 32 matching item && clear tester minecraft:emerald 0
+bot action curios:open_curios pressed
+bot expect inventory-within 6 menu 72
+await 8 expect inventory ok menu 72$
+bot inventory-click 35 left
+bot expect inventory-within 6 slot 35 minecraft:glow_ink_sac 1
+await 8 expect inventory ok slot 35 glow_ink_sac 1
+bot inventory-click 36 shift-left
+bot inventory-click 37 shift-left
+bot inventory-click 38 shift-left
+bot inventory-click 39 shift-left
+bot inventory-click 40 shift-left
+bot inventory-click 41 shift-left
+bot inventory-click 42 shift-left
+bot inventory-click 43 shift-left
+bot inventory-click 44 shift-left
+bot inventory-click 45 shift-left
+bot inventory-click 46 shift-left
+bot inventory-click 47 shift-left
+bot inventory-click 48 shift-left
+bot inventory-click 49 shift-left
+bot inventory-click 50 shift-left
+bot inventory-click 51 shift-left
+bot inventory-click 52 shift-left
+bot inventory-click 53 shift-left
+bot inventory-click 54 shift-left
+bot inventory-click 55 shift-left
+bot inventory-click 56 shift-left
+bot inventory-click 57 shift-left
+bot inventory-click 58 shift-left
+bot inventory-click 59 shift-left
+bot inventory-click 60 shift-left
+bot inventory-click 61 shift-left
+bot inventory-click 62 shift-left
+bot inventory-click 63 shift-left
+bot inventory-click 64 shift-left
+bot inventory-click 65 shift-left
+bot inventory-click 66 shift-left
+bot inventory-click 67 shift-left
+bot inventory-click 68 shift-left
+bot inventory-click 69 shift-left
+bot inventory-click 70 shift-left
+bot inventory-click 71 shift-left
+bot expect inventory-within 6 slot 32 minecraft:emerald 1
+await 8 expect inventory ok slot 32 emerald 1
+await-cmd 8 No items were found on player tester$ && clear tester minecraft:emerald 0
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+cmd gamemode spectator tester
+await-cmd 8 \bCURIOS_BOUND_SPECTATOR$ && execute if entity @a[name=tester,gamemode=spectator] run say CURIOS_BOUND_SPECTATOR
+cmd curios drop tester charm
+await 8 Curios operator edit refused$
+await-cmd 8 \bCURIOS_BOUND_NO_PARTIAL_PAY$ && execute unless data entity tester {Inventory:[{id:"minecraft:emerald"}]} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say CURIOS_BOUND_NO_PARTIAL_PAY
+# Remove exactly one cosmetic through actual inventory clicks, not archive edits.
+cmd gamemode survival tester
+await-cmd 8 \bCURIOS_BOUND_SURVIVAL$ && execute if entity @a[name=tester,gamemode=survival] run say CURIOS_BOUND_SURVIVAL
+bot action curios:open_curios pressed
+bot expect inventory-within 6 menu 72
+await 8 expect inventory ok menu 72$
+bot inventory-click 35 left
+bot expect inventory-within 6 slot 35 minecraft:glow_ink_sac 1
+await 8 expect inventory ok slot 35 glow_ink_sac 1
+bot inventory-click 1 shift-left
+bot expect inventory-within 6 slot 1 minecraft:air 0
+await 8 expect inventory ok slot 1 air 0
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+await-cmd 8 \bCURIOS_BOUND_ONE_COSMETIC$ && execute if data entity tester {Inventory:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{bounded_drop:72}}}]} run say CURIOS_BOUND_ONE_COSMETIC
+await-cmd 8 Found 1 matching item && clear tester minecraft:emerald 0
+cmd gamemode spectator tester
+await-cmd 8 \bCURIOS_BOUND_SPECTATOR_AGAIN$ && execute if entity @a[name=tester,gamemode=spectator] run say CURIOS_BOUND_SPECTATOR_AGAIN
+cmd curios drop tester charm
+await 8 Curios dropped for tester: 64$
+await-cmd 12 ^Test passed\. Count: 33$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{bounded_drop:71}}}}]
+await-cmd 12 ^Test passed\. Count: 31$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{bounded_drop:72}}}}]
+await-cmd 12 ^Test passed\. Count: 64$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}]
+await-cmd 8 Found 1 matching item && clear tester minecraft:emerald 0
+cmd curios drop tester charm
+await 8 Curios dropped for tester: 0$
+bot quit
+stop
+reject-log (?i)panicked|failed to register|failed.*recovery|\[bot\] error:

@@ -1,0 +1,60 @@
+# -Seed 20261126
+# A configured offhand list filter belongs to one final destination condition.
+# The physical mounted inventory and condition must both survive a real restart.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-cargo
+steps create-open-schedule
+await 8 \[bot\] dialog button: Wait at destination 1 -> create:mail_schedule/1/stop_groups$
+bot click create:mail_schedule/1/stop_groups/item_threshold >10 & delay 1s
+await 8 Destination wait saved
+cmd item replace entity tester weapon.offhand with create:filter[minecraft:custom_data={"create:list_filter":{Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainCargo:19}}}],Deny:0b,RespectComponents:1b}}] 1
+await-cmd 8 entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].count
+bot use-item main
+await 8 \[bot\] dialog button: Set destination cargo filter -> create:mail_schedule/3/stop_sample$
+# The second group step is delay, not cargo; failure cannot replace the schedule.
+bot click create:mail_schedule/3/stop_sample/1:1:2
+await 8 Choose a cargo condition and a valid filter
+bot use-item main
+await 8 \[bot\] dialog button: Set destination cargo filter -> create:mail_schedule/4/stop_sample$
+bot click create:mail_schedule/4/stop_sample/1:1:1
+await 8 Destination cargo filter saved
+await-cmd 8 entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].count
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd setblock 2441 101 2446 create:portable_storage_interface[facing=south]
+cmd setblock 2441 102 2446 minecraft:hopper[facing=down]
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await-cmd 30 Docked Carriages=1 WheelPoints=2 Cargo: 0/11 Items$ && station 2440 100 2450
+await-cmd 8 \bdestination_cargo_warm_connected$ && execute if loaded 2441 102 2446 if loaded 2440 100 2450 if block 2441 101 2446 create:portable_storage_interface[facing=south,connected=true] run say destination_cargo_warm_connected
+# Eleven of the same item carrying the wrong component reach the mounted chest,
+# but do not satisfy the copied filter. The departure hopper is still locked.
+cmd item replace block 2441 102 2446 container.0 with minecraft:copper_ingot[minecraft:custom_data={TrainCargo:18}] 11
+await-cmd 12 block data: \[\]$ && data get block 2441 102 2446 Items
+await-cmd 10 Docked Carriages=1 WheelPoints=2 Cargo: 0/11 Items$ && station 2440 100 2450
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+await-cmd 20 \bdestination_cargo_cold_connected$ && execute if loaded 2441 102 2446 if loaded 2440 100 2450 if block 2441 101 2446 create:portable_storage_interface[facing=south,connected=true] run say destination_cargo_cold_connected
+await-cmd 20 Docked Carriages=1 WheelPoints=2 Cargo: 0/11 Items$ && station 2440 100 2450
+cmd item replace block 2441 102 2446 container.0 with minecraft:copper_ingot[minecraft:custom_data={TrainCargo:19}] 11
+await-cmd 12 block data: \[\]$ && data get block 2441 102 2446 Items
+await-cmd 18 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot input sneak
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+bot use-item main
+await 8 \[bot\] dialog button: Set destination cargo filter
+bot quit
+stop
+reject-log (?i)panicked|failed to register|could not save|\[bot\] error:

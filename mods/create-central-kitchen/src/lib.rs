@@ -2,6 +2,7 @@
 mod cutting_conversions;
 mod pot_unpacking;
 mod recipe_unpacking;
+mod release_settings;
 
 use std::sync::OnceLock;
 

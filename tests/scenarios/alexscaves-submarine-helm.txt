@@ -1,0 +1,79 @@
+# Paid item deployment, helm, submerged reserve, propulsion and cold actor persistence.
+# Setup supplies the item; this is not evidence of natural wrecks or Engine assembly.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 60 ^Test passed$ && execute if loaded 1030 204 1030
+cmd fill 1024 199 1024 1039 210 1039 minecraft:glass hollow
+await-cmd 20 ^Test passed$ && execute if block 1030 205 1039 minecraft:glass if block 1030 199 1030 minecraft:glass
+cmd fill 1025 200 1025 1038 209 1038 minecraft:water
+await 20 Successfully filled 1960 block
+botstart pilot
+await 25 \[bot\] joined as pilot
+bot physics manual
+cmd gamemode survival pilot
+cmd tp pilot 1030.5 205 1027.5 0 0
+await 15 \[bot\] teleported to .*1030\.5.*205\.0.*1027\.5
+cmd item replace entity pilot armor.head with alexscaves:diving_helmet
+cmd effect clear pilot minecraft:water_breathing
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=pilot,nbt=!{active_effects:[{id:"minecraft:water_breathing"}]}]
+cmd item replace entity pilot hotbar.0 with alexscaves:submarine
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=pilot,nbt={Inventory:[{Slot:0b,id:"alexscaves:submarine",count:1}]}]
+bot hotbar 0
+bot look 0 0
+bot use-item main
+await-cmd 10 ^Test passed\. Count: 1$ && execute unless entity @a[name=pilot,nbt={Inventory:[{Slot:0b,id:"alexscaves:submarine"}]}] if entity @e[type=alexscaves:submarine,x=1030.5,y=206,z=1028,distance=..6,limit=1]
+cmd tag @e[type=alexscaves:submarine,x=1030.5,y=206,z=1028,distance=..6,limit=1,sort=nearest] add abyssal_helm
+await 15 Added tag 'abyssal_helm'
+bot use-entity interaction 1030.5 206 1028 main
+await-cmd 10 ^Test passed\. Count: 1$ && execute as pilot on vehicle if entity @s[tag=abyssal_helm,type=alexscaves:submarine]
+wait 1
+bot expect riding minecraft:interaction
+await 15 \[bot\] expect riding ok minecraft:interaction
+await-cmd 15 ^Test passed$ && execute at pilot positioned ~ ~1.1 ~ if block ~ ~ ~ minecraft:water
+await-cmd 15 following entity data: 80[7-9]$|following entity data: 810$ && data get entity pilot active_effects[{id:"minecraft:water_breathing"}].duration
+bot action alexscaves:submarine_floodlights pressed
+await 15 \[bot\] sound: alexscaves:submarine_light_on
+bot input forward
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[tag=abyssal_helm,x=1030.5,y=205,z=1033,distance=..3,limit=1]
+bot input none
+await-cmd 10 following entity data: 206\.\d+d$ && data get entity @e[tag=abyssal_helm,limit=1] Pos[1]
+bot action alexscaves:submarine_dive pressed
+await 15 \[bot\] did: action alexscaves:submarine_dive pressed
+await-cmd 20 following entity data: 20[0-4](?:\.\d+)?d$ && data get entity @e[tag=abyssal_helm,limit=1] Pos[1]
+await-cmd 10 following entity data: 20(?:\.0)?f$ && data get entity pilot Health
+cmd ride pilot dismount
+cmd effect clear pilot minecraft:water_breathing
+wait 1
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=pilot,nbt=!{active_effects:[{id:"minecraft:water_breathing"}]}]
+bot quit
+stop
+start
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[tag=abyssal_helm,type=alexscaves:submarine]
+botstart pilot
+await 25 \[bot\] joined as pilot
+bot physics manual
+# A critical real vanilla-converted release hull cannot be boarded.
+cmd summon alexscaves:submarine 1030.5 200 1026.5 {DamageLevel:4,Oxidization:3}
+cmd tag @e[type=alexscaves:submarine,x=1030.5,y=200,z=1026.5,distance=..1,limit=1,sort=nearest] add critical_hull
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:submarine,tag=critical_hull]
+cmd tp pilot 1030.5 201 1029.25
+await 15 \[bot\] teleported to .*1030\.5.*201\.0.*1029\.25
+bot use-entity interaction 1030.5 200 1026.5 main
+wait 1
+bot expect riding none
+await 10 \[bot\] expect riding ok none
+# One copper repairs one damage tier, not the whole hull; actual hand pays.
+cmd item replace entity pilot hotbar.0 with minecraft:copper_ingot[minecraft:custom_data={repair:"marked"}] 2
+bot hotbar 0
+bot use-entity interaction 1030.5 200 1026.5 main
+await 15 \[bot\] sound: alexscaves:submarine_repair
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=pilot,nbt={Inventory:[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{repair:"marked"}}}]}]
+bot hotbar 1
+bot use-entity interaction 1030.5 200 1026.5 main
+await-cmd 10 ^Test passed\. Count: 1$ && execute as pilot on vehicle if entity @s[tag=critical_hull,type=alexscaves:submarine]
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

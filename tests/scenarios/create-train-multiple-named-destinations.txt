@@ -1,0 +1,88 @@
+# -Seed 20261126
+# Two independently named stops and their waits, on an actual Survival schedule.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-train
+cmd fill 2444 100 2446 2446 100 2447 minecraft:stone
+cmd setblock 2445 100 2451 minecraft:stone
+cmd tp tester 2445.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2445\.5.*2447\.5
+cmd item replace entity tester weapon.mainhand with create:track_station
+await 6 Replaced a slot on tester with \[Train Station\]
+bot use 2444 100 2449
+wait 0.5
+bot use 2445 99 2450
+await-cmd 8 Track Station targets 2444 100 2449 Connected && station 2445 100 2450
+cmd item replace entity tester weapon.mainhand with create:wrench
+cmd tp tester 2445.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2445\.5.*2451\.5
+bot use 2445 100 2450
+await 8 \[bot\] dialog button: Rename station -> create:train_name/1/open_station$
+bot click create:train_name/1/open_station
+await 8 \[bot\] dialog button: Save station name -> create:train_name/1/set_station$
+bot click create:train_name/1/set_station/Ore West
+await 8 Station name saved
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot use 2440 100 2450
+await 8 \[bot\] dialog button: Rename station -> create:train_name/2/open_station$
+bot click create:train_name/2/open_station
+await 8 \[bot\] dialog button: Save station name -> create:train_name/2/set_station$
+bot click create:train_name/2/set_station/Depot North
+await 8 Station name saved
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:schedule 1
+bot use-item main
+await 8 \[bot\] dialog button: Destination name -> create:mail_schedule/1/station_filter$
+bot click create:mail_schedule/1/station_filter/Ore *
+await 8 Destination name saved
+bot use-item main
+await 8 \[bot\] dialog button: Add named destination -> create:mail_schedule/3/append_filter$
+bot click create:mail_schedule/3/append_filter/Depot *
+await 8 Named destination added
+bot use-item main
+await 8 \[bot\] dialog button: Wait at destination 2 -> create:mail_schedule/5/stop_groups$
+bot click create:mail_schedule/5/stop_groups/1: powered
+await 8 Destination wait saved
+bot use-item main
+await 8 \[bot\] dialog button: Wait at destination 2 -> create:mail_schedule/7/stop_groups$
+bot click create:mail_schedule/7/stop_groups/2: powered & delay 3s
+await 8 Destination wait saved
+bot use-item main
+await 8 \[bot\] dialog button: Run itinerary once -> create:mail_schedule/9/one_shot$
+bot click-label Run itinerary once
+await 8 Schedule will run once
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await 8 Named destination schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 30 ^Ore West targets .* Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2445 100 2450
+cmd setblock 2440 99 2450 minecraft:redstone_block
+await-cmd 8 ^Ore West targets .* Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2445 100 2450
+cmd setblock 2440 99 2450 minecraft:stone
+cmd setblock 2445 99 2450 minecraft:redstone_block
+await-cmd 30 ^Depot North targets .* Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2440 100 2450
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+await-cmd 20 \btrain_multi_named_cold_loaded$ && execute if loaded 2440 100 2450 if loaded 2445 100 2450 run say train_multi_named_cold_loaded
+await-cmd 20 ^Depot North targets .* Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2440 100 2450
+cmd setblock 2440 99 2450 minecraft:redstone_block
+await-cmd 10 ^Depot North targets .* Docked Carriages=1 WheelPoints=2 .*seconds$ && station 2440 100 2450
+await-cmd 15 ^Depot North targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+bot input sneak
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+bot use-item main
+await-all 8 \[bot\] dialog button: Clear destination 2 wait -> create:mail_schedule/[1-9][0-9]*/clear_stop_wait$ && \[bot\] dialog: .*Destinations: Ore \*.*Depot \*\. Enter optional settings && \[bot\] dialog: .*Current: Run once
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error

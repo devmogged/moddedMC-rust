@@ -829,6 +829,31 @@ pub(super) fn remove_with_carrier(
     Some(parts)
 }
 
+/// Roll a deployed sleeping bag from the inventory-interaction key without
+/// picking up its backpack or opening a menu.
+pub(super) fn key_roll(world: World<'_>, actor: Entity<'_>) -> Option<()> {
+    actor.as_player()?;
+    if !actor.may_build() {
+        return None;
+    }
+    let range = actor.attribute_value("minecraft:block_interaction_range")?;
+    let (_, hit) = placed_transfer::aimed_block(world, actor, range)?;
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    let before = HOST.get()?.transfers.read(world, *KEY.get()?)??;
+    let mut store = Store::decode(&before)?;
+    let id = owner(world, &store, hit.block)?;
+    let carrier = origin(world, &store, id)?;
+    let parts = halves(world, &store, id)?;
+    live(world, &store, id, &parts)?;
+    if !placed_transfer::within_reach(actor, carrier)
+        || !accessible(world, actor, carrier)
+        || !parts.iter().any(|(pos, _)| *pos == hit.block)
+    {
+        return None;
+    }
+    pack(world, &mut store, &before, id, Some(actor))
+}
+
 pub(super) fn pack(
     world: World<'_>,
     store: &mut Store,

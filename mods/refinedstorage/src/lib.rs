@@ -35,6 +35,7 @@ mod processing;
 mod regulator;
 mod relay;
 mod release_catalog;
+mod release_layouts;
 mod release_models;
 mod request;
 mod security_card;
@@ -2775,12 +2776,12 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         Role::Drive => {
             if let Some(item) = held {
                 if disk::Tier::from_item(&item.id).is_some() {
-                    let Some(cartridge) = disk::load_cartridge(&item) else {
+                    if disk::load_cartridge(&item).is_none() {
                         ctx.action_bar("Invalid or damaged storage disk");
                         return BlockUseResult::Success;
-                    };
+                    }
                     let prepared = disk::prepare_update(ctx.world, ctx.position, |drive| {
-                        drive.install(cartridge).then_some(())
+                        drive.install(&item).then_some(())
                     });
                     if prepared.is_some_and(|(snapshot, replacement, ())| {
                         player_storage::debit_held(
@@ -2808,7 +2809,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     drive.eject(index)
                 });
                 if let Some((snapshot, replacement, disk)) = removed {
-                    let item = disk::cartridge_item(&disk);
+                    let item = disk.item();
                     if !item.as_ref().is_some_and(|bytes| {
                         player_storage::receive(
                             api,
@@ -3737,7 +3738,7 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
         let Some(disk) = disk::update(ctx.world, ctx.position, |drive| drive.eject(index)) else {
             continue;
         };
-        let Some(encoded) = disk::cartridge_item(&disk) else {
+        let Some(encoded) = disk.item() else {
             moddedmc_api::error("refinedstorage: disk content could not be encoded on break");
             if disk::update(ctx.world, ctx.position, |drive| {
                 if !drive.disks.get(index).is_some_and(Option::is_none) {
@@ -4159,7 +4160,7 @@ fn action(ctx: Action<'_>) {
             else {
                 return;
             };
-            let Some(item) = disk::cartridge_item(&disk) else {
+            let Some(item) = disk.item() else {
                 moddedmc_api::error("refinedstorage: could not encode ejected storage disk");
                 return;
             };

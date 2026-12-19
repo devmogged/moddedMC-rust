@@ -168,10 +168,24 @@ async fn main() {
         std::process::exit(1);
     }
 
-    if tokio::signal::ctrl_c().await.is_ok() {
-        info!("stopping managed servers");
-        app.servers.stop_all().await;
+    // systemd stops and restarts the Linux agent with SIGTERM.
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut term) => {
+                term.recv().await;
+            }
+            Err(_) => std::future::pending().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {}
+        () = terminate => {}
     }
+    info!("stopping managed servers");
+    app.servers.stop_all().await;
 }
 
 /// `POST /v1/shutdown`, from the app on this machine when it quits: stop every server and the

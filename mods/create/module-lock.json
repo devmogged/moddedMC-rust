@@ -24,6 +24,13 @@
         "persisted-rules.json": "9292656790cf8e82eabe5b443a38c6e96b028a6c9373f74e7080cb886e42f4a8"
       },
       "sha256": "cf99df552f067220711d13895e49d10521abaddf189f8bf1a2e92c38abdcccad"
+    },
+    "settings": {
+      "path": "src/release_settings.rs",
+      "rules": {
+        "settings-rules.json": "6dde5b8d0065986ca3e8bf22729e2fc23edb9bc947da61b46e0f4779fa641425"
+      },
+      "sha256": "d19e4ae14327be102e59429f54ea8785c791d5518f487e1b6281d58b5567f9bf"
     }
   },
   "package": "create",

@@ -43,11 +43,12 @@ Working today: `path` mods (Rust `cdylib` crates) and prebuilt files (`{ mmc = "
 
 1. Builds each local Rust mod and packages it as a `.mmc`, or copies the requested prebuilt file.
 2. Builds the stock server for the target and profile. Use `pack` for local testing and `release` for deploys.
-3. Writes the binary, `mods/` and `pack.lock` to `target/packs/<id>/<target>/`. The lock records the mod versions and hashes, engine commit and builder version.
+3. Writes the binary, `mods/` and `pack.lock` to `target/packs/<id>/<target>/`. The lock records the mod versions and source hashes, engine commit, builder version and a `[[package]]` entry with the SHA-256 of each built `.mmc`.
 4. Caches the output by the hash of the lock and target.
 
 ## Changing a pack mid-world
 
 - **Adding a mod.** Drop its `.mmc` into `mods/` and restart. The world keeps working; new content shows up in new and existing chunks as the mod places it.
 - **Removing a mod.** Remove its `.mmc`, delete its line from `<world>/moddedmc/mods.txt` (the app does both after a snapshot) and restart. Until then the server refuses to open the world. The planned F4 registries clear the removed content when chunks load.
+- **Locked packs.** A server whose folder has a `pack.lock` beside `mods/` refuses to open its world when a `required` package in the lock did not load or its `.mmc` differs from the build, or when the world saved a modded block, item or fluid that no loaded mod provides. It stops before writing anything to the world, and one log line names what is missing. Reinstall the pack build to fix the first case. To drop content on purpose (a mod removed from the pack, or a mod update that removed a block), take a snapshot, then list each name in `<world>/moddedmc/removed-ids.txt`, one per line. Loose `mods/` folders without a `pack.lock` skip these checks.
 - Registries are saved per world (`moddedmc/registry.dat`: namespaced id to numeric id), so ids never shift when the mod list changes.

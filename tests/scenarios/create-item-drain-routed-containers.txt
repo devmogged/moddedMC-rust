@@ -1,0 +1,41 @@
+# The transported container waits on a powered pulling funnel before any adjacent payout.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2581.5 100 2582.5
+await-cmd 30 ^Test passed && execute if loaded 2577 99 2577 if loaded 2588 108 2588
+cmd fill 2577 100 2577 2588 108 2588 minecraft:air
+cmd fill 2577 99 2577 2588 99 2588 minecraft:stone
+cmd setblock 2581 100 2580 create:item_drain
+cmd setblock 2581 100 2579 create:basin
+cmd setblock 2581 101 2579 minecraft:chest
+cmd setblock 2582 101 2580 minecraft:redstone_block
+cmd setblock 2581 101 2580 create:andesite_belt_funnel[facing=south,powered=true,shape=pulling,waterlogged=false]
+await-cmd 10 \bdrain_funnel_powered$ && execute if block 2581 101 2580 create:andesite_belt_funnel[facing=south,powered=true,shape=pulling] run say drain_funnel_powered
+cmd gamemode survival tester
+cmd summon minecraft:item 2581.5 100.95 2580.5 {Item:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}},PickupDelay:32767s}
+await-cmd 20 \bdrain_container_waits$ && execute if data block 2581 100 2580 {HeldItem:{Item:{id:"minecraft:glass_bottle",count:1}},Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:250}}}]} unless data block 2581 101 2579 Items[0] unless data block 2581 100 2579 InputItems.Items[0] unless entity @e[type=minecraft:item,x=2581.5,y=101.0,z=2580.5,distance=..3] run say drain_container_waits
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2581.5 100 2582.5
+await-cmd 30 \bdrain_funnel_cold$ && execute if data block 2581 100 2580 {HeldItem:{Item:{id:"minecraft:glass_bottle",count:1}},Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:250}}}]} unless data block 2581 101 2579 Items[0] unless data block 2581 100 2579 InputItems.Items[0] run say drain_funnel_cold
+cmd setblock 2582 101 2580 minecraft:air
+await-cmd 12 \bdrain_funnel_unpowered$ && execute if block 2581 101 2580 create:andesite_belt_funnel[facing=south,powered=false,shape=pulling] run say drain_funnel_unpowered
+wait 1
+cmd data get block 2581 101 2579 Items
+cmd data get block 2581 100 2580 HeldItem
+cmd data get block 2581 100 2579 InputItems
+await-cmd 12 \bdrain_funnel_paid$ && execute if data block 2581 101 2579 {Items:[{Slot:0b,id:"minecraft:glass_bottle",count:1}]} unless data block 2581 101 2579 Items[1] unless data block 2581 100 2580 HeldItem unless data block 2581 100 2579 InputItems.Items[0] run say drain_funnel_paid
+cmd setblock 2581 101 2580 minecraft:air
+cmd summon minecraft:item 2581.5 100.95 2580.5 {Item:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}},PickupDelay:32767s}
+await-cmd 20 \bdrain_basin_paid$ && execute if data block 2581 100 2579 InputItems.Items[{id:"minecraft:glass_bottle",count:1}] if data block 2581 101 2579 {Items:[{Slot:0b,id:"minecraft:glass_bottle",count:1}]} if data block 2581 100 2580 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]} unless data block 2581 100 2580 HeldItem unless entity @e[type=minecraft:item,x=2581.5,y=101.0,z=2580.5,distance=..3] run say drain_basin_paid
+cmd tp tester 2581.5 100 2577.5
+bot use 2581 100 2579
+await-cmd 12 Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 \bdrain_only_once$ && execute unless data block 2581 100 2579 InputItems.Items[0] unless data block 2581 100 2580 HeldItem unless entity @e[type=minecraft:item,x=2581.5,y=101.0,z=2580.5,distance=..3] run say drain_only_once
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+stop

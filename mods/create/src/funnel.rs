@@ -443,6 +443,7 @@ pub fn update_states(world: World<'_>, states: &StateIds, kinetics: &mut Kinetic
                     _ => None,
                 };
                 let valid = belt.is_some()
+                    || crate::fluids::runtime::is_item_drain(below_state)
                     || matches!(states.kind(below_state), Some(Kind::Saw(saw)) if saw.facing == UP)
                     || crate::addon_stationary_item_output::supports_funnel(below_state);
                 (belt, valid)

@@ -104,8 +104,9 @@ impl Inventory {
             let stack = match stack {
                 Some(raw) => {
                     let stack = decode_stack(raw)?;
-                    if let Some(reserved) = locking::reserved(&self.entity, index)
-                        && !matches!(stack.get("id"), Some(Value::String(id)) if id == reserved)
+                    if !crate::memory::allows(&self.entity, index, &stack)
+                        || locking::reserved(&self.entity, index).is_some()
+                            && !locking::matches_reserved(&self.entity, index, &stack)
                     {
                         return None;
                     }
@@ -125,6 +126,7 @@ impl Inventory {
     }
 
     pub(crate) fn append(&mut self, other: Self) {
+        crate::memory::append(&mut self.entity, &other.entity, self.slots.len());
         self.slots.extend(other.slots);
     }
 
@@ -155,6 +157,7 @@ impl Inventory {
 
     pub(crate) fn take_tail(&mut self, other: &mut Self, start: usize) {
         self.slots = other.slots.split_off(start);
+        crate::memory::take_tail(&mut self.entity, &mut other.entity, start);
     }
 
     pub(crate) fn encode(&mut self) -> Option<Vec<u8>> {
@@ -202,18 +205,19 @@ impl Inventory {
             if !self.has_item(id) {
                 return None;
             }
-            locking::reserves_slots(&self.entity).then(|| id.clone())
+            locking::reserves_slots(&self.entity).then(|| offered.clone())
         } else {
             None
         };
-        let allowed = |index| {
-            restricted
-                .as_deref()
-                .is_none_or(|id| locking::reserved(&self.entity, index) == Some(id))
+        let allowed = |index, offered: &Compound| {
+            crate::memory::allows(&self.entity, index, offered)
+                && restricted
+                    .as_ref()
+                    .is_none_or(|sample| locking::matches_reserved(&self.entity, index, sample))
         };
         let mut last = None;
         for (index, stack) in self.slots.iter_mut().enumerate() {
-            if !allowed(index) {
+            if !allowed(index, &offered) {
                 continue;
             }
             let Some(stack) = stack else { continue };
@@ -236,11 +240,21 @@ impl Inventory {
                 return Some((last, 0));
             }
         }
-        let Some(index) = self
-            .slots
-            .iter()
-            .enumerate()
-            .position(|(index, slot)| slot.is_none() && allowed(index))
+        let Some(index) = crate::memory::configured(&self.entity)
+            .then(|| {
+                self.slots.iter().enumerate().position(|(index, slot)| {
+                    slot.is_none()
+                        && allowed(index, &offered)
+                        && crate::memory::reserved(&self.entity, index)
+                })
+            })
+            .flatten()
+            .or_else(|| {
+                self.slots
+                    .iter()
+                    .enumerate()
+                    .position(|(index, slot)| slot.is_none() && allowed(index, &offered))
+            })
         else {
             return Some((last, remaining));
         };
@@ -304,11 +318,12 @@ impl Inventory {
         let Value::Int(count) = *item.get("count")? else {
             return None;
         };
-        let Value::String(id) = item.get("id")? else {
+        crate::filters::item_id(&item)?;
+        if !crate::memory::allows(&self.entity, index, &item) {
             return None;
-        };
+        }
         let reserved = locking::reserved(&self.entity, index);
-        if reserved.is_some_and(|reserved| id != reserved) {
+        if reserved.is_some() && !locking::matches_reserved(&self.entity, index, &item) {
             return None;
         }
         let limit = i32::try_from(limit).ok()?;
@@ -346,7 +361,10 @@ impl Inventory {
             total: u64,
         }
 
-        let sortable = |index| locking::reserved(&self.entity, index).is_none();
+        let sortable = |index| {
+            locking::reserved(&self.entity, index).is_none()
+                && !crate::memory::reserved(&self.entity, index)
+        };
         let mut groups: Vec<Group> = Vec::new();
         for (index, saved) in self.slots.iter().enumerate() {
             let Some(stack) = saved.as_ref().filter(|_| sortable(index)) else {
@@ -473,19 +491,18 @@ impl Inventory {
         };
         let allowed = !locking::is_locked(&self.entity) || self.has_item(id);
         allowed
-            && self
-                .slots
-                .iter()
-                .enumerate()
-                .any(|(index, slot)| match slot {
-                    Some(stack) => {
-                        matching_count(stack, template).is_some_and(|count| count < limit)
+            && self.slots.iter().enumerate().any(|(index, slot)| {
+                crate::memory::allows(&self.entity, index, template)
+                    && match slot {
+                        Some(stack) => {
+                            matching_count(stack, template).is_some_and(|count| count < limit)
+                        }
+                        None => {
+                            !locking::reserves_slots(&self.entity)
+                                || locking::matches_reserved(&self.entity, index, template)
+                        }
                     }
-                    None => {
-                        !locking::reserves_slots(&self.entity)
-                            || locking::reserved(&self.entity, index) == Some(id)
-                    }
-                })
+            })
     }
 
     pub(crate) fn has_stack(&self, bytes: &[u8]) -> bool {

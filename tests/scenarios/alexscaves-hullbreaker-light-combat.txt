@@ -1,0 +1,42 @@
+# Immersed Survival diver: dark control, glare inspection, then a real bite/bash.
+# No command damages the player or assigns the Hullbreaker a target.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 4096 4096 4143 4143
+await-cmd 30 ^Test passed$ && execute if loaded 4112 160 4112
+cmd fill 4097 147 4097 4136 165 4136 minecraft:glass hollow
+cmd fill 4098 148 4098 4135 164 4135 minecraft:water
+botstart diver
+await 20 \[bot\] joined as diver
+bot physics manual
+cmd gamemode spectator diver
+cmd tp diver 4112.5 157 4112.5 -90 0
+cmd setblock 4118 158 4112 minecraft:dispenser[facing=east]
+cmd item replace block 4118 158 4112 container.0 with alexscaves:spawn_egg_hullbreaker
+cmd setblock 4118 159 4112 minecraft:redstone_block
+await-cmd 12 following entity data: "alexscaves:hullbreaker"$ && data get entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:hullbreaker"}}},limit=1] data.moddedmc.mob
+cmd data merge entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:hullbreaker"}}},limit=1] {Health:400f,Pos:[4120.5d,156d,4112.5d],Motion:[0d,0d,0d],PersistenceRequired:1b,Tags:["visible_hullbreaker"]}
+cmd setblock 4118 158 4112 minecraft:water
+cmd setblock 4118 159 4112 minecraft:water
+cmd gamemode survival diver
+cmd attribute diver minecraft:max_health base set 100
+cmd effect give diver minecraft:instant_health 1 5 true
+cmd effect give diver minecraft:water_breathing 120 0 true
+await-cmd 8 following entity data: 100(?:\.0)?f$ && data get entity diver Health
+await-cmd 8 ^Test passed && execute as diver at @s if entity @s[gamemode=survival] if block ~ ~ ~ minecraft:water[level=0]
+wait 6
+await-cmd 6 following entity data: 100(?:\.0)?f$ && data get entity diver Health
+cmd effect give diver minecraft:glowing 120 0 true
+# The first recognizable glow is not an immediate attack.
+wait 2
+await-cmd 6 following entity data: 100(?:\.0)?f$ && data get entity diver Health
+# A release bite does 16; bash does 24. No player/artificial retaliatory hit
+# or guardian laser is credited by either exact health result.
+await-cmd 64 following entity data: (?:84|76)(?:\.0)?f$ && data get entity diver Health
+await-cmd 6 following entity data: 400(?:\.0)?f$ && data get entity @e[tag=visible_hullbreaker,limit=1] Health
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

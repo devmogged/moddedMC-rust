@@ -250,11 +250,16 @@ pub fn process_item(
         if press.data.ticks != STROKE {
             return ProcessingResult::Hold;
         }
+        let consumed = if crate::processing_recipes::bulk_pressing() {
+            count(&item.item)
+        } else {
+            1
+        };
         return recipes
-            .press(&item.item)
+            .press(&item.item, consumed)
             .map_or(ProcessingResult::Pass, |outputs| {
                 ProcessingResult::Convert {
-                    consumed: 1,
+                    consumed,
                     outputs,
                     lock_belt_outputs: true,
                     hold_remainder: false,
@@ -370,6 +375,7 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
                 if let Some(recipe) = press.basin_recipe.as_deref()
                     && let Some(mut basin) = basin::Basin::load(world, below).and_then(|basin| {
                         recipes.apply_basin(
+                            world,
                             recipe,
                             &basin,
                             crate::basin_heat::at(world, above(below, -1)),
@@ -410,7 +416,7 @@ fn start_basin(
 ) -> bool {
     let heat = crate::basin_heat::at(world, above(pos, -1));
     let Some(recipe) = basin::Basin::load(world, pos)
-        .and_then(|basin| recipes.matching_basin(BasinProcess::Compacting, &basin, heat))
+        .and_then(|basin| recipes.matching_basin(world, BasinProcess::Compacting, &basin, heat))
     else {
         return false;
     };
@@ -464,7 +470,12 @@ fn try_process_in_world(recipes: &RecipeBook, entity: Entity<'_>, simulate: bool
     if simulate {
         return recipes.can_press(&item);
     }
-    let Some(outputs) = recipes.press(&item) else {
+    let consumed = if crate::processing_recipes::bulk_pressing() {
+        count(&item)
+    } else {
+        1
+    };
+    let Some(outputs) = recipes.press(&item, consumed) else {
         return false;
     };
     let Ok(outputs) = outputs
@@ -475,10 +486,10 @@ fn try_process_in_world(recipes: &RecipeBook, entity: Entity<'_>, simulate: bool
         return false;
     };
     let mut outputs = outputs.into_iter();
-    let remaining = if count(&item) == 1 {
+    let remaining = if count(&item) == consumed {
         outputs.next().unwrap_or_default()
     } else {
-        let Ok(rest) = fastnbt::to_bytes(&with_count(&item, count(&item) - 1)) else {
+        let Ok(rest) = fastnbt::to_bytes(&with_count(&item, count(&item) - consumed)) else {
             return false;
         };
         rest
