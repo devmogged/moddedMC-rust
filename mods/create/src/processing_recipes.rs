@@ -45,6 +45,7 @@ struct ServerSettings {
 #[derive(Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct RecipeSettings {
+    allow_regular_crafting_in_crafter: bool,
     allow_shaped_square_in_press: bool,
     allow_shapeless_in_mixer: bool,
     allow_stonecutting_on_saw: bool,
@@ -55,6 +56,8 @@ struct RecipeSettings {
 impl Default for RecipeSettings {
     fn default() -> Self {
         Self {
+            allow_regular_crafting_in_crafter:
+                crate::release_settings::ALLOW_REGULAR_CRAFTING_IN_CRAFTER,
             allow_shaped_square_in_press: crate::release_settings::ALLOW_SHAPED_SQUARE_IN_PRESS,
             allow_shapeless_in_mixer: crate::release_settings::ALLOW_SHAPELESS_IN_MIXER,
             allow_stonecutting_on_saw: crate::release_settings::ALLOW_STONECUTTING_ON_SAW,
@@ -84,6 +87,13 @@ pub(crate) fn read_server_settings() {
             }
         }
     });
+}
+
+pub(crate) fn allow_regular_crafting_in_crafter() -> bool {
+    RECIPE_SETTINGS.get().map_or(
+        crate::release_settings::ALLOW_REGULAR_CRAFTING_IN_CRAFTER,
+        |settings| settings.allow_regular_crafting_in_crafter,
+    )
 }
 
 pub(crate) fn bulk_cutting() -> bool {
