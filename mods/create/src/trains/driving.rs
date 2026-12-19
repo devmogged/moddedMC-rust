@@ -78,6 +78,7 @@ pub(crate) struct TrainRuntime {
     pub(super) schedule_claims: HashMap<[i8; 16], super::operator_schedules::Claim>,
     switch_requests: switches::SwitchRequests,
     relocations: HashMap<i32, relocation::Session>,
+    leashed_seat_uses: HashMap<i32, (i32, usize, [i32; 3], Pos)>,
 }
 
 struct Driver {
@@ -974,7 +975,7 @@ impl TrainRuntime {
     /// block at the nearest carriage hit can take over; this does not add a
     /// general client display allowlist.
     pub(super) fn use_cab_ray(&mut self, ctx: &PreUseRay<'_>) -> bool {
-        let Some((id, carriage, local, fraction)) = self
+        let Some((id, carriage, local, fraction, cab, seat, anchor)) = self
             .loaded_trains()
             .iter()
             .filter(|train| self.shown.contains_key(&train.id))
@@ -992,19 +993,29 @@ impl TrainRuntime {
                             local,
                             fraction,
                             car.mounted_cab(local).is_some(),
+                            car.mounted_seat(local),
+                            car.transform().0.anchor,
                         ))
                     })
             })
             .min_by(|a, b| a.3.total_cmp(&b.3))
-            .and_then(|(id, index, local, fraction, cab)| {
-                cab.then_some((id, index, local, fraction))
-            })
         else {
             return false;
         };
+        if !cab && !seat {
+            return false;
+        }
         let hit = std::array::from_fn(|i| ctx.eye[i] + (ctx.end[i] - ctx.eye[i]) * fraction);
         if ctx.world.raycast(ctx.eye, hit, Some(ctx.player.id())) != Some((None, None)) {
             return false;
+        }
+        if seat {
+            if crate::seat::leashed_passenger(ctx.world, ctx.player).is_none() {
+                return false;
+            }
+            self.leashed_seat_uses
+                .insert(ctx.player.id(), (id, carriage, local, anchor));
+            return true;
         }
         let Some(data) = station::read(ctx.world) else {
             return false;
@@ -1093,6 +1104,7 @@ impl TrainRuntime {
         let mut occupancy_changed = reload;
         let mut changed_blocks = Vec::new();
         let mut cab_uses = Vec::new();
+        let seat_uses = std::mem::take(&mut self.leashed_seat_uses);
         for train in trains.iter_mut() {
             let Some(shown) = self.shown.get_mut(&train.id) else {
                 continue;
@@ -1102,6 +1114,12 @@ impl TrainRuntime {
             for (index, (carriage, display)) in train.carriages.iter_mut().zip(shown).enumerate() {
                 let mut cabs = Vec::new();
                 used |= display.apply_clicks(world, carriage, &mut door_toggles, &mut cabs);
+                for (&player, &(target, car, local, anchor)) in &seat_uses {
+                    if target == train.id && car == index && anchor == carriage.transform().0.anchor
+                    {
+                        used |= carriage.board_occupied_slot(world, local, player, true);
+                    }
+                }
                 cab_uses.extend(
                     cabs.into_iter()
                         .map(|(local, player)| (train.id, index, local, player)),

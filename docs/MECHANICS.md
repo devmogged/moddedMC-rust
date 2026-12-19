@@ -123,6 +123,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Train cross-signal route reservations. The release reserves the signal sections along the chosen path through a junction, releasing the claims as the train advances or cancels navigation.
   A [scheduled train checks its selected exit](../tests/scenarios/create-train-cross-signal-selected-exit.txt) and reserves the sections leading to it, leaving the alternate exit's own signal green. The [Java case](../tests/client/create-train-cross-signal-selected-exit.txt) checks the visible reserved lamp, an ordinary restart, and arrival. Competing live trains and immediate cold rendering remain open verification cases.
 - [x] Pause and resume a train schedule with manual takeover. The release pauses the schedule when a player takes the controls and resumes the retained itinerary when the player next uses the seated conductor.
+  The [Survival lead gesture](../tests/client/create-train-leashed-conductor.txt) also boards the player's own leashed mob at a stationary seat before assembly. The original conductor survives a restart and completes the paid trip.
+  The [mounted-seat check](../tests/client/create-train-mounted-leashed-conductor.txt) boards an actual player-led mob onto an already assembled carriage and verifies its seat after reconnect.
+- [ ] Honor the release's configurable hostile-mob seating rule.
 - [ ] Palettes and doors
   - Server checks cover [station direction and manual toggles](../tests/scenarios/create-train-door-controls.txt), [floor settings](../tests/scenarios/create-elevator-door-controls.txt) and [paired sliding doors](../tests/scenarios/create-moving-sliding-doors.txt) through assembly and restart.
 - [ ] Client parity: models, ponder, sounds
