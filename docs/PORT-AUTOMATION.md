@@ -102,7 +102,7 @@ Omit `--fetch` for a cached replay. Compare against the same command with `--ass
 
 | Release | Acceptance cases chosen before adaptation | First run | With provider lookup |
 | --- | --- | --- | --- |
-| CHA-S | Craft saddle and three horse armors, check ingredient debit and missing string | Four outputs passed | Same. The crafting debit adapter exists; an exact one-missing-string refusal case is still needed for the saddle. |
+| CHA-S | Craft saddle and three horse armors, check ingredient debit and missing string | Four outputs passed | Same. The stock-table `--craft-debit` and `--craft-missing minecraft:string` adapters produce explicit debit and saddle refusal checks; the refusal is not yet run on this release |
 | Veggies Delight | Bake sweet potato, eat it in Survival, place and break broccoli crate after restart, grow and harvest broccoli | 36 foods including the baked potato, 27 recipes | 59 foods, 32 recipes, including 23 checks for the nourishment effect. Raw potato, crate and crop still missing |
 | MoAnimals | Spawn a duck from the egg, check motion and reload | No generated package | Still open |
 | Storage Drawers | Craft and place oak drawer, store ten stone, reject another kind, restart and retrieve all ten | No generated package | Still open |
