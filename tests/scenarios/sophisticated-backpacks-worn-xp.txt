@@ -119,7 +119,12 @@ bot inventory-close
 bot quit
 botselect wearer
 # The wearer keeps their own automatic controls and can use the now-empty physical tank.
-bot action sophisticatedbackpacks:open_backpack pressed
+bot inventory-click 6 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:netherite_backpack 1
+bot inventory-click 36 left
+await-cmd 8 ^Test passed$ && execute if data entity wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity wearer Inventory[{Slot:102b}]
+bot hotbar 0
+bot use-item main
 bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
 bot inventory-click 49 left
 bot expect inventory-within 8 slot 11 minecraft:experience_bottle 1
