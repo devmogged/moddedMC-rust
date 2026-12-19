@@ -477,6 +477,11 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
                 BlockUseResult::Pass
             };
         }
+        if storage.is_limited()
+            && let Some(result) = linked_storage::use_front(event, &snapshot, storage)
+        {
+            return result;
+        }
         if event.with_item {
             return BlockUseResult::TryEmptyHand;
         }
