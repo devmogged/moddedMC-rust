@@ -90,6 +90,36 @@ client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":29}
 client wait_chunks
 cmd execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:375L}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:1,Marker:71}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{Marker:72}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{Marker:73}}}]
 expect ^Test passed$
+# Add an independent vanilla-water cell after the colour records survived cold.
+# The player's ordinary two-bucket stack is the source, not a network item disk.
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:2000L}]}}
+cmd item replace entity TestClient hotbar.3 with minecraft:bucket 2
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,1.5]}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":"water"}
+client-step 10 wait_ticks {"ticks":6}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: 2000 mB"}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}]
+expect ^Test passed$
+client-step 12 slot_click {"slot":88,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket"}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}]
+expect ^Test passed$
+cmd clear TestClient minecraft:water_bucket 0
+expect Found 2 matching item
+client close_screen
 client assert_no_render_errors
 client disconnect
 stop

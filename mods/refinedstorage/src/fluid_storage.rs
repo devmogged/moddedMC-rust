@@ -1494,6 +1494,11 @@ impl<'a> ContainerSource<'a> {
 }
 
 impl Grid {
+    pub(crate) fn catalogue_cells_owned(&self, api: Runtime, world: World<'_>) -> bool {
+        crate::graph(api, world, self.site)
+            .is_ok_and(|net| !transfer::has_unplanned_external(world, &net))
+    }
+
     pub(crate) fn depleted(&self, player: &Player<'_>, dimension: &str) -> bool {
         self.opened.discharged(player, dimension, self.site)
     }
@@ -1620,24 +1625,28 @@ pub(crate) fn settle_container_menu(
         replacement: &charge.after,
     });
     let (slots, cursor_after) = container_menu_edits(&snapshot, source, replacement, charge)?;
-    let settled = moddedmc_api::multi_entity_cas::require_menu()
-        .ok()?
-        .compare(
-            world,
-            entity,
-            moddedmc_api::multi_entity_cas::MenuEdit {
-                menu: (api.matrix_kind, ctx.inventory),
-                selected: snapshot.selected,
-                cursor: StackEdit {
-                    expected: source.cursor,
-                    replacement: cursor_after,
-                },
-                slots: &slots,
-                cells,
-                archive: None,
-                drops: &[],
+    let settlement = if catalogue::typed_fluids(ctx.inventory) {
+        moddedmc_api::multi_entity_cas::require_catalogue_menu()
+    } else {
+        moddedmc_api::multi_entity_cas::require_menu()
+    }
+    .ok()?;
+    let settled = settlement.compare(
+        world,
+        entity,
+        moddedmc_api::multi_entity_cas::MenuEdit {
+            menu: (api.matrix_kind, ctx.inventory),
+            selected: snapshot.selected,
+            cursor: StackEdit {
+                expected: source.cursor,
+                replacement: cursor_after,
             },
-        );
+            slots: &slots,
+            cells,
+            archive: None,
+            drops: &[],
+        },
+    );
     if !settled {
         ctx.player
             .action_bar("Fluid transfer not committed; no fluid or container was spent");

@@ -164,10 +164,20 @@ pub(crate) fn open(
     query: &str,
 ) -> Option<()> {
     let now = moddedmc_api::tick_count();
-    // Only a released player-only catalogue transaction can settle the whole
-    // held device and cursor without a genuine registered result slot.
-    let typed_fluids =
-        matches!(&target, Target::Portable(grid) if !grid.is_placed() && grid.container_fluid());
+    // A held device pays the existing player-only transaction. A wired,
+    // wireless or placed device needs the separately negotiated world-cell
+    // operation. A foreign or unloaded endpoint retains its real result slots.
+    let typed_fluids = match &target {
+        Target::Fluid(grid) => {
+            moddedmc_api::multi_entity_cas::require_catalogue_menu().is_ok()
+                && grid.catalogue_cells_owned(api, world)
+        }
+        Target::Portable(grid) => {
+            grid.container_fluid()
+                && (!grid.is_placed()
+                    || moddedmc_api::multi_entity_cas::require_catalogue_menu().is_ok())
+        }
+    };
     let mut view = View {
         owner: security_manager::player_uuid(player)?,
         dimension: world.dimension_id()?.into(),
@@ -430,7 +440,10 @@ pub(super) fn catalogue_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
         return true;
     }
     let accepts = match &view.target {
-        Target::Fluid(grid) => !grid.depleted(&ctx.player, &view.dimension),
+        Target::Fluid(grid) => {
+            !grid.depleted(&ctx.player, &view.dimension)
+                && (!view.typed_fluids || grid.catalogue_cells_owned(api, ctx.world))
+        }
         Target::Portable(grid) => grid.container_fluid(),
     };
     if accepts
