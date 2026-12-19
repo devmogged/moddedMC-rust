@@ -161,17 +161,23 @@ expect ^Fork Far targets
 cmd item replace entity TestClient hotbar.0 with create:schedule 1
 client camera {"pos":[-7.5,151,3.5],"yaw":180,"pitch":35}
 client look_at {"pos":[-7.5,151.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-8,151,2]}
 client-step 8 use {"ticks":1}
 cmd data get entity TestClient Inventory[{Slot:0b,id:"create:schedule"}].components."minecraft:custom_data"."moddedmc:data"
 expect entity data: \[B;.*116b, 97b, 114b, 103b, 101b, 116b, 3b, 0b, 0b, 0b, 3b, -1b, -1b, -1b, -9b, 0b, 0b, 0b, -105b, 0b, 0b, 0b, 1b
 client camera {"pos":[-4.5,151,3.5],"yaw":180,"pitch":35}
 client look_at {"pos":[-4.5,151.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-5,151,2]}
 client-step 8 use {"ticks":1}
 cmd clear TestClient create:schedule 0
 expect No items were found
-tick 42
+# The powered signal keeps the paid service in this state; departure itself
+# must not depend on an exact early frame of the stock client's tick pump.
+tick 180
 cmd station -5 151 2
 expect ^Track Station targets -6 151 1 Connected at [0-9.]+/[0-9.]+$
+cmd station -8 151 2
+expect ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$
 cmd trainsignal -7 151 3
 expect Train Signal targets -7 151 1 Entry Red Powered=true$
 client camera {"pos":[-5.5,151,5.5],"yaw":153,"pitch":-7}
@@ -187,15 +193,39 @@ client type_text {"text":"Fork *"}
 client screenshot {"name":"real-java-fork-wildcard"}
 client screen_key {"key":"enter"}
 client assert_result {"pointer":"/class","equals":null}
+tick 6
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+# Choose the same explicit one-shot mode as the native named-service case.
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
 tick 8
+cmd data get entity TestClient Inventory[{Slot:0b,id:"create:schedule"}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;.*8b, 0b, 14b, 115b, 116b, 97b, 116b, 105b, 111b, 110b, 95b, 102b, 105b, 108b, 116b, 101b, 114b, 0b, 6b, 70b, 111b, 114b, 107b, 32b, 42b.*1b, 0b, 12b, 99b, 121b, 99b, 108b, 101b, 95b, 99b, 104b, 111b, 105b, 99b, 101b, 0b
 client camera {"pos":[3.5,151,3.5],"yaw":180,"pitch":35}
 client look_at {"pos":[3.5,151.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,151,2]}
 client-step 8 use {"ticks":1}
 cmd clear TestClient create:schedule 0
 expect No items were found
 tick 280
 cmd station -10 151 -10
-expect ^Fork Far targets .* Docked Carriages=1 WheelPoints=2
+expect ^Fork Far targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$
 cmd station -8 151 2
 expect ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$
 cmd trainsignal -7 151 3
@@ -211,7 +241,7 @@ client wait_resource_pack
 client wait_chunks
 tick 100
 cmd station -10 151 -10
-expect ^Fork Far targets .* Docked Carriages=1 WheelPoints=2
+expect ^Fork Far targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$
 cmd trainsignal -7 151 3
 expect Train Signal targets -7 151 1 Entry Red Powered=true$
 client camera {"pos":[-8.5,151,-8.5],"yaw":104,"pitch":-5}
