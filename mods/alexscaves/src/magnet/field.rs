@@ -15,11 +15,10 @@ use moddedmc_api::{
     tags::{self, Tags},
 };
 
-use super::{Compound, Pos, STACKS, UNLOADED_STATE, Upgrades, World, decode, ids};
+use super::{Compound, MAGNETIZING, Pos, STACKS, UNLOADED_STATE, Upgrades, World, decode, ids};
 
 const MAGNETIC_ITEMS: &str = "alexscaves:ferromagnetic_items";
 const MAGNETIC_ENTITIES: &str = "alexscaves:ferromagnetic_entities";
-const MAGNETIZING: &str = "alexscaves:magnetizing";
 const PULL_STRENGTH: f64 = 0.2_f32 as f64;
 const SPECTATOR: i32 = 3;
 /// The host rejects block reads of more than this many positions at once.

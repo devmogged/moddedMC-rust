@@ -67,6 +67,47 @@ struct Modifier {
 static CALLBACKS: LazyLock<ArcSwap<FxHashMap<String, abi::CustomEffectTickFn>>> =
     LazyLock::new(|| ArcSwap::from_pointee(FxHashMap::default()));
 static HAS_CALLBACKS: AtomicBool = AtomicBool::new(false);
+// Older native admission events carry the registered definition's translation key,
+// not its registry ID. Preserve the exact pair reported by the native registry.
+// A collision cannot identify either definition and must not invoke a mob's veto.
+type AdmissionKeys = FxHashMap<&'static str, Option<&'static str>>;
+static ADMISSION_KEYS: LazyLock<ArcSwap<AdmissionKeys>> =
+    LazyLock::new(|| ArcSwap::from_pointee(AdmissionKeys::default()));
+
+fn insert_admission_key(keys: &mut AdmissionKeys, translation: &'static str, id: &'static str) {
+    keys.entry(translation)
+        .and_modify(|existing| *existing = None)
+        .or_insert(Some(id));
+}
+
+pub fn admission_id(translation: &str) -> Option<&'static str> {
+    if !HAS_CALLBACKS.load(Ordering::Acquire) {
+        return None;
+    }
+    ADMISSION_KEYS.load().get(translation).copied().flatten()
+}
+
+#[test]
+fn admission_keys_require_one_exact_native_registration() {
+    let mut keys = AdmissionKeys::default();
+    insert_admission_key(
+        &mut keys,
+        "effect.example.parts.value",
+        "example:parts.value",
+    );
+    assert_eq!(
+        keys.get("effect.example.parts.value"),
+        Some(&Some("example:parts.value"))
+    );
+    assert!(!keys.contains_key("effect.example.parts"));
+    insert_admission_key(
+        &mut keys,
+        "effect.example.parts.value",
+        "example.parts:value",
+    );
+    assert_eq!(keys.get("effect.example.parts.value"), Some(&None));
+}
+
 static HEAL_POLICIES: LazyLock<ArcSwap<FxHashMap<String, abi::CustomEffectHealFn>>> =
     LazyLock::new(|| ArcSwap::from_pointee(FxHashMap::default()));
 static HAS_HEAL_POLICIES: AtomicBool = AtomicBool::new(false);
@@ -297,6 +338,7 @@ pub fn commit(entries: Vec<Registration>) {
     }
     let _guard = crate::lock(&COMMIT_LOCK);
     let mut callbacks = (**CALLBACKS.load()).clone();
+    let mut admission_keys = (**ADMISSION_KEYS.load()).clone();
     let mut heal_policies = (**HEAL_POLICIES.load()).clone();
     let mut heal_changed = false;
     for entry in entries {
@@ -327,6 +369,11 @@ pub fn commit(entries: Vec<Registration>) {
             fade_out_threshold_ticks: 0,
         };
         if let Some(effect) = register_custom_effect(definition) {
+            insert_admission_key(
+                &mut admission_keys,
+                effect.translation_key,
+                effect.minecraft_name,
+            );
             if entry.allows_full_hunger_food {
                 enable_full_hunger_food_use(effect);
             }
@@ -351,6 +398,7 @@ pub fn commit(entries: Vec<Registration>) {
         HAS_HEAL_POLICIES.store(has_heals, Ordering::Release);
     }
     let has_callbacks = !callbacks.is_empty();
+    ADMISSION_KEYS.store(Arc::new(admission_keys));
     CALLBACKS.store(Arc::new(callbacks));
     HAS_CALLBACKS.store(has_callbacks, Ordering::Release);
 }

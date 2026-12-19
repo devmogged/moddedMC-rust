@@ -9,6 +9,12 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] [Caramel Cube hit-spill](../tests/scenarios/alexscaves-caramel-cube-melted-combat.txt): accepted damage spawns size-scaled Melted Caramel, slows living non-Cube contact, and clears unsupported or expired puddles. The native case compares equal movement inputs, exact large-puddle expiry and support loss; the [stock Java case](../tests/client/alexscaves-caramel-cube-melted-combat.txt) sees the original-textured puddles and the same bare floor after expiry. Original Forge alpha fade and natural density remain unverified.
 - [x] Magnetic Caves generation: Galena strata, Galena Iron Ore, Neodymium deposits, Metal Swarf
 - [x] Magnets: Azure and Scarlet magnet fields and range, Magnetic Activators
+- [x] [Magnetizing potions](../tests/scenarios/alexscaves-magnetizing-potion.txt): brew Awkward with a Ferrouslime Ball, extend with redstone, and become susceptible to powered magnet fields after drinking. The [real Java case](../tests/client/alexscaves-magnetizing-potion.txt) checks paid stand clicks, the potion name and field-driven player motion. The original HUD icon is present when the local 2.0.2 release art is supplied.
+- [x] [Splash Magnetizing and Ferrouslime immunity](../tests/scenarios/alexscaves-magnetizing-delivery.txt): brew with gunpowder and throw the potion; ordinary mobs can be affected, but a Ferrouslime rejects it.
+- [x] [Lingering Magnetizing](../tests/scenarios/alexscaves-magnetizing-delivery.txt): brew the cloud form from the splash bottle with Dragon's Breath and confer the effect from its area.
+- [x] [Tipped Arrows of Magnetizing](../tests/scenarios/alexscaves-magnetizing-delivery.txt): craft the arrows and confer the effect on hit.
+- [ ] Magnetizing effect arcs when the effect starts and at the released interval.
+- [ ] Show the actual Magnetizing effect and duration on stock potion and tipped-arrow tooltips. The stock potion shows its correct name but currently reports no effects.
 - [x] Galena, Neodymium and Scrap Metal crafting, cooking and storage blocks
 - [x] Cave Maps charting their cave biome
 - [x] Ferrocave location and generation
