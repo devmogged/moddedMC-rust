@@ -1,5 +1,5 @@
 # Seed 12345, local 2.0.2 pack. The two actual Survival opens roll the
-# untouched tower tables; two ceiling planks are removed with a paid tool.
+# untouched tower tables; three ceiling planks are removed with a paid tool.
 seed 12345
 area -2662 -6 -1280 -2639 27 -1252
 properties gamemode=survival
@@ -8,6 +8,8 @@ gamerules deterministic
 start
 cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:respawn_radius 0
+cmd setworldspawn -2647 15 -1266
 cmd forceload add -2662 -1280 -2640 -1253
 cmd execute positioned -2260 -30 -1464 run locate structure alexscaves:licowitch_tower
 expect alexscaves:licowitch_tower is at \[-2640, ~, -1280\]
@@ -15,10 +17,13 @@ cmd execute if biome -2640 -30 -1280 alexscaves:candy_cavity if block -2651 9 -1
 expect ^Test passed$
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":15}
 cmd effect give TestClient minecraft:night_vision 120 0 true
 cmd tp TestClient -2649.5 9 -1262.5 90 34
 client wait_position {"pos":[-2649.5,9,-1262.5],"tolerance":0.15}
 client wait_chunks
+client wait_position {"pos":[-2649.5,9,-1262.5],"tolerance":0.15}
 client look_at {"pos":[-2650.04,9.60,-1262.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[-2651,9,-1263]}
 client screenshot {"name":"natural-licowitch-tower-barrel"}
@@ -30,7 +35,7 @@ cmd execute if data block -2651 9 -1263 Items[{id:"alexscaves:frostmint_spear"}]
 expect ^Test passed$
 client close_screen
 # Stage only the player in the intact upper room. The unobstructed
-# two-block route from below is opened by real Survival inputs.
+# three-block route from below is opened by real Survival inputs.
 cmd item replace entity TestClient hotbar.0 with minecraft:wooden_axe
 cmd tp TestClient -2646.5 15 -1265.5 45 -70
 client wait_position {"pos":[-2646.5,15,-1265.5],"tolerance":0.15}
@@ -44,15 +49,20 @@ client assert_result {"pointer":"/target/block_pos","equals":[-2647,19,-1266]}
 client-step 50 attack {"ticks":38}
 cmd execute if block -2647 19 -1266 minecraft:air if block -2648 19 -1265 minecraft:spruce_planks if block -2648 20 -1265 minecraft:chest
 expect ^Test passed$
-client look_at {"pos":[-2647.16,20.13,-1264.84]}
+client look_at {"pos":[-2647.20,20.13,-1264.84]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2648,19,-1266]}
+client-step 50 attack {"ticks":38}
+cmd execute if block -2648 19 -1266 minecraft:air if block -2648 19 -1265 minecraft:spruce_planks if block -2648 20 -1265 minecraft:chest
+expect ^Test passed$
+client look_at {"pos":[-2647.20,20.13,-1264.84]}
 client assert_result {"pointer":"/target/block_pos","equals":[-2648,19,-1265]}
 client-step 50 attack {"ticks":38}
-cmd execute if block -2648 19 -1265 minecraft:air if block -2648 19 -1266 minecraft:spruce_planks if block -2648 20 -1265 minecraft:chest
+cmd execute if block -2648 19 -1265 minecraft:air if block -2647 19 -1265 minecraft:spruce_planks if block -2648 20 -1265 minecraft:chest
 expect ^Test passed$
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
-expect following entity data: 2$
+expect following entity data: 3$
 client hotbar_select {"slot":8}
-client look_at {"pos":[-2647.16,20.13,-1264.84]}
+client look_at {"pos":[-2647.20,20.13,-1264.84]}
 client assert_result {"pointer":"/target/block_pos","equals":[-2648,20,-1265]}
 client-step 15 use {"ticks":1}
 client read_screen
@@ -69,7 +79,7 @@ restart
 client reconnect
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
-cmd execute if data entity TestClient Inventory[{id:"alexscaves:cave_tablet",components:{"minecraft:custom_data":{CaveBiome:"alexscaves:candy_cavity"}}}] unless data block -2648 20 -1265 Items[{id:"alexscaves:cave_tablet"}] if block -2647 19 -1266 minecraft:air if block -2648 19 -1265 minecraft:air if block -2648 19 -1266 minecraft:spruce_planks if data block -2658 9 -1266 {LootTable:"alexscaves:chests/licowitch_tower"}
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:cave_tablet",components:{"minecraft:custom_data":{CaveBiome:"alexscaves:candy_cavity"}}}] unless data block -2648 20 -1265 Items[{id:"alexscaves:cave_tablet"}] if block -2647 19 -1266 minecraft:air if block -2648 19 -1265 minecraft:air if block -2648 19 -1266 minecraft:air if block -2647 19 -1265 minecraft:spruce_planks if data block -2658 9 -1266 {LootTable:"alexscaves:chests/licowitch_tower"}
 expect ^Test passed$
 client assert_no_render_errors
 stop

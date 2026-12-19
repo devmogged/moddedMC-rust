@@ -25,7 +25,7 @@ bot use -2651 9 -1263 east
 await-cmd 12 ^Test passed$ && execute if data block -2651 9 -1263 Items[0] unless data block -2651 9 -1263 LootTable if data block -2648 20 -1265 {LootTable:"alexscaves:chests/licowitch_tower_secret"}
 await-cmd 12 ^Test passed$ && execute if data block -2651 9 -1263 Items[{id:"alexscaves:frostmint_spear"}]
 bot inventory-close
-# From the intact room below, make two paid cuts along the diagonal to
+# From the intact room below, make three paid cuts along the diagonal to
 # the sealed chest. No foot or head position is inside the cave ceiling.
 await-cmd 12 ^Test passed$ && execute if block -2647 14 -1266 minecraft:spruce_planks if block -2647 15 -1266 minecraft:air if block -2647 16 -1266 minecraft:air if block -2647 19 -1266 minecraft:spruce_planks if block -2648 19 -1265 minecraft:spruce_planks
 cmd tp explorer -2646.5 15 -1265.5 45 -70
@@ -35,11 +35,15 @@ bot dig start -2647 19 -1266 down
 wait 0.8
 bot dig finish
 await-cmd 12 ^Test passed$ && execute if block -2647 19 -1266 minecraft:air if block -2648 19 -1265 minecraft:spruce_planks if block -2648 20 -1265 minecraft:chest
+bot dig start -2648 19 -1266 down
+wait 0.8
+bot dig finish
+await-cmd 12 ^Test passed$ && execute if block -2648 19 -1266 minecraft:air if block -2648 19 -1265 minecraft:spruce_planks
 bot dig start -2648 19 -1265 down
 wait 0.8
 bot dig finish
-await-cmd 12 ^Test passed$ && execute if block -2648 19 -1265 minecraft:air if block -2648 20 -1265 minecraft:chest if block -2648 19 -1266 minecraft:spruce_planks
-await-cmd 12 following entity data: 2$ && data get entity explorer Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 12 ^Test passed$ && execute if block -2648 19 -1265 minecraft:air if block -2648 20 -1265 minecraft:chest if block -2647 19 -1265 minecraft:spruce_planks
+await-cmd 12 following entity data: 3$ && data get entity explorer Inventory[{Slot:0b}].components."minecraft:damage"
 bot hotbar 8
 bot use -2648 20 -1265 down
 await-cmd 12 ^Test passed$ && execute if data block -2648 20 -1265 Items[0] if data block -2648 20 -1265 Items[3] unless data block -2648 20 -1265 LootTable
@@ -55,7 +59,7 @@ stop
 start
 cmd forceload add -2662 -1280 -2640 -1253
 await-cmd 90 ^Test passed$ && execute if loaded -2651 9 -1263 if loaded -2648 20 -1265
-await-cmd 15 ^Test passed$ && execute if block -2647 19 -1266 minecraft:air if block -2648 19 -1265 minecraft:air if block -2648 19 -1266 minecraft:spruce_planks if data block -2651 9 -1263 Items[0] unless data block -2651 9 -1263 LootTable if data block -2648 20 -1265 Items[3] unless data block -2648 20 -1265 LootTable if data block -2658 9 -1266 {LootTable:"alexscaves:chests/licowitch_tower"} unless data block -2658 9 -1266 Items[0]
+await-cmd 15 ^Test passed$ && execute if block -2647 19 -1266 minecraft:air if block -2648 19 -1265 minecraft:air if block -2648 19 -1266 minecraft:air if block -2647 19 -1265 minecraft:spruce_planks if data block -2651 9 -1263 Items[0] unless data block -2651 9 -1263 LootTable if data block -2648 20 -1265 Items[3] unless data block -2648 20 -1265 LootTable if data block -2658 9 -1266 {LootTable:"alexscaves:chests/licowitch_tower"} unless data block -2658 9 -1266 Items[0]
 botstart explorer
 await 30 \[bot\] joined as explorer
 await-cmd 12 ^Test passed$ && execute if data entity explorer Inventory[{id:"alexscaves:cave_tablet",components:{"minecraft:custom_data":{CaveBiome:"alexscaves:candy_cavity"}}}] unless data block -2648 20 -1265 Items[{id:"alexscaves:cave_tablet"}]
