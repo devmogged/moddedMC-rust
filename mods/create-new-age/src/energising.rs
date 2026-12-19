@@ -551,7 +551,7 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
     let Some(book) = crate::energising_recipes::current() else {
         return Proposal::Pass;
     };
-    let Some(recipe) = book.matching(id) else {
+    let Some(recipe) = book.matching(id, offer.stack) else {
         return Proposal::Pass;
     };
     recipe_proposal(offer.held, k.tier, tag, stack, recipe)

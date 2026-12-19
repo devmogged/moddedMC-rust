@@ -1,6 +1,6 @@
 {
   "type": "create_new_age:energising",
-  "ingredients": [{"item": "minecraft:recovery_compass"}],
+  "ingredients": [{"type": "neoforge:intersection","children": [{"item": "minecraft:recovery_compass"},{"type": "neoforge:components","items": "minecraft:recovery_compass","components": {"minecraft:custom_data": {"processing_input": 19}}}]}],
   "energy_needed": 100,
   "results": [
     {"id": "minecraft:quartz", "count": 30, "chance": 0.5, "components": {

@@ -1,0 +1,22 @@
+{
+  "type": "create_new_age:energising",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "items": "minecraft:recovery_compass",
+      "components": {
+        "minecraft:custom_data": {
+          "processing_input": 777
+        }
+      },
+      "strict": true
+    }
+  ],
+  "energy_needed": 100,
+  "results": [
+    {
+      "id": "minecraft:clay_ball",
+      "count": 1
+    }
+  ]
+}

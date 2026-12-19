@@ -86,6 +86,23 @@ impl<'a> RecipeEnvelope<'a> {
     }
 }
 
+pub(crate) fn recipe_input(
+    raw: &serde_json::Value,
+    tags: &mut impl FnMut(&str) -> Vec<String>,
+) -> Option<moddedmc_processing_ingredients::RecipeInput> {
+    moddedmc_processing_ingredients::RecipeInput::compile(
+        raw,
+        tags,
+        ingredient_items,
+        |source, stacks| {
+            let mut stack = result_template(source.get("id")?.as_str()?, source.get("components"))?;
+            stack.insert("count".into(), fastnbt::Value::Int(1));
+            let bytes = fastnbt::to_bytes(&stack).ok()?;
+            (stacks.info(&bytes)?.count == 1).then_some(bytes)
+        },
+    )
+}
+
 pub(crate) fn result_template(
     id: &str,
     components: Option<&serde_json::Value>,

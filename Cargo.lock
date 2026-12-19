@@ -272,6 +272,7 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "moddedmc-processing-ingredients",
  "moddedmc-processing-results",
  "rustc-hash",
  "serde",
@@ -320,6 +321,7 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "moddedmc-processing-ingredients",
  "serde",
  "serde_json",
 ]
@@ -330,6 +332,7 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "moddedmc-processing-ingredients",
  "moddedmc-processing-results",
  "moddedmc-startup-settings",
  "rand 0.9.5",
@@ -357,6 +360,7 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "moddedmc-processing-ingredients",
  "moddedmc-processing-results",
  "moddedmc-startup-settings",
  "serde",
@@ -1062,6 +1066,15 @@ dependencies = [
  "sha2",
  "toml",
  "zip",
+]
+
+[[package]]
+name = "moddedmc-processing-ingredients"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
+ "serde_json",
 ]
 
 [[package]]

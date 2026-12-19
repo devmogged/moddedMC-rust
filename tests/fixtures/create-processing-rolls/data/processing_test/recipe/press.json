@@ -1,6 +1,6 @@
 {
   "type": "create:pressing",
-  "ingredients": [{"item": "minecraft:recovery_compass"}],
+  "ingredients": [{"type": "neoforge:components","items": "minecraft:recovery_compass","components": {"minecraft:custom_data": {"processing_input": 19}},"strict": true}],
   "results": [
     {"id": "minecraft:paper", "components": {
       "minecraft:custom_data": {"processing_marker": 17},

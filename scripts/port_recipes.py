@@ -318,7 +318,29 @@ def machine_codec_module(rules):
     if selected := selected_machine_codec(rules):
         codec, family, ingredient, result = selected
         level_rule = "Positive" if codec == "charging" else "NonNegative"
+        ordinary_input = """|raw, tags| {
+            let mut ids = std::collections::HashSet::new();
+            append_ingredient(raw, tags, &mut ids);
+            Some(ids.into_iter().collect())
+        }""" if codec == "create_processing" else "ingredient_items"
         template = f"""
+pub(crate) fn recipe_input(
+    raw: &serde_json::Value,
+    tags: &mut impl FnMut(&str) -> Vec<String>,
+) -> Option<moddedmc_processing_ingredients::RecipeInput> {{
+    moddedmc_processing_ingredients::RecipeInput::compile(
+        raw,
+        tags,
+        {ordinary_input},
+        |source, stacks| {{
+            let mut stack = result_template(source.get("id")?.as_str()?, source.get("components"))?;
+            stack.insert("count".into(), fastnbt::Value::Int(1));
+            let bytes = fastnbt::to_bytes(&stack).ok()?;
+            (stacks.info(&bytes)?.count == 1).then_some(bytes)
+        }},
+    )
+}}
+
 pub(crate) fn result_template(
     id: &str,
     components: Option<&serde_json::Value>,
