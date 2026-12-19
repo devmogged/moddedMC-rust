@@ -876,6 +876,7 @@ impl TrainRuntime {
                     return false;
                 };
                 schedule.paused = true;
+                schedule.signal_wait_seconds = 0;
                 schedule.clear_reservations();
                 station::write(world, &data)
             });
@@ -1261,9 +1262,12 @@ impl TrainRuntime {
             });
             if scheduled && let (Some((_, network)), Some(signals)) = (&self.network, &mut signals)
             {
-                let parked = super::schedule::ParkedRouteCosts::snapshot(network, trains, |id| {
-                    self.drivers.contains_key(&id)
-                });
+                let traffic = super::schedule::RouteTrafficCosts::snapshot(
+                    network,
+                    trains,
+                    |id| self.drivers.contains_key(&id),
+                    &self.schedules,
+                );
                 let mut docks: HashMap<_, _> = trains
                     .iter()
                     .filter_map(|train| train.dock().map(|dock| (dock.clone(), train.id)))
@@ -1290,7 +1294,7 @@ impl TrainRuntime {
                         train,
                         super::schedule::NamedRouteTraffic {
                             docks: &docks,
-                            endpoints: &parked,
+                            endpoints: &traffic,
                         },
                     ) || runner.prepare_mail(world, content, time, network, train);
                     let available = train
@@ -1309,7 +1313,7 @@ impl TrainRuntime {
                         .and_then(|dock| self.stations.get(dock))
                         .copied();
                     let (mut changed, travelled) = runner.tick(
-                        world, content, time, network, signals, train, available, station, &parked,
+                        world, content, time, network, signals, train, available, station, &traffic,
                     );
                     if travelled {
                         occupancy_changed |= signals.update_train(train);
