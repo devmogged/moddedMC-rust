@@ -112,7 +112,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Reclaimed train schedule progress. The release carries the active itinerary entry on the returned item, resumes it when reinstalled, and lets the player reset to the first entry in the editor.
 - [ ] Train cross-signal route reservations. The release reserves the signal sections along the chosen path through a junction, releasing the claims as the train advances or cancels navigation.
   A [scheduled train checks its selected exit](../tests/scenarios/create-train-cross-signal-selected-exit.txt) and reserves the sections leading to it, leaving the alternate exit's own signal green. The [Java case](../tests/client/create-train-cross-signal-selected-exit.txt) checks the visible reserved lamp, an ordinary restart, and arrival. Competing live trains and immediate cold rendering remain open verification cases.
-- [ ] Pause and resume a train schedule with manual takeover. The release pauses the schedule when a player takes the controls and resumes the retained itinerary when the player next uses the seated conductor.
+- [x] Pause and resume a train schedule with manual takeover. The release pauses the schedule when a player takes the controls and resumes the retained itinerary when the player next uses the seated conductor.
 - [ ] Palettes and doors
   - Server checks cover [station direction and manual toggles](../tests/scenarios/create-train-door-controls.txt), [floor settings](../tests/scenarios/create-elevator-door-controls.txt) and [paired sliding doors](../tests/scenarios/create-moving-sliding-doors.txt) through assembly and restart.
 - [ ] Client parity: models, ponder, sounds
