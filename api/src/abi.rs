@@ -3294,6 +3294,10 @@ pub const ENTITY_NO_MOD_EQUIPMENT: u32 = 32768;
 /// A live vanilla zombie villager ready to begin curing (weak and not already
 /// converting). Older hosts leave the bit clear; this check never starts a cure.
 pub const ENTITY_ZOMBIE_CURE_READY: u32 = 1 << 16;
+/// A live native non-player living entity in its own burning state.
+pub const ENTITY_NONPLAYER_BURNING: u32 = 1 << 17;
+/// A live native non-player living entity in its own sprinting state.
+pub const ENTITY_NONPLAYER_SPRINTING: u32 = 1 << 18;
 
 pub const INTERACTION: &str = "moddedmc:interaction";
 
