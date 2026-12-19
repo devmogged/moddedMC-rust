@@ -4409,6 +4409,21 @@ pub fn transfer_inventory(
     )
 }
 
+/// Reuse the existing player/destination settlement for an explicit carried
+/// slot debit with no open menu. The destination must share the player's save.
+pub fn transfer_carried_deposit(
+    world: &World,
+    player: &Player,
+    moved: &ItemStack,
+    end: &crate::containers::PlayerEnd,
+    target: crate::containers::MenuTarget<'_>,
+) -> bool {
+    matches!(
+        end,
+        crate::containers::PlayerEnd::Deposit { slot: Some(_), .. }
+    ) && settle_inventory::<true>(world, player, None, moved, end, target, None)
+}
+
 fn append_device(slots: &mut Vec<Edit>, device: Edit) -> Option<()> {
     if device.expected.is_empty()
         || device.expected.item != device.replacement.item

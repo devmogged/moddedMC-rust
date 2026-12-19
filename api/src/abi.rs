@@ -6085,6 +6085,30 @@ const _: () = {
     assert!(size_of::<NativeInventoryTransferV2>() == 4 * word);
 };
 
+/// Extends v2 with a physical carried-source deposit without an open menu.
+#[repr(C)]
+pub struct NativeInventoryTransferV3 {
+    pub base: NativeInventoryTransferV2,
+    /// Supply one loaded storage endpoint in the same save, an exact carried
+    /// slot (0..=35 or offhand 40) and its full preimage.
+    pub deposit_carried: unsafe extern "C" fn(
+        world: WorldRef,
+        player: PlayerRef,
+        native: *const LinkedItemSlot,
+        cell: *const ContentEntityEdit,
+        moved: Str,
+        source_slot: u8,
+        source: Str,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(NativeInventoryTransferV3, base) == 0);
+    assert!(std::mem::offset_of!(NativeInventoryTransferV3, deposit_carried) == 4 * word);
+    assert!(size_of::<NativeInventoryTransferV3>() == 5 * word);
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
