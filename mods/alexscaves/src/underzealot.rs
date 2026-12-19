@@ -275,6 +275,16 @@ struct Pack {
     separated: u8,
 }
 
+impl Pack {
+    fn leave_live(&mut self, own: Member) {
+        packs(|packs| {
+            packs.leave(own);
+            packs.0.insert(own, Node::default());
+        });
+        self.separated = 0;
+    }
+}
+
 impl Drop for Pack {
     fn drop(&mut self) {
         if let Some(own) = self.own.take() {
@@ -310,10 +320,27 @@ impl StatefulGoal for Pack {
         else {
             return;
         };
-        let Some(node) = packs(|packs| packs.0.get(&own).cloned()) else {
+        let Some((node, leader)) = packs(|packs| {
+            let node = packs.0.get(&own)?.clone();
+            let leader = node.before.map(|_| packs.chain(own)[0]);
+            Some((node, leader))
+        }) else {
             return;
         };
         if let Some(before) = node.before {
+            // AnimalJoinPackGoal checks the current top leader's validity.
+            // Underzealot leaders are valid only while alive and carrying.
+            if !leader.is_some_and(|head| {
+                by_member(world, head, |lead| {
+                    (lead.flags() & ENTITY_ALIVE != 0)
+                        .then(|| carried(world, lead))
+                        .flatten()
+                })
+                .is_some()
+            }) {
+                self.leave_live(own);
+                return;
+            }
             let near = by_member(world, before, |prior| {
                 Some(
                     prior.flags() & ENTITY_ALIVE != 0
@@ -328,11 +355,7 @@ impl StatefulGoal for Pack {
                 self.separated.saturating_add(1)
             };
             if self.separated >= 60 {
-                packs(|packs| {
-                    packs.leave(own);
-                    packs.0.insert(own, Node::default());
-                });
-                self.separated = 0;
+                self.leave_live(own);
             }
             return;
         }
