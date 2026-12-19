@@ -2383,6 +2383,91 @@ unsafe extern "C" fn mob_explosion(
     true
 }
 
+unsafe extern "C" fn fluid_transparent_mob_explosion(
+    raw: abi::EntityRef,
+    power: f32,
+    stop_tag: Str,
+) -> bool {
+    use pumpkin_core::world::explosion::ExplosionInteraction;
+    if !valid_explosion_power(power) || !(1..=256).contains(&stop_tag.len) || stop_tag.ptr.is_null()
+    {
+        return false;
+    }
+    // SAFETY: the source and tag are borrowed only for this synchronous call.
+    let (Some(source), Ok(stop_tag)) = (unsafe { crate::content::entity(raw) }, unsafe {
+        std::str::from_utf8(stop_tag.bytes())
+    }) else {
+        return false;
+    };
+    if source.get_living_entity().is_none()
+        || source.get_player().is_some()
+        || !crate::valid_resource_id(stop_tag)
+    {
+        return false;
+    }
+    let actor = source.get_entity();
+    let world = actor.world.load_full();
+    if !actor.is_alive()
+        || world
+            .get_entity_by_id(actor.entity_id)
+            .is_none_or(|current| {
+                !ptr::eq(ptr::from_ref(current.get_entity()), ptr::from_ref(actor))
+            })
+    {
+        return false;
+    }
+    let bounds = actor.bounding_box.load();
+    let feet = actor.pos.load();
+    let Some(position) = finite(abi::Vec3([
+        feet.x,
+        f64::midpoint(bounds.min.y, bounds.max.y),
+        feet.z,
+    ])) else {
+        return false;
+    };
+    if !world.is_loaded(&BlockPos::floored(position.x, position.y, position.z)) {
+        return false;
+    }
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    if !server
+        .worlds
+        .load()
+        .iter()
+        .any(|live| Arc::ptr_eq(live, &world))
+    {
+        return false;
+    }
+    let generation = server.datapack_manager.generation();
+    let Some(tags) = crate::tags::resolve_with_manager(&server.datapack_manager, "block", stop_tag)
+    else {
+        return false;
+    };
+    if !(1..=4096).contains(&tags.len()) {
+        return false;
+    }
+    let Some(stops) = tags
+        .iter()
+        .map(|id| Block::from_registry_key(id).map(|block| block.id))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    if generation != server.datapack_manager.generation() {
+        return false;
+    }
+    let blast = Explosion::new(
+        power,
+        position,
+        world.get_block_interaction(ExplosionInteraction::Mob),
+    )
+    .with_source(source)
+    .with_fluid_transparent_rays(stops);
+    world.run_explosion(&blast);
+    true
+}
+
 unsafe extern "C" fn queue_mob_explosion(
     raw: WorldRef,
     id: *const [u8; 16],
@@ -2676,6 +2761,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     custom_effect_policy: crate::custom_effects::policy,
     set_living_health: crate::custom_effects::set_living_health,
     spawn_registered_cloud,
+    fluid_transparent_mob_explosion,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {

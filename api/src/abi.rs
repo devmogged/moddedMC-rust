@@ -4310,6 +4310,8 @@ pub struct EffectsV1 {
     /// Publish a cloud applying a registered effect, never loading an absent chunk.
     pub spawn_registered_cloud:
         unsafe extern "C" fn(WorldRef, Vec3, Str, *const RegisteredCloudSpec) -> bool,
+    /// Direct living mob, bounded power, and a block tag that stops the rays.
+    pub fluid_transparent_mob_explosion: unsafe extern "C" fn(EntityRef, f32, Str) -> bool,
 }
 
 /// Bounded lifetime, radius and timed status for one native registered-effect cloud.

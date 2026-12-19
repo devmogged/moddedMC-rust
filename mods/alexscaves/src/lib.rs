@@ -60,6 +60,7 @@ mod magnetic_light;
 mod magnetic_nodes;
 mod marine_snow;
 mod melted_caramel;
+mod mine_guardian;
 mod mob_catalog;
 mod muck;
 mod neodymium;
@@ -169,6 +170,7 @@ impl Mod for AlexsCaves {
         candicorn::require()?;
         aquatic_life::require(content)?;
         actor_catalog::require()?;
+        mine_guardian::require(content)?;
         vessels::require()?;
         submarine::require()?;
         submarine_assembly::require(content)?;
@@ -300,6 +302,7 @@ impl Mod for AlexsCaves {
         sea_pig::register(registry)?;
         aquatic_life::register(registry)?;
         actor_catalog::register(registry)?;
+        mine_guardian::register(registry)?;
         vessels::register(registry)?;
         submarine::register(registry)?;
         submarine_assembly::register(registry)?;
