@@ -55,6 +55,7 @@ mod magnet;
 mod magnetic_light;
 mod magnetic_nodes;
 mod marine_snow;
+mod melted_caramel;
 mod mob_catalog;
 mod muck;
 mod neodymium;

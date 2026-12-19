@@ -1,0 +1,77 @@
+# Real Survival hits make large Cube puddles. The native world steps their real
+# lifetime, and a removed support does not leave an invisible slow zone behind.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty hard
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 40 ^Test passed$ && execute if loaded 1032 150 1032
+cmd fill 1027 149 1027 1037 149 1037 minecraft:stone
+cmd fill 1027 150 1027 1037 155 1037 minecraft:air
+botstart explorer
+await 20 \[bot\] joined as explorer
+bot physics manual
+cmd gamemode survival explorer
+cmd tp explorer 1032.5 150 1035.25 180 0
+await 12 \[bot\] teleported to .*1032\.5.*1035\.25
+cmd setblock 1031 150 1032 minecraft:dispenser[facing=east]
+cmd item replace block 1031 150 1032 container.0 with alexscaves:spawn_egg_caramel_cube
+cmd setblock 1031 151 1032 minecraft:redstone_block
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:caramel_cube]
+cmd tag @e[type=alexscaves:caramel_cube,limit=1] add caramel_parent
+# Select the release's largest size on an actual egg-minted actor, not a forged ID.
+cmd data merge entity @e[tag=caramel_parent,limit=1] {NoAI:1b,PersistenceRequired:1b,Pos:[1032.5d,150d,1032.5d],Motion:[0d,0d,0d]}
+cmd data modify entity @e[tag=caramel_parent,limit=1] data.moddedmc.state set value [B;1b,2b]
+cmd setblock 1031 151 1032 minecraft:air
+cmd setblock 1031 150 1032 minecraft:air
+await-cmd 10 ^The value of attribute Max Health for entity Slime is 16(?:\.0+)?$ && attribute @e[tag=caramel_parent,limit=1] minecraft:max_health get
+cmd data merge entity @e[tag=caramel_parent,limit=1] {Health:16f}
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:melted_caramel]
+cmd tick freeze
+bot attack minecraft:slime 1032.5 150 1032.5
+await 8 \[bot\] did: attack
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:melted_caramel,nbt={data:{moddedmc:{native_actor_type:"alexscaves:melted_caramel",native_actor_physics:1b}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=caramel_parent,nbt={Health:15f}]
+# Prime native contact on two actual living bodies given the same later motion;
+# the control walks outside the puddles. No potion effect or replacement block.
+cmd tag @e[type=alexscaves:melted_caramel,sort=nearest,limit=1] add caramel_measure
+cmd tp @e[tag=caramel_measure,limit=1] 1030.5 150 1030.5
+cmd execute at @e[tag=caramel_measure,limit=1] run summon minecraft:pig ~ ~ ~ {NoGravity:1b,Tags:["puddle_contact"]}
+cmd execute at @e[tag=caramel_measure,limit=1] run summon minecraft:pig ~ ~ ~4 {NoGravity:1b,Tags:["puddle_control"]}
+# Leave effective AI enabled: NoAI turns off native travel as well as navigation.
+cmd attribute @e[tag=puddle_contact,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=puddle_control,limit=1] minecraft:movement_speed base set 0
+cmd tick step 1
+wait 0.4
+cmd data merge entity @e[tag=puddle_contact,limit=1] {Motion:[1d,0d,0d]}
+cmd data merge entity @e[tag=puddle_control,limit=1] {Motion:[1d,0d,0d]}
+cmd tick step 1
+wait 0.4
+# Read both authoritative horizontal coordinates directly so a failing
+# comparison identifies the contact or the untreated movement independently.
+cmd data get entity @e[tag=puddle_contact,limit=1] Pos[0]
+cmd data get entity @e[tag=puddle_control,limit=1] Pos[0]
+await 5 following entity data: 1030\.[5-7]\d*d$
+await 5 following entity data: 1031\.[4-9]\d*d$
+# The large-puddle lifetime is independent of wall time and includes tick 120.
+cmd tick step 48
+wait 3
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:melted_caramel]
+cmd tick step 70
+wait 4
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:melted_caramel]
+cmd tick step 1
+wait 0.4
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:melted_caramel]
+# A second independent hit creates new puddles, then support removal dries them
+# immediately instead of waiting the full size-derived lifetime.
+bot attack minecraft:slime 1032.5 150 1032.5
+await 8 \[bot\] did: attack
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:melted_caramel]
+cmd fill 1030 149 1030 1034 149 1034 minecraft:air
+cmd tick step 1
+wait 0.4
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:melted_caramel]
+reject-log (?i)panicked|failed to register|missing dependencies
+bot quit
+stop

@@ -37,6 +37,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::submarine::actor_event(&event) {
             return true;
         }
+        if crate::melted_caramel::actor_event(&event) {
+            return false;
+        }
         crate::abyssal_waves::actor_event(&event);
         crate::abyssal_water_bolt::actor_event(&event)
     })?;
@@ -47,6 +50,10 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         }
         if definition.id == crate::abyssal_waves::ID {
             crate::abyssal_waves::register(registry, definition.width, definition.height)?;
+            continue;
+        }
+        if definition.id == crate::melted_caramel::ID {
+            crate::melted_caramel::register(registry, definition.width, definition.height)?;
             continue;
         }
         types.register::<Spawn>(
