@@ -108,85 +108,6 @@ pub(crate) fn open(world: World<'_>, player: &Player<'_>, pos: Pos) -> Option<()
     (view.upgrade_slots < 2 || api.routes.enable(player, menu, view.menu_id())).then_some(())
 }
 
-/// The stock gauge exchanges a single ordinary bucket. Refuse components we
-/// cannot preserve and stacks whose result would need a second destination.
-fn ordinary_bucket(item: &Compound) -> Option<&str> {
-    if item.get("count") != Some(&Value::Int(1))
-        || item.keys().any(|key| match key.as_str() {
-            "count" | "id" => false,
-            "components" => !matches!(&item[key], Value::Compound(parts) if parts.is_empty()),
-            _ => true,
-        })
-    {
-        return None;
-    }
-    filters::item_id(item)
-}
-
-type CursorExchange = (String, bool, Vec<u8>, Vec<columns::Change>);
-
-fn plan_cursor(column: Column, raw: &[u8], item: &Compound) -> Option<CursorExchange> {
-    if item.get("count") != Some(&Value::Int(1)) {
-        return None;
-    }
-    let (stored_fluid, stored, capacity) = column.total()?;
-    if let Some((fluid, result, insert)) = ordinary_bucket(item).and_then(|bucket| {
-        let registry = fluid_world::require_registration().ok()?;
-        if bucket == EMPTY_BUCKET {
-            Some((
-                stored_fluid.to_owned(),
-                filled_bucket(registry, stored_fluid)?,
-                false,
-            ))
-        } else {
-            Some((
-                bucket_fluid(registry, bucket)?,
-                EMPTY_BUCKET.to_owned(),
-                true,
-            ))
-        }
-    }) {
-        if let (BUCKET, edits) = column.exchange(&fluid, BUCKET, insert)? {
-            return Some((fluid, insert, stack(&result)?, edits));
-        }
-        return None;
-    }
-
-    let provider = item_fluid::for_item(filters::item_id(item)?)?;
-    let tanks = provider.tanks(raw)?;
-    // A Storage column stores one bare fluid ID. Never discard provider fluid
-    // components or reinterpret an occupied, incompatible container as empty.
-    let (fluid, insert, limit) = if let Some(fluid) = tanks.iter().find_map(|t| t.fluid.as_ref()) {
-        if !fluid.components.is_empty() || (stored != 0 && stored_fluid != fluid.id) {
-            return None;
-        }
-        (fluid.clone(), true, capacity.saturating_sub(stored))
-    } else {
-        (
-            item_fluid::Fluid {
-                id: stored_fluid.to_owned(),
-                components: Vec::new(),
-            },
-            false,
-            stored,
-        )
-    };
-    if !valid_fluid(&fluid.id)
-        || fluid_world::require_registry()
-            .ok()?
-            .registry_id(&fluid.id)
-            .is_none()
-    {
-        return None;
-    }
-    let (amount, replacement) = provider.plan(raw, &fluid, limit, !insert)?;
-    if decode_stack(&replacement)?.get("count") != Some(&Value::Int(1)) {
-        return None;
-    }
-    let (moved, edits) = column.exchange(&fluid.id, amount, insert)?;
-    (moved == amount).then_some((fluid.id, insert, replacement, edits))
-}
-
 pub(crate) fn exchange_cursor(
     world: World<'_>,
     player: &Player<'_>,
@@ -215,7 +136,7 @@ pub(crate) fn exchange_cursor(
         return None;
     }
     let item = decode_stack(&cursor)?;
-    let (fluid, insert, result, edits) = plan_cursor(column, &cursor, &item)?;
+    let (fluid, insert, result, edits) = queue::plan_cursor(column, &item)?;
     let selected = physical.slots.get(usize::from(physical.selected))?;
     let participants = columns::changes(&edits);
     if !multi_entity_cas::require_menu().ok()?.compare(
@@ -360,12 +281,12 @@ mod tests {
     #[test]
     fn gauge_refuses_stacked_or_component_bearing_buckets() {
         let mut item = decode_stack(&stack("minecraft:water_bucket").unwrap()).unwrap();
-        assert_eq!(ordinary_bucket(&item), Some("minecraft:water_bucket"));
+        assert!(queue::unmodified_single_stack(&item));
         item.insert("count".into(), Value::Int(2));
-        assert_eq!(ordinary_bucket(&item), None);
+        assert!(!queue::unmodified_single_stack(&item));
         item.insert("count".into(), Value::Int(1));
         item.insert("components".into(), Value::Compound(Compound::new()));
-        assert_eq!(ordinary_bucket(&item), Some("minecraft:water_bucket"));
+        assert!(queue::unmodified_single_stack(&item));
         item.insert(
             "components".into(),
             Value::Compound(Compound::from([(
@@ -373,10 +294,10 @@ mod tests {
                 Value::Compound(Compound::new()),
             )])),
         );
-        assert_eq!(ordinary_bucket(&item), None);
+        assert!(!queue::unmodified_single_stack(&item));
         let mut empty = decode_stack(&stack(EMPTY_BUCKET).unwrap()).unwrap();
-        assert_eq!(ordinary_bucket(&empty), Some(EMPTY_BUCKET));
+        assert!(queue::unmodified_single_stack(&empty));
         empty.insert("count".into(), Value::Int(2));
-        assert_eq!(ordinary_bucket(&empty), None);
+        assert!(!queue::unmodified_single_stack(&empty));
     }
 }
