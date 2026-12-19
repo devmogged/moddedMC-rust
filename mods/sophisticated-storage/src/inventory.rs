@@ -104,8 +104,8 @@ impl Inventory {
             let stack = match stack {
                 Some(raw) => {
                     let stack = decode_stack(raw)?;
-                    if let Some(reserved) = locking::reserved(&self.entity, index)
-                        && !matches!(stack.get("id"), Some(Value::String(id)) if id == reserved)
+                    if locking::reserved(&self.entity, index).is_some()
+                        && !locking::matches_reserved(&self.entity, index, &stack)
                     {
                         return None;
                     }
@@ -202,14 +202,14 @@ impl Inventory {
             if !self.has_item(id) {
                 return None;
             }
-            locking::reserves_slots(&self.entity).then(|| id.clone())
+            locking::reserves_slots(&self.entity).then(|| offered.clone())
         } else {
             None
         };
         let allowed = |index| {
             restricted
-                .as_deref()
-                .is_none_or(|id| locking::reserved(&self.entity, index) == Some(id))
+                .as_ref()
+                .is_none_or(|sample| locking::matches_reserved(&self.entity, index, sample))
         };
         let mut last = None;
         for (index, stack) in self.slots.iter_mut().enumerate() {
@@ -304,11 +304,9 @@ impl Inventory {
         let Value::Int(count) = *item.get("count")? else {
             return None;
         };
-        let Value::String(id) = item.get("id")? else {
-            return None;
-        };
+        crate::filters::item_id(&item)?;
         let reserved = locking::reserved(&self.entity, index);
-        if reserved.is_some_and(|reserved| id != reserved) {
+        if reserved.is_some() && !locking::matches_reserved(&self.entity, index, &item) {
             return None;
         }
         let limit = i32::try_from(limit).ok()?;
@@ -483,7 +481,7 @@ impl Inventory {
                     }
                     None => {
                         !locking::reserves_slots(&self.entity)
-                            || locking::reserved(&self.entity, index) == Some(id)
+                            || locking::matches_reserved(&self.entity, index, template)
                     }
                 })
     }
