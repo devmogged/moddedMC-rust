@@ -222,37 +222,51 @@ pub(crate) fn extract(
         return None;
     }
     access(world, kinetics, pos, simulate, |body| {
-        let mut stack = None;
-        let mut total = 0;
-        let mut limit = amount;
-        'blocks: for block in &mut body.block_list {
-            let entry = body.palette.get(block.palette_index())?;
-            let Some(tag) = &mut block.nbt else { continue };
-            for slot in 0..slot_count(entry) {
-                let matches = |item: &Value| {
-                    accepts.is_none_or(|accepts| accepts(item))
-                        && stack
-                            .as_ref()
-                            .is_none_or(|first| same_item(first, item, true))
-                };
-                let Some(sample) = take_slot(entry, tag, slot, 1, true, matches) else {
-                    continue;
-                };
-                if stack.is_none() {
-                    let info = STACKS.get()?.info(&fastnbt::to_bytes(&sample).ok()?)?;
-                    limit = limit.min(info.max_count as i32);
-                }
-                if let Some(item) = take_slot(entry, tag, slot, limit - total, simulate, matches) {
-                    total += count(&item);
-                    stack = Some(item);
-                    if total == limit {
-                        break 'blocks;
-                    }
+        extract_mounted(body, amount, simulate, accepts)
+    })
+}
+
+// The released ItemHelper UPTO path is shared by portable storage and
+// mounted dispensing; private nine-slot inventories are not exposed here.
+pub(crate) fn extract_mounted(
+    body: &mut Blocks,
+    amount: i32,
+    simulate: bool,
+    accepts: Option<&dyn Fn(&Value) -> bool>,
+) -> Option<Value> {
+    if amount <= 0 {
+        return None;
+    }
+    let mut stack = None;
+    let mut total = 0;
+    let mut limit = amount;
+    'blocks: for block in &mut body.block_list {
+        let entry = body.palette.get(block.palette_index())?;
+        let Some(tag) = &mut block.nbt else { continue };
+        for slot in 0..slot_count(entry) {
+            let matches = |item: &Value| {
+                accepts.is_none_or(|accepts| accepts(item))
+                    && stack
+                        .as_ref()
+                        .is_none_or(|first| same_item(first, item, true))
+            };
+            let Some(sample) = take_slot(entry, tag, slot, 1, true, matches) else {
+                continue;
+            };
+            if stack.is_none() {
+                let info = STACKS.get()?.info(&fastnbt::to_bytes(&sample).ok()?)?;
+                limit = limit.min(info.max_count as i32);
+            }
+            if let Some(item) = take_slot(entry, tag, slot, limit - total, simulate, matches) {
+                total += count(&item);
+                stack = Some(item);
+                if total == limit {
+                    break 'blocks;
                 }
             }
         }
-        stack.map(|item| with_count(&item, total))
-    })
+    }
+    stack.map(|item| with_count(&item, total))
 }
 
 pub(crate) fn receive(offer: Offer<'_>) -> u32 {

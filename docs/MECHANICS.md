@@ -126,6 +126,13 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   - Downward output: [full Basin and cold restart](../tests/scenarios/create-crusher-to-basin.txt) and [stock Java collection](../tests/client/create-crusher-to-basin.txt). The same native case verifies horizontal output reaches the forward-and-down Basin, not the one directly below.
 - [x] Crushing wheels return a processed input stack?s crafting remainder once alongside its recipe products.
   - The [Survival recycling case](../tests/scenarios/create-crushing-container-return.txt) returns the empty bucket with magma and iron nuggets from the shipped lava-bucket recipe. The full depot keeps all three outputs pending across restart, then pays once.
+- [x] A piston-mounted Dropper refills its last stackable sample from matching carried cargo and pays one item to each admitted adjacent receiver it visits, without spilling at a full receiver.
+  The [three-boot native route](../tests/scenarios/create-mounted-dispensing.txt) keeps the matching exemplar and ignores a differently marked stack, preserves one paid receiver across a stop mid-run, resumes paying each later Barrel once, and returns without paying any twice. The [stock Survival route](../tests/client/create-mounted-dispensing.txt) loads the private slot and shared Chest through their actual screens and opens a receiving Barrel after reconnecting.
+- [x] A piston-mounted Dispenser uses the ordinary ejection path for a wooden hoe, including its last nonstackable copy and the copy's item components.
+  The same native and stock routes observe one actual tool and the released dispense sound; a settled restart leaves the tool present and the private slot empty.
+- [ ] Mounted Dispensers dispatch the released specialized and wrapped item actions and handle any returned items.
+- [ ] Mounted Dropper and Dispenser visits on rotating bodies and train carriages use their transformed facing and the released pickup and output behavior.
+- [ ] Match released mounted Dispenser assembly when native redstone already set the Dispenser's triggered state.
 - [x] Deployers act as a native survival player
 - [x] Kinetics: shafts, cogs, gearboxes, motors
   - [Hand Crank effort](../tests/scenarios/create-hand-crank-grip.txt): the interacting Extendo Grip turns the crank without charging exhaustion. Holding it only in the unused hand still charges the ordinary cost.

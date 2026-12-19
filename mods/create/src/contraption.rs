@@ -383,6 +383,8 @@ pub struct Blocks {
     breakers: Vec<BlockBreakingMovementBehaviour>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bell_actors: Option<Vec<crate::mounted_bells::Actor>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    dispensing_actors: Vec<crate::mounted_dispensing::Actor>,
     #[serde(
         default,
         alias = "LinearContacts",
@@ -458,6 +460,14 @@ impl Blocks {
             elevator,
             &self.disabled_actors,
         )
+    }
+
+    pub(crate) fn tick_dispensing(&mut self, world: World<'_>, before: Frame, after: Frame) {
+        let mut actors = std::mem::take(&mut self.dispensing_actors);
+        for actor in &mut actors {
+            actor.tick(world, self, before, after);
+        }
+        self.dispensing_actors = actors;
     }
 
     pub fn harvest(&mut self, world: World<'_>, before: Frame, after: Frame) {
@@ -1049,6 +1059,7 @@ impl Blocks {
     ) -> Option<()> {
         let mut moving_doors = Vec::new();
         self.disabled_actors = Default::default();
+        self.dispensing_actors.clear();
         for (index, block) in self.block_list.iter_mut().enumerate() {
             let entry = &self.palette[block.palette_index()];
             let position = offset(anchor, block.local_pos());
@@ -1148,6 +1159,10 @@ impl Blocks {
                 || entry.name == crate::fluids::cei_lantern::ID
             {
                 block.nbt = Some(crate::addon_contraption::capture(world, position, entry)?);
+            } else if crate::mounted_dispensing::is_dispensing_storage(&entry.name) {
+                block.nbt = Some(crate::mounted_dispensing::capture(world, position, entry)?);
+                self.dispensing_actors
+                    .push(crate::mounted_dispensing::Actor::new(index as u32));
             } else if entry.has_storage()
                 || matches!(
                     entry.name.as_str(),
@@ -3159,7 +3174,9 @@ impl PaletteEntry {
     }
 
     fn has_storage(&self) -> bool {
-        self.name == "minecraft:furnace" || self.is_simple_mounted_storage()
+        self.name == "minecraft:furnace"
+            || self.is_simple_mounted_storage()
+            || crate::mounted_dispensing::is_dispensing_storage(&self.name)
     }
 }
 
