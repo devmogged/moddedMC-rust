@@ -846,46 +846,33 @@ fn place_fluid(
     DropResult::Success
 }
 
-/// The Constructor's autocrafting upgrade asks for one missing resource,
-/// not the stack-upgrade quota. An existing live task suffices.
+/// The released autocrafting upgrade asks for one unit of the typed missing
+/// resource: one item or a whole bucket, independent of placement upgrades.
 fn ensure_one(
     api: Runtime,
     world: World<'_>,
     site: Pos,
     net: &Network,
-    filter: &Stack,
+    filter: Filter<'_>,
 ) -> ResultIndicator {
-    let resource = crate::autocrafting::Resource::Item(filter.clone());
+    use crate::request::EnsureResult;
+
+    let required = match filter {
+        Filter::Item(_) => 1,
+        Filter::Fluid(_) => fluid_storage::BUCKET,
+    };
+    let resource = filter.owned();
     let Some(stored) = (crate::Digital { api, world, net }).stored() else {
         return ResultIndicator::Missing;
     };
-    if stored.get(&resource) > 0 {
+    // An unavailable storage endpoint is not a reason to make more stock.
+    if stored.get(&resource) >= required {
         return ResultIndicator::Missing;
     }
-    for provider in crate::autocrafters(net) {
-        let Some(state) = crate::autocrafting::load(world, provider) else {
-            return ResultIndicator::Missing;
-        };
-        if state.tasks.iter().any(|task| {
-            !task.cancelled
-                && task.state != crate::task::TaskState::Completed
-                && task.resource == resource
-        }) {
-            return ResultIndicator::Crafting;
-        }
-    }
-    if !crate::craftable(api, world, net)
-        .iter()
-        .any(|item| item.same_item(filter))
-    {
-        return ResultIndicator::Missing;
-    }
-    // The same released calculator used by a Grid request chooses the
-    // provider and persists the task before the Constructor can retry it.
-    if crate::request::start(api, world, site, filter, 1).is_ok() {
-        ResultIndicator::Crafting
-    } else {
-        ResultIndicator::CraftingMissing
+    match crate::request::ensure_resource(api, world, site, net, &resource, required) {
+        EnsureResult::Unavailable => ResultIndicator::Missing,
+        EnsureResult::Active => ResultIndicator::Crafting,
+        EnsureResult::MissingResources => ResultIndicator::CraftingMissing,
     }
 }
 
@@ -921,26 +908,20 @@ pub fn work(
     };
     let mut attempted = Vec::new();
     state.execute(seed, |index, filter| {
-        let (result, item) = match filter {
-            Filter::Fluid(fluid) => (
-                place_fluid(api, world, net, (target, loaded[0]), fluid),
-                None,
-            ),
-            Filter::Item(_) if unplanned_items => (DropResult::Skipped, None),
+        let result = match filter {
+            Filter::Fluid(fluid) => place_fluid(api, world, net, (target, loaded[0]), fluid),
+            Filter::Item(_) if unplanned_items => DropResult::Skipped,
             Filter::Item(filter) => {
-                let result = if drop_items {
+                if drop_items {
                     dispense(api, world, net, &mut motion, filter, quota)
                 } else {
                     place(api, world, net, target, face, filter)
-                };
-                (result, Some(filter))
+                }
             }
         };
         let indicator = match result {
             DropResult::Success | DropResult::Skipped => ResultIndicator::None,
-            DropResult::Missing if autocraft => item.map_or(ResultIndicator::Missing, |item| {
-                ensure_one(api, world, site, net, item)
-            }),
+            DropResult::Missing if autocraft => ensure_one(api, world, site, net, filter),
             DropResult::Missing => ResultIndicator::Missing,
         };
         attempted.push((index, indicator));
