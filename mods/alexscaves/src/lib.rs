@@ -49,6 +49,7 @@ mod ferrouslime;
 mod formations;
 mod forsaken;
 mod galena;
+mod grottoceratops;
 mod gammaroach;
 mod gumbeeper;
 mod heart;
