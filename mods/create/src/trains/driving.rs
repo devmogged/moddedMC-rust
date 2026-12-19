@@ -897,7 +897,7 @@ impl TrainRuntime {
                     return false;
                 };
                 schedule.paused = true;
-                schedule.signal_wait_seconds = 0;
+                schedule.clear_signal_wait();
                 schedule.clear_reservations();
                 station::write(world, &data)
             });
@@ -1312,6 +1312,7 @@ impl TrainRuntime {
                     trains,
                     |id| self.drivers.contains_key(&id),
                     &self.schedules,
+                    world.game_time(),
                 );
                 let mut docks: HashMap<_, _> = trains
                     .iter()
