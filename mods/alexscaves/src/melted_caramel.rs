@@ -136,7 +136,7 @@ fn closest_height(boxes: &[CollisionBox], [x, z]: [f64; 2]) -> f64 {
         .map_or(0., |(_, height)| f64::from(height as f32))
 }
 
-fn ground(world: World<'_>, sample: [f64; 3]) -> Option<[f64; 3]> {
+pub(crate) fn ground_below(world: World<'_>, sample: [f64; 3]) -> Option<[f64; 3]> {
     let min = world.min_y()?;
     let mut block = Pos::from_coords(sample);
     // ACMath::getGroundBelowPosition walks down through *empty collision shapes*, not
@@ -179,7 +179,7 @@ pub(crate) fn splash_accepted(world: World<'_>, mob: Entity<'_>, size: crate::ca
             return;
         };
         let [dx, dz] = splash(size, angle, spread);
-        let Some(at) = ground(
+        let Some(at) = ground_below(
             world,
             [position[0] + dx, position[1] + 0.02, position[2] + dz],
         ) else {

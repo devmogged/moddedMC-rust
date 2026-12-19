@@ -88,6 +88,7 @@ mod static_materials;
 mod submarine;
 mod submarine_assembly;
 mod submarine_visual;
+mod sugar_staff;
 mod sweets;
 mod tesla_bulb;
 mod toxic_materials;
@@ -155,6 +156,7 @@ impl Mod for AlexsCaves {
         nuclear_siren::require(content)?;
         mob_catalog::require(content)?;
         sea_staff::require(content)?;
+        sugar_staff::require(content)?;
         magic_conch::require(content)?;
         moddedmc_api::effects::require()?.require_mob_sound_profile()?;
         ferrouslime::require(content)?;

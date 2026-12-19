@@ -1,0 +1,81 @@
+# The stock Java client casts both real unenchanted spells from the same tool.
+# The paid Survival assertions run before Spectator is used to frame each picture.
+seed 12345
+area 1026 150 1026 1049 163 1041
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1047
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1032.5 155 1032.5
+client wait_chunks
+cmd fill 1026 150 1026 1049 150 1041 minecraft:smooth_quartz
+cmd fill 1026 151 1026 1049 162 1041 minecraft:air
+cmd execute if loaded 1032 151 1032 if block 1032 150 1032 minecraft:smooth_quartz if block 1044 150 1032 minecraft:smooth_quartz
+expect ^Test passed$
+cmd tp TestClient 1032.5 151 1032.5 180 -18
+client wait_chunks
+client wait_position {"pos":[1032.5,151,1032.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with alexscaves:sugar_staff
+client hotbar_select {"slot":0}
+client-step 6 wait_ticks {"ticks":3}
+client look_at {"pos":[1032.5,154.0,1027.5]}
+client assert_pick {"expected":null}
+client-step 6 use {"ticks":1}
+cmd execute if entity @e[type=alexscaves:spinning_peppermint,nbt={data:{moddedmc:{native_actor_type:"alexscaves:spinning_peppermint",native_actor_physics:1b}}}]
+expect ^Test passed\. Count: 3$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 1$
+client assert_sound {"id":"alexscaves:sugar_staff_cast_peppermint","since_tick":0}
+# A repeated real right-click must be refused during the same cast cooldown.
+client-step 6 use {"ticks":1}
+cmd execute if entity @e[type=alexscaves:spinning_peppermint]
+expect ^Test passed\. Count: 3$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 1$
+tick 28
+cmd execute positioned 1032.5 151 1032.5 if entity @e[type=alexscaves:spinning_peppermint,distance=1.25..4.1]
+expect ^Test passed\. Count: [123]$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1039.5 155 1038.5 138 30
+client wait_chunks
+client wait_position {"pos":[1039.5,155,1038.5],"tolerance":0.2}
+client look_at {"pos":[1032.5,151.75,1032.5]}
+client screenshot {"name":"sugar-staff-paid-peppermint-orbit"}
+tick 60
+cmd execute unless entity @e[type=alexscaves:spinning_peppermint]
+expect ^Test passed$
+cmd tp TestClient 1044.5 151 1032.5 180 -18
+cmd gamemode survival TestClient
+client-step 6 wait_ticks {"ticks":3}
+client wait_position {"pos":[1044.5,151,1032.5],"tolerance":0.2}
+cmd summon minecraft:cow 1045.6 151 1032.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["hex_probe"]}
+client look_at {"pos":[1044.5,154.0,1027.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd execute positioned 1044.5 151 1032.5 if entity @e[type=alexscaves:sugar_staff_hex,distance=..0.1]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 2$
+client assert_sound {"id":"alexscaves:sugar_staff_cast_hex","since_tick":0}
+tick 5
+cmd data get entity @e[tag=hex_probe,limit=1] Health
+expect following entity data: 9f$
+cmd data get entity TestClient Health
+expect following entity data: 20f$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1049.5 155 1038.25 139 30
+client wait_chunks
+client wait_position {"pos":[1049.5,155,1038.25],"tolerance":0.2}
+client look_at {"pos":[1044.5,151.02,1032.5]}
+client screenshot {"name":"sugar-staff-paid-ground-hex"}
+tick 100
+cmd execute unless entity @e[type=alexscaves:sugar_staff_hex]
+expect ^Test passed$
+client assert_no_render_errors
+stop
