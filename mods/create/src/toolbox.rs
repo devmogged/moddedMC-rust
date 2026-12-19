@@ -6,7 +6,8 @@ use moddedmc_api::{
     },
     entities::Entity,
     interaction::{
-        BlockUseResult, PlayerDestroyed, PlayerWillDestroy, UseBlock, UseOnBlock, UseResult,
+        BlockAttackStart, BlockUseResult, PlayerDestroyed, PlayerWillDestroy, UseBlock, UseOnBlock,
+        UseResult,
     },
     inventory_menu::{Access, ManagedChange, ManagedSlots, Validity},
     player_transactions::{self, BlockEntityEdit, SlotEdit, Transactions},
@@ -144,11 +145,8 @@ fn portable_item(world: World<'_>, pos: Pos, before: &EntitySnapshot) -> Option<
             .cloned()
             .unwrap_or_else(|| unique_id(world, pos, before.incarnation)),
     );
-    if let Some(name) = tag.get("CustomName")
-        && let Stack::Compound(fields) = &mut item
-        && let Some(Stack::Compound(components)) = fields.get_mut("components")
-    {
-        components.insert("minecraft:custom_name".into(), name.clone());
+    if let Stack::Compound(stack) = &mut item {
+        crate::release_block_components::PLAN.collect(block, &tag, stack);
     }
     Some(item)
 }
@@ -219,12 +217,11 @@ pub(crate) fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos) {
             tag.insert("UniqueId".into(), id.clone());
         }
     }
-    if let Some(name) = crate::filtering::compound(&item)
-        .and_then(|fields| fields.get("components"))
-        .and_then(crate::filtering::compound)
-        .and_then(|fields| fields.get("minecraft:custom_name"))
-    {
-        tag.insert("CustomName".into(), name.clone());
+    if let (Some(block), Some(stack)) = (
+        crate::processing_recipes::item_id(&item),
+        crate::filtering::compound(&item),
+    ) {
+        crate::release_block_components::PLAN.place(block, stack, &mut tag);
     }
     tag.entry("UniqueId".into())
         .or_insert_with(|| unique_id(world, pos, before.incarnation));
@@ -253,6 +250,158 @@ pub(crate) fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos) {
     }
 }
 
+/// Create's ToolboxBlock.attack calls unequipTracked before it snapshots inventory
+/// or destroys the block. Keep all slot and cell edits guarded by the existing transaction.
+pub(crate) fn attack_start(ctx: &BlockAttackStart<'_>) -> bool {
+    if !is_toolbox(ctx.state) {
+        return false;
+    }
+    // Do not return anyone's linked items on a denied or distant attack.
+    if ctx.face >= 6
+        || !ctx.player.may_build()
+        || !crate::CONTAINERS.get().is_some_and(|containers| {
+            containers.player_may_access(ctx.world, ctx.player, ctx.position)
+        })
+    {
+        return true;
+    }
+    let (Ok(removal), Ok(output)) = (
+        moddedmc_api::multi_entity_cas::require_player_removal(),
+        moddedmc_api::multi_entity_cas::require_player_output(),
+    ) else {
+        return false; // older hosts keep normal timed mining
+    };
+    // The release sets no item in the inventory until the actual block is gone.
+    // Commit that decision with the exact slot (or durable full-inventory drop).
+    let pickup = || {
+        if !return_bindings(ctx.world, ctx.player, ctx.position) {
+            return None;
+        }
+        let before = ctx
+            .world
+            .entity_snapshot(ctx.position)
+            .filter(|b| b.state == ctx.state)?;
+        let item = fastnbt::to_bytes(&portable_item(ctx.world, ctx.position, &before)?).ok()?;
+        let content = CONTENT.get()?;
+        let state = content.describe_state(before.state)?;
+        let waterlogged = state
+            .trim_end_matches(']')
+            .split(['[', ','])
+            .any(|v| v == "waterlogged=true");
+        let cell = [moddedmc_api::block_output::CellEdit {
+            position: ctx.position,
+            state: before.state,
+            incarnation: before.incarnation,
+            expected: Some(&before.nbt),
+            replacement_state: content.state(if waterlogged {
+                "minecraft:water"
+            } else {
+                "minecraft:air"
+            })?,
+            replacement: None,
+        }];
+        if let Some(slot) = (0..36).find(|slot| {
+            ctx.player
+                .player_inventory_stack(*slot)
+                .is_none_or(|s| s.is_empty())
+        }) {
+            removal
+                .remove(
+                    ctx.world,
+                    ctx.player,
+                    &[SlotEdit {
+                        slot,
+                        expected: &[],
+                        replacement: &item,
+                    }],
+                    &cell,
+                )
+                .then_some(())
+        } else {
+            // Drop at the player only if *all* physical inventory slots still
+            // contain these exact stacks at the decision, not on a stale capacity scan.
+            let stacks: Vec<_> = (0..36)
+                .map(|slot| {
+                    ctx.player
+                        .player_inventory_stack(slot)
+                        .filter(|stack| !stack.is_empty())
+                })
+                .collect::<Option<_>>()?;
+            let guards: Vec<_> = stacks
+                .iter()
+                .enumerate()
+                .map(|(slot, stack)| SlotEdit {
+                    slot: slot as u32,
+                    expected: stack,
+                    replacement: stack,
+                })
+                .collect();
+            output
+                .compare(ctx.world, ctx.player, &guards, &cell, &[&item])
+                .then_some(())
+        }
+    };
+    if pickup().is_some() {
+        let mut cache = BINDINGS.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(mut all) = bindings(&mut cache, ctx.world) {
+            let n = all.len();
+            all.retain(|b| {
+                ctx.world.dimension_id() != Some(b.dimension.as_str())
+                    || b.position != [ctx.position.x, ctx.position.y, ctx.position.z]
+            });
+            if all.len() != n {
+                save_bindings(&mut cache, ctx.world, &all);
+            }
+        }
+        ctx.world.update_comparator_output(ctx.position);
+    }
+    // Includes refusal: never follow a failed paid removal with vanilla drops.
+    true
+}
+
+fn return_bindings(world: World<'_>, actor: Entity<'_>, pos: Pos) -> bool {
+    let mut cache = BINDINGS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(mut all) = bindings(&mut cache, world) else {
+        return false;
+    };
+    let dimension = world.dimension_id();
+    let matches = |b: &Binding| {
+        dimension == Some(b.dimension.as_str()) && b.position == [pos.x, pos.y, pos.z]
+    };
+    if !all.iter().any(matches) {
+        return true;
+    }
+    let original = all.len();
+    // Process the event actor directly; other tracked players may be connected
+    // or elsewhere. Never discard a live binding after a rejected paired edit.
+    let mut ok = true;
+    let mut release = |entity: Entity<'_>| {
+        let Some(uuid) = crate::logistics_network::player_uuid(entity) else {
+            return;
+        };
+        all.retain(|b| {
+            if !matches(b) || b.player != uuid {
+                return true;
+            }
+            let returned = return_bound(world, entity, b);
+            ok &= returned;
+            !returned
+        });
+    };
+    release(actor);
+    if let Some(api) = crate::ENTITIES.get() {
+        for id in api.players(world) {
+            if id != actor.id() {
+                api.with_entity(world, id, &mut release);
+            }
+        }
+    }
+    if all.len() != original {
+        ok &= save_bindings(&mut cache, world, &all);
+    }
+    ok
+}
+
 pub(crate) fn player_will_destroy(ctx: &PlayerWillDestroy<'_>) {
     if !is_toolbox(ctx.state) || ctx.creative {
         return;
@@ -260,36 +409,7 @@ pub(crate) fn player_will_destroy(ctx: &PlayerWillDestroy<'_>) {
     let Some(player) = ctx.player else {
         return;
     };
-    let mut cache = BINDINGS.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(mut all) = bindings(&mut cache, ctx.world) {
-        let dimension = ctx.world.dimension_id();
-        let matches = |b: &Binding| {
-            dimension == Some(b.dimension.as_str())
-                && b.position == [ctx.position.x, ctx.position.y, ctx.position.z]
-        };
-        let mut by_player: std::collections::HashMap<_, Vec<&Binding>> =
-            std::collections::HashMap::new();
-        for binding in all.iter().filter(|b| matches(b)) {
-            by_player.entry(binding.player).or_default().push(binding);
-        }
-        if !by_player.is_empty()
-            && let Some(api) = crate::ENTITIES.get()
-        {
-            for player_id in api.players(ctx.world) {
-                api.with_entity(ctx.world, player_id, |entity| {
-                    if let Some(uuid) = crate::logistics_network::player_uuid(entity)
-                        && let Some(bound) = by_player.get(&uuid)
-                    {
-                        for binding in bound {
-                            return_bound(ctx.world, entity, binding);
-                        }
-                    }
-                });
-            }
-        }
-        all.retain(|b| !matches(b));
-        save_bindings(&mut cache, ctx.world, &all);
-    }
+    return_bindings(ctx.world, player, ctx.position);
     if let Some(item) = ctx
         .world
         .entity_snapshot(ctx.position)

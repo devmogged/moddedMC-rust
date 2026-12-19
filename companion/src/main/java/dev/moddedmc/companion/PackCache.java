@@ -239,7 +239,13 @@ public final class PackCache {
                     boolean root = folder.equals(cache);
                     if (!(root ? name.matches("(manifest-[0-9a-f]{64}\\.json|pack-[0-9a-f]{64}\\.zip)")
                             : validHash(name))) {
-                        if (name.matches("(asset|pack)-[0-9]+\\.tmp")) Files.deleteIfExists(path);
+                        if (name.matches("(asset|pack)-[0-9]+\\.tmp")) {
+                            try {
+                                Files.deleteIfExists(path);
+                            } catch (IOException ignored) {
+                                // A stale temporary file is never reused; retry cleanup later.
+                            }
+                        }
                         continue;
                     }
                     long size = Files.size(path);

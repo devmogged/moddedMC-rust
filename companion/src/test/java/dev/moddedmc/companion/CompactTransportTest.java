@@ -48,6 +48,53 @@ class CompactTransportTest {
     }
 
     @Test
+    void compactChunkV5UniformBatchDecodesBlocksBiomesAndLight() {
+        var raw = Unpooled.buffer();
+        var buf = new FriendlyByteBuf(raw);
+        try {
+            buf.writeByte(5); // version v5
+            buf.writeVarInt(1);
+            buf.writeVarInt(2);
+            buf.writeVarInt(0);
+            buf.writeVarInt(1);
+            buf.writeInt(3);
+            buf.writeInt(-2);
+            buf.writeByte(2);
+            buf.writeByte(0);
+            buf.writeVarInt(1);
+            buf.writeByte(0);
+            buf.writeVarInt(7);
+            buf.writeByte(0);
+            buf.writeVarInt(0);
+            buf.writeByte(0xFF);
+            buf.writeVarInt(0);
+            buf.writeByte(2);
+            buf.writeByte(0);
+            buf.writeByte(1);
+            buf.writeByte((byte) 0xFF);
+            buf.writeByte(0);
+            buf.writeByte(0);
+            buf.writeVarInt(0);
+            buf.writeVarInt(4);
+            buf.writeInt(0);
+
+            byte[] payload = new byte[raw.readableBytes()];
+            raw.readBytes(payload);
+            List<CompactChunk.DecodedChunk> chunks = CompactChunk.decodeBatch(payload, id -> id == 1 ? 15 : 0);
+            assertEquals(1, chunks.size());
+            var c = chunks.get(0);
+            assertEquals(3, c.x());
+            assertEquals(-2, c.z());
+            assertTrue(c.sections().get(0).uniform());
+            assertEquals(1, c.sections().get(0).uniformState());
+            assertTrue(c.sections().get(1).uniform());
+            assertEquals(0, c.sections().get(1).uniformState());
+        } finally {
+            raw.release();
+        }
+    }
+
+    @Test
     void compactChunkUniformBatchDecodesBlocksBiomesAndLight() {
         var raw = Unpooled.buffer();
         var buf = new FriendlyByteBuf(raw);

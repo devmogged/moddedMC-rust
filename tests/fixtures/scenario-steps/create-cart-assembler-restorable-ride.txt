@@ -1,0 +1,32 @@
+# Real mounted ride stopped at an unpowered brake, with two paid exits.
+cmd tick freeze
+await 5 The game is frozen
+cmd summon minecraft:minecart 2569.5 101.1 2576.5 {Tags:["cart_control"],Motion:[0.4d,0.0d,0.0d]}
+cmd summon minecraft:minecart 2569.5 101.1 2570.5 {Tags:["cart_candidate"],Motion:[0.4d,0.0d,0.0d]}
+cmd tick unfreeze
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:minecart,tag=cart_control,x=2573,y=101,z=2576,dx=12,dy=2,dz=1]
+await-cmd 8 entity data: .* && data get entity @e[type=minecraft:minecart,tag=cart_candidate,limit=1] Pos
+await-cmd 8 entity data: .* && data get entity @e[type=minecraft:minecart,tag=cart_candidate,limit=1] Motion
+await-cmd 8 \bcart_real_body_mounted$ && execute if block 2571 102 2570 minecraft:air if block 2571 103 2570 minecraft:air if entity @e[type=minecraft:minecart,tag=cart_candidate,x=2573,y=101,z=2570,dx=12,dy=2,dz=1] if entity @e[type=minecraft:block_display,x=2573,y=102,z=2570,dx=12,dy=2,dz=1] run say cart_real_body_mounted
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2573,y=102,z=2570,dx=12,dy=2,dz=1]
+await-cmd 8 \bcart_parked_for_cold$ && execute if entity @e[type=minecraft:minecart,tag=cart_candidate,x=2575,y=101,z=2570,dx=1,dy=1,dz=1] run say cart_parked_for_cold
+# Install the unpowered recovery shell on the exit rail as a paid action.
+cmd tp tester 2578.5 102 2569.5
+await 8 \[bot\] teleported to .*2578\.5.*2569\.5
+cmd item replace entity tester hotbar.0 with create:cart_assembler
+bot hotbar 0
+bot look-at 2578.5 101.07 2570.5
+wait 0.4
+bot use 2578 101 2570 up main 0.5 0.13 0.5
+await-cmd 8 ^Test passed && execute if block 2578 101 2570 create:cart_assembler[rail_type=regular,shape=east_west,powered=false]
+await-cmd 8 No items were found && clear tester create:cart_assembler 0
+cmd setblock 2578 102 2570 minecraft:stone
+cmd tp tester 2581.5 102 2569.5
+await 8 \[bot\] teleported to .*2581\.5.*2569\.5
+cmd item replace entity tester hotbar.0 with create:cart_assembler
+bot hotbar 0
+bot look-at 2581.5 101.07 2570.5
+wait 0.4
+bot use 2581 101 2570 up main 0.5 0.13 0.5
+await-cmd 8 ^Test passed && execute if block 2581 101 2570 create:cart_assembler[rail_type=regular,shape=east_west,powered=false]
+await-cmd 8 No items were found && clear tester create:cart_assembler 0

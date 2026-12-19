@@ -35,7 +35,9 @@ mod portable_grid;
 mod processing;
 mod regulator;
 mod relay;
+mod release_block_components;
 mod release_catalog;
+mod release_finishers;
 mod release_layouts;
 mod release_models;
 mod request;
@@ -458,6 +460,7 @@ impl Mod for RefinedStorage {
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Players)?;
         let stacks = stacks::require()?;
+        stacks.require_portable_block_entity()?;
         stacks.require_extension(StacksExtension::RegistryId)?;
         stacks.require_extension(StacksExtension::Component)?;
         let crafting = crafting::require()?;
@@ -509,16 +512,13 @@ impl Mod for RefinedStorage {
         let early = *EARLY.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(early.content, early.block_item_defaults, reg)?;
         interface::automation::register(reg)?;
-        early.content.on_content_block_loot(reg, interface::drops)?;
+        early.content.on_content_block_loot(reg, disk::loot)?;
         energy::register_controller_items(early.content, early.interaction, reg)?;
         energy::register()?;
         wireless_energy::publish(reg)?;
         early.crafting.finish_recipes(
             reg,
-            &upgrade::RECIPES
-                .into_iter()
-                .chain(colors::recipes().iter().map(String::as_str))
-                .collect::<Vec<_>>(),
+            &release_finishers::FINISHERS.ids().collect::<Vec<_>>(),
             colors::finish,
         )?;
         for (id, label, carrier) in [
@@ -1189,17 +1189,26 @@ fn graph(api: Runtime, world: World<'_>, start: Pos) -> Result<Network, network:
 /// The released wireless items save a live network-device position, not the
 /// current Controller. Resolve its exact loaded graph at use and on every paid
 /// action, so a disconnected Grid cannot keep reaching a still-powered root.
-fn wireless_root(api: Runtime, world: World<'_>, player: &Player<'_>, anchor: Pos) -> Option<Pos> {
+fn wireless_root(
+    api: Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    anchor: Pos,
+    foreign: Option<bridge::WorldKey>,
+) -> Option<Pos> {
     if world.dimension_id() != Some(player.dimension()) {
         return None;
     }
-    let snapshot = world.entity_snapshot(anchor)?;
-    // All registered Refined Storage network-node entities implement the
-    // released binding target. Standalone Portable Grids are not network nodes.
-    blocks::node(api.content, snapshot.state)?;
-    let net = raw_graph(api, world, anchor).ok()?;
+    let net = if let Some(foreign) = foreign {
+        bridge::local_access_network(api, world, foreign, anchor)?
+    } else {
+        let snapshot = world.entity_snapshot(anchor)?;
+        blocks::node(api.content, snapshot.state)?;
+        let net = raw_graph(api, world, anchor).ok()?;
+        let controller = net.controller;
+        energy::usable(api, world, net, controller).ok()?
+    };
     let root = net.controller;
-    let net = energy::usable(api, world, net, root).ok()?;
     let position = player.position();
     net.transmitters
         .into_iter()
@@ -1224,8 +1233,7 @@ fn wireless_access(
 ) -> bool {
     opened
         .remote()
-        .and_then(|(remote, _)| remote.anchor)
-        .and_then(|anchor| wireless_root(api, world, player, anchor))
+        .and_then(|(remote, _)| wireless_root(api, world, player, remote.anchor?, remote.foreign))
         == Some(root)
         && security_manager::allowed(api, world, root, player, security_manager::Permission::Open)
 }
@@ -3490,7 +3498,11 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
         40
     };
     let bound = ctx.stack.data().as_deref().and_then(wireless::bound);
-    let remote = wireless_energy::Remote::new(slot, bound.as_ref().map(|(_, at)| *at));
+    let foreign = bound
+        .as_ref()
+        .filter(|(dimension, _)| dimension != player.dimension())
+        .and_then(|(dimension, _)| bridge::WorldKey::find(dimension));
+    let remote = wireless_energy::Remote::new(slot, bound.as_ref().map(|(_, at)| *at), foreign);
     let Some(opened) = Opened::item(ctx.item, remote) else {
         return ItemUseResult::Handled;
     };
@@ -3502,14 +3514,14 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
             None
         }
         Some((dimension, _))
-            if player.dimension() != dimension
-                || ctx.world.dimension_id() != Some(dimension.as_str()) =>
+            if (player.dimension() != dimension && foreign.is_none())
+                || ctx.world.dimension_id() != Some(player.dimension()) =>
         {
             moddedmc_api::info("refinedstorage: wireless item bound to a different dimension");
             None
         }
         Some((_, anchor)) => {
-            let root = wireless_root(api, ctx.world, &player, anchor);
+            let root = wireless_root(api, ctx.world, &player, anchor, foreign);
             if let Some(root) = root {
                 if !security_manager::can_open(api, ctx.world, root, Role::Controller, &player) {
                     player.action_bar("No permission to open this network device");
@@ -3545,9 +3557,7 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     ItemUseResult::Handled
 }
 
-/// Preserve each installed disk's item and full digital contents when a
-/// survival player mines a Drive or a built-in Storage Block. The block item
-/// itself is dropped by vanilla; only stored items need special recovery.
+/// Return installed Drive disks when mined; Storage Blocks carry their own cell in native loot.
 fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     if ctx.creative {
         return;
@@ -3760,46 +3770,7 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
         return;
     }
     if role == Role::Storage {
-        let Some(tier) = storage_block_tier(api, ctx.world, ctx.position) else {
-            return;
-        };
-        let Some(contents) = disk::update_block(ctx.world, ctx.position, tier, |cell| {
-            if cell.used() == 0 {
-                return None;
-            }
-            Some(std::mem::replace(cell, disk::Disk::empty(tier)))
-        }) else {
-            return;
-        };
-        let encoded = disk::cartridge_item(&contents);
-        let delivered = encoded.as_ref().is_some_and(|bytes| {
-            api.stacks
-                .spawn(
-                    ctx.world,
-                    [
-                        f64::from(ctx.position.x) + 0.5,
-                        f64::from(ctx.position.y) + 0.7,
-                        f64::from(ctx.position.z) + 0.5,
-                    ],
-                    [0.0, 0.05, 0.0],
-                    bytes,
-                )
-                .is_some()
-        });
-        if !delivered
-            && disk::update_block(ctx.world, ctx.position, tier, |cell| {
-                if cell.used() != 0 {
-                    return None;
-                }
-                *cell = contents;
-                Some(())
-            })
-            .is_none()
-        {
-            moddedmc_api::error(
-                "refinedstorage: Storage Block contents could not be restored after failed drop",
-            );
-        }
+        // The native block loot holds the cell. Never grant an additional filled disk.
         return;
     }
     for index in 0..disk::DRIVE_SLOTS {
@@ -5278,8 +5249,34 @@ fn sink_container<'w>(
 
 /// `sink.isEmpty()`; `None` without a sink.
 fn machine_empty(api: Runtime, world: World<'_>, site: Pos) -> Option<bool> {
-    let container = sink_container(api, world, site)?;
-    Some((0..container.slots()?).all(|slot| container.stack(slot).is_none()))
+    let node = loaded_node(api, world, site).ok()??;
+    let target = transfer::endpoint(site, node.face)?;
+    if loaded_node(api, world, target.pos)
+        .ok()
+        .flatten()
+        .is_some_and(|node| node.role == Role::Interface)
+    {
+        // Fabric exposes the Interface's same nine real export cells to its
+        // item and fluid handlers; ghost requests and upgrades aren't stock.
+        return settings::load::<interface::Interface>(world, target.pos)
+            .map(|interface| interface.stock.iter().all(Option::is_none));
+    }
+    let item_empty = api
+        .containers
+        .at(world, target.pos, target.face)
+        .and_then(|container| {
+            container
+                .slots()
+                .map(|count| (0..count).all(|s| container.stack(s).is_none()))
+        });
+    if item_empty == Some(false) {
+        return item_empty;
+    }
+    let fluid_empty = moddedmc_api::services::fluid_handlers::require()
+        .ok()
+        .and_then(|handlers| handlers.tanks(world, target.pos, target.face))
+        .map(|tanks| tanks.iter().all(|tank| tank.amount == 0));
+    fluid_empty.or(item_empty)
 }
 
 /// Saves only the lock fields, so a task owner holding an older copy of the
@@ -5359,15 +5356,11 @@ fn pattern_layout(
             })
         }
         autocrafting::Installed::Processing(pattern) => {
-            let uses_fluid = pattern
-                .inputs
-                .iter()
-                .chain(&pattern.outputs)
-                .flatten()
-                .any(|sample| sample.item().is_none());
-            if uses_fluid
-                && !pattern
-                    .inputs
+            // Item-fed machines can return fluid. Only reject a fluid supplier
+            // with no paid input rather than silently dropping its layout.
+            if pattern.inputs.iter().all(Option::is_none)
+                && pattern
+                    .outputs
                     .iter()
                     .flatten()
                     .any(|sample| matches!(sample, processing::Sample::Fluid { .. }))
@@ -5821,6 +5814,30 @@ fn waiting_tasks(world: World<'_>, net: &Network) -> Option<Waiting> {
 }
 
 impl Waiting {
+    fn typed_child_items(&self) -> std::collections::HashMap<&str, Vec<&autocrafting::Resource>> {
+        let mut wanted = std::collections::HashMap::<_, Vec<_>>::new();
+        for state in &self.states {
+            for task in state
+                .tasks
+                .iter()
+                .filter(|task| fluid_processing::uses_fluid(task))
+            {
+                for pattern in task.patterns.iter().filter(|pattern| !pattern.root) {
+                    if let task::Progress::External(work) = &pattern.progress {
+                        for (key, n) in work.expected_outputs.entries() {
+                            if *n > 0
+                                && let autocrafting::Resource::Item(item) = key
+                            {
+                                wanted.entry(item.id.as_str()).or_default().push(key);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        wanted
+    }
+
     fn notify(
         &mut self,
         item: &autocrafting::Resource,
@@ -6350,13 +6367,20 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             world,
         };
         if definition.role == Role::Importer {
-            let moved = match waiting_tasks(world, net) {
-                None if digital.is_empty() => {
+            let waiting = waiting_tasks(world, net);
+            let claimed = waiting.as_ref().and_then(|tasks| {
+                mixed_import::typed_child_output(api, &mut io, attached, &policy, net, tasks)
+            });
+            let moved = match (claimed, waiting) {
+                (Some(settled), _) => settled,
+                (None, None) if digital.is_empty() => {
                     transfer::route_configured(&mut io, attached, &external, &policy, None) > 0
                 }
-                None => mixed_import::import(api, &mut io, attached, &external, &digital, &policy)
-                    .is_some(),
-                Some(mut waiting) if external.is_empty() => {
+                (None, None) => {
+                    mixed_import::import(api, &mut io, attached, &external, &digital, &policy)
+                        .is_some()
+                }
+                (None, Some(mut waiting)) if external.is_empty() => {
                     if let Some((item, amount)) =
                         mixed_import::import(api, &mut io, attached, &external, &digital, &policy)
                     {
@@ -6371,7 +6395,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                         false
                     }
                 }
-                Some(mut waiting) => {
+                (None, Some(mut waiting)) => {
                     let mut io = Intercepting {
                         live: io,
                         api,

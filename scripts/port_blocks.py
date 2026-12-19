@@ -514,7 +514,28 @@ def self_drop(release, key, kind):
     raise ValueError("custom block drop")
 
 
-def definitions(reg, methods, release, skipped):
+def provider_block_items(reg, release, providers):
+    """The provider proves only default properties; the consumer must prove the typed block holder."""
+    if not providers:
+        return {}
+    from port_factories import discover
+    from port_neo_block_items import links
+
+    tables, = method_groups([reg], "--tables")
+    rows = list(discover(tables))
+    for row in rows:
+        owner = row["factory"][0]
+        row["factory_source"] = release.hashes.get(("class", owner + ".class"))
+    pairs = {}
+    for pair in links(rows, tables, release.hashes):
+        method = pair.get("property_factory")
+        if (pair["item"] == pair["block"] and pair["item_type"] == BLOCK_ITEM
+                and method in providers):
+            pairs[pair["block"], pair["block_factory"]] = dict(providers[method], method=method)
+    return pairs
+
+
+def definitions(reg, methods, release, skipped, provider_properties=None):
     from port_table_blocks import families
     tables, failures = families(reg, release)
     skipped.update(failures)
@@ -522,6 +543,7 @@ def definitions(reg, methods, release, skipped):
         yield key, factory, kind, spec
     known = {}
     shared = shared_properties(methods, release)
+    external = provider_block_items(reg, release, provider_properties)
     for ns, path, factory, paired, field in block_declarations(methods):
         key = f"{ns}:{path}"
         try:
@@ -529,15 +551,17 @@ def definitions(reg, methods, release, skipped):
             if field and kind == "cube":
                 known[field] = spec
             if not paired:
-                raise ValueError("no matching plain block item")
+                if (key, factory) not in external:
+                    raise ValueError("no matching plain block item")
+                spec = dict(spec, provider_properties=external[key, factory])
             yield key, factory, kind, spec
         except ValueError as error:
             yield key, factory, None, str(error)
 
 
-def analyze(reg, methods, release):
+def analyze(reg, methods, release, *, provider_properties=None):
     generated, skipped = {}, {}
-    for key, factory, kind, spec in definitions(reg, methods, release, skipped):
+    for key, factory, kind, spec in definitions(reg, methods, release, skipped, provider_properties):
         try:
             if key in generated or key in skipped:
                 generated.pop(key, None)

@@ -1,0 +1,90 @@
+# Stock survival: buy a crusher result on each side of a live tag change, plus an alias-gated Tesla charge.
+seed 20261126
+area 0 147 0 16 157 16
+gamerules deterministic
+world-file ../fixtures/processing-recipe-conditions/empty-dust/pack.mcmeta datapacks/empty-dust/pack.mcmeta
+world-file ../fixtures/processing-recipe-conditions/empty-dust/data/c/tags/item/dusts/diamond.json datapacks/empty-dust/data/c/tags/item/dusts/diamond.json
+world-file ../fixtures/processing-recipe-conditions/condition-control/pack.mcmeta datapacks/condition-control/pack.mcmeta
+world-file ../fixtures/processing-recipe-conditions/condition-control/data/condition_test/recipe/crush_empty.json datapacks/condition-control/data/condition_test/recipe/crush_empty.json
+world-file ../fixtures/processing-recipe-conditions/condition-control/data/condition_test/recipe/charge_paid.json datapacks/condition-control/data/condition_test/recipe/charge_paid.json
+world-file ../fixtures/processing-recipe-conditions/condition-control/data/condition_test/recipe/charge_absent.json datapacks/condition-control/data/condition_test/recipe/charge_absent.json
+start
+cmd difficulty peaceful
+cmd fill 1 148 1 15 148 15 minecraft:smooth_stone
+cmd fill 1 149 1 15 156 15 minecraft:air
+cmd setblock 6 151 5 create:depot
+cmd fill 6 150 2 6 150 3 minecraft:smooth_stone
+cmd setblock 5 152 5 create:crushing_wheel[axis=z]
+cmd setblock 7 152 5 create:crushing_wheel[axis=z]
+cmd setblock 5 152 4 create:creative_motor[facing=south]
+cmd setblock 7 152 4 create:creative_motor[facing=south]
+cmd setblock 11 149 5 create:depot
+cmd setblock 11 151 5 createaddition:tesla_coil[facing=up,powered=false]
+tick 10
+cmd kinetics 5 152 4 -128
+cmd kinetics 7 152 4 128
+tick 10
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 6.5 149 8.5
+cmd give TestClient createaddition:diamond_grit 1
+cmd clear TestClient #c:dusts/diamond 0
+expect No items were found
+cmd clear TestClient createaddition:diamond_grit
+expect Removed 1 item
+cmd execute if block 6 152 5 create:crushing_wheel_controller[facing=down,valid=true]
+expect Test passed
+cmd summon minecraft:item 6.5 154 5.5 {Item:{id:"minecraft:diamond",count:1},PickupDelay:32767s}
+tick 450
+cmd data get block 6 151 5 HeldItem.Item.id
+expect block data: "minecraft:clay_ball"$
+client camera {"pos":[6.5,151,3.5],"yaw":0,"pitch":23}
+client look_at {"pos":[6.5,151.78,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,5]}
+client-step 5 use
+cmd clear TestClient minecraft:clay_ball
+expect Removed 1 item
+cmd clear TestClient createaddition:diamond_grit 0
+expect No items were found
+cmd datapack disable "file/empty-dust"
+tick 30
+cmd give TestClient createaddition:diamond_grit 1
+cmd clear TestClient #c:dusts/diamond
+expect Removed 1 item
+cmd tp TestClient 6.5 149 8.5
+cmd summon minecraft:item 6.5 154 5.5 {Item:{id:"minecraft:diamond",count:1},PickupDelay:32767s}
+tick 450
+cmd data get block 6 151 5 HeldItem.Item.id
+expect block data: "createaddition:diamond_grit"$
+client camera {"pos":[6.5,151,3.5],"yaw":0,"pitch":23}
+client look_at {"pos":[6.5,151.78,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,5]}
+client-step 5 use
+cmd clear TestClient createaddition:diamond_grit
+expect Removed 1 item
+cmd clear TestClient minecraft:clay_ball 0
+expect No items were found
+cmd data merge block 11 151 5 {energy:101}
+cmd summon minecraft:item 11.5 150.5 5.5 {Item:{id:"minecraft:recovery_compass",count:1},PickupDelay:32767s}
+tick 80
+cmd data get block 11 151 5 energy
+expect block data: 1$
+client camera {"pos":[11.5,149,3.5],"yaw":0,"pitch":30}
+client look_at {"pos":[11.5,149.78,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,149,5]}
+client-step 5 use
+cmd clear TestClient minecraft:quartz
+expect Removed 1 item
+cmd data merge block 11 151 5 {energy:101}
+cmd summon minecraft:item 11.5 150.5 5.5 {Item:{id:"minecraft:clock",count:1},PickupDelay:32767s}
+tick 80
+cmd data get block 11 149 5 HeldItem.Item.id
+expect block data: "minecraft:clock"$
+cmd data get block 11 151 5 energy
+expect block data: 101$
+client-step 5 use
+cmd clear TestClient minecraft:clock
+expect Removed 1 item
+stop

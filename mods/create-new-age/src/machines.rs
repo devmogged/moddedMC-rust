@@ -21,7 +21,7 @@ use crate::generator_coil::{Axis, GeneratorCoil, magnet_offsets, stress_with_mag
 
 pub const COIL: &str = "create_new_age:generator_coil";
 pub const BRUSH: &str = "create_new_age:carbon_brushes";
-const BASE_STRESS: f32 = 24.0;
+use crate::release_stress::GENERATOR_COIL_IMPACT as BASE_STRESS;
 const AXES: [&str; 3] = ["x", "y", "z"];
 pub(crate) const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const OFFSETS: [[i32; 3]; 6] = [

@@ -483,6 +483,20 @@ impl LockMode {
     }
 }
 
+/// Replace only the released machine lock bit, retaining the other provider's
+/// exact pattern, task and configuration payload.
+pub(crate) fn with_lock(raw: &[u8], locked: bool) -> Option<Vec<u8>> {
+    let mut root: Compound = fastnbt::from_bytes(raw).ok()?;
+    let Value::Compound(saved) = root.get_mut(KEY)? else {
+        return None;
+    };
+    if saved.get("locked") == Some(&Value::Byte(i8::from(locked))) {
+        return Some(raw.to_vec());
+    }
+    saved.insert("locked".into(), Value::Byte(i8::from(locked)));
+    fastnbt::to_bytes(&root).ok()
+}
+
 pub fn from_nbt(nbt: &[u8]) -> Option<Autocrafter> {
     Autocrafter::decode(&fastnbt::from_bytes(nbt).ok()?)
 }

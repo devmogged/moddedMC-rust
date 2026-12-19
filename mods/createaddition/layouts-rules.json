@@ -38,5 +38,27 @@
         "Lnet/neoforged/neoforge/items/ItemStackHandler;"
       ]
     }
+  },
+  "scroll_boards": {
+    "ELECTRIC_MOTOR_SCROLL": {
+      "owner": "com/mrh0/createaddition/blocks/electric_motor/ElectricMotorBlockEntity",
+      "field": "generatedSpeed",
+      "behaviour": "com/simibubi/create/content/kinetics/motor/KineticScrollValueBehaviour",
+      "limit": [
+        "com/mrh0/createaddition/config/CommonConfig",
+        "ELECTRIC_MOTOR_RPM_RANGE"
+      ],
+      "title": "generic.speed"
+    },
+    "ELECTRIC_PUMP_SCROLL": {
+      "owner": "com/mrh0/createaddition/blocks/electric_pump/ElectricPumpBlockEntity",
+      "field": "speedBehaviour",
+      "behaviour": "com/simibubi/create/foundation/blockEntity/behaviour/scrollValue/ScrollValueBehaviour",
+      "limit": [
+        "com/mrh0/createaddition/config/CommonConfig",
+        "ELECTRIC_PUMP_RPM_RANGE"
+      ],
+      "title": "generic.speed"
+    }
   }
 }

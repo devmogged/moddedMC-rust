@@ -259,6 +259,7 @@ pub struct Staging<'a> {
     inventory_menu: inventory_menu::Registration,
     native_actor: Option<native_entity::Registration>,
     native_minecarts: Vec<native_minecarts::Registration>,
+    native_cart_cargo: Option<native_minecarts::cargo::Registration>,
     private_container: Option<private_container::Registration>,
     services: Vec<services::Registration>,
     player_actions: Vec<player_actions::Registration>,
@@ -867,6 +868,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         inventory_menu_kind,
         native_actor_kind,
         minecart_variants,
+        native_cart_cargo,
         private_container_kind,
         services,
         player_actions,
@@ -953,6 +955,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             inventory_menu: inventory_menu::Registration::default(),
             native_actor: None,
             native_minecarts: Vec::new(),
+            native_cart_cargo: None,
             private_container: None,
             services: Vec::new(),
             player_actions: Vec::new(),
@@ -1034,6 +1037,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.inventory_menu,
             staging.native_actor,
             staging.native_minecarts,
+            staging.native_cart_cargo,
             staging.private_container,
             staging.services,
             staging.player_actions,
@@ -1146,6 +1150,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     inventory_menu::register(module.id, mod_idx, inventory_menu_kind);
     native_entity::register(module.id, native_actor_kind);
     native_minecarts::commit(minecart_variants);
+    native_minecarts::cargo::commit(native_cart_cargo);
     private_container::commit(module.id, private_container_kind);
     services::commit(services);
     player_actions::commit(player_actions);

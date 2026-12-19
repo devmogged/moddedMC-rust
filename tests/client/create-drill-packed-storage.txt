@@ -1,0 +1,90 @@
+# A real Survival client places the drill and barrel, receives one portable
+# package, then reopens the very same marked cargo after a cold restart.
+properties save-player-data=true
+seed 2091
+area -6 145 -6 12 158 6
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-auto-packed/common.json sophisticated-storage/common.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 12 156 6 minecraft:air
+cmd fill -6 148 -6 12 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 create:creative_motor[facing=east]
+cmd kinetics 0 149 0 0
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.5 with create:mechanical_drill
+client hotbar_select {"slot":5}
+client camera {"pos":[3.25,149,0.5],"yaw":90,"pitch":24}
+client look_at {"pos":[0.99,149.5,0.5]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 20 use {"ticks":1}
+cmd execute if block 1 149 0 create:mechanical_drill[facing=east] unless data entity TestClient Inventory[{Slot:5b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.6 with sophisticatedstorage:barrel
+client hotbar_select {"slot":6}
+client camera {"pos":[2.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[2.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 2 149 0 sophisticatedstorage:barrel unless data entity TestClient Inventory[{Slot:6b}]
+expect ^Test passed$
+# Slot 1 pays eleven marked diamonds; slot 4 pays the filter.
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={MachineStock:1}] 11
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:filter_upgrade[minecraft:custom_data={MachineSlot:2}]
+client look_at {"pos":[2.5,149.5,0.05]}
+client hotbar_select {"slot":4}
+client-step 20 use {"ticks":1}
+cmd execute if data block 2 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",components:{"minecraft:custom_data":{MachineSlot:2}}}] unless data entity TestClient Inventory[{Slot:4b}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client-step 20 slot_click {"slot":26,"button":1,"mode":"swap"}
+client read_screen
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/26/count","equals":11}
+client close_screen
+cmd execute if data block 2 149 0 Items[{Slot:26b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{MachineStock:1}}}] unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+client camera {"pos":[4.8,149,-2.6],"yaw":38,"pitch":18}
+client look_at {"pos":[2.5,149.5,0.5]}
+cmd kinetics 0 149 0 -128
+tick 90
+cmd execute if block 2 149 0 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:item_model":"sophisticatedstorage:packed_storage","minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:26b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{MachineStock:1}}}],UpgradeItems:[{id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{MachineSlot:2}}}]}}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:filter_upgrade"}}]
+expect ^Test passed$
+client screenshot {"name":"stationary-drill-packed-drop"}
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}},limit=1]
+tick 20
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity" unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}]
+expect ^Test passed$
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 4 149 0 sophisticatedstorage:barrel if data block 4 149 0 Items[{Slot:26b,id:"minecraft:diamond",count:11}] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+client disconnect
+restart
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,149.5,0.06]}
+client-step 22 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/26/count","equals":11}
+client screenshot {"name":"stationary-drill-recovered-cargo"}
+client-step 20 slot_click {"slot":26,"button":1,"mode":"swap"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{MachineStock:1}}}] if data block 4 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{MachineSlot:2}}}] unless data block 4 149 0 Items[0]
+expect ^Test passed$
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

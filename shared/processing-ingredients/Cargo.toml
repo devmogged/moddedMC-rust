@@ -1,0 +1,11 @@
+[package]
+name = "moddedmc-processing-ingredients"
+version = "0.1.0"
+edition.workspace = true
+license = "MIT"
+description = "Shared stack-sensitive input matching for NeoForge processing recipes"
+
+[dependencies]
+moddedmc-api.workspace = true
+serde_json = "1"
+fastnbt = "2.6.3"

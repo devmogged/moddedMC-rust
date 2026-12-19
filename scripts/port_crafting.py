@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
@@ -413,11 +414,52 @@ def crafting_steps(name, grid, output, count, recipe_id, polymorph, menu=TABLE, 
     return steps
 
 
+def missing_ingredient_steps(name, grid, output, missing):
+    """Omit one cell, then require refusal and conservation in an isolated stock table."""
+    slots = [slot for slot, stack in grid.items() if stack == missing]
+    if not slots:
+        return None, []
+    if CRAFT_MARKER in grid.values() or output == CRAFT_MARKER:
+        raise ValueError("missing-input controls cannot use the harness marker")
+    if output in grid.values() or any(not key.startswith("minecraft:") for key in grid.values()):
+        raise ValueError("missing-input controls need vanilla ingredients and a distinct result")
+    omitted = slots[0]
+    incomplete = {slot: key for slot, key in grid.items() if slot != omitted}
+    if not incomplete:
+        raise ValueError("missing-input control needs at least one remaining ingredient")
+    count = dict(Counter(incomplete.values()))
+    count.setdefault(missing, 0)
+    count[output] = 0
+    steps = ["", f"# {name} missing {missing} from cell {omitted}", "cmd clear crafter",
+             f"cmd item replace entity crafter hotbar.8 with {CRAFT_MARKER}"]
+    for slot, stack in incomplete.items():
+        steps.append(f"cmd item replace entity crafter inventory.{slot} with {stack}")
+    steps.extend(TABLE.open)
+    steps.append(f"bot expect inventory-within 10 slot {TABLE.player + 35} minecraft:barrier 1")
+    for slot, stack in incomplete.items():
+        steps.extend([f"bot inventory-click {TABLE.player + slot} left",
+                      f"bot inventory-click {TABLE.cells[slot]} left",
+                      f"bot expect inventory-within 10 slot {TABLE.cells[slot]} {stack} 1"])
+    steps.extend([f"bot expect inventory-within 10 slot {TABLE.cells[omitted]} minecraft:air 0",
+                  f"bot expect inventory-within 10 slot {TABLE.result} minecraft:air 0",
+                  f"bot inventory-click {TABLE.result} left",
+                  "bot expect inventory-within 10 cursor minecraft:air 0",
+                  "bot inventory-close", r"await 10 \[bot\] did: inventory-close"])
+    from port_craft_debit import checks
+    steps.extend(checks(dict(inventory_after=count), marker=CRAFT_MARKER))
+    return dict(omitted=omitted, ingredient=missing, inputs=incomplete, inventory_after=count,
+                scope="isolated incomplete grid; a competing result is a review failure"), steps
+
+
 def scenario(args, release, names, conditions, *, body_only=False, loader=None):
     mods = [*args.mod, args.port.name]
     target = getattr(args, "craft_at", None)
     menu = CRAFT_MENUS[target] if target else TABLE
     debit_policy = None
+    missing = getattr(args, "craft_missing", None)
+    if missing:
+        missing = item(missing)
+    refusal_count = 0
     if getattr(args, "craft_debit", False):
         from port_craft_debit import Remainders
         debit_policy = Remainders(release, args.craft_remainder)
@@ -518,12 +560,14 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                 raise ValueError("loader conditions")
             if board or pot or args.basin or bottling or depot or mechanical or args.grind or args.fan:
                 if board:
-                    case = port_board.case_for(value, tags, competing)
+                    case = port_board.case_for(value, tags, competing,
+                                               random_outputs=getattr(args, "board_random", False))
                 elif pot:
                     case = port_pot.case_for(value, tags)
                     case["recipe"] = item(recipe_id)
                 elif args.basin:
-                    case = case_for(value, tags, fluid_tags, block_tags)
+                    case = case_for(value, tags, fluid_tags, block_tags,
+                                    thermal=getattr(args, "basin_thermal_sources", None))
                 elif bottling:
                     case = port_bottling.case_for(value, tags, fluid_tags)
                 elif depot:
@@ -577,6 +621,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
             grids, output, count, serializer = crafting_cases(name, value, tags, loader)
             if debit_policy is not None and serializer:
                 raise ValueError("crafting debit requires a plain shaped or shapeless recipe")
+            if missing and serializer and any(missing in grid.values() for grid, _ in grids):
+                raise ValueError("missing-input controls require a plain shaped or shapeless recipe")
             grids = [(grid, variation, debit_policy.expectations(grid, output, count) if debit_policy else None)
                      for grid, variation in grids]
         except ValueError as error:
@@ -601,6 +647,12 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
             entry = {"path": name, "inputs": grid, "output": output, "count": count}
             if debit is not None:
                 entry.update(debit)
+            if missing and variation is None:
+                refusal, control = missing_ingredient_steps(name, grid, output, missing)
+                if refusal is not None:
+                    entry["missing_input_control"] = refusal
+                    lines.extend(control)
+                    refusal_count += 1
             if target:
                 entry["menu"] = target
             if variation:
@@ -609,6 +661,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                 entry.update(serializer=serializer, scope="base inputs and output only")
             cases.append(entry)
             lines.extend(steps)
+    if missing and not refusal_count:
+        raise ValueError(f"no selected stock recipe uses {missing} as a baseline input")
     if prior is not None and len(cases) + len(matched) != len(prior):
         raise ValueError("selection omits cases from the previous run")
     if not cases:

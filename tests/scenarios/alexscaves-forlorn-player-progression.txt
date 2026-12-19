@@ -1,0 +1,55 @@
+# Alex's Caves 2.0.2: survival inventory, actual cave location and entity
+# criteria. Player kills must be credited to their actual registered victim.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 10208 928 10255 991
+await-cmd 40 ^Test passed$ && execute if loaded 10232 14 944
+botstart spelunker
+await 30 \[bot\] joined as spelunker
+bot physics manual
+cmd gamemode survival spelunker
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=spelunker,advancements={alexscaves:alexscaves/discover_forlorn_hollows=false,alexscaves:alexscaves/discover_underzealot=false,alexscaves:alexscaves/guano=false}]
+cmd fill 10229 13 941 10237 18 949 minecraft:stone
+cmd fill 10230 14 942 10236 17 948 minecraft:air
+await-cmd 6 ^Test passed$ && execute if biome 10232 14 944 alexscaves:forlorn_hollows
+cmd tp spelunker 10232.5 14 944.5
+await 20 \[bot\] teleported to .*10232\.5.*944\.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a[name=spelunker,advancements={alexscaves:alexscaves/discover_forlorn_hollows=true}]
+cmd give spelunker alexscaves:cave_tablet 1
+cmd give spelunker alexscaves:cave_codex 1
+cmd give spelunker alexscaves:cave_map 1
+cmd give spelunker alexscaves:guano 1
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a[name=spelunker,advancements={alexscaves:alexscaves/cave_tablet=true,alexscaves:alexscaves/cave_codex=true,alexscaves:alexscaves/cave_map=true,alexscaves:alexscaves/guano=true}]
+cmd item replace entity spelunker weapon.mainhand with minecraft:netherite_sword
+cmd effect give spelunker minecraft:strength 90 100 true
+cmd summon minecraft:zombie 10234.5 14 944.5 {NoAI:1b,Tags:["ordinary_control"]}
+await 8 ^Summoned new Zombie$
+wait 0.5
+bot attack minecraft:zombie 10234.5 14 944.5
+await-cmd 12 ^Test passed\. Count: 1$ && execute unless entity @e[tag=ordinary_control] if entity @a[name=spelunker,advancements={alexscaves:alexscaves/discover_underzealot=false}]
+cmd summon alexscaves:underzealot 10234.5 14 944.5 {NoAI:1b,Tags:["genuine_underzealot"]}
+await 8 ^Summoned new alexscaves:underzealot$
+wait 1.25
+bot attack minecraft:zombie 10234.5 14 944.5
+await-cmd 12 ^Test passed\. Count: 1$ && execute unless entity @e[tag=genuine_underzealot] if entity @a[name=spelunker,advancements={alexscaves:alexscaves/discover_underzealot=true}]
+cmd summon alexscaves:watcher 10234.5 14 944.5 {NoAI:1b,Tags:["genuine_watcher"]}
+# A spawned body alone is not a physical kill and must not grant the boss milestone.
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=spelunker,advancements={alexscaves:alexscaves/defeat_watcher=false,alexscaves:alexscaves/defeat_forsaken=false,alexscaves:alexscaves/underzealot_sacrifice=false}]
+wait 1.25
+bot attack minecraft:enderman 10234.5 14 944.5
+await-cmd 14 ^Test passed\. Count: 1$ && execute unless entity @e[tag=genuine_watcher] if entity @a[name=spelunker,advancements={alexscaves:alexscaves/defeat_watcher=true,alexscaves:alexscaves/defeat_forsaken=false,alexscaves:alexscaves/underzealot_sacrifice=false}]
+cmd summon alexscaves:forsaken 10234.5 14 944.5 {NoAI:1b,Tags:["genuine_forsaken"]}
+await 8 ^Summoned new alexscaves:forsaken$
+wait 1.25
+bot attack minecraft:warden 10234.5 14 944.5
+await-cmd 14 ^Test passed\. Count: 1$ && execute unless entity @e[tag=genuine_forsaken] if entity @a[name=spelunker,advancements={alexscaves:alexscaves/defeat_watcher=true,alexscaves:alexscaves/defeat_forsaken=true,alexscaves:alexscaves/underzealot_sacrifice=false}]
+bot quit
+stop
+start
+botstart spelunker
+await 30 \[bot\] joined as spelunker
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a[name=spelunker,advancements={alexscaves:alexscaves/discover_forlorn_hollows=true,alexscaves:alexscaves/cave_tablet=true,alexscaves:alexscaves/cave_codex=true,alexscaves:alexscaves/cave_map=true,alexscaves:alexscaves/guano=true,alexscaves:alexscaves/discover_underzealot=true,alexscaves:alexscaves/defeat_watcher=true,alexscaves:alexscaves/defeat_forsaken=true,alexscaves:alexscaves/underzealot_sacrifice=false}]
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

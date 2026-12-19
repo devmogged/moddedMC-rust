@@ -33,12 +33,22 @@ pub fn require_player_transfer() -> Result<PlayerFluidTransfer, InterfaceUnavail
 
 /// A single world-fluid source paid by exact content-entity edits.
 #[derive(Clone, Copy)]
-pub struct SourcePlacement(&'static abi::MixedFluidTransferV4);
+pub struct SourcePlacement(abi::PlaceFluidSource);
 
 /// Require the separate machine source-placement route; v1-v3 stay unchanged.
 pub fn require_source_placement() -> Result<SourcePlacement, InterfaceUnavailable> {
     // SAFETY: this is the published complete v4 table.
-    unsafe { require_interface(abi::MIXED_FLUID_TRANSFER, 4) }.map(SourcePlacement)
+    unsafe { require_interface::<abi::MixedFluidTransferV4>(abi::MIXED_FLUID_TRANSFER, 4) }
+        .map(|table| SourcePlacement(table.place_source))
+}
+
+/// Machine placement can fill a supported native liquid container without
+/// replacing its block. Selection of any older route must happen before acting,
+/// never as a retry after a refused placement.
+pub fn require_machine_source_placement() -> Result<SourcePlacement, InterfaceUnavailable> {
+    // SAFETY: v5 appends a single typed native machine placement function.
+    unsafe { require_interface::<abi::MixedFluidTransferV5>(abi::MIXED_FLUID_TRANSFER, 5) }
+        .map(|table| SourcePlacement(table.place_machine_source))
 }
 
 impl SourcePlacement {
@@ -64,7 +74,7 @@ impl SourcePlacement {
             .collect::<Vec<_>>();
         // SAFETY: the world, name and expected participant images live through the call.
         unsafe {
-            (self.0.place_source)(
+            (self.0)(
                 world.raw(),
                 target.0,
                 target.1,

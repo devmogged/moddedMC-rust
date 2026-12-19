@@ -1,0 +1,70 @@
+# A stock Survival player collects the tagged intermediate and takes the final paid tracks.
+seed 598
+area 0 148 0 16 158 16
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+world-file ../fixtures/assembly-workpieces/pack.mcmeta datapacks/assembly-workpieces/pack.mcmeta
+world-file ../fixtures/assembly-workpieces/data/assembly_test/recipe/stamped_track.json datapacks/assembly-workpieces/data/assembly_test/recipe/stamped_track.json
+start
+cmd difficulty peaceful
+cmd fill 0 150 0 16 150 16 minecraft:stone
+cmd fill 0 151 0 16 157 16 minecraft:air
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 5.5 151 6.5
+client-step 14 wait_ticks {"ticks":14}
+cmd setblock 5 151 7 minecraft:stone
+cmd setblock 5 151 8 create:depot
+cmd setblock 4 153 8 create:creative_motor[facing=east]
+cmd setblock 5 153 8 create:mechanical_press[facing=east]
+tick 15
+cmd kinetics 4 153 8 128
+tick 10
+cmd kinetics 5 153 8
+expect ^create:mechanical_press.*Speed=128
+cmd tp TestClient 5.5 152 7.5
+client-step 8 wait_ticks {"ticks":8}
+client look_at {"pos":[5.5,151.60,8.49]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,8]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={grade:1},minecraft:enchantment_glint_override=true]
+client-step 5 wait_ticks {"ticks":5}
+client-step 5 use {"ticks":1}
+client-step 80 wait_ticks {"ticks":80}
+cmd execute if data block 5 151 8 HeldItem.Item{id:"create:incomplete_track",count:1,components:{"minecraft:custom_data":{serial:306,"create:sequenced_assembly":{step:1}},"minecraft:enchantment_glint_override":1b}}
+expect ^Test passed$
+client-step 5 use {"ticks":1}
+client-step 8 wait_ticks {"ticks":8}
+cmd execute if data entity TestClient Inventory[{id:"create:incomplete_track",components:{"minecraft:custom_data":{serial:306,"create:sequenced_assembly":{step:1}},"minecraft:enchantment_glint_override":1b}}] unless data block 5 151 8 HeldItem.Item.id
+expect ^Test passed$
+cmd setblock 5 153 8 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 5 154 8 create:chute
+cmd setblock 5 155 8 minecraft:chest
+cmd item replace block 5 155 8 container.0 with minecraft:flint[minecraft:custom_data={grade:3}]
+client-step 30 wait_ticks {"ticks":30}
+client-step 5 use {"ticks":1}
+client-step 45 wait_ticks {"ticks":45}
+cmd execute if data block 5 153 8 Deployer.HeldItem{count:1,components:{"minecraft:custom_data":{grade:3}}} if data block 5 151 8 HeldItem.Item{components:{"minecraft:custom_data":{serial:306,"create:sequenced_assembly":{step:1}}}}
+expect ^Test passed$
+cmd setblock 5 153 8 minecraft:air
+cmd setblock 5 153 8 create:deployer[axis_along_first=true,facing=down]
+cmd item replace block 5 155 8 container.0 with minecraft:flint[minecraft:custom_data={grade:2}]
+client-step 90 wait_ticks {"ticks":90}
+cmd execute if data block 5 151 8 HeldItem.Item{id:"create:track",count:2,components:{"minecraft:custom_data":{paid:307}}} unless data block 5 153 8 Deployer.HeldItem.id
+expect ^Test passed$
+# Collect with an empty hand; the earlier rejected physical tool may return independently.
+client hotbar_select {"slot":8}
+cmd execute unless data entity TestClient Inventory[{Slot:8b}]
+expect ^Test passed$
+client-step 5 use {"ticks":1}
+client-step 8 wait_ticks {"ticks":8}
+cmd execute if data entity TestClient Inventory[{id:"create:track",count:2,components:{"minecraft:custom_data":{paid:307}}}]
+expect ^Test passed$
+cmd execute unless data block 5 151 8 HeldItem.Item{id:"create:track",components:{"minecraft:custom_data":{paid:307}}}
+expect ^Test passed$
+client disconnect
+stop

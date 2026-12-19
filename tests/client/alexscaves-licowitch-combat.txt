@@ -1,0 +1,54 @@
+# Stock Survival witnesses the released Licowitch mint fan and original cast cue.
+# Siege targets and assets are normal loaded actors; no command emits a spell.
+seed 12345
+area 1058 100 1058 1085 107 1080
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:respawn_radius 0
+cmd forceload add 1056 1056 1087 1087
+cmd fill 1058 100 1058 1085 100 1080 minecraft:stone
+cmd fill 1058 101 1058 1085 106 1080 minecraft:air
+cmd fill 1069 101 1058 1069 105 1080 minecraft:stone
+cmd setblock 1062 101 1067 minecraft:dispenser[facing=east]
+cmd item replace block 1062 101 1067 container.0 with alexscaves:spawn_egg_licowitch
+cmd setblock 1062 102 1067 minecraft:redstone_block
+tick 10
+cmd execute positioned 1063.5 101 1067.5 if entity @e[type=alexscaves:licowitch,distance=..3]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 1063.5 101 1067.5 run tag @e[type=alexscaves:licowitch,distance=..3,limit=1,sort=nearest] add witch_stock
+cmd data merge entity @e[tag=witch_stock,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd setblock 1062 102 1067 minecraft:air
+cmd setblock 1062 101 1067 minecraft:air
+cmd setworldspawn 1073 101 1067
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client wait_position {"pos":[1073.5,101,1067.5],"tolerance":0.4}
+cmd execute positioned 1073.5 101 1067.5 if entity @a[name=TestClient,gamemode=survival,distance=..0.65,nbt={Health:20f}]
+expect ^Test passed\. Count: 1$
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd tp @e[tag=witch_stock,limit=1] 1065.5 101 1067.5 -90 0
+cmd data merge entity @e[tag=witch_stock,limit=1] {NoAI:0b}
+tick 60
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] unless entity @e[type=alexscaves:spinning_peppermint] unless entity @e[type=alexscaves:sugar_staff_hex]
+expect ^Test passed$
+cmd fill 1069 101 1058 1069 105 1080 minecraft:air
+cmd tp @e[tag=witch_stock,limit=1] 1068.5 101 1067.5 -90 0
+client look_at {"pos":[1068.5,102.2,1067.5]}
+tick 145
+cmd execute if entity @e[type=alexscaves:spinning_peppermint]
+expect ^Test passed\. Count: (?:3|6|9)$
+cmd execute if entity @e[type=minecraft:item_display,x=1058,y=99,z=1058,dx=27,dy=9,dz=22]
+expect ^Test passed\. Count: (?:[3-9]|[1-9][0-9]+)$
+client assert_sound {"id":"alexscaves:licowitch_cast_peppermint","since_tick":0}
+client screenshot {"name":"licowitch-survival-peppermint-cast"}
+cmd effect give TestClient minecraft:resistance 120 3 true
+tick 220
+cmd execute unless entity @a[name=TestClient,nbt={Health:20f}] if entity @a[name=TestClient,gamemode=survival]
+expect ^Test passed(?:\. Count: 1)?$
+client assert_no_render_errors
+stop

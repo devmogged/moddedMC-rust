@@ -32,7 +32,11 @@ const NAMES: [&str; 3] = [
     "Reinforced Energiser",
 ];
 const CAPS: [i64; 3] = [10000, 100000, 1000000];
-const IMPACTS: [f32; 3] = [4., 8., 32.];
+pub(crate) const IMPACTS: [f32; 3] = [
+    crate::release_stress::BASIC_ENERGISER_IMPACT,
+    crate::release_stress::ADVANCED_ENERGISER_IMPACT,
+    crate::release_stress::REINFORCED_ENERGISER_IMPACT,
+];
 // Create 6.0.10 AllShapes.CASING_14PX faces DOWN: two pixels of clearance below.
 const PLAYER_SHAPE: CollisionBox = CollisionBox {
     min: [0., 2. / 16., 0.],
@@ -517,12 +521,10 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
         let Ok(stage) = serde_json::from_str::<serde_json::Value>(&metadata) else {
             return Proposal::Pass;
         };
-        let energy = match stage.get("parameters").and_then(|p| p.get("energy_needed")) {
-            None => 0, // Released codec defaults an omitted energy_needed to zero.
-            Some(value) => match value.as_i64().and_then(|e| i32::try_from(e).ok()) {
-                Some(energy) => energy,
-                None => return Proposal::Pass,
-            },
+        let Some(energy) = crate::release_machine_recipes::RecipeEnvelope::assembly(&stage)
+            .and_then(|parameters| parameters.energy())
+        else {
+            return Proposal::Pass;
         };
         return paid_recipe(
             offer.held,
@@ -551,7 +553,7 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
     let Some(book) = crate::energising_recipes::current() else {
         return Proposal::Pass;
     };
-    let Some(recipe) = book.matching(id) else {
+    let Some(recipe) = book.matching(id, offer.stack) else {
         return Proposal::Pass;
     };
     recipe_proposal(offer.held, k.tier, tag, stack, recipe)

@@ -1,0 +1,16 @@
+{
+  "scroll_boards": {
+    "CREATIVE_MOTOR_SCROLL": {
+      "owner": "com/simibubi/create/content/kinetics/motor/CreativeMotorBlockEntity",
+      "field": "generatedSpeed",
+      "behaviour": "com/simibubi/create/content/kinetics/motor/KineticScrollValueBehaviour",
+      "limit": 256,
+      "title": "kinetics.creative_motor.rotation_speed"
+    }
+  },
+  "watch": [
+    "com/simibubi/create/content/kinetics/motor/KineticScrollValueBehaviour",
+    "com/simibubi/create/foundation/blockEntity/behaviour/scrollValue/ScrollValueBehaviour",
+    "com/simibubi/create/foundation/blockEntity/behaviour/ValueSettingsBehaviour"
+  ]
+}

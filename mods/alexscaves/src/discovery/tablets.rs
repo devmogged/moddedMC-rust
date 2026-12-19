@@ -7,7 +7,10 @@ use moddedmc_api::{
 };
 
 use super::Config;
-use crate::release_settings::{self as release, StartupScalar};
+use crate::{
+    release_settings::{self as release, StartupScalar},
+    worldgen::licowitch_tower::{ORDINARY_LOOT, SECRET_LOOT},
+};
 
 struct Source {
     biome: &'static str,
@@ -75,7 +78,7 @@ const SOURCES: &[Source] = &[
 
 pub(crate) const CABIN_PREFIX: &str = "alexscaves:chests/underground_cabin_";
 
-struct Cabin;
+struct BoundTablet;
 
 struct Tablet {
     chance: f32,
@@ -118,9 +121,12 @@ pub(super) fn register(
                 "alexscaves:chests/witch_hut",
             )?;
     }
+    for table in [ORDINARY_LOOT, SECRET_LOOT] {
+        loot.register_result_transform::<BoundTablet>(registry, table)?;
+    }
     let mut tablets = HashMap::new();
     for source in SOURCES {
-        loot.register_result_transform::<Cabin>(
+        loot.register_result_transform::<BoundTablet>(
             registry,
             &format!("{CABIN_PREFIX}{}", source.biome),
         )?;
@@ -166,11 +172,14 @@ impl LootResultTransform for Tablet {
     }
 }
 
-// The cabin tables use set_nbt on each selected tablet. This is independent
-// of the optional extra tablet rolled for vanilla treasure and archaeology.
-impl LootResultTransform for Cabin {
+// These release tables tag each selected tablet, independently of the
+// optional extra tablet rolled for vanilla treasure and archaeology.
+impl LootResultTransform for BoundTablet {
     fn transform(roll: &mut LootResult<'_>) -> Option<Vec<Vec<u8>>> {
-        let biome = roll.table().strip_prefix(CABIN_PREFIX)?;
+        let biome = match roll.table() {
+            ORDINARY_LOOT | SECRET_LOOT => "candy_cavity",
+            table => table.strip_prefix(CABIN_PREFIX)?,
+        };
         let mut output = Vec::with_capacity(roll.stacks().len());
         let mut changed = false;
         for bytes in roll.stacks() {

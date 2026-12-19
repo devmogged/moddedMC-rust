@@ -54,6 +54,7 @@ pub(crate) enum Owner {
     ClockworkHour(Pos),
     ClockworkMinute(Pos),
     TrainCarriage(i32, usize),
+    Minecart([u8; 16]),
 }
 
 #[derive(Default)]
@@ -168,6 +169,12 @@ impl Actor {
 impl Actors {
     pub(crate) fn is_empty(&self) -> bool {
         self.actors.as_ref().is_none_or(Vec::is_empty)
+    }
+
+    pub(crate) fn has_active_visit(&self) -> bool {
+        self.actors
+            .as_ref()
+            .is_some_and(|actors| actors.iter().any(|actor| actor.last.is_some()))
     }
 
     pub(crate) fn tick(

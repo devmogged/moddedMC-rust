@@ -203,10 +203,9 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
     let Some(chest) = Chest::read(&description) else {
         return;
     };
-    if packing::is_packed_bytes(&current.nbt)
-        || crate::linked_storage::has_marker(&current.nbt)
-        || crate::compression::blocks_fallback(&current.nbt)
-    {
+    // A re-placed portable chest has already restored its physical upgrades.
+    // Validate/move it through the same owner-aware join as an upgraded neighbor.
+    if packing::is_packed_bytes(&current.nbt) || crate::linked_storage::has_marker(&current.nbt) {
         return;
     }
 
@@ -449,6 +448,11 @@ impl Container {
                             (pos, snapshot, data, slots),
                         )
                     };
+                    if crate::compression::has_ranges(&main)
+                        && !crate::compression::joined_ranges(storage, &main, &side)
+                    {
+                        return None;
+                    }
                     let shared = if crate::linked_storage::is_marked(&main) {
                         crate::linked_storage::same_pair(&main, &side)?;
                         Some(crate::linked_storage::SharedBank::read(
@@ -477,6 +481,11 @@ impl Container {
                         primary_slots,
                         secondary_slots,
                     });
+                }
+                if crate::compression::has_ranges(&data) {
+                    // Do not open an unpaired-looking slice of an unloaded or
+                    // mismatched double. A genuine physical split changes type.
+                    return None;
                 }
             }
         }
@@ -539,7 +548,10 @@ impl Container {
 
     pub(crate) fn inventory(&self) -> Option<Inventory> {
         if let Some(bank) = &self.shared {
-            return bank.inventory();
+            let mut inventory = bank.inventory()?;
+            let physical = fastnbt::from_bytes(&self.snapshot.nbt).ok()?;
+            locking::copy_shell_settings(&physical, inventory.entity_data_mut());
+            return Some(inventory);
         }
         let mut inventory = Inventory::read_storage(&self.snapshot.nbt, self.storage)?;
         if let Some((_, other)) = &self.other {
@@ -587,13 +599,12 @@ impl Container {
             kind: crate::upgrade_limits::Kind::of(self.storage),
             upgrade_start: page.item_count() as u8,
             upgrade_slots: page.upgrade_slots() as u8,
-            primary_slots: self.primary_slots as u8,
+            primary_slots: self.primary_slots as u16,
             secondary_slots: self.secondary_slots as u8,
             compression,
-            compression_width: if compression {
+            compression_mask: if compression {
                 data.as_ref()
-                    .and_then(crate::compression::width)
-                    .unwrap_or(0) as u8
+                    .map_or(u64::MAX, |d| crate::compression::page_mask(d, page.range()))
             } else {
                 0
             },
