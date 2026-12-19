@@ -175,3 +175,25 @@ class BlockComponentTest(unittest.TestCase):
                     del table["functions"]
                 with self.assertRaises(ValueError):
                     loot.selected_components(table, self.block, self.fields, [])
+
+    def test_emit_only_pinned_named_self_drops_from_unique_resource(self):
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as root:
+            jar = Path(root) / "demo.jar"
+            table = self.table()
+            table["functions"] = [{"function": "minecraft:copy_name", "source": "block_entity"}]
+            path = "data/demo/loot_table/blocks/device.json"
+            with zipfile.ZipFile(jar, "w") as z:
+                z.writestr(path, json.dumps(table))
+            rules = dict(namespace="demo", fields=self.fields, sha256=hashlib.sha256(jar.read_bytes()).hexdigest(),
+                         groups=[dict(templates=["{}"], values=["device"])], native_functions=[])
+            rust = loot.block_projection(jar, rules)
+            self.assertIn('"demo:device",', rust)
+            self.assertIn('("minecraft:custom_name", "CustomName")', rust)
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                loot.block_projection(jar, dict(rules, sha256="0" * 64))
+            with zipfile.ZipFile(jar, "a") as z:
+                z.writestr(path.replace("/loot_table/", "/loot_tables/"), json.dumps(table))
+            with self.assertRaisesRegex(ValueError, "duplicated"):
+                loot.block_projection(jar, dict(rules, sha256=hashlib.sha256(jar.read_bytes()).hexdigest()))

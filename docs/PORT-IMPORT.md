@@ -2490,7 +2490,8 @@ A committed `block-components-rules.json` identifies one exact gameplay JAR, rev
 families, block-entity save keys, and the remaining functions implemented by the port. To
 regenerate `src/release_block_components.rs`, pass the local release and that policy to
 `python scripts/port_loot_injections.py <jar> --block-components <policy>`. It emits the
-Rust allow-list to stdout. It does not redistribute release tables. The same selector handles
+Rust allow-list to stdout; pass `--check <module>` to compare without writing. It does not
+redistribute release tables. The same selector handles
 entry-level Forge-style `copy_name`, pool modifier `copy_components`, and table functions.
 Only ordinary, single, same-item drops are eligible; the normal loot roll (including
 survives-explosion) happens first. A condition on the function, an alternative item, a

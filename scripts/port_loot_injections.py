@@ -256,9 +256,15 @@ def block_projection(jar, rules):
     ns = rules["namespace"]
     if not isinstance(ns, str) or not re.fullmatch("[a-z0-9_.-]+", ns):
         raise ValueError("invalid block namespace")
+    if (not isinstance(rules["groups"], list) or not 1 <= len(rules["groups"]) <= 128
+            or not isinstance(rules["native_functions"], list) or len(rules["native_functions"]) > 128
+            or any(not isinstance(op, dict) for op in rules["native_functions"])):
+        raise ValueError("invalid or oversized family/function policy")
     ids = set()
     for group in rules["groups"]:
-        if not object_keys(group, ("templates", "values")):
+        if (not object_keys(group, ("templates", "values"))
+                or not isinstance(group["templates"], list) or not isinstance(group["values"], list)
+                or not 1 <= len(group["templates"]) <= 128 or not 1 <= len(group["values"]) <= 128):
             raise ValueError("invalid block families")
         for template in group["templates"]:
             if not isinstance(template, str) or not re.fullmatch(r"[a-z0-9_]*\{\}[a-z0-9_]*", template):
@@ -270,8 +276,6 @@ def block_projection(jar, rules):
                 if block in ids or len(ids) >= 2048:
                     raise ValueError("duplicate or oversized block set")
                 ids.add(block)
-    if not ids or not isinstance(rules["native_functions"], list):
-        raise ValueError("missing block set or native function policy")
     with safe_path(jar).open("rb") as f:
         if hashlib.file_digest(f, "sha256").hexdigest() != rules["sha256"]:
             raise ValueError("review changed release SHA-256")
@@ -306,10 +310,15 @@ def main():
     args = parser.parse_args()
     try:
         if args.block_components:
-            if args.check or args.native_data:
+            if args.native_data:
                 raise ValueError("choose block-component codegen or loot-injection checks")
             rules, _ = decode(safe_path(args.block_components).read_bytes(), args.block_components)
-            print(block_projection(args.jar, rules), end="")
+            rust = block_projection(args.jar, rules)
+            if args.check:
+                if safe_path(args.check).read_text(encoding="utf-8") != rust:
+                    raise ValueError("regenerate the changed block-component module")
+            else:
+                print(rust, end="")
             return
         report = scan(args.jar)
         if args.check:
