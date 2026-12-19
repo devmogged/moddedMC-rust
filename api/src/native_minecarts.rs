@@ -5,6 +5,8 @@ use crate::{
 };
 
 const BLOCK_USE_OFFSET: usize = std::mem::offset_of!(abi::NativeMinecartsV1, enable_block_use);
+const STRAIGHT_RAIL_OFFSET: usize =
+    std::mem::offset_of!(abi::NativeMinecartsV1, register_straight_rail);
 
 #[derive(Clone, Copy)]
 pub struct Minecarts(InterfacePrefix<abi::NativeMinecartsV1>);
@@ -37,6 +39,38 @@ impl Minecarts {
         // SAFETY: the table covers the appended field and both arguments are borrowed.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).enable_block_use).read())(registry.reg, id.into())
+        })
+    }
+
+    /// Require the optional straight content rail interface.
+    pub fn require_straight_rails(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(STRAIGHT_RAIL_OFFSET)
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:native_minecarts.register_straight_rail",
+                version: 1,
+            })
+    }
+
+    /// Opt an already staged entity block into flat rail motion and read-only passage.
+    ///
+    /// Every state must have `shape=east_west` or `shape=north_south`. The engine does not
+    /// provide any powered-rail behavior. Revalidate the receipt on a later normal world tick
+    /// before using gameplay APIs.
+    pub fn register_straight_rail(
+        self,
+        registry: &mut Registry<'_>,
+        id: &str,
+        callback: abi::NativeRailPassFn,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(STRAIGHT_RAIL_OFFSET)
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the tail is size-checked and the registration arguments are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register_straight_rail).read())(registry.reg, id.into(), callback)
         })
     }
 
