@@ -157,6 +157,14 @@ class StaticSpecTest(JavaFixture):
             self.assertIn(b'key: "radius",', rust)
             self.assertIn(b"default: -1,", rust)
             self.assertIn(b"bounds: Some((-1, 8)),", rust)
+            policy = {"owner": owner, "startup_reader": "toml", "startup_scalars": {"RADIUS": binding}}
+            shared = port_settings.module(port_settings.select(scan, policy))
+            self.assertIn(b"use moddedmc_startup_settings::StartupScalar;", shared)
+            self.assertNotIn(b"struct StartupScalar", shared)
+            self.assertEqual(shared.split(b"const RADIUS:")[1], rust.split(b"const RADIUS:")[1])
+            for policy in (dict(policy, startup_reader="other"), {"owner": owner, "startup_reader": "toml"}):
+                with self.assertRaisesRegex(ValueError, "TOML startup reader"):
+                    port_settings.select(scan, policy)
             with self.assertRaisesRegex(ValueError, "review"):
                 port_settings.select(scan, {"owner": owner, "startup_scalars": {
                     "RADIUS": dict(binding, rule=["u8", -1, 8])

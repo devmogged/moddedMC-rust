@@ -1,4 +1,5 @@
 {
+  "startup_reader": "toml",
   "owner": "com/mrh0/createaddition/config/CommonConfig",
   "startup_scalars": {
     "ACCUMULATOR_CAPACITY": {"path": ["accumulator","accumulator_capacity"], "rule": ["i32",0,2147483647]},
