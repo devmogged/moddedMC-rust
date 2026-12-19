@@ -516,6 +516,16 @@ class ReadRegistrations {
             }
             return;
         }
+        if (mode.equals("--guarded-item-use")) {
+            for (var method : model.methods()) {
+                if (!method.methodName().equalsString("use")
+                        || !method.methodType().equalsString(
+                                "(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;"
+                                + "Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;")) continue;
+                tableMethod(owner, method, "use", method.methodType().stringValue(), true);
+            }
+            return;
+        }
         if (mode.equals("--tables") || mode.equals("--settings")) {
             tables(model, owner, mode.equals("--settings"), privateMembers);
             return;
