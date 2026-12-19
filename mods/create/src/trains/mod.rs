@@ -14,6 +14,7 @@ mod driving;
 mod fuel;
 mod graph;
 mod handcar_collision;
+mod impact;
 mod item;
 mod math;
 pub(crate) mod observer;

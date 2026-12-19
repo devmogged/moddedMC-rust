@@ -48,6 +48,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     mobs.require_extension(MobsExtension::Taming)?;
     mobs.require_extension(MobsExtension::Advancements)?;
     super::handcar_collision::require()?;
+    super::impact::require()?;
     relocation::require()?;
     let _ = INPUT.set(mobs);
     Ok(())
@@ -62,6 +63,7 @@ pub(super) fn message(player: Entity<'_>, text: &str) {
 #[derive(Default)]
 pub(crate) struct TrainRuntime {
     trains: Option<Vec<Train>>,
+    impact_contacts: super::impact::Contacts,
     stations: HashMap<Selection, Pos>,
     station_names: HashMap<Selection, String>,
     dock_outputs: HashSet<Pos>,
@@ -1040,6 +1042,7 @@ impl TrainRuntime {
         if !self.flush_dock_cargo(world) {
             return false;
         }
+        self.impact_contacts.begin_tick(time);
         // A selection is a live gesture, not a saved train capability.
         // Drop it when the player disconnects, switches away from the wrench,
         // or the selected carriage moves before the next click.
@@ -1112,6 +1115,7 @@ impl TrainRuntime {
             return false;
         };
         let mut moved = Vec::new();
+        let mut impact_steps = Vec::new();
         let mut dirty = Vec::new();
         let mut occupancy_changed = reload;
         let mut changed_blocks = Vec::new();
@@ -1245,6 +1249,15 @@ impl TrainRuntime {
                     driver.update_horn(world, train);
                 }
                 let fuel_before = train.fuel_ticks;
+                let impact_step = if driver.speed != 0.0
+                    || keys.is_some_and(|keys| {
+                        keys & (PLAYER_INPUT_FORWARD | PLAYER_INPUT_BACKWARD | PLAYER_INPUT_JUMP)
+                            != 0
+                    }) {
+                    super::impact::Step::capture(train, Some(driver.player))
+                } else {
+                    None
+                };
                 if let (Some((_, network)), Some(signals)) = (&self.network, &mut signals)
                     && tick_driver(
                         world,
@@ -1262,6 +1275,7 @@ impl TrainRuntime {
                         switches::request_from_train(&mut self.switch_requests, network, train);
                     }
                     moved.push(*id);
+                    impact_steps.extend(impact_step);
                     dirty.push(*id);
                 } else if train.fuel_ticks != fuel_before {
                     dirty.push(*id);
@@ -1323,6 +1337,7 @@ impl TrainRuntime {
                         .as_ref()
                         .and_then(|dock| self.stations.get(dock))
                         .copied();
+                    let impact_step = super::impact::Step::capture(train, None);
                     let (mut changed, travelled) = runner.tick(
                         world, content, time, network, signals, train, available, station, &traffic,
                     );
@@ -1352,6 +1367,7 @@ impl TrainRuntime {
                     }
                     if travelled {
                         moved.push(train.id);
+                        impact_steps.extend(impact_step);
                         if automatic_switches {
                             switches::request_from_train(&mut self.switch_requests, network, train);
                         }
@@ -1498,6 +1514,14 @@ impl TrainRuntime {
             self.drivers.clear();
             self.schedules.clear();
             return false;
+        }
+        if !impact_steps.is_empty() {
+            let mut struck = HashSet::new();
+            for step in impact_steps {
+                if let Some(train) = trains.iter().find(|train| train.id == step.train_id) {
+                    step.resolve(world, train, &mut self.impact_contacts, &mut struck, time);
+                }
+            }
         }
         if let Some(entities) = ENTITIES.get() {
             for player in crash_players {
