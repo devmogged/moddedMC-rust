@@ -56,9 +56,15 @@ cmd item replace block 5 155 8 container.0 with minecraft:flint[minecraft:custom
 client-step 90 wait_ticks {"ticks":90}
 cmd execute if data block 5 151 8 HeldItem.Item{id:"create:track",count:2,components:{"minecraft:custom_data":{paid:307}}} unless data block 5 153 8 Deployer.HeldItem.id
 expect ^Test passed$
+# Collect with an empty hand; the earlier rejected physical tool may return independently.
+client hotbar_select {"slot":8}
+cmd execute unless data entity TestClient Inventory[{Slot:8b}]
+expect ^Test passed$
 client-step 5 use {"ticks":1}
 client-step 8 wait_ticks {"ticks":8}
-cmd execute if data entity TestClient Inventory[{id:"create:track",count:2,components:{"minecraft:custom_data":{paid:307}}}] unless data block 5 151 8 HeldItem.Item.id
+cmd execute if data entity TestClient Inventory[{id:"create:track",count:2,components:{"minecraft:custom_data":{paid:307}}}]
+expect ^Test passed$
+cmd execute unless data block 5 151 8 HeldItem.Item{id:"create:track",components:{"minecraft:custom_data":{paid:307}}}
 expect ^Test passed$
 client disconnect
 stop

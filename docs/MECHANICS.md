@@ -166,7 +166,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Mounted Dropper and Dispenser visits on rotating bodies and train carriages use their transformed facing and the released pickup and output behavior.
 - [ ] Match released mounted Dispenser assembly when native redstone already set the Dispenser's triggered state.
 - [x] Deployers act as a native survival player
-- [ ] Sequenced assembly matches the complete starting stack and the Deployer tool, and preserves the declared workpiece components alongside assembly progress.
+- [x] Sequenced assembly matches the complete starting stack and the Deployer tool, and preserves the declared workpiece components alongside assembly progress.
+  [Native survival and restart](../tests/scenarios/assembly-workpieces.txt) · [Stock Java Survival](../tests/client/assembly-workpieces.txt).
 - [ ] A sequenced assembly with an empty declared result pool consumes the completed workpiece without emitting a replacement.
 - [x] Kinetics: shafts, cogs, gearboxes, motors
   - [Hand Crank effort](../tests/scenarios/create-hand-crank-grip.txt): the interacting Extendo Grip turns the crank without charging exhaustion. Holding it only in the unused hand still charges the ordinary cost.
