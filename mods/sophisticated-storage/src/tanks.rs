@@ -1416,6 +1416,12 @@ fn plan_transfer_to_columns(
     let mut moved = 0;
     let mut changes = Vec::new();
     for column in tanks {
+        let Some((present, stored, _)) = column.total() else {
+            continue;
+        };
+        if (stored != 0 && present != fluid) || (stored == 0 && !insert) {
+            continue;
+        }
         if changes.len() + column.len() > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS {
             break;
         }

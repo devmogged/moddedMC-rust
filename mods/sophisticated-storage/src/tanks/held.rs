@@ -175,46 +175,38 @@ fn transfer_endpoint(
     if snapshot.state != event.state {
         return None;
     }
-    if dispense {
-        let fluid = carried.fluid.clone();
-        let requested = carried.amount.min(BUCKET);
-        if requested == 0 {
-            return None;
-        }
-        let (moved, edits) = plan_transfer_to_columns(
-            targets(event.world, event.position, snapshot),
-            &fluid,
-            requested,
-            true,
-        );
-        if moved == 0 || carried.exchange(&fluid, moved, false) != moved {
-            return None;
-        }
-        return commit_transfer(event, before, held, (one, carried), (&fluid, true), &edits);
+    let tanks = targets(event.world, event.position, snapshot);
+    let fluid = if dispense || carried.amount != 0 {
+        carried.fluid.clone()
+    } else {
+        // An empty carrier picks one fluid in network order. All withdrawals
+        // in the same gesture must use that exact ID, including later columns.
+        tanks.iter().find_map(|column| {
+            let (present, amount, _) = column.total()?;
+            (amount != 0).then(|| present.to_owned())
+        })?
+    };
+    let requested = if dispense {
+        carried.amount
+    } else {
+        carried.capacity.saturating_sub(carried.amount)
     }
-    for tank in targets(event.world, event.position, snapshot) {
-        let Some((present, amount, _)) = tank.total() else {
-            continue;
-        };
-        let quote = amount
-            .min(BUCKET)
-            .min(carried.capacity.saturating_sub(carried.amount));
-        if quote == 0 || (carried.amount != 0 && carried.fluid != present) {
-            continue;
-        }
-        let fluid = present.to_owned();
-        let Some((moved, edits)) = tank.exchange(&fluid, quote, false) else {
-            continue;
-        };
-        if moved == 0 {
-            continue;
-        }
-        if carried.exchange(&fluid, moved, true) != moved {
-            return None;
-        }
-        return commit_transfer(event, before, held, (one, carried), (&fluid, false), &edits);
+    .min(BUCKET);
+    if requested == 0 {
+        return None;
     }
-    None
+    let (moved, edits) = plan_transfer_to_columns(tanks, &fluid, requested, dispense);
+    if moved == 0 || carried.exchange(&fluid, moved, !dispense) != moved {
+        return None;
+    }
+    commit_transfer(
+        event,
+        before,
+        held,
+        (one, carried),
+        (&fluid, dispense),
+        &edits,
+    )
 }
 
 fn commit_transfer(
