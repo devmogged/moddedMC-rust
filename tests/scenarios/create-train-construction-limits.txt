@@ -1,0 +1,122 @@
+# Custom construction bounds: refusal leaves rails/casings untouched, accepted
+# straight/curved rail and two assembled carriages remain on ordinary reopen.
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-construction-limits/server.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2446.5 101 2449.5 90 35
+await-cmd 20 \bconstruction_room_loaded$ && execute if loaded 2432 99 2448 if loaded 2463 99 2448 if loaded 2432 99 2463 if loaded 2463 99 2463 run say construction_room_loaded
+cmd fill 2432 100 2448 2463 108 2463 minecraft:air
+cmd fill 2432 99 2448 2463 99 2463 minecraft:stone
+cmd setblock 2438 100 2450 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setblock 2454 100 2450 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setblock 2456 100 2450 create:track[shape=xo,turn=false,waterlogged=false]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:track 42
+bot hotbar 0
+cmd tp tester 2439.5 101 2448.5 90 35
+await 8 \[bot\] teleported to .*2439\.5.*2448\.5
+bot use 2438 100 2450 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2455.5 101 2448.5 90 35
+await 8 \[bot\] teleported to .*2455\.5.*2448\.5
+bot use 2456 100 2450 up
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2450 minecraft:air if block 2455 100 2450 minecraft:air
+await-cmd 8 Found 42 matching item && clear tester create:track 0
+bot use 2454 100 2450 up
+await-cmd 8 ^Test passed$ && execute if block 2439 100 2450 create:track[shape=xo] if block 2453 100 2450 create:track[shape=xo] if block 2455 100 2450 minecraft:air
+await-cmd 8 Found 27 matching item && clear tester create:track 0
+
+# The original 8-by-8 curve is inside the bound. An otherwise valid 12-by-12
+# candidate leaves both endpoint states plain and leaves the same held stack.
+cmd tp tester 2414.5 101 2413.5 -90 35
+await-cmd 20 \bconstruction_curve_room_loaded$ && execute if loaded 2408 99 2408 if loaded 2430 99 2408 if loaded 2408 99 2430 if loaded 2430 99 2430 run say construction_curve_room_loaded
+cmd fill 2408 100 2408 2430 106 2430 minecraft:air
+cmd fill 2408 99 2408 2430 99 2430 minecraft:stone
+cmd setblock 2413 100 2414 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setblock 2421 100 2422 create:track[shape=zo,turn=false,waterlogged=false]
+cmd setblock 2425 100 2426 create:track[shape=zo,turn=false,waterlogged=false]
+cmd item replace entity tester hotbar.0 with create:track 32
+wait 0.5
+bot use 2413 100 2414 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2426.5 101 2426.5 0 35
+await 8 \[bot\] teleported to .*2426\.5.*2426\.5
+bot use 2425 100 2426 up
+await-cmd 8 ^Test passed$ && execute if block 2413 100 2414 create:track[shape=xo,turn=false] if block 2425 100 2426 create:track[shape=zo,turn=false]
+await-cmd 8 Found 32 matching item && clear tester create:track 0
+cmd tp tester 2422.5 101 2422.5 0 35
+await 8 \[bot\] teleported to .*2422\.5.*2422\.5
+bot use 2421 100 2422 up
+await-cmd 12 ^Test passed$ && execute if block 2413 100 2414 create:track[shape=xo,turn=true] if block 2421 100 2422 create:track[shape=zo,turn=true] if block 2425 100 2426 create:track[shape=zo,turn=false]
+await-cmd 8 Found 20 matching item && clear tester create:track 0
+
+# Assembly reach rejects before the count is full; the third legal-position
+# bogey independently refuses at the cap. The two paid bogeys still assemble.
+cmd tp tester 2451.5 101 2454.5 90 35
+await 8 \[bot\] teleported to .*2451\.5.*2454\.5
+cmd fill 2444 100 2456 2462 100 2456 create:track[shape=xo,turn=false,waterlogged=false]
+cmd item replace entity tester hotbar.0 with create:track_station
+wait 0.5
+bot use 2449 100 2456
+wait 0.5
+bot use 2451 99 2457
+await-cmd 10 Track Station targets 2449 100 2456 Connected && station 2451 100 2457
+cmd item replace entity tester hotbar.0 with minecraft:air
+wait 0.5
+bot use 2451 100 2457
+await-cmd 10 Assembling$ && station 2451 100 2457
+cmd item replace entity tester hotbar.0 with create:railway_casing 3
+wait 0.5
+bot use 2450 100 2456
+await-cmd 10 ^Test passed$ && execute if block 2450 101 2456 create:small_bogey[axis=x]
+await-cmd 8 Found 2 matching item && clear tester create:railway_casing 0
+cmd tp tester 2458.5 101 2454.5 90 35
+await 8 \[bot\] teleported to .*2458\.5.*2454\.5
+bot use 2458 100 2456
+await-cmd 8 ^Test passed$ && execute if block 2458 101 2456 minecraft:air
+await-cmd 8 Found 2 matching item && clear tester create:railway_casing 0
+cmd tp tester 2453.5 101 2454.5 90 35
+await 8 \[bot\] teleported to .*2453\.5.*2454\.5
+bot use 2453 100 2456
+await-cmd 10 ^Test passed$ && execute if block 2453 101 2456 create:small_bogey[axis=x]
+await-cmd 8 Found 1 matching item && clear tester create:railway_casing 0
+cmd tp tester 2456.5 101 2454.5 90 35
+await 8 \[bot\] teleported to .*2456\.5.*2454\.5
+bot use 2456 100 2456
+await-cmd 8 ^Test passed$ && execute if block 2456 101 2456 minecraft:air
+await-cmd 8 Found 1 matching item && clear tester create:railway_casing 0
+cmd setblock 2450 102 2456 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 2453 102 2456 minecraft:stone
+cmd item replace entity tester hotbar.0 with create:super_glue
+cmd tp tester 2451.5 101 2454.5 90 35
+await 8 \[bot\] teleported to .*2451\.5.*2454\.5
+bot use 2450 101 2456 north
+wait 0.5
+bot use 2450 102 2456 north
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2450.5,y=101,z=2456.5,distance=..0.25]
+bot use 2453 101 2456 north
+wait 0.5
+bot use 2453 102 2456 north
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2453.5,y=101,z=2456.5,distance=..0.25]
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2451 100 2457
+bot input none
+await-cmd 12 Docked Carriages=2 WheelPoints=4$ && station 2451 100 2457
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 20 Docked Carriages=2 WheelPoints=4$ && station 2451 100 2457
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2450 create:track[shape=xo] if block 2455 100 2450 minecraft:air if block 2456 101 2456 minecraft:air if block 2458 101 2456 minecraft:air
+cmd tp tester 2422.5 101 2422.5 0 35
+await 8 \[bot\] teleported to .*2422\.5.*2422\.5
+await-cmd 12 ^Test passed$ && execute if block 2413 100 2414 create:track[shape=xo,turn=true] if block 2421 100 2422 create:track[shape=zo,turn=true]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop
