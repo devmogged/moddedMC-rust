@@ -1,3 +1,4 @@
+use crate::release_triggers::{self, ARMORED_ACID, RUST};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     block_ticks::{self, ScheduledBlock},
@@ -11,8 +12,6 @@ use moddedmc_api::{
 
 const ACID: &str = "alexscaves:acid";
 const SODA: &str = "alexscaves:purple_soda";
-const ARMORED_ACID: &str = "alexscaves:enter_acid_with_armor";
-const RUST: &str = "alexscaves:acid_create_rust";
 const HAZMAT: [&str; 4] = [
     "alexscaves:hazmat_mask",
     "alexscaves:hazmat_chestplate",
@@ -42,8 +41,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let advancement = mobs::require().map_err(missing)?;
-    advancement.register_criterion_trigger(registry, ARMORED_ACID)?;
-    advancement.register_criterion_trigger(registry, RUST)?;
+    release_triggers::register(registry, &advancement)?;
     let ticks = block_ticks::require().map_err(missing)?;
     ticks.register::<Acid>(registry, ACID)?;
     ticks.register::<Soda>(registry, SODA)?;

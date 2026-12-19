@@ -85,6 +85,7 @@ mod release_book;
 mod release_diets;
 mod release_entities;
 mod release_fluids;
+mod release_triggers;
 mod release_goals;
 mod release_item_catalog;
 mod release_saved_fields;

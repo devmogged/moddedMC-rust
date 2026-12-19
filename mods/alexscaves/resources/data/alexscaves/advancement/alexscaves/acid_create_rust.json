@@ -9,7 +9,7 @@
     },
     "description": {
       "translate": "advancements.alexscaves.acid_create_rust.desc",
-      "fallback": "Witness a metal block corrode beside acid."
+      "fallback": "Rust a metal block by placing it next to acid"
     }
   },
   "parent": "alexscaves:alexscaves/enter_acid_with_armor",

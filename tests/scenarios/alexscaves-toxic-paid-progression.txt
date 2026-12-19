@@ -87,7 +87,7 @@ await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=spelunker,adva
 cmd setblock 2532 -30 2231 minecraft:air
 await-cmd 8 ^Test passed$ && execute if block 2532 -31 2231 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false]
 bot use 2532 -31 2231 south main 0.5 0.5 1.0
-await 12 \[bot\] (?:entity )?sound: minecraft:item.bottle.fill
+await 12 \[bot\] (?:entity )?sound: (?:minecraft:)?item\.bottle\.fill$
 await-cmd 8 ^Test passed$ && execute if data entity spelunker Inventory[{Slot:0b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{ToxicVisit:1}}}]
 await-cmd 8 ^Found 1 matching item && clear spelunker alexscaves:radon_bottle 0
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=spelunker,advancements={alexscaves:alexscaves/radon_bottle=true}]
