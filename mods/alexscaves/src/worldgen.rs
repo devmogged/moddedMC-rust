@@ -2,6 +2,7 @@
 
 pub(crate) mod abyssal_ruins;
 mod cabins;
+mod cake_cave;
 pub(crate) mod caves;
 mod dino_bowl;
 pub(crate) mod ferrocave;
