@@ -1,7 +1,7 @@
 //! The client selects a recipe by name. Only the server supplies the ingredients.
 use super::{
-    CHANNEL, CLIENTS, NEXT_TOKEN, Ordering, Player, Server, VERSION, abi, lock, open_player,
-    with_view,
+    CHANNEL, NEXT_TOKEN, Ordering, Player, Server, VERSION, abi, is_client, lock, open_player,
+    same_owner, with_view,
 };
 use pumpkin_inventory::{crafting::recipe_provider::RecipeProvider, screen_handler::ScreenHandler};
 use pumpkin_protocol::java::client::play::CCustomPayload;
@@ -38,7 +38,7 @@ unsafe extern "C" fn attach(
     let (Some(player), Some(server)) = (open_player(raw), crate::native::SERVER.get()) else {
         return false;
     };
-    if !lock(&CLIENTS).contains(&player.entity_id()) {
+    if !is_client(player) {
         return false;
     }
     let Some(revision) = server.recipe_manager.recipe_revision() else {
@@ -99,8 +99,15 @@ struct Pending {
 static QUEUED: LazyLock<Mutex<BTreeMap<i32, Pending>>> = LazyLock::new(Mutex::default);
 static HAS_WORK: AtomicBool = AtomicBool::new(false);
 
-pub(super) fn leave(id: i32) {
-    lock(&QUEUED).remove(&id);
+pub(super) fn leave(player: &Player) {
+    let id = player.entity_id();
+    let mut queued = lock(&QUEUED);
+    if queued
+        .get(&id)
+        .is_some_and(|entry| same_owner(&entry.player, player))
+    {
+        queued.remove(&id);
+    }
 }
 
 pub fn tick(server: &Server) {
@@ -136,10 +143,7 @@ impl Binding {
     }
 
     fn current(self, player: &Player) -> bool {
-        if !player.living_entity.is_alive()
-            || player.is_spectator()
-            || !lock(&CLIENTS).contains(&player.entity_id())
-        {
+        if !player.living_entity.is_alive() || player.is_spectator() || !is_client(player) {
             return false;
         }
         with_view(player, self.kind, self.inventory, |menu| {
