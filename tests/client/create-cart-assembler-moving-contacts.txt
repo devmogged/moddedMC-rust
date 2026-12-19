@@ -118,7 +118,7 @@ cmd execute if data block 8 154 2 Items[{id:"minecraft:copper_ingot",count:1,com
 expect ^Test passed$
 cmd execute if data block 7 154 15 Items[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CartContact:1}}}] unless data block 8 154 15 Items[0] if data block 8 154 19 Items[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CartContact:2}}}] unless data block 7 154 19 Items[0] if data block 7 154 20 Items[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CartContact:3}}}] unless data block 8 154 20 Items[0] if block 6 154 15 create:redstone_contact[powered=false] if block 6 154 19 create:redstone_contact[powered=false]
 expect ^Test passed$
-client camera {"pos":[10.6,153,2.5],"yaw":90,"pitch":7}
+client camera {"pos":[10.6,151,2.5],"yaw":90,"pitch":7}
 client look_at {"pos":[8.58,154.48,2.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[8,154,2]}
 client-step 8 use {"ticks":1}
@@ -127,7 +127,7 @@ client assert_result {"pointer":"/title","equals":"Barrel"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:copper_ingot"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
 client close_screen
-client camera {"pos":[10.6,153,19.5],"yaw":90,"pitch":7}
+client camera {"pos":[10.6,151,19.5],"yaw":90,"pitch":7}
 client look_at {"pos":[8.58,154.48,19.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[8,154,19]}
 client-step 8 use {"ticks":1}
