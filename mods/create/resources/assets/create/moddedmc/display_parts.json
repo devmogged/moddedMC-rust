@@ -242,8 +242,55 @@
   "portable_storage_interface/middle": "create:block/portable_storage_interface/block_middle",
   "portable_storage_interface/middle_powered": "create:block/portable_storage_interface/block_middle_powered",
   "portable_storage_interface/top": "create:block/portable_storage_interface/block_top",
-  "bogey/small": "create:block/track/bogey/bogey_frame",
-  "bogey/large": "create:block/track/bogey/bogey_drive",
+  "bogey/small": {
+    "obj": "create:models/block/track/bogey/bogey_frame.obj",
+    "textures": {
+      "Bogey_Body": "create:textures/block/bogey/frame.png",
+      "Bogey_Body_2": "create:textures/block/bogey/frame2.png",
+      "wheel_Large": "create:textures/block/bogey/wheel.png"
+    }
+  },
+  "bogey/large": {
+    "obj": "create:models/block/track/bogey/bogey_drive.obj",
+    "textures": {
+      "Bogey_Body": "create:textures/block/bogey/frame.png",
+      "Bogey_Piston": "create:textures/block/bogey/piston.png",
+      "wheel_Large": "create:textures/block/bogey/wheel.png"
+    }
+  },
+  "bogey/small_wheels": {
+    "obj": "create:models/block/track/bogey/bogey_wheel.obj",
+    "textures": {
+      "00_Shaft": "create:textures/block/axis.png",
+      "00_Shaft_end": "create:textures/block/axis_top.png",
+      "wheel_Large": "create:textures/block/bogey/wheel.png"
+    }
+  },
+  "bogey/large_wheels": {
+    "obj": "create:models/block/track/bogey/bogey_drive_wheel.obj",
+    "textures": {
+      "wheel_Large": "create:textures/block/bogey/wheel.png"
+    }
+  },
+  "bogey/drive_pin": {
+    "obj": "create:models/block/track/bogey/bogey_drive_wheel_pin.obj",
+    "textures": {
+      "Bogey_Piston": "create:textures/block/bogey/piston.png"
+    }
+  },
+  "bogey/drive_piston": {
+    "obj": "create:models/block/track/bogey/bogey_drive_piston.obj",
+    "textures": {
+      "Bogey_Piston": "create:textures/block/bogey/piston.png"
+    }
+  },
+  "bogey/drive_belt": {
+    "obj": "create:models/block/track/bogey/bogey_drive_belt.obj",
+    "textures": {
+      "Belts": "create:textures/block/bogey/belt.png"
+    }
+  },
+  "bogey/shaft": "create:block/shaft",
   "deployer/pole": "create:block/deployer/pole",
   "deployer/pointing": "create:block/deployer/hand_pointing",
   "deployer/holding": "create:block/deployer/hand_holding",
