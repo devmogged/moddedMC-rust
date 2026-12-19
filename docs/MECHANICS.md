@@ -641,6 +641,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Constructor places stored lava into an eligible cell and plays the released lava-empty sound.
   [Native placement](../tests/scenarios/refinedstorage-constructor-lava-placement.txt), [Nether recovery](../tests/scenarios/refinedstorage-constructor-lava-recovery.txt), and [stock Java](../tests/client/refinedstorage/constructor-lava-placement.txt) cover paid vanilla source/flow into loaded air and the independent falling-lava case, exact cue, no double payment, and cold reload. Waterlogging and replaceable block callbacks are separate.
 - [ ] Constructor waterlogs an eligible block without replacing it or changing its other state properties.
+- [ ] Constructor water placement extinguishes burning candles and campfires with their native extinguish effects.
 - [ ] Constructor handles replaceable blocks as in the release, including the drops when it displaces a replaceable non-liquid.
 - [ ] Constructor places a paid water source in an ultra-warm dimension rather than applying the player bucket's vaporization.
 - [x] A Constructor with the Autocrafting Upgrade requests one whole measure of its missing fluid from a matching Processing Pattern and indicates the running or unavailable task.
