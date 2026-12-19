@@ -57,7 +57,7 @@ expect No items were found
 client-step 10 use {"ticks":1}
 client-step 10 wait_ticks {"ticks":10}
 client read_screen
-client assert_result {"pointer":"/title","equals":"Network Transmitter - Transmitting - The Nether"}
+client assert_result {"pointer":"/title","equals":"Transmitting to The Nether"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
 client screenshot {"name":"wireless-linked-nether-transmitter"}
 client close_screen

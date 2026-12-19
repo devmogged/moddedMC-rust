@@ -510,6 +510,7 @@ pub fn render(
 ) -> Option<String> {
     let state = settings::load::<Transmitter>(world, site)?;
     let activeness = status(api, world, site, &state);
+    let mut title_prefix = "Network Transmitter - ";
     let mut status = "Inactive".to_string();
     if let Some(card) = &state.card {
         let location = Location::decode(card)?;
@@ -538,7 +539,9 @@ pub fn render(
                         "minecraft:the_end" => "The End".to_owned(),
                         other => format!("dimension.{}", other.replace(':', ".")),
                     };
-                    format!("Transmitting - {name}")
+                    // The ordinary stock chest background is only 176 pixels wide.
+                    title_prefix = "Transmitting to ";
+                    name
                 };
             }
         }
@@ -551,7 +554,7 @@ pub fn render(
         slot: 49,
         tag: REDSTONE,
     });
-    Some(format!("Network Transmitter - {status}"))
+    Some(format!("{title_prefix}{status}"))
 }
 
 pub fn menu_action(api: Runtime, ctx: &Action<'_>, site: Pos) -> bool {
