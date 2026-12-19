@@ -104,11 +104,13 @@ impl CarriedPlacement {
 enum Gesture {
     Linker,
     Tier,
+    ControllerTier,
     Limited(crate::limited::FrontGesture),
 }
 
 struct Request {
     gesture: Gesture,
+    linked_targets: Vec<(Pos, u64)>,
     uuid: [u8; 16],
     position: Pos,
     state: u32,
@@ -898,6 +900,25 @@ fn enqueue(
     gesture: Gesture,
     raw: Vec<u8>,
 ) -> Option<()> {
+    queue(event, snapshot, gesture, raw, Vec::new())
+}
+
+pub(crate) fn queue_controller(
+    event: &UseBlock<'_>,
+    clicked: &EntitySnapshot,
+    raw: Vec<u8>,
+    linked_targets: Vec<(Pos, u64)>,
+) -> Option<()> {
+    queue(event, clicked, Gesture::ControllerTier, raw, linked_targets)
+}
+
+fn queue(
+    event: &UseBlock<'_>,
+    snapshot: &EntitySnapshot,
+    gesture: Gesture,
+    raw: Vec<u8>,
+    linked_targets: Vec<(Pos, u64)>,
+) -> Option<()> {
     let actor = event.player?;
     if !actor.may_build() || !in_reach(actor, event.position) {
         return None;
@@ -911,6 +932,7 @@ fn enqueue(
     };
     let request = Request {
         gesture,
+        linked_targets,
         uuid: mobs::require().ok()?.uuid(actor)?,
         position: event.position,
         state: snapshot.state,
@@ -970,7 +992,7 @@ pub(crate) fn tick(world: World<'_>) {
                 let gesture = request.gesture;
                 let completed = establish(world, actor, request).is_some();
                 let message = match (gesture, completed) {
-                    (Gesture::Limited(_), _) => continue,
+                    (Gesture::Limited(_) | Gesture::ControllerTier, _) => continue,
                     (Gesture::Linker, true) => "Storage link updated.",
                     (Gesture::Linker, false) => {
                         "Could not link this storage. Check the type, contents and your inventory."
@@ -1045,6 +1067,7 @@ fn compatible(left: &Storage, right: &Storage) -> bool {
 fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()> {
     let Request {
         gesture,
+        linked_targets,
         uuid,
         position,
         state,
@@ -1063,6 +1086,56 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
     let hand_now = actor
         .player_inventory_stack(u32::from(slot))
         .unwrap_or_default();
+    if matches!(gesture, Gesture::ControllerTier) {
+        // An archived bank transaction is handled on the content tick, like
+        // a direct Ender Linker interaction. Recheck the actual clicked
+        // Controller, the precise hand, and membership; never pay a stale target.
+        let clicked = world.entity_snapshot(position)?;
+        if clicked.state != state
+            || clicked.incarnation != incarnation
+            || !crate::controller::is_controller(state)
+            || decode_stack(&raw)? != decode_stack(&hand_now)?
+        {
+            return None;
+        }
+        let reachable = crate::controller::network(world, position, &clicked.nbt);
+        for (pos, expected) in linked_targets {
+            if !reachable.contains(&pos) {
+                continue;
+            }
+            let Some(container) = Container::load(world, pos) else {
+                continue;
+            };
+            if container.position != pos
+                || container.snapshot.incarnation != expected
+                || container.other.is_some()
+                || crate::double_chests::is_double(container.snapshot.state)
+                || !container.shared_bank().is_some_and(SharedBank::is_primary)
+                || crate::compression::blocks_fallback(&container.snapshot.nbt)
+                || tiers::has_viewer(world, &container)
+            {
+                continue;
+            }
+            let Some(raw) = actor.player_inventory_stack(u32::from(slot)) else {
+                break;
+            };
+            let Some(stack) = decode_stack(&raw) else {
+                break;
+            };
+            grow(
+                world,
+                actor,
+                &container,
+                HeldTier {
+                    slot,
+                    selected,
+                    raw: &raw,
+                    stack,
+                },
+            );
+        }
+        return Some(());
+    }
     let container = Container::load(world, position)?;
     let clicked = container.cell_at(position)?;
     if clicked.state != state

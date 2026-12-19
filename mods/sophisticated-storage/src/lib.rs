@@ -481,6 +481,16 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
         };
     };
     if packing::is_packed_bytes(&snapshot.nbt) {
+        if event.with_item
+            && event
+                .stack
+                .read()
+                .and_then(|raw| inventory::decode_stack(&raw))
+                .is_some_and(|stack| tiers::target(storage, &stack).is_some())
+        {
+            tiers::feedback(event, "Unpack the storage before upgrading its tier");
+            return BlockUseResult::Fail;
+        }
         return if event.with_item && (event.main_hand || storage.is_limited()) {
             BlockUseResult::Fail
         } else {

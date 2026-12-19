@@ -708,6 +708,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Limited Barrels
   In a [stock Survival check](../tests/client/sophisticated-storage-limited-unlocked-memory.txt), the side menu remembers exact components without locking the barrel. An empty compartment can then restock from the matching carried stack, leaving the other variant alone. [Native checks](../tests/scenarios/sophisticated-storage-limited-unlocked-memory.txt) cover the front gesture and a component-matching hopper offer across restart.
 - [x] Controllers and storage I/O
+- [ ] Using a tier upgrade on a Storage Controller upgrades its eligible connected storage with the held stack, charges by physical size, and explains why members could not be upgraded without depositing the upgrade.
 - [x] Packing Tape and Storage Tool
 - [ ] Placed barrels render the material assigned to each of their seven individual surfaces.
 - [x] Stack and filter upgrades
