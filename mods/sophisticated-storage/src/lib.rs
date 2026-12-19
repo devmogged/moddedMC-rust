@@ -38,6 +38,7 @@ mod packing;
 mod pages;
 mod paintbrush;
 mod release_catalog;
+mod release_conditions;
 mod release_settings;
 mod shulkers;
 mod sort_order;
@@ -94,9 +95,7 @@ struct SophisticatedStorage;
 
 impl Mod for SophisticatedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        let resources = moddedmc_api::resources::require()?;
-        resources.require_packaged_mod_presence()?;
-        resources.require_pack_item_filter()?;
+        release_conditions::start()?;
         general_config::configure();
         compression::configure();
         limited_config::configure();

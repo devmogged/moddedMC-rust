@@ -110,6 +110,8 @@ const fn one() -> i32 {
 
 #[derive(serde::Deserialize)]
 pub(crate) struct RawRecipe {
+    #[serde(flatten)]
+    pub(crate) conditions: moddedmc_recipe_conditions::Fields,
     #[serde(rename = "type")]
     pub(crate) recipe_type: String,
     #[serde(default)]

@@ -2,6 +2,23 @@
 
 Use Python 3.11 or newer. Point the importer at a local release you have verified. It never loads Java classes, copies art or writes to the port by default. Check redistribution rights before committing any data. Keep the JAR and reports under ignored `cache/`.
 
+## Loader conditions on machine recipes
+
+The existing machine codecs in `scripts/port_recipes.py` bind the released condition grammar
+to the native reload reader. Create processing, Tesla charging and energising use the merged
+datapack at play time. An installed native package, an item tag and a fluid tag are distinct
+sources: never infer one from the output item's namespace. Unknown or conflicting loader
+representations do not activate a machine recipe. The offline selector cannot know a player's
+tag contents and does not simulate them.
+
+Derive Java mod-id aliases from checked-in module locks using
+`python scripts/port_filters.py --aliases mods --check`. Update with `--write`; when
+aliases actually change, provide `--against <previous-mods-directory>` containing the old
+module locks and manifests. Static crafting prerequisites already migrated from the original
+recipe can be generated with `port_filters.py <release.jar> --port <port> --package-prerequisites`.
+A mod-specific `--defer namespace:condition` leaves a separate *top-level conjunct* to its
+owner; it does not implement a config, or make an unknown OR/NOT safe to simplify.
+
 ## Prepare releases from Modrinth
 
 ```sh

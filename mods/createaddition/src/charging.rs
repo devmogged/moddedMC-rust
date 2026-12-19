@@ -217,23 +217,6 @@ impl Book {
         if energy <= 0 || rate <= 0 {
             return None;
         }
-        if let Some(conditions) = raw.get("neoforge:conditions") {
-            // The released AE2 condition is accepted only with a registered
-            // output in the specified namespace; other conditions fail closed.
-            if !conditions.as_array()?.iter().all(|c| {
-                c["type"] == "neoforge:mod_loaded"
-                    && c["modid"].as_str().is_some_and(|ns| {
-                        results.iter().all(|r| {
-                            r["id"]
-                                .as_str()
-                                .and_then(|s| s.split_once(':'))
-                                .is_some_and(|(n, _)| n == ns)
-                        })
-                    })
-            }) {
-                return None;
-            }
-        }
         let outputs = results.iter().map(output).collect::<Option<Vec<_>>>()?;
         if !outputs.iter().all(|(stack, _)| valid(stack)) {
             return None;

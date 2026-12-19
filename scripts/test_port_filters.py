@@ -53,6 +53,22 @@ class FilterTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid loader condition list"):
             conditions.enabled(recipe({"type": "neoforge:and", "values": [DEMO] * 129}), set())
 
+    def test_live_conditions_distinguish_an_item_tag_from_a_fluid_tag(self):
+        positive = recipe({"type": "neoforge:not", "value": {"type":"neoforge:tag_empty", "tag": "c:dusts/diamond"}})
+        fluid = recipe({"type":"createaddition:has_fluid_tag","fluidTag":"c:biodiesel"})
+        # Old probes cannot guess either rule from the list of mods.
+        for raw in (positive, fluid):
+            with self.assertRaises(ValueError):
+                conditions.predicate(raw)
+        rule = conditions.predicate(positive, live_tags=True)
+        self.assertEqual(rule, ("tag", "item", "c:dusts/diamond"))
+        self.assertEqual(conditions.bind(rule, {"c":"not-a-package"}), rule)
+        with self.assertRaisesRegex(ValueError, "loaded registry"):
+            conditions.evaluate(rule, {"create"})
+        live = lambda registry, key: (registry, key) == ("fluid", "c:biodiesel")
+        self.assertFalse(conditions.evaluate(rule, {"create"}, tag_present=live))
+        self.assertTrue(conditions.evaluate(conditions.predicate(fluid, live_tags=True), set(), tag_present=live))
+
     def test_native_switches_and_retry_share_the_same_untouched_release(self):
         jar = self.archive(self.root / "demo.jar", {
             "fabric.mod.json": {"id": "demo"},
@@ -148,6 +164,43 @@ class FilterTest(unittest.TestCase):
             self.assertEqual(port_jar.main([*args, "--loaded-mods", "minecraft,addon"]), 0)
         self.assertIn("minecraft:paper", out.read_text())
         self.assertFalse((self.root / "resources").exists())
+
+    def test_required_package_is_not_a_guess_about_a_deferred_config(self):
+        config = {"type": "demo:enabled", "item": "demo:upgrade"}
+        together = dict(recipe(ADDON), **{"neoforge:conditions": [ADDON, config]})
+        self.assertEqual(port_filters.packaged_prerequisites(together, {"demo:enabled"}), ("mod", "addon"))
+        self.assertIsNone(port_filters.packaged_prerequisites(recipe(config), {"demo:enabled"}))
+        for group in [{"type": "neoforge:or", "values": [ADDON, config]},
+                      {"type": "neoforge:not", "value": config}]:
+            with self.assertRaises(ValueError):
+                port_filters.packaged_prerequisites(recipe(group), {"demo:enabled"})
+        together["fabric:load_conditions"] = [{"condition": "fabric:all_mods_loaded", "values": ["addon"]}]
+        with self.assertRaisesRegex(ValueError, "different loader"):
+            port_filters.packaged_prerequisites(together, {"demo:enabled"})
+
+    def test_alias_change_requires_matching_previous_native_manifests(self):
+        def port(root, slug, *java):
+            folder = root / slug
+            folder.mkdir(parents=True)
+            (folder / "module-lock.json").write_text(json.dumps({"mods": list(java)}))
+            (folder / "Cargo.toml").write_text(f'[package]\nname = "{slug}"\n')
+        old, new = self.root / "previous", self.root / "mods"
+        port(old, "back-packs", "backpacks")
+        port(new, "back-packs", "backpacks")
+        dest = self.root / "shared/recipe-conditions/src/release_aliases.rs"
+        args = ["--aliases", str(new)]
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(port_filters.main([*args, "--write"]), 0)
+            port(new, "new-age", "new_age")
+            self.assertEqual(port_filters.main([*args, "--write"]), 2)
+            self.assertEqual(port_filters.main([*args, "--against", str(old), "--write"]), 0)
+            self.assertIn('"new_age" => "new-age"', dest.read_text())
+            self.assertEqual(port_filters.main([*args, "--check"]), 0)
+            dest.write_text("// edited locally")
+            self.assertEqual(port_filters.main([*args, "--against", str(old), "--write"]), 2)
+            self.assertEqual(dest.read_text(), "// edited locally")
+            port(new, "other", "backpacks")
+            self.assertEqual(port_filters.main([*args, "--check"]), 2)
 
     def test_staged_gates_require_matching_source_and_protect_edits(self):
         path = "data/demo/recipe/paper.json"

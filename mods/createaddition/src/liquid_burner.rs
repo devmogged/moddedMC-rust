@@ -324,18 +324,7 @@ fn recipe(id: &str) -> Option<Recipe> {
             if raw["type"] != "createaddition:liquid_burning" {
                 continue;
             }
-            if raw.get("neoforge:conditions").is_some_and(|conditions| {
-                conditions.as_array().is_none_or(|conditions| {
-                    conditions.iter().any(|condition| {
-                        condition["type"] != "createaddition:has_fluid_tag"
-                            || condition["fluidTag"].as_str().is_none_or(|tag| {
-                                tags.values("fluid", tag)
-                                    .is_none_or(|values| values.is_empty())
-                            })
-                    })
-                })
-            }) {
-                // Optional Thermal recipes require their mod; it is not in BUJA.
+            if !moddedmc_recipe_conditions::enabled(&raw) {
                 continue;
             }
             let Some(ingredient) = raw["ingredients"]
