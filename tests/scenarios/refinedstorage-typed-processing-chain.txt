@@ -22,7 +22,7 @@ cmd setblock 2 150 0 minecraft:cauldron
 cmd setblock -2 150 0 minecraft:cauldron
 cmd fill 1 150 -1 4 150 -1 refinedstorage:cable
 cmd setblock 4 150 0 refinedstorage:cable
-cmd setblock -1 151 -1 refinedstorage:pattern_grid
+cmd setblock -1 151 -1 refinedstorage:pattern_grid[facing=north]
 cmd setblock 3 150 -1 refinedstorage:autocrafter[facing=north]
 cmd setblock 3 150 -2 refinedstorage:interface
 cmd data merge block 3 150 -2 {refinedstorage_interface:{redstone:1b}}
