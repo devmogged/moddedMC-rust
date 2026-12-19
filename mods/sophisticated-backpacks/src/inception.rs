@@ -4,6 +4,8 @@ use moddedmc_api::player_transactions::InventorySnapshot;
 
 const FIELD: &str = "sophisticatedbackpacks:inventory_order";
 pub(super) const ORDER: u64 = 322;
+pub(super) const TOGGLE: u64 = 326;
+const ENABLED: &str = "sophisticatedcore:enabled";
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -45,6 +47,32 @@ pub(super) fn upgrades_enabled() -> bool {
         .unwrap_or_default()
         .upgrades_in_contained_backpacks_are_functional
 }
+// Installed Inception always protects the physical child. Only its live
+// wrapper delegates automation, transfer and upgrade access to the child.
+fn enabled(raw: &[u8]) -> bool {
+    matches!(tank::field(raw, ENABLED), Some(None | Some(Value::Byte(1))))
+}
+
+pub(super) fn active(bag: &Bag) -> bool {
+    bag.upgrades
+        .iter()
+        .flatten()
+        .any(|raw| is_inception(raw) && enabled(raw))
+}
+
+pub(super) fn toggle_enabled(raw: &mut Vec<u8>) -> Option<bool> {
+    if !is_inception(raw) {
+        return None;
+    }
+    let before = match tank::field(raw, ENABLED)? {
+        None | Some(Value::Byte(1)) => true,
+        Some(Value::Byte(0)) => false,
+        _ => return None,
+    };
+    *raw = tank::set_field(raw, ENABLED, Value::Byte(i8::from(!before)))?;
+    Some(!before)
+}
+
 pub(super) fn children_first(bag: &Bag) -> bool {
     bag.upgrades
         .iter()
@@ -73,7 +101,8 @@ fn toggle_order(raw: &[u8], first: bool) -> Stack {
 }
 
 pub(super) fn toggle(event: &Action<'_>, ctx: Context) {
-    if !inventories_enabled() {
+    let toggling_order = event.tag == ORDER;
+    if toggling_order && !inventories_enabled() {
         return;
     }
     let Ok(_lock) = STORE_LOCK.lock() else { return };
@@ -104,16 +133,31 @@ pub(super) fn toggle(event: &Action<'_>, ctx: Context) {
     else {
         return;
     };
-    let Some(next) = toggle_order(raw, first) else {
-        return;
-    };
-    *raw = next;
-    if write(event.world, &store) {
-        event.player.action_bar(if first {
+    let message = if toggling_order {
+        if !enabled(raw) {
+            return;
+        }
+        let Some(next) = toggle_order(raw, first) else {
+            return;
+        };
+        *raw = next;
+        if first {
             "Inception: main backpack first"
         } else {
             "Inception: nested backpacks first"
-        });
+        }
+    } else {
+        let Some(enabled) = toggle_enabled(raw) else {
+            return;
+        };
+        if enabled {
+            "Inception automation enabled"
+        } else {
+            "Inception automation disabled"
+        }
+    };
+    if write(event.world, &store) {
+        event.player.action_bar(message);
         queue(
             event.world,
             ctx.owner,
@@ -132,7 +176,7 @@ pub(super) fn members(store: &Store, root: u64) -> Vec<u64> {
         return Vec::new();
     };
     let mut ids = vec![root];
-    if !bag.has_inception() || store.group_view(root, bag.tier).is_some() {
+    if !active(bag) || store.group_view(root, bag.tier).is_some() {
         return ids;
     }
     let placed = store.placed.contains_key(&root);
@@ -195,4 +239,29 @@ pub(super) fn ordered(store: &Store, id: u64, allowed: &[u64], enabled: bool) ->
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disabling_preserves_upgrade_order_and_stack_components() {
+        let initial = super::marker("sophisticatedbackpacks:inception_upgrade").unwrap();
+        let mut raw = toggle_order(&initial, false).unwrap();
+        assert!(enabled(&raw));
+        assert_eq!(toggle_enabled(&mut raw), Some(false));
+        assert!(!enabled(&raw));
+        assert_eq!(
+            tank::field(&raw, FIELD),
+            Some(Some(Value::String("incepted_first".into())))
+        );
+        assert!(is_inception(&raw));
+        assert_eq!(toggle_enabled(&mut raw), Some(true));
+        assert!(enabled(&raw));
+        assert_eq!(
+            tank::field(&raw, FIELD),
+            Some(Some(Value::String("incepted_first".into())))
+        );
+    }
 }

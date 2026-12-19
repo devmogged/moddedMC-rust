@@ -1171,7 +1171,7 @@ impl Store {
             let Some((child_tier, identity)) = carrier(raw) else {
                 return false;
             };
-            if !bag.has_inception() {
+            if !inception::active(bag) {
                 return false;
             }
             // An unopened bag has no identity yet. An initialized child must be
@@ -2354,6 +2354,9 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
                 return None;
             }
             let bag = view.bag.as_ref()?;
+            if ctx.inception && carrier(stack).is_some() && !inception::active(bag) {
+                return Some(false);
+            }
             Some(
                 !mob_catcher::blocked(
                     bag,
@@ -3901,6 +3904,14 @@ fn open(
             tag if (u64::from(DISPLAY_PAGE)..u64::from(DISPLAY_PAGE + UPGRADES)).contains(&tag) => {
                 linked::control_icon(icon, "Item display settings")
             }
+            inception::TOGGLE => linked::control_icon(
+                icon,
+                if inception::active(&bag) {
+                    "Inception automation enabled - click to disable"
+                } else {
+                    "Inception automation disabled - click to enable"
+                },
+            ),
             SORT_MODE => linked::control_icon(
                 icon,
                 &format!(
@@ -4137,10 +4148,22 @@ fn open(
     } else if page == processing::PAGE || page == UPGRADES {
         control(45, 0, "minecraft:arrow");
         if page == UPGRADES {
+            if link.is_none() && parent.is_none() && bag.has_inception() {
+                control(
+                    51,
+                    inception::TOGGLE,
+                    if inception::active(&bag) {
+                        "minecraft:lime_dye"
+                    } else {
+                        "minecraft:gray_dye"
+                    },
+                );
+            }
             for (slot, raw) in bag.upgrades.iter().enumerate() {
                 if link.is_none()
                     && parent.is_none()
                     && inception::inventories_enabled()
+                    && inception::active(&bag)
                     && raw.as_deref().is_some_and(is_inception)
                 {
                     control(
@@ -5162,7 +5185,7 @@ fn action(event: Action<'_>) {
     if ctx.page == UPGRADES
         && ctx.parent.is_none()
         && ctx.link.is_none()
-        && event.tag == inception::ORDER
+        && matches!(event.tag, inception::ORDER | inception::TOGGLE)
     {
         inception::toggle(&event, ctx);
         return;
@@ -7049,6 +7072,9 @@ const TOGGLE_KEYS: [&str; 5] = [
 
 fn toggle_key_upgrade(bag: &mut Bag, index: usize) -> Option<bool> {
     let raw = bag.upgrades.get_mut(index)?.as_mut()?;
+    if is_inception(raw) {
+        return inception::toggle_enabled(raw);
+    }
     let mut filter = filters::Filter::read(raw)?;
     filter.enabled = !filter.enabled;
     *raw = filter.write(raw)?;
