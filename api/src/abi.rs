@@ -6493,7 +6493,8 @@ pub type PlaceFluidSource =
 pub struct MixedFluidTransferV4 {
     pub base: MixedFluidTransferV3,
     /// Place one whole supported bucket into this exact loaded world cell.
-    pub place_source: PlaceFluidSource,
+    pub place_source:
+        unsafe extern "C" fn(WorldRef, Pos, u32, Str, *const ContentEntityEdit, usize) -> bool,
 }
 
 /// Appends released machine placement into native water containers; older
