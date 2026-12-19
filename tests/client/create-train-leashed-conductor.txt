@@ -59,8 +59,11 @@ client assert_result {"pointer":"/target/block_pos","equals":[5,153,0]}
 client-step 8 use {"ticks":1}
 cmd execute as @e[type=minecraft:pig,tag=TrainConductor] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say leashed_train_conductor_seated
 expect leashed_train_conductor_seated$
-cmd execute as TestClient on vehicle run say unexpectedly_boarded_player
-reject unexpectedly_boarded_player$
+cmd scoreboard objectives add lead_seat_guard dummy
+cmd scoreboard players set #player_mount lead_seat_guard 0
+cmd execute as TestClient on vehicle run scoreboard players set #player_mount lead_seat_guard 1
+cmd execute if score #player_mount lead_seat_guard matches 0 run say player_stood_while_own_conductor_boarded
+expect player_stood_while_own_conductor_boarded$
 client screenshot {"name":"led-conductor-to-seat"}
 cmd item replace entity TestClient hotbar.0 with create:super_glue
 client camera {"pos":[4.5,151,2.5],"yaw":180,"pitch":10}
