@@ -23,18 +23,60 @@ fn filter(slots: &Compound, slot: usize) -> Option<&Value> {
     slots.get(&slot.to_string())
 }
 
+pub(crate) fn scan_matches(inv: &Inventory, offered: &Compound) -> (bool, bool) {
+    let Some(slots) = slots(inv.entity_data()) else {
+        return (false, false);
+    };
+    let mut exact = false;
+    let mut item = false;
+    for (slot, choice) in slots {
+        if !slot.parse().ok().is_some_and(|slot| inv.empty_slot(slot)) {
+            continue;
+        }
+        match choice {
+            Value::String(id) => item |= item_id(offered) == Some(id),
+            Value::Compound(sample) => exact |= same_components(sample, offered),
+            _ => {}
+        }
+    }
+    (exact, item)
+}
+
+pub(crate) fn preferred_slot(inv: &Inventory, offered: &Compound, exact: bool) -> Option<usize> {
+    slots(inv.entity_data())?
+        .keys()
+        .filter_map(|key| {
+            let slot = key.parse().ok()?;
+            route_slot(inv, slot, offered, exact).then_some(slot)
+        })
+        .min()
+}
+
+pub(crate) fn route_slot(inv: &Inventory, slot: usize, offered: &Compound, exact: bool) -> bool {
+    if !inv.empty_slot(slot) {
+        return false;
+    }
+    match slots(inv.entity_data()).and_then(|slots| filter(slots, slot)) {
+        Some(Value::Compound(sample)) if exact => same_components(sample, offered),
+        Some(Value::String(id)) if !exact => item_id(offered) == Some(id),
+        _ => false,
+    }
+}
+
+fn same_components(sample: &Compound, offered: &Compound) -> bool {
+    item_id(sample).is_some()
+        && sample.len() - usize::from(sample.contains_key("count"))
+            == offered.len() - usize::from(offered.contains_key("count"))
+        && sample
+            .iter()
+            .all(|(key, value)| key == "count" || offered.get(key) == Some(value))
+}
+
 pub(crate) fn allows(data: &Compound, slot: usize, offered: &Compound) -> bool {
     match slots(data).and_then(|slots| filter(slots, slot)) {
         None => true,
         Some(Value::String(id)) => item_id(offered) == Some(id),
-        Some(Value::Compound(sample)) => {
-            item_id(sample).is_some()
-                && sample.len() - usize::from(sample.contains_key("count"))
-                    == offered.len() - usize::from(offered.contains_key("count"))
-                && sample
-                    .iter()
-                    .all(|(key, value)| key == "count" || offered.get(key) == Some(value))
-        }
+        Some(Value::Compound(sample)) => same_components(sample, offered),
         Some(_) => false,
     }
 }
