@@ -1,0 +1,5 @@
+{
+  "block/leafcutter_anthill": "minecraft:block/rooted_dirt",
+  "block/leafcutter_ant_chamber": "minecraft:block/packed_mud",
+  "block/leafcutter_ant_chamber_fungus": "minecraft:block/brown_mushroom_block"
+}
