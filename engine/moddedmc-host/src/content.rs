@@ -1,3 +1,4 @@
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::{
     borrow::Cow,
     cell::Cell,
@@ -2682,9 +2683,9 @@ impl ObservableStates {
 struct Runtime {
     blocks: RuntimeBlockTable,
     observable_states: ObservableStates,
-    active_entity_tick_types: HashSet<String>,
-    collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
-    landings: HashMap<u32, LandingScales>,
+    active_entity_tick_types: FxHashSet<String>,
+    collision_callbacks: FxHashMap<u32, abi::ContentCollisionShape>,
+    landings: FxHashMap<u32, LandingScales>,
     player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
     non_player_break_outputs: BTreeMap<usize, abi::NonPlayerBreakOutputFn>,
     protected_breaks: BTreeMap<usize, ProtectedBreakHook>,
@@ -2720,9 +2721,9 @@ struct Runtime {
     redstone: BTreeMap<usize, (abi::RedstoneSignalFn, abi::RedstoneConnectsFn)>,
     /// Owning mod of each content item, block items included.
     item_owners: ItemOwnerTable,
-    dispenser_actions: HashMap<u16, DispenserAction>,
-    item_ticks: HashMap<u16, crate::stacks::ItemTick>,
-    carried_item_ticks: HashMap<u16, abi::CarriedItemTickFn>,
+    dispenser_actions: FxHashMap<u16, DispenserAction>,
+    item_ticks: FxHashMap<u16, crate::stacks::ItemTick>,
+    carried_item_ticks: FxHashMap<u16, abi::CarriedItemTickFn>,
 }
 
 #[derive(Clone, Copy)]
@@ -2895,29 +2896,37 @@ fn staging_item_mut<'a>(
 }
 static HAS_PENDING_WORK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static HAS_OVERLAY_WORK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-static WORLDS: LazyLock<Mutex<HashMap<Uuid, WorldState>>> = LazyLock::new(Mutex::default);
+static WORLDS: LazyLock<Mutex<FxHashMap<Uuid, WorldState>>> = LazyLock::new(Mutex::default);
 
 #[derive(Default)]
 struct WorldState {
     // External edits carry the incarnation that was committed; ordinary events
     // retain their existing ordering and have no incarnation guard.
     events: Vec<(usize, ContentEvent, Option<u64>)>,
-    blocks: HashMap<Vector2<i32>, HashMap<ChunkBlockPos, BlockStateId>>,
-    active_tick_blocks: HashMap<Vector2<i32>, HashSet<BlockPos>>,
-    overlay_blocks: Arc<HashMap<BlockPos, BlockStateId>>,
-    displays: HashMap<BlockPos, Overlay>,
-    static_offsets: Arc<HashMap<BlockPos, f32>>,
-    rotation: Arc<HashMap<BlockPos, (u8, f32)>>,
+    blocks: FxHashMap<Vector2<i32>, FxHashMap<ChunkBlockPos, BlockStateId>>,
+    active_tick_blocks: FxHashMap<Vector2<i32>, FxHashSet<BlockPos>>,
+    overlay_blocks: Arc<FxHashMap<BlockPos, BlockStateId>>,
+    displays: FxHashMap<BlockPos, Overlay>,
+    static_offsets: Arc<FxHashMap<BlockPos, f32>>,
+    rotation: Arc<FxHashMap<BlockPos, (u8, f32)>>,
     animations: Arc<HashMap<BlockPos, String>>,
     overlays_dirty: bool,
     door_motions: HashMap<BlockPos, content_doors::Motion>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct ChunkBlockPos {
     x: u8,
     z: u8,
     y: i32,
+}
+
+impl std::hash::Hash for ChunkBlockPos {
+    #[inline]
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        let packed = (u64::from(self.y as u32) << 8) | (u64::from(self.z) << 4) | u64::from(self.x);
+        state.write_u64(packed);
+    }
 }
 
 impl ChunkBlockPos {
@@ -2941,7 +2950,7 @@ impl ChunkBlockPos {
 
 impl WorldState {
     fn block(
-        blocks: &HashMap<Vector2<i32>, HashMap<ChunkBlockPos, BlockStateId>>,
+        blocks: &FxHashMap<Vector2<i32>, FxHashMap<ChunkBlockPos, BlockStateId>>,
         pos: BlockPos,
     ) -> Option<BlockStateId> {
         blocks
@@ -8649,9 +8658,9 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let mut runtime = Runtime {
         blocks: RuntimeBlockTable::default(),
         observable_states: ObservableStates::default(),
-        active_entity_tick_types: HashSet::new(),
-        collision_callbacks: HashMap::new(),
-        landings: HashMap::new(),
+        active_entity_tick_types: FxHashSet::default(),
+        collision_callbacks: FxHashMap::default(),
+        landings: FxHashMap::default(),
         player_break_outputs,
         non_player_break_outputs,
         protected_breaks,
@@ -8686,9 +8695,9 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         player_destroyed,
         redstone,
         item_owners: ItemOwnerTable::default(),
-        dispenser_actions: HashMap::new(),
-        item_ticks: HashMap::new(),
-        carried_item_ticks: HashMap::new(),
+        dispenser_actions: FxHashMap::default(),
+        item_ticks: FxHashMap::default(),
+        carried_item_ticks: FxHashMap::default(),
     };
     let mut assets = Vec::with_capacity(blocks.len());
     let mut registered_state_ids = Vec::new();
@@ -10650,14 +10659,14 @@ fn prune_stale_pending_block_entities(chunk: &pumpkin_world::chunk::ChunkData) -
 fn prune_and_collect_pending_block_entities(
     chunk: &pumpkin_world::chunk::ChunkData,
     collect_positions: bool,
-) -> (usize, HashSet<BlockPos>) {
+) -> (usize, FxHashSet<BlockPos>) {
     let mut pending = chunk
         .pending_block_entities
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
     let before = pending.len();
     if before == 0 {
-        return (0, HashSet::new());
+        return (0, FxHashSet::default());
     }
     pending.retain(|pos, data| {
         data.get_string("id").is_none_or(|id| {
@@ -10677,7 +10686,7 @@ fn prune_and_collect_pending_block_entities(
     let positions = if collect_positions && !pending.is_empty() {
         pending.keys().copied().collect()
     } else {
-        HashSet::new()
+        FxHashSet::default()
     };
     (dropped, positions)
 }
@@ -10771,20 +10780,20 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
         if chunk_blocks.get(&local) == Some(&state) {
             continue;
         }
-        let Some(after) = owner(state) else {
+        let Some(entry) = content::state(state.as_u32()) else {
             continue;
         };
-        if runtime
-            .blocks
-            .get(state.to_block().id.as_u16())
-            .is_some_and(RuntimeBlock::registered_door)
-        {
+        let Some(rt_block) = runtime.blocks.get(entry.block.id.as_u16()) else {
+            continue;
+        };
+        let after = rt_block.owner();
+        if rt_block.registered_door() {
             content_doors::track_motion(
                 &mut w.door_motions,
                 pos,
                 BlockStateId::AIR,
                 state,
-                state.to_block(),
+                entry.block,
             );
             if !w.door_motions.is_empty() {
                 HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
@@ -10820,7 +10829,7 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
         if has_static_offsets {
             w.clear_static_offset(pos);
         }
-        if wants_tick_events(state) {
+        if !rt_block.skip_tick_events() {
             HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
             w.events.push((
                 after,
@@ -11400,7 +11409,7 @@ impl EventRwHandler<ServerTickEndEvent> for ActiveEntityTickClock {
 
 fn active_content_entities(
     world: &World,
-    types: &HashSet<String>,
+    types: &FxHashSet<String>,
 ) -> Vec<(BlockPos, Arc<dyn BlockEntity>)> {
     if types.is_empty() {
         return Vec::new();
