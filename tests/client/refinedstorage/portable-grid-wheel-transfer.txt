@@ -17,6 +17,8 @@ client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":-30}
 client wait_chunks
 cmd item replace entity TestClient hotbar.0 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:166},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:35L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:199,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Marker:206}}},amount:13L}]}}}}}]
 cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={Marker:206}] 3
+# An earlier hotbar stack has the same vanilla item but not the same released resource.
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={Marker:111}] 2
 client hotbar_select {"slot":0}
 client look_at {"pos":[0.5,156,-4.5]}
 client-step 12 use {"ticks":1}
@@ -57,12 +59,27 @@ client assert_result {"pointer":"/cursor/count","equals":1}
 client assert_result {"pointer":"/slots/0/count","equals":12}
 client assert_result {"pointer":"/title","equals":"Portable Grid - 15 / 1000 FE"}
 client screenshot {"name":"paid-single-wheel-to-cursor"}
+# Put the acquired unit on its exact matching stack and exercise both remaining
+# inventory routes. Neither may touch the earlier same-ID/different-component stack.
+client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client sneak {"phase":"hold","ticks":1}
+client scroll {"slot":0,"amount":-1}
+client-step 10 wait_ticks {"ticks":5}
+cmd execute if data entity TestClient Inventory[{Slot:2b,count:3,components:{"minecraft:custom_data":{Marker:206}}}] if data entity TestClient Inventory[{Slot:1b,count:2,components:{"minecraft:custom_data":{Marker:111}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:10L}
+expect ^Test passed$
+client scroll {"slot":83,"amount":1}
+client-step 10 wait_ticks {"ticks":5}
+client sneak {"phase":"release","ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":12}
+cmd execute if data entity TestClient Inventory[{Slot:2b,count:4,components:{"minecraft:custom_data":{Marker:206}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:5L}
+expect ^Test passed$
 client close_screen
 client disconnect
 restart
 client reconnect {"timeout_ms":60000}
 client wait_chunks
-cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{Marker:206}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:15L} if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:12L}]
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{Marker:206}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:5L} if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:12L}]
 expect ^Test passed$
 client assert_no_render_errors
 client disconnect
