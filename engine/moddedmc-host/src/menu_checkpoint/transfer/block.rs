@@ -310,10 +310,19 @@ pub static MULTI_ENTITY_CAS_V5: abi::MultiEntityCasV5 =
 pub static MULTI_ENTITY_CAS_V6: abi::MultiEntityCasV6 =
     multi_entity_cas_v6(size_of::<abi::MultiEntityCasV6>());
 
-pub static MULTI_ENTITY_CAS_V7: abi::MultiEntityCasV7 = abi::MultiEntityCasV7 {
-    base: multi_entity_cas_v6(size_of::<abi::MultiEntityCasV7>()),
-    compare_menu_player: crate::player_transactions::menu_cells::compare_menu_player,
+pub static MULTI_ENTITY_CAS_V7: abi::MultiEntityCasV7 =
+    multi_entity_cas_v7(size_of::<abi::MultiEntityCasV7>());
+pub static MULTI_ENTITY_CAS_V8: abi::MultiEntityCasV8 = abi::MultiEntityCasV8 {
+    base: multi_entity_cas_v7(size_of::<abi::MultiEntityCasV8>()),
+    compare_catalogue_menu: crate::player_transactions::menu_cells::compare_catalogue_menu,
 };
+
+const fn multi_entity_cas_v7(size: usize) -> abi::MultiEntityCasV7 {
+    abi::MultiEntityCasV7 {
+        base: multi_entity_cas_v6(size),
+        compare_menu_player: crate::player_transactions::menu_cells::compare_menu_player,
+    }
+}
 
 const fn multi_entity_cas_v6(size: usize) -> abi::MultiEntityCasV6 {
     abi::MultiEntityCasV6 {

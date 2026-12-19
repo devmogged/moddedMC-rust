@@ -938,7 +938,16 @@ pub fn withdrawal_view(
 
 /// A player-only menu result may also be owned by one current managed
 /// catalogue gesture. A registered view alone does not authorize the write.
-pub fn catalogue_result_view(player: &Player, (kind, inventory): (u64, u64)) -> Option<ScreenView> {
+pub fn catalogue_result_view(player: &Player, menu: (u64, u64)) -> Option<ScreenView> {
+    catalogue_result_view_if(player, menu, |_| true)
+}
+
+/// Additional cell results can require exact participant ownership before consuming the same single-use token.
+pub fn catalogue_result_view_if(
+    player: &Player,
+    (kind, inventory): (u64, u64),
+    owns: impl FnOnce(&'static str) -> bool,
+) -> Option<ScreenView> {
     if IN_CALLBACK.get() {
         return None;
     }
@@ -947,11 +956,14 @@ pub fn catalogue_result_view(player: &Player, (kind, inventory): (u64, u64)) -> 
     if scope.used || scope.id != id || scope.player != player.gameprofile.id {
         return None;
     }
-    if KINDS
+    let registered = KINDS
         .read()
         .unwrap_or_else(PoisonError::into_inner)
         .get(&kind)
-        .is_none_or(|kind| kind.mod_idx != scope.registered_owner || kind.managed.is_none())
+        .copied()?;
+    if registered.mod_idx != scope.registered_owner
+        || registered.managed.is_none()
+        || !owns(registered.owner)
     {
         return None;
     }
