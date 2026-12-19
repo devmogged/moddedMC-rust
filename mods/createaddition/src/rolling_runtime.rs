@@ -117,7 +117,7 @@ fn drive(face: u8) -> Drive {
     Drive::consumer(
         axis(face),
         3 << (face & !1),
-        crate::config::get().rolling_stress as f32,
+        crate::release_stress::rolling_mill_impact(crate::config::get()),
     )
 }
 

@@ -4,7 +4,9 @@ use moddedmc_api::abi::{self, Pos, Sink, Str, WorldRef};
 use moddedmc_api::services::fluid_handlers::{
     PLAN_VERSION, PlanTable, ResourceTable, Table, TankVisit,
 };
-use pumpkin_core::item::items::bucket::{BucketWaterlogging, bucket_waterlogging};
+use pumpkin_core::item::items::bucket::{
+    BucketWaterlogging, bucket_can_replace, bucket_waterlogging,
+};
 use pumpkin_data::{
     Block, BlockDirection, BlockState, BlockStateId, HorizontalFacingExt,
     block_properties::{WaterCauldronLikeProperties, blocks_movement},
@@ -90,11 +92,115 @@ fn machine_waterlogging(before: BlockStateId) -> Option<BucketWaterlogging> {
     })
 }
 
-/// Replay recognizes only source placements and the exact native same-block
-/// water transition, not an arbitrary supplied replacement state or entity.
+/// Fabric checks the *fluid state* of the existing cell. A waterlogged
+/// candle or a submerged plant is already a full source of a different
+/// physical block; neither water nor lava may harvest or replace it.
+fn contains_source(before: BlockStateId) -> bool {
+    let (fluid, state) = Fluid::fluid_state_of(before);
+    fluid.id != Fluid::EMPTY.id && state.is_source
+}
+
+/// Only rederive transitions the machine could actually have paid for.
 pub fn admitted_machine_source(before: BlockStateId, after: BlockStateId) -> bool {
+    if contains_source(before) {
+        return false;
+    }
     plain_source(before, after)
         || machine_waterlogging(before).is_some_and(|fill| fill.state == after)
+        || replaceable_machine_flow(before, after)
+        || machine_displacement(before, after)
+}
+
+/// Fabric 3.2.1 checks the existing fluid for a source, not for a family
+/// match. A real flowing liquid is replaced without running solid block loot;
+/// never confuse a waterlogged or always-submerged block with a liquid block.
+fn replaceable_machine_flow(before: BlockStateId, source: BlockStateId) -> bool {
+    let block = before.to_block();
+    (source == Block::WATER.default_state.id || source == Block::LAVA.default_state.id)
+        && (block == &Block::WATER || block == &Block::LAVA)
+        && !Fluid::fluid_state_of(before).1.is_source
+        && bucket_can_replace(before)
+}
+
+/// Do not invoke a custom break hook twice or remove a native inventory. A
+/// liquid container wins over destruction when the released machine offers water.
+fn machine_displacement(before: BlockStateId, source: BlockStateId) -> bool {
+    let state = before.to_state();
+    let id = before.to_block().id;
+    // This paid plan changes exactly one block. A tag override must not
+    // turn a two-cell plant or another attached structure into a one-cell
+    // loot transaction. Use the baked single-cell families here.
+    let single_plant = pumpkin_data::tag::Block::MINECRAFT_SMALL_FLOWERS
+        .1
+        .contains(&id.as_u16())
+        || matches!(
+            id,
+            pumpkin_data::BlockId::SHORT_GRASS
+                | pumpkin_data::BlockId::FERN
+                | pumpkin_data::BlockId::DEAD_BUSH
+        );
+    before.is_vanilla()
+        && single_plant
+        && (source == Block::WATER.default_state.id || source == Block::LAVA.default_state.id)
+        && !state.is_air()
+        && !state.is_liquid()
+        && !state.has_block_entity()
+        && !pumpkin_core::world::is_protected_cell(before)
+        && !pumpkin_core::world::has_non_player_break_hook(before)
+        && (source != Block::WATER.default_state.id || machine_waterlogging(before).is_none())
+        && bucket_can_replace(before)
+}
+
+/// Run the native no-tool break event and real block loot roll once, before
+/// settlement. Its exact item records then accompany the source and all debits;
+/// neither live publication nor cold replay rerolls loot from a changed block.
+fn displaced_block_drops(
+    world: &pumpkin_core::world::World,
+    pos: BlockPos,
+    before: BlockStateId,
+) -> Option<Vec<crate::menu_checkpoint::DropPlan>> {
+    use pumpkin_core::{
+        block::collect_loot, plugin::block::block_break::BlockBreakEvent,
+        world::loot::LootContextParameters,
+    };
+    // Older ports may attach a tagged stand-in to a vanilla state. Its real
+    // break handler can pay a different item immediately; never simulate that
+    // callback, even if the static palette says the block has no entity.
+    if world.get_block_entity(&pos).is_some()
+        || crate::read_block_id(world, &pos).is_some()
+        || world
+            .custom_block_entity_data
+            .get(&pos)
+            .is_some_and(|data| !data.is_empty())
+    {
+        return None;
+    }
+    let shared = crate::content::shared(world)?;
+    let server = world.server.upgrade()?;
+    let block = before.to_block();
+    let event = server.plugin_manager.fire_blocking(
+        &server,
+        BlockBreakEvent::new(shared.clone(), None, block, pos, 0, true),
+    );
+    if event.cancelled || world.get_block_state_id_if_loaded(&pos) != Some(before) {
+        return None;
+    }
+    if !event.drop || !world.level_info.load().game_rules.block_drops {
+        return Some(Vec::new());
+    }
+    let loot = collect_loot(
+        &shared,
+        block,
+        &pos,
+        &LootContextParameters {
+            world: Some(&shared),
+            block_state: Some(before.to_state()),
+            position: Some(pos.to_f64()),
+            killed_by_player: Some(false),
+            ..Default::default()
+        },
+    );
+    crate::block_output::native_block_drops(world, &pos, loot)
 }
 
 fn plain_source(before: BlockStateId, after: BlockStateId) -> bool {
@@ -147,6 +253,7 @@ unsafe extern "C" fn place_source<const MACHINE: bool>(
         return false;
     };
     if before.as_u32() != expected_state
+        || (MACHINE && contains_source(before))
         || (!MACHINE && id == WATER && world.water_evaporates(&pos))
     {
         return false;
@@ -154,9 +261,13 @@ unsafe extern "C" fn place_source<const MACHINE: bool>(
     let fill = (MACHINE && id == WATER)
         .then(|| machine_waterlogging(before))
         .flatten();
+    let displace = MACHINE && fill.is_none() && machine_displacement(before, source);
     let after = if let Some(fill) = fill {
         fill.state
-    } else if plain_source(before, source) {
+    } else if plain_source(before, source)
+        || (MACHINE && replaceable_machine_flow(before, source))
+        || displace
+    {
         source
     } else {
         return false;
@@ -174,7 +285,15 @@ unsafe extern "C" fn place_source<const MACHINE: bool>(
     {
         return false;
     }
-    let Ok(changes) = settle_fluid_source(world, &cells, pos, before, after) else {
+    let drops = if displace {
+        let Some(drops) = displaced_block_drops(world, pos, before) else {
+            return false;
+        };
+        drops
+    } else {
+        Vec::new()
+    };
+    let Ok(changes) = settle_fluid_source(world, &cells, pos, before, after, &drops) else {
         return false;
     };
     world
@@ -186,6 +305,9 @@ unsafe extern "C" fn place_source<const MACHINE: bool>(
     }
     if let Some(fill) = fill {
         fill.publish(world, &pos);
+    } else if displace {
+        // Feedback is live-only; cold item publication cannot replay this effect.
+        world.publish_displaced_block(&pos, before, after);
     }
     true
 }

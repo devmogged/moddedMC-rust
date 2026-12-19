@@ -1,0 +1,147 @@
+# The XP belongs to the Survival player at the controls, not the wearer.
+seed 12345
+area -6 147 -6 6 156 6
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 156 6 minecraft:air
+bot join CampKeeper
+cmd tp CampKeeper 3.5 150 3.5 0 0
+bot CampKeeper await-teleport
+cmd gamemode survival CampKeeper
+cmd experience set CampKeeper 3 levels
+cmd experience set CampKeeper 2 points
+cmd item replace entity CampKeeper hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity CampKeeper hotbar.1 with sophisticatedbackpacks:tank_upgrade
+cmd item replace entity CampKeeper hotbar.2 with sophisticatedbackpacks:xp_pump_upgrade
+bot CampKeeper hotbar 0
+bot CampKeeper use-item main
+tick 15
+bot CampKeeper inventory-click 49 left
+tick 12
+bot CampKeeper inventory-click 82 shift-left
+tick 10
+bot CampKeeper inventory-click 83 shift-left
+tick 12
+bot CampKeeper expect slot 10 minecraft:bucket 1
+bot CampKeeper expect slot 11 minecraft:experience_bottle 1
+bot CampKeeper inventory-close
+tick 8
+bot CampKeeper inventory-click 36 left
+tick 6
+bot CampKeeper inventory-click 6 left
+tick 8
+cmd execute if data entity CampKeeper Inventory[{Slot:102b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity CampKeeper Inventory[{id:"sophisticatedbackpacks:xp_pump_upgrade"}] unless data entity CampKeeper Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}]
+expect ^Test passed$
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd tp TestClient 3.5 150 1.0 0 14
+client wait_position {"pos":[3.5,150,1.0],"tolerance":0.2}
+client wait_chunks
+cmd experience set TestClient 50 levels
+cmd experience set TestClient 0 points
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client hotbar_select {"slot":8}
+client look_at {"pos":[3.5,151.12,3.26]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 16 slot_click {"slot":49,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client-step 16 slot_click {"slot":10,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client-step 16 slot_click {"slot":81,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 16 slot_click {"slot":13,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client-step 16 slot_click {"slot":81,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client-step 16 slot_click {"slot":45,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:experience_bottle"}
+client-step 16 slot_click {"slot":11,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:air"}
+client screenshot {"name":"shared-worn-xp-pump"}
+# A water-filled tank may not spend even one point for XP fluid.
+client-step 16 slot_click {"slot":29,"button":0}
+cmd experience query TestClient levels
+expect TestClient has 50 experience levels
+cmd experience query TestClient points
+expect TestClient has 0 experience points
+client-step 16 slot_click {"slot":45,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client-step 16 slot_click {"slot":10,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client-step 16 slot_click {"slot":81,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client-step 16 slot_click {"slot":13,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 16 slot_click {"slot":81,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client-step 16 slot_click {"slot":45,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:experience_bottle"}
+client-step 16 slot_click {"slot":11,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:hopper"}
+# 120 slots in 12 columns: ten rows at 4000 mB. The 40000 mB tank takes exactly 2000 points.
+# Level 50 is 5345 points; the remaining 3345 is level 42 plus 12.
+client-step 16 slot_click {"slot":29,"button":0}
+cmd experience query TestClient levels
+expect TestClient has 42 experience levels
+cmd experience query TestClient points
+expect TestClient has 12 experience points
+client-step 16 slot_click {"slot":29,"button":0}
+cmd experience query TestClient levels
+expect TestClient has 42 experience levels
+cmd experience query TestClient points
+expect TestClient has 12 experience points
+cmd experience query CampKeeper levels
+expect CampKeeper has 3 experience levels
+cmd experience query CampKeeper points
+expect CampKeeper has 2 experience points
+client-step 16 slot_click {"slot":34,"button":0}
+cmd experience query TestClient levels
+expect TestClient has 50 experience levels
+cmd experience query TestClient points
+expect TestClient has 0 experience points
+client-step 16 slot_click {"slot":34,"button":0}
+cmd experience query TestClient levels
+expect TestClient has 50 experience levels
+cmd experience query TestClient points
+expect TestClient has 0 experience points
+cmd execute if data entity TestClient Inventory[{id:"minecraft:water_bucket",count:1}] if data entity CampKeeper Inventory[{Slot:102b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity CampKeeper Inventory[{id:"minecraft:water_bucket"}]
+expect ^Test passed$
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

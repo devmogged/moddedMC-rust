@@ -25,7 +25,7 @@ use moddedmc_api::{
 };
 
 use crate::{
-    electricity::{Motor, alternator_production, motor_consumption, stress_at_max_rpm},
+    electricity::{Motor, alternator_production, motor_consumption},
     energy_storage::EnergyStore,
     wire_graph::{BlockPos, NodeRotation},
 };
@@ -209,7 +209,7 @@ impl Kind {
     }
 
     fn drive(self, active: bool, rpm: i32) -> Option<Drive> {
-        let stress = stress_at_max_rpm(crate::config::get().max_stress);
+        let cfg = crate::config::get();
         match self {
             Self::Motor { facing, .. } => Some(Drive::generator(
                 axis(facing),
@@ -221,11 +221,13 @@ impl Kind {
                 } else {
                     -(rpm as f32)
                 },
-                stress,
+                crate::release_stress::electric_motor_capacity(cfg),
             )),
-            Self::Alternator { facing } => {
-                Some(Drive::consumer(axis(facing), 3 << (facing & !1), stress))
-            }
+            Self::Alternator { facing } => Some(Drive::consumer(
+                axis(facing),
+                3 << (facing & !1),
+                crate::release_stress::alternator_impact(cfg),
+            )),
             Self::Creative | Self::Pump { .. } | Self::Servo { .. } => None,
         }
     }
@@ -669,7 +671,8 @@ pub(crate) fn power_readout(world: World<'_>, pos: Pos) -> Option<PowerReadout> 
         Kind::Alternator { .. } => {
             let reading = KINETICS.get()?.read(world, pos)?;
             Some(PowerReadout::Alternator {
-                impact: stress_at_max_rpm(cfg.max_stress) * reading.theoretical_rpm.abs(),
+                impact: crate::release_stress::alternator_impact(cfg)
+                    * reading.theoretical_rpm.abs(),
                 rate: alternator_production(
                     reading.rpm as i32,
                     cfg.fe_at_max_rpm,
@@ -684,7 +687,7 @@ pub(crate) fn power_readout(world: World<'_>, pos: Pos) -> Option<PowerReadout> 
             // The released servo inherits the generator tooltip. It has no
             // external kinetic shaft; its generated speed is active ? rpm : 0.
             capacity: if machine.servo.active {
-                stress_at_max_rpm(cfg.max_stress) * (machine.servo.rpm as f32).abs()
+                crate::release_stress::servo_motor_capacity(cfg) * (machine.servo.rpm as f32).abs()
             } else {
                 0.0
             },

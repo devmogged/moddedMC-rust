@@ -32,7 +32,11 @@ const NAMES: [&str; 3] = [
     "Reinforced Energiser",
 ];
 const CAPS: [i64; 3] = [10000, 100000, 1000000];
-const IMPACTS: [f32; 3] = [4., 8., 32.];
+pub(crate) const IMPACTS: [f32; 3] = [
+    crate::release_stress::BASIC_ENERGISER_IMPACT,
+    crate::release_stress::ADVANCED_ENERGISER_IMPACT,
+    crate::release_stress::REINFORCED_ENERGISER_IMPACT,
+];
 // Create 6.0.10 AllShapes.CASING_14PX faces DOWN: two pixels of clearance below.
 const PLAYER_SHAPE: CollisionBox = CollisionBox {
     min: [0., 2. / 16., 0.],
