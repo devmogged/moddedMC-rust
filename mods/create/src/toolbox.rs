@@ -144,11 +144,8 @@ fn portable_item(world: World<'_>, pos: Pos, before: &EntitySnapshot) -> Option<
             .cloned()
             .unwrap_or_else(|| unique_id(world, pos, before.incarnation)),
     );
-    if let Some(name) = tag.get("CustomName")
-        && let Stack::Compound(fields) = &mut item
-        && let Some(Stack::Compound(components)) = fields.get_mut("components")
-    {
-        components.insert("minecraft:custom_name".into(), name.clone());
+    if let Stack::Compound(stack) = &mut item {
+        crate::release_block_components::PLAN.collect(block, &tag, stack);
     }
     Some(item)
 }
@@ -219,12 +216,11 @@ pub(crate) fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos) {
             tag.insert("UniqueId".into(), id.clone());
         }
     }
-    if let Some(name) = crate::filtering::compound(&item)
-        .and_then(|fields| fields.get("components"))
-        .and_then(crate::filtering::compound)
-        .and_then(|fields| fields.get("minecraft:custom_name"))
-    {
-        tag.insert("CustomName".into(), name.clone());
+    if let (Some(block), Some(stack)) = (
+        crate::processing_recipes::item_id(&item),
+        crate::filtering::compound(&item),
+    ) {
+        crate::release_block_components::PLAN.place(block, stack, &mut tag);
     }
     tag.entry("UniqueId".into())
         .or_insert_with(|| unique_id(world, pos, before.incarnation));

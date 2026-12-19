@@ -113,6 +113,7 @@ mod placard;
 mod redstone_link;
 mod redstone_memory;
 mod release_armor;
+mod release_block_components;
 mod release_catalog;
 mod release_factories;
 mod release_fluids;

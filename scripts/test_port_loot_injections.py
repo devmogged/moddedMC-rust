@@ -118,3 +118,60 @@ class AdditiveLootTest(unittest.TestCase):
             resources[loot.LIST] = other
             with self.assertRaises(ValueError):
                 archive(self.root / "bad-list.jar", resources)
+
+class BlockComponentTest(unittest.TestCase):
+    block = "demo:device"
+    fields = {"minecraft:custom_name": "CustomName"}
+
+    def table(self):
+        return {"type": "minecraft:block", "pools": [{"rolls": 1, "entries": [
+            {"type": "minecraft:item", "name": self.block}]}]}
+
+    def test_legacy_entry_and_new_pool_and_table_scopes(self):
+        for scope, discriminator, operation in [
+                ("entry", "function", {"function": "minecraft:copy_name", "source": "block_entity"}),
+                ("pool", "type", {"type": "minecraft:copy_components", "source": "block_entity",
+                                  "include": ["minecraft:custom_name"]}),
+                ("table", "function", {"function": "minecraft:copy_components", "source": "block_entity",
+                                        "include": ["minecraft:custom_name"]})]:
+            with self.subTest(scope=scope):
+                table = self.table()
+                pool, = table["pools"]
+                if scope == "pool":
+                    pool["rolls"] = {"type": "minecraft:uniform", "min": 1, "max": 1}
+                owner = {"entry": pool["entries"][0], "pool": pool, "table": table}[scope]
+                native = {discriminator: "demo:native_inventory"}
+                owner["modifier" if scope == "pool" else "functions"] = [native, operation]
+                loot.selected_components(table, self.block, self.fields, [native])
+                with self.assertRaises(ValueError):
+                    loot.selected_components(table, self.block, self.fields, [])
+
+    def test_does_not_turn_conditional_or_unrelated_drops_into_portable_data(self):
+        for problem in ("wrong_item", "many_entries", "condition", "unknown_field", "other_source",
+                        "roll", "multi_pool", "duplicate", "absent"):
+            with self.subTest(problem=problem):
+                table = self.table()
+                pool, = table["pools"]
+                op = {"function": "minecraft:copy_components", "include": ["minecraft:custom_name"],
+                      "source": "block_entity"}
+                table["functions"] = [op]
+                if problem == "wrong_item":
+                    pool["entries"][0]["name"] = "demo:byproduct"
+                elif problem == "many_entries":
+                    pool["entries"] *= 2
+                elif problem == "condition":
+                    op["conditions"] = [{"condition": "minecraft:match_tool"}]
+                elif problem == "unknown_field":
+                    op["include"].append("demo:inventory")
+                elif problem == "other_source":
+                    op["source"] = "attacker"
+                elif problem == "roll":
+                    pool["rolls"] = True
+                elif problem == "multi_pool":
+                    table["pools"] *= 2
+                elif problem == "duplicate":
+                    table["functions"] *= 2
+                else:
+                    del table["functions"]
+                with self.assertRaises(ValueError):
+                    loot.selected_components(table, self.block, self.fields, [])

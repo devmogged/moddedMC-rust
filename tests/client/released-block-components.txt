@@ -1,0 +1,64 @@
+# A real Survival player places three styled items, then mines the same charged Controller
+# after a cold restart. Do not infer whole entity payloads from a custom-name loot rule.
+seed 12345
+area -6 145 -6 8 158 8
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 8 149 8 minecraft:stone
+cmd fill -6 150 -6 8 155 8 minecraft:air
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 0.5 150 -2.5
+cmd item replace entity TestClient hotbar.0 with refinedstorage:controller[minecraft:custom_name={text:"Ore Hall",color:"aqua",italic:false},minecraft:block_entity_data={id:"refinedstorage:controller",stored:417L}]
+client hotbar_select {"slot":0}
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 150 0 refinedstorage:controller if data block 0 150 0 {stored:417L,CustomName:{text:"Ore Hall",color:"aqua",italic:0b}} unless data entity TestClient Inventory[{id:"refinedstorage:controller"}]
+expect ^Test passed$
+cmd tp TestClient 3.5 150 -2.5
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:copper_chest[minecraft:custom_name={text:"Cobble",color:"green"}]
+client hotbar_select {"slot":1}
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[3.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,149,0]}
+client-step 10 use {"ticks":1}
+cmd execute if block 3 150 0 sophisticatedstorage:copper_chest if data block 3 150 0 {displayName:{text:"Cobble",color:"green"}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:copper_chest"}]
+expect ^Test passed$
+cmd tp TestClient 6.5 150 -2.5
+cmd item replace entity TestClient hotbar.2 with create:red_toolbox[minecraft:custom_name={text:"Track Crew",bold:true},minecraft:custom_data={"create:toolbox_inventory":{UniqueId:[I;1,2,3,4],Items:[],Compartments:[]}}]
+client hotbar_select {"slot":2}
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[6.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,149,0]}
+client-step 10 use {"ticks":1}
+cmd execute if block 6 150 0 create:red_toolbox if data block 6 150 0 {CustomName:{text:"Track Crew",bold:1b},UniqueId:[I;1,2,3,4]} unless data entity TestClient Inventory[{id:"create:red_toolbox"}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.5 150 -2.5
+cmd item replace entity TestClient hotbar.8 with minecraft:diamond_pickaxe
+client hotbar_select {"slot":8}
+client-step 15 wait_ticks {"ticks":12}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 60 attack {"ticks":45}
+cmd execute if block 0 150 0 minecraft:air
+expect ^Test passed$
+cmd tp TestClient 0.5 150 0.5
+client-step 35 wait_ticks {"ticks":30}
+cmd execute if data entity TestClient {Inventory:[{id:"refinedstorage:controller",count:1,components:{"minecraft:custom_name":{text:"Ore Hall",color:"aqua",italic:0b},"minecraft:block_entity_data":{stored:417L}}}]}
+expect ^Test passed$
+cmd execute if data block 3 150 0 {displayName:{text:"Cobble",color:"green"}} if data block 6 150 0 {CustomName:{text:"Track Crew",bold:1b},UniqueId:[I;1,2,3,4]}
+expect ^Test passed$
+client assert_no_render_errors
+stop
