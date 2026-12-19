@@ -33,17 +33,17 @@ cmd damage @e[tag=witness_mage,limit=1] 1 minecraft:player_attack by diver
 await 8 ^Applied 1 damage to Drowned$
 wait 1.5
 await-cmd 8 data: 20(?:\.0)?f$ && data get entity diver Health
-await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:interaction,nbt={data:{moddedmc:{native_actor_type:"alexscaves:wave"}}}] unless entity @e[type=minecraft:interaction,nbt={data:{moddedmc:{native_actor_type:"alexscaves:water_bolt"}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:wave] unless entity @e[type=alexscaves:water_bolt]
 cmd fill 3676 128 3680 3700 137 3681 minecraft:air
 # Keeps the Survival witness alive across independent random cast selections.
 cmd effect give diver minecraft:resistance 60 4 true
-await-cmd 32 ^Test passed\. Count: 5$ && execute if entity @e[type=minecraft:interaction,nbt={data:{moddedmc:{native_actor_type:"alexscaves:wave",native_actor_physics:1b}}}]
-await-cmd 32 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,nbt={data:{moddedmc:{native_actor_type:"alexscaves:water_bolt"}}}]
+await-cmd 32 ^Test passed\. Count: 5$ && execute if entity @e[type=alexscaves:wave,nbt={data:{moddedmc:{native_actor_type:"alexscaves:wave",native_actor_physics:1b}}}]
+await-cmd 32 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:water_bolt,nbt={data:{moddedmc:{native_actor_type:"alexscaves:water_bolt"}}}]
 cmd effect clear diver minecraft:resistance
 await-cmd 8 ^Test passed\. Count: 1$ && execute as @e[tag=witness_mage,limit=1] at @s if entity @a[name=diver,gamemode=survival,distance=4..22]
 await-cmd 24 data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && data get entity diver Health
 cmd gamemode creative diver
-await-cmd 12 ^Test passed$ && execute unless entity @e[type=minecraft:interaction,nbt={data:{moddedmc:{native_actor_type:"alexscaves:wave"}}}]
+await-cmd 12 ^Test passed$ && execute unless entity @e[type=alexscaves:wave]
 reject-log (?i)panicked|failed to register|runtime error
 bot quit
 stop
