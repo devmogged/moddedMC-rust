@@ -1,5 +1,8 @@
 //! Candicorn's ordinary, unmounted owner-defence combat from release 2.0.2.
 //! Rider meter, Licowitch possession and wild herd targeting are separate.
+mod riding;
+pub(crate) use riding::interact as interact_tack;
+
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry, abi,
     content::World,
@@ -13,6 +16,7 @@ const SPEED: &str = "minecraft:movement_speed";
 const RUNNING: &str = "alexscaves:candicorn_combat_speed";
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    riding::require()?;
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Movement)?;
     entities.require_extension(EntitiesExtension::CombatEffects)?;

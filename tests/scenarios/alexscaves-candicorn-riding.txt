@@ -1,0 +1,67 @@
+# Alex's Caves 2.0.2: a physical saddle may be installed by another player
+# but only the tame owner may ride or use shears. The original paid equipment
+# remains native across a true cold reload, with no fabricated mounted state.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 40 ^Test passed$ && execute if loaded 1032 150 1031
+cmd fill 1025 149 1026 1054 149 1036 minecraft:stone
+cmd fill 1026 150 1027 1053 155 1035 minecraft:air
+botstart keeper
+await 30 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 1031.5 150 1029.5
+await 15 \[bot\] teleported to .*1031\.5.*1029\.5
+botstart visitor
+await 30 \[bot\] joined as visitor
+bot physics manual
+cmd gamemode survival visitor
+cmd tp visitor 1033.5 150 1029.5
+await 15 \[bot\] teleported to .*1033\.5.*1029\.5
+cmd summon alexscaves:candicorn 1032.5 150 1031.5 {NoAI:1b,PersistenceRequired:1b,Tags:["mount_witness"],Tame:1b,Owner:[I;-1261719165,-973326754,-1588483595,1320720137]}
+bot expect entity-within 6 minecraft:horse near 1032.5 150 1031.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 6 minecraft:horse
+cmd item replace entity visitor weapon.mainhand with minecraft:saddle
+bot interact minecraft:horse 1032.5 150 1031.5 main
+await-cmd 8 ^Test passed$ && execute if data entity @e[tag=mount_witness,limit=1] equipment.saddle unless data entity visitor Inventory[{id:"minecraft:saddle"}]
+wait 0.35
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.35
+bot expect riding none
+await 6 \[bot\] expect riding ok none
+botselect keeper
+bot expect entity-within 6 minecraft:horse near 1032.5 150 1031.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 6 minecraft:horse
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.35
+bot expect riding minecraft:horse
+await 8 \[bot\] expect riding ok minecraft:horse
+bot input sneak
+wait 0.45
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+bot input none
+cmd save-all flush
+await 30 Saved the game
+bot quit
+botselect visitor
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1032 150 1031
+await-cmd 15 ^Test passed$ && execute if data entity @e[tag=mount_witness,limit=1] equipment.saddle
+botstart keeper
+await 30 \[bot\] joined as keeper
+bot physics manual
+cmd tp keeper 1031.5 150 1029.5
+await 15 \[bot\] teleported to .*1031\.5.*1029\.5
+bot expect entity-within 6 minecraft:horse near 1032.5 150 1031.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 6 minecraft:horse
+cmd item replace entity keeper weapon.mainhand with minecraft:shears
+bot interact minecraft:horse 1032.5 150 1031.5 main
+await-cmd 8 ^Test passed$ && execute unless data entity @e[tag=mount_witness,limit=1] equipment.saddle if data entity keeper Inventory[{id:"minecraft:shears",components:{"minecraft:damage":1}}]
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
