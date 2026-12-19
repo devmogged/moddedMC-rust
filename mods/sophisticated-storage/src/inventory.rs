@@ -127,6 +127,7 @@ impl Inventory {
 
     pub(crate) fn append(&mut self, other: Self) {
         crate::memory::append(&mut self.entity, &other.entity, self.slots.len());
+        crate::memory::append_no_sort(&mut self.entity, &other.entity, self.slots.len());
         self.slots.extend(other.slots);
     }
 
@@ -158,6 +159,7 @@ impl Inventory {
     pub(crate) fn take_tail(&mut self, other: &mut Self, start: usize) {
         self.slots = other.slots.split_off(start);
         crate::memory::take_tail(&mut self.entity, &mut other.entity, start);
+        crate::memory::take_no_sort_tail(&mut self.entity, &mut other.entity, start);
     }
 
     pub(crate) fn encode(&mut self) -> Option<Vec<u8>> {
@@ -361,9 +363,12 @@ impl Inventory {
             total: u64,
         }
 
+        let no_sort: std::collections::BTreeSet<_> =
+            crate::memory::no_sort_slots(&self.entity).collect();
         let sortable = |index| {
             locking::reserved(&self.entity, index).is_none()
                 && !crate::memory::reserved(&self.entity, index)
+                && !no_sort.contains(&index)
         };
         let mut groups: Vec<Group> = Vec::new();
         for (index, saved) in self.slots.iter().enumerate() {
