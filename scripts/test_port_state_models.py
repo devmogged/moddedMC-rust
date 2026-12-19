@@ -1,11 +1,14 @@
 """Inspect and regenerate real release blockstates without running a mod."""
 
 import hashlib
+import io
 import json
 import tempfile
 import unittest
 import zipfile
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 import port_art_trial
 import port_jar
@@ -132,11 +135,33 @@ class StateModels(unittest.TestCase):
         self.assertEqual(allowed["failed_blocks"], [])
         self.assertEqual(models.compare(states, {"demo:pipe": rows})["failed_blocks"], ["demo:pipe"])
 
+        # Exercise the real write path: no combination can stage source art.
+        assets = "resources/assets/demo/moddedmc/"
+        for keep_native, keep_fallback in [(False, False), (True, False), (False, True), (True, True)]:
+            with self.subTest(native=keep_native, fallback=keep_fallback):
+                port = self.root / f"port-{keep_native}-{keep_fallback}"
+                port.mkdir()
+                policy = {"axes": {"open": ["false", "true"]}, "local": "minecraft:block/stone"}
+                resources = set()
+                if keep_native:
+                    policy["native"] = {"open": ["service"]}
+                    resources.add(assets + "multipart_native.json")
+                if keep_fallback:
+                    policy["missing_models"] = ["block/body"]
+                    resources.add(assets + "block_model_fallbacks.json")
+                (port / models.RULES).write_text(json.dumps({"demo:pipe": {"multipart": policy}}))
+                with patch("sys.argv", ["port_state_models", str(jar), "--port", str(port), "--write"]):
+                    with redirect_stdout(io.StringIO()):
+                        self.assertEqual(models.main(), 0)
+                self.assertEqual({p.relative_to(port).as_posix() for p in port.rglob("*") if p.is_file()},
+                                 {models.OUTPUT, models.RULES, *resources})
+
     def test_multipart_leaves_unsupported_layers_unported(self):
         jar = self.jar("no_composite", extra=False)
         layer = {"model": "demo:block/red"}
         choices = [
             ("weighted", [{"apply": [layer, layer]}], "without weights"),
+            ("array", [{"apply": [layer]}], "without weights"),
             ("uvlock", [{"apply": dict(layer, uvlock=True)}], "uvlock"),
             ("unreviewed", [{"when": {"open": "true|false"}, "apply": layer}], "reviewed values"),
             ("rotate", [{"apply": dict(layer, y=12)}], "quarter turns"),

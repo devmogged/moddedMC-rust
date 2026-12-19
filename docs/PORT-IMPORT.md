@@ -929,6 +929,10 @@ pipes and Crafts & Additions connectors use this opt-in. The package does not co
 these assemblies' original model geometry. Keep Create's
 [separate asset license](https://github.com/Creators-of-Create/Create/blob/mc1.21.1-6.0.10/LICENSE.md)
 and [BUJA's other asset holds](BUJA.md) distinct from the ports' code license notices.
+A host can send its generated resource pack to players: keeping the source JAR or
+cache out of Git does not grant redistribution rights. Use withheld files only
+for isolated, private validation. Keep them off shared hosts unless you have
+the relevant permission; `MODDEDMC_PACKAGED_ASSETS_ONLY=1` disables local JAR reads.
 Existing unrelated models are outside this conversion. Adopt the Rust and optional
 fallback metadata using `--modules --adopt models --write`. Block shapes, energy,
 fluid behavior and interactions still belong to the native port.
