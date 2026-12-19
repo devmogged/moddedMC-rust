@@ -5359,15 +5359,11 @@ fn pattern_layout(
             })
         }
         autocrafting::Installed::Processing(pattern) => {
-            let uses_fluid = pattern
-                .inputs
-                .iter()
-                .chain(&pattern.outputs)
-                .flatten()
-                .any(|sample| sample.item().is_none());
-            if uses_fluid
-                && !pattern
-                    .inputs
+            // Item-fed machines can return fluid. Only reject a fluid supplier
+            // with no paid input rather than silently dropping its layout.
+            if pattern.inputs.iter().all(Option::is_none)
+                && pattern
+                    .outputs
                     .iter()
                     .flatten()
                     .any(|sample| matches!(sample, processing::Sample::Fluid { .. }))
@@ -5821,6 +5817,30 @@ fn waiting_tasks(world: World<'_>, net: &Network) -> Option<Waiting> {
 }
 
 impl Waiting {
+    fn typed_child_items(&self) -> std::collections::HashMap<&str, Vec<&autocrafting::Resource>> {
+        let mut wanted = std::collections::HashMap::<_, Vec<_>>::new();
+        for state in &self.states {
+            for task in state
+                .tasks
+                .iter()
+                .filter(|task| fluid_processing::uses_fluid(task))
+            {
+                for pattern in task.patterns.iter().filter(|pattern| !pattern.root) {
+                    if let task::Progress::External(work) = &pattern.progress {
+                        for (key, n) in work.expected_outputs.entries() {
+                            if *n > 0
+                                && let autocrafting::Resource::Item(item) = key
+                            {
+                                wanted.entry(item.id.as_str()).or_default().push(key);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        wanted
+    }
+
     fn notify(
         &mut self,
         item: &autocrafting::Resource,
@@ -6350,13 +6370,20 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             world,
         };
         if definition.role == Role::Importer {
-            let moved = match waiting_tasks(world, net) {
-                None if digital.is_empty() => {
+            let waiting = waiting_tasks(world, net);
+            let claimed = waiting.as_ref().and_then(|tasks| {
+                mixed_import::typed_child_output(api, &mut io, attached, &policy, net, tasks)
+            });
+            let moved = match (claimed, waiting) {
+                (Some(settled), _) => settled,
+                (None, None) if digital.is_empty() => {
                     transfer::route_configured(&mut io, attached, &external, &policy, None) > 0
                 }
-                None => mixed_import::import(api, &mut io, attached, &external, &digital, &policy)
-                    .is_some(),
-                Some(mut waiting) if external.is_empty() => {
+                (None, None) => {
+                    mixed_import::import(api, &mut io, attached, &external, &digital, &policy)
+                        .is_some()
+                }
+                (None, Some(mut waiting)) if external.is_empty() => {
                     if let Some((item, amount)) =
                         mixed_import::import(api, &mut io, attached, &external, &digital, &policy)
                     {
@@ -6371,7 +6398,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                         false
                     }
                 }
-                Some(mut waiting) => {
+                (None, Some(mut waiting)) => {
                     let mut io = Intercepting {
                         live: io,
                         api,
