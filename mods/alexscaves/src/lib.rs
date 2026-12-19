@@ -12,6 +12,7 @@ mod bone;
 mod candicorn;
 mod candy_decor;
 mod candy_shapes;
+mod candy_spawns;
 mod caniac;
 mod caramel_cube;
 mod catalog;
