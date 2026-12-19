@@ -2,7 +2,7 @@
 # then exposes the ordinary emptied Gumbeeper's separate close fuse and visible scatter.
 seed 12345
 area 1058 100 1058 1085 108 1080
-properties gamemode=creative
+properties gamemode=survival
 gamerules deterministic
 start
 cmd difficulty normal
@@ -24,20 +24,32 @@ cmd execute positioned 1063.5 101 1067.5 run tag @e[type=alexscaves:gumbeeper,di
 cmd data merge entity @e[tag=candy_stock,limit=1] {NoAI:1b,PersistenceRequired:1b}
 cmd setblock 1062 102 1067 minecraft:air
 cmd setblock 1062 101 1067 minecraft:air
+# Use an authoritative first world spawn on verified ground, not a distant TP after join.
+cmd execute if block 1075 100 1067 minecraft:stone if block 1075 101 1067 minecraft:air if block 1075 102 1067 minecraft:air
+expect ^Test passed$
+cmd gamerule minecraft:respawn_radius 0
+cmd setworldspawn 1075 101 1067
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-cmd effect give TestClient minecraft:night_vision 120 0 true
-cmd tp TestClient 1075.5 101 1067.5 90 0
 client wait_chunks
-client wait_position {"pos":[1075.5,101,1067.5],"tolerance":0.2}
+cmd execute positioned 1075.5 101 1067.5 if entity @a[name=TestClient,gamemode=survival,distance=..0.6]
+expect ^Test passed\. Count: 1$
+client wait_position {"pos":[1075.5,101,1067.5],"tolerance":0.4}
+cmd effect give TestClient minecraft:night_vision 120 0 true
 cmd tp @e[tag=candy_stock,limit=1] 1063.5 101 1067.5 -90 0
 cmd data merge entity @e[tag=candy_stock,limit=1] {NoAI:0b}
-cmd gamemode survival TestClient
 tick 70
 cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if entity @e[tag=candy_stock] unless entity @e[type=alexscaves:gumball]
 expect ^Test passed$
 cmd fill 1069 101 1058 1069 104 1080 minecraft:air
 tick 86
+# These direct receipts distinguish a missed real shot from failed native acquisition.
+cmd data get entity @e[tag=candy_stock,limit=1] Pos
+cmd data get entity TestClient Pos
+cmd execute if data entity @e[tag=candy_stock,limit=1] data."alexscaves:gumbeeper_ammo"[0] run data get entity @e[tag=candy_stock,limit=1] data."alexscaves:gumbeeper_ammo"[0]
+cmd execute unless data entity @e[tag=candy_stock,limit=1] data."alexscaves:gumbeeper_ammo"[0] run say GUMBEEPER_HAS_NOT_FIRED
+cmd execute if entity @e[type=alexscaves:gumball] run say GUMBEEPER_HAS_LIVE_GUMBALL
+cmd execute unless entity @e[type=alexscaves:gumball] run say GUMBEEPER_HAS_NO_LIVE_GUMBALL
 cmd data get entity TestClient Health
 expect following entity data: (?:16|12|8|4)f$
 client look_at {"pos":[1067.0,102.0,1067.5]}
@@ -47,6 +59,7 @@ client screenshot {"name":"gumbeeper-survival-gumball-hit"}
 cmd effect give TestClient minecraft:resistance 120 4 true
 cmd fill 1074 101 1066 1076 105 1068 minecraft:stone
 cmd tp TestClient 1075.5 106 1067.5 90 28
+client-step 5 wait_ticks {"ticks":3}
 client wait_position {"pos":[1075.5,106,1067.5],"tolerance":0.2}
 tick 260
 cmd data get entity @e[tag=candy_stock,limit=1] data."alexscaves:gumbeeper_ammo"[0]
