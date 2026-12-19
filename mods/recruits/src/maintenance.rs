@@ -27,6 +27,7 @@ struct Request {
     periodic: bool,
     groups: bool,
     supply_visit: bool,
+    deferred_food: Option<Box<upkeep::Upkeep>>,
 }
 
 static REQUESTS: LazyLock<Mutex<HashMap<usize, BTreeMap<i32, Request>>>> =
@@ -34,11 +35,22 @@ static REQUESTS: LazyLock<Mutex<HashMap<usize, BTreeMap<i32, Request>>>> =
 static HAS_REQUESTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn enqueue(world: World<'_>, mob: Entity<'_>, state: &Recruit, periodic: bool) {
-    enqueue_action(world, mob, state, periodic, false);
+    enqueue_action(world, mob, state, periodic, false, None);
 }
 
 pub(crate) fn enqueue_groups(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
-    enqueue_action(world, mob, state, false, true);
+    enqueue_action(world, mob, state, false, true, None);
+}
+
+// The queue has already been drained for this world. Recheck the same
+// owner/epoch and exact outstanding food order on the next maintenance tick.
+pub(crate) fn defer_food(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &Recruit,
+    visit: Box<upkeep::Upkeep>,
+) {
+    enqueue_action(world, mob, state, false, false, Some(visit));
 }
 
 fn enqueue_action(
@@ -47,6 +59,7 @@ fn enqueue_action(
     state: &Recruit,
     periodic: bool,
     groups: bool,
+    deferred_food: Option<Box<upkeep::Upkeep>>,
 ) {
     let Some(uuid) = MOBS.get().and_then(|mobs| mobs.uuid(mob)) else {
         return;
@@ -65,6 +78,7 @@ fn enqueue_action(
         periodic: false,
         groups: false,
         supply_visit: false,
+        deferred_food: None,
     });
     if request.identity != identity {
         *request = Request {
@@ -72,11 +86,15 @@ fn enqueue_action(
             periodic: false,
             groups: false,
             supply_visit: false,
+            deferred_food: None,
         };
     }
     request.periodic |= periodic;
     request.groups |= groups;
     request.supply_visit |= !periodic && !groups;
+    if deferred_food.is_some() {
+        request.deferred_food = deferred_food;
+    }
     HAS_REQUESTS.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
@@ -113,7 +131,7 @@ pub(crate) fn tick(world: World<'_>) {
                 return;
             }
             if request.supply_visit {
-                upkeep::complete_visit(world, mob);
+                upkeep::complete_visit(world, mob, request.deferred_food.as_deref());
             }
         });
     }

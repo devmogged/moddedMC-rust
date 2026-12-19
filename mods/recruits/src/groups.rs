@@ -103,6 +103,12 @@ struct Member {
     dismiss_keep_team: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     formation_index: Option<u16>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    ignores_orders: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 impl Member {
@@ -116,6 +122,7 @@ impl Member {
             orders: [None; 3],
             dismiss_keep_team: None,
             formation_index: state.formation_index,
+            ignores_orders: !state.listens_to_owner(),
         })
     }
 
@@ -187,6 +194,17 @@ pub(crate) enum ArmyOrder {
 }
 
 impl ArmyOrder {
+    // MessageDisbandGroup and MessageApplyNoGroup edit the roster, not
+    // the army's current movement or combat order. A leader resupply is
+    // also an existing assignment, not a new player broadcast.
+    fn accepts(self, listening: bool) -> bool {
+        listening
+            || matches!(
+                self,
+                Self::Disband { .. } | Self::Ungroup | Self::Resupply { .. }
+            )
+    }
+
     fn slot(self) -> usize {
         match self {
             Self::Aggression(_) => 1,
@@ -245,7 +263,8 @@ impl ArmyOrder {
     }
 
     fn update(self, world: World<'_>, mob: Entity<'_>, state: &mut Recruit) -> Option<bool> {
-        if crate::special::delivering(state)
+        if !self.accepts(state.listening)
+            || crate::special::delivering(state)
             || (state.army_leader.is_some()
                 && !matches!(self, Self::Ungroup | Self::Resupply { .. }))
         {
@@ -338,6 +357,7 @@ impl ArmyOrder {
                         dimension: world.dimension_id()?.to_owned(),
                         cooldown: 0,
                         forced: true,
+                        food_collected: 0,
                         entity,
                     },
                 );
@@ -568,6 +588,7 @@ pub(crate) fn queue_order(
     let mut queued = 0;
     for (uuid, member) in &mut groups.members {
         if member.owner == owner
+            && order.accepts(!member.ignores_orders)
             && selection.contains(member.group)
             && member.dimension == dimension
         {
@@ -595,6 +616,7 @@ pub(crate) fn formation_members(
             .filter(|(_, member)| {
                 member.owner == owner
                     && member.dimension == dimension
+                    && !member.ignores_orders
                     && selection.contains(member.group)
                     && member.dismiss_keep_team.is_none()
             })
@@ -634,6 +656,7 @@ pub(crate) fn queue_formation(
         if let Some(member) = groups.members.get_mut(&crate::unit_counts::id(*uuid))
             && member.owner == owner
             && member.dimension == dimension
+            && !member.ignores_orders
             && selection.contains(member.group)
             && member.dismiss_keep_team.is_none()
         {
@@ -687,6 +710,7 @@ pub(crate) fn needs_reconcile(world: World<'_>, mob: Entity<'_>, state: &Recruit
                 || member.group != group
                 || member.epoch != state.ownership_epoch
                 || member.formation_index != state.formation_index
+                || member.ignores_orders == state.listens_to_owner()
                 || world.dimension_id() != Some(member.dimension.as_str())
                 || member.dismiss_keep_team.is_some()
                 || member.orders.iter().any(Option::is_some)
@@ -1024,6 +1048,43 @@ fn assign_one(
                 })
         })
         .unwrap_or(false)
+}
+
+// Keep the group record and entity image in the same transaction. Otherwise
+// an unloaded, muted recruit could receive a queued order on its next load.
+pub(crate) fn set_listening(
+    world: World<'_>,
+    mob: Entity<'_>,
+    mut state: Recruit,
+    listening: bool,
+) -> bool {
+    if state.listening == listening {
+        return true;
+    }
+    let _edit = EDIT.lock().unwrap_or_else(PoisonError::into_inner);
+    let (Some(mobs), Some(saved), Some(key), Some(uuid)) =
+        (MOBS.get(), SAVED.get(), KEY.get(), member_key(mob))
+    else {
+        return false;
+    };
+    let Some(expected) = mobs.state(mob) else {
+        return false;
+    };
+    if Recruit::decode(&expected).as_ref() != Some(&state) {
+        return false;
+    }
+    state.listening = listening;
+    let before = saved.read(&world, *key);
+    let Some(mut groups) = before.as_ref().map_or_else(
+        || Some(Groups::default()),
+        |bytes| serde_json::from_slice::<Groups>(bytes).ok(),
+    ) else {
+        return false;
+    };
+    if !record(&mut groups, uuid, Member::from_state(world, &state)) {
+        return mobs.set_state(mob, &state.encode());
+    }
+    commit_state(world, mob, &groups, &state, &expected, before.as_deref())
 }
 
 fn commit_state(

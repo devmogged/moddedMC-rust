@@ -8,7 +8,7 @@ use std::{
 };
 
 use moddedmc_api::{
-    Command, Menu, MenuButton, Player,
+    Command, Menu, MenuButton, Player, Pos,
     commands::{Argument, Commands},
     content::World,
     entities::{ENTITY_ALIVE, Entity},
@@ -578,6 +578,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                 let Some(mut state) = ai::state(mob) else {
                     return false;
                 };
+                let was_listening = state.listens_to_owner();
                 if state.owner != Some(owner)
                     || mob.flags() & ENTITY_ALIVE == 0
                     || mob
@@ -642,7 +643,13 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                     }
                     _ => return false,
                 }
-                mobs.set_state(mob, &state.encode())
+                if !mobs.set_state(mob, &state.encode()) {
+                    return false;
+                }
+                if state.listens_to_owner() != was_listening {
+                    crate::maintenance::enqueue_groups(world, mob, &state);
+                }
+                true
             })
         })
         .flatten()
@@ -651,10 +658,14 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     i32::from(changed)
 }
 
-fn direction(from: [f64; 3], to: [f64; 3]) -> &'static str {
-    let angle = (to[2] - from[2]).atan2(to[0] - from[0]).to_degrees();
-    let index = ((angle / 45.0).round() as i32).rem_euclid(8) as usize;
-    [
+/// ScoutEntity.findNonFriendlyEntities uses blockPosition(), then truncates
+/// sqrt(distSqr). Fractional offsets must not change the bearing or range.
+fn scout_observation(from: Pos, to: Pos) -> (i32, &'static str) {
+    let angle = f64::from(to.z - from.z)
+        .atan2(f64::from(to.x - from.x))
+        .to_degrees();
+    let index = ((angle.rem_euclid(360.) + 22.5) / 45.) as usize % 8;
+    let direction = [
         "east",
         "southeast",
         "south",
@@ -663,7 +674,15 @@ fn direction(from: [f64; 3], to: [f64; 3]) -> &'static str {
         "northwest",
         "north",
         "northeast",
-    ][index]
+    ][index];
+    (distance(from.center(), to.center()) as i32, direction)
+}
+
+// FormationUtils.getCenterOfPositions averages *positions*, then casts the
+// mean to int. At negative coordinates this differs from blockPosition().
+fn scout_group_block(total: [f64; 3], count: u32) -> Pos {
+    let [x, y, z] = total.map(|value| (value / f64::from(count)) as i32);
+    Pos { x, y, z }
 }
 
 fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
@@ -679,13 +698,16 @@ fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
         return;
     }
     let factions = std::cell::OnceCell::new();
-    let center = view.position;
+    let center = Pos::from_coords(view.position);
+    let (min, max) = mob
+        .body()
+        .map_or((view.position, view.position), |body| (body.min, body.max));
     let mut players = BTreeMap::new();
     let mut troops = BTreeMap::new();
     for id in entities.entities_matching(
         world,
-        center.map(|v| v - 200.),
-        center.map(|v| v + 200.),
+        min.map(|v| v - 200.),
+        max.map(|v| v + 200.),
         mob.id(),
         moddedmc_api::entities::ENTITY_HANGING
             | moddedmc_api::entities::ENTITY_PUSH_IGNORED
@@ -761,13 +783,10 @@ fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
                     format!("{name} ({display})")
                 },
             );
+            let (blocks, direction) = scout_observation(center, Pos::from_coords(*p));
             let _ = mobs.message(
                 recipient,
-                &format!(
-                    "Scout: {label}, {count} recruits, {:.0} blocks {}",
-                    distance(center, *p),
-                    direction(center, *p)
-                ),
+                &format!("Scout: {label}, {count} recruits, {blocks} blocks {direction}"),
                 false,
             );
         }
@@ -782,20 +801,44 @@ fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
                 *total += coordinate;
             }
         }
-        for (team, (n, p)) in groups {
-            let p = p.map(|v| v / f64::from(n));
+        let air = (!groups.is_empty())
+            .then(crate::units::formation_air_states)
+            .flatten();
+        for (team, (n, total)) in groups {
+            let mut point = scout_group_block(total, n);
+            // A centroid can lie in an unloaded chunk between two visible
+            // groups. Keep its mean Y rather than loading terrain for a report.
+            if let Some(air) = air
+                && crate::units::formation_column_is_air(world, air, point) == Some(false)
+                && let Some(y) = world.surface_height(
+                    point.x,
+                    point.z,
+                    moddedmc_api::abi::heightmap::WORLD_SURFACE,
+                )
+            {
+                point.y = y;
+            }
+            let (blocks, direction) = scout_observation(center, point);
             let _ = mobs.message(
                 recipient,
                 &format!(
-                    "Scout: {n} recruits ({}) {:.0} blocks {}",
+                    "Scout: {n} recruits ({}) {blocks} blocks {direction}",
                     team.as_deref().unwrap_or("No Team"),
-                    distance(center, p),
-                    direction(center, p)
                 ),
                 false,
             );
         }
     });
+}
+
+// MessengerEntity.tick uses different arrival boundaries for the two
+// legs. Compare distanceToSqr directly: sqrt(60)^2 can round above 60.
+fn messenger_arrived(squared: f64, returning: bool) -> bool {
+    if returning {
+        squared < 50.
+    } else {
+        squared <= 60.
+    }
 }
 
 pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
@@ -863,11 +906,20 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
                     seconds: 300,
                     phase: MessengerPhase::Returning,
                 });
-                let _ = mobs.set_state(mob, &state.encode());
+                // MessengerEntity.tick tells the owner when the target
+                // disappears en route. Do not announce a return that has
+                // not actually been committed, or consume the parcel.
+                if mobs.set_state(mob, &state.encode()) {
+                    notify_player(
+                        world,
+                        owner,
+                        "Messenger could not reach the recipient. Returning.",
+                    );
+                }
                 return;
             };
             let arrived =
-                distance(view.position, destination).powi(2) <= if returning { 50.0 } else { 60.0 };
+                messenger_arrived(ai::distance_squared(view.position, destination), returning);
             if returning && ((arrived && seconds <= 295) || seconds == 0) {
                 state.order = if position.is_some() {
                     Order::Follow
@@ -876,8 +928,16 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
                 };
                 state.anchor = view.position;
                 state.move_target = None;
+                // The active mission suppresses Listen. Only arrival at the
+                // owner restores it, not a timeout or an offline fallback.
+                if arrived && position.is_some() {
+                    state.listening = true;
+                }
                 if mobs.set_state(mob, &state.encode()) {
                     ai.stop(mob);
+                    if state.listens_to_owner() {
+                        crate::maintenance::enqueue_groups(world, mob, &state);
+                    }
                 }
                 return;
             }
@@ -969,5 +1029,67 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
             let _ = mobs.set_state(mob, &state.encode());
         }
         None => {}
+    }
+}
+
+#[cfg(test)]
+mod mission_tests {
+    use super::*;
+
+    #[test]
+    fn courier_uses_different_arrival_boundaries_and_stays_unavailable_until_idle() {
+        assert!(messenger_arrived(60., false));
+        assert!(!messenger_arrived(60.001, false));
+        assert!(messenger_arrived(49.999, true));
+        assert!(!messenger_arrived(50., true));
+        let mut courier = Recruit::new(Class::Messenger, [0.; 3]);
+        courier.owner = Some([1; 16]);
+        for phase in [
+            MessengerPhase::Outbound,
+            MessengerPhase::Waiting,
+            MessengerPhase::Answering,
+            MessengerPhase::Returning,
+        ] {
+            courier.mission = Some(Mission::Messenger {
+                recipient: [2; 16],
+                delivery: Delivery::Message("hello".to_string()),
+                seconds: 30,
+                phase,
+            });
+            courier.listening = true;
+            assert!(!courier.listens_to_owner());
+            let saved = Recruit::decode(&courier.encode()).unwrap();
+            assert!(!saved.listens_to_owner());
+        }
+        courier.mission = None;
+        assert!(courier.listens_to_owner());
+    }
+
+    #[test]
+    fn player_reports_use_block_bearings_and_truncated_three_dimensional_range() {
+        let origin = Pos::from_coords([1031.5, 101., 1025.5]);
+        // Continuous deltas would give 21 east instead of 20 southeast.
+        assert_eq!(
+            scout_observation(origin, Pos::from_coords([1050.98, 101., 1033.01])),
+            (20, "southeast")
+        );
+        // Same block despite different entity positions; no negative zero.
+        assert_eq!(
+            scout_observation(origin, Pos::from_coords([1031.01, 101.99, 1025.01])),
+            (0, "east")
+        );
+        assert_eq!(
+            scout_observation(
+                Pos::from_coords([-0.1, 100., -0.1]),
+                Pos::from_coords([1.99, 104., -3.99])
+            ),
+            (5, "northeast")
+        );
+    }
+
+    #[test]
+    fn troop_reports_cast_the_mean_after_summing_raw_positions() {
+        let block = scout_group_block([-5.8, 203.4, 1.8], 2);
+        assert_eq!((block.x, block.y, block.z), (-2, 101, 0));
     }
 }

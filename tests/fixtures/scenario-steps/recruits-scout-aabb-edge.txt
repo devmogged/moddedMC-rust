@@ -1,0 +1,58 @@
+# Opt-in only. Insert "steps recruits-scout-aabb-edge" in a temporary copy
+# of recruits-scout-trade.txt immediately before its last "botselect bob".
+# The existing Alice-owned Scout and Bob are still online; no live assets needed.
+# NeoForge 1.15.2 ScoutEntity uses the Scout body AABB inflated by 200.
+# This host's actual line-of-sight check caps eye distance at 128 even when
+# both targets are inside the 200-block candidate AABB. Both Bob positions
+# round to the same reported block distance, but only x=1159.05 is visible.
+botselect alice
+bot cmd recruits scout @e[tag=hired_scout,limit=1] stop
+await 15 Companion mission updated
+# Stage an unobstructed eye-level corridor and put both endpoints in loaded chunks.
+cmd forceload add 1030 1024 1167 1039
+await-cmd 60 ^Test passed$ && execute if loaded 1088 250 1025 if loaded 1136 250 1025 if loaded 1159 250 1025
+cmd tick freeze
+await 15 The game is frozen
+cmd fill 1030 249 1024 1032 249 1026 minecraft:stone
+cmd fill 1030 250 1024 1032 250 1026 minecraft:stone
+cmd setblock 1031 250 1025 minecraft:air
+cmd fill 1030 252 1024 1032 252 1026 minecraft:stone
+cmd fill 1153 249 1024 1160 249 1029 minecraft:stone
+cmd tp alice 1031.5 250 1025.5
+cmd tp @e[tag=hired_scout,limit=1] 1031.5 250 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1031.5 250 1025.5 if entity @e[tag=hired_scout,distance=..0.05]
+bot cmd recruits group blue hold-here
+await 15 Order hold-here: updated 1/1
+cmd setblock 1027 249 1021 minecraft:stone
+cmd tp alice 1027.5 250 1021.5
+cmd tick unfreeze
+cmd gamemode survival bob
+cmd tp bob 1159.75 250 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1159.75 250 1025.5 if entity @a[name=bob,distance=..0.05]
+botstart carol
+await 30 \[bot\] joined as carol
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode survival carol
+cmd tp carol 1154.5 250 1028.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1154.5 250 1028.5 if entity @a[name=carol,distance=..0.05]
+botselect alice
+bot cmd recruits scout @e[tag=hired_scout,limit=1] start
+await 15 Companion mission updated
+cmd tick sprint 1240t
+await 120 Scout: carol, 0 recruits, 123 blocks east$
+await-cmd 120 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+reject-log (?i)Scout: bob, 0 recruits, 128 blocks east$
+# Keep Bob in the same block and cross the eye-distance cutoff, not the AABB.
+bot cmd recruits scout @e[tag=hired_scout,limit=1] stop
+await 15 Companion mission updated
+cmd tp bob 1159.05 250 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1159.05 250 1025.5 if entity @a[name=bob,distance=..0.05]
+bot cmd recruits scout @e[tag=hired_scout,limit=1] start
+await 15 Companion mission updated
+cmd tick sprint 1240t
+await 120 Scout: bob, 0 recruits, 128 blocks east$
+await-cmd 120 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1031.5 250 1025.5 if entity @e[tag=hired_scout,distance=..0.05]
+botselect carol
+bot quit

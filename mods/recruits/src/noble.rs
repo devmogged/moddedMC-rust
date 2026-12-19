@@ -17,7 +17,7 @@ use moddedmc_api::{
 
 use crate::{
     CONTENT, ENTITIES, MOB_AI, MOBS, ai,
-    model::{CLASSES, Class, Recruit},
+    model::{CLASSES, Class, Order, Recruit},
     units,
 };
 
@@ -550,6 +550,28 @@ fn tick_sleep(mob: Entity<'_>, state: &Recruit) {
     }
 }
 
+// RestGoal.canRest: nobles keep their own nighttime routine. A normal
+// recruit needs either an injury or low morale, even on an explicit order.
+fn can_rest(state: &Recruit, night: bool, injured: impl FnOnce() -> bool) -> bool {
+    if state.class == Class::Noble {
+        return state.owner.is_none() && night;
+    }
+    (state.rest_requested || night)
+        && state.order == Order::Wander
+        && state.mission.is_none()
+        && state.route.is_none()
+        && state.move_target.is_none()
+        && (state.morale_value() < 45.0 || injured())
+}
+
+fn finish_request(mob: Entity<'_>, state: &Recruit) {
+    if state.rest_requested {
+        let mut next = state.clone();
+        next.rest_requested = false;
+        let _ = units::write_state(mob, &next);
+    }
+}
+
 pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let (Some(mobs), Some(ai)) = (MOBS.get(), MOB_AI.get()) else {
         return false;
@@ -562,16 +584,20 @@ pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
             if mobs.mob_sleeping(mob) == Some(true) {
                 let _ = mobs.stop_bed_sleep(mob);
             }
+            finish_request(mob, state);
             false
         }
         goal_phase::CAN_START | goal_phase::CONTINUE => {
-            (phase == goal_phase::CONTINUE
-                || tick_count().wrapping_add(id as u64).is_multiple_of(20))
-                && state.owner.is_none()
-                && ai.target(mob).is_none()
-                && world.day_time().is_some_and(|time| {
-                    !time.fixed_time && (13000..23000).contains(&time.ticks.rem_euclid(24000))
-                })
+            if phase == goal_phase::CAN_START && !ai::idle_start_due(tick_count(), id) {
+                return false;
+            }
+            let night = world.day_time().is_some_and(|time| {
+                !time.fixed_time && (13000..23000).contains(&time.ticks.rem_euclid(24000))
+            });
+            can_rest(state, night, || {
+                mobs.health(mob)
+                    .is_some_and(|(current, maximum)| current < maximum)
+            }) && ai.target(mob).is_none()
         }
         goal_phase::TICK => {
             match mobs.mob_sleeping(mob) {
@@ -594,6 +620,16 @@ pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
                     RestProgress::Approaching(bed) => Some(*bed),
                     RestProgress::Sleeping(_) => None,
                 });
+            // Host BedSleep currently refuses daylight, while RestGoal
+            // can start then. Keep the approach without faking occupancy,
+            // healing, or reserving the bed against another sleeper. #205
+            let waiting_for_night = |bed: Pos| {
+                state.rest_requested
+                    && ai::distance_squared(here, bed.center()) < 4.0
+                    && world.day_time().is_some_and(|time| {
+                        !time.fixed_time && !(13000..23000).contains(&time.ticks.rem_euclid(24000))
+                    })
+            };
             if let Some(bed) = previous
                 && free_bed(world, bed)
             {
@@ -602,7 +638,7 @@ pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
                     restock_after_sleep(world, mob, state.clone());
                     return false;
                 }
-                if ai.navigating(mob) {
+                if ai.navigating(mob) || waiting_for_night(bed) {
                     return false;
                 }
             }
@@ -633,20 +669,24 @@ pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
                 }
                 if mobs.start_bed_sleep(mob, bed) {
                     restock_after_sleep(world, mob, state.clone());
-                    break;
+                    return false;
                 }
                 let target = bed_center(bed);
-                if ai::distance_squared(here, target) >= 2.25
-                    && ai.navigation_reaches(mob, target, 1.5) == Some(true)
-                    && ai.walk_to(mob, target, 1.0)
+                if waiting_for_night(bed)
+                    || (ai::distance_squared(here, target) >= 2.25
+                        && ai.navigation_reaches(mob, target, 1.5) == Some(true)
+                        && ai.walk_to(mob, target, 1.0))
                 {
                     let _ = ai.look_at(mob, [target[0], target[1] + 1.0, target[2]]);
                     BEDS.lock()
                         .unwrap_or_else(PoisonError::into_inner)
                         .insert(id, RestProgress::Approaching(bed));
-                    break;
+                    return false;
                 }
             }
+            // No reachable free bed: do not leave a daylight order latched
+            // forever or walk back into a bed just taken by someone else.
+            finish_request(mob, state);
             false
         }
         _ => false,
@@ -654,7 +694,8 @@ pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
 }
 
 fn restock_after_sleep(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
-    if initialize(world, mob, &mut state)
+    if state.class == Class::Noble
+        && initialize(world, mob, &mut state)
         && let Some(trader) = state.noble.as_mut()
         && let Some(mobs) = MOBS.get()
     {
@@ -1000,4 +1041,29 @@ pub(crate) fn interact(
         false,
     );
     UseResult::Success
+}
+
+#[cfg(test)]
+mod rest_tests {
+    use super::*;
+
+    #[test]
+    fn sleep_requires_a_need_and_free_orders_except_for_nobles() {
+        let mut state = Recruit::new(Class::Recruit, [0.; 3]);
+        assert!(!can_rest(&state, false, || true));
+        assert!(!can_rest(&state, true, || false));
+        assert!(can_rest(&state, true, || true));
+        state.rest_requested = true;
+        assert!(!can_rest(&state, false, || false));
+        assert!(can_rest(&state, false, || true));
+        state.morale = 45;
+        assert!(!can_rest(&state, false, || false));
+        state.adjust_morale(-1);
+        assert!(can_rest(&state, false, || false));
+        state.order = Order::Hold;
+        assert!(!can_rest(&state, true, || true));
+        let noble = Recruit::new(Class::Noble, [0.; 3]);
+        assert!(can_rest(&noble, true, || false));
+        assert!(!can_rest(&noble, false, || true));
+    }
 }

@@ -27,15 +27,18 @@ wait 2
 bot hotbar 0
 bot use 1025 101 1025
 await 20 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
 cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add boat_guard
 await 15 Added tag 'boat_guard'
 cmd summon minecraft:skeleton_horse 1027.5 101 1025.5 {Tame:1b,NoAI:1b,Tags:["equine_target"]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[tag=equine_target,limit=1]
 bot cmd recruits mount @e[tag=boat_guard,limit=1] @e[tag=equine_target,limit=1]
 await 20 Updated 1 owned recruits
 await-cmd 45 Test passed && execute as @e[tag=boat_guard,limit=1] on vehicle if entity @s[tag=equine_target]
 bot cmd recruits dismount
 await 20 Updated 1 owned recruits
 cmd summon minecraft:cow 1027.5 101 1025.5 {NoAI:1b,Tags:["protect_victim"]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[tag=protect_victim,limit=1]
 bot cmd recruits protect-entity @e[tag=protect_victim,limit=1]
 await 20 Updated 1 owned recruits
 cmd damage @e[tag=protect_victim,limit=1] 40 minecraft:generic

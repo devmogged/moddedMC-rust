@@ -5,16 +5,18 @@ mods target\mods\recruits.mmc
 start
 expect moddedmc: loaded recruits
 cmd forceload add 1020 1020 1036 1036
-wait 2
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1024 if loaded 1024 101 1020 if loaded 1024 101 1024
 cmd difficulty peaceful
 cmd fill 1020 101 1020 1036 108 1036 minecraft:air
 cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
 cmd setblock 1025 101 1025 recruits:recruit_block
+await 15 Changed the block
 cmd setblock 1030 101 1030 recruits:bowman_block
+await 15 Changed the block
 botstart alice
-wait 3
+await 30 \[bot\] joined as alice
 botstart bob
-wait 3
+await 30 \[bot\] joined as bob
 cmd gamemode survival alice
 cmd gamemode survival bob
 cmd tp alice 1023.5 101 1023.5
@@ -33,14 +35,14 @@ wait 1
 botselect alice
 bot hotbar 0
 bot use 1025 101 1025
-await 15 Recruited a recruits:recruit for 4 emeralds
+await 15 Recruited a recruits:recruit for 4 minecraft:emerald
 wait 1
 bot expect slot 36 minecraft:air 0
 await 10 \[bot\] did: expect slot 36 minecraft:air 0
 botselect bob
 bot hotbar 0
 bot use 1030 101 1030
-await 15 Recruited a recruits:bowman for 6 emeralds
+await 15 Recruited a recruits:bowman for 6 minecraft:emerald
 wait 1
 bot expect slot 36 minecraft:air 0
 await 10 \[bot\] did: expect slot 36 minecraft:air 0
@@ -79,6 +81,10 @@ await 15 Order hold: updated 0/0
 botselect bob
 bot cmd recruits aggressive
 await 15 Order aggressive: updated 1/1
+# End the attack order before the equipment and restoration checks. A live
+# hostile archer can knock the target out of interaction range.
+bot cmd recruits passive
+await 15 Order passive: updated 1/1
 botselect alice
 bot cmd recruits status
 await 15 Your 1 loaded recruits
@@ -122,9 +128,9 @@ await-cmd 15 has the following entity data: .*\{base: 0d, id: "minecraft:armor"\
 cmd data get entity @e[type=minecraft:villager,tag=alice_original,limit=1] Age
 await 3 has the following entity data: 0
 botstart alice
-wait 3
+await 30 \[bot\] joined as alice
 botstart bob
-wait 3
+await 30 \[bot\] joined as bob
 botselect alice
 bot cmd recruits status
 await 15 Your 0 loaded recruits

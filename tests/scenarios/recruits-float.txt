@@ -1,0 +1,68 @@
+# -Seed 1799152104185914547
+# A paid guard holding a dry post must float when the room floods.
+# Draining the room returns him to the same post without a second order.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
+cmd difficulty peaceful
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 99 1020 1036 100 1036 minecraft:stone
+cmd setblock 1025 101 1028 recruits:recruit_block
+await 20 Changed the block
+botstart alice
+await 20 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 101 1025.5
+cmd summon minecraft:villager 1026.5 101 1026.5 {NoAI:1b,Age:0}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+wait 1
+bot hotbar 0
+bot use 1025 101 1028
+await 20 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add pool_guard
+bot cmd recruits hold-here
+await 15 Order hold-here: updated 1/1
+cmd tp alice 1033.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @e[tag=pool_guard,distance=..1]
+cmd setblock 1025 101 1028 minecraft:air
+cmd fill 1021 100 1021 1031 108 1030 minecraft:glass outline
+cmd fill 1022 101 1022 1030 105 1029 minecraft:water
+await 12 ^Successfully filled 360 block\(s\)$
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[tag=pool_guard,x=1022,y=106,z=1022,dx=8,dy=1,dz=7]
+# A momentary jump does not prove the guard can breathe.
+wait 3
+await-cmd 8 has the following entity data: 300s$ && data get entity @e[tag=pool_guard,limit=1] Air
+cmd execute if entity @e[tag=pool_guard,x=1022,y=106,z=1022,dx=8,dy=1,dz=7]
+await 5 ^Test passed\. Count: 1$
+# Goal memory is transient. On restart the same guard must breathe again,
+# even without a new order or an explicit nudge from Alice.
+reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+bot quit
+stop
+start
+await 20 moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+botstart alice
+await 20 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd tp alice 1033.5 101 1025.5
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[tag=pool_guard]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[tag=pool_guard,x=1022,y=106,z=1022,dx=8,dy=1,dz=7]
+# A momentary jump does not prove the guard can breathe.
+wait 3
+await-cmd 8 has the following entity data: 300s$ && data get entity @e[tag=pool_guard,limit=1] Air
+cmd execute if entity @e[tag=pool_guard,x=1022,y=106,z=1022,dx=8,dy=1,dz=7]
+await 5 ^Test passed\. Count: 1$
+cmd fill 1022 101 1022 1030 105 1029 minecraft:air
+await 12 ^Successfully filled 360 block\(s\)$
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @e[tag=pool_guard,distance=..1]
+reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+bot quit
+stop

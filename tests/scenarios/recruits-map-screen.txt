@@ -1,0 +1,56 @@
+# Recruits route map on the actual standalone-screen wire. The server must
+# recheck both role and route revision, and never turn a jump into an edit.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1024 1024
+await-cmd 45 ^Test passed$ && execute if loaded 1024 140 1024
+cmd setblock 1024 139 1024 minecraft:stone
+await 10 Changed the block
+cmd setblock 1031 141 1031 minecraft:stone
+await 10 Changed the block
+botstart probe
+await 20 \[bot\] joined as probe
+bot physics manual
+await 5 \[bot\] did: physics manual
+bot screen-enable
+cmd gamemode creative probe
+cmd tp probe 1024.5 140 1024.5
+await-cmd 15 ^Test passed && execute if entity @a[name=probe,gamemode=creative,x=1024.5,y=140,z=1024.5,distance=..0.1]
+bot cmd recruits route create test
+await 15 Route saved
+bot cmd recruits route map test
+await 15 \[bot\] screen: (?=.*recruits:route_map)(?!.*teleport)(?=.*Add waypoint)
+bot screen-close
+cmd op probe
+await 10 Made probe a server operator
+bot cmd recruits route map test
+await 15 \[bot\] screen: (?=.*recruits:route_map)(?=.*Teleport to column)(?=.*"teleport":")
+cmd gamemode survival probe
+await-cmd 10 ^Test passed && execute if entity @a[name=probe,gamemode=survival]
+bot screen-click teleport 1031 1031
+await 15 \[bot\] screen: (?=.*Map teleport requires a creative operator)(?!.*"teleport":")
+await-cmd 10 ^Test passed && execute if entity @a[name=probe,x=1024.5,y=140,z=1024.5,distance=..0.1]
+bot screen-close
+cmd gamemode creative probe
+await-cmd 10 ^Test passed && execute if entity @a[name=probe,gamemode=creative]
+bot cmd recruits route map test
+await 15 \[bot\] screen: .*Teleport to column
+bot cmd recruits route add test 1025 140 1025 7
+await 15 Route saved
+bot screen-click teleport 1031 1031
+await 15 \[bot\] screen: .*Route changed
+await-cmd 10 ^Test passed && execute if entity @a[name=probe,x=1024.5,y=140,z=1024.5,distance=..0.1]
+bot screen-click teleport 1031 127 1031
+await 15 \[bot\] screen: .*Enter two map coordinates
+await-cmd 10 ^Test passed && execute if entity @a[name=probe,x=1024.5,y=140,z=1024.5,distance=..0.1]
+bot screen-click teleport 1031 1031
+await 15 \[bot\] screen: .*Map teleport: 1031 142 1031
+await-cmd 10 ^Test passed && execute if entity @a[name=probe,x=1031.5,y=142,z=1031.5,distance=..0.05]
+bot screen-close
+bot cmd recruits route show test
+await 15 test: 1 waypoint
+await 15 1: 1025 140 1025, wait 7s
+bot quit
+reject-log (?i)panicked|\[bot\] error:
+stop

@@ -1,0 +1,11 @@
+{
+  "RecruitCurrency": "minecraft:iron_ingot",
+  "RecruitCost": 65,
+  "RecruitStartEquipments": [
+    ["minecraft:stick", "", "", "", "minecraft:iron_chestplate", ""]
+  ],
+  "RecruitsPayment": true,
+  "RecruitsPaymentAmount": 3,
+  "RecruitsPaymentInterval": 1,
+  "RecruitsNoPaymentAction": "DISBAND"
+}

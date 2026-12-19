@@ -25,9 +25,11 @@ wait 2
 bot hotbar 0
 bot use 1025 101 1025
 await 20 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
 cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add boat_guard
 await 15 Added tag 'boat_guard'
 cmd summon minecraft:oak_boat 1027.5 101 1025.5 {Tags:["protect_boat"]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[tag=protect_boat,limit=1]
 cmd ride alice mount @e[tag=protect_boat,limit=1]
 await-cmd 15 Test passed && execute as alice on vehicle if entity @s[tag=protect_boat]
 bot cmd recruits protect-entity alice

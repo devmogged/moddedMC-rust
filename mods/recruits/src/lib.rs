@@ -39,6 +39,7 @@ mod units;
 mod upkeep;
 mod villages;
 mod water_route;
+mod world_map;
 
 use std::sync::OnceLock;
 
@@ -64,7 +65,7 @@ pub static MOB_HEALTH: OnceLock<MobHealth> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
 
-const ORDERS: [&str; 22] = [
+const ORDERS: [&str; 25] = [
     "status",
     "follow",
     "hold",
@@ -87,6 +88,9 @@ const ORDERS: [&str; 22] = [
     "shields-up",
     "shields-down",
     "disband-keep-team",
+    "clear-target",
+    "rest",
+    "stop-rest",
 ];
 const GROUP_TAG: u64 = 100;
 const TRANSFER_TAG: u64 = 900;
@@ -198,6 +202,7 @@ impl Mod for Recruits {
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::MountedMobControl)?;
         ai.require_extension(MobAiExtension::NavigationQueries)?;
+        ai.require_extension(MobAiExtension::BoundedRoutes)?;
         pillagers::initialize(ai)?;
         let mob_health = mobs::require_health()?;
         mob_health.require_attributes()?;
@@ -348,6 +353,7 @@ impl Mod for Recruits {
             captain::tick_fire(world);
             maintenance::tick(world);
             chunk_loading::sweep(moddedmc_api::tick_count());
+            world_map::tick(world);
             if config::arrow_cleaning()
                 && moddedmc_api::tick_count().is_multiple_of(100)
                 && let Some(entities) = ENTITIES.get()
@@ -365,6 +371,7 @@ impl Mod for Recruits {
         factions::register(reg, *commands)?;
         unit_counts::register(reg)?;
         claim_commands::register(reg, *commands)?;
+        world_map::register(reg, *commands)?;
         let mut nodes = Vec::new();
         for (index, name) in ORDERS.iter().enumerate() {
             if matches!(
@@ -634,6 +641,11 @@ impl Mod for Recruits {
             return COMMANDS
                 .get()
                 .map_or(0, |commands| units::admin_teleport(command, *commands));
+        }
+        if tag == world_map::TELEPORT {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| world_map::teleport(command, *commands));
         }
         if factions::handles_admin(tag) {
             return COMMANDS.get().map_or(0, |commands| {

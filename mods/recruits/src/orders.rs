@@ -87,6 +87,8 @@ pub(crate) fn register(nodes: &mut Vec<Node<'static>>, group_parent: u32) {
         (Some(group_parent), "strategic-fire-off", &[][..]),
         (None, "remount", &[][..]),
         (Some(group_parent), "remount", &[][..]),
+        (None, "listen", &["recruit"][..]),
+        (None, "ignore-orders", &["recruit"][..]),
     ]
     .into_iter()
     .enumerate()
@@ -114,7 +116,7 @@ pub(crate) fn register(nodes: &mut Vec<Node<'static>>, group_parent: u32) {
 }
 
 pub(crate) fn handles(tag: u64) -> bool {
-    (FIRST..FIRST + 11).contains(&tag)
+    (FIRST..FIRST + 13).contains(&tag)
 }
 
 pub(crate) fn can_fire(state: &Recruit) -> bool {
@@ -185,7 +187,8 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     };
     let index = tag - FIRST;
     let mut selected = None;
-    if index == 2
+    let toggle = matches!(index, 11 | 12);
+    if (index == 2 || toggle)
         && !commands.select(&command, "recruit", Argument::Entity, |_, entity, _| {
             selected = mobs.uuid(entity);
         })
@@ -224,21 +227,33 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                 Some(name) => Some(crate::groups::resolve(world, owner, name)?),
                 None => None,
             };
+            // MessageMountEntity selects the mount as an Entity, not a
+            // LivingEntity. Check the one target's body separately so boats
+            // and carts need not be included in every recruit scan.
+            let (body_min, body_max) = sender.body().map_or((at, at), |body| (body.min, body.max));
+            let (min, max) = crate::units::army_command_bounds(body_min, body_max);
+            if index <= 2 {
+                let target_id = mobs.by_uuid(world, &target?)?;
+                let in_range = entities.with_entity(world, target_id, |target| {
+                    target.body().is_some_and(|bounds| {
+                        (0..3).all(|axis| {
+                            bounds.max[axis] > min[axis] && bounds.min[axis] < max[axis]
+                        })
+                    })
+                })?;
+                if !in_range {
+                    return None;
+                }
+            }
             let nearby = entities.entities_matching(
                 world,
-                at.map(|v| v - 100.),
-                at.map(|v| v + 100.),
+                min,
+                max,
                 -1,
                 moddedmc_api::entities::ENTITY_HANGING
                     | moddedmc_api::entities::ENTITY_PUSH_IGNORED
                     | moddedmc_api::abi::ENTITY_NON_LIVING,
             );
-            if index <= 2 {
-                let target_id = mobs.by_uuid(world, &target?)?;
-                if !nearby.contains(&target_id) {
-                    return None;
-                }
-            }
             let fire_pos = if matches!(index, 5 | 6) {
                 let eye = [at[0], at[1] + sender.eye_height()?, at[2]];
                 let yaw = f64::from(view.yaw).to_radians();
@@ -267,14 +282,24 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                             };
                             if mob.flags() & ENTITY_ALIVE == 0
                                 || state.owner != Some(owner)
-                                || crate::special::delivering(&state)
-                                || state.army_leader.is_some()
+                                || (!toggle && !state.listens_to_owner())
                                 || group
                                     .as_ref()
                                     .is_some_and(|selection| !selection.matches(&state, owner))
-                                || (index == 2 && mobs.uuid(mob) != selected)
+                                || ((index == 2 || toggle)
+                                    && (selected.is_none() || mobs.uuid(mob) != selected))
                             {
                                 return false;
+                            }
+                            // MessageListen addresses one recruit, even when
+                            // it currently ignores broadcast commands.
+                            if toggle {
+                                return crate::groups::set_listening(
+                                    world,
+                                    mob,
+                                    state,
+                                    index == 11,
+                                );
                             }
                             if let Some(id) = mobs.uuid(mob) {
                                 seen.push(id);
@@ -337,19 +362,12 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                                 if mob.vehicle().is_some() {
                                     return false;
                                 }
-                                let Some((_, position)) =
+                                let Some((id, position)) =
                                     mount_position(world, target, owner, state.class)
                                 else {
                                     return false;
                                 };
-                                if view
-                                    .position
-                                    .iter()
-                                    .zip(position)
-                                    .map(|(a, b)| (a - b).powi(2))
-                                    .sum::<f64>()
-                                    > 32.0_f64.powi(2)
-                                {
+                                if !ai::in_mount_search(world, mob, id, view.position, position) {
                                     return false;
                                 }
                                 TargetOrder::Mount(target, 10)

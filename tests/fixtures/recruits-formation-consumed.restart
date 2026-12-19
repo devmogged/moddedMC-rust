@@ -1,0 +1,38 @@
+# Opt-in restart suffix for recruits-formation-after-load.txt.
+# Insert before its final bot quit/reject-log/stop, retaining that cleanup.
+# The existing test has proved the queued Follow moved this exact captain
+# after restart. A fresh loaded Hold must not be overwritten on another load.
+cmd tick freeze
+await 15 The game is frozen
+cmd tp @e[tag=leader,limit=1] 1048.5 101 1030.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1048.5 101 1030.5 if entity @e[tag=leader,distance=..0.5]
+bot cmd recruits hold
+await 15 Order hold: updated 1/2
+cmd tick unfreeze
+cmd tick sprint 240t
+await 75 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1048.5 101 1030.5 if entity @e[tag=leader,distance=..1]
+await-cmd 15 ^Test passed$ && execute positioned 1022.5 101 1030.5 unless entity @e[tag=leader,distance=..5]
+cmd save-all flush
+await 60 Saved the game
+cmd tp alice 1536.5 160 1536.5
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 1536.5 160 1536.5 if entity @a[name=alice,distance=..1]
+cmd forceload remove 1020 1020 1054 1035
+await 20 Unmarked 6 chunks
+bot quit
+stop
+start
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 1536.5 160 1536.5 if entity @a[name=alice,distance=..2]
+await-cmd 45 ^Test passed$ && execute unless loaded 1025 101 1025 unless loaded 1048 101 1030
+cmd forceload add 1020 1020 1054 1035
+await-cmd 45 ^Test passed$ && execute if loaded 1022 101 1030 if loaded 1048 101 1030
+cmd tp alice 1022.5 101 1030.5
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 1022.5 101 1030.5 if entity @a[name=alice,distance=..1]
+cmd tick sprint 240t
+await 75 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1048.5 101 1030.5 if entity @e[tag=leader,distance=..1]
+await-cmd 15 ^Test passed$ && execute positioned 1022.5 101 1030.5 unless entity @e[tag=leader,distance=..5]

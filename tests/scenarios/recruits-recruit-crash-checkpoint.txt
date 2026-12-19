@@ -32,7 +32,10 @@ wait 1
 bot expect slot 36 minecraft:air 0
 await 10 \[bot\] did: expect slot 36 minecraft:air 0
 cmd item replace entity alice hotbar.0 with minecraft:iron_chestplate[minecraft:damage=7]
-wait 1
+bot expect inventory-within 15 slot 36 minecraft:iron_chestplate 1
+await 20 \[bot\] did: expect inventory-within 15 slot 36 minecraft:iron_chestplate 1
+bot expect entity-within 15 minecraft:villager near 1025.5 101 1025.5 within 2 count 1
+await 20 \[bot\] did: expect entity-within 15 minecraft:villager
 bot use-entity villager 1025.5 101 1025.5 main
 await 15 Equipped minecraft:iron_chestplate
 wait 1
@@ -61,8 +64,11 @@ await 15 Your 1 loaded recruits
 await-cmd 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\} && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1] attributes
 # Replacing the restored equipment returns the original stack, including its
 # component data, rather than reconstructing it from the armor attribute.
-cmd item replace entity alice hotbar.0 with minecraft:diamond_chestplate
-wait 1
+cmd item replace entity alice hotbar.0 with minecraft:diamond_chestplate[minecraft:damage=11]
+bot expect inventory-within 15 slot 36 minecraft:diamond_chestplate 1
+await 20 \[bot\] did: expect inventory-within 15 slot 36 minecraft:diamond_chestplate 1
+bot expect entity-within 15 minecraft:villager near 1025.5 101 1025.5 within 2 count 1
+await 20 \[bot\] did: expect entity-within 15 minecraft:villager
 bot use-entity villager 1025.5 101 1025.5 main
 await-crash 20
 expect injected process termination at host_before_transfer_commit
@@ -97,17 +103,52 @@ cmd execute unless entity @a[name=alice,nbt={Inventory:[{id:"minecraft:diamond_c
 await 10 ^Test passed
 await-cmd 15 has the following entity data: 7$ && data get entity alice Inventory[{id:"minecraft:iron_chestplate"}].components."minecraft:damage"
 await-cmd 15 has the following entity data: .*\{base: 8d, id: "minecraft:armor"\} && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1] attributes
-cmd item replace entity alice hotbar.0 with minecraft:bell
-wait 1
-bot hotbar 0
+# Leave the returned iron chestplate in slot zero. Stand outside the item
+# pickup radius so dismissal must emit exactly one patched diamond drop.
+cmd tp alice 1022.75 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1022.75 101 1025.5 if entity @a[name=alice,distance=..0.3]
+cmd item replace entity alice hotbar.1 with minecraft:bell
+await 15 Replaced a slot on alice
+bot hotbar 1
 bot input sneak
 bot use-entity villager 1025.5 101 1025.5 main
 await 15 Unit dismissed; original villager restored
+# A drop can scatter toward Alice before the following checks or reload.
+# Step back immediately without removing the drop or changing its pickup delay.
+cmd tp alice 1020.5 101 1025.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1020.5 101 1025.5 if entity @a[name=alice,distance=..0.3]
 bot input none
 bot cmd recruits status
 await 15 Your 0 loaded recruits
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,tag=crash_original]
 cmd data get entity @e[type=minecraft:villager,tag=crash_original,limit=1] Age
-await 3 has the following entity data: 0
+await 15 has the following entity data: 0
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond_chestplate",count:1,components:{"minecraft:damage":11}}}]
+cmd execute unless entity @a[name=alice,nbt={Inventory:[{id:"minecraft:diamond_chestplate"}]}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_chestplate"}}]
+await 10 ^Test passed$
+cmd clear alice minecraft:iron_chestplate[minecraft:damage=7] 0
+await 10 Found 1 matching item
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1032 1032
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed$ && execute if loaded 1025 101 1025
+bot cmd recruits status
+await 15 Your 0 loaded recruits
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,tag=crash_original]
+cmd data get entity @e[type=minecraft:villager,tag=crash_original,limit=1] Age
+await 15 has the following entity data: 0
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond_chestplate",count:1,components:{"minecraft:damage":11}}}]
+cmd execute unless entity @a[name=alice,nbt={Inventory:[{id:"minecraft:diamond_chestplate"}]}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_chestplate"}}]
+await 10 ^Test passed$
+cmd clear alice minecraft:iron_chestplate[minecraft:damage=7] 0
+await 10 Found 1 matching item
 bot quit
 reject (?i)panic|panicked|duplicate.*uuid|failed to restore
 stop

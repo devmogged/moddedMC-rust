@@ -1,0 +1,219 @@
+# -Seed 1799152104185914547
+# A hired messenger carries an exact tagged parcel to Bob. Only a valid
+# recipient reply can consume the cargo, including after interruptions.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1054 1035
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1024 if loaded 1024 101 1020 if loaded 1024 101 1024 if loaded 1040 101 1020 if loaded 1040 101 1024
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd fill 1020 101 1020 1054 108 1035 minecraft:air
+cmd fill 1020 100 1020 1054 100 1035 minecraft:stone
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+cmd item replace entity alice hotbar.0 with recruits:villager_noble_spawn_egg
+wait 1
+bot hotbar 0
+bot use 1025 100 1025
+await-cmd 10 Test passed && execute positioned 1025.5 101 1025.5 if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},distance=..5]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},limit=1] add merchant
+await 15 Added tag 'merchant'
+bot cmd recruits admin nobleVillagerManager addNobleTrade messenger 1 @e[tag=merchant,limit=1]
+await 20 Noble trades updated
+bot cmd recruits noble @e[tag=merchant,limit=1]
+await 15 recruits:messenger: 32 minecraft:emerald \(1/1 available\)
+cmd summon minecraft:villager 1030.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+cmd summon minecraft:villager 1031.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[tag=candidate]
+cmd summon minecraft:villager 1032.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+await-cmd 30 ^Test passed\. Count: 3$ && execute if entity @e[tag=candidate]
+cmd item replace entity alice hotbar.0 with minecraft:emerald 32
+await 15 Replaced a slot on alice
+bot hotbar 0
+bot cmd recruits noble @e[tag=merchant,limit=1] select messenger blue
+await 15 Offer selected
+cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.5]
+bot use-entity villager 1025.5 101 1025.5 main
+await 20 Noble hired recruits:messenger for 32 minecraft:emerald
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[tag=candidate]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:messenger"}}}]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:messenger"}}},limit=1] add courier
+await 15 Added tag 'courier'
+cmd tp alice 1038.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute at alice if entity @e[tag=courier,distance=..4]
+bot cmd recruits group blue hold
+await 15 Order hold: updated 1/1
+cmd execute at @e[tag=courier,limit=1] run tp alice ~1 ~ ~
+await-cmd 30 ^Test passed\. Count: 1$ && execute at alice if entity @e[tag=courier,distance=..1.5]
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={dispatch:421}] 3
+await 15 Replaced a slot on alice
+bot input sneak
+bot use-entity villager 1038.5 101 1025.5 main
+await 15 Messenger parcel loaded
+bot input none
+cmd clear alice minecraft:diamond 0
+await 15 No items were found on player alice
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op bob
+cmd gamemode survival bob
+cmd tp bob 1050.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1050.5 101 1025.5 if entity @a[name=bob,distance=..1]
+botselect alice
+bot cmd recruits messenger @e[tag=courier,limit=1] send alice parcel421
+await 15 Select your own nearby companion
+# The recipient disconnects after dispatch but before the courier's
+# first navigation tick. The courier must report the failure, return with
+# all cargo, and allow the owner to resend it to the same rejoined player.
+cmd tick freeze
+await 15 The game is frozen
+bot cmd recruits messenger @e[tag=courier,limit=1] send bob interrupted420
+await 15 Companion mission updated
+botselect bob
+bot quit
+botselect alice
+cmd tick unfreeze
+await 20 Messenger could not reach the recipient
+cmd tick sprint 240t
+await 15 The game is sprinting
+await-cmd 60 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+await-cmd 30 ^Test passed\. Count: 1$ && execute at alice if entity @e[tag=courier,distance=..5]
+bot cmd recruits group blue hold
+await 15 Order hold: updated 1/1
+cmd clear alice minecraft:diamond 0
+await 10 No items were found on player alice
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd tp bob 1050.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1050.5 101 1025.5 if entity @a[name=bob,distance=..1]
+cmd clear bob minecraft:diamond 0
+await 10 No items were found on player bob
+botselect alice
+# Messaging owns travel and temporary immunity until the courier is back.
+cmd tick freeze
+await 15 The game is frozen
+bot cmd recruits messenger @e[tag=courier,limit=1] send bob parcel421
+await 15 Companion mission updated
+bot cmd recruits group blue assign
+await 15 Order assign: updated 0/0
+cmd damage @e[tag=courier,limit=1] 1 minecraft:generic
+await 15 Target is invulnerable to the given damage type
+bot cmd recruits ignore-orders @e[tag=courier,limit=1]
+await 15 Updated 1 owned recruits
+cmd tick unfreeze
+bot cmd recruits messenger @e[tag=courier,limit=1] send bob duplicate
+await 15 Select your own nearby companion
+cmd tick sprint 300t
+await 60 Messenger from alice: parcel421
+await-cmd 60 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+cmd execute at @e[tag=courier,limit=1] run tp bob ~1 ~ ~
+await-cmd 30 ^Test passed\. Count: 1$ && execute at bob if entity @e[tag=courier,distance=..1.5]
+botselect bob
+bot cmd recruits messenger @e[tag=courier,limit=1] cancel
+await 15 Select your own nearby companion
+bot use-entity villager 1050.5 101 1025.5 main
+await 15 \[bot\] dialog button: Acknowledge
+cmd clear bob minecraft:diamond 0
+await 10 No items were found on player bob
+cmd save-all flush
+await 60 Saved the game
+crash
+start-crash host_before_transfer_commit
+cmd forceload add 1020 1020 1054 1035
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed\. Count: 1$ && execute at bob if entity @e[tag=courier,distance=..1.5]
+cmd clear bob minecraft:diamond 0
+await 10 No items were found on player bob
+bot use-entity villager 1050.5 101 1025.5 main
+await 15 \[bot\] dialog button: Acknowledge
+bot click-match recruits:messenger/ /accept
+await-crash 20
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+cmd forceload add 1020 1020 1054 1035
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed\. Count: 1$ && execute at bob if entity @e[tag=courier,distance=..1.5]
+cmd clear bob minecraft:diamond 0
+await 10 No items were found on player bob
+bot use-entity villager 1050.5 101 1025.5 main
+await 15 \[bot\] dialog button: Acknowledge
+bot click-match recruits:messenger/ /accept
+await-crash 20
+expect injected process termination at host_after_transfer_commit
+start
+cmd forceload add 1020 1020 1054 1035
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[tag=courier]
+cmd clear alice minecraft:diamond 0
+await 10 No items were found on player alice
+cmd clear bob minecraft:diamond[minecraft:custom_data={dispatch:421}] 0
+await 10 Found 3 matching item
+cmd clear bob minecraft:diamond 0
+await 10 Found 3 matching item
+cmd tick sprint 240t
+await 15 The game is sprinting
+await-cmd 60 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+await-cmd 30 ^Test passed\. Count: 1$ && execute at alice if entity @e[tag=courier,distance=..5]
+botselect alice
+# MessengerEntity.tick restores Listen on reaching the owner even after
+# Ignore, and only this idle courier is vulnerable to generic damage.
+bot cmd recruits group blue hold
+await 15 Order hold: updated 1/1
+cmd damage @e[tag=courier,limit=1] 1 minecraft:generic
+await 15 Applied 1 damage
+# Send the same courier again without loading another parcel. Neither the
+# recovered cargo nor a replayed dialog action can grant the diamonds twice.
+cmd tp bob 1050.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1050.5 101 1025.5 if entity @a[name=bob,distance=..1]
+bot cmd recruits messenger @e[tag=courier,limit=1] send bob empty422
+await 15 Companion mission updated
+cmd tick sprint 300t
+await 60 Messenger from alice: empty422
+await-cmd 60 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+cmd execute at @e[tag=courier,limit=1] run tp bob ~1 ~ ~
+await-cmd 30 ^Test passed\. Count: 1$ && execute at bob if entity @e[tag=courier,distance=..1.5]
+botselect bob
+bot use-entity villager 1050.5 101 1025.5 main
+await 15 \[bot\] dialog button: Acknowledge
+bot click-match recruits:messenger/ /accept
+await 20 Messenger acknowledged
+bot click-replay
+await 15 Messenger reply could not be committed
+cmd clear bob minecraft:diamond[minecraft:custom_data={dispatch:421}] 0
+await 10 Found 3 matching item
+cmd clear bob minecraft:diamond 0
+await 10 Found 3 matching item
+botselect alice
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
+await 10 ^Test passed$
+bot quit
+botselect bob
+bot quit
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+stop

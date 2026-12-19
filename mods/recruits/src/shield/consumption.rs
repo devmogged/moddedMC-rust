@@ -1,0 +1,160 @@
+//! Recruits 1.15.2 temporarily puts food and drink in the offhand.
+//! All recoverable inventory stays in the recruit record; the carrier only
+//! runs the animation and its normal finish (including native item effects).
+
+use fastnbt::Value;
+use moddedmc_api::{entities::Entity, equipment::Slot, stacks};
+
+use crate::{
+    MOBS, ai,
+    model::{self, Recruit},
+};
+
+use super::{EQUIPMENT, held_stack, is_shield, shields};
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(crate) enum Use {
+    Potion,
+    Meal,
+}
+
+pub(super) fn active(mob: Entity<'_>) -> Option<Use> {
+    shields().get(&mob.id()).and_then(|shield| shield.consuming)
+}
+
+pub(super) fn using_offhand(mob: Entity<'_>) -> bool {
+    EQUIPMENT
+        .get()
+        .and_then(|equipment| equipment.living_use_state(mob))
+        .is_some_and(|usage| usage.main_hand == Some(false))
+}
+
+/// Preserve the old reserve policy for special offhands and for food whose
+/// custom components override the native use or its planned remainder.
+pub(crate) fn native_meal(state: &Recruit, stack: &[u8]) -> bool {
+    if state.equipment[1]
+        .as_deref()
+        .is_some_and(|item| !is_shield(item))
+    {
+        return false;
+    }
+    let Ok(Value::Compound(data)) = fastnbt::from_bytes::<Value>(stack) else {
+        return false;
+    };
+    let Some(Value::String(item)) = data.get("id") else {
+        return false;
+    };
+    item.starts_with("minecraft:")
+        && match data.get("components") {
+            None => true,
+            Some(Value::Compound(patch)) => {
+                patch.keys().all(|component| match component.as_str() {
+                    "minecraft:custom_data"
+                    | "minecraft:custom_name"
+                    | "minecraft:item_name"
+                    | "minecraft:lore" => true,
+                    // This is the vanilla recipe's effect payload, not an
+                    // override of its use duration or single bowl remainder.
+                    "minecraft:suspicious_stew_effects" => item == "minecraft:suspicious_stew",
+                    _ => false,
+                })
+            }
+            _ => false,
+        }
+}
+
+/// The caller has already selected exactly one item and planned its remainder.
+/// A failed hand change or start does not withdraw it from the reserve.
+pub(crate) fn begin(mob: Entity<'_>, next: &Recruit, item: &[u8], kind: Use) -> bool {
+    let (Some(equipment), Some(mobs)) = (EQUIPMENT.get(), MOBS.get()) else {
+        return false;
+    };
+    let durable = next.equipment[1].as_deref();
+    // Let the shield goal publish any pending native wear before borrowing it.
+    if !crate::inventory::same_stack(held_stack(mob, false).as_deref(), durable)
+        || !equipment.set_living_equipment(mob, Slot::OffHand, Some(item), true)
+    {
+        return false;
+    }
+    if !equipment.start_living_use(mob, false, 0) || !mobs.set_state(mob, &next.encode()) {
+        equipment.set_living_equipment(mob, Slot::OffHand, durable, true);
+        return false;
+    }
+    let mut map = shields();
+    let shield = map.entry(mob.id()).or_default();
+    shield.consuming = Some(kind);
+    shield.saved = None; // Death must drop the saved shield, not the borrowed stack.
+    shield.raised = false;
+    true
+}
+
+fn restore(mob: Entity<'_>, state: &Recruit) -> bool {
+    EQUIPMENT.get().is_some_and(|equipment| {
+        equipment.set_living_equipment(mob, Slot::OffHand, state.equipment[1].as_deref(), true)
+    })
+}
+
+pub(crate) fn recover(mob: Entity<'_>, state: &Recruit) {
+    // A save may contain the temporary item or its native remainder. Its
+    // inventory charge is already durable: never reapply effects or refund.
+    if active(mob).is_none()
+        && let Some(held) = held_stack(mob, false)
+        && (matches!(
+            model::item_id(&held).as_deref(),
+            Some("minecraft:potion" | "minecraft:glass_bottle" | "minecraft:bowl")
+        ) || stacks::require_inspection()
+            .is_ok_and(|inspection| inspection.food(&held).is_some()))
+    {
+        restore(mob, state);
+    }
+}
+
+pub(super) fn finish(mob: Entity<'_>, state: &Recruit, kind: Use) {
+    if active(mob) != Some(kind) || !restore(mob, state) {
+        return;
+    }
+    if kind == Use::Meal {
+        // RecruitEatGoal.stop, not start, awards 2.5 morale.
+        let mut next = state.clone();
+        next.adjust_morale(10);
+        if !MOBS
+            .get()
+            .is_some_and(|mobs| mobs.set_state(mob, &next.encode()))
+        {
+            return;
+        }
+        ai::apply_morale_effects(mob, &next);
+    }
+    if let Some(shield) = shields().get_mut(&mob.id()) {
+        shield.consuming = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    #[test]
+    fn only_stew_admits_its_native_effect_payload_without_overriding_use() {
+        let state = Recruit::new(model::Class::Shieldman, [0.; 3]);
+        let candidate = |item: &str, component: &str| {
+            let mut data = HashMap::from([
+                ("id", Value::String(item.to_owned())),
+                ("count", Value::Int(1)),
+            ]);
+            data.insert(
+                "components",
+                Value::Compound(HashMap::from([(component.to_owned(), Value::List(vec![]))])),
+            );
+            fastnbt::to_bytes(&data).unwrap()
+        };
+        let stew = "minecraft:suspicious_stew";
+        let effects = "minecraft:suspicious_stew_effects";
+        assert!(native_meal(&state, &candidate(stew, effects)));
+        assert!(!native_meal(&state, &candidate("minecraft:apple", effects)));
+        for key in ["minecraft:consumable", "minecraft:use_remainder"] {
+            assert!(!native_meal(&state, &candidate(stew, key)));
+        }
+    }
+}

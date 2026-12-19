@@ -1,0 +1,152 @@
+# -Seed 1799152104185914547
+# A whole-visit debit must finish the visit atomically. Only a later explicit
+# order may withdraw the next three items from the same barrel.
+# The managed menu must accept the saved default kit. Crash on either side
+# of an owner shift-click, then account for each tagged bread on reload.
+mods target/mods/recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+cmd setblock 1025 101 1028 recruits:recruit_block
+await 20 Changed the block
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @a[name=alice,distance=..0.5]
+cmd summon minecraft:villager 1026.5 101 1026.5 {NoAI:1b,Age:0,Tags:["source_adult"],Xp:40}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+bot expect inventory-within 10 slot 36 minecraft:emerald 4
+await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:emerald 4
+bot hotbar 0
+bot use 1025 101 1028
+await 25 Recruited a recruits:recruit for 4 minecraft:emerald
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add porter
+await 15 Added tag 'porter'
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+# The server can finish hiring before the replacement carrier reaches Alice.
+bot expect entity-within 20 minecraft:villager near 1026.5 101 1026.5 within 2 count 1
+await 25 \[bot\] did: expect entity-within 20 minecraft:villager
+# A new guard starts hungry. Feed it first so a legitimate meal cannot
+# change the quantities under test between the two supply orders.
+cmd item replace entity alice hotbar.0 with minecraft:cooked_beef 1
+bot expect inventory-within 10 slot 36 minecraft:cooked_beef 1
+await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:cooked_beef 1
+bot use-entity villager 1026.5 101 1026.5 main
+await 15 Soldier fed and healed
+bot expect inventory-within 10 slot 36 minecraft:air 0
+await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:air 0
+cmd setblock 1028 101 1026 minecraft:barrel
+await 15 Changed the block
+cmd item replace block 1028 101 1026 container.0 with minecraft:apple 3
+cmd item replace block 1028 101 1026 container.1 with minecraft:bread[minecraft:custom_data={Provision:71}] 7
+await-cmd 20 loaded-provisions && execute if data block 1028 101 1026 Items[{Slot:0b,id:"minecraft:apple",count:3}] if data block 1028 101 1026 Items[{Slot:1b,id:"minecraft:bread",count:7,components:{"minecraft:custom_data":{Provision:71}}}] run say loaded-provisions
+bot quit
+cmd save-all flush
+await 60 Saved the game
+stop
+start-crash host_after_transfer_commit
+cmd forceload add 1020 1020 1036 1036
+botstart alice
+await 45 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 40 fresh-visit && execute if entity @e[tag=porter] if data block 1028 101 1026 Items[{Slot:0b,id:"minecraft:apple",count:3}] run say fresh-visit
+bot cmd recruits upkeep 1028 101 1026
+await-crash 45
+expect injected process termination at host_after_transfer_commit
+start frozen
+cmd forceload add 1020 1020 1036 1036
+await-cmd 30 apple-debit-durable && execute if loaded 1028 101 1026 if entity @e[tag=porter] unless data block 1028 101 1026 Items[{Slot:0b}] if data block 1028 101 1026 Items[{Slot:1b,id:"minecraft:bread",count:7,components:{"minecraft:custom_data":{Provision:71}}}] run say apple-debit-durable
+cmd tick unfreeze
+botstart alice
+await 45 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+bot cmd recruits inventory @e[tag=porter,limit=1]
+bot expect inventory-within 10 slot 6 minecraft:apple 3
+await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:apple 3
+bot expect inventory-within 10 slot 7 minecraft:air 0
+await 15 \[bot\] did: expect inventory-within 10 slot 7 minecraft:air 0
+bot inventory-close
+await-cmd 30 no-bread-on-replay && execute if loaded 1028 101 1026 if entity @e[tag=porter] unless data block 1028 101 1026 Items[{Slot:0b}] if data block 1028 101 1026 Items[{Slot:1b,id:"minecraft:bread",count:7,components:{"minecraft:custom_data":{Provision:71}}}] run say no-bread-on-replay
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1036 1036
+botstart alice
+await 45 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 30 first-visit-complete && execute if loaded 1028 101 1026 if entity @e[tag=porter] unless data block 1028 101 1026 Items[{Slot:0b}] if data block 1028 101 1026 Items[{Slot:1b,id:"minecraft:bread",count:7,components:{"minecraft:custom_data":{Provision:71}}}] run say first-visit-complete
+bot cmd recruits upkeep 1028 101 1026
+await 15 Updated upkeep for 1 owned recruits
+await-cmd 30 new-visit-complete && execute if loaded 1028 101 1026 if entity @e[tag=porter] unless data block 1028 101 1026 Items[{Slot:0b}] if data block 1028 101 1026 Items[{Slot:1b,id:"minecraft:bread",count:4,components:{"minecraft:custom_data":{Provision:71}}}] run say new-visit-complete
+bot quit
+cmd save-all flush
+await 60 Saved the game
+stop
+start-crash host_before_transfer_commit
+cmd forceload add 1020 1020 1036 1036
+botstart alice
+await 45 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 30 menu-owner-loaded && execute if loaded 1028 101 1026 if entity @e[tag=porter] run say menu-owner-loaded
+await-cmd 15 No items were found on player alice && clear alice minecraft:bread 0
+bot cmd recruits inventory @e[tag=porter,limit=1]
+bot expect inventory-within 10 slot 6 minecraft:apple 3
+await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:apple 3
+bot expect inventory-within 10 slot 7 minecraft:bread 3
+await 15 \[bot\] did: expect inventory-within 10 slot 7 minecraft:bread 3
+bot inventory-click 7 shift-left
+await-crash 45
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+cmd forceload add 1020 1020 1036 1036
+botstart alice
+await 45 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 30 menu-owner-loaded && execute if loaded 1028 101 1026 if entity @e[tag=porter] run say menu-owner-loaded
+await-cmd 15 No items were found on player alice && clear alice minecraft:bread 0
+bot cmd recruits inventory @e[tag=porter,limit=1]
+bot expect inventory-within 10 slot 6 minecraft:apple 3
+await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:apple 3
+bot expect inventory-within 10 slot 7 minecraft:bread 3
+await 15 \[bot\] did: expect inventory-within 10 slot 7 minecraft:bread 3
+bot inventory-click 7 shift-left
+await-crash 45
+expect injected process termination at host_after_transfer_commit
+start
+cmd forceload add 1020 1020 1036 1036
+botstart alice
+await 45 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 30 barrel-still-balanced && execute if loaded 1028 101 1026 if entity @e[tag=porter] unless data block 1028 101 1026 Items[{Slot:0b}] if data block 1028 101 1026 Items[{Slot:1b,id:"minecraft:bread",count:4,components:{"minecraft:custom_data":{Provision:71}}}] run say barrel-still-balanced
+await-cmd 15 ^Test passed$ && execute if data entity alice Inventory[{id:"minecraft:bread",count:3,components:{"minecraft:custom_data":{Provision:71}}}]
+await-cmd 15 Found 3 matching item && clear alice minecraft:bread 0
+bot cmd recruits inventory @e[tag=porter,limit=1]
+bot expect inventory-within 10 slot 6 minecraft:apple 3
+await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:apple 3
+bot expect inventory-within 10 slot 7 minecraft:air 0
+await 15 \[bot\] did: expect inventory-within 10 slot 7 minecraft:air 0
+bot inventory-close
+bot quit
+reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:
+stop

@@ -2,7 +2,7 @@
 //! Uses real loaded vanilla villagers as inputs to worksite recruitment.
 //! The original entity NBT is embedded in recruit state for safe dismissal.
 
-use std::{collections::HashMap, sync::OnceLock};
+use std::{borrow::Cow, collections::HashMap, sync::OnceLock};
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -145,23 +145,23 @@ pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -
             {
                 return None;
             }
+            // Keep invalid selection/authority distinct from a valid request
+            // whose limit or journal guard refused the ownership exchange.
             let changed = entities.with_entity(world, id, |mob| {
-                let Some((image, mut state)) = read_state_image(mob) else {
-                    return false;
-                };
+                let (image, mut state) = read_state_image(mob)?;
                 let previous = state.clone();
-                if mob.flags() & ENTITY_ALIVE == 0
-                    || !state.transfer(owner, recipient_uuid)
-                    || !crate::unit_counts::commit_state_transition(
-                        world, mob, &image, &previous, &state,
-                    )
-                {
-                    return false;
+                if mob.flags() & ENTITY_ALIVE == 0 || !state.transfer(owner, recipient_uuid) {
+                    return None;
+                }
+                if !crate::unit_counts::commit_state_transition(
+                    world, mob, &image, &previous, &state,
+                ) {
+                    return Some(false);
                 }
                 clear_movement_target(world, mob);
                 ai.stop(mob);
-                true
-            })?;
+                Some(true)
+            })??;
             if changed {
                 let _ = entities.with_entity(world, recipient_id, |recipient| {
                     notify(Some(recipient), "A recruit has been transferred to you");
@@ -169,20 +169,28 @@ pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -
             }
             Some(changed)
         })
-        .flatten()
-        .unwrap_or(false);
-    if transferred {
-        command.reply("Recruit transferred");
-        1
-    } else {
-        command.reply(
-            "Select your own loaded recruit within 64 blocks and another player in this dimension",
-        );
-        0
+        .flatten();
+    match transferred {
+        Some(true) => {
+            command.reply("Recruit transferred");
+            1
+        }
+        Some(false) => {
+            command.reply(
+                "Recruit transfer failed. Check the recipient's recruit limit or try again.",
+            );
+            0
+        }
+        None => {
+            command.reply(
+                "Select your own loaded recruit within 64 blocks and another player in this dimension",
+            );
+            0
+        }
     }
 }
 
-fn army_command_bounds(min: [f64; 3], max: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+pub(crate) fn army_command_bounds(min: [f64; 3], max: [f64; 3]) -> ([f64; 3], [f64; 3]) {
     (
         min.map(|value| value - ARMY_COMMAND_RANGE),
         max.map(|value| value + ARMY_COMMAND_RANGE),
@@ -218,7 +226,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         "work" => Some(Order::Work),
         "status" | "neutral" | "aggressive" | "raid" | "passive" | "forward" | "backward"
         | "move" | "ungroup" | "assign" | "disband" | "disband-keep-team" | "shields-up"
-        | "shields-down" => None,
+        | "shields-down" | "clear-target" | "rest" | "stop-rest" => None,
         _ => {
             command.reply("Unknown Recruits order. Use /recruits for help");
             return 0;
@@ -314,7 +322,22 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             return None;
                         }
                         let mut recruit = read_state(mob)?;
+                        // AbstractRecruitEntity.isEffectedByCommand checks Listen.
+                        // Ownership is unchanged, so status still counts muted units.
+                        if !recruit.listening
+                            && !matches!(
+                                requested,
+                                "status" | "ungroup" | "disband" | "disband-keep-team"
+                            )
+                        {
+                            return None;
+                        }
                         if requested == "assign" {
+                            // MessageAssignNearbyRecruitsInGroup is a broadcast,
+                            // unlike selecting one recruit in the group screen.
+                            if !recruit.listens_to_owner() {
+                                return None;
+                            }
                             let group = group.as_ref()?;
                             return group.assign(&mut recruit, owner).then(|| {
                                 let changed = write_state(mob, &recruit);
@@ -333,6 +356,37 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                         let class = recruit.class.profile().id;
                         if requested != "status" && crate::special::delivering(&recruit) {
                             return Some((class, false));
+                        }
+                        // MessageClearTarget acts only on nearby units. Neither a
+                        // persisted order nor an unloaded-group replay should be
+                        // created for this transient combat reset.
+                        if requested == "clear-target" {
+                            return Some((
+                                class,
+                                recruit.army_leader.is_none() && clear_movement_target(world, mob),
+                            ));
+                        }
+                        // MessageRest selects nearby listening units only. The
+                        // request is persisted, but not replayed for absent members.
+                        if matches!(requested, "rest" | "stop-rest") {
+                            if recruit.army_leader.is_some() || recruit.mission.is_some() {
+                                return Some((class, false));
+                            }
+                            recruit.rest_requested = requested == "rest";
+                            if recruit.rest_requested {
+                                apply_movement(
+                                    &mut recruit,
+                                    Order::Wander,
+                                    mob.view()?.position,
+                                    center,
+                                );
+                                // FollowState 0 also cancels an in-progress move.
+                                recruit.move_target = None;
+                            }
+                            return Some((
+                                class,
+                                write_state(mob, &recruit) && clear_movement_target(world, mob),
+                            ));
                         }
                         // MessageDisbandGroup.java:44-55 and AbstractRecruitEntity.java:2046-2047
                         // dismiss group members. Apply the existing dismissal to loaded units.
@@ -395,6 +449,9 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         command.reply(&format!(
             "Order {requested}: updated {updated}/{owned} of your loaded recruits within {ARMY_COMMAND_RANGE} blocks"
         ));
+    }
+    if requested == "rest" && updated != 0 {
+        command.reply("Injured or low-morale recruits can approach a bed now. The server only permits sleep at night.");
     }
     if queued != 0 {
         command.reply(&format!("Queued for {queued} additional group members"));
@@ -901,15 +958,15 @@ fn food_remainder(item: &[u8]) -> Option<Option<(Vec<u8>, u32)>> {
 }
 
 fn consume_reserved(
-    state: &mut Recruit,
+    state: &Recruit,
     slot: usize,
     remainder: Option<(Vec<u8>, u32)>,
-) -> Option<()> {
+) -> Option<Recruit> {
     let mut next = state.clone();
     let item = next.food_reserve.get(slot)?;
     let count = crate::model::stack_count(item)?;
     if count == 1 {
-        next.food_reserve.remove(slot);
+        crate::inventory::Reserve::Food.take(&mut next, slot)?;
     } else {
         next.food_reserve[slot] = crate::model::with_stack_count(item, count - 1)?;
     }
@@ -918,12 +975,12 @@ fn consume_reserved(
     {
         return None;
     }
-    *state = next;
-    Some(())
+    Some(next)
 }
 
-/// Consume one reserved food item as part of the next persisted needs update.
-pub(crate) fn eat_reserved(state: &mut Recruit) -> Option<f32> {
+/// Commit the selected food, its remainder and the needs update together.
+pub(crate) fn eat_reserved(mob: Entity<'_>, state: &mut Recruit) -> Option<f32> {
+    use crate::shield::consumption::{self, Use};
     let inspection = stacks::require_inspection().ok()?;
     let (slot, food) = state
         .food_reserve
@@ -939,8 +996,18 @@ pub(crate) fn eat_reserved(state: &mut Recruit) -> Option<f32> {
                 .then_some((slot, food))
         })?;
     let remainder = food_remainder(&state.food_reserve[slot])?;
-    consume_reserved(state, slot, remainder)?;
-    state.eat(food.nutrition, food.saturation);
+    let mut next = consume_reserved(state, slot, remainder)?;
+    let item = &state.food_reserve[slot];
+    if consumption::native_meal(state, item) {
+        let dose = crate::model::with_stack_count(item, 1)?;
+        next.nourish(food.nutrition, food.saturation);
+        consumption::begin(mob, &next, &dose, Use::Meal).then_some(())?;
+    } else {
+        next.eat(food.nutrition, food.saturation);
+        MOBS.get()?.set_state(mob, &next.encode()).then_some(())?;
+        crate::ai::apply_morale_effects(mob, &next);
+    }
+    *state = next;
     Some(food.saturation)
 }
 
@@ -1245,6 +1312,29 @@ pub(crate) fn eligible_villager(
         .map(|(id, data, _)| (id, data))
 }
 
+// Both restoration drops and managed menus use the host's full saved image.
+// Both new and pre-existing recruit kits can have just id and count, with
+// the empty component patch implicit. Add only that missing compound, keeping
+// every player-supplied patch byte-for-byte and never discarding extra data.
+pub(crate) fn canonical_stack_image(bytes: &[u8]) -> Option<Cow<'_, [u8]>> {
+    let mut input = std::io::Cursor::new(bytes);
+    let mut stack: Nbt = fastnbt::from_reader(&mut input).ok()?;
+    if input.position() != bytes.len() as u64 {
+        return None;
+    }
+    if stack.contains_key("components") {
+        return Some(Cow::Borrowed(bytes));
+    }
+    if stack.len() != 2
+        || !matches!(stack.get("id"), Some(Value::String(_)))
+        || !matches!(stack.get("count"), Some(Value::Int(1..=99)))
+    {
+        return None;
+    }
+    stack.insert("components".into(), Value::Compound(Nbt::new()));
+    fastnbt::to_bytes(&stack).ok().map(Cow::Owned)
+}
+
 fn disband(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     if !disband_with_faction(world, mob, state, None) {
         return false;
@@ -1305,15 +1395,19 @@ pub(crate) fn disband_with_faction(
         return false;
     }
     let arrows = state.arrow_stack();
-    let drops: Vec<_> = state
+    let Some(stacks) = state
         .equipment
         .iter()
         .flatten()
         .chain(arrows.iter())
         .chain(&state.food_reserve)
         .chain(&state.spare_equipment)
-        .map(Vec::as_slice)
-        .collect();
+        .map(|item| canonical_stack_image(item))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    let drops: Vec<_> = stacks.iter().map(AsRef::as_ref).collect();
     if !crate::unit_counts::commit_removal(world, uuid, |archive| {
         replacement.restore_villager(world, mob, &expected, original, &drops, archive)
     }) {
@@ -1930,11 +2024,14 @@ pub(crate) fn advance_distance(world: World<'_>, mob: Entity<'_>, state: &Recrui
 }
 
 // CommandEvents.java:183-190: army movement orders clear the current target.
-pub(crate) fn clear_movement_target(world: World<'_>, mob: Entity<'_>) {
-    if let Some(ai) = MOB_AI.get() {
-        let _ = ai.set_target(world, mob, None);
-        let _ = ai.clear_retaliation(mob);
-    }
+pub(crate) fn clear_movement_target(world: World<'_>, mob: Entity<'_>) -> bool {
+    let Some(ai) = MOB_AI.get() else {
+        return false;
+    };
+    let cleared = ai.set_target(world, mob, None);
+    // Also forget the attack that selected it, or neutral AI immediately
+    // reacquires the same attacker on its next scan.
+    ai.clear_retaliation(mob) && cleared
 }
 
 fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: Order) -> usize {
@@ -1965,9 +2062,8 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
                     return false;
                 };
                 if other.owner != Some(owner)
+                    || !other.listens_to_owner()
                     || !selection.matches(&other, owner)
-                    || other.army_leader.is_some()
-                    || crate::special::delivering(&other)
                 {
                     return false;
                 }
@@ -2596,8 +2692,13 @@ impl Formation {
     }
 }
 
-fn formation_column_is_air(states: [u32; 3], air_states: [u32; 3]) -> bool {
-    states.iter().all(|state| air_states.contains(state))
+pub(crate) fn formation_air_states() -> Option<[u32; 3]> {
+    let content = moddedmc_api::content::require().ok()?;
+    Some([
+        content.state("minecraft:air")?,
+        content.state("minecraft:cave_air")?,
+        content.state("minecraft:void_air")?,
+    ])
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -2617,23 +2718,19 @@ fn valid_formation_point(point: [f64; 3]) -> bool {
         .all(|coordinate| coordinate.is_finite() && coordinate.abs() < 30_000_000.0)
 }
 
-fn formation_height(world: World<'_>, air: [u32; 3], pos: Pos) -> Option<i32> {
-    let column = [
-        pos,
-        Pos {
-            y: pos.y + 1,
-            ..pos
-        },
-        Pos {
-            y: pos.y + 2,
-            ..pos
-        },
-    ];
+/// FormationUtils.getPositionOrSurface checks the three blocks from the
+/// reference position upward. A reporting point does not need walkability.
+pub(crate) fn formation_column_is_air(world: World<'_>, air: [u32; 3], pos: Pos) -> Option<bool> {
+    let column = [pos, pos.offset(0, 1, 0), pos.offset(0, 2, 0)];
     let mut states = [0; 3];
     if !world.read(&column, &mut states) {
         return None;
     }
-    if formation_column_is_air(states, air) {
+    Some(states.iter().all(|state| air.contains(state)))
+}
+
+fn formation_height(world: World<'_>, air: [u32; 3], pos: Pos) -> Option<i32> {
+    if formation_column_is_air(world, air, pos)? {
         return Some(pos.y);
     }
     let y = world.surface_height(pos.x, pos.z, moddedmc_api::abi::heightmap::WORLD_SURFACE)?;
@@ -2699,9 +2796,7 @@ fn formation_member(
     owner: [u8; 16],
     group: Option<&crate::groups::Selection>,
 ) -> bool {
-    matches_army_selection(state, owner, group)
-        && !crate::special::delivering(state)
-        && state.army_leader.is_none()
+    matches_army_selection(state, owner, group) && state.listens_to_owner()
 }
 
 pub(crate) fn set_formation_post(
@@ -2761,12 +2856,7 @@ pub(crate) fn formation_command(
                     (body.min, body.max)
                 });
             let (min, max) = army_command_bounds(body_min, body_max);
-            let content = moddedmc_api::content::require().ok()?;
-            let air_states = [
-                content.state("minecraft:air")?,
-                content.state("minecraft:cave_air")?,
-                content.state("minecraft:void_air")?,
-            ];
+            let air_states = formation_air_states()?;
             let mut members = Vec::new();
             let mut forward_distance = 10_f64;
             for id in entities.entities_matching(
@@ -2961,4 +3051,50 @@ pub(crate) fn formation_command(
         ));
     }
     1
+}
+
+#[cfg(test)]
+mod restoration_tests {
+    use super::*;
+
+    #[test]
+    fn default_kit_and_arrow_counts_have_explicit_empty_patches_on_dismissal() {
+        let mut recruit = Recruit::new(Class::Shieldman, [0.; 3]);
+        recruit.arrows = 52;
+        let arrows = recruit.arrow_stack().unwrap();
+        for item in recruit.equipment.iter().flatten().chain([&arrows]) {
+            let canonical = canonical_stack_image(item).unwrap();
+            let mut before: Nbt = fastnbt::from_bytes(item).unwrap();
+            before.insert("components".into(), Value::Compound(Nbt::new()));
+            let after: Nbt = fastnbt::from_bytes(&canonical).unwrap();
+            assert_eq!(before, after);
+            assert!(matches!(
+                canonical_stack_image(&canonical),
+                Some(Cow::Borrowed(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn dismissal_preserves_patches_and_rejects_partial_kit_images() {
+        let mut stack = Nbt::from([
+            (
+                "id".into(),
+                Value::String("minecraft:iron_chestplate".into()),
+            ),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(Nbt::from([("minecraft:damage".into(), Value::Int(7))])),
+            ),
+        ]);
+        let bytes = fastnbt::to_bytes(&stack).unwrap();
+        assert_eq!(canonical_stack_image(&bytes).unwrap().as_ref(), bytes);
+        stack.remove("components");
+        let mut trailing = fastnbt::to_bytes(&stack).unwrap();
+        trailing.push(0);
+        assert!(canonical_stack_image(&trailing).is_none());
+        stack.insert("extra".into(), Value::Long(42));
+        assert!(canonical_stack_image(&fastnbt::to_bytes(&stack).unwrap()).is_none());
+    }
 }

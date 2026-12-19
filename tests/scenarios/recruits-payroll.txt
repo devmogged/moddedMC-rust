@@ -1,0 +1,89 @@
+# -Seed 1799152104185914547
+# A two-slot hire, configured kit and one prepaid interval. An unpaid
+# second interval must restore the conscript and drop the exact kit once.
+config-file ../fixtures/recruits-payroll.json recruits/server.json
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1032 1032
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1032 if loaded 1032 101 1020 if loaded 1032 101 1032
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 101 1020 1032 108 1032 minecraft:air
+cmd fill 1020 100 1020 1032 100 1032 minecraft:stone
+cmd setblock 1027 101 1025 recruits:recruit_block
+await 20 Changed the block
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1024.5 101 1024.5 if entity @a[name=alice,distance=..1]
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,Tags:["payroll_original"],Xp:40}
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[tag=payroll_original]
+cmd item replace entity alice hotbar.0 with minecraft:iron_ingot 1
+cmd item replace entity alice hotbar.1 with minecraft:iron_ingot 63
+cmd item replace entity alice hotbar.2 with minecraft:emerald 5
+await 15 Replaced a slot on alice with \[Emerald\]
+bot hotbar 0
+bot use 1027 101 1025
+await 15 Recruit conversion failed; villager unchanged
+cmd clear alice minecraft:iron_ingot 0
+await 10 Found 64 matching item
+cmd execute if entity @e[tag=payroll_original]
+await 10 ^Test passed\. Count: 1$
+cmd item replace entity alice hotbar.1 with minecraft:iron_ingot 64
+await 15 Replaced a slot on alice
+bot use 1027 101 1025
+await 20 Recruited a recruits:recruit for 65 minecraft:iron_ingot
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+bot expect slot 37 minecraft:air 0
+await 10 \[bot\] did: expect slot 37 minecraft:air 0
+await-cmd 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\} && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] attributes
+cmd item replace entity alice hotbar.0 with minecraft:iron_ingot 3
+await 15 Replaced a slot on alice
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Recruit wage balance: 3
+bot input none
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+cmd tp alice 1030.5 101 1030.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1030.5 101 1030.5 if entity @a[name=alice,distance=..1]
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1032 1032
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
+# The credit and timer survived restart. One interval is covered.
+cmd tick sprint 1220t
+await 15 The game is sprinting
+await-cmd 240 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+cmd execute unless entity @e[tag=payroll_original]
+await 15 ^Test passed$
+# The second interval cannot draw the unrelated emeralds.
+cmd tick sprint 1220t
+await 15 The game is sprinting
+await 240 Recruit did not receive its wages
+await-cmd 240 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+bot cmd recruits status
+await 15 Your 0 loaded recruits
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,tag=payroll_original,nbt={Xp:40}]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stick",count:1}}]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_chestplate",count:1}}]
+cmd clear alice minecraft:emerald 0
+await 15 Found 5 matching item
+bot quit
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error|invalid server.json
+stop
