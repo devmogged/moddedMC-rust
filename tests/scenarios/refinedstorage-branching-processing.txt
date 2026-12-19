@@ -1,0 +1,165 @@
+# Four providers form a diamond: two paid applications of one raw recipe feed
+# separate machines, which return an exact marked item and measured water to the root.
+# The owner supplies their external results physically; no command edits a task or its receipts.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add -7 -7 7 7
+await-cmd 30 ^Test passed$ && execute if loaded -4 150 -4 if loaded 4 150 4
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setworldspawn 0 150 4
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 -1 refinedstorage:64b_fluid_storage_block
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:1000L}]}}
+cmd setblock -1 150 -1 refinedstorage:1k_storage_block
+cmd data merge block -1 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:iron_nugget",count:1},amount:2L}]}}
+cmd setblock 0 150 1 refinedstorage:pattern_grid[facing=south]
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock -1 150 0 refinedstorage:autocrafter[facing=west]
+cmd setblock 2 150 0 refinedstorage:interface
+cmd data merge block 2 150 0 {refinedstorage_interface:{redstone:1b}}
+cmd setblock -2 150 0 refinedstorage:interface
+cmd data merge block -2 150 0 {refinedstorage_interface:{redstone:1b}}
+cmd fill 1 150 -1 4 150 -1 refinedstorage:cable
+cmd setblock 4 150 0 refinedstorage:cable
+cmd setblock 5 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock 6 150 0 refinedstorage:interface
+cmd data merge block 6 150 0 {refinedstorage_interface:{redstone:1b}}
+cmd setblock 3 150 -1 refinedstorage:autocrafter[facing=north]
+cmd setblock 3 150 -2 refinedstorage:interface
+cmd data merge block 3 150 -2 {refinedstorage_interface:{redstone:1b}}
+cmd setblock -3 150 -1 minecraft:barrel
+cmd setblock -2 150 -1 refinedstorage:importer[facing=west]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 3.5 180 0
+await 8 \[bot\] teleported to .*0\.5.*3\.5
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:iron_nugget",count:1},{},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:stick",count:1},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 0 150 1 south
+await 8 Refined Storage processing Pattern encoded
+cmd tp tester 5.5 150 2.5 180 0
+await 8 \[bot\] teleported to
+bot use 5 150 0 south
+await 8 Autocrafter Pattern installed
+cmd tp tester 0.5 150 3.5 180 0
+await 8 \[bot\] teleported to
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:stick",count:1},{},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PatternSeal:111}}},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 0 150 1 south
+await 8 Refined Storage processing Pattern encoded
+cmd tp tester 3.5 150 1.5 180 0
+await 8 \[bot\] teleported to
+bot use 3 150 -1 south
+await 8 Autocrafter Pattern installed
+cmd tp tester 0.5 150 3.5 180 0
+await 8 \[bot\] teleported to .*0\.5.*3\.5
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:stick",count:1},{},{},{},{},{},{},{},{}],outputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 0 150 1 south
+await 8 Refined Storage processing Pattern encoded
+cmd tp tester 1.5 150 2.5 180 0
+await 8 \[bot\] teleported to
+bot use 1 150 0 south
+await 8 Autocrafter Pattern installed
+cmd tp tester 0.5 150 3.5 180 0
+await 8 \[bot\] teleported to .*0\.5.*3\.5
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PatternSeal:111}}},{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:water_bucket",count:1},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 0 150 1 south
+await 8 Refined Storage processing Pattern encoded
+cmd tp tester -0.5 150 2.5 180 0
+await 8 \[bot\] teleported to
+bot use -1 150 0 south
+await 8 Autocrafter Pattern installed
+bot use -1 150 0 south
+wait 0.5
+bot expect slot 0 minecraft:water_bucket 1
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 25 ^Test passed$ && execute if data block 6 150 0 refinedstorage_interface.stock."0".id unless data block 3 150 -2 refinedstorage_interface.stock."0" unless data block 2 150 0 refinedstorage_interface.stock."0" unless data block -2 150 0 refinedstorage_interface.stock."0"
+cmd tp tester -2.5 150 -2.5 0 0
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with minecraft:stick
+bot use -3 150 -1 north
+wait 0.4
+bot inventory-click 54 left
+wait 0.25
+bot inventory-click 0 left
+wait 0.3
+bot inventory-close
+await-cmd 25 ^Test passed$ && execute if data block 6 150 0 refinedstorage_interface.stock."0"{id:"minecraft:iron_nugget",count:2} unless data block -2 150 0 refinedstorage_interface.stock."0" unless data block -1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:stick"}}]
+cmd item replace entity tester hotbar.0 with minecraft:stick
+bot use -3 150 -1 north
+wait 0.4
+bot inventory-click 54 left
+wait 0.25
+bot inventory-click 0 left
+wait 0.3
+bot inventory-close
+await-cmd 25 ^Test passed$ && execute if data block 3 150 -2 refinedstorage_interface.stock."0"{id:"minecraft:stick",count:1} if data block 2 150 0 refinedstorage_interface.stock."0"{id:"minecraft:stick",count:1} unless data block -2 150 0 refinedstorage_interface.stock."0" if data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0]
+cmd tp tester -2.5 150 -2.5 0 0
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with minecraft:stick[minecraft:custom_data={PatternSeal:112}]
+bot use -3 150 -1 north
+wait 0.4
+bot inventory-click 54 left
+wait 0.25
+bot inventory-click 0 left
+wait 0.3
+bot inventory-close
+await-cmd 25 ^Test passed$ && execute if data block -1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:stick",components:{"minecraft:custom_data":{PatternSeal:112}}},amount:1L}] unless data block -2 150 0 refinedstorage_interface.stock."0" if data block -1 150 0 refinedstorage_autocrafting.tasks[0]
+cmd item replace entity tester hotbar.0 with minecraft:stick[minecraft:custom_data={PatternSeal:111}]
+bot use -3 150 -1 north
+wait 0.4
+bot inventory-click 54 left
+wait 0.25
+bot inventory-click 0 left
+wait 0.3
+bot inventory-close
+await-cmd 25 ^Test passed$ && execute unless data block -2 150 0 refinedstorage_interface.stock."0" if data block -1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:stick",components:{"minecraft:custom_data":{PatternSeal:111}}}}] unless data block -1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:stick",components:{"minecraft:custom_data":{PatternSeal:111}}}}]
+bot quit
+stop
+start
+cmd forceload add -7 -7 7 7
+await-cmd 30 ^Test passed$ && execute unless data block -2 150 0 refinedstorage_interface.stock."0" if data block -1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:stick",components:{"minecraft:custom_data":{PatternSeal:111}}}}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:0b}].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}]
+cmd setblock 3 150 1 minecraft:cauldron
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 3.5 150 3.5 180 0
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot hotbar 0
+bot use 3 150 1 south
+await-cmd 12 ^Test passed$ && execute if block 3 150 1 minecraft:water_cauldron[level=3] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+cmd setblock 4 150 1 refinedstorage:importer[facing=west]
+await-cmd 25 ^Test passed$ && execute if block 3 150 1 minecraft:cauldron if data block -2 150 0 refinedstorage_interface.stock."0"{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PatternSeal:111}}} if data block -2 150 0 refinedstorage_interface.stock."1"[{id:"minecraft:water",amount:1000L}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:1b}].progress.expected[{amount:1L,item:{id:"minecraft:water_bucket"}}]
+cmd tp tester -1.5 150 2.5 180 0
+await 8 \[bot\] teleported to
+bot use -2 150 0 south
+wait 0.45
+bot expect slot 27 minecraft:stick 1
+bot expect slot 28 minecraft:water_bucket 1
+bot inventory-click 46 left
+wait 0.4
+bot inventory-close
+await-cmd 12 ^Test passed$ && execute unless data block -2 150 0 refinedstorage_interface.stock."1" if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+bot use -3 150 -1 south
+wait 0.4
+bot inventory-click 54 left
+wait 0.25
+bot inventory-click 0 left
+wait 0.3
+bot inventory-close
+await-cmd 25 ^Test passed$ && execute unless data block -1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"},amount:1L}] if data block -1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:stick",components:{"minecraft:custom_data":{PatternSeal:112}}},amount:1L}] unless data block -1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:stick",components:{"minecraft:custom_data":{PatternSeal:111}}}}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

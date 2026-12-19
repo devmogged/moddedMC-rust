@@ -63,13 +63,13 @@ pub(crate) fn supports(task: &Task<Resource>) -> bool {
     if patterns.len() == 1 {
         return true;
     }
-    // Every non-root provider must feed exactly one next provider through
-    // an exact typed resource. Existing before_insert/after_insert, not ordinary
-    // disk free space, owns each dispatched intermediate across restarts.
-    linear_intermediates(root, patterns.len(), patterns.iter().map(|p| &p.layout))
+    // Exact typed intermediate returns belong to the task's internal storage,
+    // not a digital disk. Independent upstream machines may feed the same
+    // final recipe; one producer may also supply more than one downstream step.
+    connected_intermediates(root, patterns.len(), patterns.iter().map(|p| &p.layout))
 }
 
-fn linear_intermediates<'a>(
+fn connected_intermediates<'a>(
     root: usize,
     count: usize,
     layouts: impl Iterator<Item = &'a Layout<Resource>> + Clone,
@@ -89,39 +89,54 @@ fn linear_intermediates<'a>(
                 .push((provider, resource));
         }
     }
-    let mut source = vec![None; count];
-    let mut destination = vec![None; count];
+    if root >= count {
+        return false;
+    }
+    let mut upstream = vec![Vec::new(); count];
+    let mut consumers = vec![0usize; count];
+    let mut edges = std::collections::HashSet::new();
     for (consumer, layout) in layouts.enumerate() {
         for ingredient in &layout.ingredients {
+            let mut supplier = None;
             for wanted in &ingredient.inputs {
                 for &(provider, produced) in outputs.get(&identity(wanted)).into_iter().flatten() {
                     if produced != wanted {
                         continue;
                     }
-                    // Both item and fluid returns use exact pre-storage
-                    // receipts. Never infer a supplier from a fuzzy alternative.
+                    // One exact resource may be required by several recipes.
+                    // Two distinct producers for that same ingredient are not
+                    // interchangeable and a fuzzy alternative isn't authority.
                     if ingredient.inputs.len() != 1
                         || provider == consumer
                         || provider == root
-                        || source[consumer].is_some_and(|known| known != provider)
-                        || destination[provider].is_some_and(|known| known != consumer)
+                        || supplier.is_some_and(|known| known != provider)
                     {
                         return false;
                     }
-                    source[consumer] = Some(provider);
-                    destination[provider] = Some(consumer);
+                    supplier = Some(provider);
                 }
+            }
+            if let Some(provider) = supplier
+                && edges.insert((provider, consumer))
+            {
+                upstream[consumer].push(provider);
+                consumers[provider] += 1;
             }
         }
     }
-    let mut visited = 1;
-    let mut at = root;
-    while let Some(next) = source[at] {
-        if visited == count {
-            return false;
-        }
+    // Peel from the single requested product, releasing a shared supplier
+    // only when all its consumers were visited. This rejects detached stages
+    // and cycles, including cycles with an outgoing path to the root.
+    let mut pending = vec![root];
+    let mut visited = 0;
+    while let Some(consumer) = pending.pop() {
         visited += 1;
-        at = next;
+        for &provider in &upstream[consumer] {
+            consumers[provider] -= 1;
+            if consumers[provider] == 0 {
+                pending.push(provider);
+            }
+        }
     }
     visited == count
 }
@@ -599,13 +614,13 @@ mod chain_admission {
             fluid("minecraft:water"),
             Resource::Item(Stack::of("minecraft:water_bucket").unwrap()),
         );
-        assert!(linear_intermediates(
+        assert!(connected_intermediates(
             2,
             3,
             [&first, &middle, &last].into_iter()
         ));
         middle.ingredients[0].inputs[0] = marked(12);
-        assert!(!linear_intermediates(
+        assert!(!connected_intermediates(
             2,
             3,
             [&first, &middle, &last].into_iter()
@@ -623,18 +638,70 @@ mod chain_admission {
             stage(honey, lava.clone()),
             stage(lava, water.clone()),
         ];
-        assert!(linear_intermediates(0, 3, layouts.iter()));
+        assert!(connected_intermediates(0, 3, layouts.iter()));
         let Resource::Fluid(typed) = &mut layouts[0].ingredients[0].inputs[0] else {
             unreachable!()
         };
         typed
             .components
             .insert("test:variant".into(), fastnbt::Value::Int(1));
-        assert!(!linear_intermediates(0, 3, layouts.iter()));
+        assert!(!connected_intermediates(0, 3, layouts.iter()));
     }
 
     #[test]
-    fn does_not_admit_an_ambiguous_fork_or_a_reverse_root_dependency() {
+    fn competing_producers_fuzzy_links_and_cycles_are_not_paid() {
+        let a = fluid("minecraft:water");
+        let b = fluid("minecraft:lava");
+        let stock = fluid("create:honey");
+        let result = Resource::Item(Stack::of("minecraft:bucket").unwrap());
+        let root = stage(a.clone(), result);
+        let first = stage(stock.clone(), a.clone());
+        let duplicate = stage(b.clone(), a.clone());
+        assert!(!connected_intermediates(
+            0,
+            3,
+            [&root, &first, &duplicate].into_iter()
+        ));
+        let mut alternative = root.clone();
+        alternative.ingredients[0].inputs.push(stock.clone());
+        assert!(!connected_intermediates(
+            0,
+            2,
+            [&alternative, &first].into_iter()
+        ));
+        let cycle_a = stage(b.clone(), a.clone());
+        let cycle_b = stage(a, b);
+        assert!(!connected_intermediates(
+            0,
+            3,
+            [&root, &cycle_a, &cycle_b].into_iter()
+        ));
+    }
+
+    #[test]
+    fn two_independently_paid_returns_join_only_at_the_exact_root_pattern() {
+        let water = fluid("minecraft:water");
+        let lava = fluid("minecraft:lava");
+        let seal = Resource::Item(Stack::of("minecraft:stick").unwrap());
+        let mut root = stage(
+            water.clone(),
+            Resource::Item(Stack::of("minecraft:water_bucket").unwrap()),
+        );
+        root.ingredients.push(Ingredient {
+            amount: 1,
+            inputs: vec![seal.clone()],
+        });
+        let first = stage(fluid("create:honey"), seal);
+        let second = stage(lava, water);
+        assert!(connected_intermediates(
+            1,
+            3,
+            [&first, &root, &second].into_iter()
+        ));
+    }
+
+    #[test]
+    fn one_supplier_can_feed_two_consumers_but_the_root_cannot_supply_itself() {
         let water = fluid("minecraft:water");
         let lava = fluid("minecraft:lava");
         let honey = fluid("create:honey");
@@ -648,13 +715,13 @@ mod chain_admission {
             amount: 1,
             inputs: vec![lava],
         });
-        assert!(!linear_intermediates(0, 3, layouts.iter()));
+        assert!(connected_intermediates(0, 3, layouts.iter()));
         layouts[0].ingredients.pop();
         layouts[1].outputs.push((item.clone(), 1));
         layouts[2].ingredients.push(Ingredient {
             amount: 1,
             inputs: vec![item],
         });
-        assert!(!linear_intermediates(0, 3, layouts.iter()));
+        assert!(!connected_intermediates(0, 3, layouts.iter()));
     }
 }
