@@ -1,0 +1,110 @@
+# Basic Tool Swapper: pause, save, mine and fight with marked gear, then pay for a paused promotion.
+seed 2091
+area 1 148 0 12 156 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 7
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.1}
+cmd gamemode survival TestClient
+cmd setblock 5 151 5 minecraft:stone
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:tool_swapper_upgrade[minecraft:custom_data={Marker:65}]
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_pickaxe[minecraft:custom_data={Marker:61}]
+cmd item replace entity TestClient hotbar.3 with minecraft:iron_sword[minecraft:custom_data={Marker:62}]
+cmd item replace entity TestClient hotbar.4 with minecraft:wooden_axe[minecraft:custom_data={Marker:63}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 12 slot_click {"slot":82,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:lime_dye"}
+client-step 12 slot_click {"slot":20,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:gray_dye"}
+client screenshot {"name":"paused-basic-tool-swapper"}
+client-step 12 slot_click {"slot":45,"button":0}
+client-step 12 slot_click {"slot":83,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":84,"button":0}
+client-step 12 slot_click {"slot":1,"button":0}
+client close_screen
+client hotbar_select {"slot":4}
+client-step 8 wait_ticks {"ticks":8}
+client look_at {"pos":[5.5,151.5,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,5]}
+client-step 12 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:wooden_axe",count:1,components:{"minecraft:custom_data":{Marker:63}}}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.1}
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 12 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:gray_dye"}
+client-step 12 slot_click {"slot":20,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:lime_dye"}
+client close_screen
+client hotbar_select {"slot":4}
+client-step 8 wait_ticks {"ticks":8}
+client look_at {"pos":[5.5,151.5,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,5]}
+client-step 12 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:61}}}]
+expect ^Test passed$
+cmd summon minecraft:cow 5.5 150 6.2 {NoAI:1b,Tags:["swapper_cow"]}
+cmd attribute @e[tag=swapper_cow,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=swapper_cow,limit=1] {Health:40f}
+cmd attribute @e[tag=swapper_cow,limit=1] minecraft:knockback_resistance base set 1
+client hotbar_select {"slot":4}
+client-step 8 wait_ticks {"ticks":8}
+client look_at {"pos":[5.5,150.9,6.2]}
+client-step 12 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{Marker:62}}}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:wooden_axe"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_pickaxe"}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":83,"button":0}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":84,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 12 slot_click {"slot":20,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:gray_dye"}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":89,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:wooden_axe",count:1,components:{"minecraft:custom_data":{Marker:63}}}]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:61}}}]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:tool_swapper_upgrade",count:1,components:{"minecraft:custom_data":{Marker:65,"sophisticatedcore:enabled":0b}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

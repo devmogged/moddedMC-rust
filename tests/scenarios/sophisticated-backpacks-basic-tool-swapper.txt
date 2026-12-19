@@ -1,0 +1,59 @@
+# Native Basic slot shortcut changes the live mining and weapon selection wrapper.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1028.5 180 25
+cmd forceload add 1025 1026
+await-cmd 30 ^Test passed && execute if loaded 1025 99 1026
+cmd fill 1024 99 1024 1031 99 1031 minecraft:stone
+cmd fill 1024 100 1024 1031 106 1031 minecraft:air
+cmd setblock 1025 101 1026 minecraft:stone
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:tool_swapper_upgrade
+cmd item replace entity tester hotbar.2 with minecraft:iron_pickaxe[minecraft:custom_data={ToolMark:61}]
+cmd item replace entity tester hotbar.3 with minecraft:iron_sword[minecraft:custom_data={ToolMark:62}]
+cmd item replace entity tester hotbar.4 with minecraft:wooden_axe[minecraft:custom_data={ToolMark:63}]
+bot hotbar 0
+bot use-item main
+wait 0.75
+bot inventory-click 49 left
+wait 0.75
+bot inventory-click 82 shift-left
+bot expect inventory-within 6 slot 20 minecraft:lime_dye 1
+await 8 expect inventory ok slot 20 lime_dye 1
+bot inventory-click 45 left
+wait 0.75
+bot inventory-click 83 shift-left
+bot inventory-click 84 shift-left
+bot expect inventory-within 6 slot 0 minecraft:iron_pickaxe 1
+await 8 expect inventory ok slot 0 iron_pickaxe 1
+bot expect inventory-within 6 slot 1 minecraft:iron_sword 1
+await 8 expect inventory ok slot 1 iron_sword 1
+bot inventory-close
+wait 0.75
+bot action sophisticatedbackpacks:toggle_upgrade_1 pressed
+await 8 Upgrade disabled
+bot hotbar 4
+bot break 1025 101 1026
+await-cmd 5 ^Test passed$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:wooden_axe",count:1,components:{"minecraft:custom_data":{ToolMark:63}}}]
+bot action sophisticatedbackpacks:toggle_upgrade_1 pressed
+await 8 Upgrade enabled
+cmd setblock 1025 101 1026 minecraft:stone
+bot break 1025 101 1026
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{ToolMark:61}}}]
+cmd summon minecraft:cow 1025.5 100 1027.4 {NoAI:1b}
+bot attack minecraft:cow 1025.5 100 1027.4
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ToolMark:62}}}]
+bot hotbar 0
+bot use-item main
+wait 0.75
+bot expect inventory-within 6 slot 0 minecraft:wooden_axe 1
+await 8 expect inventory ok slot 0 wooden_axe 1
+bot expect inventory-within 6 slot 1 minecraft:iron_pickaxe 1
+await 8 expect inventory ok slot 1 iron_pickaxe 1
+bot inventory-close
+bot quit
+stop

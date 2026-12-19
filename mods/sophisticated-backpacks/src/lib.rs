@@ -3922,6 +3922,18 @@ fn open(
             SORT_COUNT => {
                 linked::control_icon(icon, &format!("Sort by {}", bag.settings.sort_mode.label()))
             }
+            tag if (tool_swapper::TOGGLE..tool_swapper::TOGGLE + u64::from(MAX_UPGRADES))
+                .contains(&tag) =>
+            {
+                linked::control_icon(
+                    icon,
+                    if icon == "minecraft:lime_dye" {
+                        "Tool Swapper active - click to pause"
+                    } else {
+                        "Tool Swapper paused - click to resume"
+                    },
+                )
+            }
             _ => marker(icon),
         };
     };
@@ -4160,6 +4172,19 @@ fn open(
                 );
             }
             for (slot, raw) in bag.upgrades.iter().enumerate() {
+                if link.is_none()
+                    && let Some(enabled) = raw.as_deref().and_then(tool_swapper::upgrade_enabled)
+                {
+                    control(
+                        20 + slot as u8,
+                        tool_swapper::TOGGLE + slot as u64,
+                        if enabled {
+                            "minecraft:lime_dye"
+                        } else {
+                            "minecraft:gray_dye"
+                        },
+                    );
+                }
                 if link.is_none()
                     && parent.is_none()
                     && inception::inventories_enabled()
@@ -5161,6 +5186,14 @@ fn action(event: Action<'_>) {
             return;
         };
         queue(event.world, ctx.owner, request);
+        return;
+    }
+    if ctx.page == UPGRADES
+        && ctx.link.is_none()
+        && (tool_swapper::TOGGLE..tool_swapper::TOGGLE + u64::from(MAX_UPGRADES))
+            .contains(&event.tag)
+    {
+        tool_swapper::toggle_from_menu(&event, ctx, (event.tag - tool_swapper::TOGGLE) as usize);
         return;
     }
     if ctx.page == UPGRADES && event.tag == sleeping::TOGGLE {
@@ -7111,7 +7144,13 @@ fn toggle_upgrade_action(world: World<'_>, player: Entity<'_>, index: usize) {
         {
             return None;
         }
-        let enabled = toggle_key_upgrade(store.bags.get_mut(&canonical)?, index)?;
+        let bag = store.bags.get_mut(&canonical)?;
+        let raw = bag.upgrades.get_mut(index)?.as_mut()?;
+        let enabled = if tool_swapper::upgrade_enabled(raw).is_some() {
+            tool_swapper::toggle_key(raw)?
+        } else {
+            toggle_key_upgrade(bag, index)?
+        };
         write(world, &store).then_some(enabled)
     })();
     if let (Some(requester), Some(enabled)) = (player.as_player(), result) {
