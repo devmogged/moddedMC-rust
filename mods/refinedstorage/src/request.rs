@@ -19,7 +19,7 @@ fn network<'w>(
     api: Runtime,
     world: World<'w>,
     site: Pos,
-) -> Option<(super::Patterns<'w>, task::List<autocrafting::Item>)> {
+) -> Option<(super::Patterns<'w>, task::List<autocrafting::Resource>)> {
     let net = graph(api, world, site).ok()?;
     let repository = patterns(api, world, &net, true);
     let stored = Digital {
@@ -51,7 +51,7 @@ pub fn build(
     let preview = task::calculate_preview(
         &repository,
         &stored,
-        &autocrafting::Item(resource.clone()),
+        &autocrafting::Resource::Item(resource.clone()),
         amount,
     );
     for (n, (slot, step)) in INCREMENTS.iter().enumerate() {
@@ -71,7 +71,7 @@ pub fn build(
         task::PreviewType::CycleDetected => preview
             .outputs_of_pattern_with_cycle
             .iter()
-            .filter_map(|(item, count)| shown(&item.0, *count, &[], false))
+            .filter_map(|(item, count)| shown(&item.icon(*count)?, *count, &[], false))
             .collect(),
         _ => preview
             .items
@@ -87,7 +87,7 @@ pub fn build(
                 .map(|(label, count)| format!("{label}: {count}"))
                 .collect();
                 let count = item.to_craft.max(item.available).max(item.missing);
-                shown(&item.resource.0, count, &lines, item.missing > 0)
+                shown(&item.resource.icon(count)?, count, &lines, item.missing > 0)
             })
             .collect(),
     };
@@ -136,7 +136,11 @@ pub fn amount(
 ) -> Option<u64> {
     if tag == MAX {
         let (repository, stored) = network(api, world, site)?;
-        let max = task::max_amount(&repository, &stored, &autocrafting::Item(resource.clone()));
+        let max = task::max_amount(
+            &repository,
+            &stored,
+            &autocrafting::Resource::Item(resource.clone()),
+        );
         return Some(max.max(1));
     }
     let (_, step) = INCREMENTS.get(usize::try_from(tag.checked_sub(AMOUNT)?).ok()?)?;
@@ -156,12 +160,15 @@ pub fn start(
     let plan = task::calculate_plan(
         &repository,
         &stored,
-        &autocrafting::Item(resource.clone()),
+        &autocrafting::Resource::Item(resource.clone()),
         amount,
     )
     .ok_or("Missing resources for this craft")?;
     let provider = repository.providers[plan.root_pattern];
     let mut created = task::Task::new(&repository, plan);
+    if !crate::fluid_processing::supports(&created) {
+        return Err("This fluid processing request needs a single external pattern");
+    }
     created.id = autocrafting::new_task_id();
     created.started = autocrafting::now_millis();
     autocrafting::update(world, provider, |state| {
@@ -180,7 +187,7 @@ pub fn ensure(
     resource: &Stack,
     amount: u64,
 ) {
-    let key = autocrafting::Item(resource.clone());
+    let key = autocrafting::Resource::Item(resource.clone());
     let mut running = 0u64;
     for provider in super::autocrafters(net) {
         let Some(state) = autocrafting::load(world, provider) else {
@@ -210,6 +217,9 @@ pub fn ensure(
     };
     let provider = repository.providers[plan.root_pattern];
     let mut created = task::Task::new(&repository, plan);
+    if !crate::fluid_processing::supports(&created) {
+        return;
+    }
     created.id = autocrafting::new_task_id();
     created.started = autocrafting::now_millis();
     let _ = autocrafting::update(world, provider, |state| {

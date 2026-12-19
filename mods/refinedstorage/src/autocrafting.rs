@@ -235,7 +235,7 @@ impl Installed {
     pub fn result(&self) -> Option<&Stack> {
         match self {
             Self::Crafting(pattern) => Some(&pattern.result),
-            Self::Processing(pattern) => pattern.outputs.iter().flatten().next(),
+            Self::Processing(pattern) => pattern.outputs.iter().flatten().next()?.item(),
             Self::Stonecutter(pattern) => Some(&pattern.output),
             Self::SmithingTable(pattern) => Some(&pattern.result),
         }
@@ -301,27 +301,83 @@ impl Installed {
     }
 }
 
-/// An item resource: equal by id and components, never by count.
+/// An autocrafting key has identity and components, not the job's quantity.
 #[derive(Clone, Debug)]
-pub struct Item(pub Stack);
+pub enum Resource {
+    Item(Stack),
+    Fluid(crate::fluid_storage::Resource),
+}
 
-impl PartialEq for Item {
+impl PartialEq for Resource {
     fn eq(&self, other: &Self) -> bool {
-        self.0.same_item(&other.0)
+        match (self, other) {
+            (Self::Item(left), Self::Item(right)) => left.same_item(right),
+            (Self::Fluid(left), Self::Fluid(right)) => left == right,
+            _ => false,
+        }
     }
 }
 
-impl Item {
-    fn encode(&self) -> Value {
-        Value::Compound(self.0.key.clone())
+impl Resource {
+    pub(crate) fn item(&self) -> Option<&Stack> {
+        match self {
+            Self::Item(item) => Some(item),
+            Self::Fluid(_) => None,
+        }
     }
+
+    pub(crate) fn label(&self) -> String {
+        match self {
+            Self::Item(item) => item.sort_name(),
+            Self::Fluid(fluid) => fluid.id.clone(),
+        }
+    }
+
+    pub(crate) fn icon(&self, amount: u64) -> Option<Stack> {
+        match self {
+            Self::Item(item) => Some(item.clone()),
+            Self::Fluid(resource) => crate::processing::Sample::Fluid {
+                resource: resource.clone(),
+                droplets: amount.checked_mul(crate::processing::DROPLETS_PER_MB)?,
+            }
+            .icon(*crate::RUNTIME.get()?),
+        }
+    }
+
+    fn encode(&self) -> Value {
+        match self {
+            Self::Item(item) => Value::Compound(item.key.clone()),
+            Self::Fluid(fluid) => Value::Compound(Compound::from([
+                ("fluid".into(), Value::String(fluid.id.clone())),
+                (
+                    "components".into(),
+                    Value::Compound(fluid.components.clone()),
+                ),
+            ])),
+        }
+    }
+
     fn decode(value: &Value) -> Option<Self> {
         let Value::Compound(key) = value else {
             return None;
         };
+        if let Some(fluid) = key.get("fluid") {
+            if key.len() != 2 {
+                return None;
+            }
+            let (Value::String(id), Value::Compound(components)) = (fluid, key.get("components")?)
+            else {
+                return None;
+            };
+            let fluid = crate::fluid_storage::Resource {
+                id: id.clone(),
+                components: components.clone(),
+            };
+            return fluid.valid().then_some(Self::Fluid(fluid));
+        }
         let mut nbt = key.clone();
         nbt.insert("count".into(), Value::Int(1));
-        Stack::parse(&fastnbt::to_bytes(&nbt).ok()?).map(Self)
+        Stack::parse(&fastnbt::to_bytes(&nbt).ok()?).map(Self::Item)
     }
 }
 
@@ -384,7 +440,7 @@ pub struct Autocrafter {
     pub patterns: Vec<Installed>,
     pub(crate) pattern_slots: Vec<u8>,
     pub(crate) hidden_from_manager: bool,
-    pub tasks: Vec<Task<Item>>,
+    pub tasks: Vec<Task<Resource>>,
     pub redstone: Redstone,
     pub lock_mode: LockMode,
     pub locked: bool,
@@ -548,7 +604,7 @@ impl Autocrafter {
         Some(())
     }
 
-    pub fn add_task(&mut self, task: Task<Item>) -> bool {
+    pub fn add_task(&mut self, task: Task<Resource>) -> bool {
         if self.tasks.len() >= MAX_TASKS {
             return false;
         }
@@ -558,7 +614,7 @@ impl Autocrafter {
     pub fn tasks_for(&self, resource: &Stack) -> usize {
         self.tasks
             .iter()
-            .filter(|task| task.resource == Item(resource.clone()))
+            .filter(|task| task.resource == Resource::Item(resource.clone()))
             .count()
     }
     /// Cancels the newest task for a resource; it returns its internal storage.
@@ -567,7 +623,7 @@ impl Autocrafter {
             .tasks
             .iter_mut()
             .rev()
-            .find(|task| !task.cancelled && task.resource == Item(resource.clone()))
+            .find(|task| !task.cancelled && task.resource == Resource::Item(resource.clone()))
         else {
             return false;
         };
@@ -798,7 +854,7 @@ fn entries<'a>(fields: &'a Compound, key: &str) -> Option<&'a [Value]> {
     }
 }
 
-fn encode_list(list: &List<Item>) -> Option<Value> {
+fn encode_list(list: &List<Resource>) -> Option<Value> {
     list.entries()
         .iter()
         .map(|(item, amount)| {
@@ -810,20 +866,20 @@ fn encode_list(list: &List<Item>) -> Option<Value> {
         .collect::<Option<Vec<_>>>()
         .map(Value::List)
 }
-fn decode_list(fields: &Compound, key: &str) -> Option<List<Item>> {
+fn decode_list(fields: &Compound, key: &str) -> Option<List<Resource>> {
     entries(fields, key)?
         .iter()
         .map(|entry| {
             let entry = compound(entry)?;
             // Spent ingredient choices stay at zero, as in the source map.
             let amount = get_long(entry, "amount")?;
-            Some((Item::decode(entry.get("item")?)?, amount))
+            Some((Resource::decode(entry.get("item")?)?, amount))
         })
         .collect::<Option<Vec<_>>>()
         .map(|pairs| pairs.into_iter().collect())
 }
 
-fn encode_layout(layout: &Layout<Item>) -> Option<Value> {
+fn encode_layout(layout: &Layout<Resource>) -> Option<Value> {
     let ingredients = layout
         .ingredients
         .iter()
@@ -832,13 +888,13 @@ fn encode_layout(layout: &Layout<Item>) -> Option<Value> {
                 ("amount".into(), long(ingredient.amount)?),
                 (
                     "inputs".into(),
-                    Value::List(ingredient.inputs.iter().map(Item::encode).collect()),
+                    Value::List(ingredient.inputs.iter().map(Resource::encode).collect()),
                 ),
             ])))
         })
         .collect::<Option<Vec<_>>>()?;
-    let outputs: List<Item> = layout.outputs.iter().cloned().collect();
-    let byproducts: List<Item> = layout.byproducts.iter().cloned().collect();
+    let outputs: List<Resource> = layout.outputs.iter().cloned().collect();
+    let byproducts: List<Resource> = layout.byproducts.iter().cloned().collect();
     Some(Value::Compound(Compound::from([
         ("ingredients".into(), Value::List(ingredients)),
         ("outputs".into(), encode_list(&outputs)?),
@@ -846,14 +902,14 @@ fn encode_layout(layout: &Layout<Item>) -> Option<Value> {
         ("external".into(), Value::Byte(i8::from(layout.external))),
     ])))
 }
-fn decode_layout(fields: &Compound) -> Option<Layout<Item>> {
+fn decode_layout(fields: &Compound) -> Option<Layout<Resource>> {
     let ingredients = entries(fields, "ingredients")?
         .iter()
         .map(|entry| {
             let entry = compound(entry)?;
             let inputs = entries(entry, "inputs")?
                 .iter()
-                .map(Item::decode)
+                .map(Resource::decode)
                 .collect::<Option<Vec<_>>>()?;
             Some(Ingredient {
                 amount: get_long(entry, "amount").filter(|amount| *amount > 0)?,
@@ -873,7 +929,7 @@ fn decode_layout(fields: &Compound) -> Option<Layout<Item>> {
     })
 }
 
-fn encode_task(task: &Task<Item>) -> Option<Value> {
+fn encode_task(task: &Task<Resource>) -> Option<Value> {
     let patterns = task
         .patterns
         .iter()
@@ -963,7 +1019,7 @@ fn encode_task(task: &Task<Item>) -> Option<Value> {
     ])))
 }
 
-fn decode_task(value: &Value) -> Option<Task<Item>> {
+fn decode_task(value: &Value) -> Option<Task<Resource>> {
     let fields = compound(value)?;
     let patterns = entries(fields, "patterns")?
         .iter()
@@ -1010,7 +1066,7 @@ fn decode_task(value: &Value) -> Option<Task<Item>> {
                             };
                             Some(SinkDetails {
                                 name: name.clone(),
-                                stack: Item::decode(details.get("stack")?)?,
+                                stack: Resource::decode(details.get("stack")?)?,
                             })
                         }
                     },
@@ -1054,7 +1110,7 @@ fn decode_task(value: &Value) -> Option<Task<Item>> {
         return None;
     };
     Some(Task {
-        resource: Item::decode(fields.get("resource")?)?,
+        resource: Resource::decode(fields.get("resource")?)?,
         amount: get_long(fields, "amount")?,
         patterns,
         initial_requirements: decode_list(fields, "initial")?,

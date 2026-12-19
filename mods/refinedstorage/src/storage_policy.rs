@@ -151,7 +151,7 @@ impl Policy {
     pub fn legacy_bucket(&self, index: usize) -> bool {
         index < SLOTS && self.legacy_bucket_slots & (1 << index) != 0
     }
-    fn allows_fluid(&self, resource: &Resource) -> bool {
+    pub(crate) fn allows_fluid(&self, resource: &Resource) -> bool {
         let found = self.fluid_filters.iter().flatten().any(|filter| {
             if self.fuzzy {
                 filter.id == resource.id
