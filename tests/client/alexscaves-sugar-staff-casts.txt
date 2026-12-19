@@ -39,9 +39,9 @@ cmd execute if entity @e[type=alexscaves:spinning_peppermint]
 expect ^Test passed\. Count: 3$
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
 expect following entity data: 1$
-tick 28
-cmd execute positioned 1032.5 151 1032.5 if entity @e[type=alexscaves:spinning_peppermint,distance=1.25..4.1]
-expect ^Test passed\. Count: [123]$
+tick 33
+cmd execute positioned 1032.5 151.81 1032.5 unless entity @e[type=alexscaves:spinning_peppermint,distance=3.10..] if entity @e[type=alexscaves:spinning_peppermint,distance=1.25..3.10]
+expect ^Test passed\. Count: 3$
 cmd gamemode spectator TestClient
 cmd tp TestClient 1039.5 155 1038.5 138 30
 client wait_chunks

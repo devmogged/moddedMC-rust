@@ -34,7 +34,8 @@ await-cmd 8 following entity data: 1$ && data get entity caster Inventory[{Slot:
 bot input none
 cmd tick step 42
 wait 2.6
-await-cmd 12 ^Test passed\. Count: [123]$ && execute positioned 1032.5 151 1032.5 if entity @e[type=alexscaves:spinning_peppermint,distance=1.25..4.1]
+await-cmd 12 ^Test passed\. Count: 3$ && execute positioned 1032.5 151.729 1032.5 unless entity @e[type=alexscaves:spinning_peppermint,distance=3.10..] if entity @e[type=alexscaves:spinning_peppermint,distance=1.25..3.10]
+await-cmd 8 following entity data: 151\.(?:80[6-9]\d*|81\d*)d$ && data get entity @e[type=alexscaves:spinning_peppermint,limit=1] Pos[1]
 await-cmd 8 ^Test passed\. Count: [12]$ && execute if entity @e[tag=mint_probe,nbt=!{Health:10f}]
 await-cmd 8 following entity data: 10f$ && data get entity @e[tag=spell_outside,limit=1] Health
 await-cmd 8 following entity data: 20f$ && data get entity caster Health

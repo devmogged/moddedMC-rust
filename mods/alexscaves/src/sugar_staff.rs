@@ -25,8 +25,10 @@ pub(crate) const PEPPERMINT: &str = "alexscaves:spinning_peppermint";
 pub(crate) const HEX: &str = "alexscaves:sugar_staff_hex";
 const ORBIT_TICKS: u8 = 80;
 const HEX_TICKS: u8 = 100;
-const RADIUS: f32 = 3.5;
-const ORBIT_SPEED: f32 = 12.;
+// SpinningPeppermintEntity.m_8119_ writes these before every movement step,
+// overriding the item use method's 3.5-block / 12-degree launch values.
+const RADIUS: f32 = 3.;
+const ORBIT_SPEED: f32 = 7.;
 const PEPPERMINT_MODEL: &str = "alexscaves:moddedmc/parts/cast_peppermint";
 const HEX_MODEL: &str = "alexscaves:moddedmc/parts/cast_sugar_hex";
 
@@ -121,19 +123,30 @@ fn relative_orbit(age: i32, degrees: f32) -> [f64; 3] {
     [f64::from(sine) * radius, 0., f64::from(cosine) * radius]
 }
 
+fn orbit_center(entity: Entity<'_>) -> Option<[f64; 3]> {
+    let [x, y, z] = entity.view()?.position;
+    let body = entity.body()?;
+    let height = (body.max[1] - body.min[1]) as f32;
+    // SugarStaffItem and SpinningPeppermintEntity read getBbHeight, not eye height.
+    Some([x, y + f64::from(height * 0.45), z])
+}
+
 fn cast_plan(
     world: World<'_>,
     player: Entity<'_>,
 ) -> Option<(&'static str, u8, [f64; 3], &'static [f32])> {
-    let mut at = player.view()?.position;
-    let eyes = player.eye_height()?;
     if player.flags() & ENTITY_SNEAKING != 0 {
-        at[1] += eyes;
+        let mut at = player.view()?.position;
+        at[1] += player.eye_height()?;
         let ground = crate::melted_caramel::ground_below(world, at)?;
         Some((HEX, HEX_TICKS, ground, &[0.]))
     } else {
-        at[1] += f64::from(eyes as f32 * 0.45);
-        Some((PEPPERMINT, ORBIT_TICKS, at, &[0., 120., 240.]))
+        Some((
+            PEPPERMINT,
+            ORBIT_TICKS,
+            orbit_center(player)?,
+            &[0., 120., 240.],
+        ))
     }
 }
 
@@ -207,11 +220,8 @@ pub(crate) fn use_staff(click: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseRe
 fn orbit(actor: Entity<'_>, owner: Option<Entity<'_>>, cast: &mut Cast) {
     let Some(view) = actor.view() else { return };
     let old_center = cast.center;
-    if let Some(owner) = owner
-        && let (Some(view), Some(eye)) = (owner.view(), owner.eye_height())
-    {
-        let [x, y, z] = view.position;
-        cast.center = Some([x, y + f64::from(eye as f32 * 0.45), z]);
+    if let Some(center) = owner.and_then(orbit_center) {
+        cast.center = Some(center);
     }
     let Some(center) = old_center else {
         cast.center = Some(view.position);
@@ -383,10 +393,11 @@ mod tests {
     #[test]
     fn orbit_radius_expands_over_thirty_loaded_ticks_then_stops() {
         assert_eq!(relative_orbit(0, 0.), [0.; 3]);
-        assert_eq!(relative_orbit(15, 0.), [0., 0., 1.75]);
-        assert_eq!(relative_orbit(30, 0.), [0., 0., 3.5]);
-        assert_eq!(relative_orbit(80, 0.), [0., 0., 3.5]);
-        assert!(relative_orbit(30, 90.)[0] < -3.49);
+        assert_eq!(relative_orbit(15, 0.), [0., 0., 1.5]);
+        assert_eq!(relative_orbit(30, 0.), [0., 0., 3.]);
+        assert_eq!(relative_orbit(80, 0.), [0., 0., 3.]);
+        assert!(relative_orbit(30, 90.)[0] < -2.99);
+        assert_eq!(ORBIT_SPEED, 7.);
     }
 
     #[test]
