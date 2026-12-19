@@ -10,7 +10,10 @@ use moddedmc_api::{
     entities::{self, Entity},
     equipment::{self, Slot},
     interaction::{UseMob, UseResult},
-    mobs, stacks,
+    mob_ai,
+    mobs::{self, AttributeOperation},
+    player_actions::{self, ACTION_HELD, ACTION_PRESSED},
+    stacks,
 };
 
 const SADDLE: &str = "minecraft:saddle";
@@ -22,6 +25,10 @@ static TACK: Mutex<()> = Mutex::new(());
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_storage()?;
     equipment::require()?.require_living_actions()?;
+    mobs::require_lifecycle()?;
+    player_actions::require()?;
+    effects::require()?.require_entity_sound()?;
+    content::require()?.require_extension(WorldExtension::CollisionShape)?;
     stacks::require()?.require_damage()
 }
 
@@ -137,4 +144,290 @@ pub(crate) fn interact(
         );
     }
     None
+}
+
+const CHARGE_KEY: &str = "alexscaves:candicorn_charge";
+const RIDDEN_GAIT: &str = "alexscaves:candicorn_ridden_speed";
+const CHARGE_START: &str = "alexscaves:candicorn_charge_start";
+static DRIVES: Mutex<BTreeMap<i32, Ride>> = Mutex::new(BTreeMap::new());
+
+#[derive(Clone, Copy)]
+struct Ride {
+    rider: i32,
+    last_tick: u64,
+    forward_ticks: u8,
+    meter: f32,
+    charge_ticks: u8,
+    gait: f32,
+    report: u8,
+}
+
+impl Ride {
+    fn new(rider: i32, now: u64) -> Self {
+        Self {
+            rider,
+            last_tick: now,
+            forward_ticks: 0,
+            meter: 0.,
+            charge_ticks: 0,
+            gait: f32::INFINITY,
+            report: u8::MAX,
+        }
+    }
+
+    fn begin_charge(&mut self) -> bool {
+        if self.meter < 1. || self.forward_ticks <= 20 || self.charge_ticks != 0 {
+            return false;
+        }
+        self.meter = 0.;
+        self.charge_ticks = 100;
+        true
+    }
+
+    fn advance(&mut self, forward: bool, wall: bool) -> (f32, bool) {
+        self.forward_ticks = if forward && !wall {
+            self.forward_ticks.saturating_add(1)
+        } else {
+            0
+        };
+        let running = self.forward_ticks > 20;
+        if !running {
+            self.charge_ticks = 0;
+        }
+        let charging = self.charge_ticks > 0;
+        self.charge_ticks = self.charge_ticks.saturating_sub(1);
+        if running && !charging {
+            self.meter = (self.meter + 0.005).min(1.);
+        }
+        let gait = if charging {
+            0.50
+        } else if running {
+            0.25
+        } else {
+            -0.005 * f32::from(20_u8.saturating_sub(self.forward_ticks))
+        };
+        (gait, charging)
+    }
+}
+
+pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let invalid = |_| RegistrationError::InvalidDefinition;
+    player_actions::require().map_err(invalid)?.add(
+        registry,
+        CHARGE_KEY,
+        "Charge Candicorn",
+        "key.keyboard.g",
+        ACTION_PRESSED | ACTION_HELD,
+        request_charge,
+    )?;
+    mobs::require_lifecycle().map_err(invalid)?.configure(
+        registry,
+        super::ID,
+        0,
+        Some(crate::mob_catalog::tick),
+        None,
+    )
+}
+
+fn actual_rider(world: World<'_>, mob: Entity<'_>) -> Option<(i32, i32, f32)> {
+    let (registry, es) = (mobs::require().ok()?, entities::require().ok()?);
+    let owner = registry.pet_owner(mob)?;
+    let rider = *registry.passengers(mob).first()?;
+    es.with_entity(world, rider, |player| {
+        (registry.uuid(player) == Some(owner) && player.vehicle() == Some(mob.id()))
+            .then(|| {
+                Some((
+                    rider,
+                    registry.player_input(player)?,
+                    player.view()?.head_yaw,
+                ))
+            })
+            .flatten()
+    })?
+}
+
+fn request_charge(world: World<'_>, player: Entity<'_>, _: &str, _: u8) {
+    let (Some(vehicle), Ok(es), Ok(registry)) =
+        (player.vehicle(), entities::require(), mobs::require())
+    else {
+        return;
+    };
+    es.with_entity(world, vehicle, |mob| {
+        if registry.kind(mob) != Some(super::ID)
+            || actual_rider(world, mob).is_none_or(|(rider, _, _)| rider != player.id())
+        {
+            return;
+        }
+        let ready = DRIVES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get_mut(&vehicle)
+            .is_some_and(|ride| ride.rider == player.id() && ride.begin_charge());
+        if ready && let Ok(sound) = effects::require() {
+            sound.play_entity_sound(
+                world,
+                mob.id(),
+                CHARGE_START,
+                effects::SOUND_NEUTRAL,
+                1.,
+                1.,
+            );
+        }
+    });
+}
+
+fn touching_wall(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
+    // The native horizontal collision is required; a nearby wall alone is not
+    // enough. Intersect the original width+0.1 eye plane with loaded shapes.
+    if mob.horizontal_collision() != Some(true) {
+        return false;
+    }
+    let (Some(body), Some(eye)) = (mob.body(), mob.eye_height()) else {
+        return true;
+    };
+    let half = (body.max[0] - body.min[0] + f64::from(0.1_f32)) * 0.5;
+    let [x, y, z] = view.position;
+    let min = [x - half, y + eye - 5e-7, z - half];
+    let max = [x + half, y + eye + 5e-7, z + half];
+    let from = Pos::from_coords(min);
+    let to = Pos::from_coords(max);
+    for bx in from.x..=to.x {
+        for by in from.y..=to.y {
+            for bz in from.z..=to.z {
+                let Some(shapes) = world.collision_shape(Pos {
+                    x: bx,
+                    y: by,
+                    z: bz,
+                }) else {
+                    return true;
+                };
+                let at = [f64::from(bx), f64::from(by), f64::from(bz)];
+                if shapes.into_iter().any(|shape| {
+                    (0..3).all(|i| at[i] + shape.min[i] < max[i] && at[i] + shape.max[i] > min[i])
+                }) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(attributes), Some(view)) = (mobs::require_attribute_modifiers(), mob.view()) else {
+        return;
+    };
+    let Some((rider, input, head_yaw)) = actual_rider(world, mob) else {
+        let ended = DRIVES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&mob.id())
+            .is_some();
+        if ended {
+            attributes.remove(mob, super::SPEED, RIDDEN_GAIT);
+        }
+        return;
+    };
+    let wall = touching_wall(world, mob, view);
+    let forward = input & abi::PLAYER_INPUT_FORWARD != 0 && input & abi::PLAYER_INPUT_BACKWARD == 0;
+    let now = moddedmc_api::tick_count();
+    let (changed_gait, charging, report) = {
+        let mut drives = DRIVES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !drives.contains_key(&mob.id()) {
+            drives.retain(|_, drive| now.saturating_sub(drive.last_tick) < 40);
+        }
+        let drive = drives
+            .entry(mob.id())
+            .or_insert_with(|| Ride::new(rider, now));
+        if drive.rider != rider || now.saturating_sub(drive.last_tick) >= 40 {
+            *drive = Ride::new(rider, now);
+        }
+        drive.last_tick = now;
+        let (gait, charging) = drive.advance(forward, wall);
+        let changed = (drive.gait != gait).then_some(gait);
+        drive.gait = gait;
+        let level = if drive.meter >= 1. {
+            10
+        } else {
+            (drive.meter * 10.) as u8
+        };
+        let report = (drive.report != level).then_some(level);
+        drive.report = level;
+        (changed, charging, report)
+    };
+    if let Some(gait) = changed_gait {
+        attributes.set(
+            mob,
+            super::SPEED,
+            RIDDEN_GAIT,
+            f64::from(gait),
+            AttributeOperation::AddValue,
+            false,
+        );
+    }
+    if let Some(level) = report
+        && let (Ok(es), Ok(registry)) = (entities::require(), mobs::require())
+    {
+        es.with_entity(world, rider, |player| {
+            let label = if level == 10 {
+                "Candicorn charge ready".to_owned()
+            } else {
+                format!("Candicorn charge: {}%", level * 10)
+            };
+            registry.message(player, &label, true);
+        });
+    }
+    if charging {
+        strike_in_front(world, mob, view, rider, head_yaw);
+    }
+}
+
+fn strike_in_front(world: World<'_>, mob: Entity<'_>, view: EntityView, rider: i32, yaw: f32) {
+    let (Ok(ai), Ok(es), Ok(registry), Some(body)) = (
+        mob_ai::require(),
+        entities::require(),
+        mobs::require(),
+        mob.body(),
+    ) else {
+        return;
+    };
+    // 2.0.2 updates ChargeYaw from this rider's head every active tick. Never
+    // run the unmounted target-following impulse on the mounted path.
+    let radians = yaw.to_radians();
+    let [x, y, z] = view.position;
+    let nose = [
+        x - f64::from(radians.sin()),
+        y,
+        z + f64::from(radians.cos()),
+    ];
+    let owner = registry.pet_owner(mob);
+    for target in es.entities_in(
+        world,
+        body.min.map(|p| p - 3.5),
+        body.max.map(|p| p + 3.5),
+        mob.id(),
+    ) {
+        if target == rider {
+            continue;
+        }
+        es.with_entity(world, target, |other| {
+            if other.flags() & (abi::ENTITY_ALIVE | abi::ENTITY_NON_LIVING) != abi::ENTITY_ALIVE
+                || owner.is_some_and(|uuid| registry.uuid(other) == Some(uuid))
+                || registry.allied(mob, other)
+                || crate::mob_catalog::logical_entity_id(other) == super::ID
+                || matches!(registry.game_mode(other), Some(1 | 3))
+            {
+                return;
+            }
+            if let Some(pose) = other.view() {
+                let delta = super::difference(pose.position, nose);
+                if let Some(amount) = super::charge_damage(super::length2(delta)) {
+                    ai.attack(world, mob, target, amount);
+                    registry.projectile_knockback(other, 2., [delta[0], delta[2]], None);
+                }
+            }
+        });
+    }
 }
