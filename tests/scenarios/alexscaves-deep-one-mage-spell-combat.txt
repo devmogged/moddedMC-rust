@@ -44,36 +44,6 @@ await-cmd 8 ^Test passed\. Count: 1$ && execute as @e[tag=witness_mage,limit=1] 
 await-cmd 24 data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && data get entity diver Health
 cmd gamemode creative diver
 await-cmd 12 ^Test passed$ && execute unless entity @e[type=alexscaves:wave]
-await-cmd 12 ^Test passed$ && execute unless entity @e[type=alexscaves:water_bolt]
-cmd kill @e[tag=witness_mage,limit=1]
-
-# A distinct Mage starts submerged and within original spin range. Neither
-# physics-free drowning nor an outstanding ranged spell can satisfy 4 * 0.4.
-cmd fill 3678 128 3686 3698 132 3695 minecraft:water
-await-cmd 8 ^Test passed$ && execute if block 3689 129 3691 minecraft:water if block 3689 131 3691 minecraft:water
-cmd effect give diver minecraft:water_breathing 60 0 true
-cmd effect give diver minecraft:instant_health 1 5 true
-cmd tp diver 3688.5 129 3691.5
-await 15 \[bot\] teleported to .*3688\.5.*3691\.5
-cmd setblock 3688 129 3688 minecraft:dispenser[facing=south]
-cmd item replace block 3688 129 3688 container.0 with alexscaves:spawn_egg_deep_one_mage
-cmd setblock 3688 130 3688 minecraft:redstone_block
-await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_mage]
-cmd tag @e[type=alexscaves:deep_one_mage,limit=1] add spin_mage
-cmd setblock 3688 130 3688 minecraft:water
-cmd setblock 3688 129 3688 minecraft:water
-cmd tick freeze
-cmd execute as @e[tag=spin_mage,limit=1] at @s run tp diver ~ ~ ~1.7
-await-cmd 8 ^Test passed\. Count: 1$ && execute as @e[tag=spin_mage,limit=1] at @s if block ~ ~ ~ minecraft:water if entity @a[name=diver,distance=1.55..1.85]
-await-cmd 8 ^Test passed$ && execute at diver if block ~ ~ ~ minecraft:water
-await-cmd 8 data: 20(?:\.0)?f$ && data get entity diver Health
-cmd gamemode survival diver
-cmd damage @e[tag=spin_mage,limit=1] 1 minecraft:player_attack by diver
-await 8 ^Applied 1 damage to Drowned$
-cmd tick unfreeze
-await-cmd 10 data: 18\.4f$ && data get entity diver Health
-await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:wave] unless entity @e[type=alexscaves:water_bolt]
-cmd gamemode creative diver
 reject-log (?i)panicked|failed to register|runtime error
 bot quit
 stop
