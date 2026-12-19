@@ -33,6 +33,7 @@ mod sleeping;
 mod stack_effects;
 mod storage_config;
 mod tank;
+mod templates;
 mod tier_config;
 mod tool_mappings;
 mod tool_swapper;
@@ -541,6 +542,8 @@ struct Store {
     groups: BTreeMap<u64, linked::Group>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     access: BTreeMap<u64, recovery::Access>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    templates: BTreeMap<String, templates::PlayerTemplates>,
 }
 
 /// Retain the exact item stack, not just its storage id: the placed wrapper
@@ -1336,6 +1339,7 @@ struct ActiveView {
     choices: Option<Vec<processing::Choice>>,
     anvil_preview: Option<crafting::AnvilResult>,
     projection: Vec<Stack>,
+    templates: Option<templates::Screen>,
 }
 impl ActiveView {
     fn displayed_child(&self, context: Context, slot: usize) -> Option<&Stack> {
@@ -1422,6 +1426,7 @@ static ACTIVE: TrackedMap<u64, ActiveView> = TrackedMap::new();
 enum Destination {
     Page(u8),
     RefreshFilter(u8),
+    Templates(templates::View),
     Child(usize),
     HoveredChild(usize, u64),
     Parent,
@@ -1534,6 +1539,7 @@ fn rename_from_screen(world: World<'_>, context: &[u8], name: &str) {
 fn placed_destination_supported(page: u8, destination: Destination) -> bool {
     match destination {
         Destination::Page(page) | Destination::RefreshFilter(page) => placed_page_supported(page),
+        Destination::Templates(_) => true,
         Destination::Child(_) => (SELECTOR..SELECTOR + UPGRADES).contains(&page),
         Destination::HoveredChild(_, _) => page < UPGRADES,
         Destination::Parent => true,
@@ -3002,6 +3008,13 @@ fn open(
                 return Err("This page is not available for a placed backpack.");
             }
             match destination {
+                Destination::Templates(_) => Ok((
+                    context.bag,
+                    context.carrier_tier(),
+                    templates::PAGE,
+                    context.parent,
+                    false,
+                )),
                 Destination::Page(page) | Destination::RefreshFilter(page) => Ok((
                     context.bag,
                     context.link.map_or(context.tier, |link| link.carrier_tier),
@@ -3453,6 +3466,13 @@ fn open(
         player.action_bar(message);
         return false;
     }
+    let template_view = match request {
+        OpenRequest::From {
+            destination: Destination::Templates(view),
+            ..
+        } => Some(view),
+        _ => None,
+    };
     let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
     let catcher_page = mob_catcher::menu_page(page);
     let choice_page = processing::is_choice_page(page);
@@ -3484,6 +3504,7 @@ fn open(
         page
     };
     if page > UPGRADES
+        && template_view.is_none()
         && !selector
         && page != processing::PAGE
         && !choice_page
@@ -3521,6 +3542,10 @@ fn open(
     if link.is_some() && parent.is_some() {
         return false;
     }
+    let owner_templates = template_view
+        .and_then(|_| store.templates.get(&templates::player_key(owner.uuid)))
+        .cloned()
+        .unwrap_or_default();
     let canonical = store.canonical(bag_id);
     let Some(bag) = store.bags.get_mut(&canonical) else {
         return false;
@@ -3552,7 +3577,8 @@ fn open(
         return false;
     }
     if !bag.grow(tier)
-        || (jukebox_index.is_none()
+        || (template_view.is_none()
+            && jukebox_index.is_none()
             && tank_slot.is_none()
             && battery_slot.is_none()
             && xp_slot.is_none()
@@ -3622,7 +3648,11 @@ fn open(
     if pump_slot.is_some() && pump_state.is_none() {
         return false;
     }
-    let contents = if xp_slot.is_some() || pump_slot.is_some() || catcher_page.is_some() {
+    let contents = if template_view.is_some()
+        || xp_slot.is_some()
+        || pump_slot.is_some()
+        || catcher_page.is_some()
+    {
         &[][..]
     } else if let Some((_, state)) = &smelting_state {
         state.slots.as_slice()
@@ -3725,7 +3755,11 @@ fn open(
     ];
     let mut stacks = vec![None; SLOTS];
     let mut controls = Vec::new();
-    if let Some(choices) = &choices {
+    let template_screen =
+        template_view.map(|v| templates::Screen::new(v, &owner_templates, bag.items.len()));
+    if let Some(screen) = &template_screen {
+        screen.draw(bag.items.len(), &mut stacks, &mut controls);
+    } else if let Some(choices) = &choices {
         for (slot, choice) in choices.iter().enumerate() {
             stacks[slot] = Some(choice.result.clone());
             controls.push(Control {
@@ -4087,6 +4121,8 @@ fn open(
         } else {
             control(49, SORT_MODE, "minecraft:comparator");
         }
+    } else if template_screen.is_some() {
+        // The template screen supplies its own controls.
     } else if selector {
         control(45, u64::from(storage_page), "minecraft:arrow");
     } else if tank_slot.is_some()
@@ -4274,6 +4310,7 @@ fn open(
         && catcher_page.is_none()
         && filter.is_none()
         && ctx.settings_page().is_none()
+        && template_screen.is_none()
         && tank_slot.is_none()
         && battery_slot.is_none()
         && xp_slot.is_none()
@@ -4306,6 +4343,13 @@ fn open(
             controls.push(Control { slot, tag });
             stacks[usize::from(slot)] = processing::icon(item, label);
         }
+    }
+    if ctx.settings_page().is_some() && !ctx.display_page() {
+        controls.push(Control {
+            slot: 48,
+            tag: templates::OPEN,
+        });
+        stacks[48] = processing::icon("minecraft:bookshelf", "Personal settings templates");
     }
     if let Some((_, settings, (filters::Kind::Magnet, advanced, _))) = &filter {
         for (slot, tag, item, label) in [
@@ -4679,6 +4723,8 @@ fn open(
                 |preview| format!("{} levels", preview.levels)
             )
         )
+    } else if let Some(screen) = &template_screen {
+        screen.title()
     } else if ctx.display_page() {
         let display = &bag.settings.display;
         format!(
@@ -4775,6 +4821,7 @@ fn open(
             .or_else(|| smith_preview.map(|preview| vec![preview])),
         anvil_preview,
         projection: stacks.clone(),
+        templates: template_screen.clone(),
         // The visible controls stand in for saved upgrades or nested bags.
         selector: if let Some((raw, _, _)) = &filter {
             Some(vec![Some(raw.to_vec())])
@@ -4982,6 +5029,18 @@ fn open(
                 screen,
                 anvil.name.as_deref().unwrap_or_default(),
                 rename_from_screen,
+            );
+        }
+        if let Some(view) = screen
+            && template_screen
+                .as_ref()
+                .is_some_and(templates::Screen::allows_name)
+        {
+            moddedmc_api::native_screen::text_input(
+                &player,
+                view,
+                "",
+                templates::save_named_from_screen,
             );
         }
         if let Ok(mut active) = ACTIVE.lock()
@@ -5251,8 +5310,14 @@ fn action(event: Action<'_>) {
         }
         return;
     }
+    if ctx.page == templates::PAGE {
+        templates::action(&event, ctx);
+        return;
+    }
     if let Some((memory, page)) = ctx.settings_page() {
-        if !ctx.display_page() && event.tag == u64::from(DISPLAY_PAGE + page) {
+        if !ctx.display_page() && event.tag == templates::OPEN {
+            templates::navigate(event.world, ctx, templates::View::List(0));
+        } else if !ctx.display_page() && event.tag == u64::from(DISPLAY_PAGE + page) {
             queue(
                 event.world,
                 ctx.owner,
