@@ -1452,20 +1452,11 @@ impl TrainRuntime {
                     )
                 },
                 |ids, point, power| {
-                    let awards: Vec<_> = ids
-                        .iter()
-                        .filter_map(|id| self.drivers.get(id))
-                        .flat_map(|driver| driver.crash_awards(world))
-                        .collect();
+                    for train in trains.iter().filter(|train| ids.contains(&train.id)) {
+                        award_crash(world, train, self.drivers.get(&train.id));
+                    }
                     if let Some(power) = power {
                         super::handcar_collision::explode(world, point, power);
-                    }
-                    if let (Some(entities), Some(&mobs)) = (ENTITIES.get(), INPUT.get()) {
-                        for (player, advancement) in awards {
-                            entities.with_entity(world, player, |player| {
-                                mobs.award_advancement(player, advancement, "0");
-                            });
-                        }
                     }
                 },
             );
@@ -1499,6 +1490,7 @@ impl TrainRuntime {
                     super::handcar_collision::explosion_power(first, second),
                 ));
                 for train in trains.iter_mut().filter(|train| ids.contains(&train.id)) {
+                    award_crash(world, train, self.drivers.get(&train.id));
                     if let Some(mut driver) = self.drivers.remove(&train.id) {
                         if driver.remote.is_none() {
                             crash_players.push(driver.player);
@@ -1766,6 +1758,31 @@ fn manual_motion_caps_curves_reverse_and_carried_throttle_independently() {
     assert_eq!(manual_speed_cap(2.0, Some(0.5), 1.0, false), 0.5);
     assert_eq!(manual_speed_cap(2.0, Some(0.5), 1.0, true), 0.125);
     assert_eq!(manual_speed_cap(2.0, Some(0.5), 0.03125, true), 0.0625);
+}
+
+/// Snapshot the actual carriage occupants before a crash detaches control,
+/// ejects passengers, or drops a portable train. An autonomous train may have
+/// riders even without a driver entry; a nearby player is not a passenger.
+fn award_crash(world: World<'_>, train: &Train, driver: Option<&Driver>) {
+    let (Some(entities), Some(&mobs)) = (ENTITIES.get(), INPUT.get()) else {
+        return;
+    };
+    let direct = driver.filter(|driver| driver.remote.is_none() && driver.keys(world).is_some());
+    let mut awards = train
+        .player_passenger_ids(world)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|id| direct.is_none_or(|driver| driver.player != *id))
+        .map(|id| (id, "create:train_crash"))
+        .collect::<HashSet<_>>();
+    if let Some(driver) = direct {
+        awards.extend(driver.crash_awards(world));
+    }
+    for (id, advancement) in awards {
+        entities.with_entity(world, id, |player| {
+            mobs.award_advancement(player, advancement, "0");
+        });
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
