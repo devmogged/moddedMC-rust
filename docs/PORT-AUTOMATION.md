@@ -175,6 +175,8 @@ foreach ($case in @("$fixture.txt", "$trial/reload.txt")) {
 
 The opt-in `--entity-restart` scenario tags each dispenser-spawned or summoned mob and checks identity, release attributes and duplicate counts after an ordinary stop, without a manual save. Duck and Seagull both passed. The separate Survival check spent one egg and saw the tagged Duck move outside its spawn area and survive restart. The reviewed proxy is a parrot: the chicken proxy lost flying speed on restart. Adult duck eye height uses the inherited 85% of 0.55; custom baby scaling, original flocking AI and artwork are not covered. Only the native package runs; the Java release still needs Architectury to run upstream.
 
+The MoAnimals snail bucket remains a separate constructor/interaction case: a MobBucketItem subclass and a linked creature are not enough to infer capture or release behavior.
+
 #### Food helpers and independent returns
 
 On Farmer's Delight 1.3.4, recognizing short literal effect helpers and named food conversions raises the source scan from 46 to 73 food profiles. With the matching provider's reviewed drink class, 26 additional item registrations resolve without changing previously recognized items. Alex's Caves 2.0.2 is unchanged, and a source-only replay without external providers leaves all four locked holdouts unchanged (including 37 registered Veggies Delight foods).
