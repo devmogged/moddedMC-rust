@@ -3,10 +3,14 @@ use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_YAW, vanilla_spawn_reason},
+    abi::{
+        EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW, UNLOADED_STATE,
+        vanilla_spawn_reason,
+    },
     content::{Content, World, WorldExtension},
     entities::{self, Entity},
     equipment::SpawnRandom,
+    mob_ai,
     mobs::{self, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
 };
 
@@ -17,6 +21,8 @@ use crate::{
 
 const BIOME: &str = "alexscaves:forlorn_hollows";
 const CORRODENT: &str = "alexscaves:corrodent";
+const VESPER_CEILING: &str = "alexscaves:vesper_birth_ceiling";
+const DOWN: u8 = 0;
 const POOL: [Spawn<'_>; 4] = [
     ground(UNDERZEALOT, SpawnCategory::Monster, 100, 1, 1),
     ground(CORRODENT, SpawnCategory::Monster, 90, 3, 4),
@@ -46,6 +52,7 @@ const fn ground(
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     for extension in [
         WorldExtension::MonsterSpawnDark,
+        WorldExtension::FaceSturdy,
         WorldExtension::Random,
         WorldExtension::RawBrightness,
         WorldExtension::SkyLight,
@@ -66,7 +73,12 @@ pub(crate) fn register(
     for entry in &POOL {
         native.add_spawn(reg, entry, rule)?;
     }
-    native.on_spawn_context(reg, UNDERZEALOT, natural_birth)
+    native.on_spawn_context(reg, UNDERZEALOT, natural_birth)?;
+    native.on_spawn_context(reg, GLOOMOTH, moth_birth)?;
+    native.on_spawn_context(reg, VESPER, vesper_birth)?;
+    mobs::require_behavior()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .configure_move_control(reg, VESPER, crate::mob_catalog::move_control)
 }
 
 pub(crate) fn owns(kind: &str) -> bool {
@@ -86,19 +98,145 @@ pub(crate) fn allows(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 }
 
 fn clear_column<const N: usize>(world: World<'_>, position: Pos) -> bool {
-    static AIR: OnceLock<[Option<u32>; 3]> = OnceLock::new();
-    let Some(content) = CONTENT.get() else {
+    let Some(air) = air_states() else {
         return false;
     };
-    let air = AIR.get_or_init(|| {
-        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id))
-    });
     let cells: [Pos; N] = std::array::from_fn(|i| Pos {
         y: position.y + i as i32,
         ..position
     });
     let mut states = [u32::MAX; N];
     world.read(&cells, &mut states) && states.into_iter().all(|state| air.contains(&Some(state)))
+}
+
+fn air_states() -> Option<&'static [Option<u32>; 3]> {
+    static AIR: OnceLock<[Option<u32>; 3]> = OnceLock::new();
+    let content = CONTENT.get()?;
+    Some(AIR.get_or_init(|| {
+        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id))
+    }))
+}
+
+fn is_air(world: World<'_>, pos: Pos) -> Option<bool> {
+    let air = air_states()?;
+    let mut state = [UNLOADED_STATE];
+    (world.read(&[pos], &mut state) && state[0] != UNLOADED_STATE)
+        .then(|| air.contains(&Some(state[0])))
+}
+
+fn birth_column(
+    start: Pos,
+    maximum: i32,
+    mut observe_air: impl FnMut(Pos) -> Option<bool>,
+) -> Option<(Pos, bool)> {
+    let mut pos = start;
+    for step in 0..=maximum {
+        let is_air = observe_air(pos)?;
+        if !is_air || step == maximum {
+            return Some((pos, is_air));
+        }
+        pos.y = pos.y.checked_add(1)?;
+    }
+    None
+}
+
+fn feet_cell(mob: Entity<'_>) -> Option<Pos> {
+    let [x, y, z] = mob.view()?.position.map(|axis| axis.floor() as i32);
+    Some(Pos { x, y, z })
+}
+
+fn centered(cell: Pos, height: f64) -> [f64; 3] {
+    [
+        f64::from(cell.x) + 0.5,
+        f64::from(cell.y) - height,
+        f64::from(cell.z) + 0.5,
+    ]
+}
+
+fn moth_birth(world: World<'_>, moth: Entity<'_>, reason: u32, mut random: SpawnRandom<'_>) {
+    if reason != vanilla_spawn_reason::NATURAL {
+        return;
+    }
+    let (Some(start), Some(extra), Ok(mobs)) = (feet_cell(moth), random.below(5), mobs::require())
+    else {
+        return;
+    };
+    // The released Gloomoth samples 3–7 steps and stops at the first
+    // non-air cell without choosing another column or a fixed height.
+    if let Some((end, _)) = birth_column(start, 3 + extra as i32, |pos| is_air(world, pos)) {
+        moth.set_position(centered(end, 0.0));
+        mobs.set_no_gravity(moth, true);
+    }
+}
+
+fn vesper_birth(world: World<'_>, vesper: Entity<'_>, reason: u32, _: SpawnRandom<'_>) {
+    if reason != vanilla_spawn_reason::NATURAL {
+        return;
+    }
+    let (Some(start), Some(body), Ok(mobs)) = (feet_cell(vesper), vesper.body(), mobs::require())
+    else {
+        return;
+    };
+    // The end cell may still be air at the 100-step limit. Air starts
+    // flight; a ceiling starts physical roosting beneath the cell.
+    let Some((end, open)) = birth_column(start, 100, |pos| is_air(world, pos)) else {
+        return;
+    };
+    vesper.set_position(centered(end, body.max[1] - body.min[1]));
+    mobs.set_no_gravity(vesper, true);
+    if !open {
+        let anchor = [end.x, end.y, end.z].map(i32::to_le_bytes).concat();
+        vesper.set_opaque_data(VESPER_CEILING, &anchor);
+    }
+}
+
+fn vesper_ceiling(vesper: Entity<'_>) -> Option<Pos> {
+    let field = vesper.opaque_data(VESPER_CEILING)?;
+    let field = <[u8; 12]>::try_from(field).ok()?;
+    Some(Pos {
+        x: i32::from_le_bytes(field[0..4].try_into().ok()?),
+        y: i32::from_le_bytes(field[4..8].try_into().ok()?),
+        z: i32::from_le_bytes(field[8..12].try_into().ok()?),
+    })
+}
+
+pub(crate) fn vesper_is_roosting(vesper: Entity<'_>) -> bool {
+    vesper_ceiling(vesper).is_some()
+}
+
+pub(crate) fn maintain_vesper_roost(world: World<'_>, vesper: Entity<'_>) {
+    let Some(anchor) = vesper_ceiling(vesper) else {
+        return;
+    };
+    let mounted = vesper.vehicle().is_some();
+    let combat = mob_ai::require().is_ok_and(|ai| ai.target(vesper).is_some());
+    let valid = world.face_sturdy(anchor, DOWN)
+        && [1, 2].into_iter().all(|offset| {
+            anchor
+                .y
+                .checked_sub(offset)
+                .is_some_and(|y| is_air(world, Pos { y, ..anchor }) == Some(true))
+        });
+    if mounted || combat || !valid {
+        vesper.set_opaque_data(VESPER_CEILING, &[]);
+        return;
+    }
+    let Some(view) = vesper.view() else { return };
+    if let Ok(mobs) = mobs::require() {
+        mobs.set_no_gravity(vesper, true);
+    }
+    // Let actual travel/collision hold the body against the ceiling.
+    // VesperEntity.tick damps motion and adds this small upward lift.
+    let motion = [
+        view.motion[0] * f64::from(0.1_f32),
+        view.motion[1] * f64::from(0.3_f32) + 0.08,
+        view.motion[2] * f64::from(0.1_f32),
+    ];
+    vesper.change(&EntityChange {
+        mask: SET_MOTION,
+        motion,
+        ..Default::default()
+    });
 }
 
 fn moth_light(world: World<'_>, position: Pos) -> bool {
@@ -149,5 +287,40 @@ fn natural_birth(world: World<'_>, parent: Entity<'_>, reason: u32, mut random: 
             });
         }
         added += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Pos, birth_column};
+
+    #[test]
+    fn release_birth_columns_stop_at_the_ceiling_the_bound_or_missing_terrain() {
+        let start = Pos {
+            x: 12,
+            y: -40,
+            z: 7,
+        };
+        let ceiling = Pos { y: -34, ..start };
+        assert_eq!(
+            birth_column(start, 100, |pos| Some(pos.y < ceiling.y)),
+            Some((ceiling, false))
+        );
+        assert_eq!(
+            birth_column(start, 100, |_| Some(true)),
+            Some((Pos { y: 60, ..start }, true))
+        );
+        assert_eq!(
+            birth_column(start, 3, |_| Some(true)),
+            Some((Pos { y: -37, ..start }, true))
+        );
+        assert_eq!(
+            birth_column(start, 7, |pos| Some(pos.y < ceiling.y)),
+            Some((ceiling, false))
+        );
+        assert_eq!(
+            birth_column(start, 100, |pos| (pos.y < -38).then_some(true)),
+            None
+        );
     }
 }

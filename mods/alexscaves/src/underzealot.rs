@@ -214,10 +214,15 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         None,
     )?;
     for kind in [GLOOMOTH, VESPER] {
+        let mode = if kind == GLOOMOTH {
+            mobs::carrier_behavior::ROOSTING
+        } else {
+            0
+        };
         mobs::require_lifecycle().map_err(missing)?.configure(
             reg,
             kind,
-            0,
+            mode,
             Some(crate::mob_catalog::tick),
             None,
         )?;
