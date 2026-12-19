@@ -55,6 +55,11 @@ cmd execute if entity @e[tag=ferrouslime_colony,nbt={attributes:[{id:"minecraft:
 cmd execute if entity @e[tag=ferrouslime_colony,nbt={attributes:[{id:"minecraft:max_health",base:30d}]}] run scoreboard players add #restored colony_hp 30
 cmd execute if entity @e[tag=ferrouslime_colony,nbt={attributes:[{id:"minecraft:max_health",base:40d}]}] run scoreboard players add #restored colony_hp 40
 await-cmd 10 Test passed && execute if score #restored colony_hp = #expected colony_hp
+# Registering another logical mob with the module-wide hurt trampoline must
+# not remove the colony's existing immunity to the native fall damage type.
+cmd data merge entity @e[tag=ferrouslime_colony,limit=1] {Health:13f}
+cmd damage @e[tag=ferrouslime_colony,limit=1] 17 minecraft:fall
+await-cmd 8 following entity data: 13(?:\.0)?f$ && data get entity @e[tag=ferrouslime_colony,limit=1] Health
 cmd kill @e[tag=ferrouslime_colony,limit=1]
 await-cmd 20 Test passed.*Count: 2 && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}]
 cmd tick freeze

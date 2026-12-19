@@ -176,7 +176,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             },
         )?;
     }
-    ai.on_hurt(registry, ID, |_, _, source, _| source != "minecraft:fall")?;
+    ai.on_hurt(registry, ID, crate::mob_catalog::before_hurt)?;
     mobs.on_spawn_context(registry, ID, spawned)?;
     mobs.on_death(registry, ID, death)?;
     mobs.on_death_tick(registry, ID, death_tick)?;
