@@ -13,6 +13,7 @@ use moddedmc_api::{
 pub(crate) const ID: &str = "alexscaves:gammaroach";
 const IRRADIATED: &str = "alexscaves:irradiated";
 const FED: &str = "alexscaves:gammaroach_fed";
+const CARGO: &str = "alexscaves:gammaroach_cargo";
 const RAM: &str = "alexscaves:gammaroach_ram";
 const SPRAY: &str = "alexscaves:gammaroach_spray";
 const SPRAY_READY: &str = "alexscaves:gammaroach_spray_ready";
@@ -36,6 +37,8 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     ] {
         entities.require_extension(extension)?;
     }
+    entities.require_extension(EntitiesExtension::EnemyClass)?;
+    entities.require_extension(EntitiesExtension::Carriers)?;
     let ai = mob_ai::require()?;
     ai.require_extension(MobAiExtension::Combat)?;
     ai.require_extension(MobAiExtension::DamageSource)?;
@@ -91,7 +94,7 @@ pub(crate) fn register(reg: &mut Registry<'_>, rule: SpawnRule) -> Result<(), Re
     mobs::require_lifecycle().map_err(invalid)?.configure(
         reg,
         ID,
-        0,
+        moddedmc_api::mobs::carrier_behavior::NON_CONTROLLING_MOB_RIDERS,
         Some(crate::mob_catalog::tick),
         None,
     )?;
@@ -221,10 +224,143 @@ fn prey(world: World<'_>, mob: Entity<'_>, ai: MobAi) -> Option<i32> {
 }
 
 #[derive(Default)]
-struct Ram;
+struct Ram {
+    pickup: Option<[u8; 16]>,
+    check_for_mobs: i32,
+    restored: bool,
+}
+
+fn cooperative_pickup(world: World<'_>, roach: Entity<'_>, target: Entity<'_>) -> Option<[u8; 16]> {
+    let api = entities::require().ok()?;
+    let mobs = mobs::require().ok()?;
+    let body = roach.body()?;
+    let here = roach.view()?.position;
+    let prey = target.view()?.position;
+    let inflate = [30., 12., 30.];
+    api.entities_matching(
+        world,
+        std::array::from_fn(|i| body.min[i] - inflate[i]),
+        std::array::from_fn(|i| body.max[i] + inflate[i]),
+        roach.id(),
+        moddedmc_api::entities::ENTITY_NON_LIVING,
+    )
+    .into_iter()
+    .filter_map(|id| {
+        api.with_entity(world, id, |candidate| {
+            if candidate.flags() & ENTITY_ALIVE == 0
+                || candidate.is_enemy() != Some(true)
+                || candidate.vehicle().is_some()
+                || crate::mob_catalog::logical_entity_id(candidate) == ID
+            {
+                return None;
+            }
+            let at = candidate.view()?.position;
+            let distance = crate::dinosaur_breeding::distance;
+            if distance(at, prey) <= 5. {
+                return None;
+            }
+            Some((id, distance(at, here), mobs.uuid(candidate)?))
+        })
+        .flatten()
+    })
+    .min_by(|(a, da, _), (b, db, _)| da.total_cmp(db).then(a.cmp(b)))
+    .map(|(_, _, uuid)| uuid)
+}
+
+enum PickupStage {
+    Carried,
+    Approaching,
+    Gone,
+}
+
+impl Ram {
+    fn carrying_pickup(&self, world: World<'_>, roach: Entity<'_>) -> bool {
+        let (Some(pickup), Ok(mobs)) = (self.pickup, mobs::require()) else {
+            return false;
+        };
+        mobs.by_uuid(world, &pickup)
+            .is_some_and(|id| mobs.passengers(roach).contains(&id))
+    }
+
+    fn release_pickup(&mut self, world: World<'_>, roach: Entity<'_>) -> bool {
+        let Some(pickup) = self.pickup else {
+            return true;
+        };
+        let (Ok(mobs), Ok(entities)) = (mobs::require(), entities::require()) else {
+            return false;
+        };
+        if let Some(id) = mobs.by_uuid(world, &pickup)
+            && mobs.passengers(roach).contains(&id)
+            && entities.with_entity(world, id, |enemy| {
+                enemy.vehicle() != Some(roach.id()) || enemy.stop_riding()
+            }) != Some(true)
+        {
+            return false;
+        }
+        if roach.opaque_data(CARGO).as_deref() == Some(pickup.as_slice())
+            && !roach.set_opaque_data(CARGO, &[])
+        {
+            return false;
+        }
+        self.pickup = None;
+        true
+    }
+
+    fn pickup_stage(&self, world: World<'_>, roach: Entity<'_>, ai: MobAi) -> PickupStage {
+        let (Some(pickup), Ok(mobs), Ok(entities), Some(here)) = (
+            self.pickup,
+            mobs::require(),
+            entities::require(),
+            roach.view(),
+        ) else {
+            return PickupStage::Gone;
+        };
+        let Some(id) = mobs.by_uuid(world, &pickup) else {
+            return PickupStage::Gone;
+        };
+        entities
+            .with_entity(world, id, |enemy| {
+                if enemy.vehicle() == Some(roach.id()) {
+                    return PickupStage::Carried;
+                }
+                if enemy.vehicle().is_some() || enemy.flags() & ENTITY_ALIVE == 0 {
+                    return PickupStage::Gone;
+                }
+                let (Some(other), Some(body)) = (enemy.view(), enemy.body()) else {
+                    return PickupStage::Gone;
+                };
+                ai.walk_to(roach, other.position, 1.);
+                ai.look_at(roach, other.position);
+                let width = body.max[0] - body.min[0];
+                if crate::dinosaur_breeding::distance(here.position, other.position) < 1.5 + width
+                    && enemy.start_riding(roach.id(), true)
+                {
+                    // The saved native seat outlives the run-local chase state.
+                    // Record only this goal's own rider, never an outside passenger.
+                    if roach.set_opaque_data(CARGO, &pickup) {
+                        enemy.hurt("minecraft:cactus", 1.);
+                    } else {
+                        enemy.stop_riding();
+                    }
+                }
+                PickupStage::Approaching
+            })
+            .unwrap_or(PickupStage::Gone)
+    }
+}
 
 impl StatefulGoal for Ram {
     fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        if !self.restored {
+            self.restored = true;
+            self.pickup = mob
+                .opaque_data(CARGO)
+                .and_then(|bytes| bytes.try_into().ok());
+        }
+        // A reconstructed or stopped goal has no chase to carry a mob for.
+        if !self.release_pickup(world, mob) {
+            return false;
+        }
         let Ok(ai) = mob_ai::require() else {
             return false;
         };
@@ -240,7 +376,11 @@ impl StatefulGoal for Ram {
             .is_some()
     }
 
-    fn stop(&mut self, _: World<'_>, mob: Entity<'_>) {
+    fn stop(&mut self, world: World<'_>, mob: Entity<'_>) {
+        if self.pickup.is_some() {
+            self.release_pickup(world, mob);
+            self.check_for_mobs = 20;
+        }
         if let Ok(ai) = mob_ai::require() {
             ai.stop(mob);
         }
@@ -262,12 +402,33 @@ impl StatefulGoal for Ram {
             let (Some(other), Some(body)) = (target.view(), target.body()) else {
                 return;
             };
+            self.check_for_mobs -= 1;
+            if self.check_for_mobs < 0
+                && let Some(delay) = world.random_int(100)
+            {
+                self.check_for_mobs = 120 + delay;
+                // Do not exchange the tracked lease out from under a live passenger.
+                if !self.carrying_pickup(world, mob)
+                    && let Some(candidate) = cooperative_pickup(world, mob, target)
+                {
+                    self.pickup = Some(candidate);
+                }
+            }
+            match self.pickup_stage(world, mob, ai) {
+                PickupStage::Approaching => return,
+                PickupStage::Gone => {
+                    self.release_pickup(world, mob);
+                }
+                PickupStage::Carried => {}
+            }
             ai.walk_to(mob, other.position, 1.);
             ai.look_at(mob, other.position);
             let width = body.max[0] - body.min[0];
-            if crate::dinosaur_breeding::distance(view.position, other.position) >= 1.5 + width
-                || phase(mob, SPRAY, now, SPRAY_TICKS).is_some()
-            {
+            if crate::dinosaur_breeding::distance(view.position, other.position) >= 1.5 + width {
+                return;
+            }
+            self.release_pickup(world, mob);
+            if phase(mob, SPRAY, now, SPRAY_TICKS).is_some() {
                 return;
             }
             if let Some(age) = phase(mob, RAM, now, RAM_TICKS) {
