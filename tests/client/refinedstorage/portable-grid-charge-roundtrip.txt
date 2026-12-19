@@ -89,6 +89,35 @@ cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:block_
 expect entity data: 47$
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[0]
 expect Found no elements matching
+# A different, empty placed battery gains exactly the FE a real neighboring
+# accumulator spends. Its first, already-open view must wake without paying
+# an opening fee and show both the new number and the newly reachable stock.
+client hotbar_select {"slot":2}
+cmd setblock 0 100 -5 refinedstorage:portable_grid
+cmd data merge block 0 100 -5 {stored:0L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ChargeWake:49}}},amount:3L}]}}}}}
+tick 12
+client look_at {"pos":[0.5,100.5,-4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,-5]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/container_id","equals":2}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 0 / 1000 FE"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd setblock 0 99 -5 createaddition:modular_accumulator
+tick 20
+cmd data merge block 0 99 -5 {EnergyContent:{energy:22}}
+tick 40
+cmd data get block 0 99 -5 EnergyContent.energy
+expect block data: 0$
+cmd data get block 0 100 -5 stored
+expect block data: 22L$
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/container_id","equals":2}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 22 / 1000 FE"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client screenshot {"name":"portable-grid-already-open-external-charge"}
 client assert_no_render_errors
 client disconnect
 stop

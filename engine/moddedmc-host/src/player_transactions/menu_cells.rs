@@ -163,8 +163,9 @@ pub unsafe extern "C" fn compare_menu_player(
     {
         return false;
     }
-    let Some(view) =
-        crate::inventory_menu::withdrawal_view(player, (edit.kind, edit.inventory), true)
+    let menu = (edit.kind, edit.inventory);
+    let Some(view) = crate::inventory_menu::withdrawal_view(player, menu, true)
+        .or_else(|| crate::inventory_menu::catalogue_result_view(player, menu))
     else {
         return false;
     };

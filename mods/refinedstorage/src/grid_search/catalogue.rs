@@ -176,7 +176,9 @@ pub(crate) fn open(
         Target::Fluid(_) => true,
         Target::Portable(grid) => grid.container_fluid(),
     };
+    let portable_items = matches!(&view.target, Target::Portable(grid) if grid.held_items());
     let portable_withdrawal = matches!(&view.target, Target::Portable(grid) if !grid.deposit);
+    let stock_cells = (1 << CAPACITY) - 1;
     let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     {
         let mut views = VIEWS.lock().ok()?;
@@ -201,14 +203,23 @@ pub(crate) fn open(
         || Some(layout.slots),
     );
     let opened = opened
-        && (!(portable_withdrawal || fluids)
+        && (!((portable_withdrawal && !portable_items) || fluids)
             || api
                 .result_actions
-                .allow(player, api.matrix_kind, id, (1 << CAPACITY) - 1))
-        && (!fluids
-            || api
-                .catalogue
-                .allow(player, api.matrix_kind, id, 1 << CAPACITY, 0, true));
+                .allow(player, api.matrix_kind, id, stock_cells))
+        && (!(fluids || portable_items)
+            || api.catalogue.allow(
+                player,
+                api.matrix_kind,
+                id,
+                if portable_items {
+                    stock_cells
+                } else {
+                    1 << CAPACITY
+                },
+                0,
+                true,
+            ));
     if opened && searchable {
         // Attaching the search field validates the menu a second time, still
         // before the server writes a held Grid's opening debit to its slot.
@@ -391,10 +402,20 @@ pub(crate) fn tick_placed(api: Runtime, world: World<'_>, now: u64) {
 }
 
 /// Called from the same validated ghost/catalogue hook as the wired Item Grid.
-pub(super) fn fluid_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
+pub(super) fn catalogue_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
     let Some(view) = get(ctx.inventory) else {
         return false;
     };
+    if let Target::Portable(grid) = &view.target
+        && grid.held_items()
+    {
+        if ctx.context == matrix_menu::context(ctx.inventory)
+            && view.valid(api, ctx.world, &ctx.player, false)
+        {
+            grid.held_item_click(api, ctx);
+        }
+        return true;
+    }
     let accepts = match &view.target {
         Target::Fluid(grid) => !grid.depleted(&ctx.player, &view.dimension),
         Target::Portable(grid) => grid.container_fluid(),
