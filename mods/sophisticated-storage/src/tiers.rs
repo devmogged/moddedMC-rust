@@ -1,6 +1,6 @@
 use fastnbt::Value;
 use moddedmc_api::{
-    RegistrationError, Registry,
+    Pos, RegistrationError, Registry,
     block_output::CellEdit,
     content::{EntitySnapshot, World},
     entities,
@@ -72,92 +72,277 @@ pub(crate) fn apply(
     if clicked.incarnation != snapshot.incarnation || clicked.state != snapshot.state {
         return Some(BlockUseResult::Fail);
     }
-    if (next_storage.slots <= storage.slots && next_storage.multiplier <= storage.multiplier)
-        || snapshot.state != event.state
-        || has_viewer(event.world, &container)
+    if snapshot.state != event.state {
+        return Some(BlockUseResult::Fail);
+    }
+    let result = apply_to(event, &container, storage, next_storage, &hand, stack, true);
+    if let Attempt::Refused(reason) = &result {
+        feedback(event, reason);
+    }
+    Some(if matches!(result, Attempt::Applied) {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    })
+}
+
+pub(crate) enum Attempt {
+    Applied,
+    Refused(String),
+    NotApplied,
+}
+
+pub(crate) fn feedback(event: &UseBlock<'_>, message: &str) {
+    event.action_bar(message);
+    if let Some(actor) = event.player
+        && let Some(player) = actor.as_player()
+        && let Ok(effects) = moddedmc_api::effects::require()
     {
+        let p = player.position();
+        effects.play_player_sound(
+            actor,
+            [p.x, p.y, p.z],
+            "minecraft:block.note_block.bass",
+            moddedmc_api::effects::SOUND_PLAYERS,
+            1.0,
+            0.7,
+        );
+    }
+}
+
+pub(crate) fn insufficient(stack: &Compound, cost: i32) -> Attempt {
+    let name = crate::names::player_item_name(stack)
+        .or_else(|| {
+            let (src, dst) = upgrade_path(crate::filters::item_id(stack)?)?;
+            let name = |tier| TIERS.iter().position(|t| *t == tier).map(|i| NAME[i]);
+            Some(format!("{} to {} Tier Upgrade", name(src)?, name(dst)?))
+        })
+        .unwrap_or_else(|| "Tier Upgrade".into());
+    Attempt::Refused(format!("Upgrading requires {cost} {name}s"))
+}
+
+struct Replacement<'a> {
+    pos: Pos,
+    old: &'a EntitySnapshot,
+    state: u32,
+    data: Vec<u8>,
+}
+
+impl Replacement<'_> {
+    fn cell(&self) -> CellEdit<'_> {
+        CellEdit {
+            position: self.pos,
+            state: self.old.state,
+            incarnation: self.old.incarnation,
+            expected: Some(&self.old.nbt),
+            replacement_state: self.state,
+            replacement: Some(&self.data),
+        }
+    }
+}
+
+fn replacements<'a>(
+    container: &'a Container,
+    storage: &Storage,
+    target: &Storage,
+) -> Option<Vec<Replacement<'a>>> {
+    // A linked bank owns its cargo in the archive, not in these shells.
+    if container.shared_bank().is_some() {
         return None;
     }
-    let paired = storage.family == Family::Chest && double_chests::is_double(snapshot.state);
-    if paired && container.other.is_none() {
-        return Some(BlockUseResult::Fail);
-    }
-    let Some(next_hand) = paid_hand(&hand, stack, if paired { 2 } else { 1 }, event.creative)
-    else {
-        return Some(BlockUseResult::Fail);
-    };
-    let destination = upgrade_state(snapshot.state, storage, next_storage)?;
     let mut inventory = container.inventory()?;
-    let Some(target_slots) = resize_inventory(
+    let slots = resize_inventory(
         &mut inventory,
         storage,
-        next_storage,
-        if container.other.is_some() { 2 } else { 1 },
-    ) else {
-        return Some(BlockUseResult::Fail);
+        target,
+        1 + usize::from(container.other.is_some()),
+    )?;
+    let mut cells = Vec::with_capacity(2);
+    if let Some((pos, old)) = &container.other {
+        let mut tail = Inventory::read_storage(&old.nbt, storage)?;
+        crate::upgrade_slots::retier(storage, target, tail.entity_data_mut())?;
+        tail.take_tail(&mut inventory, slots);
+        crate::upgrade_slots::save_inventory(target, tail.entity_data_mut(), slots);
+        cells.push(Replacement {
+            pos: *pos,
+            old,
+            state: upgrade_state(old.state, storage, target)?,
+            data: tail.encode_at(target.id, *pos)?,
+        });
+    }
+    cells.push(Replacement {
+        pos: container.position,
+        old: &container.snapshot,
+        state: upgrade_state(container.snapshot.state, storage, target)?,
+        data: inventory.encode_at(target.id, container.position)?,
+    });
+    Some(cells)
+}
+
+fn apply_to(
+    event: &UseBlock<'_>,
+    container: &Container,
+    storage: &Storage,
+    next: &Storage,
+    hand: &[u8],
+    stack: Compound,
+    direct: bool,
+) -> Attempt {
+    if next.slots <= storage.slots && next.multiplier <= storage.multiplier {
+        return Attempt::NotApplied;
+    }
+    if has_viewer(event.world, container) {
+        return Attempt::Refused("Close the storage before upgrading its tier".into());
+    }
+    let paired =
+        storage.family == Family::Chest && double_chests::is_double(container.snapshot.state);
+    if paired && container.other.is_none() {
+        return Attempt::NotApplied;
+    }
+    let cost = if paired { 2 } else { 1 };
+    let Some(remainder) = paid_hand(hand, stack.clone(), cost, event.creative) else {
+        return insufficient(&stack, cost);
     };
-    let committed = if let Some((other_pos, other)) = &container.other {
-        // Keep the Java menu's slot indices across the capacity increase.
-        let mut left = Inventory::read_storage(&other.nbt, storage)?;
-        if crate::upgrade_slots::retier(storage, next_storage, left.entity_data_mut()).is_none() {
-            return Some(BlockUseResult::Fail);
-        }
-        left.take_tail(&mut inventory, target_slots);
-        crate::upgrade_slots::save_inventory(next_storage, left.entity_data_mut(), target_slots);
-        let left_saved = left.encode_at(next_storage.id, *other_pos)?;
-        let right_saved = inventory.encode_at(next_storage.id, container.position)?;
-        let player = event.player?;
-        let slot = player.player_selected_slot()?;
-        let cells = [
-            CellEdit {
-                position: container.position,
-                state: container.snapshot.state,
-                incarnation: container.snapshot.incarnation,
-                expected: Some(&container.snapshot.nbt),
-                replacement_state: upgrade_state(container.snapshot.state, storage, next_storage)?,
-                replacement: Some(&right_saved),
-            },
-            CellEdit {
-                position: *other_pos,
-                state: other.state,
-                incarnation: other.incarnation,
-                expected: Some(&other.nbt),
-                replacement_state: upgrade_state(other.state, storage, next_storage)?,
-                replacement: Some(&left_saved),
-            },
-        ];
-        multi_entity_cas::require_player_replacement()
-            .ok()?
-            .replace(
-                event.world,
-                player,
-                &[SlotEdit {
-                    slot,
-                    expected: &hand,
-                    replacement: &next_hand,
-                }],
-                &cells,
-                None,
-            )
-    } else {
-        let next = inventory.encode_at(next_storage.id, event.position)?;
+    let Some(cells) = replacements(container, storage, next) else {
+        return Attempt::NotApplied;
+    };
+    let committed = if direct && cells.len() == 1 {
+        let cell = &cells[0];
         if event.creative {
             event
                 .world
-                .compare_replace_entity(event.position, snapshot, destination, Some(&next))
+                .compare_replace_entity(cell.pos, cell.old, cell.state, Some(&cell.data))
         } else {
-            event.compare_hand_block_state(&hand, &next_hand, snapshot, destination, &next)
+            event.compare_hand_block_state(hand, &remainder, cell.old, cell.state, &cell.data)
         }
-    };
-    if committed {
-        container.update_comparators(event.world);
-        if storage.is_limited() {
-            crate::limited_visual::changed(event.world, event.position);
-        }
-        Some(BlockUseResult::Success)
     } else {
-        Some(BlockUseResult::Fail)
+        let Some(player) = event.player else {
+            return Attempt::NotApplied;
+        };
+        let Some(slot) = (if event.main_hand {
+            player.player_selected_slot()
+        } else {
+            Some(40)
+        }) else {
+            return Attempt::NotApplied;
+        };
+        let Ok(operation) = multi_entity_cas::require_player_replacement() else {
+            return Attempt::NotApplied;
+        };
+        operation.replace(
+            event.world,
+            player,
+            &[SlotEdit {
+                slot,
+                expected: hand,
+                replacement: &remainder,
+            }],
+            &cells.iter().map(Replacement::cell).collect::<Vec<_>>(),
+            None,
+        )
+    };
+    if !committed {
+        return Attempt::NotApplied;
     }
+    container.update_comparators(event.world);
+    for cell in &cells {
+        crate::upgrade_visual::refresh(event.world, cell.pos);
+        if storage.is_limited() {
+            crate::limited_visual::changed(event.world, cell.pos);
+        }
+    }
+    Attempt::Applied
+}
+
+/// A controller use is never an ordinary deposit, even when no tier matches.
+/// Each member is a distinct purchase from the same physical hand, as upstream.
+pub(crate) fn controller(event: &UseBlock<'_>, clicked: &EntitySnapshot) -> Option<BlockUseResult> {
+    if !event.with_item {
+        return None;
+    }
+    let initial: Compound = fastnbt::from_bytes(&event.stack.read()?).ok()?;
+    let id = crate::filters::item_id(&initial)?;
+    upgrade_path(id)?;
+    let player = event.player?;
+    if !player.may_build()
+        || !player
+            .as_player()
+            .is_some_and(|actor| crate::within_storage_reach(&actor, event.position))
+    {
+        return Some(BlockUseResult::Fail);
+    }
+    let slot = if event.main_hand {
+        player.player_selected_slot()?
+    } else {
+        40
+    };
+    let mut failures = Vec::new();
+    let mut linked = Vec::new();
+    for pos in crate::controller::network(event.world, event.position, &clicked.nbt) {
+        let Some(raw) = player.player_inventory_stack(slot) else {
+            break;
+        };
+        let Some(stack) = crate::inventory::decode_stack(&raw) else {
+            break;
+        };
+        if crate::filters::item_id(&stack) != Some(id) {
+            break;
+        }
+        let result = if let Some(container) = Container::load(event.world, pos) {
+            let storage = container.storage;
+            if let Some(bank) = container.shared_bank() {
+                // Secondary endpoints are not upgrade targets in the release's
+                // getStorageTierUpgradePositions filter. Neither a joined pair
+                // nor a compressed shell is a one-cell archive transaction.
+                if !bank.is_primary()
+                    || container.other.is_some()
+                    || crate::compression::blocks_fallback(&container.snapshot.nbt)
+                {
+                    continue;
+                }
+                let Some(current) = crate::storage(container.snapshot.state) else {
+                    continue;
+                };
+                if target(current, &stack).is_none() {
+                    continue;
+                }
+                if has_viewer(event.world, &container) {
+                    Attempt::Refused("Close the storage before upgrading its tier".into())
+                } else {
+                    linked.push((container.position, container.snapshot.incarnation));
+                    continue;
+                }
+            } else {
+                let Some(next) = target(storage, &stack) else {
+                    continue;
+                };
+                if crate::compression::blocks_fallback(&container.snapshot.nbt) {
+                    continue;
+                }
+                apply_to(event, &container, storage, next, &raw, stack, false)
+            }
+        } else if let Some(result) = crate::tanks::controller_tier(event, pos, &raw, &stack) {
+            result
+        } else {
+            continue;
+        };
+        if let Attempt::Refused(reason) = result
+            && !failures.contains(&reason)
+        {
+            failures.push(reason);
+        }
+    }
+    if !linked.is_empty()
+        && let Some(remaining) = player.player_inventory_stack(slot)
+        && crate::inventory::decode_stack(&remaining)
+            .is_some_and(|s| crate::filters::item_id(&s) == Some(id))
+    {
+        crate::linked_storage::queue_controller(event, clicked, remaining, linked);
+    }
+    if !failures.is_empty() {
+        feedback(event, &failures.join("; "));
+    }
+    Some(BlockUseResult::Success)
 }
 
 pub(crate) fn target(storage: &Storage, stack: &Compound) -> Option<&'static Storage> {
@@ -243,7 +428,7 @@ fn block_id(tier: &str, storage: &Storage) -> Option<String> {
     })
 }
 
-fn has_viewer(world: World<'_>, container: &Container) -> bool {
+pub(crate) fn has_viewer(world: World<'_>, container: &Container) -> bool {
     let (Ok(entities), Ok(cursor), Some(&menu)) = (
         entities::require(),
         inventory_menu::require_cursor(),

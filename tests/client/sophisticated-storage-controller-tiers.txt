@@ -1,0 +1,92 @@
+# Stock Java: pay two real joined chests and one connected barrel through a Controller.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 10 158 10
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -3 9 149 9 minecraft:smooth_stone
+cmd fill -5 150 -3 9 156 9 minecraft:air
+cmd setworldspawn 3 150 1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:controller
+client camera {"pos":[2.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[2.5,149.99,3.5]}
+client hotbar_select {"slot":4}
+client-step 24 use {"ticks":1}
+client assert_model {"pos":[2,150,3],"expected":"sophisticatedstorage:block/controller"}
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:copper_chest 2
+client camera {"pos":[3.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[3.5,149.99,3.5]}
+client hotbar_select {"slot":5}
+client-step 24 use {"ticks":1}
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,149.99,3.5]}
+client hotbar_select {"slot":5}
+client-step 24 use {"ticks":1}
+cmd execute if block 3 150 3 sophisticatedstorage:copper_chest[type=left] if block 4 150 3 sophisticatedstorage:copper_chest[type=right] unless data entity TestClient Inventory[{Slot:5b}]
+expect ^Test passed$
+cmd data merge block 4 150 3 {Items:[{Slot:0b,id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{Bought:1}}}]}
+cmd data merge block 3 150 3 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:6,components:{"minecraft:custom_data":{Bought:2}}}]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:copper_to_iron_tier_upgrade[minecraft:custom_data={Bought:3}]
+client camera {"pos":[2.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[2.5,150.53,3.08]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.note_block.bass","since_tick":0}
+cmd execute if block 3 150 3 sophisticatedstorage:copper_chest[type=left] if block 4 150 3 sophisticatedstorage:copper_chest[type=right] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:1,components:{"minecraft:custom_data":{Bought:3}}}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.6 with sophisticatedstorage:copper_barrel
+client camera {"pos":[1.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[1.5,149.99,3.5]}
+client hotbar_select {"slot":6}
+client-step 24 use {"ticks":1}
+cmd execute if block 1 150 3 sophisticatedstorage:copper_barrel unless data entity TestClient Inventory[{Slot:6b}]
+expect ^Test passed$
+cmd data merge block 1 150 3 {Items:[{Slot:0b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{Bought:4}}}]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:copper_to_iron_tier_upgrade[minecraft:custom_data={Bought:3}] 4
+client camera {"pos":[2.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[2.5,150.53,3.08]}
+client hotbar_select {"slot":0}
+cmd gamemode adventure TestClient
+client-step 24 use {"ticks":1}
+cmd execute if block 3 150 3 sophisticatedstorage:copper_chest[type=left] if block 4 150 3 sophisticatedstorage:copper_chest[type=right] if block 1 150 3 sophisticatedstorage:copper_barrel if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:4,components:{"minecraft:custom_data":{Bought:3}}}]
+expect ^Test passed$
+cmd gamemode survival TestClient
+client-step 24 use {"ticks":1}
+cmd execute if block 3 150 3 sophisticatedstorage:iron_chest[type=left] if block 4 150 3 sophisticatedstorage:iron_chest[type=right] if block 1 150 3 sophisticatedstorage:iron_barrel if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:1,components:{"minecraft:custom_data":{Bought:3}}}]
+expect ^Test passed$
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,150.53,3.08]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":8}
+client close_screen
+client disconnect
+restart
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[1.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[1.5,150.53,3.08]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":7}
+client-step 14 slot_click {"slot":86,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{Bought:4}}}] unless data block 1 150 3 Items[0]
+expect ^Test passed$
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

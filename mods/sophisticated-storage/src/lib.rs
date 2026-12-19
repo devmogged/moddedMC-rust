@@ -458,12 +458,16 @@ impl View {
     }
 
     fn reachable(self, player: &Player<'_>) -> bool {
-        let player = player.position();
-        let dx = player.x - f64::from(self.position.x) - 0.5;
-        let dy = player.y - f64::from(self.position.y) - 0.5;
-        let dz = player.z - f64::from(self.position.z) - 0.5;
-        dx * dx + dy * dy + dz * dz <= BLOCK_REACH_SQUARED
+        within_storage_reach(player, self.position)
     }
+}
+
+fn within_storage_reach(player: &Player<'_>, position: Pos) -> bool {
+    let p = player.position();
+    let dx = p.x - f64::from(position.x) - 0.5;
+    let dy = p.y - f64::from(position.y) - 0.5;
+    let dz = p.z - f64::from(position.z) - 0.5;
+    dx * dx + dy * dy + dz * dz <= BLOCK_REACH_SQUARED
 }
 
 fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
@@ -481,6 +485,16 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
         };
     };
     if packing::is_packed_bytes(&snapshot.nbt) {
+        if event.with_item
+            && event
+                .stack
+                .read()
+                .and_then(|raw| inventory::decode_stack(&raw))
+                .is_some_and(|stack| tiers::target(storage, &stack).is_some())
+        {
+            tiers::feedback(event, "Unpack the storage before upgrading its tier");
+            return BlockUseResult::Fail;
+        }
         return if event.with_item && (event.main_hand || storage.is_limited()) {
             BlockUseResult::Fail
         } else {
