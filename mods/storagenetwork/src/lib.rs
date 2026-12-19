@@ -123,6 +123,7 @@ pub(crate) struct Runtime {
     cursor: Cursor,
     linked: containers::LinkedInventoryTransfer,
     machines: containers::LinkedItemTransfer,
+    carried: containers::CarriedInventoryTransfer,
     remote_items: containers::LinkedItemActions,
     kind: MenuKind,
     chunkload: chunkload::Registered,
@@ -202,6 +203,7 @@ impl Mod for StorageNetwork {
             cursor: inventory_menu::require_cursor()?,
             linked: containers::require_linked_inventory_transfer()?,
             machines: containers::require_linked_item_transfer()?,
+            carried: containers::require_carried_inventory_transfer()?,
             remote_items: containers::require_linked_item_actions()?,
             items: items::require()?,
             item_defaults: items::require_defaults()?,
@@ -377,6 +379,7 @@ impl Mod for StorageNetwork {
                 cursor: early.cursor,
                 linked: early.linked,
                 machines: early.machines,
+                carried: early.carried,
                 remote_items: early.remote_items,
                 kind,
                 chunkload,
@@ -412,6 +415,7 @@ struct Early {
     cursor: Cursor,
     linked: containers::LinkedInventoryTransfer,
     machines: containers::LinkedItemTransfer,
+    carried: containers::CarriedInventoryTransfer,
     remote_items: containers::LinkedItemActions,
     items: Items,
     item_defaults: ItemDefaults,
@@ -1398,18 +1402,22 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(api) = RUNTIME.get().copied() else {
         return BlockUseResult::Fail;
     };
-    if !ctx.main_hand {
-        return BlockUseResult::Pass;
-    }
     let Some((def, _)) = blocks::kind(api.content, ctx.state) else {
         return BlockUseResult::Pass;
     };
+    let drawer = def.id == "storagenetwork:drawer";
+    if !ctx.main_hand && !(drawer && ctx.with_item) {
+        return BlockUseResult::Pass;
+    }
     // A right-click callback can race block removal/replacement. Bind this action to the
     // currently loaded block identity before touching any attached inventory or saved policy.
     if !is_current_block(api, ctx.world, ctx.position, def.id) {
         return BlockUseResult::Fail;
     }
-    let Some(player) = ctx.player.and_then(|entity| entity.as_player()) else {
+    let Some(entity) = ctx.player else {
+        return BlockUseResult::Fail;
+    };
+    let Some(player) = entity.as_player() else {
         return BlockUseResult::Fail;
     };
     if matches!(def.role, Role::Cradle | Role::Receiver) {
@@ -1425,86 +1433,9 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Fail
         };
     }
-    if def.id == "storagenetwork:drawer" {
+    if drawer {
         if ctx.with_item && ctx.stack.count() > 0 {
-            let Some(original) = ctx.stack.read() else {
-                return BlockUseResult::Fail;
-            };
-            let Some(item) = stack::Stack::parse(&original) else {
-                return BlockUseResult::Fail;
-            };
-            let Ok(_guard) = OPERATIONS.lock() else {
-                return BlockUseResult::Fail;
-            };
-            let Some(mut policy) = filter::load(ctx.world, ctx.position, def.id) else {
-                return BlockUseResult::Fail;
-            };
-            // Upstream only imprints normally stackable items. The imprint is
-            // one ghost item; the real held item remains in the player's hand.
-            let stackable = api
-                .stacks
-                .info(&original)
-                .is_some_and(|info| info.max_count > 1);
-            if ctx.sneaking || policy.patterns.is_empty() {
-                if !stackable {
-                    ctx.action_bar("Storage Drawer only imprints stackable items");
-                    return BlockUseResult::Success;
-                }
-                let Some(locked_raw) = item.with_count(1) else {
-                    return BlockUseResult::Fail;
-                };
-                let Some(locked) = stack::Stack::parse(&locked_raw) else {
-                    return BlockUseResult::Fail;
-                };
-                if !filter::update(ctx.world, ctx.position, def.id, |stored| {
-                    stored.patterns.clear();
-                    stored.patterns.push(locked.clone());
-                    true
-                }) {
-                    return BlockUseResult::Fail;
-                }
-                if ctx.sneaking {
-                    ctx.action_bar("Storage Drawer imprinted without consuming item");
-                    return BlockUseResult::Success;
-                }
-                policy.patterns.clear();
-                policy.patterns.push(locked);
-            }
-            let Some(locked) = policy.patterns.first() else {
-                return BlockUseResult::Fail;
-            };
-            if item.id != locked.id {
-                ctx.action_bar("Storage Drawer is imprinted with a different item");
-                return BlockUseResult::Success;
-            }
-            let Ok(net) = graph(api, ctx.world, ctx.position) else {
-                ctx.action_bar("Connect drawer to a unique root and storage link");
-                return BlockUseResult::Success;
-            };
-            let Some(left) = inventory::insert_links(&live(api, ctx.world), &net, &original, false)
-            else {
-                return BlockUseResult::Fail;
-            };
-            let remaining = if left.is_empty() {
-                0
-            } else {
-                let Some(rest) = stack::Stack::parse(&left) else {
-                    return BlockUseResult::Fail;
-                };
-                if !rest.same_item(&item) || rest.count > item.count {
-                    return BlockUseResult::Fail;
-                }
-                rest.count
-            };
-            let accepted = item.count - remaining;
-            if accepted > 0 {
-                comparator::mark_root(&net.root);
-            }
-            if !ctx.creative {
-                ctx.stack.shrink(accepted);
-            }
-            ctx.action_bar(&format!("Drawer stored {accepted} items"));
-            return BlockUseResult::Success;
+            return drawer::use_held(api, ctx, entity, &player);
         }
         if ctx.with_item {
             return BlockUseResult::TryEmptyHand;

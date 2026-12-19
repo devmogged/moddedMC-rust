@@ -1,0 +1,66 @@
+# Real stock Survival right-clicks: the first pays only its held stack, the
+# second spends matching hotbar and carried stock, never the offhand.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setworldspawn 0 150 -3
+cmd setblock 0 150 1 storagenetwork:master
+cmd setblock 1 150 1 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 2 150 1 minecraft:barrel
+cmd setblock 0 150 0 storagenetwork:drawer[facing=north]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":26}
+client look_at {"pos":[0.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={DrawerStock:1}] 4
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={DrawerStock:2}] 7
+cmd item replace entity TestClient inventory.0 with minecraft:iron_ingot[minecraft:custom_data={DrawerStock:3}] 11
+cmd item replace entity TestClient weapon.offhand with minecraft:iron_ingot[minecraft:custom_data={DrawerStock:4}] 5
+client hotbar_select {"slot":0}
+client-step 12 wait_ticks {"ticks":10}
+# Keep world time held between actual mouse gestures; client input still ticks.
+client use {"ticks":1}
+# Wait for the durable transfer to publish without advancing the frozen world clock.
+client wait_ticks {"ticks":12}
+cmd execute as TestClient unless data entity @s Inventory[{Slot:0b}] if data entity @s Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{DrawerStock:2}}}] if data entity @s Inventory[{Slot:9b,id:"minecraft:iron_ingot",count:11,components:{"minecraft:custom_data":{DrawerStock:3}}}] run say DRAWER_SINGLE_PAID
+expect DRAWER_SINGLE_PAID
+cmd execute if data block 2 150 1 Items[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{DrawerStock:1}}}] run say DRAWER_SINGLE_STOCK
+expect DRAWER_SINGLE_STOCK
+client hotbar_select {"slot":1}
+client wait_ticks {"ticks":6}
+client use {"ticks":1}
+# Wait for the durable transfer to publish without advancing the frozen world clock.
+client wait_ticks {"ticks":12}
+cmd execute if data block 2 150 1 Items[{id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{DrawerStock:2}}}] run say DRAWER_SECOND_USE_REACHED
+expect DRAWER_SECOND_USE_REACHED
+cmd execute as TestClient unless data entity @s Inventory[{Slot:1b}] unless data entity @s Inventory[{Slot:9b}] if data entity @s Inventory[{Slot:-106b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{DrawerStock:4}}}] run say DRAWER_SWEEP_PAID
+expect DRAWER_SWEEP_PAID
+cmd execute if data block 2 150 1 Items[{id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{DrawerStock:2}}}] if data block 2 150 1 Items[{id:"minecraft:iron_ingot",count:11,components:{"minecraft:custom_data":{DrawerStock:3}}}] run say DRAWER_SWEEP_STOCK
+expect DRAWER_SWEEP_STOCK
+client-step 25 wait_ticks {"ticks":25}
+client-step 20 assert_world_text {"text":"22","visible":true}
+client screenshot {"name":"drawer-survival-bulk-deposit","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":26}
+client-step 25 wait_ticks {"ticks":25}
+client-step 20 assert_world_text {"text":"22","visible":true}
+cmd execute as TestClient unless data entity @s Inventory[{Slot:0b}] unless data entity @s Inventory[{Slot:1b}] unless data entity @s Inventory[{Slot:9b}] if data entity @s Inventory[{Slot:-106b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{DrawerStock:4}}}] run say DRAWER_COLD_HANDS
+expect DRAWER_COLD_HANDS
+cmd execute if data block 2 150 1 Items[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{DrawerStock:1}}}] if data block 2 150 1 Items[{id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{DrawerStock:2}}}] if data block 2 150 1 Items[{id:"minecraft:iron_ingot",count:11,components:{"minecraft:custom_data":{DrawerStock:3}}}] run say DRAWER_COLD_TOTALS
+expect DRAWER_COLD_TOTALS
+client screenshot {"name":"drawer-survival-bulk-cold","hide_hud":true}
+client disconnect
+stop
