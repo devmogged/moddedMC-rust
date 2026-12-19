@@ -28,7 +28,7 @@ use crate::{
     autocrafting::now_millis,
     disk::{self, Disk},
     energy,
-    fluid_storage::{self, ContainerMove, ContainerSource},
+    fluid_storage::{self, ContainerMove, ContainerSource, FluidClick},
     grid_preferences,
     grid_search::{
         self,
@@ -664,7 +664,7 @@ impl Grid {
             quick_move: true,
         };
         let _ = ctx.player.with_entity_context(|_, entity| {
-            self.container_click(api, &action, entity, source, None)
+            self.container_click(api, &action, entity, source, None, FluidClick::Entire)
         });
     }
 
@@ -675,6 +675,7 @@ impl Grid {
         entity: Entity<'_>,
         source: ContainerSource<'_>,
         record: Option<&fluid_storage::Record>,
+        gesture: FluidClick,
     ) -> Option<()> {
         let world = ctx.world;
         let carrier = self.carrier.live(api, world, entity, &ctx.player)?;
@@ -683,7 +684,7 @@ impl Grid {
         if !state.active(creative, carrier.signal(world)) {
             return None;
         }
-        let movement = ContainerMove::inspect(source.observed(), record)?;
+        let movement = ContainerMove::inspect(source.observed(), record, gesture)?;
         let (amount, replacement, mut disk) = movement.prepare(|amount| {
             let mut disk = disk::load_cartridge(state.disk.as_ref()?)?;
             let moved = fluid_storage::change_disk(
@@ -913,9 +914,26 @@ impl Grid {
     }
 
     pub fn action(&self, api: Runtime, ctx: &Action<'_>, page: &Page) {
+        let _ = ctx.player.with_entity_context(|_, entity| {
+            self.handle(api, ctx, entity, page, FluidClick::Entire)
+        });
+    }
+
+    pub(crate) fn fluid_catalogue_action(
+        &self,
+        api: Runtime,
+        ctx: &Action<'_>,
+        page: &Page,
+        slot: usize,
+        mode: FluidClick,
+    ) {
+        let action = Action {
+            tag: CONTENT + slot as u64,
+            ..*ctx
+        };
         let _ = ctx
             .player
-            .with_entity_context(|_, entity| self.handle(api, ctx, entity, page));
+            .with_entity_context(|_, entity| self.handle(api, &action, entity, page, mode));
     }
 
     fn handle(
@@ -924,6 +942,7 @@ impl Grid {
         ctx: &Action<'_>,
         entity: Entity<'_>,
         shown: &Page,
+        gesture: FluidClick,
     ) -> Option<()> {
         let world = ctx.world;
         let cursor = if !self.deposit && ctx.tag >= CONTENT {
@@ -950,6 +969,7 @@ impl Grid {
                         physical: None,
                     },
                     record,
+                    gesture,
                 );
             }
             return None;
@@ -1089,7 +1109,10 @@ impl Grid {
                     deliver(api, world, entity, &carrier, &state, &item, true)?
                 }
                 Entry::Fluid(record) => {
-                    if ctx.quick_move || !cursor.is_empty() {
+                    if u64::from(gesture.available(record.amount)) < fluid_storage::BUCKET
+                        || ctx.quick_move
+                        || !cursor.is_empty()
+                    {
                         return None;
                     }
                     withdraw_bucket(api, world, entity, &carrier, state, &record.resource)?

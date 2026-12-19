@@ -9,7 +9,7 @@ cmd fill -6 150 -6 6 154 6 minecraft:air
 cmd setblock 0 150 1 refinedstorage:grid
 cmd setblock 0 150 0 refinedstorage:creative_controller
 cmd setblock 1 150 0 refinedstorage:64b_fluid_storage_block
-cmd data merge block 1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:63607L}]}}
+cmd data merge block 1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:63607L},{id:"railways:paint",components:{Color:"red"},amount:375L}]}}
 botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode survival tester
@@ -18,10 +18,22 @@ await Teleported tester
 cmd item replace entity tester hotbar.0 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,Marker:71}]
 cmd item replace entity tester hotbar.1 with railways:empty_paint_pitcher[minecraft:custom_data={Marker:72}]
 cmd item replace entity tester hotbar.2 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:2,Marker:73}]
+cmd item replace entity tester hotbar.5 with railways:empty_paint_pitcher[minecraft:custom_data={Marker:75}]
 bot hotbar 8
 bot use 0 150 1 south
 bot expect inventory-within 10 slot 48 minecraft:water_bucket 1
 bot inventory-click 48 left
+bot expect inventory-within 10 slot 0 minecraft:bucket 1
+bot inventory-click 86 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+bot inventory-click 0 right
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await-cmd 8 ^Test passed && execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:250L}]
+# The live 375 mB half offers 187.5 mB, so the Pitcher takes one real 125 mB level.
+# A normal withdrawal then pays the remaining two levels into the same marked pitcher.
+bot inventory-click 0 left
+bot inventory-click 86 left
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:5b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:3,Marker:75}}}] unless data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint"}]
 bot expect inventory-within 10 slot 0 minecraft:lava_bucket 1
 # Exact physical hotbar.0: 500 ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ 125; no whole-bucket rounding.
 bot inventory-click 81 shift-left

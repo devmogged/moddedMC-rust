@@ -203,7 +203,7 @@ pub(crate) fn open(
         || Some(layout.slots),
     );
     let opened = opened
-        && (!((portable_withdrawal && !portable_items) || fluids)
+        && (!(portable_withdrawal && !portable_items && !fluids)
             || api
                 .result_actions
                 .allow(player, api.matrix_kind, id, stock_cells))
@@ -212,10 +212,10 @@ pub(crate) fn open(
                 player,
                 api.matrix_kind,
                 id,
-                if portable_items {
-                    stock_cells
+                if fluids {
+                    stock_cells | (1 << CAPACITY)
                 } else {
-                    1 << CAPACITY
+                    stock_cells
                 },
                 0,
                 true,
@@ -428,6 +428,30 @@ pub(super) fn catalogue_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
             match &view.target {
                 Target::Fluid(grid) => grid.shift_container(api, ctx),
                 Target::Portable(grid) => grid.shift_container(api, ctx),
+            }
+        } else if matches!(ctx.kind, GhostClickKind::Pickup | GhostClickKind::QuickMove)
+            && ctx.button <= 1
+            && let Some(slot) = ctx.slot.filter(|&s| s < CAPACITY)
+        {
+            let gesture = if ctx.button == 1 {
+                fluid_storage::FluidClick::Right
+            } else {
+                fluid_storage::FluidClick::Entire
+            };
+            let action = Action {
+                player: ctx.player,
+                world: ctx.world,
+                inventory: ctx.inventory,
+                tag: 0,
+                quick_move: ctx.kind == GhostClickKind::QuickMove,
+            };
+            match &view.target {
+                Target::Fluid(grid) => {
+                    grid.catalogue_action(api, &action, &view.page, &view.dimension, slot, gesture)
+                }
+                Target::Portable(grid) => {
+                    grid.fluid_catalogue_action(api, &action, &view.page, slot, gesture)
+                }
             }
         } else if ctx.kind == GhostClickKind::Pickup
             && ctx.slot == Some(CAPACITY)
