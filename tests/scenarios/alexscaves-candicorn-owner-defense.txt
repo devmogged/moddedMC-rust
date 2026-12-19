@@ -43,9 +43,12 @@ cmd setblock 1032 150 1030 minecraft:dispenser[facing=south]
 cmd item replace block 1032 150 1030 container.0 with alexscaves:spawn_egg_candicorn
 cmd setblock 1032 151 1030 minecraft:redstone_block
 await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1032.5 150 1031.5 if entity @e[type=minecraft:horse,nbt={data:{moddedmc:{mob:"alexscaves:candicorn"}}},distance=..2]
-cmd data merge entity @e[type=minecraft:horse,nbt={data:{moddedmc:{mob:"alexscaves:candicorn"}}},limit=1] {PersistenceRequired:1b,Tags:["candy_charge"],Tame:1b,Owner:[I;-1261719165,-973326754,-1588483595,1320720137]}
+cmd data merge entity @e[type=minecraft:horse,nbt={data:{moddedmc:{mob:"alexscaves:candicorn"}}},limit=1] {NoAI:1b,PersistenceRequired:1b,Tags:["candy_charge"],Tame:1b,Owner:[I;-1261719165,-973326754,-1588483595,1320720137]}
 cmd setblock 1032 151 1030 minecraft:air
 cmd setblock 1032 150 1030 minecraft:air
+# Anchor only the authored starting layout. The actual attack and charge use
+# active native AI; no movement, target, damage or payload is injected.
+cmd tp @e[tag=candy_charge,limit=1] 1032.5 150 1031.5
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[tag=candy_charge,type=minecraft:horse,nbt={Tame:1b,Owner:[I;-1261719165,-973326754,-1588483595,1320720137],data:{moddedmc:{mob:"alexscaves:candicorn"}}}]
 cmd summon minecraft:cow 1041.5 150 1031.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["candy_far"]}
 cmd attribute @e[tag=candy_far,limit=1] minecraft:max_health base set 80
@@ -64,6 +67,7 @@ cmd tp keeper 1041.5 150 1029.5 0 0
 await 15 \[bot\] teleported to .*1041\.5.*1029\.5
 wait 1
 await-cmd 5 following entity data: 80f$ && data get entity @e[tag=candy_far,limit=1] Health
+cmd data merge entity @e[tag=candy_charge,limit=1] {NoAI:0b}
 bot attack minecraft:cow 1041.5 150 1031.5
 await 10 \[bot\] did: attack minecraft:cow
 await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1041.5 150 1031.5 if entity @e[tag=candy_charge,distance=..3]
