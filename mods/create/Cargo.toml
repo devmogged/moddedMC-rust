@@ -10,6 +10,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+moddedmc-block-components = { path = "../../shared/block-components" }
 moddedmc-recipe-conditions = { path = "../../shared/recipe-conditions" }
 moddedmc-processing-ingredients = { path = "../../shared/processing-ingredients" }
 moddedmc-processing-results = { path = "../../shared/processing-results" }

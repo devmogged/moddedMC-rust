@@ -184,9 +184,10 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
         if (index >= 0 && index < roles.length) {
             int role = roles[index];
             if (role == NativeScreens.CONTROL || role == NativeScreens.CURSOR_CONTROL) {
-                if (role == NativeScreens.CONTROL && action == ContainerInput.QUICK_MOVE && button == 0
+                if (action == ContainerInput.QUICK_MOVE && button == 0
                         && (state.disabled() & (1L << index)) == 0 && menu.getCarried().isEmpty()) {
-                    // Only server-authorized recipe controls can handle a quick move.
+                    // Result controls can also accept a matching carried stack on ordinary click.
+                    // For either role only an explicitly registered result handles this quick move on the server.
                     super.slotClicked(slot, index, button, action);
                     return;
                 }

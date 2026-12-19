@@ -35,6 +35,7 @@ mod portable_grid;
 mod processing;
 mod regulator;
 mod relay;
+mod release_block_components;
 mod release_catalog;
 mod release_finishers;
 mod release_layouts;
