@@ -1,0 +1,106 @@
+# A surviving freight train retries its same paid instruction from the new rail.
+mods target/mods/create.mmc
+start
+botstart tester
+steps create-train-freight-collision-room
+# Only the near western stop matches before the crash. The parked standard
+# train lies before it; the destination itself is unoccupied.
+cmd item replace entity tester weapon.mainhand with create:wrench
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot use 2440 100 2450
+await 8 Rename station -> create:train_name/1/open_station$
+bot click create:train_name/1/open_station
+await 8 Save station name -> create:train_name/1/set_station$
+bot click create:train_name/1/set_station/Freight Near
+await 8 Station name saved
+cmd item replace entity tester weapon.mainhand with create:schedule
+bot use-item main
+await 8 Destination name -> create:mail_schedule/1/station_filter$
+bot click create:mail_schedule/1/station_filter/Freight *
+await 8 Destination name saved
+bot use-item main
+await 8 Run itinerary once -> create:mail_schedule/[1-9][0-9]*/one_shot$
+bot click-label Run itinerary once
+await 8 Schedule will run once
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await 8 Named destination schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=2444.5,y=101.5,z=2449.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+await-cmd 8 Connected at [0-9.]+/[0-9.]+$ && station 2443 100 2450
+await-cmd 8 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+# Close the original destination and open the branch line to this same service.
+cmd item replace entity tester weapon.mainhand with create:wrench
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot use 2440 100 2450
+await 8 Rename station -> create:train_name/1/open_station$
+bot click create:train_name/1/open_station
+await 8 Save station name -> create:train_name/1/set_station$
+bot click create:train_name/1/set_station/Closed
+await 8 Station name saved
+cmd tp tester 2439.5 101 2438.5 90 35
+await 8 \[bot\] teleported to .*2439\.5.*2438\.5
+bot use 2438 100 2438
+await 8 Rename station -> create:train_name/2/open_station$
+bot click create:train_name/2/open_station
+await 8 Save station name -> create:train_name/2/set_station$
+bot click create:train_name/2/set_station/Freight Branch
+await 8 Station name saved
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:wrench",count:1}]
+cmd tp tester 2446.5 101 2452.5 180 3
+await 8 \[bot\] teleported to .*2446\.5.*2452\.5
+wait 0.5
+bot use-item main
+await 8 Select a track to relocate the train
+cmd tp tester 2451.5 100 2447.5 45 28.253635
+await 8 \[bot\] teleported to .*2451\.5.*2447\.5
+bot look 45 28.253635
+bot use 2449 100 2449 up main 0.5 0.25 0.5
+await 8 Train relocated
+await-cmd 35 ^Freight Branch targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2438
+await-cmd 8 ^Closed targets .* Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2438.5 101 2440.5 180 35
+await 8 \[bot\] teleported to .*2438\.5.*2440\.5
+await-cmd 12 ^Freight Branch targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2438
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.4
+bot use 2438 100 2438
+await 8 Reclaimed the Train Schedule
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
+bot hotbar 1
+wait 0.4
+bot use 2438 100 2438
+await-cmd 10 ^Freight Branch targets .* Connected at [0-9.]+/[0-9.]+$ && station 2438 100 2438
+bot input none
+await-cmd 8 ^Test passed$ && execute if data block 2436 101 2440 Items[{Slot:0b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{FreightCargo:75}}}]
+bot use 2436 101 2440 east
+await 8 \[bot\] sound: block.barrel.open
+wait 0.35
+bot expect slot 0 minecraft:iron_ingot 5
+await 8 expect inventory ok slot 0 iron_ingot 5
+bot inventory-click 0 shift-left
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{FreightCargo:75}}}]
+bot inventory-close
+await-cmd 8 block data: \[\]$ && data get block 2436 101 2440 Items
+await-cmd 8 Found 5 matching item && clear tester minecraft:iron_ingot 0
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2443.5,y=101.5,z=2449.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error

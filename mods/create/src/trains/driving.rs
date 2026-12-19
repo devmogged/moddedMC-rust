@@ -1173,12 +1173,9 @@ impl TrainRuntime {
                 dirty.push(train.id);
             }
         }
-        let scheduled = trains.iter().any(|train| {
-            train
-                .schedule
-                .as_ref()
-                .is_some_and(|schedule| schedule.running())
-        });
+        let scheduled = trains
+            .iter()
+            .any(|train| !train.derailed && train.schedule.as_ref().is_some_and(|s| s.running()));
         self.observers.sync(world, content, events);
         let driving = scheduled || !self.drivers.is_empty();
         if driving || !self.observers.is_empty() || !trains.is_empty() {
@@ -1319,6 +1316,10 @@ impl TrainRuntime {
                     .filter_map(|train| train.dock().map(|dock| (dock.clone(), train.id)))
                     .collect();
                 for train in trains.iter_mut() {
+                    // ScheduleRuntime.tick stops before instructions or dwell on a wreck.
+                    if train.derailed {
+                        continue;
+                    }
                     if self.drivers.contains_key(&train.id) {
                         self.schedules.remove(&train.id);
                         // A schedule taken over by a driver stays paused. A new

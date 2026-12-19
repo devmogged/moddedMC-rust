@@ -577,6 +577,24 @@ impl Schedule {
         had_claims
     }
 
+    /// Navigation.cancelNavigation interrupts the current journey, not the paid
+    /// program. A station chosen by a rule must be resolved from the new rail.
+    pub(super) fn interrupt_navigation(&mut self) {
+        self.clear_reservations();
+        self.clear_signal_wait();
+        if !self.running() {
+            return;
+        }
+        if let Some(named) = &mut self.named
+            && !named.arrived
+        {
+            named.destination = None;
+        }
+        if let Some(mail) = &mut self.mail {
+            mail.destination = None;
+        }
+    }
+
     pub(super) fn running(&self) -> bool {
         self.active() && !self.paused
     }
@@ -977,6 +995,17 @@ fn named_destination_keeps_the_selected_station_until_arrival_and_reclaims_the_f
     schedule.paused = false;
     assert!(schedule.running());
     assert_eq!(schedule.destination(), Some(&selected));
+    let mut interrupted = schedule.clone();
+    interrupted.reserved_signals.push(selected.clone());
+    interrupted.signal_wait_started_at = Some(40);
+    interrupted.interrupt_navigation();
+    assert_eq!(interrupted.destination(), None);
+    assert_eq!(interrupted.named.as_ref().unwrap().filter, "Ore *");
+    assert!(interrupted.reserved_signals.is_empty());
+    assert_eq!(interrupted.waited_ticks(Some(160)), 0);
+    let carried = ItemData::decode(&interrupted.item_data().unwrap()).unwrap();
+    assert_eq!(carried.station_filter.as_deref(), Some("Ore *"));
+    assert_eq!(carried.saved_progress, Some(0));
     assert!(schedule.set_stop_waits(vec![StopWait {
         stop: 1,
         condition: Waits::parse("delay 8s").unwrap(),
