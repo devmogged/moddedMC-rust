@@ -65,6 +65,7 @@ mod blaze_burner;
 mod bracket;
 mod brass_diodes;
 mod brass_tunnel;
+mod cart_assembler_rail;
 mod chain_drive;
 mod chassis;
 mod chute;
@@ -767,6 +768,7 @@ impl Mod for Create {
         interaction.on_block_attack_start(registry, clipboard::attack_start)?;
         interaction.on_pre_use_ray(registry, |context| {
             weighted_ejector::targeting::use_ray(context)
+                || cart_assembler_rail::pre_use(context)
                 || logistics_chain::pre_use_ray(context)
                 || trains::relocation::pre_use_ray(context)
                 || trains::portable::pre_use_ray(context)
@@ -2579,6 +2581,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let mut level = WorldLevel { world, states };
         let mut gantry_changed = false;
         for event in events {
+            cart_assembler_rail::event(world, event);
             if states.observers.contains_key(&event.state)
                 || states.observers.contains_key(&event.previous)
             {

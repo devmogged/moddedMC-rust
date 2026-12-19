@@ -207,6 +207,16 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [native two-bogey case](../tests/scenarios/ws3-train-assembly.txt) keeps both sizes through restart and removes the mounted wheels when the train is disassembled. The [stock Java case](../tests/client/create-standard-bogey-running-gear.txt) pays for both bogeys, sees the exact wheel meshes and large drive linkage on the rails, then drives past the station. The small axle changes its phase and the large wheel visibly interpolates between client ticks.
 - [ ] Each standard bogey pivots and pitches independently as its own wheel points follow curves and grades.
 - [ ] The large standard bogey drive belt scrolls with the wheels.
+- [x] A Cart Assembler installs onto a supported straight rail, retaining the rail's type and axis and copying a Controller Rail's direction. Slopes and bare blocks refuse the item without charging it.
+  The [cold native case](../tests/scenarios/create-cart-assembler-installation.txt) installs a paid Detector Rail shell, rejects stone and an ascending rail, and retains a restored Controller Rail's orientation after restart.
+- [x] A stationary Cart Assembler can exchange its rail, change orientation with a Wrench, follow neighboring redstone, and return its shell while leaving the installed rail in place on sneak-wrench.
+  The [cold native case](../tests/scenarios/create-cart-assembler-rail.txt) verifies exact payments, same-type refusal, redstone across restart, and the retained Activator Rail. The [stock Java case](../tests/client/create-cart-assembler-rail-lifecycle.txt) pays for the installation and replacement, sees the powered rail model, and reclaims the shell without collecting the restored Powered Rail.
+- [x] Mining a stationary Cart Assembler or removing its supporting block to leave an empty cell pays its shell and installed rail only once.
+  The [native mining case](../tests/scenarios/create-cart-assembler-installation.txt) and [cold support-loss case](../tests/scenarios/create-cart-assembler-support.txt) distinguish the correct installed rail from an unaffected neighbor. The stock case breaks the actual support with a pickaxe and sees both exact drops.
+- [ ] A Cart Assembler tests the release's rigid support shape rather than requiring a full block or relying only on an empty cell.
+- [ ] The Cart Assembler's player collision leaves a rail channel; minecarts pass through without colliding, and other entities collide with the full block.
+- [ ] A minecart crossing a powered Cart Assembler mounts a real contraption; the release's movement setting and demounting behavior govern the ride.
+- [ ] A Schematicannon needs both the Cart Assembler shell and its installed rail when placing an assembler from a schematic.
 - [x] [Mechanical Saw server setting](../tests/scenarios/create-saw-recipe-controls.txt) `recipes.allowStonecuttingOnSaw` disables vanilla stonecutting without disabling Create cutting recipes.
 - [x] [Mechanical Press `recipes.bulkPressing`](../tests/scenarios/create-bulk-machines.txt) processes an admitted stack in one stroke on the ground, belts and Depots; the default remains one item.
 - [x] [Upward Mechanical Saw `recipes.bulkCutting`](../tests/scenarios/create-bulk-machines.txt) admits an ordinary stack instead of one item, preserving the input stack limit and cutting results.
