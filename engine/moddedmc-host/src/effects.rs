@@ -715,10 +715,12 @@ impl EventRwHandler<EntityPotionEffectEvent> for EffectVetoHandler {
             if event.cancelled() {
                 return;
             }
-            let Some(effect) = event
+            let Some(effect_key) = event
                 .effect_name
                 .strip_prefix("effect.minecraft.")
                 .and_then(StatusEffect::from_name)
+                .map(|effect| effect.minecraft_name)
+                .or_else(|| crate::custom_effects::admission_id(&event.effect_name))
             else {
                 return;
             };
@@ -738,7 +740,7 @@ impl EventRwHandler<EntityPotionEffectEvent> for EffectVetoHandler {
                 callback(
                     ptr::from_ref(world.as_ref()).cast(),
                     ptr::from_ref(&base).cast(),
-                    Str::new(effect.minecraft_name.as_bytes()),
+                    Str::new(effect_key.as_bytes()),
                     event.duration,
                     event.amplifier,
                 )

@@ -59,6 +59,46 @@ struct Modifier {
 
 static CALLBACKS: LazyLock<RwLock<BTreeMap<String, abi::CustomEffectTickFn>>> =
     LazyLock::new(Default::default);
+// Older native admission events carry the registered definition's translation key,
+// not its registry ID. Preserve the exact pair reported by the native registry.
+// A collision cannot identify either definition and must not invoke a mob's veto.
+type AdmissionKeys = HashMap<&'static str, Option<&'static str>>;
+static ADMISSION_KEYS: LazyLock<RwLock<AdmissionKeys>> = LazyLock::new(Default::default);
+
+fn insert_admission_key(keys: &mut AdmissionKeys, translation: &'static str, id: &'static str) {
+    keys.entry(translation)
+        .and_modify(|existing| *existing = None)
+        .or_insert(Some(id));
+}
+
+pub fn admission_id(translation: &str) -> Option<&'static str> {
+    crate::read(&ADMISSION_KEYS)
+        .get(translation)
+        .copied()
+        .flatten()
+}
+
+#[test]
+fn admission_keys_require_one_exact_native_registration() {
+    let mut keys = AdmissionKeys::new();
+    insert_admission_key(
+        &mut keys,
+        "effect.example.parts.value",
+        "example:parts.value",
+    );
+    assert_eq!(
+        keys.get("effect.example.parts.value"),
+        Some(&Some("example:parts.value"))
+    );
+    assert!(!keys.contains_key("effect.example.parts"));
+    insert_admission_key(
+        &mut keys,
+        "effect.example.parts.value",
+        "example.parts:value",
+    );
+    assert_eq!(keys.get("effect.example.parts.value"), Some(&None));
+}
+
 static HEAL_POLICIES: LazyLock<RwLock<BTreeMap<String, abi::CustomEffectHealFn>>> =
     LazyLock::new(Default::default);
 
@@ -305,6 +345,11 @@ pub fn commit(entries: Vec<Registration>) {
             fade_out_threshold_ticks: 0,
         };
         if let Some(effect) = register_custom_effect(definition) {
+            insert_admission_key(
+                &mut crate::write(&ADMISSION_KEYS),
+                effect.translation_key,
+                effect.minecraft_name,
+            );
             if entry.allows_full_hunger_food {
                 enable_full_hunger_food_use(effect);
             }

@@ -1,0 +1,87 @@
+# A Survival player brews the 2.0.2 Magnetizing recipe and becomes susceptible to a live magnet.
+mods target\mods\alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 0 15 15
+await-cmd 30 ^Test passed && execute if loaded 2 151 3
+cmd fill 0 150 0 15 150 15 minecraft:stone
+cmd fill 0 151 0 15 154 15 minecraft:air
+cmd setblock 2 151 3 minecraft:brewing_stand
+cmd setblock 6 151 4 alexscaves:azure_magnet[facing=east,powered=false]
+cmd setblock 5 151 4 minecraft:redstone_block
+await-cmd 10 ^Test passed && execute if block 6 151 4 alexscaves:azure_magnet[facing=east,powered=true]
+botstart survivor
+await 30 ^\[bot\] joined as survivor
+cmd gamemode survival survivor
+cmd tp survivor 9.5 151 4.5 0 0
+await 20 ^\[bot\] teleported to .*9\.5.*151\.0.*4\.5
+wait 1
+await-cmd 10 ^Test passed && execute if entity @a[name=survivor,x=9,y=151,z=4,dx=0,dy=0,dz=0]
+cmd tp survivor 2.5 151 1.5 0 0
+await 20 ^\[bot\] teleported to .*2\.5.*151\.0.*1\.5
+cmd item replace entity survivor hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:water"}]
+cmd item replace entity survivor hotbar.1 with minecraft:nether_wart
+cmd item replace entity survivor hotbar.2 with minecraft:blaze_powder
+cmd item replace entity survivor hotbar.3 with alexscaves:ferrouslime_ball
+cmd item replace entity survivor hotbar.4 with minecraft:redstone
+bot use 2 151 3 north
+wait 0.5
+bot expect slot 32 minecraft:potion 1
+bot inventory-click 32 shift-left
+bot inventory-click 33 shift-left
+bot inventory-click 34 shift-left
+cmd tick freeze
+cmd tick sprint 410
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd tick unfreeze
+await-cmd 10 block data: "minecraft:awkward"$ && data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".potion
+bot inventory-click 35 shift-left
+cmd tick freeze
+cmd tick sprint 410
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd tick unfreeze
+await-cmd 10 block data: "alexscaves\.magnetizing"$ && data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".custom_name
+bot expect slot 35 minecraft:air 0
+bot inventory-click 36 shift-left
+cmd tick freeze
+cmd tick sprint 410
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd tick unfreeze
+await-cmd 10 block data: "alexscaves\.long_magnetizing"$ && data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".custom_name
+bot expect slot 36 minecraft:air 0
+bot expect slot 0 minecraft:potion 1
+bot inventory-click 0 left
+wait 0.5
+bot inventory-click 32 left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+bot hotbar 0
+bot look 0 -70
+bot use-item main
+wait 3
+bot expect slot 36 minecraft:glass_bottle 1
+await-cmd 10 ^Test passed && execute if entity @a[name=survivor,nbt={active_effects:[{id:"alexscaves:magnetizing"}]}] unless data entity survivor active_effects[{id:"alexscaves:magnetizing"}].amplifier
+await-cmd 10 entity data: 9[45][0-9]{2}$ && data get entity survivor active_effects[{id:"alexscaves:magnetizing"}].duration
+# The headless bot doesn't simulate stock-client knockback travel; observe
+# the authoritative impulse in the same live east-facing field.
+cmd tick freeze
+await 10 The game is frozen
+cmd tp survivor 9.5 151 4.5 0 0
+await 20 ^\[bot\] teleported to .*9\.5.*151\.0.*4\.5
+cmd tick step 3
+wait 0.5
+await-cmd 10 entity data: [0-9]+\.[1-9][0-9]*d$ && data get entity survivor Motion[0]
+stop
+start
+botstart survivor
+await 30 ^\[bot\] joined as survivor
+await-cmd 10 ^Test passed && execute if entity @a[name=survivor,nbt={active_effects:[{id:"alexscaves:magnetizing"}]}] unless data entity survivor active_effects[{id:"alexscaves:magnetizing"}].amplifier
+bot expect slot 36 minecraft:glass_bottle 1
+cmd effect clear survivor alexscaves:magnetizing
+cmd tp survivor 9.5 151 4.5 0 0
+await 20 ^\[bot\] teleported to .*9\.5.*151\.0.*4\.5
+wait 1
+await-cmd 10 ^Test passed && execute if entity @a[name=survivor,x=9,y=151,z=4,dx=0,dy=0,dz=0]
+reject-log (?i)panic|unknown brewing effect
+stop
