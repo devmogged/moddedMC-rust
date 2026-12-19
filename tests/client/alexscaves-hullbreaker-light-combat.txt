@@ -35,7 +35,7 @@ cmd attribute TestClient minecraft:max_health base set 300
 cmd effect give TestClient minecraft:instant_health 1 7 true
 tick 100
 cmd execute as TestClient at @s if entity @s[gamemode=survival] if block ~ ~ ~ minecraft:water[level=0]
-expect ^Test passed\. Count: 1$
+expect ^Test passed$
 cmd data get entity TestClient Health
 expect data: 300(?:\.0)?f$
 client screenshot {"name":"hullbreaker-unlit-underwater"}
