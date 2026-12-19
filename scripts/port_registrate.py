@@ -233,6 +233,18 @@ def stress_rows(methods, policy):
                                             "DUP", "GETSTATIC", "ARRAY", "GETFIELD", "AASTORE", "NEW", "INVOKESPECIAL",
                                             "STRING", "ACONST_NULL"} for t in segments):
             raise ValueError("review non-linear kinetic registration: " + name)
+        # Additional unrelated suppliers inside a builder are common (tags, models,
+        # item properties). A foreign builder or fresh builder returned by a helper
+        # is not authority for the block that eventually reaches register().
+        builder_types = {f"L{t};" for t in (BLOCK_BUILDER, BUILDER, API + "/builders/Builder")}
+        for t in segments:
+            if (t[0] == "NEW" and "L" + t[1] + ";" in builder_types
+                    or len(t) == 4 and t[0] in ("GETFIELD", "GETSTATIC") and t[3] in builder_types
+                    or len(t) == 4 and t[0].startswith("INVOKE") and t[3].partition(")")[2] in builder_types
+                    and not (t[0] == "INVOKEVIRTUAL" and t[1] in (BLOCK_BUILDER, BUILDER)
+                             and t[2] in ("transform","item","addLayer","blockstate","initialProperties",
+                                          "onRegister","properties","simpleItem","tag"))):
+                raise ValueError("review foreign kinetic builder: " + name)
         found = []
         literal_owner = STRESS_SETTINGS if dialect == "create_settings" else owner
         for k, t in enumerate(segments):

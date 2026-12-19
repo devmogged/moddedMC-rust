@@ -70,7 +70,8 @@ class StressRegistrationsTest(unittest.TestCase):
         self.assertEqual(read([("DOUBLE","8.0"), transform]), {"press":("impact",8.0)})
         for body in [[("DOUBLE","8.0"), ("INVOKESTATIC",owner,"dynamic","()D"), transform],
                      [("DOUBLE","4.0"), transform, r.BLOCK_TRANSFORM, ("DOUBLE","8.0"), transform],
-                     [("POP",), ("DOUBLE","8.0"), transform], [("DOUBLE","8.0"), transform, ("POP",)]]:
+                     [("POP",), ("DOUBLE","8.0"), transform], [("DOUBLE","8.0"), transform, ("POP",)],
+                     [("GETSTATIC",owner,"OTHER",f"L{r.BLOCK_BUILDER};"), ("DOUBLE","8.0"), transform]]:
             with self.subTest(body=body), self.assertRaises(ValueError):
                 read(body)
 
