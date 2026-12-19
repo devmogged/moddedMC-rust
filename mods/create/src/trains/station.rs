@@ -601,13 +601,13 @@ pub(super) fn collect_landed_templates(
     position: Pos,
     content: Content,
     time: u64,
+    last_flush: &mut Option<u64>,
 ) {
     let phase = (i64::from(position.x) + i64::from(position.z)).rem_euclid(10) as u64;
     if time % 10 != phase {
         return;
     }
-    let Some(state) = state_at(world, position).filter(|&state| is_station_state(content, state))
-    else {
+    let Some(state) = state_at(world, position).filter(|&state| is_station(content, state)) else {
         return;
     };
     let Some(&entities) = crate::ENTITIES.get() else {
@@ -620,7 +620,7 @@ pub(super) fn collect_landed_templates(
     );
     for id in entities.entities_in(world, [x, y - 0.05, z], [x + 1.0, y + 0.05, z + 1.0], 0) {
         entities.with_entity(world, id, |item| {
-            receive_landed_template(world, position, state, item)
+            receive_landed_template(world, position, state, item, time, last_flush)
         });
     }
 }
@@ -633,6 +633,8 @@ fn receive_landed_template(
     position: Pos,
     state: u32,
     item: moddedmc_api::entities::Entity<'_>,
+    time: u64,
+    last_flush: &mut Option<u64>,
 ) {
     use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_ITEM};
     let Some(view) = item.view() else { return };
@@ -690,6 +692,16 @@ fn receive_landed_template(
     let Ok(after) = fastnbt::to_bytes(&stations) else {
         return;
     };
+    // Train movement and placement write this archive in memory. The
+    // ground-item transaction needs its original image durable before it
+    // can move the only physical schedule. Never flush for empty sweeps
+    // or repeatedly if an item cannot settle.
+    if last_flush.is_none_or(|last| time.saturating_sub(last) >= 20) {
+        *last_flush = Some(time);
+        if saved.commit(&world, key, &before) != Some(true) {
+            return;
+        }
+    }
     contact.compare(
         world,
         item,

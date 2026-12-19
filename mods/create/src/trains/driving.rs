@@ -65,6 +65,7 @@ pub(crate) struct TrainRuntime {
     stations: HashMap<Selection, Pos>,
     station_names: HashMap<Selection, String>,
     dock_outputs: HashSet<Pos>,
+    last_template_flush: Option<u64>,
     shown: HashMap<i32, Vec<CarriageDisplays>>,
     drivers: HashMap<i32, Driver>,
     schedules: HashMap<i32, ScheduleRunner>,
@@ -1098,7 +1099,13 @@ impl TrainRuntime {
             );
         }
         for &position in self.stations.values() {
-            station::collect_landed_templates(world, position, content, time);
+            station::collect_landed_templates(
+                world,
+                position,
+                content,
+                time,
+                &mut self.last_template_flush,
+            );
         }
         let Some(trains) = self.trains.as_mut() else {
             return false;
