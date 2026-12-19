@@ -49,8 +49,7 @@ cmd tp delver 4613.5 192 4421.5
 await 15 \[bot\] teleported to .*4613\.5.*4421\.5
 cmd summon alexscaves:forsaken 4610.5 188 4421.5 {PersistenceRequired:1b,Tags:["idle_leap_forsaken"]}
 cmd tick sprint 1850t
-await 90 \[bot\] entity sound: alexscaves:forsaken_leap
-await 90 commands.tick.sprint.report
+await-all 90 \[bot\] entity sound: alexscaves:forsaken_leap && commands.tick.sprint.report
 await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[tag=idle_leap_forsaken]
 # The released Forsaken overrides fall-damage evaluation, including a real
 # drop well beyond ordinary safe height. The entity must actually land.
