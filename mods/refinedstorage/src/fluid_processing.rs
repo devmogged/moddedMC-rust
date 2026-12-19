@@ -16,11 +16,13 @@ use moddedmc_api::{
 use std::cell::{Cell as Flag, RefCell};
 
 pub(crate) fn uses_fluid(task: &Task<Resource>) -> bool {
-    task.initial_requirements
-        .entries()
-        .iter()
-        .chain(task.internal.entries())
-        .any(|(key, _)| matches!(key, Resource::Fluid(_)))
+    matches!(task.resource, Resource::Fluid(_))
+        || task
+            .initial_requirements
+            .entries()
+            .iter()
+            .chain(task.internal.entries())
+            .any(|(key, _)| matches!(key, Resource::Fluid(_)))
         || task.patterns.iter().any(|pattern| {
             pattern.layout.ingredients.iter().any(|ingredient| {
                 ingredient
@@ -349,4 +351,53 @@ pub(crate) fn tick(
         }
         return;
     }
+}
+
+/// Stage completed root output credits with the real provider debit and
+/// digital receipt. The insertion's voided share is never offered to a task.
+pub(crate) fn prepare_returns(
+    world: World<'_>,
+    net: &network::Network,
+    fluid: &crate::fluid_storage::Resource,
+    mut stored: u64,
+    room: usize,
+) -> Option<Vec<crate::fluid_storage::BucketCell>> {
+    let mut edits = Vec::new();
+    if stored == 0 {
+        return Some(edits);
+    }
+    let resource = Resource::Fluid(fluid.clone());
+    for site in crate::autocrafters(net) {
+        let Some(before) = world.entity_snapshot(site) else {
+            continue;
+        };
+        let Ok(mut root) = fastnbt::from_bytes(&before.nbt) else {
+            continue;
+        };
+        let Some(mut state) = autocrafting::Autocrafter::decode(&root) else {
+            continue;
+        };
+        let initial = stored;
+        for task in &mut state.tasks {
+            stored -= task.after_insert(&resource, stored);
+            if stored == 0 {
+                break;
+            }
+        }
+        if stored != initial {
+            if edits.len() == room {
+                return None;
+            }
+            state.encode(&mut root)?;
+            edits.push(crate::fluid_storage::BucketCell {
+                site,
+                before,
+                replacement: fastnbt::to_bytes(&root).ok()?,
+            });
+        }
+        if stored == 0 {
+            break;
+        }
+    }
+    Some(edits)
 }

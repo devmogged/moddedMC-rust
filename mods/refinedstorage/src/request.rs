@@ -156,14 +156,25 @@ pub fn start(
     resource: &Stack,
     amount: u64,
 ) -> Result<(), &'static str> {
-    let (repository, stored) = network(api, world, site).ok_or("Autocrafter unavailable")?;
-    let plan = task::calculate_plan(
-        &repository,
-        &stored,
-        &autocrafting::Resource::Item(resource.clone()),
+    start_resource(
+        api,
+        world,
+        site,
+        autocrafting::Resource::Item(resource.clone()),
         amount,
     )
-    .ok_or("Missing resources for this craft")?;
+}
+
+pub(crate) fn start_resource(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    resource: autocrafting::Resource,
+    amount: u64,
+) -> Result<(), &'static str> {
+    let (repository, stored) = network(api, world, site).ok_or("Autocrafter unavailable")?;
+    let plan = task::calculate_plan(&repository, &stored, &resource, amount)
+        .ok_or("Missing resources for this craft")?;
     let provider = repository.providers[plan.root_pattern];
     let mut created = task::Task::new(&repository, plan);
     if !crate::fluid_processing::supports(&created) {

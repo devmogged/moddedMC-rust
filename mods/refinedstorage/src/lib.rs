@@ -2199,11 +2199,11 @@ fn show_view(
                 });
             }
             for (index, pattern) in state.patterns.iter().enumerate() {
-                let Some(result) = pattern.result() else {
+                let Some((result, amount)) = pattern.result_resource() else {
                     continue;
                 };
-                let tasks = state.tasks_for(result);
-                slots[index] = result.with_count(result.count);
+                let tasks = state.tasks_for(&result);
+                slots[index] = result.icon(amount).map(|icon| icon.raw);
                 slots[18 + index] = indicator(if tasks > 0 {
                     "minecraft:clock"
                 } else {
@@ -4550,7 +4550,7 @@ fn action(ctx: Action<'_>) {
                 }
                 let index = (ctx.tag - AUTO_DEQUEUE) as usize;
                 if autocrafting::update(ctx.world, session.site, |state| {
-                    let result = state.patterns.get(index)?.result()?.clone();
+                    let (result, _) = state.patterns.get(index)?.result_resource()?;
                     state.cancel_newest(&result).then_some(())
                 })
                 .is_some()
@@ -5365,15 +5365,13 @@ fn pattern_layout(
                 .chain(&pattern.outputs)
                 .flatten()
                 .any(|sample| sample.item().is_none());
-            if uses_fluid
-                && (pattern.inputs.iter().flatten().count() != 1
-                    || pattern
-                        .outputs
-                        .iter()
-                        .flatten()
-                        .any(|sample| sample.item().is_none()))
-            {
-                return None;
+            if uses_fluid {
+                let mut inputs = pattern.inputs.iter().flatten();
+                if !matches!(inputs.next(), Some(processing::Sample::Fluid { .. }))
+                    || inputs.next().is_some()
+                {
+                    return None;
+                }
             }
             Some(task::Layout {
                 ingredients: pattern
@@ -5949,8 +5947,8 @@ fn request_autocraft(
     let pattern = autocrafting::load(world, site)
         .and_then(|state| state.patterns.get(index).cloned())
         .ok_or(unavailable)?;
-    let result = pattern.result().ok_or(unavailable)?;
-    request::start(api, world, site, result, u64::from(result.count))
+    let (result, amount) = pattern.result_resource().ok_or(unavailable)?;
+    request::start_resource(api, world, site, result, amount)
 }
 
 /// `PatternProviderNetworkNode.doWork`: step this Autocrafter's tasks once.
@@ -6384,7 +6382,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 }
             };
             if !moved {
-                mixed_fluid::import(api, world, attached, &digital, &policy);
+                mixed_fluid::import(api, world, net, attached, &digital, &policy);
             }
         } else {
             let index = policy.index;
