@@ -2196,6 +2196,8 @@ Supply the local release through `MODDEDMC_ASSET_JARS` and run the server or cli
 
 ## Generate native biome spawns
 
+The spawn inspection report (`--spawns --json`) lists `pool_tag_sources` when a literal Forge or NeoForge spawn modifier references a biome tag packaged in the same namespace. Each entry keeps both resource fingerprints and the explicit mob IDs and counts. Tag members remain direct declarations: an optional entry, nested tag or duplicate is not expanded or counted as a live biome. The MoAnimals release spells its raccoon registry ID `moanimals:racoon`; the report uses that actual ID, not the filename. A selector reference does not prove the mob can spawn, its environment predicate, tag resolution or data-pack priority, so these rows do not enable native generation.
+
 Start with `python scripts/port_native.py cache/sample.jar --spawns --json`.
 The reader joins Forge and NeoForge spawn events to the registered entity
 holder, predicate and biome data. It understands vanilla monster darkness,

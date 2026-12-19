@@ -3,7 +3,7 @@
 import hashlib
 import re
 
-from port_jar import identifier
+from port_jar import decode, identifier
 
 MODIFIER = re.compile(r"([^/]+)/(forge|neoforge)/biome_modifier/(.+)\.json")
 SPAWNER = {"type", "weight", "minCount", "maxCount"}
@@ -21,10 +21,15 @@ def resource(name):
 def receipt(release, path):
     if path in release.issues or path not in release.data:
         return None
-    value, raw = release.data[path]
-    digest = hashlib.sha256(raw).hexdigest()
-    if digest == release.hashes.get(("data", path)):
-        return value, dict(path=path, sha256=digest)
+    _, raw = release.data[path]
+    try:
+        value, normalized = decode(raw, path)
+    except ValueError:
+        return None
+    # The archive scanner uses normalized JSON hashes for comparisons; the
+    # receipt itself pins the exact original (including formatting) bytes.
+    if normalized == release.hashes.get(("data", path)):
+        return value, dict(path=path, sha256=hashlib.sha256(raw).hexdigest())
     return None
 
 
@@ -80,8 +85,8 @@ def select(release):
                 or not resource(tag := selector[1:]) or not tag.startswith(namespace + ":")
                 or not (rows := spawners(value["spawners"], namespace))):
             continue
-        path = f"{namespace}/tags/worldgen/biome/{tag.split(':', 1)[1]}.json"
-        definition = receipt(release, path)
+        tag_path = f"{namespace}/tags/worldgen/biome/{tag.split(':', 1)[1]}.json"
+        definition = receipt(release, tag_path)
         if not definition or (data := tag_definition(definition[0])) is None:
             continue
         budget -= len(rows) + len(data["declared"]) + 1
