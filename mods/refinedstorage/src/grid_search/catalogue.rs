@@ -11,7 +11,10 @@ use moddedmc_api::{
 };
 use std::{
     collections::HashMap,
-    sync::{Arc, LazyLock, Mutex, atomic::Ordering},
+    sync::{
+        Arc, LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 pub(crate) const CAPACITY: usize = 45;
@@ -102,6 +105,12 @@ struct View {
 static VIEWS: LazyLock<Mutex<HashMap<u64, Arc<View>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+static HAS_PLACED: AtomicBool = AtomicBool::new(false);
+
+fn placed(view: &View) -> bool {
+    matches!(&view.target, Target::Portable(grid) if grid.is_placed())
+}
+
 fn get(id: u64) -> Option<Arc<View>> {
     VIEWS.lock().ok()?.get(&id).cloned()
 }
@@ -172,6 +181,9 @@ pub(crate) fn open(
     {
         let mut views = VIEWS.lock().ok()?;
         views.retain(|_, saved| saved.owner != view.owner && saved.expires >= now);
+        if placed(&view) {
+            HAS_PLACED.store(true, Ordering::Release);
+        }
         views.insert(id, Arc::new(view));
     }
     let previous = OPENING.replace(Some(id));
@@ -304,6 +316,78 @@ fn redraw(
     }
     *current = Arc::new(edited);
     Some(())
+}
+
+/// One placed Grid can have more than one genuine viewer. Refresh the
+/// original authenticated views without re-opening or moving their cursors.
+pub(crate) fn tick_placed(api: Runtime, world: World<'_>, now: u64) {
+    if !now.is_multiple_of(4) || !HAS_PLACED.load(Ordering::Acquire) {
+        return;
+    }
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let Ok(_operation) = OPERATIONS.try_lock() else {
+        return;
+    };
+    let candidates = {
+        let Ok(mut views) = VIEWS.lock() else {
+            return;
+        };
+        views.retain(|_, view| view.expires >= now);
+        HAS_PLACED.store(views.values().any(|view| placed(view)), Ordering::Release);
+        views
+            .iter()
+            .filter(|(_, view)| view.dimension == dimension && placed(view))
+            .map(|(id, view)| (*id, Arc::clone(view)))
+            .collect::<Vec<_>>()
+    };
+    let mut players = None;
+    for (id, view) in candidates {
+        if !api.managed.is_open(world, api.matrix_kind, id) {
+            if let Ok(mut views) = VIEWS.lock()
+                && views
+                    .get(&id)
+                    .is_some_and(|actual| Arc::ptr_eq(actual, &view))
+            {
+                views.remove(&id);
+            }
+            continue;
+        }
+        let Target::Portable(grid) = &view.target else {
+            continue;
+        };
+        let Some(projection) = grid.live_projection(api, world) else {
+            continue;
+        };
+        for &entity_id in players
+            .get_or_insert_with(|| api.entities.players(world))
+            .iter()
+        {
+            let found = api.entities.with_entity(world, entity_id, |entity| {
+                let Some(player) = entity.as_player() else {
+                    return false;
+                };
+                if !view.valid(api, world, &player, false)
+                    || api.cursor.get(&player, api.matrix_kind, id).is_none()
+                {
+                    return false;
+                }
+                let _ = redraw(
+                    api,
+                    world,
+                    &player,
+                    id,
+                    Arc::clone(&view),
+                    Some(Target::Portable(projection.clone())),
+                );
+                true
+            });
+            if found == Some(true) {
+                break;
+            }
+        }
+    }
 }
 
 /// Called from the same validated ghost/catalogue hook as the wired Item Grid.

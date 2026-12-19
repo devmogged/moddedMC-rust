@@ -6063,6 +6063,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         return;
     };
     portable_grid::tick(api, world, now, events);
+    grid_search::catalogue::tick_placed(api, world, now);
     monitor_visual::tick(api, world, now, events);
     let has_monitor = now.is_multiple_of(10) && HAS_MONITOR_SESSIONS.load(Ordering::Acquire);
     if events.is_empty()

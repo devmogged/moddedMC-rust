@@ -245,6 +245,20 @@ impl Carrier {
         }
     }
 
+    fn same_block(&self, api: Runtime, world: World<'_>) -> Option<Self> {
+        let Self::Block { site, snapshot } = self else {
+            return None;
+        };
+        let current = world.entity_snapshot(*site)?;
+        let wanted = block_id(api, snapshot.state)?;
+        (current.incarnation == snapshot.incarnation
+            && block_id(api, current.state) == Some(wanted))
+        .then_some(Self::Block {
+            site: *site,
+            snapshot: current,
+        })
+    }
+
     fn live(
         &self,
         api: Runtime,
@@ -256,15 +270,9 @@ impl Carrier {
             Self::Block { site, snapshot }
                 if within_reach(player, world.dimension_id()?, *site) =>
             {
-                let current = world.entity_snapshot(*site)?;
-                (current.incarnation == snapshot.incarnation
-                    && current.nbt == snapshot.nbt
-                    && block_id(api, current.state) == block_id(api, snapshot.state)
-                    && block_id(api, current.state).is_some())
-                .then_some(Self::Block {
-                    site: *site,
-                    snapshot: current,
-                })
+                let current = self.same_block(api, world)?;
+                matches!(&current, Self::Block { snapshot: fresh, .. } if fresh.nbt == snapshot.nbt)
+                    .then_some(current)
             }
             Self::Item { slot, stack } => {
                 let current = Stack::parse(&entity.player_inventory_stack(*slot)?)?;
@@ -375,6 +383,58 @@ impl Grid {
         matches!(self.carrier, Carrier::Block { site: open, .. } if open == site)
     }
 
+    pub(crate) fn is_placed(&self) -> bool {
+        matches!(self.carrier, Carrier::Block { .. })
+    }
+
+    // Keeping a view attached to the same device is not permission to spend
+    // against a newer disk image. Actions still use Carrier::live.
+    fn placed_view(&self, api: Runtime, world: World<'_>) -> Option<Carrier> {
+        let Carrier::Block { snapshot, .. } = &self.carrier else {
+            return None;
+        };
+        let current = self.carrier.same_block(api, world)?;
+        let Carrier::Block {
+            snapshot: fresh, ..
+        } = &current
+        else {
+            return None;
+        };
+        if fresh.nbt != snapshot.nbt {
+            let tier = |carrier: &Carrier| -> Option<Option<disk::Tier>> {
+                Some(
+                    carrier
+                        .state()?
+                        .disk
+                        .and_then(|disk| disk::Tier::from_item(&disk.id)),
+                )
+            };
+            // Item/Fluid and empty/installed views have different control masks.
+            if tier(&self.carrier)? != tier(&current)? {
+                return None;
+            }
+        }
+        Some(current)
+    }
+
+    pub(crate) fn live_projection(&self, api: Runtime, world: World<'_>) -> Option<Self> {
+        let Carrier::Block { snapshot, .. } = &self.carrier else {
+            return None;
+        };
+        let carrier = self.placed_view(api, world)?;
+        let Carrier::Block {
+            snapshot: fresh, ..
+        } = &carrier
+        else {
+            return None;
+        };
+        (fresh.nbt != snapshot.nbt || fresh.state != snapshot.state).then(|| Self {
+            carrier,
+            deposit: self.deposit,
+            entries: Vec::new(),
+        })
+    }
+
     pub(crate) fn placed_fluid(&self) -> bool {
         !self.deposit
             && matches!(self.carrier, Carrier::Block { .. })
@@ -482,6 +542,11 @@ impl Grid {
         player: &Player<'_>,
         opening: bool,
     ) -> bool {
+        if let Carrier::Block { site, .. } = &self.carrier {
+            return world.dimension_id().is_some_and(|dimension| {
+                within_reach(player, dimension, *site) && self.placed_view(api, world).is_some()
+            });
+        }
         (opening && self.carrier.slot().is_some())
             || player
                 .with_entity_context(|_, entity| {
