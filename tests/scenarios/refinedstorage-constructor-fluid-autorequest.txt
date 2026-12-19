@@ -4,31 +4,34 @@ mods target/mods/refinedstorage.mmc
 start
 await 30 moddedmc: loaded refinedstorage
 cmd difficulty peaceful
-cmd forceload add 2156 2148 2171 2162
-await-cmd 30 ^Test passed$ && execute if loaded 2160 100 2152 if loaded 2157 100 2152 if loaded 2163 100 2153
-cmd fill 2156 99 2148 2171 99 2160 minecraft:stone
-cmd fill 2156 100 2148 2171 105 2160 minecraft:air
-cmd setworldspawn 2160 100 2155
-cmd setblock 2160 100 2152 refinedstorage:creative_controller
-cmd setblock 2159 100 2152 refinedstorage:64b_fluid_storage_block
-cmd data merge block 2159 100 2152 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:999L},{id:"minecraft:lava",amount:1000L}]}}
-cmd setblock 2158 100 2152 refinedstorage:constructor[facing=west]
-cmd data merge block 2158 100 2152 {refinedstorage_constructor:{signal:0b,fuzzy:0b,drop:0b,schedule:0b,index:0,filters:[],fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],fluid_edit:1b,upgrades:[]}}
-cmd setblock 2160 100 2153 refinedstorage:pattern_grid
-cmd setblock 2161 100 2152 refinedstorage:autocrafter[facing=east]
-cmd setblock 2161 100 2151 refinedstorage:cable
-cmd setblock 2162 100 2151 refinedstorage:cable
-cmd setblock 2163 100 2151 refinedstorage:cable
-cmd setblock 2162 100 2152 minecraft:cauldron
+cmd forceload add -7 -7 7 7
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if loaded -3 150 0 if loaded 3 150 1
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setworldspawn 0 150 3
+cmd fill -6 150 -1 -3 150 -1 minecraft:stone
+cmd fill -6 150 1 -3 150 1 minecraft:stone
+cmd setblock -6 150 0 minecraft:stone
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:999L},{id:"minecraft:lava",amount:1000L}]}}
+cmd setblock -2 150 0 refinedstorage:constructor[facing=west]
+cmd data merge block -2 150 0 {refinedstorage_constructor:{signal:0b,fuzzy:0b,drop:0b,schedule:0b,index:0,filters:[],fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],fluid_edit:1b,upgrades:[]}}
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock 1 150 -1 refinedstorage:cable
+cmd setblock 2 150 -1 refinedstorage:cable
+cmd setblock 3 150 -1 refinedstorage:cable
+cmd setblock 2 150 0 minecraft:cauldron
 botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode survival tester
-cmd tp tester 2160.5 100 2155.5 180 0
-await 10 \[bot\] teleported to .*2160\.5.*2155\.5
+cmd tp tester 0.5 150 3.5 180 0
+await 10 \[bot\] teleported to .*0\.5.*3\.5
 cmd item replace entity tester hotbar.1 with minecraft:lava_bucket
 cmd item replace entity tester hotbar.2 with minecraft:water_bucket
 bot hotbar 0
-bot use 2160 100 2153 south
+bot use 0 150 1 south
 wait 0.5
 bot inventory-click 48 left
 wait 0.4
@@ -53,41 +56,45 @@ await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id
 cmd item replace entity tester hotbar.1 with minecraft:air
 cmd item replace entity tester hotbar.2 with minecraft:air
 cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
-bot use 2160 100 2153 south
+bot use 0 150 1 south
 await 8 Refined Storage processing Pattern encoded
-bot use 2161 100 2152 south
+bot use 1 150 0 south
 await 8 Autocrafter Pattern installed
 wait 1.5
-await-cmd 8 ^Test passed$ && execute if block 2157 100 2152 minecraft:air if block 2162 100 2152 minecraft:cauldron unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[0] if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:999L}] if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
-cmd tp tester 2158.5 100 2154.5 180 0
-await 10 \[bot\] teleported to .*2158\.5.*2154\.5
+await-cmd 8 ^Test passed$ && execute if block -3 150 0 minecraft:air if block 2 150 0 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:999L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+cmd tp tester -1.5 150 2.5 180 0
+await 10 \[bot\] teleported to .*-1\.5.*2\.5
 cmd item replace entity tester hotbar.0 with refinedstorage:autocrafting_upgrade
-bot use 2158 100 2152 south
-await-cmd 8 ^Test passed$ && execute if data block 2158 100 2152 refinedstorage_constructor.upgrades[{id:"refinedstorage:autocrafting_upgrade"}] unless data entity tester Inventory[{id:"refinedstorage:autocrafting_upgrade"}]
-await-cmd 12 \bRS_CONSTRUCTOR_REQUESTED_WHOLE_WATER$ && execute if block 2162 100 2152 minecraft:lava_cauldron if block 2157 100 2152 minecraft:air if data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}] unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[1] if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:999L}] unless data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] run say RS_CONSTRUCTOR_REQUESTED_WHOLE_WATER
+bot use -2 150 0 south
+await-cmd 8 ^Test passed$ && execute if data block -2 150 0 refinedstorage_constructor.upgrades[{id:"refinedstorage:autocrafting_upgrade"}] unless data entity tester Inventory[{id:"refinedstorage:autocrafting_upgrade"}]
+await-cmd 12 \bRS_CONSTRUCTOR_REQUESTED_WHOLE_WATER$ && execute if block 2 150 0 minecraft:lava_cauldron if block -3 150 0 minecraft:air if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[1] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:999L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] run say RS_CONSTRUCTOR_REQUESTED_WHOLE_WATER
 bot quit
 stop
 
 start
-await-cmd 30 ^Test passed$ && execute if loaded 2161 100 2152 if loaded 2157 100 2152
-await-cmd 12 ^Test passed$ && execute if block 2157 100 2152 minecraft:air if block 2162 100 2152 minecraft:lava_cauldron if data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}] unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[1]
-cmd setblock 2163 100 2152 refinedstorage:cable
-cmd setblock 2162 100 2153 minecraft:cauldron
+cmd forceload add -7 -7 7 7
+await-cmd 30 ^Test passed$ && execute if loaded 1 150 0 if loaded -3 150 0
+await-cmd 12 ^Test passed$ && execute if block -3 150 0 minecraft:air if block 2 150 0 minecraft:lava_cauldron if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[1]
+cmd setblock 3 150 0 refinedstorage:cable
+cmd setblock 2 150 1 minecraft:cauldron
 botstart tester
 await 30 \[bot\] joined as tester
-cmd tp tester 2162.5 100 2155.5 180 0
-await 10 \[bot\] teleported to .*2162\.5.*2155\.5
+cmd tp tester 2.5 150 3.5 180 0
+await 10 \[bot\] teleported to .*2\.5.*3\.5
 cmd item replace entity tester hotbar.0 with minecraft:water_bucket
 bot hotbar 0
-bot use 2162 100 2153 south
+bot use 2 150 1 south
 await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
-await-cmd 8 ^Test passed$ && execute if block 2162 100 2153 minecraft:water_cauldron[level=3] if block 2162 100 2154 minecraft:air
-cmd setblock 2163 100 2153 refinedstorage:importer[facing=west]
-await-cmd 8 ^Test passed$ && execute if block 2162 100 2153 minecraft:cauldron
-await-cmd 35 ^Test passed$ && execute unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[0]
-await-cmd 25 ^Test passed$ && execute if block 2157 100 2152 minecraft:water[level=0]
-await-cmd 8 ^Test passed$ && execute if block 2156 100 2152 minecraft:water unless block 2156 100 2152 minecraft:water[level=0]
-await-cmd 16 \bRS_CONSTRUCTOR_PAID_FROM_COMPLETED_TASK$ && execute if block 2157 100 2152 minecraft:water[level=0] if block 2156 100 2152 minecraft:water unless block 2156 100 2152 minecraft:water[level=0] if block 2162 100 2153 minecraft:cauldron if block 2162 100 2152 minecraft:lava_cauldron if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:999L}] unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[0] run say RS_CONSTRUCTOR_PAID_FROM_COMPLETED_TASK
+await-cmd 8 ^Test passed$ && execute if block 2 150 1 minecraft:water_cauldron[level=3] if block 2 150 2 minecraft:air
+cmd tick freeze
+cmd setblock 3 150 1 refinedstorage:importer[facing=west]
+cmd tick step 70
+cmd tick unfreeze
+await-cmd 8 ^Test passed$ && execute if block 2 150 1 minecraft:cauldron
+await-cmd 35 ^Test passed$ && execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0]
+await-cmd 25 ^Test passed$ && execute if block -3 150 0 minecraft:water[level=0]
+await-cmd 8 ^Test passed$ && execute if block -4 150 0 minecraft:water unless block -4 150 0 minecraft:water[level=0]
+await-cmd 16 \bRS_CONSTRUCTOR_PAID_FROM_COMPLETED_TASK$ && execute if block -3 150 0 minecraft:water[level=0] if block -4 150 0 minecraft:water unless block -4 150 0 minecraft:water[level=0] if block 2 150 1 minecraft:cauldron if block 2 150 0 minecraft:lava_cauldron if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:999L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] run say RS_CONSTRUCTOR_PAID_FROM_COMPLETED_TASK
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop
