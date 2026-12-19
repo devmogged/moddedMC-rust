@@ -576,6 +576,8 @@ def summary(report, limit):
                   f"{sum(h['client_only'] for h in affected)} marked client. Check external and indirect calls.")
             if impact["warnings"] or impact["nested"]:
                 print("    Incomplete hook evidence. Review warnings and nested archives in --json.")
+            if skipped := impact.get("skipped_checks"):
+                print(f"    {len(skipped)} stale or retired check bindings omitted. See --json for handlers.")
             for kind in ("scenarios", "client"):
                 if impact[kind]:
                     print(f"    Suggested {kind}: {', '.join(impact[kind])}")

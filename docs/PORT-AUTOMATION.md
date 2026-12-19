@@ -25,6 +25,8 @@ The first milestone is a playable BUJA pack. Use its gaps to build tools that al
 | Presentation | Companion definitions, local asset staging and isolated client checks | Map reusable variants, sounds, poses, animation triggers and menus. Check actual frame and interaction results. Keep custom animation code separate. |
 | Acceptance and updates | [Batch generation](PORT-IMPORT.md#generate-and-test-a-batch-of-native-projects), [project updates](PORT-IMPORT.md#keep-a-verified-project-across-releases), server probes, bot scenarios, [client harness](CLIENT-HARNESS.md), release comparisons | Link each reviewed selection to its source and relevant tests. Rebuild affected packages, run the shared pack probes once, then exercise changed behaviors and dependent ports. Surface stale outputs and missing test evidence. |
 
+When a release changes, the impact report keeps possibly affected old and new handlers visible. Only current, non-stale bindings belong in its suggested scenario lists.
+
 ## What a generated feature owns
 
 Keep the release digest, class or data path, signature, selector and arguments in machine-readable analysis. Use a typed operation with explicit preconditions, output and refusal reasons for each supported behavior. Reuse the same operation for Rust output, update diffs and test inputs. Extend these records as real adapters need them.
