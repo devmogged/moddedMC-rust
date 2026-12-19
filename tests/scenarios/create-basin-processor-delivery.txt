@@ -1,0 +1,69 @@
+# A paid Basin result reaches each released lower machine rather than falling or waiting in OutputItems.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 3014.5 302 3010.5
+cmd forceload add 3008 3008 3029 3029
+await-cmd 25 ^Test passed$ && execute if loaded 3010 300 3010 if loaded 3024 305 3020
+cmd fill 3008 300 3008 3029 300 3025 minecraft:stone
+cmd fill 3008 301 3008 3029 307 3025 minecraft:air
+cmd gamemode survival tester
+
+# Actual Create recipe pays one alloy, then a lowered upward Saw keeps it unpowered.
+cmd setblock 3011 302 3012 create:basin
+cmd setblock 3012 301 3012 create:mechanical_saw[axis_along_first=true,facing=up,flipped=false]
+cmd setblock 3011 304 3012 create:mechanical_mixer
+cmd setblock 3010 303 3012 create:creative_motor[facing=up]
+cmd setblock 3010 304 3012 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3010 303 3012 Speed=128(?:\.0)? Stress= && kinetics 3010 303 3012 128
+cmd summon minecraft:item 3011.5 303.4 3012.5 {Item:{id:"minecraft:andesite",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 3011.5 303.4 3012.5 {Item:{id:"minecraft:iron_nugget",count:1},PickupDelay:32767s}
+await-cmd 20 ^Test passed$ && execute if block 3011 302 3012 create:basin[facing=east] unless data block 3011 302 3012 InputItems.Items[0] unless data block 3011 302 3012 Overflow[0] unless data block 3011 302 3012 OutputItems.Items[0] if data block 3012 301 3012 SawProcessing.Items[{id:"create:andesite_alloy",count:1}]
+
+# A paid honey-bottle batch can feed a drain horizontally; a solid face holds its first spent container.
+cmd setblock 3011 302 3018 create:basin
+cmd setblock 3012 301 3018 create:item_drain
+cmd setblock 3013 301 3018 minecraft:stone
+cmd setblock 3011 304 3018 create:mechanical_mixer
+cmd setblock 3010 303 3018 create:creative_motor[facing=up]
+cmd setblock 3010 304 3018 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3010 303 3018 Speed=128(?:\.0)? Stress= && kinetics 3010 303 3018 128
+cmd summon minecraft:item 3011.5 303.4 3018.5 {Item:{id:"minecraft:honey_block",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 3011.5 303.4 3018.5 {Item:{id:"minecraft:glass_bottle",count:4},PickupDelay:32767s}
+await-cmd 30 ^Test passed$ && execute if block 3011 302 3018 create:basin[facing=east] unless data block 3011 302 3018 InputItems.Items[0] if data block 3011 302 3018 Overflow[{id:"minecraft:honey_bottle",count:3}] if data block 3012 301 3018 {HeldItem:{Item:{id:"minecraft:glass_bottle",count:1}},Tanks:[{TankContent:{Fluid:{id:"create:honey",amount:250}}}]}
+
+# The lower Ejector accepts a paid result only once charged; keep it powered to hold the stack.
+cmd setblock 3021 302 3012 create:basin
+cmd setblock 3022 301 3012 create:weighted_ejector[facing=east]
+cmd setblock 3023 301 3012 create:depot
+cmd setblock 3022 301 3013 minecraft:redstone_block
+cmd setblock 3021 304 3012 create:mechanical_mixer
+cmd setblock 3020 303 3012 create:creative_motor[facing=up]
+cmd setblock 3020 304 3012 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3020 303 3012 Speed=128(?:\.0)? Stress= && kinetics 3020 303 3012 128
+cmd summon minecraft:item 3021.5 303.4 3012.5 {Item:{id:"minecraft:red_dye",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 3021.5 303.4 3012.5 {Item:{id:"minecraft:yellow_dye",count:1},PickupDelay:32767s}
+await-cmd 20 ^Test passed$ && execute if block 3021 302 3012 create:basin[facing=east] if data block 3021 302 3012 Overflow[{id:"minecraft:orange_dye",count:2}] unless data block 3022 301 3012 WeightedEjector.HeldItem
+cmd setblock 3022 301 3011 create:creative_motor[facing=south]
+await-cmd 12 ^create:creative_motor\[facing=south\] at 3022 301 3011 Speed=128(?:\.0)? Stress= && kinetics 3022 301 3011 128
+await-cmd 20 ^Test passed$ && execute unless data block 3021 302 3012 Overflow[0] if data block 3022 301 3012 WeightedEjector.HeldItem.Item{id:"minecraft:orange_dye",count:2} unless data block 3023 301 3012 HeldItem
+
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if data block 3012 301 3012 SawProcessing.Items[{id:"create:andesite_alloy",count:1}] if data block 3011 302 3018 Overflow[{id:"minecraft:honey_bottle",count:3}] if data block 3012 301 3018 HeldItem.Item{id:"minecraft:glass_bottle",count:1} if data block 3022 301 3012 WeightedEjector.HeldItem.Item{id:"minecraft:orange_dye",count:2}
+cmd setblock 3012 301 3011 create:depot
+cmd setblock 3011 301 3012 create:creative_motor[facing=east]
+await-cmd 12 ^create:creative_motor\[facing=east\] at 3011 301 3012 Speed=128(?:\.0)? Stress= && kinetics 3011 301 3012 128
+await-cmd 20 ^Test passed$ && execute if data block 3012 301 3011 HeldItem.Item{id:"create:shaft",count:6} unless data block 3012 301 3012 SawProcessing.Items[0] unless data block 3011 302 3012 Overflow[0]
+cmd setblock 3022 301 3013 minecraft:air
+await-cmd 20 ^Test passed$ && execute if data block 3023 301 3012 HeldItem.Item{id:"minecraft:orange_dye",count:2} unless data block 3022 301 3012 WeightedEjector.HeldItem unless data block 3021 302 3012 Overflow[0]
+cmd setblock 3013 301 3018 create:depot
+await-cmd 20 ^Test passed$ && execute if data block 3013 301 3018 HeldItem.Item{id:"minecraft:glass_bottle",count:1} if data block 3012 301 3018 HeldItem.Item{id:"minecraft:glass_bottle",count:1} if data block 3012 301 3018 {Tanks:[{TankContent:{Fluid:{id:"create:honey",amount:500}}}]} if data block 3011 302 3018 Overflow[{id:"minecraft:honey_bottle",count:2}]
+reject-log (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop

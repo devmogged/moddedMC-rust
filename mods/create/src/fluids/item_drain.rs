@@ -201,11 +201,19 @@ impl ItemDrain {
         let Some(mut data) = smart_tank::read(world, pos) else {
             return false;
         };
+        if self.store_held(&mut data).is_none()
+            || tank.is_some_and(|tank| !smart_tank::store(&mut data, tank))
+            || !smart_tank::write(world, pos, &data)
+        {
+            return false;
+        }
+        self.dirty = false;
+        true
+    }
+
+    fn store_held(&self, data: &mut std::collections::HashMap<String, Value>) -> Option<()> {
         if let Some(held) = &self.held {
-            let Ok(value) = fastnbt::to_value(held) else {
-                return false;
-            };
-            data.insert("HeldItem".to_owned(), value);
+            data.insert("HeldItem".to_owned(), fastnbt::to_value(held).ok()?);
         } else {
             data.remove("HeldItem");
         }
@@ -213,13 +221,37 @@ impl ItemDrain {
             "ProcessingTicks".to_owned(),
             Value::Int(self.processing_ticks),
         );
-        if tank.is_some_and(|tank| !smart_tank::store(&mut data, tank))
-            || !smart_tank::write(world, pos, &data)
-        {
-            return false;
+        Some(())
+    }
+
+    pub(crate) fn prepare_basin_arrival(
+        &self,
+        before: &moddedmc_api::content::EntitySnapshot,
+        direction: u8,
+        item: &Value,
+    ) -> Option<(i32, Vec<u8>, Self)> {
+        // The release's IItemHandler is horizontal. The actual stack moves
+        // opposite the handler face, so use the Basin's outlet direction.
+        if !(2..=5).contains(&direction) || self.dirty || self.held.is_some() {
+            return None;
         }
-        self.dirty = false;
-        true
+        let mut fields =
+            fastnbt::from_bytes::<std::collections::HashMap<String, Value>>(&before.nbt).ok()?;
+        if fields.contains_key("HeldItem")
+            || fields
+                .get("ProcessingTicks")
+                .is_some_and(|ticks| *ticks != Value::Int(0))
+        {
+            return None;
+        }
+        let mut next = Self::default();
+        let accepted = next.insert(&TransportedItemStack::new(item.clone()), direction);
+        if accepted <= 0 {
+            return None;
+        }
+        next.store_held(&mut fields)?;
+        next.dirty = false; // The returned replacement already saves the arrival.
+        Some((accepted, fastnbt::to_bytes(&fields).ok()?, next))
     }
 
     fn advance(&mut self, world: World<'_>, pos: Pos) {
