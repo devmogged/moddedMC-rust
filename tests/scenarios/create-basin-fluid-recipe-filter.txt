@@ -55,11 +55,23 @@ await-cmd 8 No items were found && clear tester createaddition:biomass 0
 wait 3
 await-cmd 10 ^Test passed$ && execute if data block 3011 302 3012 InputItems.Items[{id:"minecraft:sugar",count:1}] if data block 3011 302 3012 InputItems.Items[{id:"create:cinder_flour",count:1}] if data block 3011 302 3012 InputItems.Items[{id:"createaddition:biomass",count:2}] unless data block 3011 302 3012 OutputTanks[0].TankContent.Fluid
 cmd tp tester 3011.5 301 3010.5
-cmd item replace entity tester weapon.mainhand with createaddition:bioethanol_bucket
+cmd item replace entity tester weapon.mainhand with create:filter[custom_data={basin_list_marker:73}]
 await 10 Replaced a slot on tester
-wait 0.5
+cmd item replace entity tester weapon.offhand with createaddition:bioethanol_bucket
+await 10 Replaced a slot on tester
+bot use-item main
+await 10 Allow list 1/18 - Match item type - bioethanol bucket
 bot use 3011 302 3012 north main 0.5 0.75 0.0
-await-cmd 15 ^Test passed$ && execute if data block 3011 302 3012 Filter{id:"createaddition:bioethanol_bucket",count:1} if data block 3011 302 3012 OutputTanks[0].TankContent.Fluid{id:"createaddition:bioethanol",amount:125} unless data block 3011 302 3012 InputItems.Items[0] unless data block 3011 302 3012 InputTanks[0].TankContent.Fluid if data entity tester Inventory[{id:"createaddition:bioethanol_bucket",count:1}]
+await-cmd 15 ^Test passed$ && execute if data block 3011 302 3012 Filter{id:"create:filter",count:1,components:{"minecraft:custom_data":{basin_list_marker:73,"create:list_filter":{Items:[{id:"createaddition:bioethanol_bucket",count:1}]}}}} if data block 3011 302 3012 OutputTanks[0].TankContent.Fluid{id:"createaddition:bioethanol",amount:125} unless data block 3011 302 3012 InputItems.Items[0] unless data block 3011 302 3012 InputTanks[0].TankContent.Fluid if data entity tester Inventory[{id:"createaddition:bioethanol_bucket",count:1}] unless data entity tester Inventory[{id:"create:filter"}]
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 3011.5 301 3010.5
+await-cmd 12 ^Test passed$ && execute if data block 3011 302 3012 Filter{id:"create:filter",count:1,components:{"minecraft:custom_data":{basin_list_marker:73}}} if data block 3011 302 3012 OutputTanks[0].TankContent.Fluid{id:"createaddition:bioethanol",amount:125}
+bot use 3011 302 3012 north main 0.5 0.75 0.0
+await-cmd 12 ^Test passed$ && execute unless data block 3011 302 3012 Filter if data entity tester Inventory[{id:"create:filter",count:1,components:{"minecraft:custom_data":{basin_list_marker:73,"create:list_filter":{Items:[{id:"createaddition:bioethanol_bucket",count:1}]}}}}] if data entity tester Inventory[{id:"createaddition:bioethanol_bucket",count:1}] if data block 3011 302 3012 OutputTanks[0].TankContent.Fluid{id:"createaddition:bioethanol",amount:125}
 reject-log (?i)panicked|trapped|failed to register
 bot quit
 stop

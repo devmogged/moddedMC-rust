@@ -2,6 +2,8 @@
 seed 12345
 area -8 145 -8 22 160 12
 gamerules deterministic
+# An owned List Filter moves through a durable player-and-Basin transaction.
+properties save-player-data=true
 start
 cmd difficulty peaceful
 cmd time set noon

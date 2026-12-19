@@ -150,7 +150,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] A Chute displays the released streams for upward and downward airflow.
 - [x] A Basin sends eligible paid items into a lower Millstone regardless of its current speed. The Millstone processes the waiting stock when powered.
   The [cold Survival case](../tests/scenarios/create-basin-native-millstone.txt) pays for the andesite before the stopped Millstone takes it, preserves the loaded input and mills exactly one cobblestone after power returns. The [stock Java case](../tests/client/create-basin-native-receivers.txt) collects it empty-handed.
-- [ ] A Basin recipe filter chooses the primary item result, or the first fluid when the recipe produces only fluids. A recipe that does not match leaves its inputs untouched.
+- [x] A Basin recipe filter chooses the primary item result, or the first fluid when the recipe produces only fluids. A recipe that does not match leaves its inputs untouched.
+  The [cold item case](../tests/scenarios/create-basin-recipe-filter.txt) preserves owned filters and refuses a Press's secondary byproduct. The [fluid list case](../tests/scenarios/create-basin-fluid-recipe-filter.txt) installs and later returns an owned List Filter while producing one 125 mB bioethanol batch. The [brewing case](../tests/scenarios/create-basin-brewing-result-filter.txt) keeps the inputs until a plate matches the brewed potion rather than its water. The [stock Java case](../tests/client/create-basin-recipe-filter.txt) installs and recovers a marked List Filter and drives both item and fluid output plates in Survival.
 - [x] Contraptions
 - [x] Boilers and steam engines
 - [x] Packages, chain conveyors and mail
