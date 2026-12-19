@@ -101,6 +101,7 @@ mod tesla_bulb;
 mod toxic_materials;
 mod tremorsaurus_hunt;
 mod tripodfish_perch;
+mod underzealot;
 mod vessels;
 mod wood_fixtures;
 mod workstations;
