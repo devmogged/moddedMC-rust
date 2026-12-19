@@ -1,10 +1,10 @@
 //! The Drawer has no stock of its own. Show its saved ghost and the amount currently
 //! visible through its live network, without writing these transient displays to NBT.
 
-use crate::{Runtime, blocks, filter, graph, inventory, live, stack::Stack};
+use crate::{Runtime, blocks, filter, graph, inventory, live, stack::Stack, topology::neighbor};
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
-    abi::{BlockDisplay, TextDisplay, TextDisplayHandle},
+    abi::{BlockDisplay, ItemDisplay, TextDisplay, TextDisplayHandle},
     content::{self, ContentEvent, World},
     stacks,
 };
@@ -40,7 +40,7 @@ static SITES: LazyLock<Mutex<HashMap<usize, Sites>>> = LazyLock::new(|| Mutex::n
 static HAS_CHANGES: AtomicBool = AtomicBool::new(false);
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
-    stacks::require_item_transforms()?;
+    stacks::require_displays()?;
     stacks::require_text_displays()?;
     Ok(())
 }
@@ -108,11 +108,8 @@ pub(super) fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentE
     if due.is_empty() && removed.is_empty() {
         return;
     }
-    let (Ok(displays), Ok(items), Ok(labels)) = (
-        stacks::require_displays(),
-        stacks::require_item_transforms(),
-        stacks::require_text_displays(),
-    ) else {
+    let (Ok(displays), Ok(labels)) = (stacks::require_displays(), stacks::require_text_displays())
+    else {
         return;
     };
     let remove = |visual: Visual| {
@@ -127,7 +124,7 @@ pub(super) fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentE
     let mut roots = HashMap::new();
     let mut counts = Vec::<HashMap<String, i32>>::new();
     for (site, mut previous) in due {
-        if let Some((face, ghost)) = read(api, world, site) {
+        if let Some((face, ghost, crosses_chunk)) = read(api, world, site) {
             let index = components.get(&site).copied().or_else(|| {
                 let net = graph(api, world, site).ok()?;
                 // A refresh uses one live count snapshot per root even when several
@@ -156,10 +153,14 @@ pub(super) fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentE
             let count = index
                 .and_then(|index| counts[index].get(&ghost.id).copied())
                 .unwrap_or_default();
+            let (icon, layout) = face_poses(site, face);
             if let Some(visual) = previous
                 .as_mut()
                 .filter(|visual| visual.face == face && visual.ghost.same_item(&ghost))
-                && (visual.count == count
+                // The front may be in an independently unloaded chunk. Verify that
+                // both transient entities still exist when the Drawer itself stayed loaded.
+                && (!crosses_chunk || displays.update(world, visual.item, &icon))
+                && ((visual.count == count && !crosses_chunk)
                     || labels.set_text(world, visual.label, &format_count(count), WHITE))
             {
                 visual.count = count;
@@ -167,18 +168,7 @@ pub(super) fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentE
                 if let Some(visual) = previous.take() {
                     remove(visual);
                 }
-                if let Some(item) =
-                    items.spawn(world, &ghost.raw, &transform(site, face, false), FIXED)
-                {
-                    let layout = TextDisplay {
-                        transform: transform(site, face, true),
-                        billboard: 0,
-                        alignment: 0,
-                        opacity: u8::MAX,
-                        flags: 0,
-                        background: 0,
-                        line_width: 128,
-                    };
+                if let Some(item) = displays.spawn_item(world, &ghost.raw, &icon) {
                     if let Some(label) = labels.spawn(world, &format_count(count), WHITE, &layout) {
                         previous = Some(Visual {
                             face,
@@ -209,13 +199,22 @@ pub(super) fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentE
     }
 }
 
-fn read(api: Runtime, world: World<'_>, site: Pos) -> Option<(u8, Stack)> {
+fn read(api: Runtime, world: World<'_>, site: Pos) -> Option<(u8, Stack, bool)> {
     let (policy, snap) = filter::load_snapshot(world, site, ID)?;
     let (block, face) = blocks::kind(api.content, snap.state)?;
     if block.id != ID || !matches!(face, 2..=5) {
         return None;
     }
-    Some((face, policy.patterns.into_iter().next()?))
+    let ghost = policy.patterns.into_iter().next()?;
+    let front = neighbor(site, face)?;
+    let crosses_chunk = (site.x >> 4, site.z >> 4) != (front.x >> 4, front.z >> 4);
+    if crosses_chunk {
+        let mut state = [content::UNLOADED_STATE];
+        if !world.read(&[front], &mut state) || state[0] == content::UNLOADED_STATE {
+            return None;
+        }
+    }
+    Some((face, ghost, crosses_chunk))
 }
 
 fn format_count(count: i32) -> String {
@@ -228,33 +227,54 @@ fn format_count(count: i32) -> String {
     format!("{}{suffix}", (count as f32 / divisor).round() as i32)
 }
 
-fn transform(site: Pos, face: u8, label: bool) -> BlockDisplay {
+fn face_poses(site: Pos, face: u8) -> (ItemDisplay, TextDisplay) {
     let (x, z, y, w) = match face {
         2 => (0., -1., 1., 0.),
         4 => (-1., 0., -FRAC_1_SQRT_2, FRAC_1_SQRT_2),
         5 => (1., 0., FRAC_1_SQRT_2, FRAC_1_SQRT_2),
         _ => (0., 1., 0., 1.),
     };
-    let (height, depth, scale) = if label {
-        // The stock TextDisplay adds a 0.025 world units/pixel render transform.
-        (-0.3, 0.511, 0.015625 / 0.025)
-    } else {
-        (0., 0.51, 0.5)
+    // Place the real anchor in the front cell so vanilla samples exactly that
+    // cell's sky and block light, rather than the darkness inside the Drawer.
+    let position = [
+        f64::from(site.x) + 0.5 + f64::from(x) * 0.51,
+        f64::from(site.y) + 0.5,
+        f64::from(site.z) + 0.5 + f64::from(z) * 0.51,
+    ];
+    let rotation = [0., y, 0., w];
+    let item = ItemDisplay {
+        position,
+        rotation,
+        scale: 0.5,
+        context: FIXED,
+        interpolation: 0,
     };
-    BlockDisplay {
-        // Anchor to the Drawer chunk, even if the visible front crosses its edge.
-        position: [
-            f64::from(site.x) + 0.5,
-            f64::from(site.y) + 0.5,
-            f64::from(site.z) + 0.5,
-        ],
-        translation: [x * depth, height, z * depth],
-        rotation: [0., y, 0., w],
-        scale: [scale; 3],
-        transform_interpolation: 0,
-        position_interpolation: 0,
-        brightness: -1,
-    }
+    const PIXEL: f32 = 0.015625;
+    let label = TextDisplay {
+        transform: BlockDisplay {
+            position,
+            // Vanilla TextDisplay pre-translates by one pixel horizontally and
+            // minus one line (10 pixels) vertically; cancel those shifts to
+            // reproduce DrawerRenderer's centered text at -0.3, 0.001.
+            translation: [
+                x * 0.001 - z * PIXEL,
+                -0.3 - 10. * PIXEL,
+                z * 0.001 + x * PIXEL,
+            ],
+            rotation,
+            scale: [PIXEL / 0.025; 3],
+            transform_interpolation: 0,
+            position_interpolation: 0,
+            brightness: -1,
+        },
+        billboard: 0,
+        alignment: 0,
+        opacity: u8::MAX,
+        flags: 0,
+        background: 0,
+        line_width: 128,
+    };
+    (item, label)
 }
 
 #[cfg(test)]

@@ -665,7 +665,7 @@ fn show_catalogue(
         &format!(
             "Storage Network {}{} {}/{}",
             sorting.mode.label(),
-            if sorting.descending { "Γåô" } else { "Γåæ" },
+            if sorting.descending { "↓" } else { "↑" },
             page.index + 1,
             pages
         ),

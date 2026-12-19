@@ -24,7 +24,7 @@ client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":26}
-client assert_item_displays {"pos":[0,150,0],"model":"minecraft:iron_ingot","count":0}
+client assert_item_displays {"pos":[0,150,-1],"model":"minecraft:iron_ingot","count":0}
 # Seed an existing imprint; the player-visible operation under test is the readout.
 cmd data merge block 0 150 0 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:iron_ingot",count:1}]}}
 cmd execute if data block 0 150 0 {storagenetwork_filter:{patterns:[{id:"minecraft:iron_ingot",count:1}]}} run say DRAWER_LOCKED
@@ -32,7 +32,7 @@ expect DRAWER_LOCKED
 client look_at {"pos":[0.5,150.5,0.05]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
 client-step 20 wait_ticks {"ticks":20}
-client assert_item_displays {"pos":[0,150,0],"model":"minecraft:iron_ingot","count":1}
+client assert_item_displays {"pos":[0,150,-1],"model":"minecraft:iron_ingot","count":1,"min_sky_light":14}
 client-step 20 assert_world_text {"text":"73","visible":true}
 client screenshot {"name":"drawer-front-north","hide_hud":true}
 cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={DrawerStock:3}] 7
@@ -45,12 +45,12 @@ client-step 20 wait_ticks {"ticks":20}
 cmd execute unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] run say DRAWER_DEPOSIT_PAID
 expect DRAWER_DEPOSIT_PAID
 client-step 20 assert_world_text {"text":"80","visible":true}
-cmd data get entity @e[type=minecraft:text_display,x=-0.5,y=150.5,z=1.5,distance=..0.05,limit=1] text
+cmd data get entity @e[type=minecraft:text_display,x=-1.01,y=150.5,z=1.5,distance=..0.05,limit=1] text
 expect following entity data: .*\b80\b
 client camera {"pos":[-3.2,150,1.5],"yaw":-90,"pitch":29}
-client assert_item_displays {"pos":[-1,150,1],"model":"minecraft:iron_ingot","count":1}
+client assert_item_displays {"pos":[-2,150,1],"model":"minecraft:iron_ingot","count":1,"min_sky_light":14}
 client screenshot {"name":"drawer-front-west","hide_hud":true}
-cmd data get entity @e[type=minecraft:text_display,x=5.5,y=150.5,z=0.5,distance=..0.05,limit=1] text
+cmd data get entity @e[type=minecraft:text_display,x=5.5,y=150.5,z=-0.01,distance=..0.05,limit=1] text
 expect following entity data: .*\b0\b
 client disconnect
 restart
@@ -59,24 +59,24 @@ client wait_resource_pack
 client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":26}
 client wait_chunks
 client-step 20 wait_ticks {"ticks":20}
-client assert_item_displays {"pos":[0,150,0],"model":"minecraft:iron_ingot","count":1}
+client assert_item_displays {"pos":[0,150,-1],"model":"minecraft:iron_ingot","count":1,"min_sky_light":14}
 client-step 20 assert_world_text {"text":"80","visible":true}
 # Detaching the master preserves the icon, but not a stale count.
 cmd setblock 0 150 1 minecraft:air
 client-step 20 wait_ticks {"ticks":20}
-client assert_item_displays {"pos":[0,150,0],"model":"minecraft:iron_ingot","count":1}
-cmd data get entity @e[type=minecraft:text_display,x=0.5,y=150.5,z=0.5,distance=..0.05,limit=1] text
+client assert_item_displays {"pos":[0,150,-1],"model":"minecraft:iron_ingot","count":1,"min_sky_light":14}
+cmd data get entity @e[type=minecraft:text_display,x=0.5,y=150.5,z=-0.01,distance=..0.05,limit=1] text
 expect following entity data: .*\b0\b
 # Observe the cleared imprint and then remove the rotated Drawer.
 cmd data remove block 0 150 0 storagenetwork_filter.patterns
 client-step 20 wait_ticks {"ticks":20}
-client assert_item_displays {"pos":[0,150,0],"model":"minecraft:iron_ingot","count":0}
-cmd execute unless entity @e[type=minecraft:text_display,x=0.5,y=150.5,z=0.5,distance=..0.05,limit=1] run say DRAWER_CLEARED_LABEL
+client assert_item_displays {"pos":[0,150,-1],"model":"minecraft:iron_ingot","count":0}
+cmd execute unless entity @e[type=minecraft:text_display,x=0.5,y=150.5,z=-0.01,distance=..0.05,limit=1] run say DRAWER_CLEARED_LABEL
 expect DRAWER_CLEARED_LABEL
 cmd setblock -1 150 1 minecraft:air
 client-step 20 wait_ticks {"ticks":20}
-client assert_item_displays {"pos":[-1,150,1],"model":"minecraft:iron_ingot","count":0}
-cmd execute unless entity @e[type=minecraft:text_display,x=-0.5,y=150.5,z=1.5,distance=..0.05,limit=1] run say DRAWER_REMOVED_LABEL
+client assert_item_displays {"pos":[-2,150,1],"model":"minecraft:iron_ingot","count":0}
+cmd execute unless entity @e[type=minecraft:text_display,x=-1.01,y=150.5,z=1.5,distance=..0.05,limit=1] run say DRAWER_REMOVED_LABEL
 expect DRAWER_REMOVED_LABEL
 client assert_no_render_errors
 client disconnect
