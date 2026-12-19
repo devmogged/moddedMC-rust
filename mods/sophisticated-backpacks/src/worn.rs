@@ -142,3 +142,88 @@ pub(super) fn initialize(
         )
         .then_some(id)
 }
+
+fn first_worn(world: World<'_>, entity: Entity<'_>) -> Option<Selected> {
+    // Normal inventory bags and the offhand are not visible on the wearer's back.
+    first(world, entity, |slot| {
+        (slot == 38)
+            .then(|| entity.player_inventory_stack(slot))
+            .flatten()
+    })
+}
+
+fn in_reach(viewer: Entity<'_>, wearer: Entity<'_>) -> bool {
+    let (Some(viewer), Some(wearer)) = (viewer.as_player(), wearer.as_player()) else {
+        return false;
+    };
+    let a = viewer.position();
+    let b = wearer.position();
+    let delta = [a.x - b.x, a.y - b.y, a.z - b.z];
+    delta.into_iter().map(|x| x * x).sum::<f64>() <= 16.0
+}
+
+pub(super) fn guest_allowed(
+    world: World<'_>,
+    viewer: Entity<'_>,
+    holder: Owner,
+    id: u64,
+    tier: u8,
+) -> bool {
+    if !storage_config::allows_opening_other_player_backpacks()
+        || viewer.as_player().is_none()
+        || holder.matches(viewer)
+    {
+        return false;
+    }
+    let Some(host) = HOST.get() else {
+        return false;
+    };
+    let live = host
+        .entities
+        .with_entity(world, holder.entity, |wearer| {
+            holder.matches(wearer)
+                && in_reach(viewer, wearer)
+                && first_worn(world, wearer).is_some_and(|bag| {
+                    matches!(bag.identity, Identity::Existing(existing) if existing == id)
+                        && bag.tier == tier
+                })
+                && has_unique_loaded_carrier(world, wearer, id, tier)
+        })
+        .unwrap_or(false);
+    live && with_cached_store(world, |store| {
+        store
+            .bags
+            .get(&store.canonical(id))
+            .is_some_and(|bag| bag.settings.another_player_can_open)
+    })
+    .unwrap_or(false)
+}
+
+pub(super) fn guest_click(event: &mut interaction::UseMob<'_>) -> interaction::UseResult {
+    use interaction::UseResult;
+    let (Some(viewer), Some(wearer)) = (event.player, event.mob) else {
+        return UseResult::Pass;
+    };
+    if !event.main_hand || event.stack.read().is_some() {
+        return UseResult::Pass;
+    }
+    let (Some(guest), Some(holder)) = (Owner::capture(viewer), Owner::capture(wearer)) else {
+        return UseResult::Pass;
+    };
+    let Some(Selected {
+        tier,
+        identity: Identity::Existing(bag),
+        ..
+    }) = first_worn(event.world, wearer)
+    else {
+        return UseResult::Pass;
+    };
+    if !guest_allowed(event.world, viewer, holder, bag, tier) {
+        if let Some(player) = viewer.as_player() {
+            player.action_bar("That backpack is not available to other players.");
+        }
+        return UseResult::Pass;
+    }
+    queue(event.world, guest, OpenRequest::Guest { bag, tier, holder });
+    UseResult::Success
+}

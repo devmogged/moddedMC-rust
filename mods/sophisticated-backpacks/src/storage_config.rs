@@ -8,6 +8,7 @@ struct Input {
     disallowed_items: HashSet<String>,
     container_items_disallowed: bool,
     can_be_placed_in_container_items: bool,
+    allow_opening_other_player_backpacks: bool,
     max_upgrades_per_storage: Vec<String>,
 }
 
@@ -17,6 +18,7 @@ impl Default for Input {
             disallowed_items: HashSet::new(),
             container_items_disallowed: release_settings::CONTAINER_ITEMS_DISALLOWED,
             can_be_placed_in_container_items: release_settings::CAN_BE_PLACED_IN_CONTAINER_ITEMS,
+            allow_opening_other_player_backpacks: true,
             max_upgrades_per_storage: vec![
                 "stack_upgrades|3".into(),
                 "furnace_upgrades|1".into(),
@@ -30,6 +32,7 @@ struct Config {
     disallowed_items: HashSet<String>,
     container_items_disallowed: bool,
     can_be_placed_in_container_items: bool,
+    allow_opening_other_player_backpacks: bool,
     limits: HashMap<String, usize>,
 }
 
@@ -39,6 +42,7 @@ impl Default for Config {
             disallowed_items: HashSet::new(),
             container_items_disallowed: release_settings::CONTAINER_ITEMS_DISALLOWED,
             can_be_placed_in_container_items: release_settings::CAN_BE_PLACED_IN_CONTAINER_ITEMS,
+            allow_opening_other_player_backpacks: true,
             limits: HashMap::from([
                 ("stack_upgrades".into(), 3),
                 ("furnace_upgrades".into(), 1),
@@ -46,6 +50,10 @@ impl Default for Config {
             ]),
         }
     }
+}
+
+pub(super) fn allows_opening_other_player_backpacks() -> bool {
+    config().allow_opening_other_player_backpacks
 }
 
 pub(super) fn valid_id(id: &str) -> bool {
@@ -87,6 +95,7 @@ impl Config {
             disallowed_items: input.disallowed_items,
             container_items_disallowed: input.container_items_disallowed,
             can_be_placed_in_container_items: input.can_be_placed_in_container_items,
+            allow_opening_other_player_backpacks: input.allow_opening_other_player_backpacks,
             limits,
         })
     }
