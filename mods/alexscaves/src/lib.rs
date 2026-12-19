@@ -50,6 +50,7 @@ mod formations;
 mod forsaken;
 mod galena;
 mod gammaroach;
+mod gumbeeper;
 mod heart;
 mod hullbreaker;
 mod lanternfish_school;
