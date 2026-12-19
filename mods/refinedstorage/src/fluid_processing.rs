@@ -593,13 +593,15 @@ impl ResourceReceipts {
             let Some(mut state) = autocrafting::Autocrafter::decode(&root) else {
                 continue;
             };
-            if !state.tasks.iter().any(|task| match &resource {
-                Resource::Fluid(_) => uses_fluid(task),
-                Resource::Item(_) => task.patterns.iter().any(|pattern| {
-                    !pattern.root
+            // Notify the dispatched output, not merely tasks that consume a
+            // fluid. An ordinary item-only sink may owe a measured coproduced
+            // fluid even though the player requested its other (item) output.
+            if !state.tasks.iter().any(|task| {
+                task.patterns.iter().any(|pattern| {
+                    (matches!(resource, Resource::Fluid(_)) || !pattern.root)
                         && matches!(&pattern.progress, crate::task::Progress::External(work)
                         if work.expected_outputs.get(&resource) > 0)
-                }),
+                })
             }) {
                 continue;
             }
