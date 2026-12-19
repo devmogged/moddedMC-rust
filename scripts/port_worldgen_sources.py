@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import sys
+import zipfile
 from pathlib import Path
 
 from port_jar import Release, decode, identifier
@@ -98,7 +99,7 @@ def main(argv=None):
     try:
         release = Release(args.jar, normalize=False)
         print(json.dumps(dict(archive_sha256=release.sha256, sources=list(select(release))), sort_keys=True, indent=2))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, zipfile.BadZipFile) as exc:
         parser.exit(2, f"{exc}\n")
     return 0
 
