@@ -1,0 +1,44 @@
+# Real player clicks use each hand. The same native bolt used by Mages
+# must hit the living target and charge only the casting staff in Survival.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 3712 3712 3743 3743
+await-cmd 25 ^Test passed$ && execute if loaded 3720 129 3720 if loaded 3720 129 3734
+cmd fill 3715 128 3715 3733 128 3741 minecraft:stone
+cmd fill 3715 129 3715 3733 140 3741 minecraft:air
+cmd fill 3715 129 3739 3733 140 3741 minecraft:stone
+cmd summon minecraft:cow 3720.5 129 3730.5 {NoAI:1b,Tags:["staff_target"],Silent:1b}
+await-cmd 8 data: 10(?:\.0)?f$ && data get entity @e[tag=staff_target,limit=1] Health
+botstart diver
+await 30 \[bot\] joined as diver
+bot physics manual
+cmd gamemode survival diver
+cmd tp diver 3720.5 129 3720.5 0 0
+await 15 \[bot\] teleported to .*3720\.5.*3720\.5
+cmd item replace entity diver weapon.mainhand with alexscaves:sea_staff[minecraft:damage=5,minecraft:custom_data={Marker:771}]
+cmd item replace entity diver weapon.offhand with alexscaves:sea_staff[minecraft:damage=849,minecraft:custom_data={Marker:772}]
+bot look 0 0
+bot use-item main
+await 8 \[bot\] sound: alexscaves:sea_staff_cast
+await-cmd 8 data: 6$ && data get entity diver equipment.mainhand.components."minecraft:damage"
+await-cmd 8 data: 771$ && data get entity diver equipment.mainhand.components."minecraft:custom_data".Marker
+await-cmd 8 data: 849$ && data get entity diver equipment.offhand.components."minecraft:damage"
+await 8 \[bot\] sound: alexscaves:sea_staff_hit
+await-cmd 12 data: 7(?:\.0)?f$ && data get entity @e[tag=staff_target,limit=1] Health
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=alexscaves:water_bolt]
+bot use-item off
+await 8 \[bot\] sound: alexscaves:sea_staff_cast
+await-cmd 8 Found no elements matching equipment && data get entity diver equipment.offhand
+await-cmd 8 data: 6$ && data get entity diver equipment.mainhand.components."minecraft:damage"
+await-cmd 8 data: 771$ && data get entity diver equipment.mainhand.components."minecraft:custom_data".Marker
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=alexscaves:water_bolt]
+cmd gamemode creative diver
+bot use-item main
+await 8 \[bot\] sound: alexscaves:sea_staff_cast
+await-cmd 8 data: 6$ && data get entity diver equipment.mainhand.components."minecraft:damage"
+reject-log (?i)panicked|failed to register|runtime error
+bot quit
+stop

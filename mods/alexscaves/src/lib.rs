@@ -76,6 +76,7 @@ mod release_settings;
 mod release_sounds;
 mod release_spawns;
 mod sea_pig;
+mod sea_staff;
 mod spire;
 mod static_materials;
 mod sweets;
@@ -142,6 +143,7 @@ impl Mod for AlexsCaves {
         nuclear_furnace::require(content)?;
         nuclear_siren::require(content)?;
         mob_catalog::require(content)?;
+        sea_staff::require(content)?;
         moddedmc_api::effects::require()?.require_mob_sound_profile()?;
         ferrouslime::require(content)?;
         sea_pig::require(content)?;
@@ -200,6 +202,7 @@ impl Mod for AlexsCaves {
         galena::register(content, physics, registry)?;
         ores::register(content, physics, light, registry)?;
         catalog::register(content, physics, light, items, registry)?;
+        sea_staff::register(registry)?;
         abyssmarine::register(content, physics, registry)?;
         ambersol::register(content, physics, light, registry)?;
         dinosaur_chops::register(content, physics, registry)?;
