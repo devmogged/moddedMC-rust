@@ -1,0 +1,107 @@
+# Validate release guidance against the actual held item, including rebind,
+# Builder block selection and a real Collector key toggle.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setworldspawn 0 150 -3
+cmd setblock 0 150 0 storagenetwork:master
+cmd setblock 1 150 0 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 2 150 0 minecraft:barrel
+cmd item replace block 2 150 0 container.0 with minecraft:iron_ingot 3
+cmd setblock 4 150 0 storagenetwork:master
+cmd setblock 5 150 0 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 6 150 0 minecraft:barrel
+cmd item replace block 6 150 0 container.0 with minecraft:gold_ingot 7
+cmd setblock 3 150 -1 minecraft:oak_planks
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":26}
+client look_at {"pos":[0.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+cmd item replace entity TestClient hotbar.0 with storagenetwork:inventory_remote[minecraft:lore=["Keepsake"]]
+cmd item replace entity TestClient hotbar.1 with storagenetwork:builder_remote
+cmd item replace entity TestClient hotbar.2 with storagenetwork:collector_remote
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":38}
+client assert_result {"pointer":"/slots/38/tooltip/2","equals":"Collecting: On"}
+client close_screen
+client use {"ticks":1}
+client wait_ticks {"ticks":5}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip/2","equals":"[0, 150, 0, minecraft:overworld]"}
+client assert_result {"pointer":"/slots/36/tooltip/3","equals":"Keepsake"}
+client close_screen
+client camera {"pos":[4.5,150,-3.0],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,150.75,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,0]}
+client wait_ticks {"ticks":5}
+client use {"ticks":1}
+client wait_ticks {"ticks":5}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip/2","equals":"[4, 150, 0, minecraft:overworld]"}
+client assert_result {"pointer":"/slots/36/tooltip/3","equals":"Keepsake"}
+client screen_move {"dx":-72,"dy":67,"rendered":true}
+client screenshot {"name":"storage-remote-rebound-tooltip"}
+client close_screen
+client look_at {"yaw":0,"pitch":-60}
+client assert_pick {"expected":null}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client close_screen
+
+client hotbar_select {"slot":1}
+client look_at {"pos":[3.5,150.55,-0.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,150,-1]}
+client attack {"ticks":1}
+client wait_ticks {"ticks":5}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/tooltip/2","equals":"Selected block: Oak Planks"}
+client close_screen
+client hotbar_select {"slot":2}
+client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":26}
+client look_at {"pos":[0.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client wait_ticks {"ticks":5}
+client use {"ticks":1}
+client wait_ticks {"ticks":5}
+client-step 10 key_press {"mapping":"key.storagenetwork.collector_toggle","ticks":1}
+client wait_ticks {"ticks":5}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":38}
+client assert_result {"pointer":"/slots/38/tooltip/2","equals":"[0, 150, 0, minecraft:overworld]"}
+client assert_result {"pointer":"/slots/38/tooltip/3","equals":"Collecting: Off"}
+client screen_move {"dx":-36,"dy":67,"rendered":true}
+client screenshot {"name":"storage-remote-collector-off-tooltip"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip/2","equals":"[4, 150, 0, minecraft:overworld]"}
+client assert_result {"pointer":"/slots/36/tooltip/3","equals":"Keepsake"}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/tooltip/2","equals":"Selected block: Oak Planks"}
+client read_screen {"tooltip_slot":38}
+client assert_result {"pointer":"/slots/38/tooltip/3","equals":"Collecting: Off"}
+client close_screen
+client disconnect
+stop

@@ -38,7 +38,7 @@ use moddedmc_api::{
     containers::{self, Containers, MixedItemTransfer, Transfers},
     content::{self, Content, ContentEvent, World, WorldExtension},
     crafting::{self, Crafting},
-    entities::{self, EntitiesExtension},
+    entities::{self, EntitiesExtension, Entity},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, UseBlock, UseItem, UseResult,
     },
@@ -321,7 +321,7 @@ impl Mod for StorageNetwork {
             if is_remote_item(id) {
                 early
                     .item_defaults
-                    .add_item(registry, &item, &remote_defaults()?)?;
+                    .add_item(registry, &item, &remote_defaults(id)?)?;
             } else {
                 early.items.add_item(registry, &item)?;
             }
@@ -1259,7 +1259,7 @@ fn is_remote_item(id: &str) -> bool {
     )
 }
 
-fn remote_defaults() -> Result<Vec<u8>, RegistrationError> {
+fn remote_defaults(id: &str) -> Result<Vec<u8>, RegistrationError> {
     use fastnbt::Value;
     // All six released tools call stacksTo(1); inheriting the compass carrier's
     // stack size would leave a crafted stack that cannot be bound individually.
@@ -1267,10 +1267,13 @@ fn remote_defaults() -> Result<Vec<u8>, RegistrationError> {
         ("id", Value::String("minecraft:compass".into())),
         (
             "components",
-            Value::Compound(HashMap::from([(
-                "minecraft:max_stack_size".into(),
-                Value::Int(1),
-            )])),
+            Value::Compound(HashMap::from([
+                ("minecraft:max_stack_size".into(), Value::Int(1)),
+                (
+                    "minecraft:lore".into(),
+                    Value::List(remote::tooltip_lines(id, None)),
+                ),
+            ])),
         ),
     ]))
     .map_err(|_| RegistrationError::InvalidDefinition)
@@ -1398,6 +1401,11 @@ fn open_remote(
     }
 }
 
+fn entity_holds_item(player: Option<Entity<'_>>) -> bool {
+    player
+        .and_then(|player| player.player_inventory_stack(player.player_selected_slot()?))
+        .is_some_and(|bytes| stack::Stack::parse(&bytes).is_some())
+}
 fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(api) = RUNTIME.get().copied() else {
         return BlockUseResult::Fail;
@@ -1680,16 +1688,17 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             return receiver::bind(ctx, held);
         }
         if held.count != 1 || !is_remote_item(&held.id) {
-            return BlockUseResult::TryEmptyHand;
+            return BlockUseResult::Pass;
         }
         let Some(dimension) = ctx.world.dimension_id() else {
             return BlockUseResult::Fail;
         };
         let previous = ctx.stack.data();
-        let Some(encoded) = encode_binding(previous.as_deref(), dimension, ctx.position) else {
+        let Some(encoded) = remote::bind_item(held, previous.as_deref(), dimension, ctx.position)
+        else {
             return BlockUseResult::Fail;
         };
-        if ctx.stack.set_data(&encoded) {
+        if ctx.stack.write(&encoded) {
             ctx.action_bar("Storage remote bound to network root");
             return BlockUseResult::Success;
         }
@@ -1699,23 +1708,10 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::TryEmptyHand;
     }
     if def.role == Role::Root {
-        let message = match graph(api, ctx.world, ctx.position) {
-            Ok(net) => format!(
-                "Storage network root at {},{},{}: {} nodes, {} linked interfaces",
-                net.root.pos.x,
-                net.root.pos.y,
-                net.root.pos.z,
-                net.local.nodes.len() + net.remote.values().map(|s| s.nodes.len()).sum::<usize>(),
-                net.local.endpoints.len()
-                    + net
-                        .remote
-                        .values()
-                        .map(|s| s.endpoints.len())
-                        .sum::<usize>()
-            ),
-            Err(err) => format!("Storage network: {err:?}"),
-        };
-        ctx.action_bar(&message);
+        if entity_holds_item(ctx.player) {
+            return BlockUseResult::Pass;
+        }
+        comparator::inspect(api, ctx.world, ctx.position, &player);
     } else {
         ctx.action_bar("Connect this cable to a single storage network root");
     }
