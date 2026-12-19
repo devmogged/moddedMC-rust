@@ -1,0 +1,73 @@
+# Stock Java Survival witnesses release-matched cooperative Gammaroach carrying.
+# The audited native case uses irradiated prey; stock uses a real ownerless melee retaliation.
+seed 12345
+area 4097 159 4097 4144 166 4120
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 4096 4096 4159 4127
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 4118.5 166 4109.5
+client wait_chunks
+cmd fill 4097 159 4097 4151 166 4120 minecraft:deepslate hollow
+cmd fill 4098 164 4098 4150 164 4119 minecraft:sea_lantern keep
+cmd execute if loaded 4107 160 4109 if block 4118 159 4109 minecraft:deepslate
+expect ^Test passed$
+cmd tp TestClient 4118.5 160 4109.5 90 0
+client wait_chunks
+client wait_position {"pos":[4118.5,160,4109.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+cmd attribute TestClient minecraft:max_health base set 100
+cmd effect give TestClient minecraft:instant_health 1 5 true
+client-step 4 wait_ticks {"ticks":3}
+cmd summon alexscaves:gammaroach 4107.5 160 4109.5 {PersistenceRequired:1b,Tags:["carry_stock_roach"]}
+cmd summon minecraft:zombie 4102.5 160 4109.5 {NoAI:1b,PersistenceRequired:1b,Tags:["carry_stock_zombie"]}
+cmd attribute @e[tag=carry_stock_zombie,limit=1] minecraft:armor base set 0
+expect The base value for attribute Armor .* set to 0(?:\.0)?$
+cmd summon minecraft:zombie 4117.5 160 4111.5 {NoAI:1b,PersistenceRequired:1b,Tags:["carry_stock_too_near"]}
+cmd summon minecraft:cow 4105.5 160 4107.5 {NoAI:1b,PersistenceRequired:1b,Tags:["carry_stock_cow"]}
+tick 26
+cmd execute unless entity @e[tag=carry_stock_roach,nbt={Passengers:[{Tags:["carry_stock_zombie"]}]}]
+expect ^Test passed$
+cmd data get entity @e[tag=carry_stock_zombie,limit=1] Health
+expect following entity data: 20f$
+# Put the untouched actors back at the authored start after the neutral control.
+# A real selected iron sword hit now admits retaliation without an admin target.
+cmd tp @e[tag=carry_stock_roach,limit=1] 4107.5 160 4109.5
+cmd tp TestClient 4108.5 160 4109.5 90 26
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_sword
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[4107.5,160.18,4109.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 6 attack {"ticks":1}
+cmd data get entity @e[tag=carry_stock_roach,limit=1] Health
+expect following entity data: (?:[1-9]|1[0-3])(?:\.\d+)?f$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 1$
+cmd tp TestClient 4118.5 160 4109.5 90 0
+client wait_position {"pos":[4118.5,160,4109.5],"tolerance":0.2}
+client look_at {"pos":[4109.0,161.0,4109.5]}
+tick 43
+cmd execute if entity @e[tag=carry_stock_roach,nbt={Passengers:[{Tags:["carry_stock_zombie"]}]}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=carry_stock_zombie,limit=1] Health
+expect following entity data: 19f$
+client screenshot {"name":"gammaroach-carries-original-zombie"}
+tick 105
+cmd execute if entity @e[tag=carry_stock_zombie,x=4113,y=159,z=4107,dx=7,dy=3,dz=4] unless entity @e[tag=carry_stock_roach,nbt={Passengers:[{Tags:["carry_stock_zombie"]}]}]
+expect ^Test passed$
+cmd data get entity @e[tag=carry_stock_too_near,limit=1] Health
+expect following entity data: 20f$
+cmd data get entity @e[tag=carry_stock_cow,limit=1] Health
+expect following entity data: 10f$
+client assert_sound {"id":"alexscaves:gammaroach_attack","since_tick":0}
+client look_at {"pos":[4116.5,160.9,4109.5]}
+client screenshot {"name":"gammaroach-releases-original-zombie"}
+client assert_no_render_errors
+stop

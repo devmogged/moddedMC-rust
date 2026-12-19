@@ -18,6 +18,7 @@ cmd attribute explorer minecraft:max_health base set 100
 cmd effect give explorer minecraft:instant_health 1 5 true
 cmd summon alexscaves:gammaroach 4107.5 160 4109.5 {PersistenceRequired:1b,Tags:["cooperative_roach"]}
 cmd summon minecraft:zombie 4102.5 160 4109.5 {NoAI:1b,PersistenceRequired:1b,Tags:["chosen_enemy"]}
+await-cmd 8 (?i)^The base value for attribute Armor for entity .* set to 0(?:\.0)?$ && attribute @e[tag=chosen_enemy,limit=1] minecraft:armor base set 0
 cmd summon minecraft:zombie 4117.5 160 4109.5 {NoAI:1b,PersistenceRequired:1b,Tags:["too_close_to_prey"]}
 cmd summon minecraft:cow 4105.5 160 4108.5 {NoAI:1b,PersistenceRequired:1b,Tags:["not_enemy"]}
 await-cmd 8 ^Test passed$ && execute if entity @e[tag=cooperative_roach,type=alexscaves:gammaroach] unless entity @e[tag=cooperative_roach,nbt={Passengers:[{Tags:["chosen_enemy"]}]}]
@@ -44,6 +45,7 @@ cmd tp explorer 4145.5 160 4109.5
 await 12 \[bot\] teleported to .*4145\.5.*4109\.5
 cmd summon alexscaves:gammaroach 4135.5 160 4109.5 {PersistenceRequired:1b,Tags:["stop_roach"]}
 cmd summon minecraft:zombie 4131.5 160 4109.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stop_enemy"]}
+await-cmd 8 (?i)^The base value for attribute Armor for entity .* set to 0(?:\.0)?$ && attribute @e[tag=stop_enemy,limit=1] minecraft:armor base set 0
 cmd effect give explorer alexscaves:irradiated 30 0 true
 await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=stop_roach,nbt={Passengers:[{Tags:["stop_enemy"]}]}]
 cmd effect clear explorer alexscaves:irradiated
