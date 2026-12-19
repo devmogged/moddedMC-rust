@@ -112,9 +112,19 @@ const TOOLS: &[Tool] = &[
 ];
 
 pub fn melee_damage(item: &str, target: &str, damage: f32) -> f32 {
-    melee_damage_with(item, target, damage, |section, key, default| {
-        crate::config::with_armor_settings(section, |root| multiplier_from(root, key, default))
-    })
+    melee_damage_with(
+        item,
+        target,
+        damage,
+        |item| {
+            crate::TAGS
+                .get()
+                .is_some_and(|tags| tags.contains("item", "saintsdragons:worldroot_tools", item))
+        },
+        |section, key, default| {
+            crate::config::with_armor_settings(section, |root| multiplier_from(root, key, default))
+        },
+    )
 }
 
 fn bounded_setting(root: Option<&toml::Value>, key: &str, default: f64, max: f64) -> f64 {
@@ -142,6 +152,7 @@ fn melee_damage_with(
     item: &str,
     target: &str,
     damage: f32,
+    worldroot_tagged: impl FnOnce(&str) -> bool,
     read_multiplier: impl FnOnce(&str, &str, f32) -> f32,
 ) -> f32 {
     if damage <= 0.0 {
@@ -165,7 +176,12 @@ fn melee_damage_with(
             | "saintsdragons:worldroot_hoe",
             "cindervane" | "raevyx" | "stegonaut" | "varasuchus" | "ignivorus" | "volitans"
             | "nulljaw" | "atroxiia",
-        ) => ("worldroot_tools", "worldrootDragonDamageMultiplier", 1.5),
+        ) => {
+            if !worldroot_tagged(item) {
+                return damage;
+            }
+            ("worldroot_tools", "worldrootDragonDamageMultiplier", 1.5)
+        }
         _ => return damage,
     };
     damage * read_multiplier(section, key, default)
@@ -393,9 +409,13 @@ mod melee_config_tests {
         )
         .unwrap();
         let melee = |item, target, damage| {
-            melee_damage_with(item, target, damage, |section, key, default| {
-                multiplier_from(settings.get(section), key, default)
-            })
+            melee_damage_with(
+                item,
+                target,
+                damage,
+                |_| true,
+                |section, key, default| multiplier_from(settings.get(section), key, default),
+            )
         };
         assert_eq!(
             melee(
@@ -436,6 +456,58 @@ mod melee_config_tests {
                 -1.0
             ),
             -1.0
+        );
+    }
+
+    #[test]
+    fn worldroot_bonus_obeys_membership_for_an_owned_tool_only() {
+        let multiplier = |section: &str, key: &str, default: f32| {
+            assert_eq!(section, "worldroot_tools");
+            assert_eq!(key, "worldrootDragonDamageMultiplier");
+            assert_eq!(default, 1.5);
+            0.0
+        };
+        let member = |item: &str| item == "saintsdragons:worldroot_pickaxe";
+        let target = "saintsdragons:ignivorus";
+        assert_eq!(
+            melee_damage_with(
+                "saintsdragons:worldroot_pickaxe",
+                target,
+                8.0,
+                member,
+                multiplier
+            ),
+            0.0
+        );
+        assert_eq!(
+            melee_damage_with(
+                "saintsdragons:worldroot_sword",
+                target,
+                8.0,
+                member,
+                |_, _, _| panic!("excluded tool reached multiplier")
+            ),
+            8.0
+        );
+        assert_eq!(
+            melee_damage_with(
+                "minecraft:diamond_sword",
+                target,
+                8.0,
+                |_| true,
+                |_, _, _| panic!("unowned tool reached multiplier")
+            ),
+            8.0
+        );
+        assert_eq!(
+            melee_damage_with(
+                "saintsdragons:dragonlord_sword",
+                target,
+                8.0,
+                |_| panic!("exact weapon reached tag lookup"),
+                |_, _, default| default
+            ),
+            40.0
         );
     }
 
