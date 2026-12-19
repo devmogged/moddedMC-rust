@@ -85,6 +85,8 @@ client assert_result {"pointer":"/cursor/count","equals":1}
 cmd tick freeze
 expect The game is frozen
 cmd item replace entity TestClient hotbar.0 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:48},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:30L,inv:{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:100,refinedstorage_disk:{tier:"64b",fluids:[{id:"railways:paint",components:{Color:"blue"},amount:250L}]}}}}}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:48},"minecraft:block_entity_data":{stored:30L}}}]
+expect ^Test passed$
 client slot_click {"slot":0,"button":0,"mode":"pickup"}
 cmd tick unfreeze
 expect The game is running normally
