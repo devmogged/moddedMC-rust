@@ -58,8 +58,8 @@ client assert_model {"pos":[2,150,5],"expected":"create_new_age:block/heat_pipe/
 client assert_model {"pos":[3,150,5],"expected":"create_new_age:block/heat_pipe/native_16"}
 client assert_model {"pos":[6,150,5],"expected":"create_new_age:block/heat_pipe/native_0"}
 client assert_result {"pointer":"/quad_sprites","equals":["create_new_age:block/heat_pipe"]}
-cmd tp TestClient 1.5 150 1.5
-client camera {"pos":[1.5,150,1.5],"yaw":0,"pitch":18}
+cmd tp TestClient 1.5 150 10.5 180 18
+client camera {"pos":[1.5,150,10.5],"yaw":180,"pitch":18}
 client screenshot {"name":"released-pipe-layers","hide_hud":true}
 client assert_no_render_errors
 stop
