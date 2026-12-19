@@ -794,6 +794,7 @@ impl Mod for RefinedStorage {
             matrix_menu::accepts,
             matrix_menu::route,
         )?;
+        moddedmc_api::native_screen::register_catalogue_wheel(reg, matrix_kind)?;
         early.interaction.on_use_block(reg, used)?;
         early
             .interaction

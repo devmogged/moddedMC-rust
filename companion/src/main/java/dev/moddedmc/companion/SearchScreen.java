@@ -20,6 +20,9 @@ final class SearchScreen extends ContainerScreen {
     private long wheelToken;
     private int wheelSequence;
     private long wheelSamples;
+    private final java.util.ArrayDeque<Notch> notches = new java.util.ArrayDeque<>();
+    private int sentRevision = -1, waitTicks;
+    private record Notch(int slot, int mode, net.minecraft.world.item.ItemStack sample) {}
     private CustomData lastStatus;
     private Component statusLabel;
 
@@ -69,6 +72,8 @@ final class SearchScreen extends ContainerScreen {
     @Override protected void containerTick() {
         super.containerTick();
         search.tickSearch();
+        if (waitTicks != 0) --waitTicks;
+        drainWheel();
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
@@ -86,6 +91,28 @@ final class SearchScreen extends ContainerScreen {
         if (open.token() == searchToken && token > 0 && samples != 0 && wheelToken == 0) {
             wheelToken = token;
             wheelSamples = samples;
+        }
+    }
+
+    // Keep separate physical notches in order, rather than replacing a pending
+    // world-tick action. Inventory deltas, not a guessed resource count from the
+    // client, release the next one. A declined gesture is never retried.
+    private void drainWheel() {
+        if (minecraft.player == null || minecraft.player.containerMenu != menu || minecraft.player.isSpectator()) {
+            notches.clear();
+            return;
+        }
+        int revision = menu.getStateId();
+        if (sentRevision == revision && waitTicks != 0) return;
+        while (!notches.isEmpty()) {
+            var next = notches.removeFirst();
+            var item = menu.getSlot(next.slot()).getItem();
+            if (item.isEmpty() || !net.minecraft.world.item.ItemStack.isSameItemSameComponents(item, next.sample()))
+                continue; // the old row or physical slot now contains a different resource
+            NativeScreens.wheel(wheelToken, ++wheelSequence, revision, next.slot(), next.mode());
+            sentRevision = revision;
+            waitTicks = 10;
+            break;
         }
     }
 
@@ -107,7 +134,10 @@ final class SearchScreen extends ContainerScreen {
                 int mode = shift && (inventory || !command) ? delta < 0 ? 3 : 4
                         : !inventory && !shift && command && delta > 0 ? 5 : 0;
                 if (mode != 0 && slot.hasItem()) {
-                    NativeScreens.wheel(wheelToken, ++wheelSequence, menu.getStateId(), slot.index, mode);
+                    if (notches.size() < 32) {
+                        notches.addLast(new Notch(slot.index, mode, slot.getItem().copyWithCount(1)));
+                        drainWheel();
+                    }
                     return true;
                 }
                 break;

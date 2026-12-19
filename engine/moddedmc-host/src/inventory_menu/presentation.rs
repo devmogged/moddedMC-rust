@@ -54,6 +54,7 @@ pub static WHEEL_TABLE: abi::NativeScreenSearchV2 = abi::NativeScreenSearchV2 {
         size: size_of::<abi::NativeScreenSearchV2>(),
         attach: attach_search,
     },
+    register_catalogue_wheel: super::stage_catalogue_wheel,
     enable_catalogue_wheel: panel::enable_wheel,
 };
 

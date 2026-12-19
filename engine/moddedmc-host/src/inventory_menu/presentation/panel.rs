@@ -52,11 +52,11 @@ pub(super) unsafe extern "C" fn enable_wheel(
     if !lock(&WHEEL_CLIENTS).contains(&player.entity_id()) {
         return false;
     }
-    let Some(owner) = KINDS
-        .read()
-        .ok()
-        .and_then(|k| k.get(&kind).map(|entry| entry.mod_idx))
-    else {
+    let Some(owner) = KINDS.read().ok().and_then(|k| {
+        k.get(&kind)
+            .filter(|entry| entry.catalogue_wheel)
+            .map(|entry| entry.mod_idx)
+    }) else {
         return false;
     };
     with_view(player, kind, inventory, |menu| {

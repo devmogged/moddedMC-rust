@@ -12330,6 +12330,7 @@ const _: () = {
 #[repr(C)]
 pub struct NativeScreenSearchV2 {
     pub v1: NativeScreenSearchV1,
+    pub register_catalogue_wheel: unsafe extern "C" fn(Reg, u64) -> i32,
     pub enable_catalogue_wheel: unsafe extern "C" fn(PlayerRef, u64, u64) -> bool,
 }
 
