@@ -1,4 +1,7 @@
 mod field;
+mod potions;
+
+pub(crate) use potions::MAGNETIZING;
 
 use std::{collections::HashMap, sync::OnceLock};
 
@@ -189,7 +192,8 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     interaction.require_extension(InteractionExtension::HandBlockTransaction)?;
     let _ = INTERACTION.set(interaction);
     let _ = STACKS.set(stacks::require()?);
-    field::require()
+    field::require()?;
+    potions::require()
 }
 
 pub(crate) fn register(
@@ -198,6 +202,7 @@ pub(crate) fn register(
     light: BlockLight,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    potions::register(registry)?;
     for (id, name, model) in MAGNETS {
         let item_model = format!("alexscaves:item/{model}");
         let block_model = format!("alexscaves:block/{model}");

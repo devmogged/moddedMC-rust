@@ -137,7 +137,7 @@ def regressions(required, results):
 
 
 def state_expectations(ports, patterns):
-    expected = {}
+    expected, extensions = {}, {}
     for port, jars in ports.values():
         path = port / port_state_models.RULES
         if not path.is_file():
@@ -145,13 +145,15 @@ def state_expectations(ports, patterns):
         if len(jars) != 1:
             raise ValueError(f"{port}: select one release for reviewed block states")
         policy = decode(safe_path(path).read_bytes(), path)[0]
-        blocks = port_state_models.select(jars[0], policy)["blocks"]
-        for key, states in blocks.items():
+        reviewed = port_state_models.select(jars[0], policy)
+        for key, states in reviewed["blocks"].items():
             if not patterns or any(fnmatchcase(key, pattern) for pattern in patterns):
                 if key in expected:
                     raise ValueError(f"{key}: multiple ports claim block states")
                 expected[key] = states
-    return expected
+                if key in reviewed.get("native_extensions", {}):
+                    extensions[key] = reviewed["native_extensions"][key]
+    return expected, extensions
 
 
 def verify(entries, args):
@@ -182,7 +184,7 @@ def verify(entries, args):
     server = port_trial.binaries(args)[0]
     binary = port_server.digest(server)
     targeted = bool(args.select)
-    states = state_expectations(ports, args.select)
+    states, extensions = state_expectations(ports, args.select)
     before = capture(first, args, names, states=states)
     shutil.copytree(first / "mods", last / "mods")
     selections, ownership = {}, {}
@@ -232,7 +234,7 @@ def verify(entries, args):
         raise ValueError("rebuild the host to verify individual block model states")
     if any(original.get(k) != final.get(k) for k in ("items", "blocks", "special", "chests", "states")):
         raise ValueError("native registrations changed between boots")
-    bindings = port_state_models.compare(states, final.get("states", {}))
+    bindings = port_state_models.compare(states, final.get("states", {}), extensions)
     if before["appearances"] != after["appearances"]:
         raise ValueError("native sign appearances changed between boots")
     totals = Counter()

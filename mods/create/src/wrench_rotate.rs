@@ -364,6 +364,9 @@ pub(crate) fn use_on_block(context: &UseOnBlock<'_>, states: &StateIds) -> Optio
     let world = context.world;
     let pos = context.position;
     let original = read(world, pos);
+    if let Some(result) = crate::basin::wrench_outlet(context, states, original) {
+        return Some(result);
+    }
     let mut state = Described::parse(&content.describe_state(original)?)?;
     let face = context.face;
     let rule = if crate::flywheel::moving_model(&state.block).is_some() {

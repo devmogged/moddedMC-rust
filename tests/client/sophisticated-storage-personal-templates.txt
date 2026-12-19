@@ -1,0 +1,129 @@
+# Survival saves numbered and named presets on a double Iron Chest, then applies them
+# after restart to a smaller double chest without exposing presets or moving cargo.
+properties save-player-data=true
+seed 20261207
+area 1 147 1 16 156 16
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 156 15 minecraft:air
+cmd setblock 7 151 8 sophisticatedstorage:iron_chest[facing=north,type=left,waterlogged=false]
+cmd setblock 8 151 8 sophisticatedstorage:iron_chest[facing=north,type=right,waterlogged=false]
+cmd setblock 11 151 8 sophisticatedstorage:chest[facing=north,type=left,waterlogged=false]
+cmd setblock 12 151 8 sophisticatedstorage:chest[facing=north,type=right,waterlogged=false]
+cmd data merge block 7 151 8 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:11,components:{"minecraft:custom_data":{Cargo:22}}}]}
+cmd data merge block 8 151 8 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{Cargo:11}}}]}
+cmd data merge block 11 151 8 {Items:[{Slot:2b,id:"minecraft:coal",count:5,components:{"minecraft:custom_data":{Cargo:33}}}],"sophisticatedstorage:memorySlots":{"0":"minecraft:coal"}}
+cmd data merge block 12 151 8 {Items:[{Slot:2b,id:"minecraft:stick",count:4,components:{"minecraft:custom_data":{Cargo:44}}}]}
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[8.5,151,5.5],"yaw":0,"pitch":20}
+client look_at {"pos":[8.5,151.5,8.1]}
+client-step 16 use {"ticks":1}
+client read_screen {"tooltip_slot":50}
+client assert_result {"pointer":"/slots/50/tooltip/0","equals":"Upgrade Settings (shift-click for Slot Memory)"}
+client-step 12 slot_click {"slot":50,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client-step 12 slot_click {"slot":52,"button":0}
+client-step 12 slot_click {"slot":49,"button":0}
+cmd execute if data block 8 151 8 {"sophisticatedstorage:memorySlots":{"0":{components:{"minecraft:custom_data":{Cargo:11}}}}} if data block 7 151 8 {"sophisticatedstorage:memorySlots":{"0":{components:{"minecraft:custom_data":{Cargo:22}}}}}
+expect ^Test passed$
+client-step 12 slot_click {"slot":48,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"No Sort Settings"}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":30,"button":0}
+client-step 12 slot_click {"slot":47,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Personal storage templates"}
+client-step 12 slot_click {"slot":18,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:enchanted_book"}
+client screen_click {"dx":-45,"dy":-90}
+client type_text {"text":"Mining chest"}
+client-step 12 screen_click {"dx":58,"dy":-90}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:book"}
+client-step 12 slot_click {"slot":9,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Preview template 1"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:red_stained_glass_pane"}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:red_stained_glass_pane"}
+client-step 12 slot_click {"slot":47,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:iron_ingot"}
+client screenshot {"name":"storage-templates-paired-preview"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[12.5,151,5.5],"yaw":0,"pitch":20}
+client look_at {"pos":[12.5,151.5,8.1]}
+client-step 16 use {"ticks":1}
+client read_screen {"tooltip_slot":50}
+client assert_result {"pointer":"/slots/50/tooltip/0","equals":"Upgrade Settings (shift-click for Slot Memory)"}
+client-step 12 slot_click {"slot":50,"button":0,"mode":"quick_move"}
+client-step 12 slot_click {"slot":47,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:enchanted_book"}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:book"}
+client-step 12 slot_click {"slot":27,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Preview: Mining chest"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client-step 12 slot_click {"slot":47,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client screenshot {"name":"storage-template-clipped-pair"}
+client-step 12 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+cmd execute if data block 12 151 8 {"sophisticatedstorage:memoryExact":1b,"sophisticatedstorage:memorySlots":{"0":{components:{"minecraft:custom_data":{Cargo:11}}}},"sophisticatedstorage:noSortSlots":[I;1]}
+expect ^Test passed$
+cmd execute if data block 11 151 8 {"sophisticatedstorage:noSortSlots":[I;3]} unless data block 11 151 8 "sophisticatedstorage:memorySlots"."0"
+expect ^Test passed$
+cmd execute if data block 11 151 8 Items[{Slot:2b,id:"minecraft:coal",count:5,components:{"minecraft:custom_data":{Cargo:33}}}] if data block 12 151 8 Items[{Slot:2b,id:"minecraft:stick",count:4,components:{"minecraft:custom_data":{Cargo:44}}}]
+expect ^Test passed$
+cmd execute if data block 7 151 8 Items[{Slot:0b,id:"minecraft:iron_ingot",count:11,components:{"minecraft:custom_data":{Cargo:22}}}] if data block 8 151 8 Items[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{Cargo:11}}}]
+expect ^Test passed$
+client-step 12 slot_click {"slot":53,"button":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={Cargo:99}] 3
+cmd item replace entity TestClient hotbar.1 with minecraft:gold_ingot[minecraft:custom_data={Cargo:11}] 2
+client-step 12 slot_click {"slot":81,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":3}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 slot_click {"slot":81,"button":0}
+client-step 12 slot_click {"slot":82,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+cmd execute if data block 12 151 8 Items[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{Cargo:11}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{Cargo:99}}}]
+expect ^Test passed$
+client close_screen
+bot join Peer
+cmd tp Peer 8.5 151 5.5 0 25
+bot Peer await-teleport
+cmd gamemode survival Peer
+bot Peer use 8 151 8 north
+tick 12
+bot Peer expect slot 50 minecraft:redstone 1
+bot Peer inventory-click 50 shift-left
+tick 12
+bot Peer expect slot 47 minecraft:bookshelf 1
+bot Peer inventory-click 47 left
+tick 12
+bot Peer expect slot 18 minecraft:writable_book 1
+bot Peer expect slot 9 minecraft:air 0
+bot Peer expect slot 27 minecraft:air 0
+client assert_no_render_errors
+client disconnect
+stop

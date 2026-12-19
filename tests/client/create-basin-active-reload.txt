@@ -1,0 +1,99 @@
+# One stock client witnesses both paid in-flight outputs after a datapack replaces them.
+seed 12345
+area -8 145 -8 14 159 12
+gamerules deterministic
+world-file ../fixtures/create-basin-active-reload/original/pack.mcmeta datapacks/basin-original/pack.mcmeta
+world-file ../fixtures/create-basin-active-reload/original/data/moddedmc/recipe/mixer_recipe.json datapacks/basin-original/data/moddedmc/recipe/mixer_recipe.json
+world-file ../fixtures/create-basin-active-reload/original/data/moddedmc/recipe/press_recipe.json datapacks/basin-original/data/moddedmc/recipe/press_recipe.json
+world-file ../fixtures/create-basin-active-reload/original/data/moddedmc/recipe/original_sentinel.json datapacks/basin-original/data/moddedmc/recipe/original_sentinel.json
+world-file ../fixtures/create-basin-active-reload/replacement/pack.mcmeta datapacks/basin-replacement/pack.mcmeta
+world-file ../fixtures/create-basin-active-reload/replacement/data/moddedmc/recipe/mixer_recipe.json datapacks/basin-replacement/data/moddedmc/recipe/mixer_recipe.json
+world-file ../fixtures/create-basin-active-reload/replacement/data/moddedmc/recipe/press_recipe.json datapacks/basin-replacement/data/moddedmc/recipe/press_recipe.json
+world-file ../fixtures/create-basin-active-reload/replacement/data/moddedmc/recipe/replacement_sentinel.json datapacks/basin-replacement/data/moddedmc/recipe/replacement_sentinel.json
+start
+cmd difficulty peaceful
+cmd weather clear
+cmd time set noon
+cmd fill -8 149 -8 14 158 12 minecraft:air
+cmd fill -8 148 -8 14 148 12 minecraft:smooth_stone
+cmd setblock 1 149 2 create:basin
+cmd setblock 1 151 2 create:mechanical_mixer
+cmd setblock 0 150 2 create:creative_motor[facing=up]
+cmd setblock 0 151 2 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 7 149 2 create:basin
+cmd setblock 7 151 2 create:mechanical_press[facing=east]
+cmd setblock 6 151 2 create:creative_motor[facing=east]
+tick 20
+cmd kinetics 0 150 2 0
+cmd kinetics 6 151 2 0
+cmd datapack disable "file/basin-replacement"
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd tp TestClient 1.5 151 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:redstone 1
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 149 -1.5
+tick 20
+cmd execute if data block 1 149 2 InputItems.Items[{id:"minecraft:redstone",count:1}]
+expect ^Test passed$
+cmd tp TestClient 1.5 151 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:paper 1
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 149 -1.5
+tick 20
+cmd execute if data block 1 149 2 InputItems.Items[{id:"minecraft:paper",count:1}]
+expect ^Test passed$
+cmd tp TestClient 7.5 151 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:phantom_membrane 1
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 149 -1.5
+tick 20
+cmd execute if data block 7 149 2 InputItems.Items[{id:"minecraft:phantom_membrane",count:1}]
+expect ^Test passed$
+cmd kinetics 0 150 2 32
+cmd kinetics 6 151 2 32
+tick 12
+cmd data get block 1 151 2 Recipe
+expect block data: "moddedmc:recipe/mixer_recipe\.json"$
+cmd data get block 7 151 2 BasinRecipe
+expect block data: "moddedmc:recipe/press_recipe\.json"$
+cmd execute unless data block 1 149 2 OutputItems.Items[0] unless data block 7 149 2 OutputItems.Items[0]
+expect ^Test passed$
+cmd datapack enable "file/basin-replacement" last
+cmd recipe give TestClient moddedmc:replacement_sentinel
+expect Unlocked 1 recipe|already knows
+tick 180
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if data block 1 149 2 OutputItems.Items[{id:"minecraft:quartz",count:1}] unless data block 1 149 2 OutputItems.Items[1] unless data block 1 149 2 InputItems.Items[0]
+expect ^Test passed$
+cmd tp TestClient 1.5 149 0.5
+client look_at {"pos":[1.5,149.6,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,149,2]}
+client assert_item_displays {"pos":[1,149,2],"model":"minecraft:quartz","count":1}
+client screenshot {"name":"basin-admitted-quartz","hide_hud":true}
+client-step 5 use
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient minecraft:quartz 0
+expect Found 1 matching item
+cmd execute if data block 7 149 2 OutputItems.Items[{id:"minecraft:emerald",count:1}] unless data block 7 149 2 OutputItems.Items[1] unless data block 7 149 2 InputItems.Items[0]
+expect ^Test passed$
+cmd tp TestClient 7.5 149 0.5
+client look_at {"pos":[7.5,149.6,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,149,2]}
+client assert_item_displays {"pos":[7,149,2],"model":"minecraft:emerald","count":1}
+client screenshot {"name":"basin-admitted-emerald","hide_hud":true}
+client hotbar_select {"slot":8}
+cmd execute unless data entity TestClient Inventory[{Slot:8b}]
+expect ^Test passed$
+client-step 5 use
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient minecraft:emerald 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:diamond 0
+expect No items were found
+client assert_no_render_errors
+stop

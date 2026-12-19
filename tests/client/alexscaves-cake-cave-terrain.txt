@@ -1,0 +1,46 @@
+# Natural Candy Cavity in seed 12345, with no placed floor, road or river tiles.
+seed 12345
+area -2224 -36 -1552 -2145 8 -1505
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -2224 -1552 -2145 -1505
+cmd execute if biome -2208 -26 -1536 alexscaves:candy_cavity if block -2208 -26 -1536 alexscaves:block_of_frosted_chocolate if block -2208 -27 -1536 alexscaves:block_of_chocolate
+expect ^Test passed$
+cmd execute if block -2208 -26 -1518 alexscaves:rock_candy_white if block -2167 -20 -1548 alexscaves:purple_soda[level=0]
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd tp TestClient -2207.5 -25 -1535.5 180 12
+client wait_position {"pos":[-2207.5,-25,-1535.5],"tolerance":0.3}
+client wait_chunks
+# Confirm the absolute generated walking strip alongside the live player's
+# position. A relative block lookup can round down an extra layer at the feet.
+cmd execute if block -2208 -26 -1537 alexscaves:block_of_frosted_chocolate if block -2208 -26 -1538 alexscaves:block_of_frosted_chocolate if block -2208 -26 -1539 alexscaves:block_of_frosted_chocolate if block -2208 -26 -1540 alexscaves:block_of_frosted_chocolate if block -2208 -25 -1539 minecraft:cave_air
+expect ^Test passed$
+client-step 24 move {"direction":"forward","ticks":17}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=-2208,y=-25.2,z=-1540,dx=0,dy=0.4,dz=2]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient -2207.5 -25 -1519.5 0 30
+client wait_position {"pos":[-2207.5,-25,-1519.5],"tolerance":0.35}
+client camera {"pos":[-2207.5,-25,-1519.5],"yaw":0,"pitch":30}
+client wait_chunks
+client look_at {"pos":[-2207.5,-25,-1517.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2208,-26,-1518]}
+client screenshot {"name":"candy-cave-generated-plateau-and-road"}
+# The measured Survival traversal is above. Use a fixed aerial camera for the
+# existing soda surface only, without altering terrain or the liquid.
+cmd gamemode spectator TestClient
+cmd tp TestClient -2164.5 -15 -1547.5 95 34
+client wait_position {"pos":[-2164.5,-15,-1547.5],"tolerance":0.4}
+client camera {"pos":[-2164.5,-15,-1547.5],"yaw":95,"pitch":34}
+client wait_chunks
+cmd execute if block -2167 -20 -1548 alexscaves:purple_soda[level=0] if block -2167 -19 -1548 minecraft:cave_air
+expect ^Test passed$
+client look_at {"pos":[-2166.5,-19.9,-1547.5]}
+client screenshot {"name":"candy-cave-natural-purple-soda-source"}
+client assert_no_render_errors
+stop

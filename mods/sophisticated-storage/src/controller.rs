@@ -184,6 +184,9 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> BlockUseResult {
                     .or(Some(BlockUseResult::Pass));
             }
         }
+        if let Some(result) = crate::tiers::controller(event, &snapshot) {
+            return Some(result);
+        }
         if let Some(result) = crate::paintbrush::apply_network(event, &snapshot) {
             return Some(result);
         }

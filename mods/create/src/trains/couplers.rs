@@ -543,10 +543,11 @@ fn apply(
     operation: Operation,
 ) -> Option<DriverUpdate> {
     let is_loaded = |train: &Train| {
-        train
-            .carriages
-            .iter()
-            .all(|carriage| state_at(world, carriage.transform().0.anchor).is_some())
+        !train.derailed
+            && train
+                .carriages
+                .iter()
+                .all(|carriage| state_at(world, carriage.transform().0.anchor).is_some())
     };
     let mut displaced = None;
     let update = match operation {
@@ -588,6 +589,7 @@ fn apply(
                 operator,
                 name: serde_json::json!({"text": name}).to_string(),
                 stopped_at: None,
+                derailed: false,
                 fuel_ticks: 0,
                 throttle: 1.0,
                 carriages,

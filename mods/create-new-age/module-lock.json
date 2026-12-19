@@ -9,14 +9,14 @@
       "rules": {
         "machine-rules.json": "2bc3c291808cf590f65813ff895b751154dc2f2d3b71ab4c79e3e82f7329dcbc"
       },
-      "sha256": "7d17bb4cce0a7396ec41aa840f3e010339ee57069c3cf5778f04ba299b13a51f"
+      "sha256": "e69475be468243e6bbe01b883a28d4ab1c1f4b4e80dfc96ce6ff06605bd120d0"
     },
     "models": {
       "path": "src/release_models.rs",
       "rules": {
-        "models-rules.json": "f2ba8cc509cf25fd66fa4d61fdee20afec7d23408297df8e2742eab54a8abf48"
+        "models-rules.json": "42c621c099ae52c1132f818a3c6355510f6315df7411240021c62ba4fe25cabe"
       },
-      "sha256": "eb76b0003b6030f3a62ddbc5e7ac88cb144a26d4405fef68ed47697b9317d0ec"
+      "sha256": "b5156fa4d85c955450d393378dcb76949ffe341ad6d94ab8eeb69ab0fdd85571"
     },
     "persisted": {
       "path": "src/release_saved_fields.rs",
@@ -28,9 +28,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "8e574a61c8a72f2ad5a9eb4c506857fe20238d999736c4c2ffe66a7c209de2bc"
+        "settings-rules.json": "97aa12a415a7c9ac7f12a0cef13d5e5cd13314d4b5571fd9036986e95918175e"
       },
-      "sha256": "443abbf7f4134478e89574fcb345caf170446924cc80c84abb2727f9957e8f1a"
+      "sha256": "bbd2db87aed926f8c14af7c544a6aaf7d3bb5a9a08c9ea7845bcdc1aaa45d189"
     }
   },
   "package": "create-new-age",

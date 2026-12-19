@@ -206,8 +206,10 @@ def run(args):
         policy = port_jar.decode(args.entities.read_bytes(), args.entities)[0]
         chosen = select(args.jar, release, entities, policy, catalog["eggs"])
     if args.json:
-        print(json.dumps(dict(sha256=release.sha256, entities=entities, review=review, selected=chosen),
-                         indent=2, sort_keys=True))
+        report = dict(sha256=release.sha256, entities=entities, review=review, selected=chosen)
+        if "factory_review" in catalog:
+            report["factory_review"] = catalog["factory_review"]
+        print(json.dumps(report, indent=2, sort_keys=True))
     else:
         print(f"{len(entities)} living entity definitions, {len(review)} other registered types. "
               f"Selected {len(chosen)}. Review AI, carrier defaults, builder options and client behavior.")

@@ -413,18 +413,18 @@ fn block_click(event: &mut interaction::UseBlock<'_>) -> interaction::BlockUseRe
         {
             return BlockUseResult::Fail;
         }
+        let cell = Session {
+            position: [event.position.x, event.position.y, event.position.z],
+            state: observed.state,
+            incarnation: observed.incarnation,
+        };
+        if let Some(result) = maybe_drop_linker(event, player, owner, cell, slot, &raw) {
+            return result;
+        }
         queue(
             event.world,
             owner,
-            OpenRequest::LinkPlaced {
-                cell: Session {
-                    position: [event.position.x, event.position.y, event.position.z],
-                    state: observed.state,
-                    incarnation: observed.incarnation,
-                },
-                slot,
-                raw,
-            },
+            OpenRequest::LinkPlaced { cell, slot, raw },
         );
         return BlockUseResult::Success;
     }
@@ -485,23 +485,27 @@ fn block_click(event: &mut interaction::UseBlock<'_>) -> interaction::BlockUseRe
     }
 }
 
-pub(super) fn link_placed(
+struct PlacedLink {
+    before: Vec<u8>,
+    store: Store,
+    observed: content::EntitySnapshot,
+    hand: linked::HeldLink,
+}
+
+fn plan_placed_link(
     world: World<'_>,
     actor: Entity<'_>,
     owner: Owner,
     cell: Session,
-    slot: u8,
     raw: &[u8],
-) -> Option<bool> {
+    views: &HashMap<u64, ActiveView>,
+) -> Option<PlacedLink> {
     let player = actor.as_player()?;
     let pos = cell.pos();
     if !actor.may_build() || !within_reach(actor, pos) {
         return None;
     }
-    let host = HOST.get()?;
-    let key = *KEY.get()?;
-    let _lock = STORE_LOCK.try_lock().ok()?;
-    let before = host.transfers.read(world, key)??;
+    let before = HOST.get()?.transfers.read(world, *KEY.get()?)??;
     let mut store = Store::decode(&before)?;
     let dim = world.dimension_id()?;
     let (id, tier) = store.placed.values().find_map(|placed| {
@@ -517,50 +521,182 @@ pub(super) fn link_placed(
     {
         return None;
     }
-    let snapshot = host.transfers.snapshot(actor)?;
-    let index = usize::from(slot);
-    if slot != 40 && slot != snapshot.selected {
+    if !available(&store, id, views)
+        || linked::held_target(raw)
+            .and_then(|group| store.groups.get(&group))
+            .is_some_and(|group| !available(&store, group.primary(), views))
+    {
+        player.action_bar("Close the linked backpack before editing its link.");
         return None;
     }
-    if !same_stack(
-        &Some(snapshot.slots.get(index)?.clone()),
-        &Some(raw.to_vec()),
-    ) {
+    // Binding another blank to an existing group pays a real hand unit even
+    // when membership stays fixed. Keep the existing archive comparison in
+    // that transfer; an identical archive edit is not a commit participant.
+    let revision = store.transfer_revision.checked_add(1)?;
+    match store.enroll_held(id, owner.uuid, raw) {
+        Ok(hand) => {
+            store.transfer_revision = revision;
+            Some(PlacedLink {
+                before,
+                store,
+                observed,
+                hand,
+            })
+        }
+        Err(reason) => {
+            player.action_bar(reason);
+            None
+        }
+    }
+}
+
+fn linker_destination(
+    host: &Host,
+    selected: u8,
+    paid: u8,
+    output: &[u8],
+    at: impl Fn(usize) -> Vec<u8>,
+) -> Option<(usize, Vec<u8>)> {
+    let max = host.stacks.info(output)?.max_count;
+    let selected = usize::from(selected);
+    let paid = usize::from(paid);
+    // Vanilla adds to a matching selected, offhand or ordinary stack before
+    // selecting the first empty ordinary inventory slot.
+    [selected, 40]
+        .into_iter()
+        .chain(0..36)
+        .filter(|&slot| slot != paid)
+        .find_map(|slot| {
+            let current = at(slot);
+            let count = transfers::amount(&current)?;
+            if count >= max || !transfers::equal_resource(&current, output, &host.stacks) {
+                return None;
+            }
+            Some((slot, transfers::counted(output, count + 1)?))
+        })
+        .or_else(|| {
+            (0..36)
+                .filter(|&slot| slot != paid)
+                .find(|&slot| at(slot).is_empty())
+                .map(|slot| (slot, output.to_vec()))
+        })
+}
+
+// The existing held-output transaction can compare the actual click hand,
+// the loaded placed endpoint and the archive while publishing the native
+// remainder entity once. Do not separately change the hand or spawn it.
+fn maybe_drop_linker(
+    event: &mut interaction::UseBlock<'_>,
+    actor: Entity<'_>,
+    owner: Owner,
+    cell: Session,
+    paid: u8,
+    raw: &[u8],
+) -> Option<interaction::BlockUseResult> {
+    use interaction::BlockUseResult::{Fail, Success};
+    if !linked::splits_blank(raw) {
+        return None;
+    }
+    let mut attempt = || {
+        let _lock = STORE_LOCK.try_lock().ok()?;
+        let views = ACTIVE.try_lock().ok()?;
+        let plan = plan_placed_link(event.world, actor, owner, cell, raw, &views)?;
+        let linked = plan.hand.extra.as_deref()?;
+        let host = HOST.get()?;
+        let selected = u8::try_from(actor.player_selected_slot()?).ok()?;
+        if linker_destination(host, selected, paid, linked, |slot| {
+            actor
+                .player_inventory_stack(u32::try_from(slot).unwrap_or(u32::MAX))
+                .unwrap_or_default()
+        })
+        .is_some()
+        {
+            return Some(None);
+        }
+        let player = actor.as_player()?;
+        let p = player.position();
+        let archive = plan.store.encode()?;
+        let delivered = moddedmc_api::block_output::require_held_archive_drops()
+            .ok()?
+            .spawn(
+                event.world,
+                [p.x, p.y + 0.35, p.z],
+                &[linked],
+                moddedmc_api::block_output::ArchiveEdit {
+                    key: *KEY.get()?,
+                    expected: Some(&plan.before),
+                    replacement: &archive,
+                },
+                (cell.pos(), &plan.observed),
+                moddedmc_api::block_output::HeldEdit {
+                    player: actor,
+                    stack: &mut event.stack,
+                    expected: raw,
+                    replacement: &plan.hand.hand,
+                },
+            );
+        if delivered {
+            player.action_bar("Backpack link updated.");
+        }
+        Some(Some(if delivered { Success } else { Fail }))
+    };
+    attempt().unwrap_or(Some(Fail))
+}
+
+pub(super) fn link_placed(
+    world: World<'_>,
+    actor: Entity<'_>,
+    owner: Owner,
+    cell: Session,
+    slot: u8,
+    raw: &[u8],
+) -> Option<bool> {
+    let player = actor.as_player()?;
+    let host = HOST.get()?;
+    let key = *KEY.get()?;
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    let snapshot = host.transfers.snapshot(actor)?;
+    let index = usize::from(slot);
+    if (slot != 40 && slot != snapshot.selected)
+        || !same_stack(
+            &Some(snapshot.slots.get(index)?.clone()),
+            &Some(raw.to_vec()),
+        )
+    {
         return None;
     }
     let views = ACTIVE.try_lock().ok()?;
-    if !available(&store, id, &views)
-        || linked::target(raw)
-            .and_then(|group| store.groups.get(&group))
-            .is_some_and(|group| !available(&store, group.primary(), &views))
-    {
-        player.action_bar("Close the linked backpack before editing its link.");
-        return Some(false);
-    }
-    let replacement = match store.enroll(id, owner.uuid, raw, None) {
-        Ok(value) => value,
-        Err(reason) => {
-            player.action_bar(reason);
-            return Some(false);
-        }
-    };
+    let plan = plan_placed_link(world, actor, owner, cell, raw, &views)?;
     let mut after = snapshot.slots.clone();
-    after[index] = replacement.unwrap_or_default();
+    after[index] = plan.hand.hand;
+    if let Some(linked) = plan.hand.extra {
+        let Some((dest, stack)) =
+            linker_destination(host, snapshot.selected, slot, &linked, |slot| {
+                after.get(slot).cloned().unwrap_or_default()
+            })
+        else {
+            // The inventory changed after a room-available click. No debit or
+            // archive change has happened: retry against the actual held hand.
+            player.action_bar("Inventory changed. Use the Ender Linker again.");
+            return Some(false);
+        };
+        after[dest] = stack;
+    }
     let committed = commit(
         world,
         actor,
         key,
-        Some(&before),
-        &store,
+        Some(&plan.before),
+        &plan.store,
         &snapshot,
         &after,
         CellEdit {
-            position: pos,
-            state: observed.state,
-            incarnation: observed.incarnation,
-            expected: Some(&observed.nbt),
-            replacement_state: observed.state,
-            replacement: Some(&observed.nbt),
+            position: cell.pos(),
+            state: plan.observed.state,
+            incarnation: plan.observed.incarnation,
+            expected: Some(&plan.observed.nbt),
+            replacement_state: plan.observed.state,
+            replacement: Some(&plan.observed.nbt),
         },
         false,
     )?;

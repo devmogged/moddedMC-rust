@@ -21,6 +21,7 @@ import java.lang.constant.ClassDesc;
 import java.lang.constant.DirectMethodHandleDesc;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 class ReadRegistrations {
@@ -457,8 +458,42 @@ class ReadRegistrations {
             }
             emitGoal(fields);
             for (var method : model.methods()) {
-                if (method.methodName().equalsString("<clinit>"))
+                if (method.methodName().equalsString("<clinit>")) {
                     tableMethod(owner, method, "<clinit>", symbol(method.methodType().stringValue()), true);
+                } else if (method.flags().has(java.lang.reflect.AccessFlag.STATIC)
+                        && method.flags().has(java.lang.reflect.AccessFlag.PRIVATE)
+                        && Set.of("()V", "()Ljava/lang/String;", "(Ljava/lang/Object;)Z")
+                              .contains(method.methodType().stringValue())) {
+                    tableMethod(owner, method, symbol(method.methodName().stringValue()),
+                            symbol(method.methodType().stringValue()), true);
+                }
+            }
+            // A private static helper can be called by a nestmate or retained as a
+            // method handle. Only emit closed direct-call evidence for a top-level class.
+            if (model.findAttribute(java.lang.classfile.Attributes.nestHost()).isEmpty()
+                    && model.findAttribute(java.lang.classfile.Attributes.nestMembers()).isEmpty()) {
+                var sites = new StringBuilder(owner).append("\t<config-static-calls>\t-");
+                for (var method : model.methods()) {
+                    if (method.code().isEmpty()) continue;
+                    for (var element : method.code().get()) {
+                        if (element instanceof InvokeInstruction call
+                                && call.owner().asInternalName().equals(owner)
+                                && call.type().equalsString("()V")) {
+                            sites.append("\tCALL ").append(symbol(call.name().stringValue()));
+                        }
+                        if (sites.length() > 4 * 1024 * 1024) throw new IOException("Oversized static config calls");
+                    }
+                }
+                for (var entry : model.constantPool()) {
+                    if (entry instanceof java.lang.classfile.constantpool.MethodHandleEntry handle) {
+                        var ref = handle.reference();
+                        if (ref.owner().asInternalName().equals(owner) && ref.type().equalsString("()V")) {
+                            sites.append("\tHANDLE ").append(symbol(ref.name().stringValue()));
+                        }
+                    }
+                    if (sites.length() > 4 * 1024 * 1024) throw new IOException("Oversized static config calls");
+                }
+                emitGoal(sites);
             }
             return;
         }
@@ -468,6 +503,17 @@ class ReadRegistrations {
         }
         if (mode.equals("--config-writes")) {
             settingWrites(model, owner, true);
+            return;
+        }
+        if (mode.equals("--plain-properties")) {
+            if (!model.flags().has(java.lang.reflect.AccessFlag.PUBLIC)) return;
+            for (var method : model.methods()) {
+                var access = method.flags();
+                if (!access.has(java.lang.reflect.AccessFlag.PUBLIC) || !access.has(java.lang.reflect.AccessFlag.STATIC)
+                        || !method.methodType().equalsString("()Lnet/minecraft/world/item/Item$Properties;")) continue;
+                String name = symbol(method.methodName().stringValue());
+                if (!name.equals("?")) tableMethod(owner, method, name, method.methodType().stringValue());
+            }
             return;
         }
         if (mode.equals("--tables") || mode.equals("--settings")) {
@@ -800,6 +846,9 @@ class ReadRegistrations {
                 case java.lang.classfile.instruction.LoadInstruction l -> "LOAD " + l.slot();
                 case java.lang.classfile.instruction.StoreInstruction s -> "STORE " + s.slot();
                 case java.lang.classfile.instruction.IncrementInstruction i -> "INC " + i.slot() + " " + i.constant();
+                case java.lang.classfile.instruction.TypeCheckInstruction t when settings
+                        && t.opcode() == java.lang.classfile.Opcode.INSTANCEOF ->
+                        "INSTANCEOF " + symbol(t.type().asInternalName());
                 case NewReferenceArrayInstruction a -> "ARRAY " + symbol(a.componentType().asInternalName());
                 // Keep display-label concatenation distinct from a computed key or default.
                 case InvokeDynamicInstruction d when settings

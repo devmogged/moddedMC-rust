@@ -345,6 +345,39 @@ fn write_contact(world: World<'_>, position: Pos, contact: Contact, flags: u8) -
     })
 }
 
+pub(crate) fn plain_contact_matches(world: World<'_>, position: Pos, facing: u8) -> Option<bool> {
+    let state = world.block_state(position)?;
+    Some(
+        crate::states()?
+            .contacts
+            .get(&state)
+            .is_some_and(|contact| !contact.elevator && contact.facing == facing),
+    )
+}
+
+pub(crate) fn refresh_plain_contact(world: World<'_>, pos: Pos, facing: u8) {
+    let Some(states) = crate::states() else {
+        return;
+    };
+    let Some(expected) = world.block_state(pos) else {
+        return;
+    };
+    let Some(mut contact) = states.contacts.get(&expected).copied() else {
+        return;
+    };
+    if contact.elevator || contact.facing != facing {
+        return;
+    }
+    let powered = has_valid_contact(world, states, pos, facing)
+        || crate::mounted_contacts::powered(world, pos, facing);
+    if powered != contact.powered {
+        contact.powered = powered;
+        if let Some(next) = contact.state() {
+            world.compare_state(pos, expected, next);
+        }
+    }
+}
+
 pub fn event(world: World<'_>, states: &StateIds, event: &content::ContentEvent) {
     if event.reason == content::UNLOADED
         || !(states.contacts.contains_key(&event.state)
@@ -355,12 +388,12 @@ pub fn event(world: World<'_>, states: &StateIds, event: &content::ContentEvent)
     for position in
         std::iter::once(event.position).chain(FACES.map(|face| offset(event.position, face)))
     {
-        let Some(mut contact) = read_contact(world, states, position) else {
-            continue;
-        };
-        if !contact.elevator {
-            let powered = has_valid_contact(world, states, position, contact.facing);
-            if contact.powered != powered {
+        if let Some(mut contact) =
+            read_contact(world, states, position).filter(|contact| !contact.elevator)
+        {
+            let powered = has_valid_contact(world, states, position, contact.facing)
+                || crate::mounted_contacts::powered(world, position, contact.facing);
+            if powered != contact.powered {
                 contact.powered = powered;
                 write_contact(world, position, contact, content::UPDATE_ALL);
             }

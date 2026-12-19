@@ -23,7 +23,6 @@ const SPLIT_COOLDOWN: u16 = 1200;
 const ATTACK_DURATION: u8 = 10;
 const DEATH_DURATION: u8 = 20;
 const SIZE_CAP: f32 = 3.2;
-const MAGNETIZING: &str = "alexscaves:magnetizing";
 const MAX_HEALTH: &str = "minecraft:max_health";
 const ATTACK_DAMAGE: &str = "minecraft:attack_damage";
 // Keep the gel and eight spikes inside the host's bounded presentation sample.
@@ -181,7 +180,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     mobs.on_death(registry, ID, death)?;
     mobs.on_death_tick(registry, ID, death_tick)?;
     let fx = effects::require().map_err(missing)?;
-    fx.on_effect(registry, ID, |_, _, effect, _, _| effect != MAGNETIZING)?;
+    fx.on_effect(registry, ID, crate::mob_catalog::effect_allowed)?;
     fx.mob_sounds(
         registry,
         ID,

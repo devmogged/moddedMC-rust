@@ -47,6 +47,7 @@ pub struct MmcArchive {
 impl MmcArchive {
     /// Indexes a `.mmc` archive already loaded into memory without retaining the raw `.mmc` bytes
     /// (which also include the large native library). Subsequent bulk reads hit the OS page cache.
+    #[cfg(test)]
     pub fn from_bytes(key: String, path: PathBuf, bytes: &[u8]) -> Result<Arc<Self>, String> {
         let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|error| error.to_string())?;
         Self::index_zip(key, path, &mut zip)

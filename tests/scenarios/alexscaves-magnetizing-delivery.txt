@@ -1,0 +1,148 @@
+# Brew and throw the registered 2.0.2 splash and lingering potions; craft and fire a tipped arrow. Only the logical Ferrouslime is immune.
+mods target/mods/alexscaves.mmc
+start
+expect registered mob alexscaves:ferrouslime \(carrier minecraft:slime\)
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 Test passed && execute if loaded 1024 104 1024
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+cmd fill 1024 105 1024 1039 119 1039 minecraft:stone hollow
+cmd fill 1025 106 1025 1038 118 1038 minecraft:air
+cmd summon minecraft:slime 1034.5 106 1032.5 {Size:1,NoAI:1b,Tags:["vanilla_control"],PersistenceRequired:1b}
+cmd setblock 1030 106 1029 minecraft:brewing_stand
+botstart survivor
+await 20 \[bot\] joined as survivor
+cmd gamemode survival survivor
+cmd tp survivor 1030.5 106 1027.5 0 0
+await 15 \[bot\] teleported to .*1030\.5.*106\.0.*1027\.5
+cmd item replace entity survivor hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
+cmd item replace entity survivor hotbar.1 with alexscaves:ferrouslime_ball
+cmd item replace entity survivor hotbar.2 with minecraft:blaze_powder
+cmd item replace entity survivor hotbar.3 with minecraft:gunpowder
+cmd item replace entity survivor hotbar.4 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
+cmd item replace entity survivor hotbar.5 with minecraft:dragon_breath
+cmd item replace entity survivor hotbar.6 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
+bot use 1030 106 1029 north
+wait 0.5
+bot inventory-click 32 shift-left
+bot inventory-click 36 shift-left
+bot inventory-click 38 shift-left
+bot inventory-click 33 shift-left
+bot inventory-click 34 shift-left
+cmd tick freeze
+cmd tick sprint 410
+await 60 \[bot\] chat: .*commands\.tick\.sprint\.report
+cmd tick unfreeze
+await-cmd 10 block data: "alexscaves\.magnetizing"$ && data get block 1030 106 1029 Items[{Slot:0b}].components."minecraft:potion_contents".custom_name
+bot inventory-click 35 shift-left
+cmd tick freeze
+cmd tick sprint 410
+await 60 \[bot\] chat: .*commands\.tick\.sprint\.report
+cmd tick unfreeze
+await-cmd 10 block data: "minecraft:splash_potion"$ && data get block 1030 106 1029 Items[{Slot:0b}].id
+bot expect slot 0 minecraft:splash_potion 1
+bot expect slot 35 minecraft:air 0
+bot inventory-click 0 left
+wait 0.5
+bot inventory-click 32 left
+wait 0.5
+bot inventory-close
+bot hotbar 0
+cmd setblock 1026 111 1026 minecraft:dispenser[facing=east]
+cmd item replace block 1026 111 1026 container.0 with alexscaves:spawn_egg_ferrouslime
+cmd setblock 1026 112 1026 minecraft:redstone_block
+await-cmd 12 Test passed && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}]
+cmd tag @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}},limit=1] add logical_veto
+cmd data merge entity @e[tag=logical_veto,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[tag=logical_veto,limit=1] 1031.5 106 1032.5
+await-cmd 4 Test passed && execute if entity @e[tag=logical_veto,x=1031,y=106,z=1032,dx=0,dy=1,dz=0]
+cmd tp @e[tag=vanilla_control,limit=1] 1033.5 106 1032.5
+cmd tp survivor 1032.5 106 1032.5 0 90
+await 15 \[bot\] teleported to .*1032\.5.*106\.0.*1032\.5
+bot look 0 90
+bot use-item main
+bot expect inventory-within 8 slot 36 minecraft:air 0
+await-cmd 12 Test passed && execute if entity @e[tag=vanilla_control,nbt={active_effects:[{id:"alexscaves:magnetizing"}]}]
+await-cmd 4 Test passed && execute if entity @e[tag=logical_veto] unless entity @e[tag=logical_veto,nbt={active_effects:[{id:"alexscaves:magnetizing"}]}]
+# The second paid splash bottle stays in the stand for the Dragon's Breath conversion.
+cmd effect clear @e[tag=vanilla_control,limit=1] alexscaves:magnetizing
+await-cmd 8 Test passed && execute unless entity @e[tag=vanilla_control,nbt={active_effects:[{id:"alexscaves:magnetizing"}]}]
+cmd tp survivor 1030.5 106 1027.5 0 0
+await 15 \[bot\] teleported to .*1030\.5.*106\.0.*1027\.5
+bot use 1030 106 1029 north
+wait 0.5
+bot expect slot 1 minecraft:splash_potion 1
+bot inventory-click 37 shift-left
+cmd tick freeze
+cmd tick sprint 410
+await 60 \[bot\] chat: .*commands\.tick\.sprint\.report
+cmd tick unfreeze
+await-cmd 10 block data: "minecraft:lingering_potion"$ && data get block 1030 106 1029 Items[{Slot:1b}].id
+await-cmd 10 block data: "alexscaves\.magnetizing"$ && data get block 1030 106 1029 Items[{Slot:1b}].components."minecraft:potion_contents".custom_name
+bot inventory-click 1 left
+wait 0.5
+bot inventory-click 32 left
+wait 0.5
+bot inventory-close
+cmd tp @e[tag=logical_veto,limit=1] 1031.5 106 1032.5
+cmd tp @e[tag=vanilla_control,limit=1] 1033.5 106 1032.5
+cmd tp survivor 1032.5 106 1032.5 0 90
+await 15 \[bot\] teleported to .*1032\.5.*106\.0.*1032\.5
+bot look 0 90
+bot use-item main
+await-cmd 8 ^(No items were found|No items found) && clear survivor minecraft:lingering_potion 0
+await-cmd 8 Test passed && execute if entity @e[type=minecraft:area_effect_cloud,x=1031,y=105,z=1031,dx=3,dy=3,dz=3]
+await-cmd 12 Test passed && execute if entity @e[tag=vanilla_control,nbt={active_effects:[{id:"alexscaves:magnetizing"}]}]
+await-cmd 4 Test passed && execute if entity @e[tag=logical_veto] unless entity @e[tag=logical_veto,nbt={active_effects:[{id:"alexscaves:magnetizing"}]}]
+# Vanilla effects still go through the ordinary admission rule.
+cmd effect give @e[tag=logical_veto,limit=1] minecraft:speed 60 0 true
+await-cmd 8 Test passed && execute if entity @e[tag=logical_veto,nbt={active_effects:[{id:"minecraft:speed"}]}]
+# The last paid lingering bottle gives eight arrows via the ordinary crafting table.
+cmd tp survivor 1030.5 106 1027.5 0 0
+await 15 \[bot\] teleported to .*1030\.5.*106\.0.*1027\.5
+bot use 1030 106 1029 north
+wait 0.5
+bot expect slot 2 minecraft:lingering_potion 1
+bot inventory-click 2 left
+wait 0.5
+bot inventory-click 32 left
+wait 0.5
+bot inventory-close
+cmd setblock 1032 106 1028 minecraft:crafting_table
+cmd item replace entity survivor hotbar.1 with minecraft:arrow 8
+cmd item replace entity survivor hotbar.2 with minecraft:bow
+bot use 1032 106 1028 north
+wait 0.5
+bot expect slot 37 minecraft:lingering_potion 1
+bot inventory-click 37 left
+bot inventory-click 5 left
+bot inventory-click 38 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 3 right
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 7 right
+bot inventory-click 8 right
+bot inventory-click 9 right
+wait 0.5
+bot expect slot 0 minecraft:tipped_arrow 8
+bot inventory-click 0 left
+wait 0.5
+bot inventory-click 38 left
+wait 0.5
+bot inventory-close
+await-cmd 8 Found 8 matching item && clear survivor minecraft:tipped_arrow 0
+cmd summon minecraft:cow 1036.5 106 1036.5 {NoAI:1b,Tags:["tipped_control"],PersistenceRequired:1b}
+cmd tp survivor 1032.5 106 1036.5 -90 0
+await 15 \[bot\] teleported to .*1032\.5.*106\.0.*1036\.5
+await-cmd 8 Test passed && execute if entity @e[tag=tipped_control] unless entity @e[tag=tipped_control,nbt={active_effects:[{id:"alexscaves:magnetizing"}]}]
+bot hotbar 2
+bot look-at 1036.5 106.85 1036.5
+bot use-item main
+wait 1.1
+bot release-item
+await-cmd 8 Found 7 matching item && clear survivor minecraft:tipped_arrow 0
+await-cmd 8 entity data: 4(?:[0-4][0-9]|50)$ && data get entity @e[tag=tipped_control,limit=1] active_effects[{id:"alexscaves:magnetizing"}].duration
+stop

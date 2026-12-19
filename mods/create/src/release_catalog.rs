@@ -124,6 +124,11 @@ pub(crate) fn register(
         if block.itemless {
             content.set_block_itemless(registry, block.id, None)?;
         }
+        if block.id == crate::cart_assembler_rail::ID {
+            for state in &states {
+                crate::cart_assembler_rail::register_shape(content, registry, state.properties)?;
+            }
+        }
         if matches!(block.id, "create:fake_track" | "create:minecart_anchor") {
             for state in &states {
                 let selector = format!("{}[{}]", block.id, state.properties);

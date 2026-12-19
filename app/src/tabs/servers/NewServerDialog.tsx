@@ -42,12 +42,13 @@ export const HOSTING: {
   {
     id: "playit",
     title: "playit.gg",
-    blurb: "Free, works anywhere, no router changes. Recommended.",
+    blurb: "Game traffic only. A modded server also needs a reachable resource pack.",
     icon: Globe,
     steps: () => [
       "Make the server, then click Get a playit address at the top of its page.",
       "Sign in to playit.gg in the browser window that opens and approve moddedMC. A free account is enough.",
-      "moddedMC sets up the tunnel and runs playit whenever the server runs.",
+      "moddedMC sets up a game tunnel and runs playit whenever the server runs.",
+      "If you use mods, use Tailscale instead unless your resource pack is already served at a separate reachable URL.",
       "Copy the playit.gg address next to the server's name and share it with your friends.",
     ],
   },
@@ -161,7 +162,10 @@ export function NewServerDialog({
                   onChange={(e) => setName(e.target.value)}
                 />
               </Field>
-              <Field label="Port" hint="25565 is Minecraft's default. Each server on a PC needs its own, and a modded server also uses the next port up.">
+              <Field
+                label="Port"
+                hint="25565 is Minecraft's default. Each server on a PC needs its own, and a modded server also uses the next port up."
+              >
                 <Input
                   type="number"
                   min={1}

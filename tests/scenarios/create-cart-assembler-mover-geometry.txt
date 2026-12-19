@@ -1,0 +1,32 @@
+# Only native minecarts cross the casing at body height. This proves physical
+# passage, not rail steering, braking, power or mounting a contraption.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2572.5 101 2575.5
+await-cmd 20 ^Test passed && execute if loaded 2567 100 2567 if loaded 2578 104 2578
+cmd fill 2567 101 2567 2578 104 2578 minecraft:air
+cmd fill 2567 100 2567 2578 100 2578 minecraft:stone
+cmd fill 2568 101 2570 2577 101 2570 minecraft:rail[shape=east_west,waterlogged=false]
+cmd setblock 2572 101 2570 create:cart_assembler[rail_type=regular,shape=east_west]
+cmd setblock 2572 101 2573 create:cart_assembler[rail_type=regular,shape=east_west]
+await-cmd 8 ^Test passed && execute if block 2572 101 2570 create:cart_assembler[shape=east_west] if block 2572 101 2573 create:cart_assembler[shape=east_west]
+cmd tick freeze
+await 5 The game is frozen
+cmd summon minecraft:minecart 2570.5 101.1 2570.5 {Tags:["cart_casing_mover"],Motion:[0.4d,0.0d,0.0d],NoGravity:1b}
+cmd summon minecraft:item 2570.5 101.3 2573.5 {Tags:["cart_casing_item"],Item:{id:"minecraft:iron_ingot",count:1},Motion:[0.4d,0.0d,0.0d],NoGravity:1b,PickupDelay:32767s}
+# Give both native movers equal time before reading their actual positions.
+cmd tick sprint 24t
+await 12 \[bot\].*commands.tick.sprint.report
+await-cmd 8 entity data: .* && data get entity @e[type=minecraft:minecart,tag=cart_casing_mover,limit=1] Pos
+await-cmd 8 entity data: .* && data get entity @e[type=minecraft:minecart,tag=cart_casing_mover,limit=1] Motion
+await-cmd 8 entity data: .* && data get entity @e[type=minecraft:item,tag=cart_casing_item,limit=1] Pos
+cmd tick unfreeze
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:minecart,tag=cart_casing_mover,x=2573.4,y=101,z=2570,dx=20,dy=0.5,dz=1]
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item,tag=cart_casing_item,x=2571.4,y=101,z=2573,dx=0.48,dy=0.7,dz=1] unless entity @e[type=minecraft:item,tag=cart_casing_item,x=2572,y=101,z=2573,dx=6,dy=0.7,dz=1]
+await-cmd 8 ^Test passed && execute if block 2572 101 2570 create:cart_assembler[shape=east_west] if block 2572 101 2573 create:cart_assembler[shape=east_west]
+reject-log (?i)panicked|trapped|\[bot\] error
+bot quit
+stop

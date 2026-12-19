@@ -1456,7 +1456,7 @@ pub(super) fn tick(
 ) -> Option<bool> {
     let host = HOST.get()?;
     let key = *super::KEY.get()?;
-    if !closed_root(host, entity, id)? {
+    if !closed_root(host, world, entity, id)? {
         return None;
     }
     let _lock = STORE_LOCK.try_lock().ok()?;

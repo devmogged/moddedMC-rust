@@ -28,7 +28,7 @@ pub mod open_end;
 pub(crate) mod open_end_runtime;
 pub mod pipe_connection;
 pub mod pipe_states;
-mod potion_container;
+pub(crate) mod potion_container;
 pub mod pump_graph;
 pub(crate) mod rendered_box;
 pub mod runtime;

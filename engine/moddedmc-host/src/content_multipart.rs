@@ -51,19 +51,25 @@ pub struct ModelVariant {
 impl Multipart {
     pub fn read(bytes: &[u8]) -> Option<Self> {
         let document: Value = serde_json::from_slice(bytes).ok()?;
-        let parts: Vec<Part> = serde_json::from_value(document.get("multipart")?.clone()).ok()?;
-        if !(1..=64).contains(&parts.len())
-            || parts.iter().any(|part| {
-                ![0, 90, 180, 270].contains(&part.apply.x)
-                    || ![0, 90, 180, 270].contains(&part.apply.y)
-            })
-        {
+        let mut parts: Vec<Part> =
+            serde_json::from_value(document.get("multipart")?.clone()).ok()?;
+        if !(1..=64).contains(&parts.len()) {
             return None;
+        }
+        // Released blockstates also express cardinal rotations with signed angles.
+        // Keep one canonical form for the fixed display transform below.
+        for part in &mut parts {
+            for angle in [&mut part.apply.x, &mut part.apply.y] {
+                if !(-360..=360).contains(angle) || *angle % 90 != 0 {
+                    return None;
+                }
+                *angle = angle.rem_euclid(360);
+            }
         }
         Some(Self { parts })
     }
 
-    pub fn flags(&self, properties: &BTreeMap<String, String>) -> u64 {
+    pub fn flags(&self, properties: pumpkin_data::content::StateProperties<'_>) -> u64 {
         self.parts
             .iter()
             .enumerate()
@@ -73,7 +79,7 @@ impl Multipart {
 }
 
 impl Part {
-    fn matches(&self, properties: &BTreeMap<String, String>) -> bool {
+    fn matches(&self, properties: pumpkin_data::content::StateProperties<'_>) -> bool {
         self.when
             .as_ref()
             .is_none_or(|condition| condition.matches(properties))
@@ -81,7 +87,7 @@ impl Part {
 }
 
 impl Condition {
-    fn matches(&self, properties: &BTreeMap<String, String>) -> bool {
+    fn matches(&self, properties: pumpkin_data::content::StateProperties<'_>) -> bool {
         match self {
             Self::Group(Group::Any(conditions)) => conditions
                 .iter()
@@ -90,10 +96,14 @@ impl Condition {
                 .iter()
                 .all(|condition| condition.matches(properties)),
             Self::Properties(required) => required.iter().all(|(key, values)| {
-                properties.get(key).is_some_and(|actual| match values {
-                    Values::Alternatives(values) => values.split('|').any(|value| value == actual),
-                    Values::Boolean(value) => actual == if *value { "true" } else { "false" },
-                })
+                properties
+                    .get(key.as_str())
+                    .is_some_and(|actual| match values {
+                        Values::Alternatives(values) => {
+                            values.split('|').any(|value| value == actual)
+                        }
+                        Values::Boolean(value) => actual == if *value { "true" } else { "false" },
+                    })
             }),
         }
     }
@@ -131,4 +141,40 @@ pub fn fixed_angles(x: i16, y: i16) -> [f64; 3] {
         [sx.atan2(cy * cx), sin_y.asin(), (-sy * sx).atan2(cy)]
     };
     rotation.map(|value| value.to_degrees().round())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Multipart, fixed_angles};
+    use std::io::{Error, Result};
+
+    #[test]
+    fn signed_cardinal_layers_match_their_canonical_rotations() -> Result<()> {
+        let signed = br#"{"multipart":[{"apply":{"model":"demo:block/open","x":-90,"y":-180}}]}"#;
+        let canonical = br#"{"multipart":[{"apply":{"model":"demo:block/open","x":270,"y":180}}]}"#;
+        let angles = |json: &[u8]| {
+            let multipart = Multipart::read(json)?;
+            let part = &multipart.parts.first()?.apply;
+            Some((part.x, part.y))
+        };
+        let (x, y) = angles(signed).ok_or_else(|| Error::other("valid signed cardinal"))?;
+        let (canonical_x, canonical_y) =
+            angles(canonical).ok_or_else(|| Error::other("valid canonical rotation"))?;
+        assert_eq!((x, y), (270, 180));
+        assert_eq!(fixed_angles(x, y), fixed_angles(canonical_x, canonical_y));
+        Ok(())
+    }
+
+    #[test]
+    fn fractional_and_noncardinal_rotations_stay_out_of_the_pack() {
+        for invalid in [-45.0, 45.0, 90.5, 450.0] {
+            let json = format!(
+                r#"{{"multipart":[{{"apply":{{"model":"demo:block/open","x":{invalid}}}}}]}}"#
+            );
+            assert!(
+                Multipart::read(json.as_bytes()).is_none(),
+                "{invalid} was accepted"
+            );
+        }
+    }
 }

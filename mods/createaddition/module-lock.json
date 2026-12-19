@@ -4,13 +4,6 @@
     "createaddition"
   ],
   "modules": {
-      "layouts": {
-          "path": "src/release_layouts.rs",
-          "rules": {
-              "layouts-rules.json": "11b5230d833e58eacd81ce2161145d2d30de4858da788facc070947760008c9f"
-          },
-          "sha256": "1c81433760f459ad2e88871c0ec9a70af26bb270ecec0722e36614ab4c458fad"
-      },
     "catalog": {
       "path": "src/release_item_catalog.rs",
       "rules": {
@@ -18,26 +11,44 @@
       },
       "sha256": "21001ecc131fa00a85c0d1626939585333d901e724baeb9bb6aaec50469407b9"
     },
+    "fluids": {
+      "path": "src/release_fluids.rs",
+      "rules": {
+        "fluids-rules.json": "2a27bbd2743398b4f78cce07a8c1fb3e2a19581e2116308a6ad77dd7d7515ca1"
+      },
+      "sha256": "5a39ad38c107fea81a9727fdd704f7886edc2b24f09cd83939741a2b5aa3ab73"
+    },
+    "layouts": {
+      "path": "src/release_layouts.rs",
+      "rules": {
+        "layouts-rules.json": "11b5230d833e58eacd81ce2161145d2d30de4858da788facc070947760008c9f"
+      },
+      "sha256": "1c81433760f459ad2e88871c0ec9a70af26bb270ecec0722e36614ab4c458fad"
+    },
     "machine": {
       "path": "src/release_machine_recipes.rs",
       "rules": {
         "machine-rules.json": "6ac519cada03982859664e988cce14f2515fcc57536a7cbec208548703d2f150"
       },
-      "sha256": "e61a667b7acd6d2185190e3e0110096ec78edbd6a321159a6031dabc338c1a02"
+      "sha256": "20a8ed8379a61a14b610a97b20b7bb447f4d66e01d20709d83d0772bbc6d958b"
     },
     "models": {
       "path": "src/release_models.rs",
-      "rules": {
-        "models-rules.json": "1c052676923b5f0be3fd4be939b5dd31958f9e691fa9447b210e9871863467a3"
+      "resources": {
+        "resources/assets/createaddition/moddedmc/block_model_fallbacks.json": "5e5f7306b216bf965923710b0dad34f5830c9341b63f5fff346f6dd433b290b1",
+        "resources/assets/createaddition/moddedmc/multipart_native.json": "88cfda98460883bed99f21730f1d519e8d356e29b7a0d296238f1ebe6dfb1a9a"
       },
-      "sha256": "a9b2265e784bf7dca828363b383e556c7260e018c77d2b031358b2667e810bef"
+      "rules": {
+        "models-rules.json": "1638a8a8ec5249344d8182cefb19158f45526bc50baedec3842d2322ac776a54"
+      },
+      "sha256": "8c2e65c3a7dcd04bf9b53cbdd93df88e7e85385c971c8de86ce8bad3254994d7"
     },
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "3c09529a01ed3ef82bcd3e8111c6a2e7bfd491102fad74d49601cb9d9f461425"
+        "settings-rules.json": "3fcdafe4e4dc303a6979fda80b7fb07480ee47a64b31cd944a9e26c5306c57b7"
       },
-      "sha256": "379b31f03b8b36da80caf4eea28c334d5cb0843191505d349db6f98e28163362"
+      "sha256": "289a88572bf7c03ed829066bc39f6f548160bee9d7370c0ed67fa74318cde83a"
     }
   },
   "package": "createaddition",

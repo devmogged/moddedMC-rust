@@ -2197,13 +2197,19 @@ fn dispatch_entity_use(
             return;
         }
         for callback in callbacks {
-            let (result, committed) = crate::interaction::use_mob(
-                callback,
-                &world,
-                &player,
-                (&mut stack, hand, slot),
+            let (result, committed) = crate::native_entity::with_clicked_hit(
                 event.target.as_ref(),
-                &context,
+                event.target_position,
+                || {
+                    crate::interaction::use_mob(
+                        callback,
+                        &world,
+                        &player,
+                        (&mut stack, hand, slot),
+                        event.target.as_ref(),
+                        &context,
+                    )
+                },
             );
             if committed || result != abi::USE_PASS {
                 if !committed

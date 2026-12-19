@@ -1,0 +1,64 @@
+# Stock Storage Alchemy uses one authored milk sample for harmful effects.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:alchemy_upgrade
+cmd item replace entity TestClient hotbar.1 with minecraft:milk_bucket
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,0.02]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:alchemy_upgrade",count:1}] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:alchemy_upgrade"}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/73/item","equals":"minecraft:milk_bucket"}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:milk_bucket"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:milk_bucket"}
+client assert_result {"pointer":"/slots/4/properties/name","equals":"When a harmful effect is active"}
+client screenshot {"name":"alchemy-milk-harmful-rule"}
+client-step 16 slot_click {"slot":73,"button":0}
+client close_screen
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:milk_bucket"}
+client-step 16 slot_click {"slot":64,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:milk_bucket"}
+client close_screen
+cmd effect give TestClient minecraft:speed 60 0 true
+tick 60
+cmd execute if data entity TestClient active_effects[{id:"minecraft:speed"}] if data block 0 149 0 Items[{Slot:0b,id:"minecraft:milk_bucket",count:1}]
+expect Test passed
+cmd effect give TestClient minecraft:poison 60 0 true
+cmd execute if data entity TestClient active_effects[{id:"minecraft:poison"}]
+expect Test passed
+tick 60
+cmd execute unless data entity TestClient active_effects[{id:"minecraft:poison"}] unless data entity TestClient active_effects[{id:"minecraft:speed"}] if data block 0 149 0 Items[{id:"minecraft:bucket",count:1}] unless data block 0 149 0 Items[{id:"minecraft:milk_bucket"}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"alchemy-paid-one-empty-bucket"}
+client close_screen
+client disconnect
+stop

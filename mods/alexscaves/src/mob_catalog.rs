@@ -31,11 +31,14 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     match kind {
         Some(crate::ferrouslime::ID) => crate::ferrouslime::tick(world, mob),
+        Some(crate::gammaroach::ID) => crate::gammaroach::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
+        Some(crate::grottoceratops::ID) => crate::grottoceratops::tick(mob),
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
         Some(crate::aquatic_goals::TRILOCARIS) => crate::aquatic_goals::trilocaris_tick(world, mob),
         Some(crate::deep_one_knight::ID) => crate::deep_one_knight::idle_retrieval(world, mob),
         Some(crate::deep_one_mage::ID) => crate::deep_one_mage::tick_living(world, mob),
+        Some(crate::mine_guardian::ID) => crate::mine_guardian::tick(world, mob),
         _ => {}
     }
 }
@@ -56,6 +59,7 @@ pub(crate) fn move_control(
         {
             crate::aquatic_goals::vertical_move(mob, wanted, 0.8, 10.)
         }
+        crate::mine_guardian::ID => crate::aquatic_goals::vertical_move(mob, wanted, 0.7, 30.),
         _ => false,
     }
 }
@@ -104,6 +108,8 @@ pub(crate) fn turn(yaw: f32, target: f32, limit: f32) -> f32 {
 
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
     crate::dinosaur_breeding::require(content)?;
+    crate::tremorsaurus_hunt::require()?;
+    crate::grottoceratops::require(content)?;
     crate::release_spawns::require(content)?;
     crate::worldgen::abyssal_ruins::require_guardian_spawns(content)?;
     crate::release_goals::require()?;
@@ -111,27 +117,35 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::deep_one_knight::require(content)?;
     crate::deep_one_mage::require(content)?;
     crate::forsaken::require(content)?;
+    crate::gammaroach::require(content)?;
+    crate::gumbeeper::require(content)?;
     crate::release_entities::require()
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::release_entities::register(registry)?;
     crate::dinosaur_breeding::register(registry)?;
+    crate::tremorsaurus_hunt::register(registry)?;
     crate::pet_commands::register(registry)?;
     crate::deep_one_barter::register(registry)?;
     crate::deep_one_combat::register(registry)?;
     crate::deep_one_knight::register(registry)?;
+    crate::grottoceratops::register(registry)?;
     crate::deep_one_mage::register(registry)?;
     crate::forsaken::register(registry)?;
+    crate::gammaroach::register(registry, natural_spawn)?;
+    crate::gumbeeper::register(registry)?;
     crate::release_spawns::register(registry, natural_spawn)?;
     crate::worldgen::abyssal_ruins::register_guardian_spawns(registry, natural_spawn)?;
-    // A logical dinosaur must not hunt players like its ravager carrier.
+    // Discard the ravager's default goals; the Tremorsaurus has its own targeting.
     crate::release_goals::register_replacements(registry)
 }
 
 fn natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {
     if check.kind == crate::worldgen::abyssal_ruins::MINE_GUARDIAN {
         crate::worldgen::abyssal_ruins::guardian_spawn(world, check.position)
+    } else if check.kind == crate::gammaroach::ID {
+        crate::gammaroach::natural_spawn(world, check)
     } else {
         crate::release_spawns::allows(world, check)
     }
@@ -140,10 +154,19 @@ fn natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {
 pub(crate) fn interact(
     ctx: &mut moddedmc_api::interaction::UseMob<'_>,
 ) -> moddedmc_api::interaction::UseResult {
-    if ctx.mob.map(logical_entity_id) == Some(crate::sea_pig::ID) {
-        crate::sea_pig::feed(ctx)
-    } else {
-        crate::pet_commands::feed(ctx)
+    match ctx.mob.map(logical_entity_id) {
+        Some(crate::sea_pig::ID) => crate::sea_pig::feed(ctx),
+        Some(crate::gammaroach::ID) => crate::gammaroach::feed(ctx),
+        _ => crate::pet_commands::feed(ctx),
+    }
+}
+
+// The SDK keeps one callback per module even though each kind opts in separately.
+pub(crate) fn effect_allowed(_: World<'_>, mob: Entity<'_>, effect: &str, _: i32, _: u8) -> bool {
+    match logical_entity_id(mob) {
+        crate::ferrouslime::ID => effect != crate::magnet::MAGNETIZING,
+        crate::gammaroach::ID => crate::gammaroach::effect_allowed(effect),
+        _ => true,
     }
 }
 
@@ -160,12 +183,14 @@ pub(crate) fn accepted_hurt(
     absorbed: f32,
 ) {
     match logical_entity_id(mob) {
+        crate::caramel_cube::ID => crate::caramel_cube::accepted_hurt(world, mob),
         "alexscaves:deep_one" | "alexscaves:deep_one_knight" | "alexscaves:deep_one_mage" => {
             crate::deep_one_reputation::accepted_hit(world, mob, source, raw, health, absorbed)
         }
         "alexscaves:tripodfish" => {
             crate::tripodfish_perch::accepted_hit(world, mob, source, raw, health, absorbed)
         }
+        crate::gammaroach::ID => crate::gammaroach::accepted_hit(world, mob),
         _ => {}
     }
 }

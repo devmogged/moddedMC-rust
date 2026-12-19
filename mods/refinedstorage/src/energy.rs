@@ -32,27 +32,10 @@ static CONTROLLERS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static HAS_CONTROLLERS: AtomicBool = AtomicBool::new(false);
 
-/// ControllerNetworkNode.getState(double), from the released 3.2.1 jar.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DisplayState {
-    Off,
-    NearlyOff,
-    NearlyOn,
-    On,
-}
+pub(crate) use crate::release_models::EnergyType as DisplayState;
 
 impl DisplayState {
-    pub const ALL: [Self; 4] = [Self::Off, Self::NearlyOff, Self::NearlyOn, Self::On];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Off => "off",
-            Self::NearlyOff => "nearly_off",
-            Self::NearlyOn => "nearly_on",
-            Self::On => "on",
-        }
-    }
-
+    /// ControllerNetworkNode.getState(double), from the released 3.2.1 jar.
     fn from_charge(active: bool, stored: i64, capacity: i64) -> Self {
         if !active || capacity <= 0 {
             return Self::Off;

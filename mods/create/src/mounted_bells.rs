@@ -148,6 +148,10 @@ impl Actor {
     }
 }
 
+pub(crate) fn is_moving_bell(id: &str) -> bool {
+    Kind::from_id(id).is_some()
+}
+
 pub(crate) fn capture(blocks: &Blocks) -> Vec<Actor> {
     blocks
         .block_list

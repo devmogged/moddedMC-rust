@@ -159,6 +159,12 @@ python scripts/port_fluids.py cache/addon.jar --port mods/demo --check --scenari
 python scripts/port_batch.py cache/addon.jar --port-dir mods/demo --modules --adopt fluids --write
 ```
 
+The same module can emit native world-fluid definitions instead of a dyed family. The Create, Create Crafts & Additions, and Alex's Caves policies name the reviewed Java fields. The pass follows the registered source/flow relationship, bucket and block, extracts literal density, viscosity and flow-builder values, and confirms each referenced release resource. It writes Rust definitions only, never copies art.
+
+Loader and SDK choices are independent. For example, an Alex's Caves fluid type's light argument is not the light of the placed block. Its native projection retains the released Acid block's emission, existing bucket display names, and current placement settings explicitly. Forge path and sound callbacks, custom reactions and Create renderer-specific tint/transparency are not generated. Dynamic property setters, duplicate fields and unproven supplier links fail before write.
+
+Run the same `--check` command with the pinned JAR. On a release update use `--against` or the normal guarded module refresh; source, flow, bucket, resource or ABI changes require review. Run the port's ordinary bucket placement, flow, recovery and reaction scenarios after regeneration.
+
 Wire the generated table into the native fluid and item registries, then run the generated scenario with Create and the addon installed. It drives powered mixers and checks that the inputs disappear and the exact outputs appear. The module lock covers the Rust table, recipes and tags. Use [module updates](#update-generated-modules-inside-a-handwritten-port) for later releases. Changed factory or helper bytecode requires another review. Contact effects, pipe interactions and feature configuration need separate gameplay work.
 
 ## Generate release settings and verify saved slots
@@ -175,6 +181,10 @@ python scripts/port_batch.py cache/update.jar --modules --port-dir mods/demo --a
 Select the owner in `settings-rules.json`. For scalar fields, specify a native type and the exact supported bounds, or just `bool`. For a repeated group, specify the class and its two ordered integer parameters. See [Backpacks](../mods/sophisticated-backpacks/settings-rules.json) and [Storage](../mods/sophisticated-storage/settings-rules.json). Connect the generated constants in `src/release_settings.rs` to the existing Rust defaults. Keep saved data and server overrides separate. The first write only creates a missing file. Use the module updater afterwards.
 
 Use `additional_values` when the release splits final settings across several builder classes. Map each exact JVM class name to the same field rules used in `values`. Check which builder the live configuration actually uses before adding an owner. The importer reads each selected field only from that class in the same release. An absent constructor, duplicate field, computed default or change to the reviewed bounds stops generation. For Backpacks this keeps tier sizes, Inception, mob loot, container rules and carry limits in one generated module.
+
+Use `startup_scalars` to generate the exact section path, key, default and bounds together. The generated Rust bindings replace the matching startup parser inputs, as in [Crafts & Additions](../mods/createaddition/settings-rules.json), [New Age](../mods/create-new-age/settings-rules.json) and [Simple Storage Network](../mods/storagenetwork/settings-rules.json). The reader follows balanced Forge/NeoForge builder sections in a straight-line builder constructor or static initializer. A private initializer helper must have one direct call and no seen re-entry or method handle. The reader checks single writers and refuses computed keys; it does not prove reflection or external mutation. Literal lists can coexist with scalar bindings without generating their policies. Keep custom fallbacks, warnings and saved data handling in the native port. An original setting no gameplay code reads need not have a native binding.
+
+For TOML-backed ports, add `"startup_reader": "toml"` beside `startup_scalars` and depend on [the shared reader](../shared/startup-settings). Generated bindings then read their exact nested table, key, default and numeric bounds directly. `binding.or_default(&table)` silently rejects invalid values; `binding.read(&table)` distinguishes malformed values from missing ones so the port can warn. Only use the floating-point `clamped` reader for a consumer that intentionally saturates its configured override. JSON, non-scalar lists, file failure and reload behavior remain port-owned.
 
 For an upgrade configured through a shared library, inspect `forwarded` in
 the scan. It records the constructor, any local factory, the label and the
@@ -889,16 +899,53 @@ For a new binding, compare the suggested `rules` with the states the port
 registers. Put the reviewed entries in the port's `models-rules.json`.
 Each key is a block ID with at most one `*` in its path. Its value lists all
 selectors for one property, or `[""]` for a fixed model. A release may specify
-direct variants or mutually exclusive multipart conditions. Rotations, weights,
-multiple axes and overlapping layers require a separate implementation.
+direct variants or mutually exclusive multipart conditions. The ordinary
+selector list does not flatten overlapping layers or guess a multi-axis domain.
 
 Run `--port mods/NAME --write` to create `src/release_models.rs`. This step
-also traces model parents and textures in the release alone. No release art
-is copied. Call `release_models::model(id, properties)` when registering states.
+also traces model parents and textures in the release alone. These selector
+rules reference rather than copy release art. Call `release_models::model(id, properties)` when registering states.
+Use `{"states":[...],"domain":"numeric"}` to generate a `VALUES` list of
+released `u8` values and a checked property lookup, as with Create Crafts &
+Additions cake bites and New Age street-light levels. Use `"domain":"enum"`
+for a named property such as New Age Blaze heat or Refined Storage status.
+List enum states in the reviewed native order: the generated `ALL` list and
+variants keep that order. Neither form infers thresholds, progression, extra
+native axes or unverified Java enum values. Unrecognized states stay unbound.
 Handle missing matches explicitly. A property used only by the native port can
 be omitted from the lookup when it has no bearing on the release model.
 For example, a New Age street light uses its light level in both wiring modes.
 The port still owns the interaction, state transitions, physical shape and drops.
+
+For actual multipart assemblies, set
+`"multipart":{"axes":{"facing":["north","south"],"lit":["false","true"]},"local":"minecraft:block/stone"}`
+with the complete, reviewed domain and a vanilla fallback. This importer checks exact
+conditions, cardinal rotations and inherited assets in the pinned source. It emits
+Rust registration and optional fallback metadata, never release elements or textures.
+Weighted choices, unsigned or signed noncardinal angles, UV locking, custom loaders
+and empty selections are not guessed. A port may supply `"native":{"mode":["passive"]}`
+for explicit compatibility-only properties. With local art present, those states
+keep their registered old model and orientation instead of matching a partial set of
+unrelated source layers. A valid source with no matching layer also keeps the
+registered model. The art check lists reviewed native extension states as unbound.
+A broken installed archive is not the same as an absent one.
+
+When original artwork is absent, the stock resource pack instead uses a registered
+per-state fallback. Optional `"missing_models":["block/connector/large/passive"]`
+provides a vanilla replacement for exact source model IDs only when their release
+is absent. A renderer with access to the local release can assemble the real layers
+as it builds that installation's resource pack. Create encased pipes, New Age heat
+pipes and Crafts & Additions connectors use this opt-in. The package does not contain
+these assemblies' original model geometry. Keep Create's
+[separate asset license](https://github.com/Creators-of-Create/Create/blob/mc1.21.1-6.0.10/LICENSE.md)
+and [BUJA's other asset holds](BUJA.md) distinct from the ports' code license notices.
+A host can send its generated resource pack to players: keeping the source JAR or
+cache out of Git does not grant redistribution rights. Use withheld files only
+for isolated, private validation. Keep them off shared hosts unless you have
+the relevant permission; `MODDEDMC_PACKAGED_ASSETS_ONLY=1` disables local JAR reads.
+Existing unrelated models are outside this conversion. Adopt the Rust and optional
+fallback metadata using `--modules --adopt models --write`. Block shapes, energy,
+fluid behavior and interactions still belong to the native port.
 
 For portable blocks with a saved integer amount, first check the release's
 item property and its helpers. If the property divides the amount by capacity,
@@ -1698,7 +1745,7 @@ python scripts/port_native.py cache/new.jar --entities cache/entities.json --por
 python scripts/port_native.py cache/new.jar --entities mods/demo/entity-rules.json --port mods/demo --check
 ```
 
-The JDK reader follows a Forge or NeoForge entity registry through its constructor and the exact holder passed to the attribute creation event. Two creatures can use the same builder. The pack plan uses these identities to suggest goals and sounds even when a class name differs from the species ID. Review the unsupported entries and any custom constructor, events, superclass defaults, networking options and mixins.
+The JDK reader follows a Forge or NeoForge entity registry through its constructor and the exact holder passed to the attribute creation event. Two creatures can use the same builder. The pack plan uses these identities to suggest goals and sounds even when a class name differs from the species ID. Review the unsupported entries and any custom constructor, events, superclass defaults, networking options and mixins. A `factory_review` row records a proven factory and a complete literal Java attribute builder with a source-only operand. It is not selectable for generation. The recorded values are arguments to the Java builder, not observed in-game values; computed, repeated or unknown operands do not produce a reviewed factory row.
 
 Keep the carrier choices in a JSON map. See [Alex's Caves](../mods/alexscaves/entity-rules.json) for a shipping example. Omit `eyes` when the release provides an explicit eye height or inherits the standing default from a recognized vanilla parent. For a custom body, review the class and its ancestors before supplying an override. Include an egg only after checking its upstream binding. The generator verifies its label and model presence. Use `extra_attributes` only for reviewed carrier adjustments. They cannot replace an upstream value.
 

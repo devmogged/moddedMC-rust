@@ -1,7 +1,6 @@
 use std::{
     collections::{HashMap, HashSet},
-    fs,
-    sync::{Arc, OnceLock},
+    sync::{Arc, OnceLock, Weak},
 };
 
 use fastnbt::Value;
@@ -36,6 +35,9 @@ use sequenced_assembly::{Advance, Assembly, Step};
 
 static RECIPE_SETTINGS: OnceLock<RecipeSettings> = OnceLock::new();
 
+// Create 6.0.10 CRecipes: Catnip ranged integer, default 9, minimum 1.
+const DEFAULT_MAX_FIREWORK_INGREDIENTS: i32 = 9;
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ServerSettings {
@@ -45,10 +47,12 @@ struct ServerSettings {
 #[derive(Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct RecipeSettings {
+    allow_brewing_in_mixer: bool,
     allow_regular_crafting_in_crafter: bool,
     allow_shaped_square_in_press: bool,
     allow_shapeless_in_mixer: bool,
     allow_stonecutting_on_saw: bool,
+    max_firework_ingredients_in_crafter: i32,
     bulk_cutting: bool,
     bulk_pressing: bool,
 }
@@ -56,6 +60,7 @@ struct RecipeSettings {
 impl Default for RecipeSettings {
     fn default() -> Self {
         Self {
+            allow_brewing_in_mixer: crate::release_settings::ALLOW_BREWING_IN_MIXER,
             allow_regular_crafting_in_crafter:
                 crate::release_settings::ALLOW_REGULAR_CRAFTING_IN_CRAFTER,
             allow_shaped_square_in_press: crate::release_settings::ALLOW_SHAPED_SQUARE_IN_PRESS,
@@ -63,30 +68,28 @@ impl Default for RecipeSettings {
             allow_stonecutting_on_saw: crate::release_settings::ALLOW_STONECUTTING_ON_SAW,
             bulk_cutting: crate::release_settings::BULK_CUTTING,
             bulk_pressing: crate::release_settings::BULK_PRESSING,
+            max_firework_ingredients_in_crafter: DEFAULT_MAX_FIREWORK_INGREDIENTS,
         }
     }
 }
 
 pub(crate) fn read_server_settings() {
     RECIPE_SETTINGS.get_or_init(|| {
-        let path = moddedmc_api::data_dir().join("server.toml");
-        let result = match fs::read_to_string(&path) {
-            Ok(source) => {
-                toml::from_str::<ServerSettings>(&source).map_err(|error| error.to_string())
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return RecipeSettings::default();
-            }
-            Err(error) => Err(error.to_string()),
-        };
-        match result {
+        match toml::from_str::<ServerSettings>(crate::server_settings::source()) {
             Ok(config) => config.recipes,
             Err(error) => {
-                moddedmc_api::warn(&format!("Create: cannot read {}: {error}", path.display()));
+                moddedmc_api::warn(&format!("Create: cannot parse recipe settings: {error}"));
                 RecipeSettings::default()
             }
         }
     });
+}
+
+pub(crate) fn allow_brewing_in_mixer() -> bool {
+    RECIPE_SETTINGS.get().map_or(
+        crate::release_settings::ALLOW_BREWING_IN_MIXER,
+        |settings| settings.allow_brewing_in_mixer,
+    )
 }
 
 pub(crate) fn allow_regular_crafting_in_crafter() -> bool {
@@ -94,6 +97,19 @@ pub(crate) fn allow_regular_crafting_in_crafter() -> bool {
         crate::release_settings::ALLOW_REGULAR_CRAFTING_IN_CRAFTER,
         |settings| settings.allow_regular_crafting_in_crafter,
     )
+}
+
+pub(crate) fn max_firework_ingredients_in_crafter() -> usize {
+    let configured = RECIPE_SETTINGS
+        .get()
+        .map_or(DEFAULT_MAX_FIREWORK_INGREDIENTS, |s| {
+            s.max_firework_ingredients_in_crafter
+        });
+    if configured >= 1 {
+        configured as usize
+    } else {
+        DEFAULT_MAX_FIREWORK_INGREDIENTS as usize
+    }
 }
 
 pub(crate) fn bulk_cutting() -> bool {
@@ -114,8 +130,17 @@ pub(crate) fn add_product(
     max: i32,
     slots: usize,
 ) -> Option<()> {
+    add_product_count(products, output, count(output), max, slots)
+}
+
+fn add_product_count(
+    products: &mut Vec<Value>,
+    output: &Value,
+    mut remaining: i32,
+    max: i32,
+    slots: usize,
+) -> Option<()> {
     let template = with_count(output, 1);
-    let mut remaining = count(output);
     for existing in products.iter_mut() {
         if with_count(existing, 1) == template {
             let old = count(existing);
@@ -173,6 +198,7 @@ fn stage_automatic_craft(
     world: World<'_>,
     recipe: &AutomaticCraft,
     basin: &Basin,
+    filter_result: bool,
 ) -> Option<Basin> {
     let mut staged = basin.clone();
     let grid = recipe
@@ -193,6 +219,13 @@ fn stage_automatic_craft(
         matched.vanilla_source_id.as_deref(),
         result.recipe.id.as_deref(),
     ) || result.recipe.serializer != recipe.serializer
+    {
+        return None;
+    }
+    if filter_result
+        && basin.recipe_filter.stack.is_some()
+        && !fastnbt::from_bytes(&result.recipe.result)
+            .is_ok_and(|item| basin.recipe_filter.matches(&item))
     {
         return None;
     }
@@ -301,8 +334,8 @@ impl Process {
 #[derive(Default)]
 pub struct RecipeBook {
     by_item: HashMap<(Process, String), Vec<Recipe>>,
-    basin: Vec<BasinRecipe>,
-    auto_basin: Vec<(BasinProcess, AutomaticCraft)>,
+    basin: Vec<Arc<BasinRecipe>>,
+    auto_basin: Vec<(BasinProcess, Arc<AutomaticCraft>)>,
     auto_basin_inputs: [HashMap<String, Vec<usize>>; 2],
     filling: Vec<FillingRecipe>,
     emptying: Vec<addon_emptying::EmptyingRecipe>,
@@ -310,6 +343,105 @@ pub struct RecipeBook {
     applications: HashMap<String, Vec<ItemApplication>>,
     deploying: Vec<DeployingRecipe>,
     mechanical: Vec<MechanicalRecipe>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum BasinRecipeSource {
+    Explicit(usize),
+    Ordinary(usize),
+}
+
+/// The admitted serializer and row in the immutable recipe book. The two
+/// machines must not resolve a retained textual ID against a later generation.
+#[derive(Clone)]
+pub(crate) struct BoundBasinRecipe {
+    generation: Weak<RecipeBook>,
+    recipe: BoundBasinRow,
+}
+
+#[derive(Clone)]
+enum BoundBasinRow {
+    Explicit(Arc<BasinRecipe>),
+    Ordinary(Arc<AutomaticCraft>),
+}
+
+impl std::fmt::Debug for BoundBasinRecipe {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BoundBasinRecipe")
+            .field("id", &self.id())
+            .field(
+                "ordinary",
+                &matches!(self.recipe, BoundBasinRow::Ordinary(_)),
+            )
+            .finish()
+    }
+}
+
+impl BoundBasinRecipe {
+    fn same_generation(&self, current: &Arc<RecipeBook>) -> bool {
+        // Keep the generation address unique without retaining the old catalog.
+        std::ptr::eq(self.generation.as_ptr(), Arc::as_ptr(current))
+    }
+
+    pub(crate) fn id(&self) -> &str {
+        match &self.recipe {
+            BoundBasinRow::Explicit(recipe) => &recipe.id,
+            BoundBasinRow::Ordinary(recipe) => &recipe.id,
+        }
+    }
+
+    pub(crate) fn duration(&self) -> i32 {
+        match &self.recipe {
+            BoundBasinRow::Explicit(recipe) => recipe.recipe.duration,
+            BoundBasinRow::Ordinary(_) => 0,
+        }
+    }
+
+    pub(crate) fn apply(
+        &self,
+        current: &Arc<RecipeBook>,
+        world: World<'_>,
+        basin: &Basin,
+        heat: Heat,
+    ) -> Option<Basin> {
+        match &self.recipe {
+            BoundBasinRow::Explicit(recipe) => {
+                if !heat.allows(recipe.minimum_heat) {
+                    return None;
+                }
+                let mut staged = basin.clone();
+                (recipe.consume(&mut staged)
+                    && recipe.store_results(&mut staged, &recipe.recipe.roll_results(1)))
+                .then_some(staged)
+            }
+            // Ordinary recipes depend on the live host matcher. After a reload
+            // it can no longer prove the old recipe's exact outcome; don't debit it.
+            BoundBasinRow::Ordinary(recipe) if self.same_generation(current) => {
+                stage_automatic_craft(world, recipe, basin, false)
+            }
+            BoundBasinRow::Ordinary(_) => None,
+        }
+    }
+
+    pub(crate) fn can_continue(
+        &self,
+        current: &Arc<RecipeBook>,
+        world: World<'_>,
+        basin: &Basin,
+        heat: Heat,
+    ) -> bool {
+        // Complete the stroke already admitted, then let the new generation
+        // make the next decision; never run a stale recipe in a loop.
+        if !self.same_generation(current) {
+            return false;
+        }
+        match &self.recipe {
+            BoundBasinRow::Explicit(recipe) => RecipeBook::can_process_basin(recipe, basin, heat),
+            BoundBasinRow::Ordinary(recipe) => {
+                stage_automatic_craft(world, recipe, basin, true).is_some()
+            }
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -351,6 +483,20 @@ struct BasinFluidIngredient {
 }
 
 impl BasinRecipe {
+    fn matches_filter(&self, filter: &crate::filtering::Filter) -> bool {
+        if filter.stack.is_none() {
+            return true;
+        }
+        self.recipe.outputs.first().map_or_else(
+            || {
+                self.fluid_results
+                    .first()
+                    .is_some_and(|fluid| filter.matches_fluid(fluid))
+            },
+            |item| filter.matches(item),
+        )
+    }
+
     fn consume(&self, basin: &mut Basin) -> bool {
         self.items
             .iter()
@@ -476,7 +622,7 @@ pub(crate) fn load(
                     )
                     && let Some(route) = automatic_craft_route(&recipe)
                 {
-                    book.auto_basin.push((route, recipe));
+                    book.auto_basin.push((route, Arc::new(recipe)));
                 }
             }
             "create:mixing" => {
@@ -519,7 +665,7 @@ pub(crate) fn load(
             )
             && let Some(route) = automatic_craft_route(&recipe)
         {
-            book.auto_basin.push((route, recipe));
+            book.auto_basin.push((route, Arc::new(recipe)));
         }
     }
     for raw in crushing_tags {
@@ -687,7 +833,7 @@ impl RecipeBook {
                 outputs.push(item);
             }
         }
-        self.basin.push(BasinRecipe {
+        self.basin.push(Arc::new(BasinRecipe {
             id,
             process,
             minimum_heat,
@@ -699,21 +845,22 @@ impl RecipeBook {
                 chances,
                 duration: raw.duration,
             },
-        });
+        }));
     }
 
     pub(crate) fn matching_basin(
-        &self,
+        self: &Arc<Self>,
         world: World<'_>,
         process: BasinProcess,
         basin: &Basin,
         heat: Heat,
-    ) -> Option<&str> {
+    ) -> Option<BoundBasinRecipe> {
         self.basin
             .iter()
-            .find_map(|recipe| {
+            .enumerate()
+            .find_map(|(index, recipe)| {
                 (recipe.process == process && Self::can_process_basin(recipe, basin, heat))
-                    .then_some(recipe.id.as_str())
+                    .then(|| self.bind_basin(BasinRecipeSource::Explicit(index)))
             })
             .or_else(|| {
                 let index = &self.auto_basin_inputs[process.index()];
@@ -727,15 +874,45 @@ impl RecipeBook {
                 candidates.dedup();
                 candidates.into_iter().find_map(|id| {
                     let recipe = &self.auto_basin[id].1;
-                    stage_automatic_craft(world, recipe, basin)
+                    stage_automatic_craft(world, recipe, basin, true)
                         .is_some()
-                        .then_some(recipe.id.as_str())
+                        .then(|| self.bind_basin(BasinRecipeSource::Ordinary(id)))
                 })
             })
     }
 
+    fn bind_basin(self: &Arc<Self>, source: BasinRecipeSource) -> BoundBasinRecipe {
+        let recipe = match source {
+            BasinRecipeSource::Explicit(i) => BoundBasinRow::Explicit(self.basin[i].clone()),
+            BasinRecipeSource::Ordinary(i) => BoundBasinRow::Ordinary(self.auto_basin[i].1.clone()),
+        };
+        BoundBasinRecipe {
+            generation: Arc::downgrade(self),
+            recipe,
+        }
+    }
+
+    pub(crate) fn restore_basin(
+        self: &Arc<Self>,
+        process: BasinProcess,
+        id: &str,
+    ) -> Option<BoundBasinRecipe> {
+        let source = self
+            .basin
+            .iter()
+            .position(|r| r.process == process && r.id == id)
+            .map(BasinRecipeSource::Explicit)
+            .or_else(|| {
+                self.auto_basin
+                    .iter()
+                    .position(|(route, r)| *route == process && r.id == id)
+                    .map(BasinRecipeSource::Ordinary)
+            })?;
+        Some(self.bind_basin(source))
+    }
+
     fn can_process_basin(recipe: &BasinRecipe, basin: &Basin, heat: Heat) -> bool {
-        if !heat.allows(recipe.minimum_heat) {
+        if !heat.allows(recipe.minimum_heat) || !recipe.matches_filter(&basin.recipe_filter) {
             return false;
         }
         // Large dye palettes share very few input groups. Reject impossible
@@ -747,59 +924,6 @@ impl RecipeBook {
         }
         let mut staged = basin.clone();
         recipe.consume(&mut staged) && recipe.store_results(&mut staged, &recipe.recipe.outputs)
-    }
-
-    pub fn basin_duration(&self, id: &str) -> Option<i32> {
-        self.basin
-            .iter()
-            .find(|recipe| recipe.id == id)
-            .map(|recipe| recipe.recipe.duration)
-            .or_else(|| {
-                self.auto_basin
-                    .iter()
-                    .any(|(_, recipe)| recipe.id == id)
-                    .then_some(0)
-            })
-    }
-
-    pub(crate) fn can_continue_basin(
-        &self,
-        world: World<'_>,
-        id: &str,
-        basin: &Basin,
-        heat: Heat,
-    ) -> bool {
-        self.basin
-            .iter()
-            .find(|recipe| recipe.id == id)
-            .map_or_else(
-                || {
-                    self.auto_basin.iter().any(|(_, recipe)| {
-                        recipe.id == id && stage_automatic_craft(world, recipe, basin).is_some()
-                    })
-                },
-                |recipe| Self::can_process_basin(recipe, basin, heat),
-            )
-    }
-
-    pub(crate) fn apply_basin(
-        &self,
-        world: World<'_>,
-        id: &str,
-        basin: &Basin,
-        heat: Heat,
-    ) -> Option<Basin> {
-        if let Some((_, recipe)) = self.auto_basin.iter().find(|(_, recipe)| recipe.id == id) {
-            return stage_automatic_craft(world, recipe, basin);
-        }
-        let recipe = self
-            .basin
-            .iter()
-            .find(|recipe| recipe.id == id && heat.allows(recipe.minimum_heat))?;
-        let mut staged = basin.clone();
-        (recipe.consume(&mut staged)
-            && recipe.store_results(&mut staged, &recipe.recipe.roll_results(1)))
-        .then_some(staged)
     }
 
     fn add_filling(
@@ -1239,17 +1363,33 @@ impl Recipe {
     }
 
     pub(crate) fn roll_bounded(&self, inputs: i32, slots: usize) -> Option<Vec<Value>> {
+        self.roll_with(inputs, slots, || {
+            (next_int(1 << 24) as f32) / (1 << 24) as f32
+        })
+    }
+
+    fn roll_with(
+        &self,
+        inputs: i32,
+        slots: usize,
+        mut draw: impl FnMut() -> f32,
+    ) -> Option<Vec<Value>> {
         let mut products: Vec<Value> = Vec::new();
         for _ in 0..inputs {
             for (output, &chance) in self.outputs.iter().zip(&self.chances) {
-                if chance < 1.0 && (next_int(1 << 24) as f32) / (1 << 24) as f32 >= chance {
+                let units = crate::release_machine_recipes::roll_processing_count(
+                    count(output),
+                    chance,
+                    &mut draw,
+                );
+                if units == 0 {
                     continue;
                 }
                 let max = fastnbt::to_bytes(output)
                     .ok()
                     .and_then(|bytes| STACKS.get()?.info(&bytes))
                     .map_or(64, |info| info.max_count.max(1) as i32);
-                add_product(&mut products, output, max, slots)?;
+                add_product_count(&mut products, output, units, max, slots)?;
             }
         }
         Some(products)
@@ -1295,6 +1435,116 @@ pub(crate) fn json_to_nbt(value: &Json) -> Option<Value> {
 #[cfg(test)]
 mod ingredient_tests {
     use super::*;
+
+    #[test]
+    fn processing_rolls_each_unit_per_input_before_stacking_and_capacity() {
+        let original = fastnbt::nbt!({"id":"minecraft:quartz","count":4i32,
+            "components":{"minecraft:custom_data":{"Marker":17i32}}});
+        let recipe = Recipe {
+            outputs: vec![original.clone()],
+            chances: vec![0.5],
+            duration: 0,
+        };
+        // Equality keeps a unit. Two separate inputs make two independent sets of trials.
+        let mut rolls = [0.1, 0.8, 0.5, 0.9, 0.2, 0.7, 0.9, 0.6].into_iter();
+        assert_eq!(
+            recipe.roll_with(2, 1, || rolls.next().unwrap()),
+            Some(vec![with_count(&original, 3)])
+        );
+        assert_eq!(rolls.next(), None);
+        assert_eq!(recipe.roll_with(1, 0, || 0.9), Some(vec![]));
+        assert_eq!(recipe.roll_with(1, 0, || 0.1), None);
+        let certain = Recipe {
+            chances: vec![1.0],
+            ..recipe
+        };
+        assert_eq!(
+            certain.roll_with(1, 1, || panic!("certain output drew RNG")),
+            Some(vec![original])
+        );
+    }
+
+    #[test]
+    fn basin_filter_uses_only_the_primary_result_when_items_and_fluids_mix() {
+        let stack = |id: &str| {
+            Value::Compound(std::collections::HashMap::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(1)),
+            ]))
+        };
+        let recipe = BasinRecipe {
+            id: "test:mixed".into(),
+            process: BasinProcess::Mixing,
+            minimum_heat: Heat::None,
+            items: Vec::new(),
+            fluids: Vec::new(),
+            fluid_results: vec![FluidStack {
+                id: "minecraft:water".into(),
+                amount: 125,
+                components: None,
+            }],
+            recipe: Recipe {
+                outputs: vec![
+                    stack("minecraft:honey_block"),
+                    stack("minecraft:glass_bottle"),
+                ],
+                chances: vec![1.0, 1.0],
+                duration: 20,
+            },
+        };
+        let mut filter = crate::filtering::Filter::default();
+        assert!(recipe.matches_filter(&filter));
+        filter.stack = Some(stack("minecraft:honey_block"));
+        assert!(recipe.matches_filter(&filter));
+        filter.stack = Some(stack("minecraft:glass_bottle"));
+        assert!(!recipe.matches_filter(&filter));
+        filter.stack = Some(stack("minecraft:water_bucket"));
+        assert!(!recipe.matches_filter(&filter));
+    }
+
+    #[test]
+    fn bound_basin_keeps_one_row_across_generation_and_refuses_wrong_restore_route() {
+        let book = |process, duration| {
+            Arc::new(RecipeBook {
+                basin: vec![Arc::new(BasinRecipe {
+                    id: "test:stable_id".into(),
+                    process,
+                    minimum_heat: Heat::None,
+                    items: Vec::new(),
+                    fluids: Vec::new(),
+                    fluid_results: Vec::new(),
+                    recipe: Recipe {
+                        outputs: Vec::new(),
+                        chances: Vec::new(),
+                        duration,
+                    },
+                })],
+                ..RecipeBook::default()
+            })
+        };
+        let original = book(BasinProcess::Compacting, 37);
+        let active = original
+            .restore_basin(BasinProcess::Compacting, "test:stable_id")
+            .unwrap();
+        assert!(active.same_generation(&original));
+        let replacement = book(BasinProcess::Mixing, 91);
+        drop(original);
+        assert!(active.generation.upgrade().is_none());
+        assert_eq!(active.duration(), 37);
+        assert!(!active.same_generation(&replacement));
+        assert!(
+            replacement
+                .restore_basin(BasinProcess::Compacting, "test:stable_id")
+                .is_none()
+        );
+        assert_eq!(
+            replacement
+                .restore_basin(BasinProcess::Mixing, "test:stable_id")
+                .unwrap()
+                .duration(),
+            91
+        );
+    }
 
     #[test]
     fn spout_potion_components_require_the_full_potion_value_and_bottle_kind() {

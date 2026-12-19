@@ -715,10 +715,12 @@ impl EventRwHandler<EntityPotionEffectEvent> for EffectVetoHandler {
             if event.cancelled() {
                 return;
             }
-            let Some(effect) = event
+            let Some(effect_key) = event
                 .effect_name
                 .strip_prefix("effect.minecraft.")
                 .and_then(StatusEffect::from_name)
+                .map(|effect| effect.minecraft_name)
+                .or_else(|| crate::custom_effects::admission_id(&event.effect_name))
             else {
                 return;
             };
@@ -738,7 +740,7 @@ impl EventRwHandler<EntityPotionEffectEvent> for EffectVetoHandler {
                 callback(
                     ptr::from_ref(world.as_ref()).cast(),
                     ptr::from_ref(&base).cast(),
-                    Str::new(effect.minecraft_name.as_bytes()),
+                    Str::new(effect_key.as_bytes()),
                     event.duration,
                     event.amplifier,
                 )
@@ -767,6 +769,80 @@ const SOURCES: [SoundCategory; 11] = [
 
 fn finite(abi::Vec3([x, y, z]): abi::Vec3) -> Option<Vector3<f64>> {
     (x.is_finite() && y.is_finite() && z.is_finite()).then(|| Vector3::new(x, y, z))
+}
+
+unsafe extern "C" fn spawn_registered_cloud(
+    raw: WorldRef,
+    position: abi::Vec3,
+    effect: Str,
+    spec: *const abi::RegisteredCloudSpec,
+) -> bool {
+    use pumpkin_core::entity::{
+        Entity,
+        area_effect_cloud::{AreaEffectCloudEntity, RegisteredCloudSpec},
+    };
+    use pumpkin_data::{entity::EntityType, potion::Effect};
+    if effect.ptr.is_null() || !(1..=256).contains(&effect.len) {
+        return false;
+    }
+    // SAFETY: the world, effect ID and spec are borrowed for this call.
+    let (Some(world), Some(position), Some(spec), effect_id) = (
+        unsafe { world(raw) },
+        finite(position),
+        unsafe { spec.as_ref() },
+        unsafe { effect.str() },
+    ) else {
+        return false;
+    };
+    if position.x.abs() > 30_000_000.0
+        || position.z.abs() > 30_000_000.0
+        || position.y.abs() > 4096.0
+    {
+        return false;
+    }
+    let pos = BlockPos::new(
+        position.x.floor() as i32,
+        position.y.floor() as i32,
+        position.z.floor() as i32,
+    );
+    if !world.is_in_build_limit(pos) || world.get_block_state_id_if_loaded(&pos).is_none() {
+        return false;
+    }
+    let Some(effect_type) = pumpkin_core::entity::effect::resolve_status_effect(effect_id)
+        .filter(|definition| !definition.instantaneous && definition.minecraft_name == effect_id)
+    else {
+        return false;
+    };
+    let spec = RegisteredCloudSpec {
+        effect: Effect {
+            effect_type,
+            duration: spec.effect_ticks,
+            amplifier: spec.amplifier,
+            ambient: false,
+            show_particles: true,
+            show_icon: true,
+            blend: false,
+        },
+        effect_id: effect_id.to_owned(),
+        color: spec.color,
+        lifetime: spec.lifetime,
+        radius: spec.radius,
+        wait: spec.wait,
+        reapply: spec.reapply,
+    };
+    if !spec.valid() {
+        return false;
+    }
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let worlds = server.worlds.load();
+    let Some(world) = worlds.iter().find(|entry| ptr::eq(entry.as_ref(), world)) else {
+        return false;
+    };
+    let entity = Entity::new(Arc::clone(world), position, &EntityType::AREA_EFFECT_CLOUD);
+    AreaEffectCloudEntity::create_registered(entity, spec)
+        .is_some_and(|cloud| world.spawn_entity(cloud))
 }
 
 fn particle_spread(abi::Vec3([x, y, z]): abi::Vec3) -> Option<Vector3<f32>> {
@@ -2307,6 +2383,91 @@ unsafe extern "C" fn mob_explosion(
     true
 }
 
+unsafe extern "C" fn fluid_transparent_mob_explosion(
+    raw: abi::EntityRef,
+    power: f32,
+    stop_tag: Str,
+) -> bool {
+    use pumpkin_core::world::explosion::ExplosionInteraction;
+    if !valid_explosion_power(power) || !(1..=256).contains(&stop_tag.len) || stop_tag.ptr.is_null()
+    {
+        return false;
+    }
+    // SAFETY: the source and tag are borrowed only for this synchronous call.
+    let (Some(source), Ok(stop_tag)) = (unsafe { crate::content::entity(raw) }, unsafe {
+        std::str::from_utf8(stop_tag.bytes())
+    }) else {
+        return false;
+    };
+    if source.get_living_entity().is_none()
+        || source.get_player().is_some()
+        || !crate::valid_resource_id(stop_tag)
+    {
+        return false;
+    }
+    let actor = source.get_entity();
+    let world = actor.world.load_full();
+    if !actor.is_alive()
+        || world
+            .get_entity_by_id(actor.entity_id)
+            .is_none_or(|current| {
+                !ptr::eq(ptr::from_ref(current.get_entity()), ptr::from_ref(actor))
+            })
+    {
+        return false;
+    }
+    let bounds = actor.bounding_box.load();
+    let feet = actor.pos.load();
+    let Some(position) = finite(abi::Vec3([
+        feet.x,
+        f64::midpoint(bounds.min.y, bounds.max.y),
+        feet.z,
+    ])) else {
+        return false;
+    };
+    if !world.is_loaded(&BlockPos::floored(position.x, position.y, position.z)) {
+        return false;
+    }
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    if !server
+        .worlds
+        .load()
+        .iter()
+        .any(|live| Arc::ptr_eq(live, &world))
+    {
+        return false;
+    }
+    let generation = server.datapack_manager.generation();
+    let Some(tags) = crate::tags::resolve_with_manager(&server.datapack_manager, "block", stop_tag)
+    else {
+        return false;
+    };
+    if !(1..=4096).contains(&tags.len()) {
+        return false;
+    }
+    let Some(stops) = tags
+        .iter()
+        .map(|id| Block::from_registry_key(id).map(|block| block.id))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    if generation != server.datapack_manager.generation() {
+        return false;
+    }
+    let blast = Explosion::new(
+        power,
+        position,
+        world.get_block_interaction(ExplosionInteraction::Mob),
+    )
+    .with_source(source)
+    .with_fluid_transparent_rays(stops);
+    world.run_explosion(&blast);
+    true
+}
+
 unsafe extern "C" fn queue_mob_explosion(
     raw: WorldRef,
     id: *const [u8; 16],
@@ -2599,6 +2760,8 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     held_item_animation,
     custom_effect_policy: crate::custom_effects::policy,
     set_living_health: crate::custom_effects::set_living_health,
+    spawn_registered_cloud,
+    fluid_transparent_mob_explosion,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {

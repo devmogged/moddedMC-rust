@@ -1,0 +1,138 @@
+# Stock Java paid casts of the five Alex's Caves 2.0.2 Sugar Staff enchantments.
+# Native two-boot companion covers the long Hex's elapsed-time persistence.
+seed 12345
+area 1025 150 1025 1070 157 1058
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1008 1071 1059
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1032.5 155 1032.5
+client wait_chunks
+cmd fill 1025 150 1025 1070 150 1058 minecraft:smooth_quartz
+cmd fill 1025 151 1025 1070 157 1058 minecraft:air
+cmd execute if loaded 1032 151 1032 if block 1032 150 1032 minecraft:smooth_quartz if block 1064 150 1042 minecraft:smooth_quartz
+expect ^Test passed$
+cmd tp TestClient 1032.5 151 1032.5
+client wait_chunks
+client wait_position {"pos":[1032.5,151.0,1032.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with alexscaves:sugar_staff
+client hotbar_select {"slot":0}
+client-step 6 wait_ticks {"ticks":3}
+cmd enchant TestClient alexscaves:multiple_mint 2
+expect Applied enchantment .*multiple_mint II
+client look_at {"pos":[1032.5,152.62,1044.0]}
+client assert_pick {"expected":null}
+client-step 6 use {"ticks":1}
+cmd execute if entity @e[type=alexscaves:spinning_peppermint]
+expect ^Test passed\. Count: 5$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 1$
+client assert_sound {"id":"alexscaves:sugar_staff_cast_peppermint","since_tick":0}
+tick 42
+cmd execute positioned 1032.5 151.81 1032.5 unless entity @e[type=alexscaves:spinning_peppermint,distance=3.10..] if entity @e[type=alexscaves:spinning_peppermint,distance=1.25..3.10]
+expect ^Test passed\. Count: 5$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1038.9 155.9 1037.8
+client wait_chunks
+client wait_position {"pos":[1038.9,155.9,1037.8],"tolerance":0.2}
+client look_at {"pos":[1032.5,151.81,1032.5]}
+client screenshot {"name":"sugar-staff-multiple-mint-five"}
+tick 42
+cmd execute unless entity @e[type=alexscaves:spinning_peppermint]
+expect ^Test passed$
+
+cmd tp TestClient 1040.5 151 1032.5 0 0
+cmd gamemode survival TestClient
+client wait_chunks
+client wait_position {"pos":[1040.5,151.0,1032.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.0 with alexscaves:sugar_staff
+client-step 6 wait_ticks {"ticks":3}
+cmd enchant TestClient alexscaves:peppermint_punting 1
+expect Applied enchantment .*peppermint_punting
+client look_at {"pos":[1040.5,152.62,1044.0]}
+client assert_pick {"expected":null}
+client-step 6 use {"ticks":1}
+cmd execute if entity @e[type=alexscaves:spinning_peppermint]
+expect ^Test passed\. Count: 3$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 1$
+tick 9
+cmd execute if entity @e[type=alexscaves:spinning_peppermint,x=1036,y=152,z=1034,dx=9,dy=2,dz=15]
+expect ^Test passed\. Count: 3$
+client look_at {"pos":[1040.5,152.35,1035.5]}
+client screenshot {"name":"sugar-staff-punting-forward-bounce"}
+tick 75
+cmd execute unless entity @e[type=alexscaves:spinning_peppermint]
+expect ^Test passed$
+
+cmd tp TestClient 1064.5 151 1032.5 0 0
+client wait_chunks
+client wait_position {"pos":[1064.5,151.0,1032.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.0 with alexscaves:sugar_staff
+client-step 6 wait_ticks {"ticks":3}
+cmd enchant TestClient alexscaves:seekcandy 1
+expect Applied enchantment .*seekcandy
+cmd summon minecraft:cow 1064.5 151 1042.3 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["seek_client_cow"]}
+cmd summon minecraft:cow 1061.5 151 1032.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["seek_client_outside"]}
+client look_at {"pos":[1064.5,152.5,1042.3]}
+client-step 6 use {"ticks":1}
+cmd execute if entity @e[type=alexscaves:spinning_peppermint]
+expect ^Test passed\. Count: 3$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 1$
+tick 35
+client screenshot {"name":"sugar-staff-seekcandy-far-target"}
+tick 12
+cmd data get entity @e[tag=seek_client_cow,limit=1] Health
+expect following entity data: [1-9](\.\d+)?f$
+cmd data get entity @e[tag=seek_client_outside,limit=1] Health
+expect following entity data: 10f$
+cmd execute if entity @e[type=alexscaves:spinning_peppermint]
+expect (?:^Test passed\. Count: [12]$|^Test failed$)
+tick 39
+
+cmd tp TestClient 1050.5 151 1032.5
+client wait_chunks
+client wait_position {"pos":[1050.5,151.0,1032.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.0 with alexscaves:sugar_staff
+client-step 6 wait_ticks {"ticks":3}
+cmd enchant TestClient alexscaves:humungous_hex 2
+expect Applied enchantment .*humungous_hex II
+cmd enchant TestClient alexscaves:spell_lasting 3
+expect Applied enchantment .*spell_lasting III
+cmd summon minecraft:cow 1053.4 151 1032.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["hex_client_wide"]}
+cmd summon minecraft:cow 1053.4 151 1035.4 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["hex_client_outside"]}
+client look_at {"pos":[1050.5,154.0,1027.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd execute if entity @e[type=alexscaves:sugar_staff_hex]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 1$
+client assert_sound {"id":"alexscaves:sugar_staff_cast_hex","since_tick":0}
+tick 5
+cmd data get entity @e[tag=hex_client_wide,limit=1] Health
+expect following entity data: 9f$
+cmd data get entity @e[tag=hex_client_outside,limit=1] Health
+expect following entity data: 10f$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1056.25 155.25 1038.25
+client wait_chunks
+client wait_position {"pos":[1056.25,155.25,1038.25],"tolerance":0.2}
+client look_at {"pos":[1050.5,151.015,1032.5]}
+client screenshot {"name":"sugar-staff-humungous-hex-wide"}
+cmd tp @e[tag=hex_client_wide,limit=1] 1058.5 151 1032.5
+tick 110
+cmd execute if entity @e[type=alexscaves:sugar_staff_hex]
+expect ^Test passed\. Count: 1$
+tick 180
+cmd execute unless entity @e[type=alexscaves:sugar_staff_hex]
+expect ^Test passed$
+client assert_no_render_errors
+stop

@@ -1,0 +1,33 @@
+{
+  "create:encased_fluid_pipe": {
+    "multipart": {
+      "axes": {
+        "down": [
+          "false",
+          "true"
+        ],
+        "up": [
+          "false",
+          "true"
+        ],
+        "north": [
+          "false",
+          "true"
+        ],
+        "south": [
+          "false",
+          "true"
+        ],
+        "west": [
+          "false",
+          "true"
+        ],
+        "east": [
+          "false",
+          "true"
+        ]
+      },
+      "local": "minecraft:block/copper_block"
+    }
+  }
+}

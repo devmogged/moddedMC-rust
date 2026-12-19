@@ -10,19 +10,26 @@ mod collector;
 mod comparator;
 mod cradle;
 mod craft;
+mod drawer;
+mod drawer_carry;
+mod drawer_front;
 mod exchange;
 mod filter;
 mod filter_panel;
 mod holder_menu;
 mod inventory;
+mod network_guide;
 mod panel;
 mod picker;
 mod preferences;
 mod process;
 mod receiver;
 mod release_layouts;
+mod release_settings;
 mod remote;
+mod scheduler;
 mod search;
+mod settings;
 mod stack;
 mod topology;
 
@@ -32,13 +39,13 @@ use moddedmc_api::{
     containers::{self, Containers, MixedItemTransfer, Transfers},
     content::{self, Content, ContentEvent, World, WorldExtension},
     crafting::{self, Crafting},
-    entities::{self, EntitiesExtension},
+    entities::{self, EntitiesExtension, Entity},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, UseBlock, UseItem, UseResult,
     },
     inventory_menu::{
-        self, Access, Action, ActionSlots, Actions, Catalogue, Control, Cursor, GhostClick,
-        GhostClickKind, GhostSlots, MenuKind, Validity,
+        self, Access, Action, Actions, Catalogue, Control, GhostClick, GhostClickKind, GhostSlots,
+        MenuKind, Validity,
     },
     item_input::{self, ItemInput, Offer},
     items::{self, Item, ItemDefaults, Items},
@@ -97,9 +104,6 @@ const PROCESS_INPUT_SET: u64 = 2500;
 const PROCESS_OUTPUT_SET: u64 = PROCESS_INPUT_SET + PROCESS_GHOSTS as u64;
 const PROCESS_GHOSTS: usize = 9;
 const PROCESS_OUTPUT_SLOT: usize = 31;
-const DRAWER_EXTRACT_ONE: u64 = 3000;
-const DRAWER_EXTRACT_STACK: u64 = 3001;
-const DRAWER_CLEAR_LOCK: u64 = 3002;
 const SESSION_TTL: u64 = 20 * 60 * 5;
 
 #[derive(Clone, Copy)]
@@ -112,11 +116,10 @@ pub(crate) struct Runtime {
     stacks: ItemStacks,
     tags: Tags,
     text: StackText,
-    menus: Actions,
     catalogue: Catalogue,
-    cursor: Cursor,
     linked: containers::LinkedInventoryTransfer,
     machines: containers::LinkedItemTransfer,
+    carried: containers::CarriedInventoryTransfer,
     remote_items: containers::LinkedItemActions,
     kind: MenuKind,
     chunkload: chunkload::Registered,
@@ -130,7 +133,7 @@ static SESSIONS: LazyLock<Mutex<HashMap<u64, Session>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 /// Dimension -> loaded cable position -> next eligible game tick. A missed processing window
 /// remains due until visited, including when the 128-cable budget rotates across a big network.
-static SITES: LazyLock<Mutex<HashMap<String, HashMap<Pos, u64>>>> =
+static SITES: LazyLock<Mutex<HashMap<String, HashMap<Pos, scheduler::Cable>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static HAS_SITES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static OPERATIONS: Mutex<()> = Mutex::new(());
@@ -164,17 +167,21 @@ impl Mod for StorageNetwork {
         content.require_neighbor_shape()?;
         content.require_block_material()?;
         content.require_dynamic_comparator_output()?;
+        content.require_sneak_use()?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
         picker::require(content, interaction)?;
+        content.require_extension(WorldExtension::GameTime)?;
         interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         exchange::require(item_input::require()?)?;
         craft::require()?;
         panel::start();
         cradle::require()?;
+        drawer_front::require()?;
+        settings::load();
         containers::require_guarded_item_debit()?;
         moddedmc_api::block_output::require()?.require_multi_cell_break()?;
         // The rest of the runtime is installed after the host freezes the registered menu kind.
@@ -190,9 +197,9 @@ impl Mod for StorageNetwork {
             text: text_localization::require_stack_text()?,
             menus: inventory_menu::require_actions()?,
             catalogue: inventory_menu::require_catalogue()?,
-            cursor: inventory_menu::require_cursor()?,
             linked: containers::require_linked_inventory_transfer()?,
             machines: containers::require_linked_item_transfer()?,
+            carried: containers::require_carried_inventory_transfer()?,
             remote_items: containers::require_linked_item_actions()?,
             items: items::require()?,
             item_defaults: items::require_defaults()?,
@@ -206,6 +213,7 @@ impl Mod for StorageNetwork {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let early = *EARLY.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(early.content, registry)?;
+        early.content.allow_sneak_use(registry, drawer::ID)?;
         cable::register_breaks(registry)?;
         early.content.on_comparator_output(
             registry,
@@ -310,26 +318,42 @@ impl Mod for StorageNetwork {
             if is_remote_item(id) {
                 early
                     .item_defaults
-                    .add_item(registry, &item, &remote_defaults()?)?;
+                    .add_item(registry, &item, &remote_defaults(id)?)?;
             } else {
                 early.items.add_item(registry, &item)?;
             }
         }
+        early.items.add_item(
+            registry,
+            &Item {
+                id: network_guide::ITEM,
+                display_name: "Network Guide Book",
+                carrier: "minecraft:book",
+                model: "minecraft:item/book",
+            },
+        )?;
         let kind = early.menus.menus().register(registry, |_change| {})?;
         early.menus.on_action(registry, action)?;
         craft::register(registry)?;
         early.catalogue.bind(catalogue_valid, catalogue_click)?;
         early.interaction.on_use_block(registry, used)?;
-        early
-            .interaction
-            .on_block_item_placed(registry, receiver::placed)?;
-        early.interaction.on_use_item(registry, use_remote)?;
+        early.interaction.on_block_item_placed(registry, |event| {
+            receiver::placed(event);
+            drawer_carry::placed(event);
+        })?;
+        early.interaction.on_use_item(registry, |ctx| {
+            if ctx.item == network_guide::ITEM {
+                network_guide::use_item(ctx)
+            } else {
+                use_remote(ctx)
+            }
+        })?;
         early.interaction.on_pre_use_ray(registry, |ctx| {
             picker::use_remote(ctx) || builder::use_remote(ctx)
         })?;
         early
             .interaction
-            .on_block_attack_start(registry, builder::select)?;
+            .on_block_attack_start(registry, |ctx| builder::select(ctx) || drawer::attack(ctx))?;
         early.collector.register(registry)?;
         let chunkload = early.chunkload.register(registry)?;
         early.content.on_tick(registry, tick)?;
@@ -347,17 +371,20 @@ impl Mod for StorageNetwork {
                 stacks: early.stacks,
                 tags: early.tags,
                 text: early.text,
-                menus: early.menus,
                 catalogue: early.catalogue,
-                cursor: early.cursor,
                 linked: early.linked,
                 machines: early.machines,
+                carried: early.carried,
                 remote_items: early.remote_items,
                 kind,
                 chunkload,
             })
             .map_err(|_| RegistrationError::DuplicateId)?;
         Ok(())
+    }
+
+    fn menu_click(&self, player: Player<'_>, action: &str) {
+        network_guide::click(&player, action);
     }
 
     fn command(&self, _tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
@@ -380,9 +407,9 @@ struct Early {
     text: StackText,
     menus: Actions,
     catalogue: Catalogue,
-    cursor: Cursor,
     linked: containers::LinkedInventoryTransfer,
     machines: containers::LinkedItemTransfer,
+    carried: containers::CarriedInventoryTransfer,
     remote_items: containers::LinkedItemActions,
     items: Items,
     item_defaults: ItemDefaults,
@@ -485,6 +512,13 @@ fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment) {
             api.containers.at(world, target, face ^ 1).is_some()
         };
         if attached {
+            let mut target_state = [content::UNLOADED_STATE];
+            if world.read(&[target], &mut target_state)
+                && target_state[0] != content::UNLOADED_STATE
+                && !settings::allows_target(api.content, target_state[0])
+            {
+                continue;
+            }
             let target = *identities
                 .entry(target)
                 .or_insert_with(|| inventory_identity(api.content, world, target));
@@ -1094,103 +1128,6 @@ fn show_filter(
     opened
 }
 
-/// The Java Drawer is a visual item imprint into the network, not a local
-/// inventory. The stock-client menu maps its left-punch extraction gesture to
-/// explicit one-item/stack request buttons, avoiding accidental block mining.
-fn show_drawer(player: &Player<'_>, world: World<'_>, site: Pos) -> bool {
-    const BLOCK: &str = "storagenetwork:drawer";
-    let Some(api) = RUNTIME.get().copied() else {
-        return false;
-    };
-    let Some(dimension) = world.dimension_id() else {
-        return false;
-    };
-    if !within_reach(player, dimension, site) || !is_current_block(api, world, site, BLOCK) {
-        return false;
-    }
-    let Some(snapshot) = world.entity_snapshot(site) else {
-        return false;
-    };
-    let Some(policy) = filter::load(world, site, BLOCK) else {
-        return false;
-    };
-    let Some(net) = graph(api, world, site).ok() else {
-        return false;
-    };
-    let mut slots = vec![None; MENU_SLOTS];
-    let mut count = 0u32;
-    if let Some(locked) = policy.patterns.first() {
-        slots[22] = locked.with_count(1);
-        let store = live(api, world);
-        if let Some(stacks) = inventory::linked_list(&store, &net) {
-            for stack in stacks {
-                if stack.item.same_item(locked) {
-                    count = count.saturating_add(stack.available.min(u64::from(u32::MAX)) as u32);
-                }
-            }
-        }
-    }
-    slots[45] = indicator("minecraft:iron_nugget");
-    slots[46] = indicator("minecraft:iron_ingot");
-    slots[53] = indicator("minecraft:barrier");
-    let controls = [
-        Control {
-            slot: 45,
-            tag: DRAWER_EXTRACT_ONE,
-        },
-        Control {
-            slot: 46,
-            tag: DRAWER_EXTRACT_STACK,
-        },
-        Control {
-            slot: 53,
-            tag: DRAWER_CLEAR_LOCK,
-        },
-    ];
-    let session_id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
-    let session = Session {
-        site,
-        dimension: dimension.into(),
-        owner: player.name().into(),
-        page: search::Page::default(),
-        visible: Arc::default(),
-        created: moddedmc_api::tick_count(),
-        remote: None,
-        incarnation: snapshot.incarnation,
-        block_state: snapshot.state,
-        filter_id: Some(BLOCK),
-        filter_snapshot: Some(snapshot.nbt),
-    };
-    let Ok(mut sessions) = SESSIONS.lock() else {
-        return false;
-    };
-    let now = moddedmc_api::tick_count();
-    sessions.retain(|_, other| {
-        other.owner != session.owner && now.saturating_sub(other.created) < SESSION_TTL
-    });
-    sessions.insert(session_id, session);
-    drop(sessions);
-    let opened = api.menus.open(
-        player,
-        api.kind,
-        session_id,
-        &format!("Storage Drawer - {} available", count),
-        ActionSlots {
-            world,
-            access: &[Access {
-                take: false,
-                insert: false,
-            }; MENU_SLOTS],
-            controls: &controls,
-        },
-        || Some(slots),
-    );
-    if !opened && let Ok(mut sessions) = SESSIONS.lock() {
-        sessions.remove(&session_id);
-    }
-    opened
-}
-
 fn is_current_block(api: Runtime, world: World<'_>, site: Pos, block: &str) -> bool {
     let mut states = [content::UNLOADED_STATE];
     world.read(&[site], &mut states)
@@ -1219,7 +1156,7 @@ fn is_remote_item(id: &str) -> bool {
     )
 }
 
-fn remote_defaults() -> Result<Vec<u8>, RegistrationError> {
+fn remote_defaults(id: &str) -> Result<Vec<u8>, RegistrationError> {
     use fastnbt::Value;
     // All six released tools call stacksTo(1); inheriting the compass carrier's
     // stack size would leave a crafted stack that cannot be bound individually.
@@ -1227,10 +1164,13 @@ fn remote_defaults() -> Result<Vec<u8>, RegistrationError> {
         ("id", Value::String("minecraft:compass".into())),
         (
             "components",
-            Value::Compound(HashMap::from([(
-                "minecraft:max_stack_size".into(),
-                Value::Int(1),
-            )])),
+            Value::Compound(HashMap::from([
+                ("minecraft:max_stack_size".into(), Value::Int(1)),
+                (
+                    "minecraft:lore".into(),
+                    Value::List(remote::tooltip_lines(id, None)),
+                ),
+            ])),
         ),
     ]))
     .map_err(|_| RegistrationError::InvalidDefinition)
@@ -1324,6 +1264,17 @@ fn open_remote(
         return false;
     };
     let root = remote.target.pos;
+    let threshold = settings::active().remote_threshold;
+    if threshold != -1
+        && player.with_entity_context(|_, entity| {
+            entity
+                .view()
+                .is_some_and(|view| settings::in_remote_range(view.position, root, threshold))
+        }) != Some(true)
+    {
+        player.action_bar("Storage remote is out of range");
+        return false;
+    }
     let expanded = item.id == "storagenetwork:expanded_remote";
     let opened = if expanded || item.id == "storagenetwork:crafting_remote" {
         craft::open(player, world, root, Some(remote), expanded)
@@ -1347,22 +1298,31 @@ fn open_remote(
     }
 }
 
+fn entity_holds_item(player: Option<Entity<'_>>) -> bool {
+    player
+        .and_then(|player| player.player_inventory_stack(player.player_selected_slot()?))
+        .is_some_and(|bytes| stack::Stack::parse(&bytes).is_some())
+}
 fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(api) = RUNTIME.get().copied() else {
         return BlockUseResult::Fail;
     };
-    if !ctx.main_hand {
-        return BlockUseResult::Pass;
-    }
     let Some((def, _)) = blocks::kind(api.content, ctx.state) else {
         return BlockUseResult::Pass;
     };
+    let drawer = def.id == drawer::ID;
+    if !ctx.main_hand && !(drawer && ctx.with_item) {
+        return BlockUseResult::Pass;
+    }
     // A right-click callback can race block removal/replacement. Bind this action to the
     // currently loaded block identity before touching any attached inventory or saved policy.
     if !is_current_block(api, ctx.world, ctx.position, def.id) {
         return BlockUseResult::Fail;
     }
-    let Some(player) = ctx.player.and_then(|entity| entity.as_player()) else {
+    let Some(entity) = ctx.player else {
+        return BlockUseResult::Fail;
+    };
+    let Some(player) = entity.as_player() else {
         return BlockUseResult::Fail;
     };
     if matches!(def.role, Role::Cradle | Role::Receiver) {
@@ -1378,112 +1338,16 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Fail
         };
     }
-    if def.id == "storagenetwork:drawer" {
-        if ctx.with_item && ctx.stack.count() > 0 {
-            let Some(original) = ctx.stack.read() else {
-                return BlockUseResult::Fail;
-            };
-            let Some(item) = stack::Stack::parse(&original) else {
-                return BlockUseResult::Fail;
-            };
-            let Ok(_guard) = OPERATIONS.lock() else {
-                return BlockUseResult::Fail;
-            };
-            let Some(mut policy) = filter::load(ctx.world, ctx.position, def.id) else {
-                return BlockUseResult::Fail;
-            };
-            // Upstream only imprints normally stackable items. The imprint is
-            // one ghost item; the real held item remains in the player's hand.
-            let stackable = api
-                .stacks
-                .info(&original)
-                .is_some_and(|info| info.max_count > 1);
-            if ctx.sneaking || policy.patterns.is_empty() {
-                if !stackable {
-                    ctx.action_bar("Storage Drawer only imprints stackable items");
-                    return BlockUseResult::Success;
-                }
-                let Some(locked_raw) = item.with_count(1) else {
-                    return BlockUseResult::Fail;
-                };
-                let Some(locked) = stack::Stack::parse(&locked_raw) else {
-                    return BlockUseResult::Fail;
-                };
-                if !filter::update(ctx.world, ctx.position, def.id, |stored| {
-                    stored.patterns.clear();
-                    stored.patterns.push(locked.clone());
-                    true
-                }) {
-                    return BlockUseResult::Fail;
-                }
-                if ctx.sneaking {
-                    ctx.action_bar("Storage Drawer imprinted without consuming item");
-                    return BlockUseResult::Success;
-                }
-                policy.patterns.clear();
-                policy.patterns.push(locked);
-            }
-            let Some(locked) = policy.patterns.first() else {
-                return BlockUseResult::Fail;
-            };
-            if item.id != locked.id {
-                ctx.action_bar("Storage Drawer is imprinted with a different item");
-                return BlockUseResult::Success;
-            }
-            let Ok(net) = graph(api, ctx.world, ctx.position) else {
-                ctx.action_bar("Connect drawer to a unique root and storage link");
-                return BlockUseResult::Success;
-            };
-            let Some(left) = inventory::insert_links(&live(api, ctx.world), &net, &original, false)
-            else {
-                return BlockUseResult::Fail;
-            };
-            let remaining = if left.is_empty() {
-                0
+    if drawer {
+        return if ctx.with_item {
+            if ctx.stack.count() > 0 {
+                drawer::use_held(api, ctx, entity, &player)
             } else {
-                let Some(rest) = stack::Stack::parse(&left) else {
-                    return BlockUseResult::Fail;
-                };
-                if !rest.same_item(&item) || rest.count > item.count {
-                    return BlockUseResult::Fail;
-                }
-                rest.count
-            };
-            let accepted = item.count - remaining;
-            if accepted > 0 {
-                comparator::mark_root(&net.root);
+                BlockUseResult::TryEmptyHand
             }
-            if !ctx.creative {
-                ctx.stack.shrink(accepted);
-            }
-            ctx.action_bar(&format!("Drawer stored {accepted} items"));
-            return BlockUseResult::Success;
-        }
-        if ctx.with_item {
-            return BlockUseResult::TryEmptyHand;
-        }
-        if ctx.sneaking {
-            let Ok(_guard) = OPERATIONS.lock() else {
-                return BlockUseResult::Fail;
-            };
-            let cleared = filter::update(ctx.world, ctx.position, def.id, |policy| {
-                if policy.patterns.is_empty() {
-                    return false;
-                }
-                policy.patterns.clear();
-                true
-            });
-            ctx.action_bar(if cleared {
-                "Drawer imprint cleared"
-            } else {
-                "Drawer already empty"
-            });
-            return BlockUseResult::Success;
-        }
-        if !show_drawer(&player, ctx.world, ctx.position) {
-            ctx.action_bar("Connect drawer to a storage network");
-        }
-        return BlockUseResult::Success;
+        } else {
+            drawer::use_empty(ctx)
+        };
     }
     if def.role == Role::Process {
         if ctx.with_item && ctx.stack.count() > 0 {
@@ -1702,16 +1566,17 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             return receiver::bind(ctx, held);
         }
         if held.count != 1 || !is_remote_item(&held.id) {
-            return BlockUseResult::TryEmptyHand;
+            return BlockUseResult::Pass;
         }
         let Some(dimension) = ctx.world.dimension_id() else {
             return BlockUseResult::Fail;
         };
         let previous = ctx.stack.data();
-        let Some(encoded) = encode_binding(previous.as_deref(), dimension, ctx.position) else {
+        let Some(encoded) = remote::bind_item(held, previous.as_deref(), dimension, ctx.position)
+        else {
             return BlockUseResult::Fail;
         };
-        if ctx.stack.set_data(&encoded) {
+        if ctx.stack.write(&encoded) {
             ctx.action_bar("Storage remote bound to network root");
             return BlockUseResult::Success;
         }
@@ -1721,23 +1586,10 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::TryEmptyHand;
     }
     if def.role == Role::Root {
-        let message = match graph(api, ctx.world, ctx.position) {
-            Ok(net) => format!(
-                "Storage network root at {},{},{}: {} nodes, {} linked interfaces",
-                net.root.pos.x,
-                net.root.pos.y,
-                net.root.pos.z,
-                net.local.nodes.len() + net.remote.values().map(|s| s.nodes.len()).sum::<usize>(),
-                net.local.endpoints.len()
-                    + net
-                        .remote
-                        .values()
-                        .map(|s| s.endpoints.len())
-                        .sum::<usize>()
-            ),
-            Err(err) => format!("Storage network: {err:?}"),
-        };
-        ctx.action_bar(&message);
+        if entity_holds_item(ctx.player) {
+            return BlockUseResult::Pass;
+        }
+        comparator::inspect(api, ctx.world, ctx.position, &player);
     } else {
         ctx.action_bar("Connect this cable to a single storage network root");
     }
@@ -1870,60 +1722,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
         if !valid {
             return;
         }
-        let changed = if block == "storagenetwork:drawer"
-            && matches!(ctx.tag, DRAWER_EXTRACT_ONE | DRAWER_EXTRACT_STACK)
-        {
-            let Some(locked) = filter::load(ctx.world, session.site, block)
-                .and_then(|policy| policy.patterns.into_iter().next())
-            else {
-                return;
-            };
-            let Ok(net) = graph(api, ctx.world, session.site) else {
-                return;
-            };
-            let store = live(api, ctx.world);
-            let amount = if ctx.tag == DRAWER_EXTRACT_ONE {
-                RequestAmount::One
-            } else {
-                RequestAmount::Stack
-            };
-            let max = api
-                .stacks
-                .info(&locked.raw)
-                .map_or(64, |info| info.max_count.max(1));
-            let Some(cursor) = api.cursor.get(&ctx.player, api.kind, ctx.inventory) else {
-                return;
-            };
-            let delivered = inventory::withdraw(
-                &store,
-                &net,
-                &locked,
-                amount,
-                max,
-                inventory::Delivery {
-                    transfer: api.linked,
-                    player: ctx.player,
-                    menu: (api.kind, ctx.inventory),
-                    cursor: &cursor,
-                    into_inventory: true,
-                },
-            );
-            if delivered == 0 {
-                ctx.player.action_bar("Drawer item unavailable");
-                return;
-            }
-            ctx.player.action_bar("Drawer delivered requested items");
-            comparator::mark_root(&net.root);
-            true
-        } else if block == "storagenetwork:drawer" && ctx.tag == DRAWER_CLEAR_LOCK {
-            filter::update(ctx.world, session.site, block, |policy| {
-                if policy.patterns.is_empty() {
-                    return false;
-                }
-                policy.patterns.clear();
-                true
-            })
-        } else if ctx.tag == FILTER_IMPORT && has_filter_import(block) {
+        let changed = if ctx.tag == FILTER_IMPORT && has_filter_import(block) {
             let Some(node) = blocks::node(api.content, session.block_state) else {
                 return;
             };
@@ -2312,15 +2111,11 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
         drop(_guard);
         if changed {
             comparator::mark_dimension(ctx.world);
-            if block == "storagenetwork:drawer" {
-                let _ = show_drawer(&ctx.player, ctx.world, session.site);
-            } else {
-                // The chest fallback changes the field through +/- controls. Reopen
-                // it with the new initial input, including when crossing four digits.
-                let refresh = (!matches!(ctx.tag, OP_INCREASE | OP_DECREASE | OP_INCREASE_STACK))
-                    .then_some(ctx.inventory);
-                let _ = show_filter(&ctx.player, ctx.world, session.site, block, refresh);
-            }
+            // The chest fallback changes the field through +/- controls. Reopen
+            // it with the new initial input, including when crossing four digits.
+            let refresh = (!matches!(ctx.tag, OP_INCREASE | OP_DECREASE | OP_INCREASE_STACK))
+                .then_some(ctx.inventory);
+            let _ = show_filter(&ctx.player, ctx.world, session.site, block, refresh);
         } else if block == "storagenetwork:process_kabel"
             && ctx.tag == PROCESS_QUEUE
             && filter::load(ctx.world, session.site, block)
@@ -2598,12 +2393,29 @@ fn receive_hopper(offer: Offer<'_>) -> u32 {
     0
 }
 
-fn due_once(next_due: &mut u64, now: u64, interval: u64) -> bool {
-    if now < *next_due {
-        return false;
+fn reconsider_cable_rate(
+    world: World<'_>,
+    pos: Pos,
+    block: &str,
+    before: &filter::Filter,
+    after: &filter::Filter,
+) {
+    if !matches!(
+        block,
+        "storagenetwork:import_kabel"
+            | "storagenetwork:import_filter_kabel"
+            | "storagenetwork:export_kabel"
+    ) {
+        return;
     }
-    *next_due = now.saturating_add(interval.max(1));
-    true
+    let interval = settings::active().io_ticks;
+    if before.interval(interval) != after.interval(interval)
+        && let Some(dimension) = world.dimension_id()
+        && let Ok(mut all) = SITES.lock()
+        && let Some(entry) = all.get_mut(dimension).and_then(|ports| ports.get_mut(&pos))
+    {
+        entry.reconsider();
+    }
 }
 
 fn is_vanilla_crafter(api: Runtime, world: World<'_>, position: Pos) -> Option<bool> {
@@ -2727,11 +2539,14 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     };
     cable::refresh(api, world, events);
     cradle::tick(api, world, events);
-    receiver::tick(api, world, tick, events);
+    let world_clock = world.game_time();
+    let refresh_links = settings::chunk_refresh_due(world_clock, tick);
+    receiver::tick(api, world, refresh_links, events);
+    drawer_front::tick(api, world, tick, events);
     holder_menu::tick(api, world);
     craft::tick(world);
     comparator::tick(api, world, tick, events);
-    chunkload::tick(api, world, tick, events);
+    chunkload::tick(api, world, refresh_links, events);
     if events.is_empty() && !HAS_SITES.load(Ordering::Acquire) {
         return;
     }
@@ -2762,38 +2577,28 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                     .zip(blocks::kind(api.content, event.state))
                     .is_some_and(|((old, _), (new, _))| old.id == new.id)
                 {
-                    current.entry(event.position).or_insert(tick);
+                    current
+                        .entry(event.position)
+                        .or_insert_with(|| scheduler::Cable::new(tick));
                 } else {
-                    current.insert(event.position, tick);
+                    current.insert(event.position, scheduler::Cable::new(tick));
                 }
             } else {
                 current.remove(&event.position);
             }
         }
-        let due: Vec<Pos> = current
-            .iter()
-            .filter_map(|(&pos, &next_due)| (tick >= next_due).then_some(pos))
-            .collect();
+        let positions = scheduler::candidates(current, tick);
         if !events.is_empty() {
             HAS_SITES.store(
                 guard.values().any(|positions| !positions.is_empty()),
                 Ordering::Release,
             );
         }
-        let count = due.len();
-        if count == 0 {
-            return;
-        }
-        // Rotate the 128-port work window to prevent perpetual starvation of additional
-        // loaded cables. Scan only due ports in one small window per tick.
-        let offset = ((tick.wrapping_mul(128)) as usize) % count;
-        due.iter()
-            .cycle()
-            .skip(offset)
-            .take(count.min(128))
-            .copied()
-            .collect::<Vec<_>>()
+        positions
     };
+    if positions.is_empty() {
+        return;
+    }
     let Ok(_guard) = OPERATIONS.try_lock() else {
         return;
     };
@@ -2827,7 +2632,14 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             else {
                 continue;
             };
-            due_once(next, tick, policy.interval())
+            let (base_ticks, phase) = match definition.role {
+                Role::Import | Role::Export => (
+                    settings::active().io_ticks,
+                    Some(world_clock.unwrap_or_else(|| i64::try_from(tick).unwrap_or(i64::MAX))),
+                ),
+                _ => (settings::DEFAULT_IO_TICKS, None),
+            };
+            next.take(tick, phase, policy.interval(base_ticks))
         };
         if !should_run {
             continue;

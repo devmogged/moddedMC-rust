@@ -44,8 +44,7 @@ cmd data get block 2580 101 2580 Piston.Contraption.Blocks.Actors[0].Breaker.Pro
 wait 0.25
 expect has the following block data: [1-9]$
 cmd save-all flush
-wait 0.5
-expect Saved the game
+await 25 Saved the game
 stop
 start
 botstart tester

@@ -1,0 +1,71 @@
+# The stock client loads a valid three-slot firework; a cap of two returns each marked input.
+seed 12345
+area -8 99 -8 10 113 10
+gamerules deterministic
+config-file ../fixtures/create-crafter-firework-limit/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 101 -8 10 112 10 minecraft:air
+cmd fill -8 100 -8 10 100 10 minecraft:smooth_stone
+cmd setblock 0 101 2 minecraft:barrel
+cmd setblock 0 102 2 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 0 103 2 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 0 104 2 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock -1 102 2 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock -1 102 3 create:creative_motor[facing=north]
+tick 20
+cmd kinetics -1 102 3 0
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 0.5 101 -0.5
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:paper[minecraft:custom_data={craft_witness:"paper"}] 1
+client look_at {"pos":[0.5,102.5,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,102,2]}
+client-step 5 use
+tick 5
+cmd data get block 0 102 2 Crafter.Slot.id
+expect block data: "minecraft:paper"$
+cmd item replace entity TestClient hotbar.0 with minecraft:gunpowder[minecraft:custom_data={craft_witness:"powder"}] 1
+client look_at {"pos":[0.5,103.5,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,103,2]}
+client-step 5 use
+tick 5
+cmd data get block 0 103 2 Crafter.Slot.id
+expect block data: "minecraft:gunpowder"$
+cmd item replace entity TestClient hotbar.0 with minecraft:firework_star[minecraft:firework_explosion={shape:"star",colors:[I;11743532],has_trail:true}] 1
+client look_at {"pos":[0.5,104.5,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,104,2]}
+client-step 5 use
+tick 5
+cmd data get block 0 104 2 Crafter.Slot.id
+expect block data: "minecraft:firework_star"$
+cmd kinetics -1 102 3 128
+tick 160
+client-step 20 wait_ticks {"ticks":20}
+cmd execute unless data block 0 101 2 Items[0]
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,x=0.5,y=101,z=1.75,distance=..3,nbt={Item:{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{craft_witness:"paper"}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=0.5,y=101,z=1.75,distance=..3,nbt={Item:{id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{craft_witness:"powder"}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=0.5,y=101,z=1.75,distance=..3,nbt={Item:{id:"minecraft:firework_star",count:1,components:{"minecraft:firework_explosion":{shape:"star",colors:[I;11743532],has_trail:1b}}}}]
+expect ^Test passed\. Count: 1$
+client look_at {"pos":[0.5,101.2,1.75]}
+client screenshot {"name":"firework-ingredients-returned","hide_hud":true}
+cmd tp TestClient 0.5 101 1.75
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{craft_witness:"paper"}}}]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{craft_witness:"powder"}}}]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{id:"minecraft:firework_star",count:1,components:{"minecraft:firework_explosion":{shape:"star",colors:[I;11743532],has_trail:1b}}}]
+expect ^Test passed$
+cmd clear TestClient minecraft:firework_rocket 0
+expect No items were found
+client assert_no_render_errors
+stop

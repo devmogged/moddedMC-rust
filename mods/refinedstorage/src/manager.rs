@@ -67,8 +67,8 @@ impl SearchMode {
         }
     }
 
-    fn matches_resource(self, query: &str, layout: &task::Layout<autocrafting::Item>) -> bool {
-        let named = |item: &autocrafting::Item| item.0.sort_name().to_lowercase().contains(query);
+    fn matches_resource(self, query: &str, layout: &task::Layout<autocrafting::Resource>) -> bool {
+        let named = |item: &autocrafting::Resource| item.label().to_lowercase().contains(query);
         (matches!(self, Self::All | Self::PatternInputs)
             && layout.ingredients.iter().flat_map(|i| &i.inputs).any(named))
             || (matches!(self, Self::All | Self::PatternOutputs)

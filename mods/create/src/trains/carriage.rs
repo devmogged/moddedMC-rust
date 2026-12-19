@@ -4,12 +4,12 @@ use std::collections::{HashSet, VecDeque};
 use moddedmc_api::{
     Pos,
     content::{BlockUpdate, Content, World},
-    stacks::ItemDisplay,
 };
 use serde::{Deserialize, Serialize};
 
 use super::{
     bogey::{AssemblyTrack, is_bogey},
+    bogey_visuals::{self, BogeyDisplay},
     controls,
     graph::{TrackEdge, TrackGraph},
     math::Vec3,
@@ -24,7 +24,6 @@ use crate::{
     contraption::{
         BlockMovement, BlockMovementChecks, Blocks, ContraptionDisplays, StructureTransform,
     },
-    display_model::ModelDisplay,
     kinetics::{FACES, face_axis},
     offset,
 };
@@ -45,6 +44,8 @@ pub(super) struct Train {
     pub(super) name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) stopped_at: Option<Selection>,
+    #[serde(rename = "Derailed", default)]
+    pub(super) derailed: bool,
     #[serde(rename = "Fuel", default, skip_serializing_if = "fuel_empty")]
     pub(super) fuel_ticks: u32,
     #[serde(rename = "Throttle", default = "full_throttle")]
@@ -72,10 +73,22 @@ pub(super) struct Carriage {
     assembly_direction: Option<u8>,
     #[serde(default)]
     flywheel_angle: f32,
+    #[serde(skip)]
+    running_angles: [f32; 2],
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     seats: Vec<TrainSeat>,
     #[serde(skip)]
     previous_dock_frame: Option<crate::collider::Frame>,
+    #[serde(skip)]
+    previous_actor_frame: Option<crate::collider::Frame>,
+    #[serde(skip)]
+    mounted_world_actors: Option<MountedWorldActors>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct MountedWorldActors {
+    contacts: bool,
+    bells: bool,
 }
 
 /// The saved physical seat carrier follows its carriage through movement and coupling.
@@ -302,8 +315,11 @@ impl Train {
                 frame: None,
                 assembly_direction: Some(direction),
                 flywheel_angle: 0.0,
+                running_angles: [0.0; 2],
                 seats,
                 previous_dock_frame: None,
+                previous_actor_frame: None,
+                mounted_world_actors: None,
             });
             index = next;
         }
@@ -317,6 +333,7 @@ impl Train {
             operator: None,
             name: super::train_names::default_component(),
             stopped_at: None,
+            derailed: false,
             fuel_ticks: 0,
             throttle: full_throttle(),
             carriages,
@@ -388,6 +405,7 @@ impl Train {
             operator: None,
             name: serde_json::json!({"translate": format!("block.{namespace}.{path}")}).to_string(),
             stopped_at: None,
+            derailed: false,
             fuel_ticks: 0,
             throttle: full_throttle(),
             carriages: vec![Carriage {
@@ -398,8 +416,11 @@ impl Train {
                 frame: Some(CarriageFrame { center, yaw }),
                 assembly_direction: None,
                 flywheel_angle: 0.0,
+                running_angles: [0.0; 2],
                 seats: Vec::new(),
                 previous_dock_frame: None,
+                previous_actor_frame: None,
+                mounted_world_actors: None,
             }],
             wheel_gaps: vec![spacing],
             schedule: None,
@@ -487,6 +508,7 @@ impl Train {
 
     pub(super) fn copy_position(&mut self, source: &Self) {
         self.stopped_at.clone_from(&source.stopped_at);
+        self.derailed = source.derailed;
         self.schedule.clone_from(&source.schedule);
         self.fuel_ticks = source.fuel_ticks;
         self.throttle = source.throttle;
@@ -496,10 +518,27 @@ impl Train {
             carriage.wheels.clone_from(&moved.wheels);
             carriage.frame = moved.frame;
             carriage.flywheel_angle = moved.flywheel_angle;
+            carriage.running_angles = moved.running_angles;
+            carriage
+                .blocks
+                .copy_mounted_world_actor_state(&moved.blocks);
+        }
+    }
+
+    /// Leave the last physical frame and the paid schedule in the train.
+    /// Relocation is the only recovery path for an explicit collision.
+    pub(super) fn derail(&mut self) {
+        self.derailed = true;
+        self.stopped_at = None;
+        if let Some(schedule) = self.schedule.as_mut() {
+            schedule.clear_reservations();
         }
     }
 
     pub(super) fn dock(&self) -> Option<&Selection> {
+        if self.derailed {
+            return None;
+        }
         if self.carriages.first()?.frame.is_some() {
             self.stopped_at.as_ref()
         } else {
@@ -547,6 +586,9 @@ impl Train {
     }
 
     pub(super) fn graph<'a>(&self, network: &'a RailwayData) -> Option<&'a TrackGraph> {
+        if self.derailed {
+            return None;
+        }
         let wheel = self.carriages.first()?.wheels.first()?.first()?;
         network
             .graphs
@@ -667,6 +709,9 @@ impl Train {
         world: World<'_>,
         content: Content,
     ) -> Option<()> {
+        if self.derailed {
+            return None;
+        }
         if self.wheel_count() != 0 {
             return Some(());
         }
@@ -709,7 +754,7 @@ impl Train {
     /// Remap every wheel onto the same replacement graph, or leave the train
     /// unchanged. Older, never-moved trains were assembled on straight track.
     pub(super) fn reattach_wheels(&mut self, network: &RailwayData) -> Option<bool> {
-        if self.wheel_count() == 0 {
+        if self.derailed || self.wheel_count() == 0 {
             return None;
         }
         if let Some(graph) = self.graph(network).filter(|graph| {
@@ -845,6 +890,7 @@ impl Train {
             carriage.flywheel_angle = if let Some(definition) = portable {
                 definition.wheel_angle(carriage.flywheel_angle, travelled)
             } else {
+                bogey_visuals::advance_angles(&mut carriage.running_angles, travelled);
                 carriage.assembly_direction.map_or(0.0, |direction| {
                     flywheel_angle(carriage.flywheel_angle, direction, travelled)
                 })
@@ -987,6 +1033,54 @@ impl Carriage {
         self.frame.map_or_else(
             || self.anchor.map(|i| f64::from(i) + 0.5),
             |frame| frame.center,
+        )
+    }
+
+    fn mounted_world_actors(&mut self) -> MountedWorldActors {
+        *self.mounted_world_actors.get_or_insert_with(|| {
+            let mut actors = MountedWorldActors::default();
+            for entry in &self.blocks.palette {
+                actors.contacts |= entry.name == crate::elevator::CONTACT;
+                actors.bells |= crate::mounted_bells::is_moving_bell(&entry.name);
+            }
+            actors
+        })
+    }
+
+    pub(super) fn prepare_mounted_world_actors(&mut self) {
+        if self.mounted_world_actors().bells {
+            self.previous_actor_frame = Some(self.collision_frame());
+        }
+    }
+
+    /// The carriage's rail-derived transform supplies the same frame used
+    /// for its blocks, passengers, and movement collision.
+    pub(super) fn tick_mounted_world_actors(
+        &mut self,
+        world: World<'_>,
+        owner: crate::mounted_contacts::Owner,
+        cancelled: bool,
+    ) -> (bool, bool) {
+        let actors = self.mounted_world_actors();
+        if !actors.contacts && !actors.bells {
+            return (false, false);
+        }
+        let (transform, translation) = self.transform();
+        if state_at(world, offset(transform.anchor, [0, -1, 0])).is_none() {
+            self.previous_actor_frame = None;
+            return (false, false);
+        }
+        let frame = Self::collision_frame_for(transform, translation);
+        let before = self.previous_actor_frame.take().unwrap_or(frame);
+        let contact_changed = actors.contacts
+            && self
+                .blocks
+                .tick_moving_contacts(world, owner, frame, cancelled);
+        let bells_changed =
+            actors.bells && !cancelled && self.blocks.tick_bells(world, before, frame, None);
+        (
+            actors.contacts && !cancelled,
+            contact_changed || bells_changed,
         )
     }
 
@@ -1153,13 +1247,24 @@ impl Carriage {
     ) -> Option<(f64, [i32; 3])> {
         let (transform, translation) = self.transform();
         super::targeting::state_at(world, offset(transform.anchor, [0, -1, 0]))?;
-        let frame =
-            crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
-                .with_offset(translation.map(f64::from));
+        let frame = Self::collision_frame_for(transform, translation);
         let (index, distance) = self
             .blocks
             .first_hit_distance(frame.to_local(from), frame.to_local(to))?;
         Some((distance, self.blocks.block_list.get(index)?.local_pos()))
+    }
+
+    pub(super) fn collision_frame(&self) -> crate::collider::Frame {
+        let (transform, translation) = self.transform();
+        Self::collision_frame_for(transform, translation)
+    }
+
+    fn collision_frame_for(
+        transform: StructureTransform,
+        translation: [f32; 3],
+    ) -> crate::collider::Frame {
+        crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
+            .with_offset(translation.map(f64::from))
     }
 
     pub(super) fn driver_position(&self) -> [f64; 3] {
@@ -1224,12 +1329,6 @@ pub(super) struct CarriageDisplays {
     blocks: ContraptionDisplays,
     bogeys: Option<Vec<BogeyDisplay>>,
     portable: super::portable::Displays,
-}
-
-struct BogeyDisplay {
-    local: ItemDisplay,
-    model: &'static str,
-    shown: ModelDisplay,
 }
 
 impl CarriageDisplays {
@@ -1329,34 +1428,16 @@ impl CarriageDisplays {
                 .iter()
                 .filter_map(|block| {
                     let entry = carriage.blocks.palette.get(block.palette_index())?;
-                    let model = match entry.name.as_str() {
-                        "create:small_bogey" => "create:moddedmc/parts/bogey/small",
-                        "create:large_bogey" => "create:moddedmc/parts/bogey/large",
-                        _ => return None,
-                    };
-                    let rotation = if entry.properties.get("axis").is_some_and(|axis| axis == "x") {
-                        let half = std::f32::consts::FRAC_1_SQRT_2;
-                        [0.0, half, 0.0, half]
-                    } else {
-                        [0.0, 0.0, 0.0, 1.0]
-                    };
-                    Some(BogeyDisplay {
-                        local: ItemDisplay {
-                            position: block.local_pos().map(|axis| f64::from(axis) + 0.5),
-                            rotation,
-                            scale: 1.0,
-                            context: 0,
-                            interpolation: 1,
-                        },
-                        model,
-                        shown: ModelDisplay::default(),
-                    })
+                    BogeyDisplay::new(
+                        block.local_pos(),
+                        &entry.name,
+                        entry.properties.get("axis").is_some_and(|axis| axis == "x"),
+                    )
                 })
                 .collect()
         });
         for bogey in bogeys {
-            let transform = frame.item_display(bogey.local, translation);
-            bogey.shown.show(world, bogey.model, &transform);
+            bogey.show(world, frame, translation, carriage.running_angles);
         }
     }
 
@@ -1365,7 +1446,7 @@ impl CarriageDisplays {
         self.portable.clear(world);
         if let Some(bogeys) = &mut self.bogeys {
             for bogey in bogeys {
-                bogey.shown.clear(world);
+                bogey.clear(world);
             }
         }
     }

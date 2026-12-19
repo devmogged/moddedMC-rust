@@ -139,8 +139,8 @@ impl ExternalCheckpoint {
             player: pending.player,
             before_order: pending.before_order,
             before_nbt: pending.before_nbt.clone()?,
-            before: pending.before.clone(),
-            after: pending.after.clone(),
+            before: pending.before.to_vec(),
+            after: pending.after.to_vec(),
         })
     }
 }
@@ -967,7 +967,9 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
             .into_iter()
             .all(|id| target_available(values, &Target::Entity(id))),
         Target::Archive(key) => participant_available(values, key),
-        Target::Block { .. } | Target::Cell { .. } => transfer_available(values, target),
+        Target::Block { .. } | Target::Cell { .. } | Target::FluidCell { .. } => {
+            transfer_available(values, target)
+        }
     }
 }
 

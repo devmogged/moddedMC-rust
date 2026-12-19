@@ -1,6 +1,8 @@
 //! Startup settings from the released 1.7.2 common configuration.
 use std::sync::OnceLock;
-use toml::Value;
+use toml::Table;
+
+use crate::release_settings as release;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
@@ -60,59 +62,59 @@ pub struct Settings {
     pub docking_connector_capacity: i32,
 }
 pub(crate) const DEFAULT: Settings = Settings {
-    fe_at_max_rpm: 480,
-    max_stress: 16384,
-    motor_rpm_range: 256,
-    motor_min_consumption: 8,
-    motor_max_input: 5000,
-    motor_capacity: 5000,
-    pump_rpm_range: 256,
-    pump_fe_at_max_rpm: 120,
-    pump_max_input: 5000,
-    pump_capacity: 5000,
-    generator_max_output: 5000,
-    generator_capacity: 5000,
-    rolling_duration: 120,
-    rolling_stress: 8,
-    generator_efficiency: crate::release_settings::ALTERNATOR_EFFICIENCY,
-    tesla_input: 10000,
-    tesla_charge: 5000,
-    tesla_recipe_rate: 2000,
-    tesla_capacity: 40000,
-    tesla_discharge: 1000,
-    tesla_range: 3,
-    tesla_mob_damage: 3,
-    tesla_player_damage: 2,
-    tesla_mob_effect: 20,
-    tesla_player_effect: 20,
-    tesla_cooldown: 20,
-    amulet_rate: 2,
-    capacitor_capacity: 5000,
-    capacitor_rate: 500,
-    sandpaper_uses: 1024,
-    audio_enabled: true,
-    amulet_effect_enabled: true,
-    barbed_wire_damage: 2.0,
-    burner_capacity: 1000,
-    burner_max_heat: 10000,
-    connector_network_internal_buffer: 80_000,
-    small_connector_max_input: 1000,
-    small_connector_max_output: 1000,
-    small_connector_wire_length: 16,
-    small_light_connector_consumption: 1,
-    large_connector_max_input: 5000,
-    large_connector_max_output: 5000,
-    large_connector_wire_length: 32,
-    connector_ignore_face_check: true,
-    connector_allow_passive_io: true,
-    accumulator_max_input: 5000,
-    accumulator_max_output: 5000,
-    accumulator_capacity: 2_000_000,
-    accumulator_max_height: 5,
-    accumulator_max_width: 3,
-    pei_max_input: 5000,
-    pei_max_output: 5000,
-    docking_connector_capacity: 80_000,
+    fe_at_max_rpm: release::FE_RPM.default,
+    max_stress: release::MAX_STRESS.default,
+    motor_rpm_range: release::ELECTRIC_MOTOR_RPM_RANGE.default,
+    motor_min_consumption: release::ELECTRIC_MOTOR_MINIMUM_CONSUMPTION.default,
+    motor_max_input: release::ELECTRIC_MOTOR_MAX_INPUT.default,
+    motor_capacity: release::ELECTRIC_MOTOR_CAPACITY.default,
+    pump_rpm_range: release::ELECTRIC_PUMP_RPM_RANGE.default,
+    pump_fe_at_max_rpm: release::ELECTRIC_PUMP_FE_RPM.default,
+    pump_max_input: release::ELECTRIC_PUMP_MAX_INPUT.default,
+    pump_capacity: release::ELECTRIC_PUMP_CAPACITY.default,
+    generator_max_output: release::ALTERNATOR_MAX_OUTPUT.default,
+    generator_capacity: release::ALTERNATOR_CAPACITY.default,
+    rolling_duration: release::ROLLING_MILL_PROCESSING_DURATION.default,
+    rolling_stress: release::ROLLING_MILL_STRESS.default,
+    generator_efficiency: release::ALTERNATOR_EFFICIENCY.default,
+    tesla_input: release::TESLA_COIL_MAX_INPUT.default,
+    tesla_charge: release::TESLA_COIL_CHARGE_RATE.default,
+    tesla_recipe_rate: release::TESLA_COIL_RECIPE_CHARGE_RATE.default,
+    tesla_capacity: release::TESLA_COIL_CAPACITY.default,
+    tesla_discharge: release::TESLA_COIL_HURT_ENERGY_REQUIRED.default,
+    tesla_range: release::TESLA_COIL_HURT_RANGE.default,
+    tesla_mob_damage: release::TESLA_COIL_HURT_DMG_MOB.default,
+    tesla_player_damage: release::TESLA_COIL_HURT_DMG_PLAYER.default,
+    tesla_mob_effect: release::TESLA_COIL_HURT_EFFECT_TIME_MOB.default,
+    tesla_player_effect: release::TESLA_COIL_HURT_EFFECT_TIME_PLAYER.default,
+    tesla_cooldown: release::TESLA_COIL_HURT_FIRE_COOLDOWN.default,
+    amulet_rate: release::ELECTRUM_AMULET_CHARGE_RATE.default,
+    capacitor_capacity: release::CAPACITOR_CAPACITY.default,
+    capacitor_rate: release::CAPACITOR_CHARGE_RATE.default,
+    sandpaper_uses: release::DIAMOND_GRIT_SANDPAPER_USES.default,
+    audio_enabled: release::AUDIO_ENABLED.default,
+    amulet_effect_enabled: release::AMULET_EFFECT_ENABLED.default,
+    barbed_wire_damage: release::BARBED_WIRE_DAMAGE.default,
+    burner_capacity: release::LIQUID_BLAZE_BURNER_MAX_LIQUID_CAPACITY.default,
+    burner_max_heat: release::LIQUID_BLAZE_BURNER_MAX_HEAT_CAPACITY.default,
+    connector_network_internal_buffer: release::CONNECTOR_NETWORK_INTERNAL_BUFFER.default,
+    small_connector_max_input: release::SMALL_CONNECTOR_MAX_INPUT.default,
+    small_connector_max_output: release::SMALL_CONNECTOR_MAX_OUTPUT.default,
+    small_connector_wire_length: release::SMALL_CONNECTOR_MAX_LENGTH.default,
+    small_light_connector_consumption: release::SMALL_LIGHT_CONNECTOR_CONSUMPTION.default,
+    large_connector_max_input: release::LARGE_CONNECTOR_MAX_INPUT.default,
+    large_connector_max_output: release::LARGE_CONNECTOR_MAX_OUTPUT.default,
+    large_connector_wire_length: release::LARGE_CONNECTOR_MAX_LENGTH.default,
+    connector_ignore_face_check: release::CONNECTOR_IGNORE_FACE_CHECK.default,
+    connector_allow_passive_io: release::CONNECTOR_ALLOW_PASSIVE_IO.default,
+    accumulator_max_input: release::ACCUMULATOR_MAX_INPUT.default,
+    accumulator_max_output: release::ACCUMULATOR_MAX_OUTPUT.default,
+    accumulator_capacity: release::ACCUMULATOR_CAPACITY.default,
+    accumulator_max_height: release::ACCUMULATOR_MAX_HEIGHT.default,
+    accumulator_max_width: release::ACCUMULATOR_MAX_WIDTH.default,
+    pei_max_input: release::PEI_MAX_INPUT.default,
+    pei_max_output: release::PEI_MAX_OUTPUT.default,
+    docking_connector_capacity: release::DOCKING_CONNECTOR_CAPACITY.default,
 };
 static SETTINGS: OnceLock<Settings> = OnceLock::new();
 
@@ -120,429 +122,63 @@ pub fn get() -> &'static Settings {
     SETTINGS.get().unwrap_or(&DEFAULT)
 }
 
-fn integer(root: &Value, section: &str, key: &str, default: i32, min: i32, max: i32) -> i32 {
-    root.get(section)
-        .and_then(|v| v.get(key))
-        .and_then(Value::as_integer)
-        .and_then(|n| i32::try_from(n).ok())
-        .filter(|n| (min..=max).contains(n))
-        .unwrap_or(default)
-}
-
-pub(crate) fn parse(root: &Value) -> Settings {
+pub(crate) fn parse(root: &Table) -> Settings {
     Settings {
-        fe_at_max_rpm: integer(
-            root,
-            "general",
-            "fe_at_max_rpm",
-            DEFAULT.fe_at_max_rpm,
-            0,
-            i32::MAX,
-        ),
-        max_stress: integer(
-            root,
-            "general",
-            "max_stress",
-            DEFAULT.max_stress,
-            0,
-            i32::MAX,
-        ),
-        motor_rpm_range: integer(
-            root,
-            "electric_motor",
-            "motor_rpm_range",
-            DEFAULT.motor_rpm_range,
-            1,
-            i32::MAX,
-        ),
-        motor_min_consumption: integer(
-            root,
-            "electric_motor",
-            "motor_min_consumption",
-            DEFAULT.motor_min_consumption,
-            0,
-            i32::MAX,
-        ),
-        motor_max_input: integer(
-            root,
-            "electric_motor",
-            "motor_max_input",
-            DEFAULT.motor_max_input,
-            0,
-            i32::MAX,
-        ),
-        motor_capacity: integer(
-            root,
-            "electric_motor",
-            "motor_capacity",
-            DEFAULT.motor_capacity,
-            0,
-            i32::MAX,
-        ),
-        pump_rpm_range: integer(
-            root,
-            "electric_pump",
-            "pump_rpm_range",
-            DEFAULT.pump_rpm_range,
-            1,
-            i32::MAX,
-        ),
-        pump_fe_at_max_rpm: integer(
-            root,
-            "electric_pump",
-            "pump_fe_at_max_rpm",
-            DEFAULT.pump_fe_at_max_rpm,
-            1,
-            i32::MAX,
-        ),
-        pump_max_input: integer(
-            root,
-            "electric_pump",
-            "pump_max_input",
-            DEFAULT.pump_max_input,
-            0,
-            i32::MAX,
-        ),
-        pump_capacity: integer(
-            root,
-            "electric_pump",
-            "pump_capacity",
-            DEFAULT.pump_capacity,
-            0,
-            i32::MAX,
-        ),
-        generator_max_output: integer(
-            root,
-            "alternator",
-            "generator_max_output",
-            DEFAULT.generator_max_output,
-            0,
-            i32::MAX,
-        ),
-        generator_capacity: integer(
-            root,
-            "alternator",
-            "generator_capacity",
-            DEFAULT.generator_capacity,
-            0,
-            i32::MAX,
-        ),
-        rolling_duration: integer(
-            root,
-            "rolling_mill",
-            "rolling_mill_processing_duration",
-            DEFAULT.rolling_duration,
-            0,
-            i32::MAX,
-        ),
-        rolling_stress: integer(
-            root,
-            "rolling_mill",
-            "rolling_mill_stress",
-            DEFAULT.rolling_stress,
-            0,
-            1024,
-        ),
-        generator_efficiency: root
-            .get("alternator")
-            .and_then(|v| v.get("generator_efficiency"))
-            .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
-            .filter(|n| {
-                (crate::release_settings::ALTERNATOR_EFFICIENCY_MIN
-                    ..=crate::release_settings::ALTERNATOR_EFFICIENCY_MAX)
-                    .contains(n)
-            })
-            .unwrap_or(DEFAULT.generator_efficiency),
-        tesla_input: integer(
-            root,
-            "tesla_coil",
-            "tesla_coil_max_input",
-            DEFAULT.tesla_input,
-            0,
-            i32::MAX,
-        ),
-        tesla_charge: integer(
-            root,
-            "tesla_coil",
-            "tesla_coil_charge_rate",
-            DEFAULT.tesla_charge,
-            0,
-            i32::MAX,
-        ),
-        tesla_recipe_rate: integer(
-            root,
-            "tesla_coil",
-            "tesla_coil_recipe_charge_rate",
-            DEFAULT.tesla_recipe_rate,
-            0,
-            i32::MAX,
-        ),
-        tesla_capacity: integer(
-            root,
-            "tesla_coil",
-            "tesla_coil_capacity",
-            DEFAULT.tesla_capacity,
-            0,
-            i32::MAX,
-        ),
-        tesla_discharge: integer(
-            root,
-            "tesla_coil",
-            "tesla_coil_hurt_energy_required",
-            DEFAULT.tesla_discharge,
-            0,
-            i32::MAX,
-        ),
-        tesla_range: integer(
-            root,
-            "tesla_coil",
-            "tesla_coil_hurt_range",
-            DEFAULT.tesla_range,
-            0,
-            i32::MAX,
-        ),
-        tesla_mob_damage: integer(
-            root,
-            "tesla_coil",
-            "tesla_coil_hurt_mob",
-            DEFAULT.tesla_mob_damage,
-            0,
-            i32::MAX,
-        ),
-        tesla_player_damage: integer(
-            root,
-            "tesla_coil",
-            "tesla_coil_hurt_player",
-            DEFAULT.tesla_player_damage,
-            0,
-            i32::MAX,
-        ),
-        tesla_mob_effect: integer(
-            root,
-            "tesla_coil",
-            "tesla_coil_effect_time_mob",
-            DEFAULT.tesla_mob_effect,
-            0,
-            i32::MAX,
-        ),
-        tesla_player_effect: integer(
-            root,
-            "tesla_coil",
-            "tesla_coil_effect_time_player",
-            DEFAULT.tesla_player_effect,
-            0,
-            i32::MAX,
-        ),
-        tesla_cooldown: integer(
-            root,
-            "tesla_coil",
-            "tesla_coil_fire_cooldown",
-            DEFAULT.tesla_cooldown,
-            0,
-            i32::MAX,
-        ),
-        amulet_rate: integer(
-            root,
-            "misc",
-            "electrum_amulet_charge_rate",
-            DEFAULT.amulet_rate,
-            0,
-            i32::MAX,
-        ),
-        capacitor_capacity: integer(
-            root,
-            "misc",
-            "capacitor_capacity",
-            DEFAULT.capacitor_capacity,
-            1,
-            i32::MAX,
-        ),
-        capacitor_rate: integer(
-            root,
-            "misc",
-            "capacitor_charge_rate",
-            DEFAULT.capacitor_rate,
-            1,
-            i32::MAX,
-        ),
-        sandpaper_uses: integer(
-            root,
-            "misc",
-            "diamond_grit_sandpaper_uses",
-            DEFAULT.sandpaper_uses,
-            3,
-            i32::MAX,
-        ),
-        audio_enabled: root
-            .get("general")
-            .and_then(|v| v.get("audio_enabled"))
-            .and_then(Value::as_bool)
-            .unwrap_or(DEFAULT.audio_enabled),
-        amulet_effect_enabled: root
-            .get("misc")
-            .and_then(|v| v.get("amulet_effect_enabled"))
-            .and_then(Value::as_bool)
-            .unwrap_or(DEFAULT.amulet_effect_enabled),
-        barbed_wire_damage: root
-            .get("misc")
-            .and_then(|v| v.get("barbed_wire_damage"))
-            .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
-            .filter(|n| (0.0..=f64::from(f32::MAX)).contains(n))
-            .unwrap_or(DEFAULT.barbed_wire_damage),
-        burner_capacity: integer(
-            root,
-            "liquid_blaze_burner",
-            "liquid_blaze_burner_max_liquid_capacity",
-            DEFAULT.burner_capacity,
-            100,
-            i32::MAX,
-        ),
-        burner_max_heat: integer(
-            root,
-            "liquid_blaze_burner",
-            "liquid_blaze_burner_max_heat_capacity",
-            DEFAULT.burner_max_heat,
-            0,
-            i32::MAX,
-        ),
-        connector_network_internal_buffer: integer(
-            root,
-            "wires",
-            "connector_network_internal_buffer",
-            DEFAULT.connector_network_internal_buffer,
-            80_000,
-            i32::MAX,
-        ),
-        small_connector_max_input: integer(
-            root,
-            "wires",
-            "small_connector_max_input",
-            DEFAULT.small_connector_max_input,
-            0,
-            i32::MAX,
-        ),
-        small_connector_max_output: integer(
-            root,
-            "wires",
-            "small_connector_max_output",
-            DEFAULT.small_connector_max_output,
-            0,
-            i32::MAX,
-        ),
-        small_connector_wire_length: integer(
-            root,
-            "wires",
-            "small_connector_wire_length",
-            DEFAULT.small_connector_wire_length,
-            0,
-            256,
-        ),
-        small_light_connector_consumption: integer(
-            root,
-            "wires",
-            "small_light_connector_consumption",
-            DEFAULT.small_light_connector_consumption,
-            0,
-            i32::MAX,
-        ),
-        large_connector_max_input: integer(
-            root,
-            "wires",
-            "large_connector_max_input",
-            DEFAULT.large_connector_max_input,
-            0,
-            i32::MAX,
-        ),
-        large_connector_max_output: integer(
-            root,
-            "wires",
-            "large_connector_max_output",
-            DEFAULT.large_connector_max_output,
-            0,
-            i32::MAX,
-        ),
-        large_connector_wire_length: integer(
-            root,
-            "wires",
-            "large_connector_wire_length",
-            DEFAULT.large_connector_wire_length,
-            0,
-            256,
-        ),
-        connector_ignore_face_check: root
-            .get("wires")
-            .and_then(|v| v.get("connector_ignore_face_check"))
-            .and_then(Value::as_bool)
-            .unwrap_or(DEFAULT.connector_ignore_face_check),
-        connector_allow_passive_io: root
-            .get("wires")
-            .and_then(|v| v.get("connector_allow_passive_io"))
-            .and_then(Value::as_bool)
-            .unwrap_or(DEFAULT.connector_allow_passive_io),
-        accumulator_max_input: integer(
-            root,
-            "accumulator",
-            "accumulator_max_input",
-            DEFAULT.accumulator_max_input,
-            0,
-            i32::MAX,
-        ),
-        accumulator_max_output: integer(
-            root,
-            "accumulator",
-            "accumulator_max_output",
-            DEFAULT.accumulator_max_output,
-            0,
-            i32::MAX,
-        ),
-        accumulator_capacity: integer(
-            root,
-            "accumulator",
-            "accumulator_capacity",
-            DEFAULT.accumulator_capacity,
-            0,
-            i32::MAX,
-        ),
-        accumulator_max_height: integer(
-            root,
-            "accumulator",
-            "accumulator_max_height",
-            DEFAULT.accumulator_max_height,
-            1,
-            8,
-        ),
-        accumulator_max_width: integer(
-            root,
-            "accumulator",
-            "accumulator_max_width",
-            DEFAULT.accumulator_max_width,
-            1,
-            8,
-        ),
-        pei_max_input: integer(
-            root,
-            "portable_energy_interface",
-            "pei_max_input",
-            DEFAULT.pei_max_input,
-            0,
-            i32::MAX,
-        ),
-        pei_max_output: integer(
-            root,
-            "portable_energy_interface",
-            "pei_max_output",
-            DEFAULT.pei_max_output,
-            0,
-            i32::MAX,
-        ),
-        docking_connector_capacity: integer(
-            root,
-            "compatibility",
-            "docking_connector_capacity",
-            DEFAULT.docking_connector_capacity,
-            1,
-            i32::MAX,
-        ),
+        fe_at_max_rpm: release::FE_RPM.or_default(root),
+        max_stress: release::MAX_STRESS.or_default(root),
+        motor_rpm_range: release::ELECTRIC_MOTOR_RPM_RANGE.or_default(root),
+        motor_min_consumption: release::ELECTRIC_MOTOR_MINIMUM_CONSUMPTION.or_default(root),
+        motor_max_input: release::ELECTRIC_MOTOR_MAX_INPUT.or_default(root),
+        motor_capacity: release::ELECTRIC_MOTOR_CAPACITY.or_default(root),
+        pump_rpm_range: release::ELECTRIC_PUMP_RPM_RANGE.or_default(root),
+        pump_fe_at_max_rpm: release::ELECTRIC_PUMP_FE_RPM.or_default(root),
+        pump_max_input: release::ELECTRIC_PUMP_MAX_INPUT.or_default(root),
+        pump_capacity: release::ELECTRIC_PUMP_CAPACITY.or_default(root),
+        generator_max_output: release::ALTERNATOR_MAX_OUTPUT.or_default(root),
+        generator_capacity: release::ALTERNATOR_CAPACITY.or_default(root),
+        rolling_duration: release::ROLLING_MILL_PROCESSING_DURATION.or_default(root),
+        rolling_stress: release::ROLLING_MILL_STRESS.or_default(root),
+        generator_efficiency: release::ALTERNATOR_EFFICIENCY.or_default(root),
+        tesla_input: release::TESLA_COIL_MAX_INPUT.or_default(root),
+        tesla_charge: release::TESLA_COIL_CHARGE_RATE.or_default(root),
+        tesla_recipe_rate: release::TESLA_COIL_RECIPE_CHARGE_RATE.or_default(root),
+        tesla_capacity: release::TESLA_COIL_CAPACITY.or_default(root),
+        tesla_discharge: release::TESLA_COIL_HURT_ENERGY_REQUIRED.or_default(root),
+        tesla_range: release::TESLA_COIL_HURT_RANGE.or_default(root),
+        tesla_mob_damage: release::TESLA_COIL_HURT_DMG_MOB.or_default(root),
+        tesla_player_damage: release::TESLA_COIL_HURT_DMG_PLAYER.or_default(root),
+        tesla_mob_effect: release::TESLA_COIL_HURT_EFFECT_TIME_MOB.or_default(root),
+        tesla_player_effect: release::TESLA_COIL_HURT_EFFECT_TIME_PLAYER.or_default(root),
+        tesla_cooldown: release::TESLA_COIL_HURT_FIRE_COOLDOWN.or_default(root),
+        amulet_rate: release::ELECTRUM_AMULET_CHARGE_RATE.or_default(root),
+        capacitor_capacity: release::CAPACITOR_CAPACITY.or_default(root),
+        capacitor_rate: release::CAPACITOR_CHARGE_RATE.or_default(root),
+        sandpaper_uses: release::DIAMOND_GRIT_SANDPAPER_USES.or_default(root),
+        audio_enabled: release::AUDIO_ENABLED.or_default(root),
+        amulet_effect_enabled: release::AMULET_EFFECT_ENABLED.or_default(root),
+        barbed_wire_damage: release::BARBED_WIRE_DAMAGE.or_default(root),
+        burner_capacity: release::LIQUID_BLAZE_BURNER_MAX_LIQUID_CAPACITY.or_default(root),
+        burner_max_heat: release::LIQUID_BLAZE_BURNER_MAX_HEAT_CAPACITY.or_default(root),
+        connector_network_internal_buffer: release::CONNECTOR_NETWORK_INTERNAL_BUFFER
+            .or_default(root),
+        small_connector_max_input: release::SMALL_CONNECTOR_MAX_INPUT.or_default(root),
+        small_connector_max_output: release::SMALL_CONNECTOR_MAX_OUTPUT.or_default(root),
+        small_connector_wire_length: release::SMALL_CONNECTOR_MAX_LENGTH.or_default(root),
+        small_light_connector_consumption: release::SMALL_LIGHT_CONNECTOR_CONSUMPTION
+            .or_default(root),
+        large_connector_max_input: release::LARGE_CONNECTOR_MAX_INPUT.or_default(root),
+        large_connector_max_output: release::LARGE_CONNECTOR_MAX_OUTPUT.or_default(root),
+        large_connector_wire_length: release::LARGE_CONNECTOR_MAX_LENGTH.or_default(root),
+        connector_ignore_face_check: release::CONNECTOR_IGNORE_FACE_CHECK.or_default(root),
+        connector_allow_passive_io: release::CONNECTOR_ALLOW_PASSIVE_IO.or_default(root),
+        accumulator_max_input: release::ACCUMULATOR_MAX_INPUT.or_default(root),
+        accumulator_max_output: release::ACCUMULATOR_MAX_OUTPUT.or_default(root),
+        accumulator_capacity: release::ACCUMULATOR_CAPACITY.or_default(root),
+        accumulator_max_height: release::ACCUMULATOR_MAX_HEIGHT.or_default(root),
+        accumulator_max_width: release::ACCUMULATOR_MAX_WIDTH.or_default(root),
+        pei_max_input: release::PEI_MAX_INPUT.or_default(root),
+        pei_max_output: release::PEI_MAX_OUTPUT.or_default(root),
+        docking_connector_capacity: release::DOCKING_CONNECTOR_CAPACITY.or_default(root),
     }
 }
 
@@ -550,7 +186,7 @@ pub fn load() {
     SETTINGS.get_or_init(|| {
         let path = moddedmc_api::data_dir().join("createaddition-common.toml");
         match std::fs::read_to_string(&path) {
-            Ok(text) => match toml::from_str::<Value>(&text) {
+            Ok(text) => match toml::from_str::<Table>(&text) {
                 Ok(root) => parse(&root),
                 Err(error) => {
                     moddedmc_api::warn(&format!("Additions: invalid {}: {error}", path.display()));
@@ -582,6 +218,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn installed_defaults_and_overrides_use_the_same_machine_bindings() {
+        let shipped: Table = toml::from_str(include_str!("../common-defaults.toml")).unwrap();
+        assert_eq!(parse(&shipped), DEFAULT);
+        let configured: Table = toml::from_str(
+            "[electric_motor]\nmotor_rpm_range = 64\nmotor_capacity = -1\n\
+             [wires]\nconnector_allow_passive_io = false\nlarge_connector_wire_length = 257\n",
+        )
+        .unwrap();
+        let parsed = parse(&configured);
+        assert_eq!(parsed.motor_rpm_range, 64);
+        assert_eq!(parsed.motor_capacity, 5000);
+        assert_eq!(parsed.large_connector_wire_length, 32);
+        assert!(!parsed.connector_allow_passive_io);
+    }
+
+    #[test]
     fn generated_alternator_efficiency_keeps_both_endpoints_and_fallback() {
         for (toml, expected) in [
             ("", 0.75_f64),
@@ -592,7 +244,7 @@ mod tests {
             ("[alternator]\ngenerator_efficiency = 1.001", 0.75),
             ("[alternator]\ngenerator_efficiency = nan", 0.75),
         ] {
-            let root: Value = toml::from_str(toml).unwrap();
+            let root: Table = toml::from_str(toml).unwrap();
             assert_eq!(
                 parse(&root).generator_efficiency.to_bits(),
                 expected.to_bits()

@@ -418,7 +418,7 @@ def main(argv=None):
         parser.error("--write requires --projects")
     if args.asset_library and not (args.catalog and args.verify):
         parser.error("--asset-library requires --catalog and --verify")
-    if (args.projects or args.asset_jar or args.bin_dir or args.local_server) and not args.verify:
+    if (args.projects or args.asset_jar or args.bin_dir or args.local_server or args.plain_properties_provider) and not args.verify:
         parser.error("--projects, --asset-jar, --bin-dir and --local-server require --verify")
     try:
         return run(args)
