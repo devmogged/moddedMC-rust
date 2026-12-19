@@ -3,8 +3,7 @@ use std::collections::HashMap;
 
 use fastnbt::Value;
 use moddedmc_api::{
-    RegistrationError, Registry,
-    fluid_world::{self, NativeFluidDefinition, NativeFluidProperties},
+    RegistrationError, Registry, fluid_world,
     items::{self, Item},
 };
 
@@ -22,43 +21,18 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         ),
     ]))
     .map_err(|_| RegistrationError::InvalidDefinition)?;
-    for (path, display_name, viscosity) in [
-        ("honey", "Honey Bucket", 2000),
-        ("chocolate", "Chocolate Bucket", 1500),
-    ] {
-        let source = format!("create:{path}");
-        let bucket = format!("{source}_bucket");
+    for (fluid, _, model, display_name) in crate::release_fluids::RELEASE_FLUIDS {
         defaults.add_item(
             registry,
             &Item {
-                id: &bucket,
+                id: fluid.bucket,
                 display_name,
                 carrier: "minecraft:paper",
-                model: &format!("create:item/{path}_bucket"),
+                model,
             },
             &bucket_stack,
         )?;
-        fluids.register(
-            registry,
-            NativeFluidDefinition {
-                source: &source,
-                flowing: &format!("create:flowing_{path}"),
-                block: &source,
-                bucket: &bucket,
-                still_texture: &format!("create:fluid/{path}_still"),
-                flow_texture: &format!("create:fluid/{path}_flow"),
-                properties: NativeFluidProperties {
-                    viscosity,
-                    density: 1400,
-                    blast_resistance: 100.0,
-                    tint_rgb: 0xff_ffff,
-                    tick_delay: 25,
-                    level_decrease: 2,
-                    slope_find_distance: 3,
-                    source_conversion: false,
-                },
-            },
-        )?;
+        fluids.register(registry, fluid)?;
     }
     Ok(())
 }

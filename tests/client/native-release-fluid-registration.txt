@@ -1,0 +1,132 @@
+# One genuine Survival bucket round trip for every generated native fluid registration.
+seed 4051
+area -8 96 -8 9 112 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 112 8 minecraft:air
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":28}
+client-step 30 wait_ticks {"ticks":30}
+
+# create:honey: pay one bucket, see a source, then recover the same bucket.
+cmd item replace entity TestClient hotbar.0 with create:honey_bucket
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,99.99,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 100 0 create:honey[level=0]
+expect ^Test passed
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+client assert_model {"pos":[0,100,0],"expected":"moddedmc:block/fluid/create/honey/0"}
+client look_at {"pos":[0.5,100.85,0.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:honey_bucket 0
+expect Found 1 matching item
+cmd execute if block 0 100 0 minecraft:air
+expect ^Test passed
+client-step 35 wait_ticks {"ticks":35}
+
+# create:chocolate: pay one bucket, see a source, then recover the same bucket.
+cmd item replace entity TestClient hotbar.0 with create:chocolate_bucket
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,99.99,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 100 0 create:chocolate[level=0]
+expect ^Test passed
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+client assert_model {"pos":[0,100,0],"expected":"moddedmc:block/fluid/create/chocolate/0"}
+client look_at {"pos":[0.5,100.85,0.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:chocolate_bucket 0
+expect Found 1 matching item
+cmd execute if block 0 100 0 minecraft:air
+expect ^Test passed
+client-step 35 wait_ticks {"ticks":35}
+
+# createaddition:seed_oil: pay one bucket, see a source, then recover the same bucket.
+cmd item replace entity TestClient hotbar.0 with createaddition:seed_oil_bucket
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,99.99,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 100 0 createaddition:seed_oil[level=0]
+expect ^Test passed
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+client assert_model {"pos":[0,100,0],"expected":"moddedmc:block/fluid/createaddition/seed_oil/0"}
+client look_at {"pos":[0.5,100.85,0.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient createaddition:seed_oil_bucket 0
+expect Found 1 matching item
+cmd execute if block 0 100 0 minecraft:air
+expect ^Test passed
+client-step 35 wait_ticks {"ticks":35}
+
+# createaddition:bioethanol: pay one bucket, see a source, then recover the same bucket.
+cmd item replace entity TestClient hotbar.0 with createaddition:bioethanol_bucket
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,99.99,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 100 0 createaddition:bioethanol[level=0]
+expect ^Test passed
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+client assert_model {"pos":[0,100,0],"expected":"moddedmc:block/fluid/createaddition/bioethanol/0"}
+client look_at {"pos":[0.5,100.85,0.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient createaddition:bioethanol_bucket 0
+expect Found 1 matching item
+cmd execute if block 0 100 0 minecraft:air
+expect ^Test passed
+client-step 35 wait_ticks {"ticks":35}
+
+# alexscaves:acid: pay one bucket, see a source, then recover the same bucket.
+cmd item replace entity TestClient hotbar.0 with alexscaves:acid_bucket
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,99.99,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 100 0 alexscaves:acid[level=0]
+expect ^Test passed
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+client assert_model {"pos":[0,100,0],"expected":"moddedmc:block/fluid/alexscaves/acid/0"}
+client look_at {"pos":[0.5,100.85,0.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient alexscaves:acid_bucket 0
+expect Found 1 matching item
+cmd execute if block 0 100 0 minecraft:air
+expect ^Test passed
+client-step 35 wait_ticks {"ticks":35}
+
+# alexscaves:purple_soda: pay one bucket, see a source, then recover the same bucket.
+cmd item replace entity TestClient hotbar.0 with alexscaves:purple_soda_bucket
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,99.99,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 100 0 alexscaves:purple_soda[level=0]
+expect ^Test passed
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+client assert_model {"pos":[0,100,0],"expected":"moddedmc:block/fluid/alexscaves/purple_soda/0"}
+client look_at {"pos":[0.5,100.85,0.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient alexscaves:purple_soda_bucket 0
+expect Found 1 matching item
+cmd execute if block 0 100 0 minecraft:air
+expect ^Test passed
+client-step 35 wait_ticks {"ticks":35}
+client assert_no_render_errors
+stop
