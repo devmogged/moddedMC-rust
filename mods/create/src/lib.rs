@@ -2982,7 +2982,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         fluids::item_drain::tick(world, kinetics);
         addon_item_output::tick(world, kinetics);
         addon_stationary_item_output::tick(world, kinetics);
-        chute::tick(world, states, kinetics);
+        chute::tick(world, states, kinetics, time);
         funnel::tick(world, kinetics);
         content_observer::tick(world, states, kinetics);
         redstone_link::tick(world, states, &mut kinetics.redstone_links);
