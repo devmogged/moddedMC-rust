@@ -90,6 +90,16 @@ await-cmd 5 ^Test passed && execute if data block 2708 104 2701 Items[{id:"minec
 await-cmd 15 ^Test passed && execute if block 2700 103 2714 minecraft:air if entity @e[type=minecraft:minecart,tag=paused_contact,x=2705.5,y=101,z=2720,dx=1.5,dy=1,dz=3]
 await-cmd 10 ^Test passed && execute if data block 2708 104 2719 Items[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CartContact:2}}}] unless data block 2707 104 2719 Items[0]
 await-cmd 5 ^Test passed && execute if data block 2707 104 2715 Items[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CartContact:1}}}] unless data block 2708 104 2715 Items[0] if data block 2707 104 2720 Items[0] unless data block 2708 104 2720 Items[0] if block 2706 104 2715 create:redstone_contact[powered=false] if block 2706 104 2719 create:redstone_contact[powered=false]
+# The moving contacts are real blocks. Destroy both cars; the registered address is rebuilt only at the landing.
+cmd damage @e[type=minecraft:minecart,tag=active_contact,limit=1] 12 minecraft:player_attack by tester
+cmd damage @e[type=minecraft:minecart,tag=paused_contact,limit=1] 12 minecraft:player_attack by tester
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:minecart,tag=active_contact] unless entity @e[type=minecraft:minecart,tag=paused_contact] if block 2706 103 2707 create:redstone_contact[facing=up,powered=false] if data block 2706 103 2707 {id:"create:redstone_contact",x:2706,y:103,z:2707} if block 2706 103 2721 create:redstone_contact[facing=up,powered=false] if data block 2706 103 2721 {id:"create:redstone_contact",x:2706,y:103,z:2721}
+# No cargo adapter may erase an unknown attached payload to make an otherwise plain Contact eligible.
+cmd setblock 2700 102 2700 minecraft:slime_block
+cmd setblock 2700 103 2700 create:redstone_contact[facing=up,powered=false]{RouteCard:73}
+await-cmd 5 ^Test passed && execute if data block 2700 103 2700 {RouteCard:73}
+cmd summon minecraft:minecart 2698.5 101.0625 2700.5 {Tags:["foreign_contact"],Motion:[0.4d,0d,0d]}
+await-cmd 12 ^Test passed && execute if entity @e[type=minecraft:minecart,tag=foreign_contact,x=2705.5,y=101,z=2706,dx=1.5,dy=1,dz=3] if block 2700 102 2700 minecraft:slime_block if data block 2700 103 2700 {RouteCard:73} unless data entity @e[type=minecraft:minecart,tag=foreign_contact,limit=1] data."create:mounted_cart"
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
 bot quit
 stop
