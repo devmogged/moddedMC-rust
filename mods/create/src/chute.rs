@@ -12,6 +12,7 @@ use moddedmc_api::{
     },
     entities::{ENTITY_ALIVE, ENTITY_ITEM, Entity},
     interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
+    multi_entity_cas::Participant,
 };
 use serde::{Deserialize, Serialize};
 
@@ -621,6 +622,15 @@ impl ChuteBlockEntity {
         {
             return None;
         }
+        self.prepare_arrival(before, item, if rising { 0.0 } else { 1.0 })
+    }
+
+    fn prepare_arrival(
+        &self,
+        before: &EntitySnapshot,
+        item: &Value,
+        position: f32,
+    ) -> Option<(i32, Vec<u8>, BasinArrival)> {
         let stack = TransportedItemStack::new(item.clone());
         let accepted = self.accepted_count(&stack);
         if accepted <= 0 {
@@ -632,7 +642,6 @@ impl ChuteBlockEntity {
         }
         let held = with_count(item, accepted);
         data.insert("Item".into(), held.clone());
-        let position = if rising { 0.0 } else { 1.0 };
         data.insert("ItemPosition".into(), Value::Float(position));
         Some((
             accepted,
@@ -907,6 +916,63 @@ fn tick_suction(
         let body = entity.body()?;
         Some(((body.min[1] + body.max[1]) / 2.0 - y) as f32)
     });
+}
+
+fn tick_centered_suction(
+    world: World<'_>,
+    states: &StateIds,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    chute: &mut ChuteBlockEntity,
+) -> Option<()> {
+    if chute.item.is_some() || !chute.state.active() || chute.air.item_motion() <= 0.0 {
+        return None;
+    }
+    // The released scan includes the surface terminating the air, and chooses
+    // the nearest handler even if it currently holds nothing.
+    let (depth, source, belt) = (1..=4)
+        .take_while(|depth| *depth as f32 <= chute.bottom_pull_distance + 1.0)
+        .find_map(|depth| {
+            let source = Pos {
+                y: pos.y - depth,
+                ..pos
+            };
+            let id = read(world, source);
+            let belt = matches!(states.kind(id), Some(Kind::Belt(_)))
+                && belt_inventory::supports_centered(kinetics, source);
+            (belt || crate::depot::is_depot(states, id)).then_some((depth, source, belt))
+        })?;
+    let expected = world.entity_snapshot(pos)?;
+    if states.chutes.get(&expected.state) != Some(&chute.state) {
+        return None;
+    }
+    let eligible = |stack: &TransportedItemStack| {
+        let count = count(&stack.item);
+        count > 0 && chute.accepted_count(stack) == count
+    };
+    let (slot, item) = if belt {
+        let (slot, stack) = belt_inventory::centered_candidate(kinetics, source, eligible)?;
+        (Some(slot), &stack.item)
+    } else {
+        let (held, _, _) = kinetics.depots.get(&source)?.stock_slots();
+        (None, &held.filter(|stack| eligible(stack))?.item)
+    };
+    let (_, replacement, arrival) = chute.prepare_arrival(&expected, item, 1.0 - depth as f32)?;
+    let recipient = Participant {
+        position: pos,
+        expected: &expected,
+        replacement: &replacement,
+    };
+    if let Some(slot) = slot {
+        belt_inventory::take_centered(world, kinetics, source, slot, recipient)?;
+    } else {
+        kinetics
+            .depots
+            .get_mut(&source)?
+            .take_centered(world, source, recipient)?;
+    }
+    chute.apply_basin_arrival(arrival);
+    Some(())
 }
 
 fn show_airflow(world: World<'_>, pos: Pos, chute: &ChuteBlockEntity) {
@@ -1719,6 +1785,7 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics, time: 
         tick_suction(world, states, pos, &mut chute, time);
         show_airflow(world, pos, &chute);
         tick_items(world, states, kinetics, pos, &mut chute);
+        let _ = tick_centered_suction(world, states, kinetics, pos, &mut chute);
         flush(world, pos, &mut chute);
         kinetics.chutes.entries.insert(pos, chute);
     }
