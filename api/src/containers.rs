@@ -599,6 +599,46 @@ impl CatalogueTransfer {
     }
 }
 
+/// An exact carried-source deposit into a loaded same-save storage endpoint.
+#[derive(Clone, Copy)]
+pub struct CarriedInventoryTransfer(&'static abi::NativeInventoryTransferV3);
+
+pub fn require_carried_inventory_transfer() -> Result<CarriedInventoryTransfer, InterfaceUnavailable>
+{
+    // SAFETY: require the complete appended v3 table.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 3) }
+        .map(CarriedInventoryTransfer)
+}
+
+impl CarriedInventoryTransfer {
+    /// Move the accepted exact stack into one sided native slot or checked
+    /// content cell. The source is the physical slot and its complete current
+    /// stack, not just the moved count. Main slots 0 through 35 and offhand 40
+    /// are supported. The caller owns access checks and opaque cell accounting.
+    pub fn deposit(
+        self,
+        world: World<'_>,
+        player: &crate::Player<'_>,
+        storage: LinkedItemEnd<'_>,
+        moved: &[u8],
+        source: (u8, &[u8]),
+    ) -> bool {
+        let (native, cell) = storage.raw();
+        // SAFETY: every handle and stack image is borrowed for this call.
+        unsafe {
+            (self.0.deposit_carried)(
+                world.raw(),
+                player.raw,
+                native.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                cell.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                abi::Str::new(moved),
+                source.0,
+                abi::Str::new(source.1),
+            )
+        }
+    }
+}
+
 impl NativeInventoryTransfer {
     /// Debit an exact main inventory slot and optionally update another held device.
     pub fn deposit(
