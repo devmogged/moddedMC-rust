@@ -1,0 +1,80 @@
+# Stock Java: a real player provokes a live roach and enters its shrinking
+# Irradiated cloud. Native Silverfish is the carrier, not original geometry.
+seed 12345
+area 4097 159 4097 4122 166 4120
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 4096 4096 4127 4127
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd tp TestClient 4109.5 164 4109.5 90 25
+client wait_chunks
+cmd fill 4097 159 4097 4122 166 4120 minecraft:deepslate hollow
+cmd fill 4098 159 4098 4121 159 4119 minecraft:deepslate
+cmd execute if loaded 4109 160 4109 if block 4109 159 4109 minecraft:deepslate if block 4107 159 4109 minecraft:deepslate
+expect ^Test passed$
+cmd tp TestClient 4109.5 160 4109.5 90 25
+client wait_chunks
+client camera {"pos":[4109.5,160,4109.5],"yaw":90,"pitch":25}
+# Use the actual registered egg rather than relying on dispenser scheduling in
+# a frozen world. Only the encounter layout is authored.
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_gammaroach
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client wait_position {"pos":[4109.5,160,4109.5],"tolerance":0.2}
+client look_at {"pos":[4107.5,159.99,4109.5]}
+client assert_result {"pointer":"/target/type","equals":"block"}
+client-step 6 use {"ticks":1}
+cmd tag @e[type=alexscaves:gammaroach,limit=1] add cave_roach
+cmd clear TestClient alexscaves:spawn_egg_gammaroach
+cmd attribute TestClient minecraft:max_health base set 100
+cmd effect give TestClient minecraft:instant_health 1 5 true
+cmd gamemode survival TestClient
+tick 80
+cmd data get entity TestClient Health
+expect data: 100(?:\.0)?f$
+cmd execute unless entity @e[type=minecraft:area_effect_cloud]
+expect ^Test passed$
+cmd tp @e[tag=cave_roach,limit=1] 4107.5 160 4109.5
+cmd tp TestClient 4108.5 160 4109.5 90 26
+# Flush the frozen server's native tracker before aiming at the short carrier.
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[4107.5,160.18,4109.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 6 attack {"ticks":1}
+# A 40-tick spray completes before the next ram can reach its hit window.
+tick 60
+client assert_sound {"id":"alexscaves:gammaroach_spray","since_tick":0}
+client assert_sound {"id":"alexscaves:gammaroach_attack","since_tick":0}
+cmd execute if entity @e[type=minecraft:area_effect_cloud,limit=1]
+expect ^Test passed\. Count: 1$
+cmd execute at @e[type=minecraft:area_effect_cloud,limit=1] run tp TestClient ~ ~ ~
+tick 12
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}].duration
+expect data: (?:19[0-9][0-9]|2000)$
+client screenshot {"name":"gammaroach-live-cloud"}
+tick 220
+cmd execute unless entity @e[type=minecraft:area_effect_cloud]
+expect ^Test passed$
+cmd effect clear TestClient alexscaves:irradiated
+cmd item replace entity TestClient weapon.mainhand with alexscaves:spelunkie 2
+cmd tp @e[tag=cave_roach,limit=1] 4107.5 160 4109.5
+cmd tp TestClient 4108.5 160 4109.5 90 26
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[4107.5,160.18,4109.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 6 use {}
+cmd execute if data entity @e[tag=cave_roach,limit=1] data."alexscaves:gammaroach_fed"
+expect ^Test passed$
+cmd clear TestClient alexscaves:spelunkie 0
+expect Found 1 matching item
+client screenshot {"name":"gammaroach-paid-spelunkie"}
+cmd execute as @e[tag=cave_roach,limit=1] unless data entity @s active_effects[{id:"alexscaves:irradiated"}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

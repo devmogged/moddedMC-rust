@@ -31,6 +31,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     match kind {
         Some(crate::ferrouslime::ID) => crate::ferrouslime::tick(world, mob),
+        Some(crate::gammaroach::ID) => crate::gammaroach::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
         Some(crate::aquatic_goals::TRILOCARIS) => crate::aquatic_goals::trilocaris_tick(world, mob),
@@ -111,6 +112,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::deep_one_knight::require(content)?;
     crate::deep_one_mage::require(content)?;
     crate::forsaken::require(content)?;
+    crate::gammaroach::require(content)?;
     crate::release_entities::require()
 }
 
@@ -123,6 +125,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::deep_one_knight::register(registry)?;
     crate::deep_one_mage::register(registry)?;
     crate::forsaken::register(registry)?;
+    crate::gammaroach::register(registry, natural_spawn)?;
     crate::release_spawns::register(registry, natural_spawn)?;
     crate::worldgen::abyssal_ruins::register_guardian_spawns(registry, natural_spawn)?;
     // A logical dinosaur must not hunt players like its ravager carrier.
@@ -132,6 +135,8 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 fn natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {
     if check.kind == crate::worldgen::abyssal_ruins::MINE_GUARDIAN {
         crate::worldgen::abyssal_ruins::guardian_spawn(world, check.position)
+    } else if check.kind == crate::gammaroach::ID {
+        crate::gammaroach::natural_spawn(world, check)
     } else {
         crate::release_spawns::allows(world, check)
     }
@@ -140,10 +145,19 @@ fn natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {
 pub(crate) fn interact(
     ctx: &mut moddedmc_api::interaction::UseMob<'_>,
 ) -> moddedmc_api::interaction::UseResult {
-    if ctx.mob.map(logical_entity_id) == Some(crate::sea_pig::ID) {
-        crate::sea_pig::feed(ctx)
-    } else {
-        crate::pet_commands::feed(ctx)
+    match ctx.mob.map(logical_entity_id) {
+        Some(crate::sea_pig::ID) => crate::sea_pig::feed(ctx),
+        Some(crate::gammaroach::ID) => crate::gammaroach::feed(ctx),
+        _ => crate::pet_commands::feed(ctx),
+    }
+}
+
+// The SDK keeps one callback per module even though each kind opts in separately.
+pub(crate) fn effect_allowed(_: World<'_>, mob: Entity<'_>, effect: &str, _: i32, _: u8) -> bool {
+    match logical_entity_id(mob) {
+        crate::ferrouslime::ID => effect != crate::magnet::MAGNETIZING,
+        crate::gammaroach::ID => crate::gammaroach::effect_allowed(effect),
+        _ => true,
     }
 }
 
@@ -167,6 +181,7 @@ pub(crate) fn accepted_hurt(
         "alexscaves:tripodfish" => {
             crate::tripodfish_perch::accepted_hit(world, mob, source, raw, health, absorbed)
         }
+        crate::gammaroach::ID => crate::gammaroach::accepted_hit(world, mob),
         _ => {}
     }
 }
