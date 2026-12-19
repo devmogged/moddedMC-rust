@@ -64,11 +64,9 @@ cmd kinetics 2248 101 2244 128
 await-cmd 12 ^Test passed && execute if block 2247 102 2244 create:crushing_wheel_controller[facing=south,valid=true]
 cmd clear tester
 cmd gamemode survival tester
-cmd item replace entity tester weapon.mainhand with minecraft:lava_bucket
-cmd tp tester 2247.5 103 2244.1 0 90
-wait 0.3
-bot drop-item
-wait 0.3
+# Put the horizontal control inside the mouth so player drop spread does not
+# make the outlet-direction witness probabilistic. The downward lane uses a real toss.
+cmd summon minecraft:item 2247.5 102.45 2244.35 {Item:{id:"minecraft:lava_bucket",count:1},PickupDelay:32767s}
 cmd tp tester 2249.5 101 2245.5 -90 0
 await-cmd 45 \bcrusher_basin_paid_south$ && execute if data block 2247 101 2245 InputItems.Items[{id:"minecraft:bucket",count:1}] if data block 2247 101 2245 InputItems.Items[{id:"minecraft:magma_block",count:1}] if data block 2247 101 2245 InputItems.Items[{id:"minecraft:iron_nugget"}] unless data block 2247 101 2244 InputItems.Items[0] unless data block 2247 102 2244 Inventory.Items[0] unless entity @e[type=minecraft:item,x=2247.5,y=102,z=2244.5,distance=..3] run say crusher_basin_paid_south
 reject-log (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
