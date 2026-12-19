@@ -41,7 +41,9 @@ await 25 \[bot\] joined as tester
 cmd tp tester 2473.5 101 2473.5
 await-cmd 20 ^Test passed$ && execute if loaded 2470 100 2470 if loaded 2470 101 2472 if loaded 2470 102 2468
 cmd tick step 2
-await-cmd 12 ^Test passed$ && execute if entity @e[type=minecraft:block_display,x=2470.5,y=101.5,z=2470.5,distance=..0.1] if entity @e[type=minecraft:block_display,x=2470.5,y=102.5,z=2470.5,distance=..0.1] if block 2470 101 2472 create:redstone_contact[facing=north,powered=true] if block 2470 102 2468 create:redstone_contact[facing=south,powered=true]
+# Allow the two scheduled ticks to finish while the world stays frozen.
+wait 0.45
+await-cmd 12 \bclockwork_cold_both_hands_and_lamps$ && execute if entity @e[type=minecraft:block_display,x=2470.5,y=101.5,z=2470.5,distance=..0.1] if entity @e[type=minecraft:block_display,x=2470.5,y=102.5,z=2470.5,distance=..0.1] if block 2470 101 2472 create:redstone_contact[facing=north,powered=true] if block 2470 102 2468 create:redstone_contact[facing=south,powered=true] if block 2471 101 2472 minecraft:redstone_lamp[lit=true] if block 2469 102 2468 minecraft:redstone_lamp[lit=true] run say clockwork_cold_both_hands_and_lamps
 cmd tick unfreeze
 # This changes only the minute hand (-90 to -180); the hour remains -90.
 cmd time set 21500

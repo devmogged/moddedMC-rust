@@ -7,6 +7,7 @@ botstart tester
 await 20 \[bot\] joined as tester
 cmd tp tester 2393.5 100 2393.5
 await 8 \[bot\] teleported to .*2393\.5.*2393\.5
+await-cmd 20 ^Test passed$ && execute if loaded 2386 96 2386 if loaded 2395 108 2395
 cmd fill 2386 96 2386 2395 96 2395 minecraft:stone
 cmd fill 2386 97 2386 2395 108 2395 minecraft:air
 cmd setblock 2393 99 2393 minecraft:stone

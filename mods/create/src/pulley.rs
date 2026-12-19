@@ -858,13 +858,13 @@ impl RopePulley {
             if parent != pos && y == pos.y {
                 let state = state_at(world, parent);
                 if state == UNLOADED_STATE {
-                    self.clear_displays(world);
+                    self.clear_displays(world, pos);
                     return false;
                 }
                 if matches!(states.kind(state), Some(Kind::Pulley(_))) {
                     let Some(pulley) = kinetics.get(parent).and_then(|be| be.pulley.as_ref())
                     else {
-                        self.clear_displays(world);
+                        self.clear_displays(world, pos);
                         return false;
                     };
                     if pulley.data.running
@@ -877,7 +877,7 @@ impl RopePulley {
                     }
                 }
             }
-            self.clear_displays(world);
+            self.clear_displays(world, pos);
             self.data.mirror_parent = None;
             self.data.extension_range = extension_range(world, pos);
             self.data.offset = (1..=self.data.extension_range)
