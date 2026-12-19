@@ -532,8 +532,10 @@ pub(crate) fn persist_inventory(
         slot,
     )?;
     let view = container.view(page);
-    let stacks = view.menu_stacks(page, &inventory)?;
-    let before = view.menu_stacks(page, &container.inventory()?)?;
+    let projection_world =
+        (!view.compression || compression_menu_open(world, view)).then_some(world);
+    let stacks = view.menu_stacks(projection_world, page, &inventory)?;
+    let before = view.menu_stacks(projection_world, page, &container.inventory()?)?;
     let ok = refresh_page(
         world,
         view,
@@ -580,10 +582,16 @@ pub(crate) fn persist_with(
         compression: compression::blocks_fallback(&snapshot.nbt),
         base_limit: crate::stack_upgrades::base_limit(storage, inventory.entity_data()),
     };
-    let stacks = view.menu_stacks(page, &inventory)?;
+    let projection_world =
+        (!view.compression || compression_menu_open(world, view)).then_some(world);
+    let stacks = view.menu_stacks(projection_world, page, &inventory)?;
     let saved = inventory.encode()?;
     // Refresh the live menu under the same lock used for player clicks.
-    let before = view.menu_stacks(page, &Inventory::read_storage(&snapshot.nbt, storage)?)?;
+    let before = view.menu_stacks(
+        projection_world,
+        page,
+        &Inventory::read_storage(&snapshot.nbt, storage)?,
+    )?;
     let ok = refresh_page(
         world,
         view,
@@ -599,6 +607,12 @@ pub(crate) fn persist_with(
         }
     }
     Some(ok)
+}
+
+fn compression_menu_open(world: World<'_>, view: View) -> bool {
+    API.get()
+        .zip(MENU.get())
+        .is_some_and(|(api, &menu)| api.menus.is_open(world, menu, view.menu_id()))
 }
 
 #[derive(Clone, Copy)]

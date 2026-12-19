@@ -481,7 +481,7 @@ fn refresh(world: World<'_>, position: Pos) {
     };
     for page in (0..).map_while(|index| container.page(index)) {
         let view = container.view(page);
-        let Some(stacks) = view.menu_stacks(page, &inventory) else {
+        let Some(stacks) = view.menu_stacks(Some(world), page, &inventory) else {
             return;
         };
         if automation::refresh_page(
