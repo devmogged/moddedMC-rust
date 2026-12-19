@@ -1,4 +1,4 @@
-# Ordinary live Java: plant a real fern, see a real grazer, then provoke a
+# Ordinary live Java: plant a Fiddlehead, grow a fern, then provoke a
 # neutral Grottoceratops with the actual Survival attack key.
 seed 12345
 area 1336 148 1505 1353 157 1523
@@ -28,13 +28,18 @@ client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[1347.5,150,1514.0],"yaw":180,"pitch":23}
 client wait_chunks
-cmd item replace entity TestClient hotbar.0 with alexscaves:curly_fern
+cmd item replace entity TestClient hotbar.0 with alexscaves:fiddlehead
 client hotbar_select {"slot":0}
 client look_at {"pos":[1347.5,149.99,1511.5]}
 client-step 4 use {"ticks":1}
-cmd execute if block 1347 150 1511 alexscaves:curly_fern[half=lower] if block 1347 151 1511 alexscaves:curly_fern[half=upper] unless data entity TestClient Inventory[{id:"alexscaves:curly_fern"}]
+cmd execute if block 1347 150 1511 alexscaves:fiddlehead unless data entity TestClient Inventory[{id:"alexscaves:fiddlehead"}]
 expect ^Test passed$
-client screenshot {"name":"grottoceratops-player-planted-curly-fern"}
+cmd gamerule minecraft:random_tick_speed 1024
+tick 230
+cmd gamerule minecraft:random_tick_speed 0
+cmd execute if block 1347 150 1511 alexscaves:curly_fern[half=lower] if block 1347 151 1511 alexscaves:curly_fern[half=upper]
+expect ^Test passed$
+client screenshot {"name":"grottoceratops-player-grown-curly-fern"}
 cmd setblock 1342 150 1511 minecraft:dispenser[facing=east]
 cmd item replace block 1342 150 1511 container.0 with alexscaves:spawn_egg_grottoceratops
 cmd setblock 1342 151 1511 minecraft:redstone_block

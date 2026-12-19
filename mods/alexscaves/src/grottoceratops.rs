@@ -11,12 +11,14 @@ use moddedmc_api::{
     tags,
 };
 
-use crate::{CONTENT, dinosaur_breeding::offsets, mob_catalog::logical_entity_id};
+use crate::{
+    CONTENT, dinosaur_breeding::offsets, mob_catalog::logical_entity_id,
+    primordial_flora::FIDDLEHEAD,
+};
 
 pub(crate) const ID: &str = "alexscaves:grottoceratops";
 const FOOD_BLOCKS: &str = "alexscaves:grottoceratops_food_blocks";
 const FERN: &str = "alexscaves:curly_fern";
-const FIDDLEHEAD: &str = "alexscaves:fiddlehead";
 const GRAZE: &str = "alexscaves:grottoceratops_graze";
 const ATTACK: &str = "alexscaves:grottoceratops_attack";
 
@@ -93,7 +95,9 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
 pub(crate) fn tick(mob: Entity<'_>) {
     if mob.age().is_some_and(|age| age % 100 == 0)
         && let Ok(mobs) = mobs::require()
-        && mobs.health(mob).is_some_and(|(health, max)| health < max)
+        && mobs
+            .health(mob)
+            .is_some_and(|(health, max)| health > 0. && health < max)
     {
         mobs.heal(mob, 2.);
     }
