@@ -3,6 +3,7 @@ config-file ../fixtures/create-train-construction-limits/server.toml create/serv
 seed 12345
 area -8 149 -5 23 159 12
 gamerules deterministic
+properties save-player-data=true
 start
 bot join Builder
 cmd time set noon
@@ -98,8 +99,10 @@ client wait_resource_pack
 client wait_chunks
 cmd execute if block 8 151 0 create:track[shape=xo] if block 17 151 0 minecraft:air
 expect ^Test passed$
-cmd execute if block 6 152 8 create:small_bogey[axis=x] if block 9 152 8 create:small_bogey[axis=x] if block 12 152 8 minecraft:air if block 14 152 8 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"create:railway_casing",count:1}] run say java_construction_cold_cap
-expect java_construction_cold_cap$
+cmd execute if block 6 152 8 create:small_bogey[axis=x] if block 9 152 8 create:small_bogey[axis=x] if block 12 152 8 minecraft:air if block 14 152 8 minecraft:air run say java_construction_cold_bogey_cap
+expect java_construction_cold_bogey_cap$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:railway_casing",count:1}] run say java_construction_cold_paid_casing
+expect java_construction_cold_paid_casing$
 client camera {"pos":[14.5,151,4.5],"yaw":170,"pitch":27}
 client screenshot {"name":"configured-track-after-reconnect"}
 client assert_no_render_errors
