@@ -1,0 +1,49 @@
+# Observe a real enraged Mage in Survival, not pre-summoned spell payloads.
+# This fixture tests the five-wave and seeking water bolt combat branches.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 3664 3664 3711 3711
+await-cmd 30 ^Test passed$ && execute if loaded 3688 128 3671 if loaded 3688 128 3694
+cmd fill 3675 127 3668 3701 127 3697 minecraft:stone
+cmd fill 3675 128 3668 3701 137 3697 minecraft:air
+cmd fill 3675 128 3668 3675 137 3697 minecraft:stone
+cmd fill 3701 128 3668 3701 137 3697 minecraft:stone
+cmd fill 3676 128 3668 3700 137 3668 minecraft:stone
+cmd fill 3676 128 3697 3700 137 3697 minecraft:stone
+cmd fill 3676 128 3680 3700 137 3681 minecraft:stone
+cmd fill 3675 138 3668 3701 138 3697 minecraft:stone
+botstart diver
+await 30 \[bot\] joined as diver
+bot physics manual
+cmd gamemode survival diver
+cmd tp diver 3688.5 128 3686.5
+await 15 \[bot\] teleported to .*3688\.5.*3686\.5
+cmd setblock 3688 128 3672 minecraft:dispenser[facing=south]
+cmd item replace block 3688 128 3672 container.0 with alexscaves:spawn_egg_deep_one_mage
+cmd setblock 3688 129 3672 minecraft:redstone_block
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}}]
+cmd tag @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] add witness_mage
+cmd setblock 3688 129 3672 minecraft:air
+cmd setblock 3688 128 3672 minecraft:air
+cmd damage @e[tag=witness_mage,limit=1] 1 minecraft:player_attack by diver
+await 8 ^Applied 1 damage to Drowned$
+wait 1.5
+await-cmd 8 data: 20(?:\.0)?f$ && data get entity diver Health
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:interaction,nbt={data:{moddedmc:{native_actor_type:"alexscaves:wave"}}}] unless entity @e[type=minecraft:interaction,nbt={data:{moddedmc:{native_actor_type:"alexscaves:water_bolt"}}}]
+cmd fill 3676 128 3680 3700 137 3681 minecraft:air
+# Keeps the Survival witness alive across independent random cast selections.
+cmd effect give diver minecraft:resistance 60 4 true
+await-cmd 32 ^Test passed\. Count: 5$ && execute if entity @e[type=minecraft:interaction,nbt={data:{moddedmc:{native_actor_type:"alexscaves:wave",native_actor_physics:1b}}}]
+await-cmd 32 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,nbt={data:{moddedmc:{native_actor_type:"alexscaves:water_bolt"}}}]
+cmd effect clear diver minecraft:resistance
+await-cmd 8 ^Test passed\. Count: 1$ && execute as @e[tag=witness_mage,limit=1] at @s if entity @a[name=diver,gamemode=survival,distance=4..22]
+await-cmd 24 data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && data get entity diver Health
+cmd gamemode creative diver
+await-cmd 12 ^Test passed$ && execute unless entity @e[type=minecraft:interaction,nbt={data:{moddedmc:{native_actor_type:"alexscaves:wave"}}}]
+reject-log (?i)panicked|failed to register|runtime error
+bot quit
+stop

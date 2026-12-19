@@ -44,10 +44,19 @@ pub(crate) fn register_goals<G: StatefulGoal>(
     kind: &str,
     key: u64,
 ) -> Result<(), RegistrationError> {
+    register_goals_with_navigator::<G>(reg, kind, key, MobNavigator::Ground)
+}
+
+pub(crate) fn register_goals_with_navigator<G: StatefulGoal>(
+    reg: &mut Registry<'_>,
+    kind: &str,
+    key: u64,
+    navigator: MobNavigator,
+) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, kind)?;
-    ai.configure_navigator(reg, kind, MobNavigator::Ground)?;
+    ai.configure_navigator(reg, kind, navigator)?;
     mobs::require_behavior()
         .map_err(missing)?
         .configure_move_control(reg, kind, crate::mob_catalog::move_control)?;
@@ -233,6 +242,17 @@ impl StatefulGoal for Attack {
 }
 
 pub(crate) fn strike(world: World<'_>, mob: Entity<'_>, id: i32, direction: [f64; 2]) {
+    strike_scaled(world, mob, id, direction, 1., 0.25);
+}
+
+pub(crate) fn strike_scaled(
+    world: World<'_>,
+    mob: Entity<'_>,
+    id: i32,
+    direction: [f64; 2],
+    scale: f32,
+    knockback: f32,
+) {
     let (Ok(control), Ok(ai), Ok(entities), Some(amount)) = (
         mob_ai::require_goal_control(),
         mob_ai::require(),
@@ -246,10 +266,11 @@ pub(crate) fn strike(world: World<'_>, mob: Entity<'_>, id: i32, direction: [f64
     }
     // Original uses the live computed attack attribute and applies its
     // own knockback even when vanilla hurt immunity refuses repeat damage.
-    ai.attack(world, mob, id, amount as f32);
+    let amount = amount as f32 * scale;
+    ai.attack(world, mob, id, amount);
     entities.with_entity(world, id, |entity| {
         if let Ok(mobs) = mobs::require() {
-            mobs.projectile_knockback(entity, 0.25, direction, None);
+            mobs.projectile_knockback(entity, f64::from(knockback * scale), direction, None);
         }
         if let (Some(mount), Some(view)) = (entity.vehicle(), entity.view()) {
             entities.with_entity(world, mount, |vehicle| {
@@ -258,7 +279,7 @@ pub(crate) fn strike(world: World<'_>, mob: Entity<'_>, id: i32, direction: [f64
                     motion: view.motion,
                     ..Default::default()
                 });
-                vehicle.hurt_by(mob.id(), "minecraft:mob_attack", amount as f32);
+                vehicle.hurt_by(mob.id(), "minecraft:mob_attack", amount);
             });
         }
     });

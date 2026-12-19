@@ -33,8 +33,15 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let types = projectile_world::require_named().map_err(missing)?;
     let catalog: Vec<Definition> = serde_json::from_str(include_str!("actor_catalog_2_0_2.json"))
         .map_err(|_| RegistrationError::InvalidDefinition)?;
-    actors.register(registry, |_| false)?;
+    actors.register(registry, |event| {
+        crate::abyssal_waves::actor_event(&event);
+        crate::abyssal_water_bolt::actor_event(&event)
+    })?;
     for definition in catalog {
+        if definition.id == crate::abyssal_waves::ID {
+            crate::abyssal_waves::register(registry, definition.width, definition.height)?;
+            continue;
+        }
         types.register::<Spawn>(
             registry,
             &definition.id,

@@ -1,4 +1,6 @@
 mod abyssal_altar;
+mod abyssal_water_bolt;
+mod abyssal_waves;
 mod abyssmarine;
 mod actor_catalog;
 mod ambersol;
@@ -32,6 +34,7 @@ mod cave_wood_doors;
 mod deep_one_barter;
 mod deep_one_combat;
 mod deep_one_knight;
+mod deep_one_mage;
 mod deep_one_reputation;
 mod dinosaur_breeding;
 mod dinosaur_chops;
