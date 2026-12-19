@@ -31,6 +31,51 @@ pub fn require_player_transfer() -> Result<PlayerFluidTransfer, InterfaceUnavail
     unsafe { require_interface(abi::MIXED_FLUID_TRANSFER, 3) }.map(PlayerFluidTransfer)
 }
 
+/// A single world-fluid source paid by exact content-entity edits.
+#[derive(Clone, Copy)]
+pub struct SourcePlacement(&'static abi::MixedFluidTransferV4);
+
+/// Require the separate machine source-placement route; v1-v3 stay unchanged.
+pub fn require_source_placement() -> Result<SourcePlacement, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v4 table.
+    unsafe { require_interface(abi::MIXED_FLUID_TRANSFER, 4) }.map(SourcePlacement)
+}
+
+impl SourcePlacement {
+    /// Place one whole supported fluid source and debit these participant images.
+    /// The mod must account for a full bucket; component-bearing fluids cannot be
+    /// represented by this operation. Rejection leaves the exact cell and debits alone.
+    pub fn place(
+        self,
+        world: World<'_>,
+        target: (Pos, u32),
+        fluid: &str,
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        let cells = participants
+            .iter()
+            .map(|cell| abi::ContentEntityEdit {
+                position: cell.position,
+                state: cell.expected.state,
+                incarnation: cell.expected.incarnation,
+                expected: abi::Str::new(&cell.expected.nbt),
+                replacement: abi::Str::new(cell.replacement),
+            })
+            .collect::<Vec<_>>();
+        // SAFETY: the world, name and expected participant images live through the call.
+        unsafe {
+            (self.0.place_source)(
+                world.raw(),
+                target.0,
+                target.1,
+                fluid.into(),
+                cells.as_ptr(),
+                cells.len(),
+            )
+        }
+    }
+}
+
 impl PlayerFluidTransfer {
     /// Commit one bucket of world fluid and the supplied exact player slot changes.
     /// The mod accounts for its carried fluid in the replacement stack images.

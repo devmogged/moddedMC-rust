@@ -6389,7 +6389,21 @@ pub struct MixedFluidTransferV3 {
     ) -> bool,
 }
 
+/// Adds opt-in ordinary fluid-source placement with exact digital source edits.
+#[repr(C)]
+pub struct MixedFluidTransferV4 {
+    pub base: MixedFluidTransferV3,
+    /// Place one whole supported bucket into this exact loaded world cell.
+    pub place_source:
+        unsafe extern "C" fn(WorldRef, Pos, u32, Str, *const ContentEntityEdit, usize) -> bool,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(MixedFluidTransferV4, base) == 0);
+    assert!(
+        std::mem::offset_of!(MixedFluidTransferV4, place_source)
+            == size_of::<MixedFluidTransferV3>()
+    );
     assert!(std::mem::offset_of!(MixedFluidTransferV3, base) == 0);
     assert!(
         std::mem::offset_of!(MixedFluidTransferV3, compare_player)
