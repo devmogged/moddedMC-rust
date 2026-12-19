@@ -37,11 +37,15 @@ tick 10
 bot Peer expect slot 0 minecraft:diamond 7
 cmd data get block 0 150 0 stored
 expect following block data: 20L$
+client read_screen
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 20 / 1000 FE"}
 client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/container_id","equals":1}
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
 client assert_result {"pointer":"/cursor/count","equals":7}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 15 / 1000 FE"}
 cmd execute if data block 0 150 0 {stored:15L} unless data block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[0]
 expect ^Test passed$
 tick 8
@@ -63,6 +67,7 @@ client read_screen
 client assert_result {"pointer":"/container_id","equals":1}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
 client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 10 / 1000 FE"}
 client assert_result {"pointer":"/cursor/count","equals":0}
 client screenshot {"name":"portable-grid-original-screen-peer-refill"}
 client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}

@@ -877,11 +877,35 @@ impl Grid {
         layout.title = if creative {
             "Creative Portable Grid".to_owned()
         } else {
-            format!(
+            let label = format!(
                 "Portable Grid - {} / {} FE",
                 state.energy,
                 portable_energy().capacity
-            )
+            );
+            if self.deposit {
+                label
+            } else {
+                // The hopper is our own read-only mode button, never a player's
+                // item. Publish the changing label on that same screen without
+                // opening again (which would move the paid cursor).
+                let mut button: Compound =
+                    fastnbt::from_bytes(layout.slots[47].as_deref()?).ok()?;
+                let Value::Compound(components) = button.get_mut("components")? else {
+                    return None;
+                };
+                components.insert(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(Compound::from([(
+                        "moddedmc:screen_state".into(),
+                        Value::Compound(Compound::from([(
+                            "search_title".into(),
+                            Value::String(label.clone()),
+                        )])),
+                    )])),
+                );
+                layout.slots[47] = Some(fastnbt::to_bytes(&button).ok()?);
+                format!("moddedmc:screen/moddedmc:search_status_47|{label}")
+            }
         };
         Some(layout)
     }
