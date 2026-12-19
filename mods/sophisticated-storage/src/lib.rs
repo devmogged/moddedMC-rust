@@ -31,6 +31,7 @@ mod links;
 mod lock_visual;
 mod locking;
 mod magnets;
+mod memory;
 mod names;
 mod packing;
 mod pages;
@@ -584,6 +585,14 @@ fn open_view(
                 )
             });
     }
+    if opened
+        && !storage.is_limited()
+        && view.partner == 0
+        && let Some(slot) = page.filter_slot()
+        && let Ok(actions) = inventory_menu::require_result_actions()
+    {
+        actions.allow(player, menu, view.menu_id(), 1 << slot);
+    }
     opened && (view.upgrade_slots < 2 || api.routes.enable(player, menu, view.menu_id()))
 }
 
@@ -606,6 +615,9 @@ fn valid_menu(event: Validity<'_>) -> bool {
     }
     if upgrade_menu::is_editor(event.inventory) {
         return upgrade_menu::valid(&event);
+    }
+    if memory::is_editor(event.inventory) {
+        return memory::valid(&event);
     }
     if filter_menu::is_editor(event.inventory) {
         return filter_menu::valid_menu(&event);
@@ -634,6 +646,9 @@ fn valid_menu(event: Validity<'_>) -> bool {
 }
 
 fn change_inventory(mut event: ManagedChange<'_>) {
+    if memory::is_editor(event.change.inventory) {
+        return;
+    }
     if decoration::is_menu(event.change.inventory) {
         decoration::change(event);
         return;

@@ -70,8 +70,10 @@ pub(crate) fn install(
         if configured == 0
             || inventory.capacity() < DEFAULT_MAX
             || crate::locking::is_locked(inventory.entity_data())
-            || (0..DEFAULT_MAX)
-                .any(|slot| crate::locking::reserved(inventory.entity_data(), slot).is_some())
+            || (0..DEFAULT_MAX).any(|slot| {
+                crate::locking::reserved(inventory.entity_data(), slot).is_some()
+                    || crate::memory::reserved(inventory.entity_data(), slot)
+            })
             || crate::links::controller_of(&snapshot.nbt).is_some()
             || inventory
                 .page_stacks(0..DEFAULT_MAX)?
