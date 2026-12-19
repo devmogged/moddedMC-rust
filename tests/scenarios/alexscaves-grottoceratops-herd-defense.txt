@@ -1,0 +1,69 @@
+# Alex's Caves 2.0.2: ordinary Survival provocation and same-kind herd response.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:fall_damage false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:universal_anger false
+cmd forceload add 1328 1504 1375 1535
+await-cmd 25 ^Test passed$ && execute if loaded 1347 150 1511 if loaded 1361 150 1511
+cmd fill 1336 149 1505 1372 149 1523 minecraft:stone
+cmd fill 1336 150 1505 1372 156 1523 minecraft:air
+cmd fill 1336 150 1505 1336 156 1523 minecraft:stone
+cmd fill 1372 150 1505 1372 156 1523 minecraft:stone
+cmd fill 1336 150 1505 1372 156 1505 minecraft:stone
+cmd fill 1336 150 1523 1372 156 1523 minecraft:stone
+botstart witness
+await 20 \[bot\] joined as witness
+bot physics manual
+cmd gamemode creative witness
+# Two actual Grotts share an attack alert; a nearby different logical Ravager
+# carrier is present while a real Survival hit starts the event.
+cmd tp witness 1364.3 150 1511.5 90 0
+await 10 \[bot\] teleported to .*1364\.3.*1511\.5
+cmd setblock 1360 150 1511 minecraft:dispenser[facing=east]
+cmd item replace block 1360 150 1511 container.0 with alexscaves:spawn_egg_grottoceratops
+cmd setblock 1360 151 1511 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1361.5 150 1511.5 if entity @e[type=alexscaves:grottoceratops,distance=..3]
+cmd execute positioned 1361.5 150 1511.5 run tag @e[type=alexscaves:grottoceratops,sort=nearest,limit=1,distance=..3] add grott_hit
+cmd setblock 1360 151 1511 minecraft:air
+cmd setblock 1360 150 1511 minecraft:air
+cmd setblock 1360 150 1517 minecraft:dispenser[facing=east]
+cmd item replace block 1360 150 1517 container.0 with alexscaves:spawn_egg_grottoceratops
+cmd setblock 1360 151 1517 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1361.5 150 1517.5 if entity @e[type=alexscaves:grottoceratops,tag=!grott_hit,distance=..3]
+cmd execute positioned 1361.5 150 1517.5 run tag @e[type=alexscaves:grottoceratops,tag=!grott_hit,sort=nearest,limit=1,distance=..3] add grott_herd
+cmd setblock 1360 151 1517 minecraft:air
+cmd setblock 1360 150 1517 minecraft:air
+cmd setblock 1368 150 1517 minecraft:dispenser[facing=west]
+cmd item replace block 1368 150 1517 container.0 with alexscaves:spawn_egg_relicheirus
+cmd setblock 1368 151 1517 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1367.5 150 1517.5 if entity @e[type=alexscaves:relicheirus,distance=..3]
+cmd setblock 1368 151 1517 minecraft:air
+cmd setblock 1368 150 1517 minecraft:air
+cmd attribute witness minecraft:max_health base set 100
+cmd effect give witness minecraft:instant_health 1 5 true
+cmd item replace entity witness weapon.mainhand with minecraft:wooden_sword
+cmd gamemode survival witness
+wait 2
+await-cmd 4 following entity data: 100f$ && data get entity witness Health
+cmd tick freeze
+cmd tp @e[tag=grott_hit,limit=1] 1361.5 150 1511.5
+cmd tp @e[tag=grott_herd,limit=1] 1361.5 150 1517.5
+cmd tp witness 1364.3 150 1511.5 90 0
+await 10 \[bot\] teleported to .*1364\.3.*1511\.5
+bot attack minecraft:ravager 1361.5 150 1511.5
+await 10 \[bot\] did: attack minecraft:ravager
+await-cmd 5 ^Test passed$ && execute positioned 1364.3 150 1511.5 unless entity @e[tag=grott_herd,distance=..3]
+cmd tick unfreeze
+await-cmd 6 following entity data: 4[0-9](?:\.[0-9]+)?f$ && data get entity @e[tag=grott_hit,limit=1] Health
+await 10 \[bot\] (?:entity )?sound: (?:alexscaves:)?grottoceratops_attack
+await-cmd 7 following entity data: (?:90|[1-8][0-9]|[1-9])(?:\.[0-9]+)?f$ && data get entity witness Health
+await-cmd 7 ^Test passed\. Count: 1$ && execute positioned 1364.3 150 1511.5 if entity @e[tag=grott_herd,distance=..3]
+await-cmd 5 ^Test passed$ && execute if entity @e[type=alexscaves:grottoceratops,tag=grott_herd,nbt={Health:50f}] if entity @e[type=alexscaves:relicheirus] if block 1364 149 1511 minecraft:stone
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

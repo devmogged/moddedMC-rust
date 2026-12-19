@@ -21,9 +21,10 @@ cmd tp linker 1028.5 100 1025.5 0 25
 await 10 \[bot\] teleported to .*1028\.5.*1025\.5
 cmd data merge block 1028 100 1028 {Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LinkedBank:42}}},{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{SharedWitness:24}}}]}
 cmd item replace entity linker hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={LinkerSample:91}] 3
-# This slice does not offer limited-width enrollment: a blank stays blank and the slot untouched.
+# A sealed Limited Barrel cannot enroll: neither the blank linker nor the stored gold changes.
+# Unsealed equal-width enrollment is exercised by sophisticated-storage-linked-limited-barrels.
 cmd setblock 1029 100 1028 sophisticatedstorage:limited_barrel_2[facing=north,vertical_facing=no]
-cmd data merge block 1029 100 1028 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{Unadmitted:63}}}]}
+cmd data merge block 1029 100 1028 {packed:1b,Items:[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{Unadmitted:63}}}]}
 bot hotbar 0
 bot use 1029 100 1028 north
 wait 1

@@ -98,7 +98,7 @@ def item_holder(row, methods):
                 or use != ("INVOKEVIRTUAL", PROPS, "arch$tab", f"({ARCH_TAB})L{PROPS};")):
             return
         sources.append(field[1:])
-    return code[3][1:], sources
+    return code[3][1:], dict(property_field_reads=sources)
 
 
 def lily_profile(row, methods):
@@ -126,6 +126,11 @@ def links(rows, methods, hashes):
     if not roots:
         return []
     provenance = [(row, found) for row in rows if (found := declaration(row, methods, roots))]
+    return join_declarations(provenance, methods, hashes, item_holder, lily_profile)
+
+
+def join_declarations(provenance, methods, hashes, read_inputs, block_profile=None):
+    """Join registrations by exact holder identity, never an equal block and item name."""
     blocks = defaultdict(list)
     for row, (kind, key, field, reg) in provenance:
         if kind == "block":
@@ -133,9 +138,9 @@ def links(rows, methods, hashes):
     seen = Counter((kind, key) for _, (kind, key, _, _) in provenance)
     witnesses = []
     for item, (kind, key, field, reg) in provenance:
-        if kind != "item" or seen[kind, key] != 1 or not (inputs := item_holder(item, methods)):
+        if kind != "item" or seen[kind, key] != 1 or not (inputs := read_inputs(item, methods)):
             continue
-        holder, decorative_reads = inputs
+        holder, details = inputs
         if len(blocks[holder]) != 1:
             continue
         block, target, block_reg = blocks[holder][0]
@@ -151,9 +156,9 @@ def links(rows, methods, hashes):
                      item_registry=reg, item_type=item["constructor"], block_type=block["constructor"],
                      item_factory=item["factory"], block_factory=block["factory"],
                      source_sha256=[item["factory_source"], block["factory_source"]],
-                     assets=assets, property_field_reads=decorative_reads,
+                     assets=assets, **details,
                      review="paired Java constructors; placement, drops and native registration require review")
-        if profile := lily_profile(block, methods):
+        if block_profile and (profile := block_profile(block, methods)):
             proof["block_properties"] = profile
         witnesses.append(proof)
     return witnesses
