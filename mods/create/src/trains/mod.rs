@@ -33,6 +33,7 @@ mod schedule_cargo;
 pub(crate) mod schedule_conditions;
 mod schedule_groups;
 mod schedule_instructions;
+mod schedule_route;
 pub(crate) mod schedule_mail;
 mod schedule_wait;
 mod sections;
