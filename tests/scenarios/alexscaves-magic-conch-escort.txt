@@ -48,6 +48,8 @@ wait 1.65
 bot release-item
 await-cmd 8 data: 2$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
 await-cmd 8 data: 20(?:\.0)?f$ && data get entity diver Health
+cmd damage @e[type=alexscaves:deep_one,limit=1] 1 minecraft:in_fire
+await 8 ^Applied 1 damage to Drowned$
 cmd tick freeze
 cmd save-all flush
 await 20 Saved the game

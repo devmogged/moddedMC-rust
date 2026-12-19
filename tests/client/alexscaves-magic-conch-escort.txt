@@ -57,6 +57,18 @@ expect data: 2$
 cmd data get entity TestClient Health
 expect data: 20(?:\.0)?f$
 cmd gamemode creative TestClient
+# The logical Deep Ones are not undead. Compare actual open sunlight with a
+# vanilla Drowned (at the same height, behind the final witness camera).
+cmd summon minecraft:drowned 3756.5 129 3755.5 {Tags:["vanilla_sun"]}
+tick 100
+cmd data get entity @e[tag=vanilla_sun,limit=1] Fire
+expect data: [1-9][0-9]*s$
+cmd data get entity @e[type=alexscaves:deep_one,limit=1] Fire
+expect data: (?:0|-\d+)s$
+cmd data get entity @e[type=alexscaves:deep_one_knight,limit=1] Fire
+expect data: (?:0|-\d+)s$
+cmd data get entity @e[type=alexscaves:deep_one_mage,limit=1] Fire
+expect data: (?:0|-\d+)s$
 cmd setblock 3768 133 3758 minecraft:stone
 cmd tp TestClient 3768.5 134 3758.5 0 25
 client camera {"pos":[3768.5,134,3758.5],"yaw":0,"pitch":25}
