@@ -226,8 +226,68 @@ impl Storage<Resource> for Stock<'_, '_> {
     }
 }
 
+/// Locks belong to the *machine-side* provider, which need not own the task.
+/// Keep the real dispatch / completion edge in the same settle as the task;
+/// no independent lock save, and no payment or lock on a simulated insertion.
+#[derive(Default)]
+struct SinkLocks(Vec<(Pos, EntitySnapshot, bool)>);
+
+impl SinkLocks {
+    fn read(
+        &self,
+        world: World<'_>,
+        site: Pos,
+    ) -> Option<(EntitySnapshot, autocrafting::Autocrafter)> {
+        if let Some((_, before, locked)) = self.0.iter().find(|(p, ..)| *p == site) {
+            let mut state = autocrafting::from_nbt(&before.nbt)?;
+            state.locked = *locked;
+            return Some((before.clone(), state));
+        }
+        let before = world.entity_snapshot(site)?;
+        let state = autocrafting::from_nbt(&before.nbt)?;
+        Some((before, state))
+    }
+
+    fn stage(&mut self, site: Pos, before: EntitySnapshot, locked: bool) {
+        if let Some(edit) = self.0.iter_mut().find(|(p, ..)| *p == site) {
+            edit.2 = locked;
+        } else {
+            self.0.push((site, before, locked));
+        }
+    }
+
+    fn finish(
+        self,
+        site: Pos,
+        before: &EntitySnapshot,
+        state: &mut autocrafting::Autocrafter,
+    ) -> Option<Vec<Cell>> {
+        let mut cells = Vec::new();
+        for (pos, expected, locked) in self.0 {
+            if pos == site {
+                if expected.incarnation != before.incarnation
+                    || expected.state != before.state
+                    || expected.nbt != before.nbt
+                {
+                    return None;
+                }
+                state.locked = locked;
+            } else {
+                let after = autocrafting::with_lock(&expected.nbt, locked)?;
+                cells.push(Cell {
+                    pos,
+                    before: expected,
+                    after,
+                });
+            }
+        }
+        Some(cells)
+    }
+}
+
 struct Machines<'a, 'w> {
     patterns: crate::Patterns<'w>,
+    locks: SinkLocks,
     staged: &'a RefCell<Option<Staged>>,
     failed: &'a Flag<bool>,
 }
@@ -300,7 +360,7 @@ impl Machines<'_, '_> {
         })
     }
     fn admit(
-        &self,
+        &mut self,
         layout: &Layout<Resource>,
         sink: usize,
         resources: &[(Resource, u64)],
@@ -315,17 +375,28 @@ impl Machines<'_, '_> {
         let Some(root) = chaining_root(self.patterns.api, self.patterns.world, site) else {
             return SinkResult::Skipped;
         };
-        // Do not advance another actor's persistent lock as an unrelated write.
-        let Some(crafter) = autocrafting::load(self.patterns.world, root) else {
+        let Some((before, mut crafter)) = self.locks.read(self.patterns.world, root) else {
             return SinkResult::Skipped;
         };
-        if crafter.locked || crafter.lock_mode != autocrafting::LockMode::Never {
+        if crafter.locked {
             return SinkResult::Locked;
         }
         let Some(prepared) = self.predict(root, resources) else {
             return SinkResult::Rejected;
         };
+        // The Interface and vanilla vessel retain every accepted input.
+        // An unrelated custom policy may consume the input immediately;
+        // its post-payment emptiness cannot be predicted by this strategy.
+        if crafter.lock_mode == autocrafting::LockMode::UntilConnectedMachineIsEmpty
+            && matches!(prepared, Staged::Storage(_))
+        {
+            return SinkResult::Rejected;
+        }
         if !simulate {
+            if crafter.lock_mode != autocrafting::LockMode::Never {
+                crafter.accepted(|| Some(false));
+                self.locks.stage(root, before, crafter.locked);
+            }
             self.staged.replace(Some(prepared));
         }
         SinkResult::Accepted
@@ -359,8 +430,19 @@ impl Sinks<Resource> for Machines<'_, '_> {
         self.patterns.details(layout, sink)
     }
 
-    fn received(&mut self, _: &Layout<Resource>, _: u64) {
-        // This path admitted only an unlocked, Never-lock destination.
+    fn received(&mut self, layout: &Layout<Resource>, sink: u64) {
+        let Some(root) = (0..self.patterns.count(layout))
+            .filter_map(|i| self.patterns.sink(layout, i))
+            .find(|site| sink_id(*site) == sink)
+            .and_then(|pos| chaining_root(self.patterns.api, self.patterns.world, pos))
+        else {
+            return;
+        };
+        if let Some((before, mut state)) = self.locks.read(self.patterns.world, root)
+            && state.received()
+        {
+            self.locks.stage(root, before, state.locked);
+        }
     }
 }
 
@@ -394,6 +476,7 @@ pub(crate) fn tick(
         };
         let mut machines = Machines {
             patterns: crate::patterns(api, world, net, false),
+            locks: SinkLocks::default(),
             staged: &staged,
             failed: &failed,
         };
@@ -409,6 +492,9 @@ pub(crate) fn tick(
         } else {
             state.tasks[index] = next;
         }
+        let Some(lock_cells) = machines.locks.finish(site, &before, &mut state) else {
+            return;
+        };
         if state.encode(&mut root).is_none() {
             return;
         }
@@ -420,46 +506,54 @@ pub(crate) fn tick(
             before,
             after,
         };
-        match staged.into_inner() {
-            Some(Staged::Storage(cell)) if cell.pos != site => {
-                let _ = api
-                    .multi_entity_cas
-                    .compare(world, &[task.participant(), cell.participant()]);
-            }
-            Some(Staged::Interface(cell)) if cell.pos != site => {
-                if api
-                    .multi_entity_cas
-                    .compare(world, &[task.participant(), cell.participant()])
-                {
-                    interface::menu::queue(world, cell.pos);
-                }
-            }
-            Some(Staged::Vessel {
-                pos,
-                side,
-                state,
-                id,
-                amount,
-            }) if pos != site => {
-                let _ = api.mixed_fluid.compare(
-                    world,
-                    pos,
-                    side,
-                    state,
-                    None,
-                    &id,
-                    &[],
-                    amount,
-                    true,
-                    &[task.participant()],
-                );
-            }
-            None => {
-                let _ = world.compare_entity(site, &task.before, &task.after);
-            }
-            Some(_) => {}
-        }
+        settle(api, world, &task, &lock_cells, staged.into_inner());
         return;
+    }
+}
+
+fn settle(api: Runtime, world: World<'_>, task: &Cell, locks: &[Cell], target: Option<Staged>) {
+    let mut edits: Vec<_> = std::iter::once(task)
+        .chain(locks)
+        .map(Cell::participant)
+        .collect();
+    match target.as_ref() {
+        Some(Staged::Storage(cell) | Staged::Interface(cell))
+            if !edits.iter().any(|edit| edit.position == cell.pos) =>
+        {
+            edits.push(cell.participant());
+            if api.multi_entity_cas.compare(world, &edits)
+                && matches!(target, Some(Staged::Interface(_)))
+            {
+                interface::menu::queue(world, cell.pos);
+            }
+        }
+        Some(Staged::Vessel {
+            pos,
+            side,
+            state,
+            id,
+            amount,
+        }) if !edits.iter().any(|edit| edit.position == *pos) => {
+            let _ = api.mixed_fluid.compare(
+                world,
+                *pos,
+                *side,
+                *state,
+                None,
+                id,
+                &[],
+                *amount,
+                true,
+                &edits,
+            );
+        }
+        None if locks.is_empty() => {
+            let _ = world.compare_entity(task.pos, &task.before, &task.after);
+        }
+        None => {
+            let _ = api.multi_entity_cas.compare(world, &edits);
+        }
+        Some(_) => {}
     }
 }
 
@@ -499,13 +593,15 @@ impl ResourceReceipts {
             let Some(mut state) = autocrafting::Autocrafter::decode(&root) else {
                 continue;
             };
-            if !state.tasks.iter().any(|task| match &resource {
-                Resource::Fluid(_) => uses_fluid(task),
-                Resource::Item(_) => task.patterns.iter().any(|pattern| {
-                    !pattern.root
+            // Notify the dispatched output, not merely tasks that consume a
+            // fluid. An ordinary item-only sink may owe a measured coproduced
+            // fluid even though the player requested its other (item) output.
+            if !state.tasks.iter().any(|task| {
+                task.patterns.iter().any(|pattern| {
+                    (matches!(resource, Resource::Fluid(_)) || !pattern.root)
                         && matches!(&pattern.progress, crate::task::Progress::External(work)
                         if work.expected_outputs.get(&resource) > 0)
-                }),
+                })
             }) {
                 continue;
             }

@@ -5278,8 +5278,34 @@ fn sink_container<'w>(
 
 /// `sink.isEmpty()`; `None` without a sink.
 fn machine_empty(api: Runtime, world: World<'_>, site: Pos) -> Option<bool> {
-    let container = sink_container(api, world, site)?;
-    Some((0..container.slots()?).all(|slot| container.stack(slot).is_none()))
+    let node = loaded_node(api, world, site).ok()??;
+    let target = transfer::endpoint(site, node.face)?;
+    if loaded_node(api, world, target.pos)
+        .ok()
+        .flatten()
+        .is_some_and(|node| node.role == Role::Interface)
+    {
+        // Fabric exposes the Interface's same nine real export cells to its
+        // item and fluid handlers; ghost requests and upgrades aren't stock.
+        return settings::load::<interface::Interface>(world, target.pos)
+            .map(|interface| interface.stock.iter().all(Option::is_none));
+    }
+    let item_empty = api
+        .containers
+        .at(world, target.pos, target.face)
+        .and_then(|container| {
+            container
+                .slots()
+                .map(|count| (0..count).all(|s| container.stack(s).is_none()))
+        });
+    if item_empty == Some(false) {
+        return item_empty;
+    }
+    let fluid_empty = moddedmc_api::services::fluid_handlers::require()
+        .ok()
+        .and_then(|handlers| handlers.tanks(world, target.pos, target.face))
+        .map(|tanks| tanks.iter().all(|tank| tank.amount == 0));
+    fluid_empty.or(item_empty)
 }
 
 /// Saves only the lock fields, so a task owner holding an older copy of the
