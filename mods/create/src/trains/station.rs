@@ -1318,11 +1318,9 @@ fn use_assembly(
             if !write(world, &data) {
                 return Err("Could not save the train");
             }
-            let drop = crate::STACKS.get().and_then(|stacks| {
-                let [x, y, z] = coords(context.position).map(f64::from);
-                stacks.spawn(world, [x + 0.5, y + 1.0, z + 0.5], [0.0, 0.1, 0.0], &stack)
-            });
-            if drop.is_none() {
+            // Return the paid program to the acting player, not onto the station's
+            // ground-intake surface. Native inventory placement drops only overflow.
+            if !context.give(&stack) {
                 data.trains[index].schedule = Some(schedule);
                 if !write(world, &data) {
                     moddedmc_api::warn(
