@@ -202,7 +202,6 @@ impl Mod for AlexsCaves {
         galena::register(content, physics, registry)?;
         ores::register(content, physics, light, registry)?;
         catalog::register(content, physics, light, items, registry)?;
-        sea_staff::register(registry)?;
         abyssmarine::register(content, physics, registry)?;
         ambersol::register(content, physics, light, registry)?;
         dinosaur_chops::register(content, physics, registry)?;
