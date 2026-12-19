@@ -2441,7 +2441,7 @@ The suite also checks the selected machine inputs and outputs against available 
 
 ## Import sequenced assembly recipes
 
-Select the released `create:sequenced_assembly` serializer, not just a directory name. The recipe importer translates the old `transitionalItem` and nested `{item: ...}` result spellings along with modern stacks. It keeps weighted final outputs (for example 120, not a 100% roll), stage order, whole item predicates, the source's tool-retention flag, fluid units and the declared external stage parameters. Unknown processors, ambiguous field aliases and unsupported item NBT stay in review. Ordinary loader conditions still apply; optional track materials are not made unconditional.
+Select the released `create:sequenced_assembly` serializer, not just a directory name. The recipe importer translates the old `transitionalItem` and nested `{item: ...}` result spellings along with modern stacks. It keeps weighted final outputs (for example 120, not a 100% roll), stage order, whole item predicates, the source's tool-retention flag, fluid units and the declared external stage parameters. Unknown processors, ambiguous field aliases, unsupported item NBT and empty final pools stay in review; empty-pool consumption is not implemented. Ordinary loader conditions still apply; optional track materials are not made unconditional.
 
 For example, run against an existing exact local archive:
 

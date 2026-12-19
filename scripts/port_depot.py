@@ -39,8 +39,9 @@ def normalize_assembly(value, bucket, conditions):
         raise ValueError("review sequenced assembly fields, steps or loops")
     fields["transitional_item"] = item_stack(fields["transitional_item"])
     fields["results"] = [item_stack(raw, final=True) for raw in fields["results"]]
-    if not any(stack.get("chance", 1) > 0 for stack in fields["results"]):
-        raise ValueError("no positive assembly output weight")
+    # ProcessingOutput uses ExtraCodecs.POSITIVE_FLOAT here; the weights do not sum to one.
+    if any(stack.get("chance", 1) <= 0 for stack in fields["results"]):
+        raise ValueError("assembly output weight must be positive")
 
     shapes = {"create:pressing": (1, set()), "create:cutting": (1, {"processing_time"}),
               "create:deploying": (2, {"keep_held_item"}), "create:filling": (2, set()),

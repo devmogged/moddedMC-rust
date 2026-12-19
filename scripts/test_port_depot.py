@@ -38,7 +38,7 @@ class DepotTest(unittest.TestCase):
         tesla = dict(zero, type="createaddition:charging", energy=0, max_charge_rate=0)
         self.assertEqual(port_jar.target_recipe(dict(source, sequence=[zero, tesla]))["sequence"], [zero, tesla])
         for bad in (dict(source, transitional_item=mid), dict(source, loops=0),
-                    dict(source, results=[dict(output, chance=0)]),
+                    dict(source, results=[output, dict(output, chance=0)]),
                     dict(source, transitionalItem=dict(mid, nbt="{}")),
                     dict(source, sequence=[dict(step, type="unknown:processor")]),
                     dict(source, sequence=[dict(step, keep_held_item=True)]),
