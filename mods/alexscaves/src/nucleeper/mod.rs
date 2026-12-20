@@ -10,12 +10,11 @@ use moddedmc_api::{
     content::{Content, World, WorldExtension},
     effects::{self, SOUND_HOSTILE},
     entities::{self, EntitiesExtension, Entity},
-    equipment,
     interaction::{self, InteractionExtension, UseMob, UseResult},
     mob_ai::{
         self, Goal, MobAi, MobAiExtension, NativeGoal, NearestTarget, StatefulGoal, goal_control,
     },
-    mobs, tags,
+    mobs, stacks, tags,
 };
 
 pub(crate) mod blast;
@@ -46,7 +45,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mobs::require_lifecycle()?;
     effects::require()?.require_entity_sound()?;
     interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
-    equipment::require_hand_wear()?;
+    stacks::require()?.require_damage()?;
     tags::require()?;
     blast::require(content)
 }
@@ -138,11 +137,19 @@ fn with_live(world: World<'_>, mob: Entity<'_>, update: impl FnOnce(&mut Live)) 
     };
     let mut all = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
     let (last, current) = all.entry(key).or_default();
+    // A resumed chase or flee runs before the body hook; it must not
+    // carry an old trigger or final animation from an inactive chunk.
+    if now.saturating_sub(*last) > 2 {
+        *current = Live::default();
+    }
     *last = now;
     update(current);
 }
 
 fn arm(world: World<'_>, mob: Entity<'_>) {
+    if mob.flags() & ENTITY_ALIVE == 0 {
+        return;
+    }
     let mut was_armed = false;
     with_live(world, mob, |live| {
         was_armed = live.active();
@@ -164,7 +171,7 @@ pub(crate) fn accepted_lightning(mob: Entity<'_>, source: &str) {
 }
 
 pub(crate) fn ignite(event: &mut UseMob<'_>) -> UseResult {
-    let (Some(mob), Some(player), Ok(tags), Some(stack)) =
+    let (Some(mob), Some(_player), Ok(tags), Some(stack)) =
         (event.mob, event.player, tags::require(), event.stack.read())
     else {
         return UseResult::Pass;
@@ -181,10 +188,17 @@ pub(crate) fn ignite(event: &mut UseMob<'_>) -> UseResult {
         return UseResult::Pass;
     }
     if !event.creative {
-        let Ok(wear) = equipment::require_hand_wear() else {
+        // Mob use already owns this hand's transaction. Native damage does
+        // the single Unbreaking/break calculation on the staged stack.
+        let Some(worn) = stacks::require()
+            .ok()
+            .and_then(|stacks| stacks.damage(&stack, 1))
+        else {
             return UseResult::Fail;
         };
-        wear.damage(player, event.main_hand, &stack, 1);
+        if !event.stack.write(&worn) {
+            return UseResult::Fail;
+        }
     }
     arm(event.world, mob);
     if let (Ok(native), Some(at)) = (effects::require(), mob.view()) {
@@ -205,6 +219,12 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     else {
         return;
     };
+    if mob.flags() & ENTITY_ALIVE == 0 {
+        LIVE.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&key);
+        return;
+    }
     let mut saved = Saved::read(mob);
     if saved.charged
         && mob.age().is_some_and(|age| age % 150 == 0)
@@ -301,6 +321,7 @@ impl StatefulGoal for Pursue {
 #[derive(Default)]
 struct Flee {
     chosen: Option<(i32, [f64; 3])>,
+    sprinting: bool,
 }
 
 fn squared(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -351,6 +372,7 @@ impl StatefulGoal for Flee {
             return false;
         }
         self.chosen = Some((id, next));
+        self.sprinting = false;
         true
     }
     fn start(&mut self, _: World<'_>, mob: Entity<'_>) {
@@ -364,12 +386,29 @@ impl StatefulGoal for Flee {
         self.chosen.is_some() && mob_ai::require().is_ok_and(|ai| ai.navigating(mob))
     }
     fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
-        if self.chosen.is_some()
-            && let Some(now) = world.game_time()
+        let (Some((cat, next)), Some(now)) = (self.chosen, world.game_time()) else {
+            return;
+        };
+        with_live(world, mob, |state| {
+            state.scare_until = Some(now.saturating_add(20))
+        });
+        let sprinting = mob.view().is_some_and(|own| {
+            entities::require().is_ok_and(|api| {
+                api.with_entity(world, cat, |raycat| {
+                    raycat
+                        .view()
+                        .is_some_and(|view| squared(view.position, own.position) < 49.)
+                })
+                .unwrap_or(false)
+            })
+        });
+        if sprinting != self.sprinting
+            && let Ok(ai) = mob_ai::require()
         {
-            with_live(world, mob, |state| {
-                state.scare_until = Some(now.saturating_add(20))
-            });
+            self.sprinting = sprinting;
+            if !ai.walk_to(mob, next, if sprinting { 1.2 } else { 1. }) {
+                self.chosen = None;
+            }
         }
     }
     fn stop(&mut self, _: World<'_>, mob: Entity<'_>) {

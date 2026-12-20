@@ -251,8 +251,12 @@ impl Siren {
         let changed = active != self.active;
         if changed {
             self.active = active;
-            world.update_comparator_output(pos);
             self.full_volume_at = (active && !self.just_loaded).then_some(self.age + FADE_TICKS);
+        }
+        if changed || self.just_loaded {
+            // A saved wire can still reflect an ephemeral alarm from before
+            // shutdown. Reconcile it with the actual loaded sources once.
+            world.update_comparator_output(pos);
         }
         self.just_loaded = false;
         let at_full = self.full_volume_at == Some(self.age);
