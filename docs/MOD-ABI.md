@@ -9559,6 +9559,25 @@ before a protected cell changes and outside the ordinary mutation gate. The
 callback must complete the exact journaled replacement before returning true.
 Older protection callbacks still receive their original arguments.
 
+### Non-player secondary split (`moddedmc:non_player_break_split` v1)
+
+Optional ordinary native destruction callback operation. Pass the current
+`NonPlayerBreak` event and two to eight exact, loaded, face-connected cells of
+the clicked registered block kind. Exactly the clicked cell is removed to its
+native air/water replacement. Every survivor has its same block kind, exact
+incarnation and full old/new content data; unchanged cells can be read guards.
+An optional changed archive must already exist and belong to the same module.
+No player, remote world, item input, replacement vanilla block or archive
+creation is admitted. This does not change the old group-removal interface.
+
+Call once, without first asking the old event for loot. The Host evaluates
+the clicked cell's native loot, including the destruction context and block-drop
+gamerule. It accepts zero or one same-kind singleton shell, preserves its actual
+components, and refuses other results intact. Surviving cells, the optional
+changed archive and any deferred shell share the existing guarded decision.
+Failure after claiming this operation refuses the event; never retry or run
+a second break/drop path.
+
 ### Grouped block removal (`moddedmc:block_break_output` v1)
 
 The independent `moddedmc:block_break_output` v1 table provides
