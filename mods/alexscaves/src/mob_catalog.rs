@@ -14,9 +14,7 @@ pub(crate) fn logical_entity_id(entity: Entity<'_>) -> &'static str {
 // This SDK slot is module-wide, even though each kind registers it separately.
 pub(crate) fn before_hurt(_: World<'_>, mob: Entity<'_>, source: &str, _: f32) -> bool {
     match logical_entity_id(mob) {
-        crate::ferrouslime::ID | crate::watcher::ID | crate::underzealot::VESPER => {
-            source != "minecraft:fall"
-        }
+        crate::ferrouslime::ID | crate::watcher::ID => source != "minecraft:fall",
         crate::forsaken::ID => crate::forsaken::before_hurt(mob, source),
         _ => true,
     }

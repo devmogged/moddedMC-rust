@@ -60,7 +60,6 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     let missing = |_| RegistrationError::InvalidDefinition;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, VESPER)?;
-    ai.on_hurt(reg, VESPER, crate::mob_catalog::before_hurt)?;
     ai.configure_navigator(reg, VESPER, MobNavigator::Flying)?;
     let native = mob_ai::require_goals().map_err(missing)?;
     native.add(reg, VESPER, 0, NativeGoal::Swim)?;

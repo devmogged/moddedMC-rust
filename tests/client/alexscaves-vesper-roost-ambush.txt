@@ -1,0 +1,96 @@
+# Exact 2.0.2: walk into a naturally selected roost, then physically raise a shield.
+seed 12345
+area 10208 2 960 10255 25 1007
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 10208 960 10255 1007
+tick 30
+cmd execute if biome 10218 11 983 alexscaves:forlorn_hollows if loaded 10242 13 970
+expect ^Test passed$
+cmd fill 10209 2 974 10229 25 998 minecraft:stone
+cmd fill 10210 3 975 10228 24 997 minecraft:air
+cmd fill 10240 12 968 10245 17 973 minecraft:stone
+cmd fill 10241 13 969 10244 16 972 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 10242.5 13 970.5
+client wait_position {"pos":[10242.5,13,970.5],"tolerance":0.2}
+client wait_chunks
+cmd execute unless entity @e[type=alexscaves:vesper]
+expect ^Test passed$
+cmd gamerule minecraft:spawn_mobs true
+tick 2400
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode spectator TestClient
+cmd execute at TestClient as @e[type=alexscaves:vesper,distance=..128] if data entity @s data."alexscaves:vesper_birth_ceiling" run tag @s add stock_roost
+cmd execute at TestClient run tag @e[tag=stock_roost,sort=nearest,limit=1] add ambush_vesper
+cmd execute if entity @e[type=alexscaves:vesper,tag=ambush_vesper]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:vesper,tag=!ambush_vesper] run kill @e[type=alexscaves:vesper,tag=!ambush_vesper]
+cmd execute if entity @e[type=alexscaves:gloomoth] run kill @e[type=alexscaves:gloomoth]
+cmd execute if entity @e[type=alexscaves:underzealot] run kill @e[type=alexscaves:underzealot]
+cmd execute if entity @e[type=alexscaves:corrodent] run kill @e[type=alexscaves:corrodent]
+cmd execute at @e[tag=ambush_vesper,limit=1] run fill ~-7 ~-7 ~-7 ~7 ~-7 ~7 minecraft:smooth_stone
+cmd execute at @e[tag=ambush_vesper,limit=1] run fill ~-7 ~-6 ~-7 ~7 ~1 ~7 minecraft:air
+cmd execute as @e[tag=ambush_vesper,limit=1] at @s unless block ~ ~1.8 ~ minecraft:air unless block ~ ~1.8 ~ minecraft:cave_air if data entity @s data."alexscaves:vesper_birth_ceiling"
+expect ^Test passed$
+cmd execute at @e[tag=ambush_vesper,limit=1] positioned ~5 ~-6.35 ~ run tp TestClient ~ ~ ~ 90 0
+client wait_chunks
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd gamemode survival TestClient
+tick 35
+cmd data get entity @e[tag=ambush_vesper,limit=1] data."alexscaves:vesper_birth_ceiling"
+expect following entity data: \[B;
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+client-step 30 move {"direction":"forward","ticks":24}
+tick 50
+cmd data get entity @e[tag=ambush_vesper,limit=1] data."alexscaves:vesper_birth_ceiling"
+expect Found no elements matching
+client assert_sound {"id":"alexscaves:vesper_scream","since_tick":0}
+client assert_sound {"id":"alexscaves:vesper_flap","since_tick":0}
+cmd data get entity TestClient Health
+expect data: (?:17|14)(?:\.0)?f$
+cmd execute at TestClient run tp TestClient ~ ~ ~ facing entity @e[tag=ambush_vesper,limit=1] eyes
+client screenshot {"name":"vesper-wild-ambush-after-entering-the-roost-column"}
+cmd kill @e[tag=ambush_vesper]
+# Independent night arena. Only this second actor has an authored starting pose.
+cmd time set midnight
+cmd gamemode spectator TestClient
+cmd forceload add 1024 1024 1055 1039
+tick 30
+cmd fill 1025 215 1025 1054 215 1038 minecraft:smooth_stone
+cmd fill 1026 216 1026 1053 236 1037 minecraft:air
+cmd tp TestClient 1032.5 216 1030.5 270 0
+client wait_position {"pos":[1032.5,216,1030.5],"tolerance":0.2}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd effect give TestClient minecraft:instant_health 1 6 true
+tick 1
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+cmd item replace entity TestClient hotbar.0 with minecraft:shield[minecraft:damage=100] 1
+client hotbar_select {"slot":0}
+client-step 10 use {"phase":"hold","ticks":1}
+cmd summon alexscaves:vesper 1034.7 216 1030.5 {Tags:["shield_vesper"],PersistenceRequired:1b,NoAI:1b}
+cmd attribute @e[tag=shield_vesper,limit=1] minecraft:attack_damage modifier add moddedmc:bite_control 2 add_value
+cmd attribute @e[tag=shield_vesper,limit=1] minecraft:attack_damage get
+expect value of attribute .* is 5(?:\.0)?$
+cmd data merge entity @e[tag=shield_vesper,limit=1] {NoAI:0b}
+tick 34
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect data: (?:110|120)$
+cmd execute if entity @e[tag=shield_vesper] unless entity @e[tag=shield_vesper,nbt={NoGravity:1b}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"vesper-grounded-after-raised-shield"}
+client-step 12 use {"phase":"release","ticks":1}
+client assert_no_render_errors
+stop

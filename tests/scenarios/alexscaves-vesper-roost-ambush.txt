@@ -80,6 +80,15 @@ await-cmd 10 data: 110$ && data get entity delver Inventory[{Slot:0b}].component
 await-cmd 7 data: 20(?:\.0)?f$ && data get entity delver Health
 await-cmd 5 ^Test passed$ && execute if entity @e[tag=shield_vesper] unless entity @e[tag=shield_vesper,nbt={NoGravity:1b}]
 cmd kill @e[tag=shield_vesper]
+# A nearer vanilla Bat carrier is not the released quarry. The real registered
+# Gloomoth is eligible here without making a light-attraction or kill claim.
+cmd gamemode spectator delver
+cmd summon minecraft:bat 1034.6 216 1030.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["vanilla_bat_control"]}
+cmd summon alexscaves:gloomoth 1035.5 216 1030.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["real_gloomoth_quarry"]}
+await-cmd 7 data: 4(?:\.0)?f$ && data get entity @e[tag=real_gloomoth_quarry,limit=1] Health
+cmd summon alexscaves:vesper 1034.0 216 1030.5 {PersistenceRequired:1b,Tags:["moth_hunting_vesper"]}
+await-cmd 20 data: 1(?:\.0)?f$ && data get entity @e[tag=real_gloomoth_quarry,limit=1] Health
+await-cmd 7 data: 6(?:\.0)?f$ && data get entity @e[tag=vanilla_bat_control,limit=1] Health
 reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
 bot quit
 stop
