@@ -67,10 +67,10 @@ pub(super) unsafe extern "C" fn attach(
     {
         return false;
     }
-    // SAFETY: the SDK borrows this bounded descriptor array synchronously.
     let nodes = if count == 0 {
         &[]
     } else {
+        // SAFETY: non-null for this nonzero bounded count; the SDK borrows the initialized array through this call.
         unsafe { std::slice::from_raw_parts(nodes, count) }
     };
     with_view(player, kind, inventory, |menu| {
