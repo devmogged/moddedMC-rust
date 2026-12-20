@@ -48,17 +48,46 @@ bot use 1026 100 1025
 wait 0.5
 bot inventory-click 48 left
 wait 0.5
+# Four ghosts unlock scrolling a row in 3.2.1. They cost no physical samples.
 bot inventory-click 82 left
 wait 0.3
 bot inventory-click 0 left
 wait 0.3
+bot inventory-click 1 left
+wait 0.3
+bot inventory-click 2 left
+wait 0.3
+bot inventory-click 3 left
+wait 0.3
+bot expect slot 43 minecraft:arrow 1
+bot inventory-click 43 left
+wait 0.3
+# Visible input 7 is the real tenth ingredient; the same sample is still carried.
+bot inventory-click 6 left
+wait 0.3
 bot inventory-click 82 left
 wait 0.3
 bot inventory-click 83 left
 wait 0.3
-bot inventory-click 9 left
+bot inventory-click 15 left
 wait 0.3
 bot inventory-click 83 left
+wait 0.3
+bot inventory-click 42 left
+wait 0.3
+bot inventory-click 0 shift-left
+wait 0.3
+bot inventory-click 1 shift-left
+wait 0.3
+bot inventory-click 2 shift-left
+wait 0.3
+bot inventory-click 3 shift-left
+wait 0.3
+await-cmd 8 minecraft:birch_log"\s*$ && data get block 1026 100 1025 refinedstorage_processing_editor.inputs[9].id
+await-cmd 8 minecraft:charcoal"\s*$ && data get block 1026 100 1025 refinedstorage_processing_editor.outputs[9].id
+await-cmd 8 ^Test passed$ && execute unless data block 1026 100 1025 refinedstorage_processing_editor.inputs[0].id
+bot expect slot 43 minecraft:arrow 1
+bot inventory-click 43 left
 wait 0.3
 bot inventory-click 49 left
 wait 0.5
@@ -70,13 +99,13 @@ bot inventory-click 49 left
 wait 0.5
 # Amount confirmation in the released AlternativesScreen sends checked tags again.
 # Exactly two stored birch wood, not the absent birch-log sample, must feed this recipe.
-bot inventory-click 0 left
+bot inventory-click 6 left
 wait 0.4
 bot expect slot 4 minecraft:birch_log 1
 bot inventory-click 6 left
 wait 0.4
 bot inventory-click 49 left
-await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_processing_editor.inputs[{id:"minecraft:birch_log",count:2}] if data block 1026 100 1025 refinedstorage_processing_editor.alternatives[0][0]
+await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_processing_editor.inputs[{id:"minecraft:birch_log",count:2}] if data block 1026 100 1025 refinedstorage_processing_editor.alternatives[9][0]
 bot inventory-close
 cmd item replace entity tester hotbar.1 with minecraft:air
 await Replaced a slot on tester
@@ -104,6 +133,58 @@ cmd data get block 1025 102 1025 Items[0].id
 wait 0.5
 expect minecraft:birch_wood
 await-cmd 10 ^Test passed$ && execute if data block 1025 102 1025 Items[{id:"minecraft:birch_wood",count:2}]
+# A recipe without a physical input is not an encodable Processing Pattern.
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 46 left
+wait 0.4
+bot inventory-close
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.4
+expect Processing Pattern needs an input
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+# Reopen a previously saved large matrix with its ingredient selection near
+# the end. The player's two actual clicks, not setup, mint both last ghosts.
+cmd data modify block 1026 100 1025 refinedstorage_processing_editor.inputs[78] set value {id:"minecraft:birch_log",count:1}
+await Modified block data of 1026, 100, 1025
+cmd data modify block 1026 100 1025 refinedstorage_processing_editor.selected set value 78
+await Modified block data of 1026, 100, 1025
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.1 with minecraft:birch_wood
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:charcoal
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 49 left
+wait 0.4
+bot expect slot 42 minecraft:arrow 1
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 8 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 83 left
+wait 0.3
+bot inventory-click 17 left
+wait 0.3
+bot inventory-click 83 left
+wait 0.3
+bot inventory-close
+await-cmd 10 minecraft:birch_wood"\s*$ && data get block 1026 100 1025 refinedstorage_processing_editor.inputs[80].id
+await-cmd 10 minecraft:charcoal"\s*$ && data get block 1026 100 1025 refinedstorage_processing_editor.outputs[80].id
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:birch_wood",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:charcoal",count:1}]
 reject (?i)panicked|\[bot\] error:
 bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 20 minecraft:birch_wood"\s*$ && data get block 1026 100 1025 refinedstorage_processing_editor.inputs[80].id
+await-cmd 10 minecraft:charcoal"\s*$ && data get block 1026 100 1025 refinedstorage_processing_editor.outputs[80].id
+reject (?i)panicked|trapped|failed to register
 stop
