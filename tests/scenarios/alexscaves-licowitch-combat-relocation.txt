@@ -11,6 +11,12 @@ cmd fill 1025 215 1025 1054 215 1038 minecraft:smooth_stone
 cmd fill 1026 216 1026 1053 235 1037 minecraft:air
 cmd fill 1040 215 1025 1040 233 1038 minecraft:stone
 cmd fill 1040 217 1026 1040 217 1037 minecraft:air
+# Same protected Survival eye level as the actual Java fixture.
+cmd fill 1042 216 1028 1042 220 1034 minecraft:stone
+cmd fill 1042 217 1029 1042 217 1033 minecraft:air
+cmd fill 1048 216 1028 1048 220 1034 minecraft:stone
+cmd fill 1043 216 1028 1047 220 1028 minecraft:stone
+cmd fill 1043 216 1034 1047 220 1034 minecraft:stone
 botstart runner
 await 30 \[bot\] joined as runner
 bot physics manual
