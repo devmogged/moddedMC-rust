@@ -1,0 +1,98 @@
+# 3.2.1: a real empty-cursor Control-click on a stored, craftable fluid previews (never pays).
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setworldspawn 0 150 3
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock 2 150 0 minecraft:cauldron
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:1000L},{id:"minecraft:water",amount:1250L}]}}
+cmd setblock -1 150 1 refinedstorage:grid
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:lava",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],outputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+tick 30
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":28}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+cmd item replace entity TestClient hotbar.7 with minecraft:bucket
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}]
+expect ^Test passed$
+client camera {"pos":[-0.5,150,3.5],"yaw":180,"pitch":28}
+client look_at {"pos":[-0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,1]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:lava: 1000 mB"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"minecraft:water: 1250 mB"}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+# The first row has real stock and a real empty bucket available, but no recipe.
+client-step 12 screen_click {"dx":-72,"dy":-84,"button":0,"control":true}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lava_bucket"}
+# The second, stored result has an installed recipe. Ctrl opens a new preview, not a withdrawal.
+client-step 12 screen_click {"dx":-54,"dy":-84,"button":0,"control":true}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1000 mB"}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client screenshot {"name":"refined-grid-paid-water-crafting-preview"}
+cmd execute if block 2 150 0 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1250L}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}]
+expect ^Test passed$
+# Removing the existing water exposes the same craftable-only result (zero actual fluid).
+client-step 10 close_screen
+cmd data remove block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}]
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: Craftable"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:water_bucket"}
+client-step 10 slot_click {"slot":6,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 2000 mB"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:barrier"}
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+cmd execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if block 2 150 0 minecraft:cauldron if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+expect ^Test passed$
+client-step 10 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1000 mB"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Fluid storage - page 1 / 1"}
+tick 40
+cmd execute if block 2 150 0 minecraft:lava_cauldron if data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+cmd execute if block 2 150 0 minecraft:lava_cauldron if data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data block -1 150 0 refinedstorage_storage_block.fluids[0]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop
