@@ -37,8 +37,8 @@ cmd tp tester 0.5 150 3.5 180 28
 await 10 \[bot\] teleported to .*3\.5
 bot hotbar 0
 bot use 0 150 1 south
-bot expect inventory-within 8 slot 0 minecraft:apple 32
-await 8 \[bot\] expect inventory ok slot 0 apple 32
+bot expect inventory-within 8 slot 2 minecraft:apple 32
+await 8 \[bot\] expect inventory ok slot 2 apple 32
 bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
 bot inventory-click 48 left
 bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
