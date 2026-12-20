@@ -190,13 +190,37 @@ cmd item replace entity plumber hotbar.5 with sophisticatedstorage:copper_tank
 bot hotbar 5
 bot place 2052 100 2052 up
 await-cmd 10 \bSS_PAID_COLUMN$ && execute if block 2052 100 2052 sophisticatedstorage:copper_tank[form=bottom] if block 2052 101 2052 sophisticatedstorage:copper_tank[form=top] unless data entity plumber Inventory[{id:"sophisticatedstorage:copper_tank"}] run say SS_PAID_COLUMN
-# Start just below the released 12,000 mB per Copper segment. The paid
-# carried bucket must publish both new physical amounts together.
-cmd data merge block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:11750}}
+# A paid lava bucket is really in the ordinary column: water must not
+# replace it, nor should a refused transfer place the bank on the ground.
+cmd item replace entity plumber hotbar.5 with minecraft:lava_bucket
+bot hotbar 5
+bot use 2052 100 2052 north
+await-cmd 10 \bSS_COLUMN_LAVA_PAID$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:lava",amount:1000}} if data entity plumber Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] run say SS_COLUMN_LAVA_PAID
 bot hotbar 1
 bot input sneak
 bot action sophisticatedstorage:tank_next_mode pressed
 await-cmd 10 \bSS_COLUMN_DISPENSE$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}] run say SS_COLUMN_DISPENSE
+bot input none
+bot use 2052 101 2052 north
+wait 0.5
+await-cmd 10 \bSS_COLUMN_NO_MIX$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:lava",amount:1000}} unless data block 2052 101 2052 tankFluid.amount if block 2052 101 2051 minecraft:air if data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say SS_COLUMN_NO_MIX
+bot hotbar 5
+bot use 2052 101 2052 north
+await-cmd 10 \bSS_COLUMN_LAVA_BACK$ && execute if data entity plumber Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] unless data block 2052 100 2052 tankFluid.amount run say SS_COLUMN_LAVA_BACK
+# Put the recovered control bucket aside before testing the home bank's
+# independent single lava payout later in the same playthrough.
+cmd setblock 2051 100 2049 minecraft:barrel
+bot hotbar 4
+bot use 2051 100 2049 up
+bot expect inventory-within 10 slot 59 minecraft:lava_bucket 1
+bot inventory-click 59 shift-left
+bot expect inventory-within 10 slot 0 minecraft:lava_bucket 1
+bot inventory-close
+await-cmd 10 \bSS_COLUMN_LAVA_SAVED$ && execute if data block 2051 100 2049 Items[{id:"minecraft:lava_bucket",count:1}] unless data entity plumber Inventory[{Slot:5b,id:"minecraft:lava_bucket"}] run say SS_COLUMN_LAVA_SAVED
+# Start just below the released 12,000 mB per Copper segment. The paid
+# carried bucket must publish both new physical amounts together.
+cmd data merge block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:11750}}
+bot hotbar 1
 bot input none
 cmd gamemode adventure plumber
 bot use 2052 101 2052 north
