@@ -163,6 +163,48 @@ pub(super) fn filter_page(slot: usize, start: usize) -> u8 {
     }
 }
 
+/// Page turns keep the same physical upgrade slot; the open path additionally
+/// checks the actual installed wrapper and its configured filter count.
+pub(super) fn turn_page(page: u8, slot: usize, tag: u64) -> Option<u8> {
+    let start = page_start(page);
+    let next = match tag {
+        PREVIOUS => start.checked_sub(PAGE_SLOTS)?,
+        NEXT => start
+            .checked_add(PAGE_SLOTS)
+            .filter(|v| *v < MAX_FILTER_SLOTS)?,
+        _ => return None,
+    };
+    Some(filter_page(slot, next))
+}
+
+pub(super) fn worn_rule_control(page: u8, tag: u64) -> bool {
+    if matches!(tag, MATCH_ALL | MATCH_DURATION | MATCH_AMPLIFIER) {
+        return true;
+    }
+    let start = page_start(page) as u64;
+    [CONDITION, LOWER_HEALTH, RAISE_HEALTH]
+        .into_iter()
+        .any(|base| {
+            let end = (start + PAGE_SLOTS as u64).min(MAX_FILTER_SLOTS as u64);
+            (base + start..base + end).contains(&tag)
+        })
+}
+
+/// A ghost edit refreshes without closing the screen or returning its cursor.
+/// Keep the binding for each possible rule position stable through that edit.
+/// Only present controls receive icons; edit() rejects empty rules or a health
+/// adjustment on anything but Hurt.
+pub(super) fn rule_bindings(count: usize, start: usize) -> impl Iterator<Item = (u8, u64)> {
+    (start..count.min(start + PAGE_SLOTS)).flat_map(move |index| {
+        let local = (index - start) as u8;
+        [
+            (9 + local, CONDITION + index as u64),
+            (18 + local, LOWER_HEALTH + index as u64),
+            (27 + local, RAISE_HEALTH + index as u64),
+        ]
+    })
+}
+
 pub(super) fn set_template(
     filter: &mut filters::Filter,
     slot: usize,
@@ -421,7 +463,7 @@ enum Kind {
 
 impl Kind {
     fn of(raw: &[u8]) -> Option<Self> {
-        if !processing::safe_stack(raw) {
+        if !processing::alchemy_stack(raw) {
             return None;
         }
         match item_id(raw)?.as_str() {

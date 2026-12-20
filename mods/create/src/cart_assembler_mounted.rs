@@ -30,6 +30,8 @@ use crate::{
     },
 };
 
+pub(crate) mod portable;
+
 type CartId = [u8; 16];
 
 static SAVE: OnceLock<(SavedData, Minecarts, Key)> = OnceLock::new();
@@ -55,6 +57,7 @@ struct Pending {
     seen: HashSet<(Pos, CartId)>,
     ordered: Vec<Passage>,
     settled: HashSet<CartId>,
+    refresh: bool,
 }
 
 impl Pending {
@@ -123,6 +126,8 @@ struct Load {
     from_heading: u8,
     #[serde(default)]
     mode: Mode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    placed_heading: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     capture: Option<i64>,
     blocks: Blocks,
@@ -330,7 +335,11 @@ impl Load {
         &self,
         cart: Entity<'_>,
     ) -> Option<(Orientation, Option<crate::mounted_contacts::Actors>)> {
-        let initial = Orientation::new(self.from_heading);
+        let initial_heading = self.placed_heading.unwrap_or(self.from_heading);
+        if initial_heading > 3 || self.from_heading > 3 {
+            return None;
+        }
+        let initial = Orientation::new(initial_heading);
         let Some(bytes) = cart.data(POSE) else {
             return Some((initial, None));
         };
@@ -674,10 +683,30 @@ impl MountedCarts {
         let Some((_, archive)) = read(world) else {
             return false;
         };
-        self.rides
-            .extend(archive.loads.into_iter().filter_map(|load| {
-                (load.dimension == dimension).then(|| (load.cart, Ride::new(load)))
-            }));
+        // A successful portable placement publishes a new UUID in the saved owner.
+        // Reconcile projections only: never rebuild a live ride or debit cargo here.
+        let present: HashSet<_> = archive
+            .loads
+            .iter()
+            .filter(|load| load.dimension == dimension)
+            .map(|load| load.cart)
+            .collect();
+        self.rides.retain(|id, ride| {
+            if present.contains(id) {
+                return true;
+            }
+            ride.clear(world);
+            false
+        });
+        for load in archive
+            .loads
+            .into_iter()
+            .filter(|l| l.dimension == dimension)
+        {
+            self.rides
+                .entry(load.cart)
+                .or_insert_with(|| Ride::new(load));
+        }
         self.loaded = true;
         true
     }
@@ -717,6 +746,7 @@ impl MountedCarts {
             origin: [anchor.x, anchor.y, anchor.z],
             from_heading: heading,
             mode,
+            placed_heading: None,
             capture: Some(capture_tick),
             blocks: body.blocks,
         };
@@ -809,6 +839,7 @@ impl MountedCarts {
             return;
         }
         let notices = passages(world);
+        self.loaded &= !notices.refresh;
         if self.loaded && self.rides.is_empty() && notices.ordered.is_empty() {
             return;
         }
@@ -903,6 +934,9 @@ impl MountedCarts {
                 .unwrap_or(false);
             if !seen && ride.position.take().is_some() {
                 ride.clear(world);
+                // Unload and portable pickup both hide a once-visible actor. Only
+                // the committed archive distinguishes cold cargo from a retired ride.
+                self.loaded = false;
             }
         }
     }
@@ -955,6 +989,7 @@ mod tests {
                 origin: [-2571, 102, 2570],
                 from_heading: 3,
                 mode: Mode::Locked,
+                placed_heading: None,
                 capture: Some(410),
                 blocks: Blocks::default(),
             }],

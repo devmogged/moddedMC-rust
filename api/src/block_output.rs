@@ -186,23 +186,8 @@ impl NonPlayerBreakSplit {
         if !(2..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len()) {
             return false;
         }
-        let cells: Vec<_> = cells
-            .iter()
-            .map(|cell| abi::OutputCellEdit {
-                position: cell.position,
-                state: cell.state,
-                incarnation: cell.incarnation,
-                expected: abi::Str::new(cell.expected.unwrap_or_default()),
-                replacement_state: cell.replacement_state,
-                replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
-            })
-            .collect();
-        let archive = archive.map(|edit| abi::OutputArchiveEdit {
-            key: edit.key.0,
-            expected_present: edit.expected.is_some(),
-            expected: abi::Str::new(edit.expected.unwrap_or_default()),
-            replacement: abi::Str::new(edit.replacement),
-        });
+        let cells: Vec<_> = cells.iter().map(split_cell).collect();
+        let archive = archive.map(raw_archive);
         // SAFETY: the real callback and all edit descriptors are borrowed for this call only.
         unsafe {
             (self.0.split)(
@@ -216,6 +201,58 @@ impl NonPlayerBreakSplit {
         }
     }
 }
+fn split_cell(cell: &CellEdit<'_>) -> abi::OutputCellEdit {
+    abi::OutputCellEdit {
+        position: cell.position,
+        state: cell.state,
+        incarnation: cell.incarnation,
+        expected: abi::Str::new(cell.expected.unwrap_or_default()),
+        replacement_state: cell.replacement_state,
+        replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct PlayerBreakSplit(&'static abi::PlayerBreakSplitV1);
+
+pub fn require_player_split() -> Result<PlayerBreakSplit, InterfaceUnavailable> {
+    // SAFETY: the named v1 table is negotiated as a complete prefix.
+    unsafe { crate::require_interface(abi::PLAYER_BREAK_SPLIT, 1) }.map(PlayerBreakSplit)
+}
+
+impl PlayerBreakSplit {
+    /// Split the clicked cell from its face-connected same-kind survivors during
+    /// its original permitted player mining callback. The host owns loot and the
+    /// selected tool; this operation never takes caller-supplied drops or wear.
+    /// Any unsupported tool/loot or changed input refuses the entire decision.
+    pub fn split(
+        self,
+        event: &PlayerBreak<'_>,
+        cells: &[CellEdit<'_>],
+        archive: Option<ArchiveEdit<'_>>,
+    ) -> bool {
+        if !(2..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len()) {
+            return false;
+        }
+        let cells: Vec<_> = cells.iter().map(split_cell).collect();
+        let archive = archive.map(raw_archive);
+        // SAFETY: these handles and descriptors are borrowed only for this call.
+        unsafe {
+            (self.0.split)(
+                event.world.raw(),
+                event.player.raw(),
+                event.position,
+                event.state,
+                cells.as_ptr(),
+                cells.len(),
+                archive
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+}
+
 static NON_PLAYER_BREAK: OnceLock<NonPlayerBreakCallback> = OnceLock::new();
 
 unsafe extern "C" fn non_player_break(raw: *const abi::NonPlayerBreakContext) -> i32 {

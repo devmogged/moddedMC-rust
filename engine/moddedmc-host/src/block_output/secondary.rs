@@ -132,18 +132,65 @@ fn settle(
     edits: &[OutputCellEdit],
     raw_archive: Option<&OutputArchiveEdit>,
 ) -> Option<()> {
-    let kind = request.state.to_block();
+    let plan = prepare(
+        request.world,
+        request.position,
+        request.state,
+        edits,
+        raw_archive,
+    )?;
+    let drops = if request.drop_items && request.world.level_info.load().game_rules.block_drops {
+        request.collect_drops_at(request.position, request.state)?
+    } else {
+        Vec::new()
+    };
+    let plans = plan.ground(request.world, request.position, drops)?;
+    block::settle_break_output(request.world, &plan.cells, plan.archive, &plans).ok()
+}
+
+pub(super) struct Prepared {
+    pub(super) cells: Vec<block::CellSettlement>,
+    pub(super) archive: Option<Edit>,
+    shell: u16,
+}
+
+impl Prepared {
+    pub(super) fn ground(
+        &self,
+        world: &pumpkin_core::world::World,
+        pos: pumpkin_util::math::position::BlockPos,
+        drops: Vec<pumpkin_data::item_stack::ItemStack>,
+    ) -> Option<Vec<crate::menu_checkpoint::DropPlan>> {
+        // An unsupported extra loot result aborts rather than silently dropping paid goods.
+        if drops.len() > 1
+            || drops
+                .iter()
+                .any(|s| s.item.id != self.shell || s.item_count != 1)
+        {
+            return None;
+        }
+        super::native_block_drops(world, &pos, drops)
+    }
+}
+
+pub(super) fn prepare(
+    world: &pumpkin_core::world::World,
+    pos: pumpkin_util::math::position::BlockPos,
+    state: pumpkin_data::BlockStateId,
+    edits: &[OutputCellEdit],
+    raw_archive: Option<&OutputArchiveEdit>,
+) -> Option<Prepared> {
+    let kind = state.to_block();
     let owner = content::block_owner(kind)?;
-    let clicked = content::abi_pos(request.position);
+    let clicked = content::abi_pos(pos);
     let positions: Vec<_> = edits.iter().map(|e| e.position).collect();
     if !connected(&positions, clicked) || kind.item_id == 0 {
         return None;
     }
     {
-        let border = request.world.worldborder.try_lock().ok()?;
+        let border = world.worldborder.try_lock().ok()?;
         if positions.iter().any(|p| {
-            !border.contains_block(p.x, p.z)
-                || !request.world.is_in_build_limit(content::block_pos(*p))
+            !border.contains_block(p.x, p.z) || !world.is_in_build_limit(content::block_pos(*p))
         }) {
             return None;
         }
@@ -152,12 +199,12 @@ fn settle(
         .iter()
         .map(|e| {
             if e.position == clicked {
-                if e.state != request.state.as_u32() || e.incarnation == 0 || e.expected.len == 0 {
+                if e.state != state.as_u32() || e.incarnation == 0 || e.expected.len == 0 {
                     return None;
                 }
                 block::decode_break_output_removal(e)
             } else {
-                block::decode_break_survivor(e, request.state)
+                block::decode_break_survivor(e, state)
             }
         })
         .collect::<Option<Vec<_>>>()?;
@@ -165,25 +212,14 @@ fn settle(
         Some(raw) => Some(owned_archive(raw, owner)?),
         None => None,
     };
-    if !block::break_preimages_match(request.world, &cells) {
+    if !block::break_preimages_match(world, &cells) {
         return None;
     }
-    let drops = if request.drop_items && request.world.level_info.load().game_rules.block_drops {
-        request.collect_drops_at(request.position, request.state)?
-    } else {
-        Vec::new()
-    };
-    // This operation only owns an ordinary shell, not a table of rewards.
-    // Refuse an unsupported loot result intact rather than silently trimming it.
-    if drops.len() > 1
-        || drops
-            .iter()
-            .any(|s| s.item.id != kind.item_id || s.item_count != 1)
-    {
-        return None;
-    }
-    let plans = super::native_block_drops(request.world, &request.position, drops)?;
-    block::settle_break_output(request.world, &cells, archive, &plans).ok()
+    Some(Prepared {
+        cells,
+        archive,
+        shell: kind.item_id,
+    })
 }
 
 fn connected(cells: &[Pos], clicked: Pos) -> bool {

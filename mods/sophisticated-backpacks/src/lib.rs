@@ -1589,8 +1589,13 @@ fn guest_tank_exchange(ctx: Context, tag: u64) -> bool {
     guest_resources(ctx) && tank::index(ctx.page).is_some() && tag == tank::EXCHANGE
 }
 
-fn guest_filter_page(page: u8) -> bool {
+fn guest_medical_root(ctx: Context) -> bool {
+    ctx.guest_holder.is_some() && ctx.placed.is_none() && ctx.parent.is_none() && ctx.link.is_none()
+}
+
+fn guest_filter_page(ctx: Context, page: u8) -> bool {
     (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES).contains(&page)
+        || guest_medical_root(ctx) && alchemy::extra_filter_slot(page).is_some()
 }
 
 /// AnotherPlayer::onUpgradeChanged and BackpackContainer::openSettings use the
@@ -1606,7 +1611,7 @@ fn guest_destination_supported(ctx: Context, destination: Destination) -> bool {
         }
         Destination::Page(page) if page == UPGRADES => {
             ctx.page <= UPGRADES
-                || guest_filter_page(ctx.page)
+                || guest_filter_page(ctx, ctx.page)
                 || workstation_page(ctx.page)
                 || guest_resources(ctx) && resource_page(ctx.page)
         }
@@ -1625,10 +1630,18 @@ fn guest_destination_supported(ctx: Context, destination: Destination) -> bool {
         Destination::SmithTake(_) => processing::smith_index(ctx.page).is_some(),
         Destination::AnvilTake(_) => processing::anvil_index(ctx.page).is_some(),
         Destination::RecipeShift => processing::recipe_index(ctx.page).is_some(),
-        Destination::Page(page) if guest_filter_page(page) => {
-            ctx.page == UPGRADES || ctx.page == page
+        Destination::Page(page) if guest_filter_page(ctx, page) => {
+            (ctx.page == UPGRADES && alchemy::extra_filter_slot(page).is_none())
+                || ctx.page == page
+                || (guest_medical_root(ctx)
+                    && guest_filter_page(ctx, ctx.page)
+                    && ctx.filter_slot().is_some_and(|slot| {
+                        [alchemy::PREVIOUS, alchemy::NEXT]
+                            .into_iter()
+                            .any(|tag| alchemy::turn_page(ctx.page, slot, tag) == Some(page))
+                    }))
         }
-        Destination::RefreshFilter(page) => guest_filter_page(ctx.page) && page == ctx.page,
+        Destination::RefreshFilter(page) => guest_filter_page(ctx, ctx.page) && page == ctx.page,
         Destination::Page(page) if (MEMORY_PAGE..NOSORT_PAGE + UPGRADES).contains(&page) => {
             ctx.page < UPGRADES
                 && (page == MEMORY_PAGE + ctx.page || page == NOSORT_PAGE + ctx.page)
@@ -1692,7 +1705,9 @@ fn guest_cooking_edit(ctx: Context, tag: u64) -> bool {
 }
 
 fn guest_filter_edit(ctx: Context, tag: u64) -> bool {
-    guest_filter_page(ctx.page) && (GHOST..FILTER_TARGET + PAGE_SIZE as u64).contains(&tag)
+    guest_filter_page(ctx, ctx.page)
+        && ((GHOST..FILTER_TARGET + PAGE_SIZE as u64).contains(&tag)
+            || guest_medical_root(ctx) && alchemy::worn_rule_control(ctx.page, tag))
 }
 
 fn guest_navigation(ctx: Context, tag: u64, quick_move: bool) -> Option<Destination> {
@@ -1700,6 +1715,13 @@ fn guest_navigation(ctx: Context, tag: u64, quick_move: bool) -> Option<Destinat
         destination
     } else if let Some(destination) = resource_navigation(ctx, tag) {
         destination
+    } else if guest_medical_root(ctx)
+        && guest_filter_page(ctx, ctx.page)
+        && let Some(page) = ctx
+            .filter_slot()
+            .and_then(|slot| alchemy::turn_page(ctx.page, slot, tag))
+    {
+        Destination::Page(page)
     } else if tag == RETURN_PARENT && ctx.parent.is_some() {
         Destination::Parent
     } else if let Some(slot) = ctx
@@ -2404,7 +2426,7 @@ fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> boo
         let cargo = ctx.page < UPGRADES;
         let public_menu = ctx.page == UPGRADES
             || ctx.settings_page().is_some()
-            || guest_filter_page(ctx.page)
+            || guest_filter_page(ctx, ctx.page)
             || workstation_page(ctx.page)
             || guest_resources(ctx) && resource_page(ctx.page);
         return (cargo || guest_can_select_child(ctx) || public_menu)
@@ -4790,14 +4812,17 @@ fn open(
         }
     }
     if let Some((_, settings, (filters::Kind::Alchemy, advanced, _))) = &filter {
-        for (slot, tag, item, label) in alchemy::controls(
-            settings,
-            ctx.placed.is_some(),
-            *advanced,
-            alchemy::page_start(page),
-        ) {
+        let start = alchemy::page_start(page);
+        for (slot, tag, item, label) in
+            alchemy::controls(settings, ctx.placed.is_some(), *advanced, start)
+        {
             controls.push(Control { slot, tag });
             stacks[usize::from(slot)] = processing::icon(item, &label);
+        }
+        for (slot, tag) in alchemy::rule_bindings(settings.templates.len(), start) {
+            if !controls.iter().any(|control| control.slot == slot) {
+                controls.push(Control { slot, tag });
+            }
         }
     }
     if page == processing::PAGE {
@@ -5857,19 +5882,13 @@ fn action(event: Action<'_>) {
                 },
             );
         } else if matches!(event.tag, alchemy::PREVIOUS | alchemy::NEXT) {
-            let start = alchemy::page_start(ctx.page);
-            let next = if event.tag == alchemy::PREVIOUS {
-                start.checked_sub(alchemy::PAGE_SLOTS)
-            } else {
-                Some(start + alchemy::PAGE_SLOTS).filter(|start| *start < 20)
-            };
-            if let Some(next) = next {
+            if let Some(page) = alchemy::turn_page(ctx.page, slot, event.tag) {
                 queue(
                     event.world,
                     ctx.owner,
                     OpenRequest::From {
                         context: ctx,
-                        destination: Destination::Page(alchemy::filter_page(slot, next)),
+                        destination: Destination::Page(page),
                     },
                 );
             }

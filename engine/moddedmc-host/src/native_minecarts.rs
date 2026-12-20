@@ -25,6 +25,7 @@ use crate::{content, native, stacks};
 
 mod block_use;
 pub mod cargo;
+mod portable;
 pub use block_use::{UseCart, tick};
 
 const DATA_NAMESPACE: &str = "moddedmc";
@@ -48,6 +49,8 @@ pub static TABLE: abi::NativeMinecartsV1 = abi::NativeMinecartsV1 {
     register_straight_rail: content::register_straight_rail,
     register_pre_destroy: cargo::stage,
     settle_mounted_cells: cargo::settle,
+    register_portable: portable::stage,
+    place_portable: portable::place,
 };
 
 pub fn install() {

@@ -3289,8 +3289,30 @@ pub struct NativeMinecartsV1 {
         usize,
         *const OutputArchiveEdit,
     ) -> bool,
+    /// Install the pre-ride pickup planner for an existing cargo archive owner.
+    pub register_portable: unsafe extern "C" fn(Reg, Str, Str, NativeCartPortableFn) -> i32,
+    /// Use only from the portable item's genuine on-block interaction on a loaded rail.
+    pub place_portable: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
+/// A byte-only proposal: the host owns the player, both entities, the item and the registered key.
+#[repr(C)]
+pub struct NativePortableCart {
+    pub placing: bool,
+    pub creative: bool,
+    /// Authoritative cardinal placement yaw, vanilla quarter turns (0 south, 1 west, 2 north, 3 east).
+    pub facing: u8,
+    pub cart: [u8; 16],
+    pub dimension: Str,
+    pub position: Pos,
+    pub archive_present: bool,
+    pub archive: Str,
+    /// Empty at pickup; the physical portable item's registered data at placement.
+    pub payload: Str,
+}
+
+/// Result 0 refuses; result 1 supplies the new archive (field 0) and, on pickup, the payload (1).
+pub type NativeCartPortableFn = unsafe extern "C" fn(*const NativePortableCart, Sink) -> bool;
 /// The marked owner's final decision before accepted ordinary native minecart removal.
 pub type NativeCartPreDestroyFn = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
 
@@ -6458,6 +6480,31 @@ const _: () = {
     assert!(size_of::<GuardedArchiveTransferV1>() == 2 * word);
 };
 
+/// V2 extends V1 with one unmodified, reciprocal pair of registered chest
+/// halves guarding the same native inventory delta and existing archive edit.
+#[repr(C)]
+pub struct GuardedArchiveTransferV2 {
+    pub base: GuardedArchiveTransferV1,
+    pub compare_pair: unsafe extern "C" fn(
+        WorldRef,
+        *const LinkedItemSlot,
+        Str,
+        bool,
+        *const OutputCellGuard,
+        *const OutputCellGuard,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(GuardedArchiveTransferV2, base) == 0);
+    assert!(
+        std::mem::offset_of!(GuardedArchiveTransferV2, compare_pair)
+            == size_of::<GuardedArchiveTransferV1>()
+    );
+    assert!(size_of::<GuardedArchiveTransferV2>() == 3 * size_of::<usize>());
+};
+
 pub const GUARDED_ITEM_DEBIT: &str = "moddedmc:guarded_item_debit";
 
 /// Consume an exact native slot stack under content block entity guards.
@@ -7074,6 +7121,29 @@ pub struct NonPlayerBreakContext {
 pub type NonPlayerBreakOutputFn = unsafe extern "C" fn(*const NonPlayerBreakContext) -> i32;
 
 pub const BLOCK_BREAK_OUTPUT: &str = "moddedmc:block_break_output";
+
+/// Complete only the current permitted player dig in its owning callback.
+pub const PLAYER_BREAK_SPLIT: &str = "moddedmc:player_break_split";
+
+/// One exact Survival dig may remove its clicked cell and retain connected siblings.
+#[repr(C)]
+pub struct PlayerBreakSplitV1 {
+    pub size: usize,
+    pub split: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        Pos,
+        u32,
+        *const OutputCellEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(PlayerBreakSplitV1, split) == size_of::<usize>());
+    assert!(size_of::<PlayerBreakSplitV1>() == 2 * size_of::<usize>());
+};
 
 pub const NON_PLAYER_BREAK_SPLIT: &str = "moddedmc:non_player_break_split";
 
@@ -12305,6 +12375,10 @@ pub struct EquipmentV1 {
     /// Ordinary native equipment checks still apply. No profile means no player.
     pub on_player_equipment_admission:
         unsafe extern "C" fn(Reg, Str, PlayerEquipmentAdmissionFn) -> i32,
+    /// Read a live player's or mob's real nonempty equipped stack as canonical NBT.
+    pub living_slot_stack: unsafe extern "C" fn(EntityRef, i32, Sink) -> bool,
+    /// Apply native durability only to the same four-slot armor stack the caller observed.
+    pub wear_armor_slot: unsafe extern "C" fn(EntityRef, i32, Str, u32) -> bool,
 }
 
 /// Borrowed profile name, UUID, exact stack NBT and stable equipment slot index.

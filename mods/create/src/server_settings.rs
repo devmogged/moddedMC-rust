@@ -3,6 +3,37 @@ use std::{fs::File, io::Read, sync::LazyLock};
 
 const MAX_BYTES: u64 = 64 * 1024;
 
+pub(crate) fn contraptions() -> Option<&'static toml::Value> {
+    static SECTION: LazyLock<Option<toml::Value>> = LazyLock::new(|| {
+        let config = toml::from_str::<toml::Value>(source()).ok()?;
+        Some(config.get("kinetics")?.get("contraptions")?.clone())
+    });
+    SECTION.as_ref()
+}
+
+/// Original AllContraptionMovementSettings.registerDefaults providers. An
+/// unrelated mod's provider is not guessed from a name, material, or tag.
+pub(crate) fn movement_setting<'a>(
+    block: &str,
+    section: Option<&'a toml::Value>,
+) -> Option<&'a str> {
+    let (key, default) = match block {
+        "minecraft:spawner" => ("movableSpawners", "NO_PICKUP"),
+        "minecraft:budding_amethyst" => ("amethystMovement", "NO_PICKUP"),
+        "minecraft:obsidian" | "minecraft:crying_obsidian" | "minecraft:respawn_anchor" => {
+            ("movableObsidian", "UNMOVABLE")
+        }
+        "minecraft:reinforced_deepslate" => ("movableReinforcedDeepslate", "UNMOVABLE"),
+        _ => return None,
+    };
+    Some(
+        section
+            .and_then(|s| s.get(key)?.as_str())
+            .filter(|v| matches!(*v, "MOVABLE" | "NO_PICKUP" | "UNMOVABLE"))
+            .unwrap_or(default),
+    )
+}
+
 pub(crate) fn source() -> &'static str {
     static SOURCE: LazyLock<String> = LazyLock::new(|| {
         let path = moddedmc_api::data_dir().join("server.toml");

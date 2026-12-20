@@ -685,8 +685,13 @@ pub(crate) fn start_resource(
     amount: u64,
 ) -> Result<(), &'static str> {
     let (repository, stored) = network(api, world, site).ok_or("Autocrafter unavailable")?;
-    let plan = task::calculate_plan(&repository, &stored, &resource, amount)
-        .ok_or("Missing resources for this craft")?;
+    let plan = task::calculate_plan(&repository, &stored, &resource, amount).ok_or_else(|| {
+        if super::fluid_processing::pending_quote(api, world, site) {
+            "Updating external inventory; try again after the next tick"
+        } else {
+            "Missing resources for this craft"
+        }
+    })?;
     let provider = repository.providers[plan.root_pattern];
     let mut created = task::Task::new(&repository, plan);
     if !crate::fluid_processing::supports(&created) {

@@ -4,8 +4,8 @@ use moddedmc_api::{
     block_ticks::{self, ScheduledBlock},
     content::{World, WorldExtension},
     effects,
-    entities::{self, EntitiesExtension, Entity},
-    equipment,
+    entities::{self, ENTITY_NON_LIVING, EntitiesExtension, Entity},
+    equipment::{self, Equipment, Slot},
     fluid_world::{self, VaporizeBucket},
     loaded_volume, mobs, stacks, tags,
 };
@@ -30,7 +30,11 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     loaded_volume::require_cell_replace()?;
     fluid_world::require_bucket_vaporize()?;
     fluid_world::require_geometry()?;
-    equipment::require()?.require_living_armor()?;
+    let equipment = equipment::require()?;
+    equipment.require_living_armor()?;
+    if equipment.require_living_slot_wear().is_ok() {
+        entities.require_extension(EntitiesExtension::CombatRandom)?;
+    }
     mobs::require()?.require_extension(mobs::MobsExtension::CriterionTriggers)?;
     mobs::require()?.require_extension(mobs::MobsExtension::Taming)?;
     stacks::require()?.require_extension(stacks::StacksExtension::Component)?;
@@ -277,6 +281,7 @@ fn acid_contact(world: World<'_>, pos: Pos, entity: Entity<'_>) {
     {
         return;
     }
+    let protected = entity.flags() & ENTITY_NON_LIVING == 0 && corrode_armor(equipment, entity);
     let armor = equipment.living_armor(entity);
     let hazmat = armor.as_ref().map_or(0, |armor| {
         armor
@@ -286,12 +291,6 @@ fn acid_contact(world: World<'_>, pos: Pos, entity: Entity<'_>) {
             .count()
     });
     let scale = 1.0 - 0.25 * hazmat as f32;
-    let protected = armor.as_ref().is_some_and(|slots| {
-        slots
-            .iter()
-            .any(|id| id != "minecraft:air" && !HAZMAT.contains(&id.as_str()))
-            && player_has_damageable_non_hazmat(entity)
-    });
     // In 2.0.2 the criterion observes immersion with eligible armor, not a
     // successful damage or durability roll. Acid immunity/depth are above it.
     if protected && let Ok(mobs) = mobs::require() {
@@ -318,20 +317,51 @@ fn acid_contact(world: World<'_>, pos: Pos, entity: Entity<'_>) {
     }
 }
 
-fn player_has_damageable_non_hazmat(entity: Entity<'_>) -> bool {
-    let Ok(stacks) = stacks::require() else {
+fn corrode_armor(equipment: Equipment, entity: Entity<'_>) -> bool {
+    #[derive(serde::Deserialize)]
+    struct EquippedId<'a> {
+        id: &'a str,
+    }
+    let (Ok(stacks), Ok(mobs)) = (stacks::require(), mobs::require()) else {
         return false;
     };
-    (36..40).any(|slot| {
-        let Some(id) = entity.player_inventory_item(slot) else {
-            return false;
+    let native_wear = equipment.require_living_slot_wear().is_ok();
+    // The original samples each populated damageable non-Hazmat slot using
+    // the wearer's random stream, irrespective of the later acid damage roll.
+    // No re-roll when Unbreaking or a stale slot vetoes the native attempt.
+    let mut protected = false;
+    for (slot, player_slot) in [
+        (Slot::Head, 39),
+        (Slot::Chest, 38),
+        (Slot::Legs, 37),
+        (Slot::Feet, 36),
+    ] {
+        let stack = if native_wear {
+            equipment.living_slot_stack(entity, slot)
+        } else {
+            // Earlier hosts retain the shipped exact player-slot attenuation
+            // and criterion, but cannot debit chemical armor durability.
+            entity.player_inventory_stack(player_slot)
         };
-        !HAZMAT.contains(&id.as_str())
-            && entity.player_inventory_stack(slot).is_some_and(|stack| {
-                stacks.component(&stack, "minecraft:max_damage").is_some()
-                    && stacks.component(&stack, "minecraft:unbreakable").is_none()
-            })
-    })
+        let Some(stack) = stack else { continue };
+        let Ok(item) = fastnbt::from_bytes::<EquippedId<'_>>(&stack) else {
+            continue;
+        };
+        if HAZMAT.contains(&item.id)
+            || stacks.component(&stack, "minecraft:max_damage").is_none()
+            || stacks.component(&stack, "minecraft:unbreakable").is_some()
+        {
+            continue;
+        }
+        protected = true;
+        if native_wear
+            && entity.combat_random_float().is_some_and(|roll| roll < 0.05)
+            && mobs.game_mode(entity) != Some(1)
+        {
+            equipment.wear_armor_slot(entity, slot, &stack, 1);
+        }
+    }
+    protected
 }
 
 fn acid_damage(scale: f32, weak_bonus: f32, protected: bool) -> f32 {

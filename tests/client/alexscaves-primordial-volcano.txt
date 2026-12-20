@@ -1,0 +1,62 @@
+# Stock 26.3 pays a real Q drop into a 2.0.2 generated Volcanic Core.
+# A narrow test access tunnel makes the buried Core reachable; no Core, lava
+# reference cells or boss are authored. The view above is Spectator only.
+seed 12345
+area 6064 -17 -4720 6111 40 -4689
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 6064 -4720 6111 -4689
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute positioned 6236 -34 -4432 run locate structure alexscaves:volcano
+expect The nearest alexscaves:volcano is at \[6080, ~, -4704\]
+cmd execute if biome 6080 -34 -4704 alexscaves:primordial_caves if block 6080 -14 -4704 alexscaves:volcanic_core if block 6080 -15 -4704 minecraft:lava if block 6079 -14 -4704 minecraft:lava
+expect ^Test passed$
+cmd data get block 6080 -14 -4704 BossSpawnCooldown
+expect following block data: 0$
+cmd fill 6079 -14 -4703 6081 -14 -4700 minecraft:smooth_stone
+cmd fill 6079 -13 -4704 6081 -10 -4700 minecraft:smooth_stone
+cmd fill 6080 -13 -4704 6080 -11 -4701 minecraft:air
+cmd effect give TestClient minecraft:fire_resistance 240 0 true
+cmd effect give TestClient minecraft:night_vision 240 0 true
+cmd tp TestClient 6080.5 -13 -4701.6 180 32
+client wait_position {"pos":[6080.5,-13,-4701.6],"tolerance":0.2}
+client wait_chunks
+tick 10
+client look_at {"pos":[6080.5,-12.85,-4703.4]}
+cmd item replace entity TestClient hotbar.0 with alexscaves:ominous_catalyst[minecraft:custom_data={StockVolcano:1}] 2
+client hotbar_select {"slot":0}
+client screenshot {"name":"volcano-generated-core-and-ominous-catalyst"}
+live 15000
+client key_press {"mapping":"key.drop","ticks":1}
+client wait_ticks {"ticks":65}
+freeze
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ominous_catalyst",count:1,components:{"minecraft:custom_data":{StockVolcano:1}}}]
+expect ^Test passed$
+cmd execute if entity @e[type=alexscaves:luxtructosaurus]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:luxtructosaurus,limit=1] Health
+expect following entity data: 600f$
+cmd data get block 6080 -14 -4704 BossSpawnCooldown
+expect following block data: 2[0-3][0-9]{3}$
+cmd gamemode spectator TestClient
+cmd execute at @e[type=alexscaves:luxtructosaurus,limit=1] run tp TestClient ~7 ~8 ~7 facing entity @e[type=alexscaves:luxtructosaurus,limit=1] eyes
+client wait_chunks
+tick 8
+client screenshot {"name":"volcano-awakened-native-summit-carrier"}
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd data get block 6080 -14 -4704 BossSpawnCooldown
+expect following block data: 2[0-3][0-9]{3}$
+cmd execute if entity @e[type=alexscaves:luxtructosaurus]
+expect ^Test passed\. Count: 1$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ominous_catalyst",count:1,components:{"minecraft:custom_data":{StockVolcano:1}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

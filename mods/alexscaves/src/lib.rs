@@ -63,6 +63,7 @@ mod hullbreaker;
 mod lanternfish_school;
 mod licoroot_growth;
 mod licowitch;
+mod luxtructosaurus;
 mod magic_conch;
 mod magnet;
 mod magnetic_light;
@@ -118,6 +119,7 @@ mod tripodfish_perch;
 mod underzealot;
 mod vesper;
 mod vessels;
+mod volcanic_core;
 mod watcher;
 mod wood_fixtures;
 mod workstations;
@@ -327,6 +329,7 @@ impl Mod for AlexsCaves {
         actor_catalog::register(registry)?;
         mine_guardian::register(registry)?;
         vessels::register(registry)?;
+        volcanic_core::register(registry)?;
         submarine::register(registry)?;
         submarine_assembly::register(registry)?;
         radiation::register(registry)?;
@@ -370,9 +373,11 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     nuclear_furnace::on_changes(world, events);
     abyssal_altar::on_changes(world, events);
     nuclear_siren::tick(world, events);
+    volcanic_core::tick(world, events);
     discovery::tick(world);
     diving_helmet::tick(world);
     submarine_assembly::on_changes(world, events);
+    licowitch::crucible::tick(world, events);
 }
 
 fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {

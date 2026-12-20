@@ -24,9 +24,16 @@ pub fn stress_enabled() -> Result<bool, InterfaceUnavailable> {
 /// horizontal axis may nominate a side. Catnip enumerates vanilla 2D data
 /// values (south, west, north, east), retaining the last eligible direction.
 /// A block at that neighbor must expose a shaft *toward* the new block.
-pub fn preferred_horizontal_shaft(mut connects: impl FnMut(u8) -> bool) -> Option<u8> {
+pub fn preferred_horizontal_shaft(connects: impl FnMut(u8) -> bool) -> Option<u8> {
+    preferred_shaft([3, 4, 2, 5], connects)
+}
+
+fn preferred_shaft(
+    order: impl IntoIterator<Item = u8>,
+    mut connects: impl FnMut(u8) -> bool,
+) -> Option<u8> {
     let mut result: Option<u8> = None;
-    for face in [3, 4, 2, 5] {
+    for face in order {
         if !connects(face) {
             continue;
         }
@@ -36,6 +43,30 @@ pub fn preferred_horizontal_shaft(mut connects: impl FnMut(u8) -> bool) -> Optio
         result = Some(face);
     }
     result
+}
+
+/// Apply the source registration's placement rule to incoming shaft faces.
+/// Horizontal look is required for horizontal blocks; raw face values use the
+/// native down/up/north/south/west/east encoding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FacingPlacement {
+    /// Uses the preferred shaft (the forward-facing motor variants).
+    Toward,
+    /// Uses the opposite of the preferred shaft (ordinary directional base).
+    Away,
+    /// Uses only horizontal shafts, ignores sneak and faces away from its drive.
+    HorizontalAway,
+}
+
+impl FacingPlacement {
+    pub fn facing(self, look: u8, sneak: bool, connects: impl FnMut(u8) -> bool) -> u8 {
+        match self {
+            Self::HorizontalAway => preferred_horizontal_shaft(connects).unwrap_or(look) ^ 1,
+            _ if sneak => look,
+            Self::Toward => preferred_shaft(0..6, connects).unwrap_or(look ^ 1),
+            Self::Away => preferred_shaft(0..6, connects).unwrap_or(look) ^ 1,
+        }
+    }
 }
 
 /// A shaft connection on a block. Axes are X=0, Y=1, Z=2; face bits are

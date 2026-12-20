@@ -1497,6 +1497,20 @@ fn show_view(
     if opened.discharged(player, dim, site) {
         return show_inactive_wireless(api, player, world, opened);
     }
+    if request.is_none()
+        && matches!(
+            role,
+            Role::Autocrafter
+                | Role::AutocrafterManager
+                | Role::Grid
+                | Role::CraftingGrid
+                | Role::StorageMonitor
+                | Role::Controller
+        )
+        && let Ok(net) = graph(api, world, site)
+    {
+        fluid_processing::warm(api, world, &net);
+    }
     let mut slots = vec![None; MENU_SLOTS];
     let mut controls = Vec::<Control>::new();
     let mut live_start = None;
@@ -5276,6 +5290,7 @@ impl Digital<'_> {
                 }
             }
         }
+        fluid_processing::physical_contents(self.api, self.world, self.net, &mut list);
         Some(list)
     }
 }
@@ -6353,11 +6368,14 @@ fn run_autocrafter(
     }
     let mut storage = Digital { api, world, net };
     let mut tasks = state.tasks;
-    let has_fluid = tasks.iter().any(fluid_processing::uses_fluid);
+    let guarded = |task: &task::Task<autocrafting::Resource>| {
+        fluid_processing::guarded(task, !net.external.is_empty())
+    };
+    let has_guarded = tasks.iter().any(guarded);
     // Sinks are needed to send an iteration or to report a received one.
     let sends = tasks
         .iter()
-        .filter(|task| !fluid_processing::uses_fluid(task))
+        .filter(|task| !guarded(task))
         .flat_map(|task| &task.patterns)
         .any(|pattern| {
             matches!(&pattern.progress, task::Progress::External(external)
@@ -6382,7 +6400,7 @@ fn run_autocrafter(
     };
     let mut changed = false;
     for task in &mut tasks {
-        if !fluid_processing::uses_fluid(task) {
+        if !guarded(task) {
             changed |= task.step(&mut storage, sinks, &mut steps);
         }
     }
@@ -6398,7 +6416,7 @@ fn run_autocrafter(
         moddedmc_api::error("refinedstorage: Autocrafter task progress could not be saved");
         return;
     }
-    if has_fluid {
+    if has_guarded {
         fluid_processing::tick(api, world, site, net, &mut steps);
     }
 }
@@ -6449,6 +6467,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
+    fluid_processing::observe_requested(api, world, events);
     pattern_station::tick(api, world);
     portable_grid::tick(api, world, now, events);
     grid_search::catalogue::tick_placed(api, world, now);
