@@ -1009,18 +1009,28 @@ impl Blocks {
     }
 
     /// Inspect real mounted mail slots without removing any items.
-    pub(crate) fn any_mail(&self, accept: impl Fn(&Value) -> bool) -> bool {
-        let matches = |item: &Value| is_mounted_mail(item) && accept(item);
+    pub(crate) fn any_mail(&self, mut accept: impl FnMut(&Value) -> bool) -> bool {
+        let mut matches = |item: &Value| is_mounted_mail(item) && accept(item);
         self.block_list.iter().any(|block| {
             let (Some(entry), Some(tag)) = (self.palette.get(block.palette_index()), block.nbt.as_ref()) else { return false };
             if entry.name == crate::item_vault::ID {
-                crate::item_vault::mounted::any_item(tag, matches)
+                crate::item_vault::mounted::any_item(tag, &mut matches)
             } else if entry.is_simple_mounted_storage() && !tag.contains_key("LootTable") {
-                matches!(tag.get("Items"), Some(Value::List(items)) if mail_container_slots(items).is_some() && items.iter().any(matches))
+                matches!(tag.get("Items"), Some(Value::List(items)) if mail_container_slots(items).is_some() && items.iter().any(&mut matches))
             } else {
                 false
             }
         })
+    }
+
+    /// Read the first actual mounted package, including an empty original address.
+    pub(crate) fn first_mail_address(&self) -> Option<String> {
+        let mut address = None;
+        self.any_mail(|item| {
+            address = Some(crate::logistics_package::address(item).to_owned());
+            true
+        });
+        address
     }
 
     /// Remove only exact stacks which the receiving port draft has accepted.

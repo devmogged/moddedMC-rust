@@ -1,4 +1,4 @@
-//! The owner-only, bounded conductor transitions from Create 6.0.10 TrainStatus.
+//! The owner-only, bounded running-train notices from Create 6.0.10 TrainStatus.
 use std::collections::VecDeque;
 
 use moddedmc_api::{content::World, lifecycle};
@@ -6,15 +6,19 @@ use serde_json::{Value, json};
 
 use super::train_names;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum Notice {
     Missing,
     Opposite,
     Found,
+    NoMatch(String),
+    NoPackage(String),
+    NoPath,
+    NavigationSucceeded,
 }
 
 impl Notice {
-    fn component(self) -> String {
+    fn component(&self) -> String {
         let (key, fallback) = match self {
             Self::Missing => ("missing_driver", "Driver has gone missing"),
             Self::Opposite => (
@@ -22,35 +26,82 @@ impl Notice {
                 "Path requires a driver facing the opposite direction",
             ),
             Self::Found => ("found_driver", "A new driver has been found"),
+            Self::NoMatch(_) => ("no_match", "No station on graph matches '%1$s'"),
+            Self::NoPackage(_) => (
+                "no_package_target",
+                "A package in cargo has no postbox that matches its address",
+            ),
+            Self::NoPath => (
+                "no_path",
+                "No suitable path to the next Scheduled destination could be found",
+            ),
+            Self::NavigationSucceeded => ("navigation_success", "Navigation succeeded"),
         };
-        json!({"text":" - ", "color":"gray", "extra":[{
-            "translate":format!("create.train.status.{key}"), "fallback":fallback,
-            "color":if self == Self::Found { "#d5ecc2" } else { "#ffd3b4" }
-        }]})
-        .to_string()
+        let mut message = json!({"translate":format!("create.train.status.{key}"), "fallback":fallback,
+            "color":if matches!(self, Self::Found | Self::NavigationSucceeded) { "#d5ecc2" } else { "#ffd3b4" }});
+        if let Self::NoMatch(argument) | Self::NoPackage(argument) = self {
+            message["with"] = json!([{"text":argument}]);
+        }
+        json!({"text":" - ", "color":"gray", "extra":[message]}).to_string()
     }
 }
 
 #[derive(Default)]
-pub(super) struct DriverStatus {
+pub(super) struct TrainStatus {
     missing: bool,
+    navigation_failed: bool,
     pending: VecDeque<Notice>,
 }
 
-impl DriverStatus {
+impl TrainStatus {
     pub(super) fn observe(&mut self, missing: bool, opposite: bool) {
         if self.missing == missing {
             return;
         }
         self.missing = missing;
-        if self.pending.len() == 3 {
-            self.pending.pop_front();
-        }
-        self.pending.push_back(match (missing, opposite) {
+        self.queue(match (missing, opposite) {
             (false, _) => Notice::Found,
             (true, true) => Notice::Opposite,
             (true, false) => Notice::Missing,
         });
+    }
+
+    fn queue(&mut self, notice: Notice) {
+        if self.pending.len() == 3 {
+            self.pending.pop_front();
+        }
+        self.pending.push_back(notice);
+    }
+
+    pub(super) fn no_path(&mut self) {
+        self.failed(|| Notice::NoPath);
+    }
+
+    pub(super) fn no_match(&mut self, filter: &str) {
+        self.failed(|| Notice::NoMatch(filter.to_owned()));
+    }
+
+    pub(super) fn no_package(&mut self, address: String) {
+        self.failed(|| Notice::NoPackage(address));
+    }
+
+    fn failed(&mut self, notice: impl FnOnce() -> Notice) {
+        if !self.navigation_failed {
+            self.navigation_failed = true;
+            self.queue(notice());
+        }
+    }
+
+    pub(super) fn navigation_succeeded(&mut self) {
+        if self.navigation_failed {
+            self.navigation_failed = false;
+            self.queue(Notice::NavigationSucceeded);
+        }
+    }
+
+    pub(super) fn new_schedule(&mut self) {
+        self.navigation_failed = false;
+        self.missing = false;
     }
 
     pub(super) fn deliver(&mut self, world: World<'_>, owner: Option<[i8; 16]>, train_name: &str) {
@@ -87,11 +138,11 @@ impl DriverStatus {
 
 #[cfg(test)]
 mod tests {
-    use super::{DriverStatus, Notice};
+    use super::{Notice, TrainStatus};
 
     #[test]
     fn no_duplicate_missing_and_only_last_three_when_offline() {
-        let mut status = DriverStatus::default();
+        let mut status = TrainStatus::default();
         for (missing, opposite) in [
             (true, false),
             (true, true),

@@ -967,10 +967,12 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 }
             };
             let status = schedule.status().to_owned();
+            let id = train.id;
             train.schedule = Some(schedule);
             if !write(world, &data) {
                 return UseResult::Fail;
             }
+            kinetics.train_runtime.installed_schedule(id);
             kinetics.train_runtime.refresh(world);
             if !context.creative {
                 context.stack.shrink(1);
@@ -1112,7 +1114,7 @@ pub(super) fn dispatch_train(
         if let Some(previous) = &mut previous {
             previous.remove_flag(world, content);
         }
-        kinetics.train_runtime.reset_schedule_runner(request.train);
+        kinetics.train_runtime.installed_schedule(request.train);
         kinetics.train_runtime.refresh(world);
         Some(())
     })
@@ -1896,7 +1898,7 @@ fn apply_templates(world: World<'_>, content: Content, runtime: &mut TrainRuntim
         }
         if !installed.is_empty() {
             for (id, position) in installed {
-                runtime.reset_schedule_runner(id);
+                runtime.installed_schedule(id);
                 confirm_template(world, pos(position));
             }
             runtime.refresh(world);
