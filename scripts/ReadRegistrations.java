@@ -549,6 +549,10 @@ class ReadRegistrations {
             serviceFactorySites(model, owner);
             return;
         }
+        if (mode.equals("--settings-facades")) {
+            settingsFacadeDeclarations(model, owner);
+            return;
+        }
         boolean voices = mode.equals("--mob-sounds") || mode.equals("--behavior");
         boolean ai = mode.equals("--goals") || mode.equals("--behavior");
         boolean entities = mode.equals("--entities") || mode.equals("--behavior");
@@ -963,6 +967,24 @@ class ReadRegistrations {
         }
     }
 
+
+    // Source-only signatures: existing service-site public rows do not prove
+    // interface ownership, or distinguish abstract dispatch from static calls.
+    static void settingsFacadeDeclarations(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        emitGoal(new StringBuilder(owner).append("\t<settings-facade>\t-"));
+        if (!model.flags().has(java.lang.reflect.AccessFlag.INTERFACE)) return;
+        for (var method : model.methods()) {
+            var flags = method.flags();
+            if (!flags.has(java.lang.reflect.AccessFlag.PUBLIC)
+                    || !flags.has(java.lang.reflect.AccessFlag.ABSTRACT)
+                    || flags.has(java.lang.reflect.AccessFlag.STATIC) || method.code().isPresent()) continue;
+            String name = symbol(method.methodName().stringValue());
+            String descriptor = symbol(method.methodType().stringValue());
+            if (!name.equals("?") && !descriptor.equals("?"))
+                emitGoal(new StringBuilder(owner).append('\t').append(name).append('\t').append(descriptor)
+                        .append("\tINTERFACE_INSTANCE"));
+        }
+    }
 
     // Source-only witnesses for local ServiceLoader BlockEntityType suppliers.
     // Keep class literals and verified lambda shapes out of existing table formats.

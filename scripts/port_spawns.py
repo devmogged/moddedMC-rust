@@ -4,6 +4,7 @@ import json
 import re
 from collections import Counter
 
+from port_spawn_tag_sources import select as packaged_tag_sources
 from port_jar import CONDITIONS, Release, changed_files, decode, write_files
 
 CATEGORIES = {"monster", "creature", "ambient", "axolotls", "underground_water_creature",
@@ -155,6 +156,10 @@ def checked(records, profile):
 
 def candidates(release, analysis):
     """Keep the source of every supported predicate even when its pool can't be generated."""
+    if tag_sources := packaged_tag_sources(release):
+        analysis["pool_tag_sources"] = tag_sources
+    else:
+        analysis.pop("pool_tag_sources", None)
     by_mob = {}
     pool_review = {}
     seen = set()
@@ -309,6 +314,8 @@ def run(args):
         else:
             print(f"{len(analysis['suggestions'])} species with a supported placement and biome pool, "
                   f"{len(analysis['review'])} for review, {len(analysis['unresolved'])} unresolved events or files.")
+            if tag_sources := analysis.get("pool_tag_sources"):
+                print(f"{len(tag_sources)} packaged biome-tag modifiers for source review only; use --json for receipts.")
             for mob, rule in sorted(analysis["suggestions"].items()):
                 print(f"  {mob} {rule}")
         return 0

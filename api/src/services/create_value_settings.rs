@@ -1,5 +1,7 @@
 //! Owner-dispatched Create ScrollValueBehaviour settings for add-on blocks.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
 use crate::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi, content::World, entities::Entity,
     interaction::UseBlock, services,
@@ -45,6 +47,72 @@ pub struct Reading {
     pub rows: i32,
 }
 
+/// A generated ScrollValueBehaviour control. This is Rust-side planning, not part
+/// of the service ABI. World access, face/reach checks and payment stay with the owner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScrollBoard {
+    pub clipboard_key: &'static str,
+    pub default: i32,
+    pub requires_wrench: bool,
+    signed: bool,
+    fixed_board_max: Option<i32>,
+}
+
+impl ScrollBoard {
+    pub const fn new(
+        clipboard_key: &'static str,
+        default: i32,
+        requires_wrench: bool,
+        signed: bool,
+        fixed_board_max: Option<i32>,
+    ) -> Self {
+        Self {
+            clipboard_key,
+            default,
+            requires_wrench,
+            signed,
+            fixed_board_max,
+        }
+    }
+
+    /// The original kinetic selector board can display 256 even if the
+    /// machine's server config permits only 64. Clipboard copies the raw value.
+    pub fn reading(self, raw: i32, owner_max: i32, purpose: u32) -> Option<Reading> {
+        if owner_max < i32::from(self.signed) || !matches!(purpose, EDIT | COPY) {
+            return None;
+        }
+        let max = if purpose == EDIT {
+            self.fixed_board_max.unwrap_or(owner_max)
+        } else {
+            owner_max
+        };
+        let n = if self.signed {
+            raw.saturating_abs()
+        } else {
+            raw
+        };
+        Some(Reading {
+            row: i32::from(self.signed && raw >= 0),
+            value: n.clamp(0, max),
+            min: 0,
+            max,
+            step: 1,
+            rows: 1 + i32::from(self.signed),
+        })
+    }
+
+    /// Signed kinetic selectors map zero to magnitude one, ordinary unsigned
+    /// scrolls can stop completely. Values pasted across tiers clamp at the destination.
+    pub fn selection(self, owner_max: i32, purpose: u32, row: i32, value: i32) -> Option<i32> {
+        let r = self.reading(0, owner_max, purpose)?;
+        if !(0..r.rows).contains(&row) || (purpose == EDIT && !(0..=r.max).contains(&value)) {
+            return None;
+        }
+        let n = value.clamp(i32::from(self.signed), owner_max);
+        Some(if self.signed && row == 0 { -n } else { n })
+    }
+}
+
 /// Return false for an inactive behavior, unsupported face/hit, or stale entity.
 /// Only EDIT requires the value-box hit test; COPY is the clipboard read.
 pub type Read = unsafe extern "C" fn(*const Context, *mut Reading) -> bool;
@@ -52,6 +120,66 @@ pub type Read = unsafe extern "C" fn(*const Context, *mut Reading) -> bool;
 /// requested row/value through the owning mod's guarded setting update.
 /// The owner applies its released clamping, callbacks and state changes.
 pub type Write = unsafe extern "C" fn(*const Context, *const Reading, i32, i32) -> bool;
+
+/// Local adapter to the existing V2 read/write ABI. Implementations check the
+/// live target and perform their own guarded save and post-commit notifications.
+pub trait BoardOwner {
+    fn read(world: World<'_>, context: &Context) -> Option<Reading>;
+    fn write(
+        world: World<'_>,
+        context: &Context,
+        expected: Reading,
+        row: i32,
+        value: i32,
+    ) -> Option<bool>;
+}
+
+/// # Safety
+/// The service must lend a live context, world and output for this synchronous call.
+pub unsafe extern "C" fn read_board<T: BoardOwner>(ctx: *const Context, out: *mut Reading) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: service lends both pointers for the synchronous callback.
+        let Some((ctx, out)) = unsafe { ctx.as_ref() }.zip(unsafe { out.as_mut() }) else {
+            return false;
+        };
+        // SAFETY: the service lends the world for the duration of read.
+        let Some(value) =
+            (unsafe { services::with_borrowed_world(ctx.world, |world| T::read(world, ctx)) })
+                .flatten()
+        else {
+            return false;
+        };
+        *out = value;
+        true
+    }))
+    .unwrap_or(false)
+}
+
+/// # Safety
+/// The service must lend a live context, world and expected reading for this synchronous call.
+pub unsafe extern "C" fn write_board<T: BoardOwner>(
+    ctx: *const Context,
+    expected: *const Reading,
+    row: i32,
+    value: i32,
+) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: service lends both pointers and the world for this callback.
+        let Some((ctx, expected)) = unsafe { ctx.as_ref() }.zip(unsafe { expected.as_ref() })
+        else {
+            return false;
+        };
+        // SAFETY: the service lends the world for the duration of write.
+        unsafe {
+            services::with_borrowed_world(ctx.world, |world| {
+                T::write(world, ctx, *expected, row, value)
+            })
+        }
+        .flatten()
+        .unwrap_or(false)
+    }))
+    .unwrap_or(false)
+}
 
 #[repr(C)]
 pub struct Table {
@@ -175,5 +303,38 @@ impl ValueSettings {
             )
         };
         RegistrationError::from_code(result)
+    }
+}
+
+#[cfg(test)]
+mod scroll_tests {
+    use super::*;
+
+    #[test]
+    fn source_board_and_machine_limit_are_distinct() {
+        let motor = ScrollBoard::new("Speed", 32, false, true, Some(256));
+        let reading = motor.reading(-64, 64, EDIT).unwrap();
+        assert_eq!(
+            (reading.row, reading.value, reading.max, reading.rows),
+            (0, 64, 256, 2)
+        );
+        assert_eq!(motor.selection(64, EDIT, 0, 240), Some(-64));
+        assert_eq!(motor.selection(64, EDIT, 0, 0), Some(-1));
+        assert_eq!(motor.selection(64, EDIT, 1, 257), None);
+        assert_eq!(motor.reading(-192, 512, COPY).unwrap().value, 192);
+        assert_eq!(motor.selection(64, COPY, 0, 192), Some(-64));
+        assert_eq!(motor.selection(64, COPY, 2, 1), None);
+    }
+
+    #[test]
+    fn ordinary_scrolls_can_stop_and_owner_signed_limits_are_live() {
+        let pump = ScrollBoard::new("Settings", 32, false, false, None);
+        assert_eq!(pump.selection(48, EDIT, 0, 0), Some(0));
+        assert_eq!(pump.selection(48, EDIT, 1, 0), None);
+        assert_eq!(pump.selection(48, COPY, 0, 128), Some(48));
+        let tier = ScrollBoard::new("Speed", 16, true, true, None);
+        assert_eq!(tier.reading(16, 128, EDIT).unwrap().max, 128);
+        assert_eq!(tier.reading(16, 512, EDIT).unwrap().max, 512);
+        assert_eq!(tier.selection(0, EDIT, 0, 1), None);
     }
 }

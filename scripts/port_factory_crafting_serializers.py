@@ -7,6 +7,7 @@ import zipfile
 
 from port_factory_named_sources import deferred_holders, registrations, sealed_initializer
 from port_factory_crafting_remainders import review as remainder_review
+from port_factory_crafting_results import dependencies as result_dependencies, result_sites, review as result_review
 from port_factory_receivers import ClassIndex, MAX_RECEIVER_CLASS
 from port_factory_variants import holders
 from port_jar import identifier
@@ -123,6 +124,11 @@ def resolve(release):
                       for name, loader, factory, field, target in row_candidates(tables, sites, list(discover(tables)))
                       if name in uses and target[0] not in shadows]
         index.add([target[0] for *_, target in candidates])
+        result_proofs = {}
+        for _, _, _, _, target in candidates:
+            if proof := result_sites(target[0], tables, sites):
+                result_proofs[target[0]] = proof
+        index.add({name for proof in result_proofs.values() for name in result_dependencies(proof)} - shadows)
         result = []
         for name, loader, factory, field, target in candidates:
             if not tables.get(target) or tables[target][0] != ("INSTANCE",):
@@ -136,5 +142,7 @@ def resolve(release):
                        status="source_only")
             if remainder := remainder_review(target[0], tables, sites, release.hashes, shadows):
                 row["retained_remainder"] = remainder
+            if stateful := result_review(target[0], result_proofs.get(target[0]), tables, sites, release.hashes, shadows):
+                row["stateful_crafting_result"] = stateful
             result.append(row)
         return sorted(result, key=lambda row: row["id"])

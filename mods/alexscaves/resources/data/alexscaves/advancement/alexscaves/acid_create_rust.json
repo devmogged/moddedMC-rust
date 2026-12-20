@@ -1,0 +1,21 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:rusty_barrel"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.acid_create_rust.title",
+      "fallback": "Rust-eze!"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.acid_create_rust.desc",
+      "fallback": "Rust a metal block by placing it next to acid"
+    }
+  },
+  "parent": "alexscaves:alexscaves/enter_acid_with_armor",
+  "criteria": {
+    "rust": {
+      "trigger": "alexscaves:acid_create_rust"
+    }
+  }
+}

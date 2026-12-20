@@ -78,6 +78,34 @@ SOURCES = {
 
 
 class BindingSelectionTest(unittest.TestCase):
+    @unittest.skipUnless(
+        (Path(__file__).resolve().parent.parent / "mods/create/hook-checks.json").is_file(),
+        "mods/create/hook-checks.json is not checked out in sparse CI",
+    )
+    def test_release_redstone_bindings_do_not_claim_runtime_or_match_wrong_overload(self):
+        mapping = port_hooks.aliases()
+        owner = "com/simibubi/create/content/redstone/analogLever/AnalogLeverBlock"
+        parent = "net/minecraft/world/level/block/FaceAttachedHorizontalDirectionalBlock"
+        method = ("getDirectSignal(Lnet/minecraft/world/level/block/state/BlockState;"
+                  "Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;"
+                  "Lnet/minecraft/core/Direction;)I")
+        exact = dict(owner=owner, method=method, kind="override",
+                     targets=[parent + "." + method])
+        wrong = dict(exact, method=method[:-1] + "J",
+                     targets=[parent + "." + method[:-1] + "J"])
+        row = dict(port="mods/create", hooks=[exact, wrong], registrations=[])
+        port_actions.bind(row)
+        triage = port_hooks.triage(row, mapping)
+        self.assertEqual(triage[port_actions.key(exact)]["operations"],
+                         ["moddedmc:interaction.on_redstone"])
+        self.assertEqual(triage[port_actions.key(exact)]["evidence"], "linked")
+        self.assertEqual(triage[port_actions.key(exact)]["activity"], "unknown")
+        self.assertEqual(triage[port_actions.key(wrong)]["sdk_review"], "unmapped")
+        self.assertEqual(triage[port_actions.key(wrong)]["evidence"], "unobserved")
+        self.assertEqual(row["actions"][port_actions.key(exact)]["scenarios"], ["create-analog-lever"])
+        port_hooks.select([row], ["mechanic:Create/Displays and redstone controls"])
+        self.assertEqual(row["hooks"], [exact])
+
     def test_body_effect_is_separate_from_hook_registration_and_needs_server_evidence(self):
         call = "net/minecraft/world/entity/player/Player.causeFoodExhaustion(F)V"
         sample = dict(method="use()V", kind="override", targets=["base"], calls=[call])
