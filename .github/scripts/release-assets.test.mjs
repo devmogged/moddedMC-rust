@@ -12,10 +12,10 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const companion = 'moddedmc-companion.jar';
 const agent = 'moddedmc-agent-windows-x86_64.exe';
 
-function fixture(t, previous) {
+function fixture(t, previous, tag = previous ? 'v0.2.0' : 'v0.1.0') {
   const dir = mkdtempSync(join(tmpdir(), 'mmc-release-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const tag = previous ? 'v0.2.0' : 'v0.1.0';
+  const legacy = !previous && tag === 'v0.1.0';
   const version = tag.slice(1);
   const base = 'https://github.com/devmogged/moddedMC-rust/releases/download/' + tag + '/';
   const installer = 'moddedMC_' + version + '_x64-setup.exe';
@@ -27,14 +27,14 @@ function fixture(t, previous) {
     const data = role + version;
     contents[name] = data;
     const file = { role, target, sha256: hash(data), size: data.length, url: base + name };
-    if (previous) {
+    if (!legacy) {
       contents[name + '.gz'] = gzipSync(data);
       file.gz_size = contents[name + '.gz'].length;
       file.gz_url = file.url + '.gz';
     }
     runtime.files.push(file);
   }
-  if (previous) contents[companion] = 'companion';
+  if (!legacy) contents[companion] = 'companion';
   const update = { signature: 'signature', url: base + installer };
   const latest = { version, platforms: { 'windows-x86_64': update, 'windows-x86_64-nsis': { ...update } } };
   const metadata = { id: previous ? 2 : 1, tag_name: tag, draft: !!previous, prerelease: false };
@@ -75,6 +75,45 @@ test('stable 0.1.0 can supply the baseline, never the candidate; hash depends on
   f.metadata.prerelease = true;
   await f.inspect();
   await assert.rejects(inspectRelease(f.metadata, f.dir), /previous stable/);
+});
+
+for (const [candidate, stable] of [
+  ['v0.9.99', 'v0.10.0'],
+  ['v0.10.0-rc.1', 'v0.10.0'],
+]) {
+  test('rejects a non-forward candidate ' + candidate + ' from ' + stable, async t => {
+    const old = fixture(t, undefined, stable);
+    old.save();
+    const f = fixture(t, await old.inspect(), candidate);
+    f.save();
+    await assert.rejects(f.inspect(), /newer than the previous stable/);
+  });
+}
+
+test('allows a newer core numerically, including a draft prerelease', async t => {
+  const old = fixture(t, undefined, 'v0.9.0');
+  old.save();
+  const previous = await old.inspect();
+  for (const tag of ['v0.10.0', 'v0.10.0-rc.1']) {
+    const f = fixture(t, previous, tag);
+    f.save();
+    assert.equal((await f.inspect()).tag, tag);
+  }
+});
+
+test('retains precision when comparing large numeric version components', async t => {
+  const old = fixture(t, undefined, 'v1.9007199254740992.0');
+  old.save();
+  const f = fixture(t, await old.inspect(), 'v1.9007199254740993.0-rc.1');
+  f.save();
+  await f.inspect();
+});
+
+test('rejects a previous prerelease tag even when its stable flag is set', async t => {
+  const old = fixture(t, undefined, 'v0.2.0-rc.1');
+  old.save();
+  assert.equal(old.metadata.prerelease, false);
+  await assert.rejects(old.inspect(), /previous stable/);
 });
 
 for (const [label, mutate, error] of [
