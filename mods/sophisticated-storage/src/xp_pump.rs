@@ -114,6 +114,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     configure();
     interaction::require_player_experience()?;
     interaction::require_player_experience_transaction()?;
+    player_transactions::require_archive_level_transfers()?;
     stacks::require_mending()?;
     moddedmc_api::tags::require()?;
     Ok(())
@@ -142,20 +143,19 @@ fn active_data(world: World<'_>, pos: Pos) -> Option<Compound> {
     bank.is_primary().then_some(data)
 }
 
-pub(crate) fn linked_changed(world: World<'_>, pos: Pos, data: &[u8]) {
-    let active = fastnbt::from_bytes::<Compound>(data)
-        .is_ok_and(|owned| pump_settings(&owned).next().is_some());
+pub(crate) fn linked_changed(world: World<'_>, pos: Pos, data: Option<&Compound>) {
+    let active = data.is_some_and(|owned| pump_settings(owned).next().is_some());
     update_active(world, pos, active);
 }
 
 fn update_active(world: World<'_>, pos: Pos, active: bool) {
     if let Ok(mut loaded) = LOADED.lock() {
-        let positions = loaded.entry(world.id()).or_default();
         if active {
-            positions.insert(pos);
+            loaded.entry(world.id()).or_default().insert(pos);
             HAS_LOADED.store(true, Ordering::Release);
-        } else {
-            positions.remove(&pos);
+        } else if let Some(positions) = loaded.get_mut(&world.id())
+            && positions.remove(&pos)
+        {
             HAS_LOADED.store(
                 loaded.values().any(|positions| !positions.is_empty()),
                 Ordering::Release,

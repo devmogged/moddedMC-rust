@@ -1082,9 +1082,12 @@ pub(crate) fn clear_admitted_contents(shell: &mut Compound) {
     stack_upgrades::clear_installed(shell);
 }
 
-pub(crate) fn linked_queue_changed(world: World<'_>, pos: Pos, raw: &[u8]) {
-    let pending = Tank::read(raw)
-        .and_then(|tank| queue::read(&tank.data))
+pub(crate) fn linked_primary_changed(world: World<'_>, pos: Pos, raw: &[u8]) {
+    let tank = Tank::read(raw);
+    let owned = tank.as_ref().map(|tank| &tank.data);
+    crate::xp_pump::linked_changed(world, pos, owned);
+    let pending = owned
+        .and_then(queue::read)
         .is_some_and(|slots| slots[0].is_some() || slots[1].is_some());
     queue::schedule_root(world, pos, pending.then_some(pos));
 }
