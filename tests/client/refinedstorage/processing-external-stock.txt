@@ -90,6 +90,45 @@ client-step 15 use {"ticks":1}
 tick 80
 cmd execute if block -1 150 3 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 0 150 -2 Items[{Slot:1b,count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 0 150 -2 Items[{Slot:0b,count:3,components:{"minecraft:custom_data":{ExternalPattern:70}}}] if data block -3 150 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:517L} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
 expect ^Test passed$
+# A second real provider serves and receives a plain mapped recipe with no item disk.
+cmd setblock -2 150 1 refinedstorage:external_storage[facing=west]
+cmd setblock -3 150 1 minecraft:chest[facing=north,type=single]
+cmd item replace block -3 150 1 container.0 with minecraft:oak_log 2
+cmd item replace block -3 150 1 container.1 with minecraft:oak_planks 60
+cmd data merge block -2 150 1 {refinedstorage_external:{priority:100,allow:0b,insert:1b,extract:1b,signal:0b,filters:[]}}
+cmd setblock 0 151 0 refinedstorage:pattern_grid[facing=south]
+cmd data merge block 0 151 0 {refinedstorage_grid:{cursor:9,slots:[{id:"minecraft:oak_log",count:1},{},{},{},{},{},{},{},{}]}}
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,3.25],"yaw":180,"pitch":8}
+client look_at {"pos":[0.5,151.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.patterns[1] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}]
+expect ^Test passed$
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:oak_planks"}
+client-step 10 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client-step 5 close_screen
+tick 65
+cmd execute if data block -3 150 1 Items[{Slot:0b,id:"minecraft:oak_log",count:1}] if data block -3 150 1 Items[{Slot:1b,id:"minecraft:oak_planks",count:64}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -3 150 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:517L}
+expect ^Test passed$
+client camera {"pos":[-2.5,150,3.5],"yaw":180,"pitch":25}
+client look_at {"pos":[-2.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,150,1]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/1/count","equals":64}
+client screenshot {"name":"refined-external-stock-returned-planks"}
+client-step 5 close_screen
 client assert_no_render_errors
 client disconnect
 stop
