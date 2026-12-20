@@ -340,7 +340,9 @@ fn persisted_loop_keeps_its_original_depth_across_resume() {
                 "{case} after checkpoint"
             );
             assert!(
-                resumed.selection.chunks_from(resumed.done, resumed.selection.total())
+                resumed
+                    .selection
+                    .chunks_from(resumed.done, resumed.selection.total())
                     .eq(expected[done..].iter().copied()),
                 "{case} at {done}"
             );
