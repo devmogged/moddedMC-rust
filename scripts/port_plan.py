@@ -87,10 +87,6 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 changed = {k: entry["methods"][path] for k, path in sources.items()
                            if entry.get("methods", {}).get(path, {}).get("status") not in (None, "normalized")}
                 row.update(bindings=len(selected), unbound=remaining, sources=sources, changed=changed)
-            elif name == "placement":
-                policy, _ = decode(rules.read_bytes(), rules)
-                expected = port_blocks.placement_module(entry["jar"], policy, entry["sha256"])
-                row.update(bindings=len(policy))
             elif name == "material":
                 from port_registrate import material_module
                 policy, _ = decode(rules.read_bytes(), rules)

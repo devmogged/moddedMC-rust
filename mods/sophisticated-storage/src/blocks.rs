@@ -619,7 +619,9 @@ fn chest_properties(face: &str, wet: bool) -> String {
 }
 
 pub(crate) fn horizontal_facing(yaw: f32) -> usize {
-    ((yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize
+    crate::release_placement::LIMITED_BARREL
+        .project(yaw, 0.0)
+        .map_or(0, |f| f.horizontal())
 }
 
 pub(crate) fn place(p: Placement<'_>) -> Option<u32> {
@@ -634,14 +636,14 @@ pub(crate) fn place(p: Placement<'_>) -> Option<u32> {
     let horizontal = HORIZONTAL[horizontal_facing(p.yaw)].0;
     let properties = match storage.family {
         Family::Barrel if storage.is_limited() => {
-            let vertical = match barrel_face(p.yaw, p.pitch) {
-                "up" => "up",
-                "down" => "down",
+            let vertical = match crate::release_placement::LIMITED_VERTICAL.project(p.yaw, p.pitch)?.face() {
+                1 => "up",
+                0 => "down",
                 _ => "no",
             };
             format!("facing={horizontal},vertical_facing={vertical}")
         }
-        Family::Barrel => format!("facing={}", barrel_face(p.yaw, p.pitch)),
+        Family::Barrel => format!("facing={}", barrel_face(p.yaw, p.pitch)?),
         Family::Shulker => {
             // The placement hook reports the face toward the supporting block.
             format!("facing={}", FACES.get(usize::from(p.face ^ 1))?.0)
@@ -659,21 +661,7 @@ pub(crate) fn place(p: Placement<'_>) -> Option<u32> {
         .state(&format!("{}[{properties}]", storage.id))
 }
 
-fn barrel_face(yaw: f32, pitch: f32) -> &'static str {
-    let (pitch, yaw) = (pitch.to_radians(), yaw.to_radians());
-    let (x, y, z) = (
-        -yaw.sin() * pitch.cos(),
-        -pitch.sin(),
-        yaw.cos() * pitch.cos(),
-    );
-    // Point against the dominant axis of the player's look vector.
-    if x.abs() > z.abs() && x.abs() > y.abs() {
-        if x > 0.0 { "west" } else { "east" }
-    } else if y.abs() > z.abs() {
-        if y > 0.0 { "down" } else { "up" }
-    } else if z > 0.0 {
-        "north"
-    } else {
-        "south"
-    }
+fn barrel_face(yaw: f32, pitch: f32) -> Option<&'static str> {
+    let face = crate::release_placement::BARREL.project(yaw, pitch)?.face();
+    Some(FACES[usize::from(face)].0)
 }

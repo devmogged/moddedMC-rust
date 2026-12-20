@@ -23,12 +23,18 @@ const DOWN_NAMES: [&str; 4] = ["down_north", "down_east", "down_south", "down_we
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LookFacing {
     /// Native down, up, north, south, west, east.
-    pub face: u8,
+    face: u8,
     /// North, east, south, west, including the horizontal roll of a vertical face.
-    pub horizontal: usize,
+    horizontal: usize,
 }
 
 impl LookFacing {
+    pub fn face(self) -> u8 {
+        self.face
+    }
+    pub fn horizontal(self) -> usize {
+        self.horizontal
+    }
     pub fn oriented_name(self) -> &'static str {
         match self.face {
             0 => DOWN_NAMES[self.horizontal],
@@ -52,12 +58,20 @@ impl LookRule {
             Self::Oriented { .. } => (side, horizontal),
             Self::NearestOpposite => {
                 let (yaw, pitch) = (yaw.to_radians(), pitch.to_radians());
-                let (x, y, z) = (-yaw.sin() * pitch.cos(), -pitch.sin(), yaw.cos() * pitch.cos());
+                let (x, y, z) = (
+                    -yaw.sin() * pitch.cos(),
+                    -pitch.sin(),
+                    yaw.cos() * pitch.cos(),
+                );
                 let face = if x.abs() > z.abs() && x.abs() > y.abs() {
                     if x > 0.0 { 4 } else { 5 }
                 } else if y.abs() > z.abs() {
                     if y > 0.0 { 0 } else { 1 }
-                } else if z > 0.0 { 2 } else { 3 };
+                } else if z > 0.0 {
+                    2
+                } else {
+                    3
+                };
                 (face, horizontal)
             }
         };

@@ -1,0 +1,39 @@
+{
+  "source_sha256": "a7dfcf7613d6a268c4edee29d9b0ccf53c84fc7c94d983ca034dbe4a8e8b0b49",
+  "bindings": {
+    "barrel": {
+      "method": [
+        "net/p3pp3rf1y/sophisticatedstorage/block/BarrelBlock",
+        "getStateForPlacement",
+        "(Lnet/minecraft/world/item/context/BlockPlaceContext;)Lnet/minecraft/world/level/block/state/BlockState;"
+      ],
+      "property": [
+        "net/p3pp3rf1y/sophisticatedstorage/block/BarrelBlock",
+        "FACING"
+      ]
+    },
+    "limited_barrel": {
+      "method": [
+        "net/p3pp3rf1y/sophisticatedstorage/block/LimitedBarrelBlock",
+        "getStateForPlacement",
+        "(Lnet/minecraft/world/item/context/BlockPlaceContext;)Lnet/minecraft/world/level/block/state/BlockState;"
+      ],
+      "property": [
+        "net/p3pp3rf1y/sophisticatedstorage/block/LimitedBarrelBlock",
+        "HORIZONTAL_FACING"
+      ]
+    },
+    "limited_vertical": {
+      "method": [
+        "net/p3pp3rf1y/sophisticatedstorage/block/LimitedBarrelBlock",
+        "getStateForPlacement",
+        "(Lnet/minecraft/world/item/context/BlockPlaceContext;)Lnet/minecraft/world/level/block/state/BlockState;"
+      ],
+      "property": [
+        "net/p3pp3rf1y/sophisticatedstorage/block/LimitedBarrelBlock",
+        "VERTICAL_FACING"
+      ],
+      "vertical": "net/p3pp3rf1y/sophisticatedstorage/block/VerticalFacing"
+    }
+  }
+}

@@ -1153,7 +1153,6 @@ def saved_module(fields, policy):
 
 def placement_module(jar, policy, expected):
     """Generate only the direction at a selected state write; item admission and other fields stay native."""
-    import zipfile
     from port_registrate import release_methods
     release = Release(jar, normalize=False)
     if release.sha256 != expected or not isinstance(policy, dict) or not policy:
@@ -1161,7 +1160,8 @@ def placement_module(jar, policy, expected):
     lines = ["// Generated from the released placement methods by scripts/port_blocks.py.",
              "use moddedmc_api::content::placement::LookRule;", ""]
     with zipfile.ZipFile(jar) as archive:
-        methods = release_methods(release, archive)
+        synthetic = {r["oriented_enum"]+"$1" for r in policy.values() if isinstance(r,dict) and isinstance(r.get("oriented_enum"),str)}
+        methods = release_methods(release, archive, lambda c: "--enum-switch-init" if c in synthetic else "--tables")
         for key, rule in sorted(policy.items()):
             if not re.fullmatch(r"[a-z][a-z0-9_]*", key) or not isinstance(rule, dict):
                 raise ValueError("invalid placement selection")
@@ -1169,7 +1169,7 @@ def placement_module(jar, policy, expected):
             if len(method) != 3 or not all(isinstance(x,str) for x in method):
                 raise ValueError("expected a complete placement method")
             ops = methods.get(method, [])
-            if set(rule) in ({"method","property"},{"method","property","through"}):
+            if set(rule) in ({"method","property"},{"method","property","through"},{"method","property","vertical"}):
                 value = placement_write(methods, method, ops, rule)
                 lines.append(f"pub(crate) const {key.upper()}: LookRule = LookRule::{value};")
             elif set(rule) == {"method","oriented_enum"}:
@@ -1206,7 +1206,16 @@ def placement_write(methods, method, ops, rule):
     def prop(body):
         return unique((i for i,x in enumerate(body) if x == ("GETSTATIC",*field,f"L{_PPROP}EnumProperty;")),
                       "missing or ambiguous placement property")
-    def producer(body, ends, *, direct):
+    def prohibit_jump_into(body, begin, end):
+        # Reader branch labels count real JVM instructions (the mode header is not one).
+        # Entering after the start of the producer could substitute another stack value.
+        for op in body:
+            targets = (op[1:2] if op[0].startswith(("IF","GOTO")) else
+                       [op[1], *op[3::2]] if op[0] in ("TABLESWITCH","LOOKUPSWITCH") else ())
+            if any(begin < int(target) + 1 <= end for target in targets):
+                raise ValueError("branch enters placement data flow")
+
+    def producer(body, ends):
         for cls, getter, kind, root in [
                 (_PCTX,"getNearestLookingDirection","NearestOpposite","1"),
                 (_PCTX,"getHorizontalDirection","HorizontalOpposite","1"),
@@ -1220,18 +1229,38 @@ def placement_write(methods, method, ops, rule):
             else:
                 store = ("STORE",load[1])
                 i = unique((i for i,x in enumerate(body[:ends-3]) if x == store), "ambiguous placing player")
+                prohibit_jump_into(body, i-2, i)
                 if (body[i-2:i] != [("LOAD","1"),("INVOKEVIRTUAL",_PUSE,"getPlayer",f"()L{_PPLAYER};")]
                         or desc != f"(L{_PUSE};)Lnet/minecraft/world/InteractionResult;"): continue
             return kind
         raise ValueError("unsupported direction producer")
     if "through" not in rule:
+        if desc != f"(L{_PCTX};)L{STATE};" or any(x[0].startswith(("IF","GOTO")) or
+                x[0] in ("TABLESWITCH","LOOKUPSWITCH","ATHROW") for x in ops):
+            raise ValueError("conditional or unrecognized direct placement")
+        if ops[-1]!=("ARETURN",) or sum(t==("ARETURN",) for t in ops)!=1:
+            raise ValueError("ambiguous placement state result")
         i = prop(ops)+1
+        adapt = rule.get("vertical")
+        if adapt is not None:
+            if not isinstance(adapt,str) or not adapt: raise ValueError("invalid vertical adapter")
+            out = f"L{adapt};"
+            conv = (adapt, "fromDirection", f"(L{_PDIR};){out}")
+            axis = _PDIR+"$Axis"
+            enum_field = lambda n: ("GETSTATIC",adapt,n,out)
+            expected = [("STATIC",),("LOAD","0"),("INVOKEVIRTUAL",_PDIR,"getAxis",f"()L{axis};"),
+                        ("INVOKEVIRTUAL",axis,"isHorizontal","()Z"),("IFEQ","6"),enum_field("NO"),("ARETURN",),
+                        ("LOAD","0"),("GETSTATIC",_PDIR,"UP",f"L{_PDIR};"),("IF_ACMPNE","11"),enum_field("UP"),
+                        ("ARETURN",),enum_field("DOWN"),("ARETURN",)]
+            if methods.get(conv) != expected or ops[i+1:i+3]!=[("INVOKESTATIC",*conv), _PSET]:
+                raise ValueError("unrecognized vertical enum projection")
+            ops = ops[:i+1] + ops[i+2:]
         if ops[i+3:i+4] == [_PSET]:
-            return producer(ops, i+3, direct=True)
+            return producer(ops, i+3)
         if i+1 < len(ops) and ops[i][:1] == ("LOAD",) and ops[i+1] == _PSET:
             k=unique((k for k,x in enumerate(ops) if x==("STORE",ops[i][1])), "ambiguous direction local")
             if k>=i: raise ValueError("direction not initialized at property")
-            return producer(ops,k,direct=True)
+            return producer(ops,k)
         raise ValueError("unsupported placement write")
     # An item placement may pass the computed face to the real block commit.
     helper = tuple(rule["through"])
@@ -1248,5 +1277,128 @@ def placement_write(methods, method, ops, rule):
     local=ops[call-2][1]
     k=unique((k for k,x in enumerate(ops) if x==("STORE",local)), "ambiguous delegated facing")
     if k>=call: raise ValueError("uninitialized delegated facing")
-    return producer(ops,k,direct=False)
+    prohibit_jump_into(ops, k-3, call)
+    prohibit_jump_into(inner, i, i+2)
+    return producer(ops,k)
 
+def enum_switch_assignments(methods, owner):
+    """Read javac switch maps only when *every* guarded write and its missing-field catch match."""
+    ops=methods.get((owner,"<enum-switch-init>","()V"),[])
+    guards=methods.get((owner,"<enum-switch-guards>","()V"),[])
+    if not ops or ops[0]!=("STATIC",) or ops[-1]!=("RETURN",): raise ValueError("unreviewed enum initializer")
+    ops=ops[1:]; tables={}; used=[]; i=0; current=None
+    while i < len(ops)-1:
+        op=ops[i]
+        if op[0]=="INVOKESTATIC":
+            _,cls,name,desc=op
+            dest=ops[i+3] if i+3<len(ops) else ()
+            if (name!="values" or desc!=f"()[L{cls};" or ops[i+1:i+3]!=[("ARRAYLENGTH",),("INT_ARRAY",)]
+                    or len(dest)!=4 or dest[0:2]!=("PUTSTATIC",owner) or dest[3]!="[I" or dest[2] in tables):
+                raise ValueError("unrecognized enum table allocation")
+            current=(dest[2],cls); tables[dest[2]]={};i+=4;continue
+        if not current or i+7>=len(ops): raise ValueError("unrecognized enum table write")
+        field,cls=current; named=ops[i+1];value=ops[i+3]
+        if (op!=("GETSTATIC",owner,field,"[I") or len(named)!=4 or named[:2]!=("GETSTATIC",cls)
+                or named[3]!=f"L{cls};" or ops[i+2]!=("INVOKEVIRTUAL",cls,"ordinal","()I")
+                or value[:1]!=("INT",) or ops[i+4]!=("IASTORE",) or ops[i+5]!=("GOTO",str(i+7))
+                or ops[i+6][:1]!=("STORE",) or value[1] in tables[field] or named[2] in tables[field].values()):
+            raise ValueError("unrecognized enum table assignment")
+        tables[field][value[1]]=named[2];used.append(("MISSING",str(i),str(i+5),str(i+6)));i+=7
+    if used!=guards: raise ValueError("enum assignments have unexpected exception handlers")
+    return tables
+
+
+def placement_oriented(methods, method, ops, enum):
+    """Read original pitch branches, enum mappings and the actual Wrench cycle."""
+    ep=f"L{enum};"; ds=f"L{_PDIR};"; target=f"({ds}){ep}"
+    def bad(): raise ValueError("unrecognized twelve-way orientation dispatch")
+    if method[2]!=f"({ds}{ds}F){ep}" or len(ops)!=20 or ops[2][:1]!=("FLOAT",) or ops[9][:1]!=("FLOAT",):bad()
+    up,down=ops[2],ops[9]
+    if any(len(ops[k])!=4 for k in (6,14,18)):bad()
+    names=[ops[k][-2] for k in (6,14,18)]
+    if len(set(names))!=3 or not (-90 <= float(down[1]) < 0 < float(up[1]) <= 90):bad()
+    virtual=lambda n:("INVOKESTATIC",enum,n,target)
+    if ops!=[("INSTANCE",),("LOAD","3"),up,("FCMPL",),("IFLE","7"),("LOAD","2"),virtual(names[0]),("ARETURN",),
+             ("LOAD","3"),down,("FCMPG",),("IFGE","15"),("LOAD","2"),_OPPOSITE,virtual(names[1]),("ARETURN",),
+             ("LOAD","2"),_OPPOSITE,virtual(names[2]),("ARETURN",)]:bad()
+    # The synthetic table maps actual vanilla named directions, not enum ordinals guessed from one branch.
+    cases={}
+    for name,prefix in zip(names,("UP_","DOWN_","")):
+        arm=methods.get((enum,name,target),[])[1:]
+        if (len(arm)<10 or arm[0][:1]!=("GETSTATIC",) or arm[0][3]!="[I" or arm[1:4]!=[
+                ("LOAD","0"),("INVOKEVIRTUAL",_PDIR,"ordinal","()I"),("IALOAD",)]
+                or arm[4][:1]!=("TABLESWITCH",) or arm[-1]!=("ARETURN",)):bad()
+        _,owner,table,_=arm[0]
+        if owner not in cases: cases[owner]=enum_switch_assignments(methods,owner)
+        lookup=cases[owner].get(table,{})
+        checks=set()
+        for key,index in zip(arm[4][2::2],arm[4][3::2]):
+            side=lookup.get(key);j=int(index)
+            if not side or j+1>=len(arm) or arm[j]!=("GETSTATIC",enum,prefix+side,ep) or arm[j+1]!=("GOTO",str(len(arm)-1)):bad()
+            checks.add(side)
+        if checks!={"NORTH","EAST","SOUTH","WEST"}:bad()
+    init=methods.get((enum,"<clinit>","()V"),[]); order={}
+    for i,op in enumerate(init):
+        if op[:2]!=("PUTSTATIC",enum) or op[3]!=ep:continue
+        name=op[2]; start=next((j for j in range(i-1,-1,-1) if init[j]==("NEW",enum)),None)
+        if start is None or init[start+1:start+3]!=[("DUP",),("STRING",name)] or init[start+3][:1]!=("INT",):bad()
+        ctor_desc=f"(Ljava/lang/String;ILorg/joml/Vector3f;{ds})V"
+        if (i-start!=12 or init[start+4:start+6]!=[("NEW","org/joml/Vector3f"),("DUP",)]
+                or any(x[:1]!=("FLOAT",) for x in init[start+6:start+9])
+                or init[start+9:i]!=[("INVOKESPECIAL","org/joml/Vector3f","<init>","(FFF)V"),
+                    ("GETSTATIC",_PDIR,name.split("_")[0],ds),("INVOKESPECIAL",enum,"<init>",ctor_desc)]):bad()
+        ordinal=init[start+3][1]
+        if ordinal in order or name in order.values():bad()
+        order[ordinal]=name
+    rotations=methods.get((enum,"rotate",f"(){ep}"),[])[1:]
+    if (len(order)!=12 or len(rotations)<18 or rotations[:2]!=[("LOAD","0"),("INVOKEVIRTUAL",enum,"ordinal","()I")]
+            or rotations[2][0]!="TABLESWITCH" or rotations[-1]!=("ARETURN",)):bad()
+    cycle=[]
+    for k,addr in zip(rotations[2][2::2],rotations[2][3::2]):
+        j=int(addr)
+        if k not in order or j+1>=len(rotations) or rotations[j][:2]!=("GETSTATIC",enum) or rotations[j][3]!=ep:bad()
+        dest=rotations[j][2]
+        if dest not in order.values() or rotations[j+1] not in (("GOTO",str(len(rotations)-1)),("ARETURN",)):bad()
+        cycle.append((order[k].lower(),dest.lower()))
+    links=dict(cycle)
+    if len(cycle)!=12 or set(links)!={n.lower() for n in order.values()} or set(links)!=set(links.values()):bad()
+    visited=set(); node=cycle[0][0]
+    while node not in visited:
+        visited.add(node); node=links[node]
+    if len(visited)!=12:bad()
+    field=("GETFIELD",enum,"name","Ljava/lang/String;")
+    if methods.get((enum,"getSerializedName","()Ljava/lang/String;"))!=[("INSTANCE",),("LOAD","0"),field,("ARETURN",)]:bad()
+    # All ordinal names used above derive from the serialized case-independent Java enum name.
+    constructor=init[next(i for i,x in enumerate(init) if x[:3]==("INVOKESPECIAL",enum,"<init>"))]
+    ctor=methods.get((enum,"<init>",constructor[3]),[])
+    write=("PUTFIELD",enum,"name",field[3])
+    if ctor.count(write)!=1:bad()
+    j=ctor.index(write)
+    if ctor[j-5:j]!=[("LOAD","0"),("LOAD","0"),("INVOKEVIRTUAL",enum,"name","()Ljava/lang/String;"),
+                      ("GETSTATIC","java/util/Locale","ROOT","Ljava/util/Locale;"),
+                      ("INVOKEVIRTUAL","java/lang/String","toLowerCase","(Ljava/util/Locale;)Ljava/lang/String;")]:bad()
+    return (down[1],up[1]),cycle
+
+def placement_main():
+    import argparse
+    import sys
+    from port_jar import safe_path
+    parser=argparse.ArgumentParser(description="Generate released placement directions for an existing native port")
+    parser.add_argument("jar", type=Path)
+    parser.add_argument("--placement", type=Path, required=True)
+    parser.add_argument("--check", type=Path, help="compare existing Rust instead of printing it")
+    args=parser.parse_args()
+    try:
+        policy,_=decode(safe_path(args.placement).read_bytes(),args.placement)
+        if not isinstance(policy,dict) or set(policy)!={"source_sha256","bindings"}:raise ValueError("invalid placement policy")
+        body=placement_module(args.jar,policy["bindings"],policy["source_sha256"])
+        if args.check:
+            if safe_path(args.check).read_text(encoding="utf8")!=body.decode():raise ValueError("native placement differs from release")
+        else:
+            sys.stdout.buffer.write(body)
+    except (OSError,ValueError,KeyError,zipfile.BadZipFile) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    placement_main()
