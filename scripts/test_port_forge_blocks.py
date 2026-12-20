@@ -13,6 +13,45 @@ from port_test_fixture import JavaFixture
 
 
 class ForgeBlocks(JavaFixture):
+    def test_registrate_properties_are_owned_by_the_final_registered_block(self):
+        import port_registrate as r
+        owner = "fixture/Blocks"
+        props = "L"+port_blocks.SETTINGS+";"
+        builder = "L"+r.BLOCK_BUILDER+";"
+        supplier = "L"+r.API+"/util/nullness/NonNullSupplier;"
+        op = "L"+r.API+"/util/nullness/NonNullUnaryOperator;"
+        factory = ("LAMBDA","apply",f"()L{r.API}/util/nullness/NonNullFunction;","CONSTRUCTOR",
+                   "fixture/Machine","<init>",f"({props})V")
+        begin = ("INVOKEVIRTUAL",r.REGISTRATE,"block",f"(Ljava/lang/String;L{r.API}/util/nullness/NonNullFunction;){builder}")
+        donor = ("LAMBDA","get","()"+supplier,"STATIC",owner,"donor","()L"+port_blocks.BLOCK+";")
+        change = ("LAMBDA","apply","()"+op,"STATIC",owner,"properties",f"({props}){props}")
+        end = [r.BLOCK_REGISTER,("PUTSTATIC",owner,"PRESS",r.BLOCK_ENTRY),("RETURN",)]
+        holder = ("GETSTATIC",owner,"REGISTRATE","L"+r.REGISTRATE+";")
+        init = [("STATIC",),("STRING","fixture"),("INVOKESTATIC",r.REGISTRATE,"create",
+                f"(Ljava/lang/String;)L{r.REGISTRATE};"),("PUTSTATIC",*holder[1:]),holder,("STRING","press"),
+                factory,begin,donor,("INVOKEVIRTUAL",r.BLOCK_BUILDER,"initialProperties",f"({supplier}){builder}"),
+                change,("INVOKEVIRTUAL",r.BLOCK_BUILDER,"properties",f"({op}){builder}"),*end]
+        forward = [("INSTANCE",),("LOAD","0"),("LOAD","1"),
+                   ("INVOKESPECIAL",port_blocks.BLOCK,"<init>",f"({props})V"),("RETURN",)]
+        update = [("STATIC",),("LOAD","0"),("FLOAT","4.0"),("FLOAT","6.0"),
+                  ("INVOKEVIRTUAL",port_blocks.SETTINGS,"strength",f"(FF){props}"),("ARETURN",)]
+        methods = {(owner,"<clinit>","()V"):init, factory[4:]:forward,
+                   donor[4:]:[("STATIC",),("GETSTATIC",port_blocks.BASE+"Blocks","COBWEB","L"+port_blocks.BLOCK+";"),("ARETURN",)],
+                   change[4:]:update}
+        profile = r.material_rows(methods,owner,["press"],"fixture")["press"]
+        self.assertEqual((profile["template"],profile["hardness"],profile["resistance"]),("minecraft:cobweb",4,6))
+        with self.assertRaisesRegex(ValueError, "does not own"):
+            r.material_rows(methods,owner,["press"],"different")
+        for key, body in [
+            (factory[4:], [*forward[:3],("INVOKEVIRTUAL",port_blocks.SETTINGS,"unknown",f"(){props}"),*forward[3:]]),
+            (factory[4:], [*forward[:-1],("LOAD","1"),("RETURN",)]),
+            (change[4:], [*update[:2],("INVOKESTATIC",owner,"dynamic","()F"),*update[3:]]),
+            ((owner,"<clinit>","()V"), [*init[:-3],("INVOKESTATIC",owner,"other","()Ljava/lang/Object;"),
+                                           r.BLOCK_TRANSFORM,*end]),
+        ]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                r.material_rows(dict(methods)|{key:body},owner,["press"],"fixture")
+
     def test_only_the_selected_plain_item_and_constant_material_are_generated(self):
         self.compile_fixture({
             "net/minecraftforge/registries/RegistryObject": """
@@ -160,7 +199,7 @@ class Materials(unittest.TestCase):
         self.assertEqual(json.loads(port_blocks.resources(release, blocks)[tag]), {"values": ["demo:lamp"]})
         lamp, tile = port_materials.collect(release, blocks)
         groups = [[lamp], [tile]]
-        log = "  ok: port_materials 0 1 2 15 0100000\n  ok: port_materials 1 2 6 0 0100000\n"
+        log = "  ok: port_materials 0 1 2 15 0100000 6\n  ok: port_materials 1 2 6 0 0100000 3\n"
         port_materials.apply_results(log, groups)
         self.assertEqual(lamp["status"], "matches")
         self.assertEqual(tile["differences"], ["needs_iron_tool"])

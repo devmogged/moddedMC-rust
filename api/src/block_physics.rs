@@ -78,6 +78,69 @@ unsafe extern "C" fn piston_block_entity_policy(state: u32) -> bool {
     })
 }
 
+/// Mining, blast, sound and map properties, independent of a block's model,
+/// collision, block entity, loot table and mining-tag membership.
+pub struct MaterialProfile {
+    id: &'static str,
+    template: &'static str,
+    color: Option<&'static str>,
+    hardness: f32,
+    resistance: f32,
+    tool: bool,
+    sound: &'static str,
+}
+
+impl MaterialProfile {
+    pub const fn new(
+        id: &'static str,
+        template: &'static str,
+        color: Option<&'static str>,
+        hardness: f32,
+        resistance: f32,
+        tool: bool,
+        sound: &'static str,
+    ) -> Self {
+        Self {
+            id,
+            template,
+            color,
+            hardness,
+            resistance,
+            tool,
+            sound,
+        }
+    }
+
+    /// Call after the owning port has registered its blocks and their states.
+    pub fn register(
+        rows: &[Self],
+        content: crate::content::Content,
+        registry: &mut Registry<'_>,
+    ) -> Result<(), RegistrationError> {
+        let physics = require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        for row in rows {
+            content.set_block_material(
+                registry,
+                row.id,
+                &crate::content::BlockMaterial {
+                    template: row.template,
+                    hardness: Some(row.hardness),
+                    map_color: row.color,
+                },
+            )?;
+            physics.set(
+                registry,
+                row.id,
+                row.hardness,
+                row.resistance,
+                row.tool,
+                row.sound,
+            )?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct BlockPhysics(InterfacePrefix<abi::BlockPhysicsV1>);
 
