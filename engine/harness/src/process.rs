@@ -825,7 +825,7 @@ mod tests {
     use std::{path::Path, sync::mpsc, time::Duration};
 
     #[test]
-    fn startup_failure_suggests_a_shorter_root_only_for_windows_content_open() {
+    fn world_open_hint_requires_windows_client_failure() -> Result<(), &'static str> {
         let world_open = concat!(
             "07:42:03 ERROR Could not open world content: ",
             "The system cannot find the path specified. (os error 3)"
@@ -833,7 +833,7 @@ mod tests {
         let run = |lines: &[&str], vanilla, windows_client| {
             let (send, events) = mpsc::channel();
             for line in lines {
-                send.send((*line).into()).unwrap();
+                assert!(send.send((*line).into()).is_ok());
             }
             drop(send);
             wait_for_server_ready(
@@ -844,27 +844,32 @@ mod tests {
                 windows_client,
             )
         };
-        let generic = run(&["registering content"], false, true).unwrap_err();
+        let failure = |lines: &[&str], vanilla, windows_client| {
+            run(lines, vanilla, windows_client)
+                .err()
+                .ok_or("server unexpectedly became ready")
+        };
+        let generic = failure(&["registering content"], false, true)?;
         assert!(generic.starts_with("waiting for server ready in console.log:"));
-        let diagnostic = run(&["registering content", world_open], false, true).unwrap_err();
+        let diagnostic = failure(&["registering content", world_open], false, true)?;
         assert!(diagnostic.starts_with(&generic));
         assert!(diagnostic.ends_with("retry with a shorter isolated --run-root."));
-        assert_eq!(run(&[world_open], false, false).unwrap_err(), generic);
-        assert_eq!(run(&[world_open], true, true).unwrap_err(), generic);
+        assert_eq!(failure(&[world_open], false, false)?, generic);
+        assert_eq!(failure(&[world_open], true, true)?, generic);
         assert_eq!(
-            run(&["ERROR opening another file (os error 3)"], false, true).unwrap_err(),
+            failure(&["ERROR opening another file (os error 3)"], false, true)?,
             generic
         );
         assert_eq!(
-            run(
+            failure(
                 &["ERROR Could not open world content: denied (os error 5)"],
                 false,
                 true,
-            )
-            .unwrap_err(),
+            )?,
             generic
         );
         assert!(run(&[world_open, "Started server; took 1s"], false, true).is_ok());
+        Ok(())
     }
 
     #[test]
