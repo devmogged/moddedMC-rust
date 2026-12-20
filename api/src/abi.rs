@@ -2376,6 +2376,9 @@ pub struct BlockWorldV1 {
     pub ring_bell: unsafe extern "C" fn(WorldRef, Pos, u32, u8) -> bool,
     /// Whether the chunk is both loaded and active for entity simulation. Does not load chunks.
     pub entity_ticking: unsafe extern "C" fn(WorldRef, Pos) -> bool,
+    /// Light emitted by the registered logical block state, before any propagation.
+    /// Returns 0..=15, or -1 for an invalid or unavailable state id.
+    pub state_light_emission: unsafe extern "C" fn(u32) -> i32,
 }
 
 #[test]
