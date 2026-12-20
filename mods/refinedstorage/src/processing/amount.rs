@@ -18,6 +18,7 @@ const BACK: u64 = 1370;
 pub(crate) struct AmountSlot {
     output: bool,
     index: usize,
+    row: usize,
     draft: Option<Quantity>,
 }
 
@@ -26,8 +27,13 @@ impl AmountSlot {
         Self {
             output,
             index,
+            row: 0,
             draft: None,
         }
+    }
+    pub(crate) const fn at_row(mut self, row: usize) -> Self {
+        self.row = row;
+        self
     }
     fn sample(self, editor: &Editor) -> Option<&Sample> {
         if !editor.enabled {
@@ -136,7 +142,14 @@ impl AmountSlot {
                 return None;
             }
         }
-        crate::show(player, world, session.site, session.page, Opened::AtBlock);
+        crate::show_view(
+            player,
+            world,
+            session.site,
+            session.page,
+            Opened::AtBlock,
+            ViewMode::PatternWindow("", self.row, None),
+        );
         Some(())
     }
 
@@ -166,12 +179,13 @@ impl AmountSlot {
             return;
         }
         if ctx.tag == BACK {
-            crate::show(
+            crate::show_view(
                 &ctx.player,
                 ctx.world,
                 session.site,
                 session.page,
                 Opened::AtBlock,
+                ViewMode::PatternWindow("", self.row, None),
             );
             return;
         }

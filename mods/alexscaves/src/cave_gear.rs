@@ -166,12 +166,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 ]),
             );
         }
-        if item.path == "extinction_spear" {
-            components.insert(
-                "minecraft:damage_resistant",
-                nbt!({"types": "#minecraft:is_fire"}),
-            );
-        }
+        components.extend(crate::static_materials::released_fire_component(&id));
         let carrier = "minecraft:paper";
         let stack =
             fastnbt::to_bytes(&nbt!({"id": carrier, "count": 1i32, "components": components}))

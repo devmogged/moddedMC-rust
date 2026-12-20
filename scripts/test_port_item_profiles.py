@@ -94,6 +94,41 @@ class DrinkProfileTest(unittest.TestCase):
         self.assertEqual(values[field][0]["minecraft:consumable"]["animation"], "eat")
 
 
+class RegisteredFireProperties(unittest.TestCase):
+    def test_deferred_callback_must_reach_the_same_properties_object(self):
+        props = "L" + profile.PROPS + ";"
+        op = "Ljava/util/function/UnaryOperator;"
+        klass = "test/Portable"
+        fn = ("LAMBDA","apply","()"+op,"VIRTUAL",profile.PROPS,"fireResistant","()"+props)
+        ctor = ("INVOKESPECIAL",klass,"<init>",f"({op}{props})V")
+        allocate = [("STATIC",),("NEW",klass),("DUP",),fn,profile.load(0),ctor,("ARETURN",)]
+        apply = ("INVOKEINTERFACE","java/util/function/UnaryOperator","apply","(Ljava/lang/Object;)Ljava/lang/Object;")
+        body = [("INSTANCE",),profile.load(0),profile.load(1),profile.load(2),("INT","1"),
+                ("INVOKEVIRTUAL",profile.PROPS,"stacksTo","(I)"+props),apply,("CHECKCAST",profile.PROPS),
+                ("INVOKESPECIAL",profile.ITEM,"<init>",f"({props})V"),("RETURN",)]
+        def check(factory, code):
+            return profile.applied_fire_operator({ctor[1:]:code},factory,props)
+        self.assertTrue(check(allocate, body))
+        for changed in [body[:6]+body[7:], [*body[:4],profile.load(2),*body[4:]],
+                        [*body[:4],("INVOKESTATIC","test/Other","replace",f"({props}){props}"),*body[4:]],
+                        [*body[:6],apply,("CHECKCAST","test/Other"),*body[8:]],
+                        [*body[:8],profile.load(2),*body[8:]]]:
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                check(allocate, changed)
+        for inserted in [[("POP",)], [("GETSTATIC","test/Flags","other",props)], [("IFEQ","2")]]:
+            with self.subTest(inserted=inserted), self.assertRaises(ValueError):
+                check(allocate[:3]+inserted+allocate[3:], body)
+
+    def test_fire_setter_is_on_the_literal_chain_not_a_label(self):
+        p = "L" + profile.PROPS + ";"
+        for name in ["fireResistant", "m_41486_"]:
+            self.assertEqual(profile.component_properties([("INVOKEVIRTUAL",profile.PROPS,name,"()"+p)],None),
+                             (None,True))
+        self.assertEqual(profile.component_properties([],None), (None,False))
+        with self.assertRaises(ValueError):
+            profile.component_properties([("INVOKESTATIC","named/netherite","fireResistant","()"+p)],None)
+
+
 class RegisteredToolProperties(unittest.TestCase):
     def operation(self, name, arg):
         p = profile.PROPS
