@@ -694,7 +694,7 @@ impl Mod for Create {
         machine_io.register_outputs(
             registry,
             std::iter::once((item_vault::ID, item_vault::HOST_OUTPUT_SLOTS))
-                .chain(millstone.map(|id| (id, release_layouts::MILLSTONE_OUTPUT.end as u32)))
+                .chain(millstone.map(|id| (id, release_layouts::MILLSTONE_OUTPUT.advertised())))
                 .chain([(creative_crate::ID, 2)])
                 .chain([(trains::station::ID, 1)])
                 .chain([

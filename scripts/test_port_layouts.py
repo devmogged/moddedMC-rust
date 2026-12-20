@@ -89,6 +89,10 @@ class LayoutTest(JavaFixture):
         with self.assertRaisesRegex(ValueError, "capability"):
             port_layouts.unsided_wrapper(methods, rule)
         methods[o,"callback",desc] = getter
+        methods[o,"<init>",""] = init[:1] + [("LOAD","1"),("IFNULL","8")] + init[1:]
+        with self.assertRaisesRegex(ValueError, "capability"):
+            port_layouts.unsided_wrapper(methods, rule)
+        methods[o,"<init>",""] = init
         methods[o,"change","()V"] = [("INSTANCE",),("PUTFIELD",o,"inventory",ih),("RETURN",)]
         with self.assertRaisesRegex(ValueError, "capability"):
             port_layouts.unsided_wrapper(methods, rule)

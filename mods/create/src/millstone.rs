@@ -389,47 +389,27 @@ pub(crate) fn offer(offer: Offer<'_>, transfer: Option<&HopperTransfer<'_>>) -> 
     .unwrap_or(0)
 }
 
-// A recipe can omit the empty component patch; the host canonically writes
-// it on the moved stack. No other field or component is discarded.
-fn transfer_unit(item: &Value) -> Option<Value> {
-    let mut one = with_count(item, 1);
-    let Value::Compound(data) = &mut one else {
-        return None;
-    };
-    data.entry("components".to_owned())
-        .or_insert_with(|| Value::Compound(HashMap::new()));
-    Some(one)
-}
-
 pub(crate) fn take(take: Take<'_>, transfer: Option<&HopperTransfer<'_>>) -> Option<Vec<u8>> {
     if !is_millstone(take.state) {
         return None;
     }
-    let i = moddedmc_api::item_input::output_bank_slot(MILLSTONE_OUTPUT, take.slot)?;
     crate::with_world(take.world, |kinetics| {
         let mill = kinetics.get_mut(take.position)?.millstone.as_deref_mut()?;
-        let item = mill.output.get(i)?.as_ref()?;
-        let one = transfer_unit(item)?;
-        let bytes = fastnbt::to_bytes(&one).ok()?;
-        if let Some(wanted) = take.expected {
-            let expected: Value = fastnbt::from_bytes(wanted).ok()?;
-            if count(&expected) != 1 || transfer_unit(&expected)? != one {
-                return None;
-            }
+        let proposal = MILLSTONE_OUTPUT.quote(take.slot, &mill.output, take.expected)?;
+        if let Some((i, remaining)) = proposal.debit {
             let before = take.world.entity_snapshot(take.position)?;
             if before.state != take.state {
                 return None;
             }
             let mut next = mill.clone();
-            let n = count(item).checked_sub(1)?;
-            next.output[i] = (n > 0).then(|| with_count(item, n));
+            next.output[i] = remaining;
             let after = next.replacement(&before)?;
             if !finish(take.world, take.position, &before, &after, transfer) {
                 return None;
             }
             *mill = next;
         }
-        Some(bytes)
+        Some(proposal.item)
     })
 }
 
@@ -628,20 +608,4 @@ fn millstone_persists_rolled_overflow_without_reprocessing() {
     assert_eq!(restored.output[1].as_ref().map(count), Some(2));
     assert_eq!(restored.output[2].as_ref(), Some(&bucket));
     assert!(!restored.flush_pending(|_| 64));
-}
-
-#[test]
-fn published_output_never_selects_input_or_discards_marked_components() {
-    use moddedmc_api::item_input::output_bank_slot;
-    assert_eq!(output_bank_slot(MILLSTONE_OUTPUT, 0), None);
-    assert_eq!(output_bank_slot(MILLSTONE_OUTPUT, 1), Some(0));
-    assert_eq!(output_bank_slot(MILLSTONE_OUTPUT, 9), Some(8));
-    assert_eq!(output_bank_slot(MILLSTONE_OUTPUT, 10), None);
-    let plain = fastnbt::nbt!({"id":"minecraft:clay_ball","count":8i32});
-    let normalized = fastnbt::nbt!({"id":"minecraft:clay_ball","count":1i32,"components":{}});
-    assert_eq!(transfer_unit(&plain), Some(normalized.clone()));
-    let marked = fastnbt::nbt!({"id":"minecraft:clay_ball","count":1i32,
-        "components":{"minecraft:custom_data":{"lot":4i32}}});
-    assert_eq!(transfer_unit(&marked), Some(marked.clone()));
-    assert_ne!(transfer_unit(&marked), Some(normalized));
 }

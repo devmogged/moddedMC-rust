@@ -194,7 +194,7 @@ pub fn register(registry: &mut Registry<'_>, place: Place) -> Result<(), Registr
     input.register_output(
         registry,
         ID,
-        crate::release_layouts::ROLLING_OUTPUT.end as u32,
+        crate::release_layouts::ROLLING_OUTPUT.advertised(),
         take,
     )
 }
@@ -460,19 +460,6 @@ impl Mill {
         }
         accepted
     }
-    fn take(&mut self, index: usize, expected: Option<&Value>) -> Option<Value> {
-        let slot = self.output.get_mut(index)?;
-        let stack = slot.as_ref()?;
-        let result = with_count(stack, 1);
-        if let Some(expected) = expected {
-            if count(expected) != 1 || !same_item(expected, &result) {
-                return None;
-            }
-            let rest = count(stack) - 1;
-            *slot = (rest > 0).then(|| with_count(stack, rest));
-        }
-        Some(result)
-    }
     fn insert_product(&mut self, product: &Product) -> i32 {
         let mut rest = count(&product.item);
         for stack in self.output.iter_mut().flatten() {
@@ -609,25 +596,19 @@ unsafe extern "C" fn direct_offer(
 }
 
 fn take(args: Take<'_>) -> Option<Vec<u8>> {
-    let expected = args
-        .expected
-        .map(fastnbt::from_bytes::<Value>)
-        .transpose()
-        .ok()?;
     let (snapshot, data, mut mill) = snapshot(args.world, args.position)?;
     if snapshot.state != args.state {
         return None;
     }
-    let stack = mill.take(
-        item_input::output_bank_slot(crate::release_layouts::ROLLING_OUTPUT, args.slot)?,
-        expected.as_ref(),
-    )?;
-    let bytes = fastnbt::to_bytes(&stack).ok()?;
-    if expected.is_none() || commit(args.world, args.position, &snapshot, data, &mill) {
-        Some(bytes)
-    } else {
-        None
+    let proposal =
+        crate::release_layouts::ROLLING_OUTPUT.quote(args.slot, &mill.output, args.expected)?;
+    if let Some((index, rest)) = proposal.debit {
+        mill.output[index] = rest;
+        if !commit(args.world, args.position, &snapshot, data, &mill) {
+            return None;
+        }
     }
+    Some(proposal.item)
 }
 
 fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {

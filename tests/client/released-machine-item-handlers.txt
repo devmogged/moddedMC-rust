@@ -95,7 +95,7 @@ client assert_result {"pointer":"/slots/0/count","equals":8}
 client-step 6 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 client-step 5 close_screen
 cmd clear TestClient minecraft:clay_ball 0
-expect Found 8 matching items
+expect ^Found 8 matching item\(s\) on player TestClient$
 cmd execute unless data block 4 149 5 Items[0]
 expect ^Test passed
 client assert_no_render_errors

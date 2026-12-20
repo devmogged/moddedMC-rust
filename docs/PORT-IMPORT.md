@@ -951,8 +951,9 @@ block-entity item capability from its registry entry through the actual provider
 and constructor to its backing inventory. A recipe-filtered `CombinedInvWrapper`
 may admit only its input bank and allow extraction only from its output bank;
 a single tagged `InvWrapper` may expose the same physical slots in both directions.
-The generated ranges retain original logical indices, even when slot zero is not
-extractable. A provider that reads direction, an extra wrapper override, a changed
+The generated MachineOutput retains original logical indices, even when slot zero is not
+extractable. Its shared reader quotes the selected saved stack without spending it; on
+an exact unit match it proposes a debit for the owning port to settle. A provider that reads direction, an extra wrapper override, a changed
 predicate, or ambiguous backing is not an all-face contract. Generation supplies
 neither recipes nor transaction authority; each mod uses its live data and stock.
 

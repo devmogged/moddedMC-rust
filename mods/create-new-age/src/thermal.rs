@@ -544,7 +544,7 @@ pub fn register(
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
     automation.register(registry, &[FUEL], offer_fuel)?;
-    automation.register_output(registry, FUEL, FUEL_OUTPUT.end as u32, take_fuel)?;
+    automation.register_output(registry, FUEL, FUEL_OUTPUT.advertised(), take_fuel)?;
     crate::release_models::register_local_multipart(content, registry)?;
     Ok(())
 }
@@ -912,26 +912,16 @@ fn take_fuel(take: Take<'_>) -> Option<Vec<u8>> {
     let me = Saved::get(content, take.world, take.position)
         .filter(|s| matches!(s.kind, Kind::Fuel(_)) && s.snapshot.state == take.state)?;
     let mut slots = fuel_slots(&me.tag)?;
-    let slot = slots.get_mut(moddedmc_api::item_input::output_bank_slot(
-        FUEL_OUTPUT,
-        take.slot,
-    )?)?;
-    let stack = slot.as_ref()?;
-    let one = with_count(stack.clone(), 1);
-    let bytes = fastnbt::to_bytes(&one).ok()?;
-    if let Some(expected) = take.expected {
-        if fastnbt::from_bytes::<Tag>(expected).ok()? != one {
-            return None;
-        }
+    let proposal = FUEL_OUTPUT.quote(take.slot, &slots, take.expected)?;
+    if let Some((index, rest)) = proposal.debit {
         let mut tag = me.tag.clone();
-        let n = count(stack) - 1;
-        *slot = (n > 0).then(|| with_count(stack.clone(), n));
+        slots[index] = rest;
         put_fuel_slots(&mut tag, slots);
         if !me.save(take.world, &tag) {
             return None;
         }
     }
-    Some(bytes)
+    Some(proposal.item)
 }
 fn fuel_ticks(tag: &Tag) -> i32 {
     match tag.get("fuel") {

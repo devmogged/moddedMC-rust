@@ -23,7 +23,7 @@
       "rules": {
         "layouts-rules.json": "8b287f749412e01b0837700afbe111b0f501ee178ce4992e8e76628ce8ce9f7f"
       },
-      "sha256": "72b094ca5287ae8d3491244bcd508fd49f2f66c2855a62bdb5e27584f9fb102f"
+      "sha256": "3c92bbba39f5a360542b02ea168298ffb9fc88dff581c502d710e1cb64cdd614"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
