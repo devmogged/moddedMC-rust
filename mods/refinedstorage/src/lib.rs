@@ -1498,6 +1498,20 @@ fn show_view(
     if opened.discharged(player, dim, site) {
         return show_inactive_wireless(api, player, world, opened);
     }
+    if request.is_none()
+        && matches!(
+            role,
+            Role::Autocrafter
+                | Role::AutocrafterManager
+                | Role::Grid
+                | Role::CraftingGrid
+                | Role::StorageMonitor
+                | Role::Controller
+        )
+        && let Ok(net) = graph(api, world, site)
+    {
+        fluid_processing::warm(api, world, &net);
+    }
     let mut slots = vec![None; MENU_SLOTS];
     let mut controls = Vec::<Control>::new();
     let mut live_start = None;
@@ -6454,6 +6468,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
+    fluid_processing::observe_requested(api, world, events);
     pattern_station::tick(api, world);
     portable_grid::tick(api, world, now, events);
     grid_search::catalogue::tick_placed(api, world, now);

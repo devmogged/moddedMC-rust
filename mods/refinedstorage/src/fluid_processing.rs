@@ -16,7 +16,7 @@ use moddedmc_api::{
 use std::cell::{Cell as Flag, RefCell};
 
 mod stock;
-pub(crate) use stock::physical_contents;
+pub(crate) use stock::{observe_requested, pending_quote, physical_contents, warm};
 
 pub(crate) fn uses_fluid(task: &Task<Resource>) -> bool {
     task.measured_chain
@@ -211,6 +211,10 @@ enum Staged {
         moved: Vec<u8>,
         insert: bool,
         bridge: Option<Cell>,
+    },
+    ExternalItems {
+        provider: Cell,
+        bridge: Cell,
     },
     ExternalFluid {
         endpoint: crate::transfer::Endpoint,
@@ -724,6 +728,16 @@ fn settle(
                     &edits,
                 )
             })
+        }
+        Some(Staged::ExternalItems { provider, bridge })
+            if provider.pos != bridge.pos
+                && !edits
+                    .iter()
+                    .any(|edit| edit.position == provider.pos || edit.position == bridge.pos) =>
+        {
+            edits.push(bridge.participant());
+            edits.push(provider.participant());
+            api.multi_entity_cas.compare(world, &edits)
         }
         Some(Staged::ExternalFluid {
             endpoint,
