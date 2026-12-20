@@ -697,6 +697,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Autocrafter Manager menus
 - [x] Interface item and fluid requests, automation and restart recovery
 - [x] Storage Monitor item and fluid readouts, front-face transfers and autocrafting requests
+- [ ] Front-striking a Storage Monitor set to a craftable fluid opens its one-bucket preview when physical extraction fails, respects the recent-extraction delay, and starts only against the active exact filter.
 - [x] [Controller inventory models](../tests/client/refinedstorage/controller-inventory.txt) for empty, partially charged, dyed and creative items, including a changed capacity and [charge recovery](../tests/client/refinedstorage/controller-charge-item.txt) after mining
 - [x] [Portable Grid item charging and empty-cursor Shift extraction](../tests/client/refinedstorage/portable-grid-charge-roundtrip.txt) on a Create Depot. A Tesla Coil pays exactly the battery gain without changing the disk; after restart Shift delivers the original marked stock and pays the extraction fee.
 - [x] [Whole-water-bucket Processing Pattern](../tests/client/refinedstorage/autocrafter-fluid-vessel.txt) with one measured fluid input and an item output: ghost samples stay owned, an undersized measure is refused, a blocked job holds its paid water through restart, and the full cauldron produces one bucket that the Importer returns to finish the task.

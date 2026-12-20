@@ -833,7 +833,7 @@ pub(crate) struct Grid {
 }
 
 /// Actual installed processing outputs; buckets stay distinct item outputs.
-fn pattern_fluids(api: Runtime, world: World<'_>, net: &Network) -> Vec<Resource> {
+pub(super) fn pattern_fluids(api: Runtime, world: World<'_>, net: &Network) -> Vec<Resource> {
     let mut resources = Vec::new();
     for layout in crate::patterns(api, world, net, false).layouts {
         for (key, _) in layout.outputs {
