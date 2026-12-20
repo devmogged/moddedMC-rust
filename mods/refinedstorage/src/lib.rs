@@ -5304,6 +5304,7 @@ struct Patterns<'a> {
     world: World<'a>,
     layouts: Vec<task::Layout<autocrafting::Resource>>,
     providers: Vec<Pos>,
+    mappings: Vec<Option<task::MappingId>>,
     priorities: Vec<i32>,
     /// Each provider's `getTickRate` and `getSteps`.
     speeds: Vec<(u64, u32)>,
@@ -5324,23 +5325,29 @@ impl task::Repository<autocrafting::Resource> for Patterns<'_> {
     fn layout(&self, pattern: usize) -> &task::Layout<autocrafting::Resource> {
         &self.layouts[pattern]
     }
+    fn mapping(&self, pattern: usize) -> Option<task::MappingId> {
+        self.mappings[pattern]
+    }
 }
 
 impl Patterns<'_> {
     /// `AutocrafterBlockEntity.canStep` and `getSteps` for the pattern's
     /// provider: it steps every `getTickRate` ticks. The source counts each
     /// provider's own unsaved ticks; the server tick stands in for that count.
-    fn steps(&self, layout: &task::Layout<autocrafting::Resource>, tick: u64) -> u32 {
+    fn steps(&self, pattern: &task::TaskPattern<autocrafting::Resource>, tick: u64) -> u32 {
         self.layouts
             .iter()
-            .zip(&self.speeds)
-            .find(|(candidate, _)| *candidate == layout)
-            .map_or(
-                0,
-                |(_, &(rate, steps))| {
-                    if tick.is_multiple_of(rate) { steps } else { 0 }
-                },
-            )
+            .enumerate()
+            .find_map(|(index, candidate)| {
+                if candidate != &pattern.layout
+                    || pattern.mapping.is_some() && pattern.mapping != self.mappings[index]
+                {
+                    return None;
+                }
+                let (rate, steps) = self.speeds[index];
+                Some(if tick.is_multiple_of(rate) { steps } else { 0 })
+            })
+            .unwrap_or(0)
     }
     fn sink(&self, layout: &task::Layout<autocrafting::Resource>, sink: usize) -> Option<Pos> {
         self.layouts
@@ -5887,6 +5894,7 @@ fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -
         world,
         layouts: Vec::new(),
         providers: Vec::new(),
+        mappings: Vec::new(),
         priorities: Vec::new(),
         speeds: Vec::new(),
     };
@@ -5894,6 +5902,12 @@ fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -
         let Some(state) = autocrafting::load(world, site) else {
             continue;
         };
+        if state.patterns.is_empty()
+            || (state.redstone != storage_policy::Redstone::Ignore
+                && !state.enabled(world.has_neighbor_signal(site)))
+        {
+            continue;
+        }
         for pattern in &state.patterns {
             if !crafting && !matches!(&pattern.recipe, autocrafting::Installed::Processing(_)) {
                 continue;
@@ -5901,6 +5915,7 @@ fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -
             if let Some(layout) = pattern_layout(api, world, pattern) {
                 repository.layouts.push(layout);
                 repository.providers.push(site);
+                repository.mappings.push(pattern.mapping);
                 repository.priorities.push(state.priority);
                 repository.speeds.push((state.tick_rate(), state.steps()));
             }
@@ -6321,14 +6336,14 @@ fn run_autocrafter(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
     };
     let tick = moddedmc_api::tick_count();
     let mut providers = None;
-    let mut steps = |layout: &task::Layout<autocrafting::Resource>| {
+    let mut steps = |pattern: &task::TaskPattern<autocrafting::Resource>| {
         // Every `getTickRate` is even, so odd ticks never step.
         if !tick.is_multiple_of(2) {
             return 0;
         }
         providers
             .get_or_insert_with(|| patterns(api, world, net, true))
-            .steps(layout, tick)
+            .steps(pattern, tick)
     };
     let mut changed = false;
     for task in &mut tasks {

@@ -4,7 +4,7 @@ use crate::{
     Runtime,
     autocrafting::{self, Resource},
     blocks, chaining_root, interface, loaded_node, network, sink_id, storage_policy,
-    task::{Layout, SinkDetails, SinkResult, Sinks, Storage, Task, TaskState},
+    task::{Layout, SinkDetails, SinkResult, Sinks, Storage, Task, TaskPattern, TaskState},
 };
 use moddedmc_api::{
     Pos,
@@ -570,7 +570,7 @@ pub(crate) fn tick(
     world: World<'_>,
     site: Pos,
     net: &network::Network,
-    steps: &mut dyn FnMut(&Layout<Resource>) -> u32,
+    steps: &mut dyn FnMut(&TaskPattern<Resource>) -> u32,
 ) {
     let Some(before) = world.entity_snapshot(site) else {
         return;
@@ -601,7 +601,7 @@ pub(crate) fn tick(
         };
         // A native admission covers one staged inventory operation. Remaining
         // iterations naturally continue on subsequent eligible task ticks.
-        let mut once = |layout: &Layout<Resource>| steps(layout).min(1);
+        let mut once = |pattern: &TaskPattern<Resource>| steps(pattern).min(1);
         let mut next = state.tasks[index].clone();
         if !next.step(&mut stock, &mut machines, &mut once) || failed.get() {
             continue;
