@@ -1,3 +1,4 @@
+# -Seed 30 keeps the first ordinary and the next two complete-plane world rolls fixed.
 # Original charcoal carves the real clicked face; coal is not interchangeable.
 mods target/mods/alexscaves.mmc
 start
