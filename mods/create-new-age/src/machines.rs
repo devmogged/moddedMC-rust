@@ -373,11 +373,14 @@ pub fn register(
     )
 }
 
+pub(crate) fn incoming_shaft(context: &Placement<'_>, kinetics: Kinetics, face: u8) -> bool {
+    kinetics.shaft_faces(context.world, relative(context.position, face)) & (1 << (face ^ 1)) != 0
+}
+
 pub(crate) fn preferred(context: &Placement<'_>, kinetics: Kinetics) -> Option<u8> {
     let mut found = None;
     for face in 0..6 {
-        let neighbor = relative(context.position, face);
-        if kinetics.shaft_faces(context.world, neighbor) & (1 << (face ^ 1)) == 0 {
+        if !incoming_shaft(context, kinetics, face) {
             continue;
         }
         if found.is_some_and(|f| face_axis(f) != face_axis(face)) {
@@ -407,11 +410,11 @@ pub(crate) fn look_face(yaw: f32, pitch: f32) -> u8 {
 }
 
 pub fn place(content: Content, context: Placement<'_>) -> Option<u32> {
-    let preferred = preferred(&context, *KINETICS.get()?);
+    let kinetics = *KINETICS.get()?;
     let look = look_face(context.yaw, context.pitch);
     match kind(content, context.state)? {
         Kind::Coil(_) => {
-            let axis = match (preferred, context.sneak) {
+            let axis = match (preferred(&context, kinetics), context.sneak) {
                 (Some(face), false) => face_axis(face),
                 (Some(_), true) => face_axis(context.face),
                 _ => face_axis(look),
@@ -419,11 +422,11 @@ pub fn place(content: Content, context: Placement<'_>) -> Option<u32> {
             content.state(&format!("{COIL}[axis={}]", AXES[usize::from(axis)]))
         }
         Kind::Brush(_) => {
-            let face = if context.sneak {
-                look
-            } else {
-                preferred.unwrap_or(look) ^ 1
-            };
+            let face = crate::release_stress::CARBON_BRUSHES_PLACEMENT.facing(
+                look,
+                context.sneak,
+                |face| incoming_shaft(&context, kinetics, face),
+            );
             content.state(&format!("{BRUSH}[facing={}]", FACES[usize::from(face)]))
         }
     }

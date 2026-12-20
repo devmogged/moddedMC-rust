@@ -52,9 +52,9 @@
     "stress": {
       "path": "src/release_stress.rs",
       "rules": {
-        "stress-rules.json": "88af0cb74c279b4e34d9a872cff1da3a8ed99712e11ac243ceedc7ce6841858b"
+        "stress-rules.json": "f309a101f2f9c64594e1396b67d9b4cde5e98d05559cee4d8752bf3b30acf6f5"
       },
-      "sha256": "3f9d9b5415ac383f264daf7779e30f8b9a6bb97a6512949d2e4f19c0a9bc016c"
+      "sha256": "b439be1e92cca10f4bff81527d90248cac28220f28108dcb2ffde323d7803c0c"
     }
   },
   "package": "create-new-age",

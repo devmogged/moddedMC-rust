@@ -229,3 +229,10 @@ pub(crate) const HAND_CRANK_SHAFT: [(u8, u8); 6] =
 
 /// Released horizontal axis state -> (rotation axis, stationary shaft face bits).
 pub(crate) const MECHANICAL_PRESS_SHAFT: [(u8, u8); 3] = [(0, 48), (1, 0), (2, 12)];
+
+use moddedmc_api::services::create_kinetics::FacingPlacement;
+
+pub(crate) const CREATIVE_MOTOR_PLACEMENT: FacingPlacement = FacingPlacement::Toward;
+pub(crate) const CUCKOO_CLOCK_PLACEMENT: FacingPlacement = FacingPlacement::HorizontalAway;
+pub(crate) const MYSTERIOUS_CUCKOO_CLOCK_PLACEMENT: FacingPlacement =
+    FacingPlacement::HorizontalAway;

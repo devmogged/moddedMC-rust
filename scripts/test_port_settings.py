@@ -53,6 +53,38 @@ RULES = dict(owner="demo/Server", values={"radius": ["u8", 1, 10], "enabled": ["
 
 
 class StressRegistrationsTest(unittest.TestCase):
+    def test_stationary_constructor_tracks_properties_through_typed_literal_arguments(self):
+        import port_registrate as r
+        props = "Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;"
+        block = "fixture/Clock"
+        sig = f"({props})L{block};"
+        make = ("LAMBDA","apply","-", "STATIC",block,"make",sig)
+        for types, operands in [("Z"+props, [("INT","0"),("LOAD","0")]),
+                                (props+"I", [("LOAD","0"),("INT","9")])]:
+            body = [("STATIC",),("NEW",block),("DUP",),*operands,
+                    ("INVOKESPECIAL",block,"<init>",f"({types})V"),("ARETURN",)]
+            self.assertEqual(r.kinetic_factory({(block,"make",sig):body},make),block)
+        for operand in [("INT","2"),("LOAD","1"),("GETSTATIC","fixture/Clock","flag","Z")]:
+            body = [("STATIC",),("NEW",block),("DUP",),operand,("LOAD","0"),
+                    ("INVOKESPECIAL",block,"<init>",f"(Z{props})V"),("ARETURN",)]
+            with self.assertRaises(ValueError):
+                r.kinetic_factory({(block,"make",sig):body},make)
+
+    def test_placement_cannot_treat_a_different_getter_or_branch_as_a_motor(self):
+        import port_registrate as r
+        cls = "fixture/Directional"
+        pref = ("INVOKEVIRTUAL",cls,"getPreferredFacing",r._PREF)
+        self.assertEqual(r.placement_words([pref,("IFNULL","9")],cls,r._OWN,"FACING"),
+                         "preferred IFNULL:9")
+        for bad in [(pref[0],cls,"getPreferredFacing","()V"),
+                    (pref[0],"fixture/Foreign",*pref[2:]),
+                    ("INVOKESPECIAL",*pref[1:])]:
+            self.assertNotEqual(r.placement_words([bad],cls,r._OWN,"FACING"),"preferred")
+        with self.assertRaisesRegex(ValueError, "neighbor query"):
+            r.preferred_source({(r._OWN,"getPreferredFacing",r._PREF):
+                                [("INSTANCE",),("ACONST_NULL",),("ARETURN",)]},
+                               r._OWN,"getPreferredFacing","directions")
+
     def test_stationary_shaft_keeps_signed_faces_and_refuses_opaque_state(self):
         import port_registrate as r
         cls, base = "fixture/Crank", r._KBASE + "DirectionalKineticBlock"

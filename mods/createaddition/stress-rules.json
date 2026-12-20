@@ -24,5 +24,11 @@
       "com/simibubi/create/content/kinetics/base/DirectionalKineticBlock",
       "com/simibubi/create/content/kinetics/base/HorizontalKineticBlock"
     ]
-  }
+  },
+  "placement": [
+    "alternator",
+    "electric_motor",
+    "servo_motor"
+  ],
+  "direction_order": "META-INF/jarjar/ponder-neoforge-1.0.82+mc1.21.1.jar"
 }

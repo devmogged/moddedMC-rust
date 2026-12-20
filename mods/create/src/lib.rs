@@ -1839,10 +1839,11 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         std::array::from_fn::<_, 6, _>(|i| positions[i]),
         std::array::from_fn(|i| ids[i]),
     );
-    let connected = (0..6u8).filter(|&face| {
+    let connects = |face: u8| {
         neighbor_kinds[usize::from(face)]
             .is_some_and(|neighbor| neighbor.has_shaft_towards(face ^ 1))
-    });
+    };
+    let connected = (0..6u8).filter(|&face| connects(face));
     let preferred = connected
         .clone()
         .next_back()
@@ -1915,7 +1916,7 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         Some(Kind::Gauge(gauge)) => return kinetic_gauge::placed(&args, gauge, look, states, &ids),
         Some(Kind::WeightedEjector(_)) => return release_catalog::placed(&args),
         Some(Kind::CuckooClock(_, mysterious)) => {
-            return cuckoo_clock::place(states, &ids, args.yaw, mysterious);
+            return cuckoo_clock::place(states, connects, args.yaw, mysterious);
         }
         Some(Kind::HosePulley(_)) => {
             return fluids::hose_pulley::placed_state(&args, &ids, states);
@@ -1969,15 +1970,7 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
             return piston::placed_state(args, facing, connected, block.sticky);
         }
         Some(Kind::Motor(_)) => {
-            let face = if args.sneak {
-                look
-            } else {
-                connected
-                    .clone()
-                    .next_back()
-                    .filter(|_| preferred.is_some())
-                    .unwrap_or(look ^ 1)
-            };
+            let face = release_stress::CREATIVE_MOTOR_PLACEMENT.facing(look, args.sneak, connects);
             format!("{MOTOR}[facing={}]", DIRECTIONS[usize::from(face)])
         }
         Some(Kind::Fan(_)) => {
