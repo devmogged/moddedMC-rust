@@ -8,7 +8,7 @@ use moddedmc_api::{
 
 use super::{
     abyssal_ruins, cabins, cake_cave, dino_bowl, donut_arch, ferrocave, licowitch_tower,
-    ocean_trench, soda_bottle,
+    ocean_trench, soda_bottle, volcano,
 };
 
 const CABIN_TAG: u64 = 2;
@@ -18,6 +18,7 @@ const CAKE_CAVE_TAG: u64 = 5;
 const SODA_BOTTLE_TAG: u64 = 6;
 const DONUT_ARCH_TAG: u64 = 7;
 const LICOWITCH_TOWER_TAG: u64 = 8;
+const VOLCANO_TAG: u64 = 9;
 
 const DINO_BOWL_TAG: u64 = 1;
 pub(super) const CHUNK_SIZE: i32 = 16;
@@ -41,6 +42,13 @@ pub(crate) fn register(
     structures.register(registry, cabins::ID, CABIN_TAG, start, carve)?;
     structures.register(registry, abyssal_ruins::ID, RUINS_TAG, start, carve)?;
     structures.register(registry, ocean_trench::ID, TRENCH_TAG, start, carve)?;
+    structures.register(
+        registry,
+        volcano::ID,
+        VOLCANO_TAG,
+        volcano::start,
+        volcano::place,
+    )?;
     let prepared = structures
         .require_prepared_floors()
         .map_err(|_| RegistrationError::InvalidDefinition)?;

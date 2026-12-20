@@ -3,7 +3,7 @@
 use crate::{
     Runtime,
     autocrafting::{self, Resource},
-    blocks, chaining_root, interface, loaded_node, network, sink_id, storage_policy,
+    blocks, chaining_root, interface, loaded_node, network, sink_id,
     task::{Layout, SinkDetails, SinkResult, Sinks, Step, Storage, Task, TaskPattern, TaskState},
 };
 use moddedmc_api::{
@@ -14,6 +14,9 @@ use moddedmc_api::{
     services::{fluid_handlers, item_fluid},
 };
 use std::cell::{Cell as Flag, RefCell};
+
+mod stock;
+pub(crate) use stock::physical_contents;
 
 pub(crate) fn uses_fluid(task: &Task<Resource>) -> bool {
     task.measured_chain
@@ -32,6 +35,16 @@ pub(crate) fn uses_fluid(task: &Task<Resource>) -> bool {
                     .any(|key| matches!(key, Resource::Fluid(_)))
             })
         })
+}
+
+/// Ordinary initial reservations/refunds on a network with external item storage
+/// use the same guarded stock movement as measured tasks. Ordinary external
+/// machine recipes keep their own existing sink executor while running.
+pub(crate) fn guarded(task: &Task<Resource>, external: bool) -> bool {
+    uses_fluid(task)
+        || (external
+            && (task.state != TaskState::Running
+                || task.patterns.iter().all(|p| !p.layout.external)))
 }
 
 pub(crate) fn supports(task: &Task<Resource>) -> bool {
@@ -196,6 +209,16 @@ enum Staged {
         slot: u32,
         expected: Vec<u8>,
         moved: Vec<u8>,
+        insert: bool,
+        bridge: Option<Cell>,
+    },
+    ExternalFluid {
+        endpoint: crate::transfer::Endpoint,
+        provider: EntitySnapshot,
+        fluid: item_fluid::Fluid,
+        amount: u32,
+        insert: bool,
+        bridge: Cell,
     },
     Vessel {
         pos: Pos,
@@ -211,56 +234,6 @@ struct Stock<'a, 'w> {
     world: World<'w>,
     net: &'a network::Network,
     staged: &'a RefCell<Option<Staged>>,
-}
-
-impl Stock<'_, '_> {
-    fn move_resource(&self, resource: &Resource, amount: u64, insert: bool) -> u64 {
-        if amount == 0 || self.staged.borrow().is_some() {
-            return 0;
-        }
-        let Some(targets) = storage_policy::targets(self.api, self.world, self.net, insert) else {
-            return 0;
-        };
-        for target in targets {
-            let prepared = match resource {
-                Resource::Item(item) => target
-                    .prepare_move(
-                        self.world,
-                        item,
-                        amount.min(u64::from(u32::MAX)) as u32,
-                        insert,
-                    )
-                    .map(|(before, after, moved)| (before, after, u64::from(moved.accepted))),
-                Resource::Fluid(fluid) => target
-                    .prepare_fluid_move(self.world, fluid, amount, insert)
-                    .and_then(|(before, after, (accepted, stored))| {
-                        // Returning a paid resource never sends it to a void-filtered cell.
-                        (!insert || accepted == stored).then_some((before, after, accepted))
-                    }),
-            };
-            if let Some((before, after, moved)) = prepared
-                && moved > 0
-            {
-                self.staged.replace(Some(Staged::Storage(Cell {
-                    pos: target.site,
-                    before,
-                    after,
-                })));
-                return moved;
-            }
-        }
-        0
-    }
-}
-
-impl Storage<Resource> for Stock<'_, '_> {
-    fn extract(&mut self, key: &Resource, amount: u64) -> u64 {
-        self.move_resource(key, amount, false)
-    }
-
-    fn insert(&mut self, key: &Resource, amount: u64) -> u64 {
-        self.move_resource(key, amount, true)
-    }
 }
 
 /// Locks belong to the *machine-side* provider, which need not own the task.
@@ -481,27 +454,7 @@ fn native_item_input(
     item: &crate::stack::Stack,
     amount: u64,
 ) -> Option<Staged> {
-    let saved: crate::settings::Compound =
-        fastnbt::from_bytes(&world.block_entity(target.pos)?).ok()?;
-    let Some(fastnbt::Value::String(kind)) = saved.get("id") else {
-        return None;
-    };
-    if !matches!(
-        kind.as_str(),
-        "minecraft:furnace"
-            | "minecraft:blast_furnace"
-            | "minecraft:smoker"
-            | "minecraft:barrel"
-            | "minecraft:dropper"
-            | "minecraft:dispenser"
-            | "minecraft:hopper"
-            | "minecraft:shulker_box"
-    ) || ["LootTable", "PumpkinCustomData", "BukkitValues"]
-        .iter()
-        .any(|key| saved.contains_key(*key))
-    {
-        return None;
-    }
+    stock::single_inventory(world, target.pos)?;
     let moved = crate::mixed_export::native_stack(item, u32::try_from(amount).ok()?)?;
     let container = api.containers.at(world, target.pos, target.face)?;
     for slot in 0..container.slots()?.min(256) {
@@ -516,6 +469,8 @@ fn native_item_input(
                 slot,
                 expected,
                 moved,
+                insert: true,
+                bridge: None,
             });
         }
     }
@@ -596,7 +551,7 @@ pub(crate) fn tick(
     };
     let mut index = 0;
     while index < frame.state.tasks.len() {
-        if !uses_fluid(&frame.state.tasks[index]) {
+        if !guarded(&frame.state.tasks[index], !net.external.is_empty()) {
             index += 1;
             continue;
         }
@@ -685,7 +640,11 @@ impl Frame<'_, '_> {
         let mut next = self.state.tasks[index].clone();
         let result = if let Some(slot) = pattern {
             next.step_pattern(slot, &mut stock, &mut machines)
-        } else if next.step(&mut stock, &mut machines, &mut |_| 0) {
+        } else if next.step(&mut stock, &mut machines, &mut |_| 0)
+            || next.state != self.state.tasks[index].state
+        {
+            // Even an empty reservation/refund advances the released state:
+            // cancelling after the exact inputs were dispatched owes no refund.
             Step::Running
         } else {
             Step::Idle
@@ -743,7 +702,15 @@ fn settle(
             slot,
             expected,
             moved,
+            insert,
+            bridge,
         }) if !edits.iter().any(|edit| edit.position == target.pos) => {
+            if let Some(bridge) = bridge {
+                if edits.iter().any(|edit| edit.position == bridge.pos) {
+                    return false;
+                }
+                edits.push(bridge.participant());
+            }
             moddedmc_api::containers::require_ticking_mixed_item_transfer().is_ok_and(|native| {
                 native.compare_at(
                     world,
@@ -753,10 +720,36 @@ fn settle(
                     *state,
                     expected,
                     moved,
-                    true,
+                    *insert,
                     &edits,
                 )
             })
+        }
+        Some(Staged::ExternalFluid {
+            endpoint,
+            provider,
+            fluid,
+            amount,
+            insert,
+            bridge,
+        }) if endpoint.pos != bridge.pos
+            && !edits
+                .iter()
+                .any(|edit| edit.position == endpoint.pos || edit.position == bridge.pos) =>
+        {
+            edits.push(bridge.participant());
+            api.mixed_fluid.compare(
+                world,
+                endpoint.pos,
+                endpoint.face,
+                provider.state,
+                Some(provider),
+                &fluid.id,
+                &fluid.components,
+                *amount,
+                *insert,
+                &edits,
+            )
         }
         Some(Staged::Vessel {
             pos,

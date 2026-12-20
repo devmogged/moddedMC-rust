@@ -1,0 +1,48 @@
+# Seed 12345: the old archive has no Volcano structure type. Pay a
+# physical dropped stack into a Core generated across four cave chunks.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd execute positioned 6236 -34 -4432 run locate structure alexscaves:volcano
+await 20 The nearest alexscaves:volcano is at \[6080, ~, -4704\]
+cmd forceload add 6064 -4720 6111 -4689
+await-cmd 60 volcano-neighbors-loaded$ && execute if loaded 6080 -14 -4704 if loaded 6075 -14 -4709 if loaded 6102 -13 -4704 run say volcano-neighbors-loaded
+await-cmd 8 volcano-native-core$ && execute if biome 6080 -34 -4704 alexscaves:primordial_caves if block 6080 -14 -4704 alexscaves:volcanic_core run say volcano-native-core
+await-cmd 6 following block data: 0$ && data get block 6080 -14 -4704 BossSpawnCooldown
+# Read generated materials on both sides of the cross-chunk inner wall.
+await-cmd 8 volcano-natural-materials$ && execute if block 6080 -15 -4704 minecraft:lava if block 6079 -14 -4704 minecraft:lava if block 6080 -64 -4704 minecraft:bedrock run say volcano-natural-materials
+# A connected observer keeps these actors in the player simulation radius.
+cmd fill 6102 57 -4692 6106 57 -4688 minecraft:smooth_stone
+cmd fill 6102 58 -4692 6106 61 -4688 minecraft:air
+botstart pilgrim
+await 25 \[bot\] joined as pilgrim
+bot physics manual
+cmd gamemode survival pilgrim
+cmd tp pilgrim 6104.5 58 -4689.5
+await 12 \[bot\] teleported to .*6104\.5.*-4689\.5
+cmd summon minecraft:item 6080.5 -12.99 -4703.5 {Tags:["volcano_wrong"],NoGravity:1b,Invulnerable:1b,PickupDelay:32767s,Item:{id:"minecraft:gold_ingot",count:1}}
+cmd summon minecraft:item 6102.5 -12.99 -4703.5 {Tags:["volcano_far"],NoGravity:1b,Invulnerable:1b,PickupDelay:32767s,Item:{id:"alexscaves:ominous_catalyst",count:1}}
+cmd summon minecraft:item 6080.5 -12.99 -4703.5 {Tags:["volcano_protected"],NoGravity:1b,Invulnerable:1b,PickupDelay:32767s,Item:{id:"alexscaves:ominous_catalyst",count:1,components:{"minecraft:custom_data":{VolcanoProbe:2}}}}
+wait 0.6
+await-cmd 7 volcano-no-free-awakening$ && execute unless entity @e[type=alexscaves:luxtructosaurus] if entity @e[tag=volcano_wrong] if entity @e[tag=volcano_far] if entity @e[tag=volcano_protected] run say volcano-no-free-awakening
+cmd summon minecraft:item 6080.5 -12.99 -4703.5 {Tags:["volcano_payment"],NoGravity:1b,Invulnerable:1b,PickupDelay:300s,Item:{id:"alexscaves:ominous_catalyst",count:2,components:{"minecraft:custom_data":{VolcanoProbe:1}}}}
+await-cmd 15 volcano-paid-living-boss$ && execute if entity @e[type=alexscaves:luxtructosaurus,nbt={Health:600f}] run say volcano-paid-living-boss
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:luxtructosaurus]
+await-cmd 6 following entity data: \[6080\.5d, [0-9.]+d, -4703\.5d\]$ && data get entity @e[type=alexscaves:luxtructosaurus,limit=1] Pos
+await-cmd 7 volcano-debited-exactly-one$ && execute if entity @e[tag=volcano_payment,nbt={Item:{id:"alexscaves:ominous_catalyst",count:1,components:{"minecraft:custom_data":{VolcanoProbe:1}}}}] if entity @e[tag=volcano_wrong] if entity @e[tag=volcano_far] if entity @e[tag=volcano_protected] run say volcano-debited-exactly-one
+await-cmd 6 following block data: 2[0-3][0-9]{3}$ && data get block 6080 -14 -4704 BossSpawnCooldown
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+await-cmd 60 volcano-reloaded$ && execute if loaded 6080 -14 -4704 run say volcano-reloaded
+await-cmd 6 following block data: 2[0-3][0-9]{3}$ && data get block 6080 -14 -4704 BossSpawnCooldown
+botstart pilgrim
+await 25 \[bot\] joined as pilgrim
+bot physics manual
+cmd tp pilgrim 6104.5 58 -4689.5
+await 12 \[bot\] teleported to .*6104\.5.*-4689\.5
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:luxtructosaurus]
+await-cmd 7 volcano-remainder-cold$ && execute if entity @e[tag=volcano_payment,nbt={Item:{count:1}}] if entity @e[tag=volcano_wrong] if entity @e[tag=volcano_far] run say volcano-remainder-cold
+stop

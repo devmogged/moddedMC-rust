@@ -2,6 +2,7 @@
 
 import re
 import struct
+from collections import Counter
 
 import port_registrate
 import port_wrappers
@@ -111,11 +112,14 @@ def method_groups(registries, *options):
 
 
 def registries(methods, kind):
-    """Resolve a reference to a loader registry and a literal namespace."""
+    """Resolve a literal loader namespace only for a uniquely stored holder in the observed initializers."""
     result = {}
-    for code in initializers(methods):
+    static = list(initializers(methods))
+    writes = Counter(op[1:] for code in static for op in code if op[0] == "PUTSTATIC")
+    for code in static:
         for index, op in enumerate(code):
-            if index < 2 or op[0] != "PUTSTATIC" or code[index - 2][0] != "STRING":
+            if (index < 2 or op[0] != "PUTSTATIC" or writes[op[1:]] != 1
+                    or code[index - 2][0] != "STRING"):
                 continue
             call = code[index - 1]
             if call[0] != "INVOKESTATIC" or call[1] not in REGISTERS:

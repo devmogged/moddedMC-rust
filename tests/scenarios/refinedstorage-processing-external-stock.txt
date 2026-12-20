@@ -1,0 +1,119 @@
+# Refined Storage 3.2.1: measured jobs reserve and return physical External Storage stock through its real face.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add -7 -7 7 7
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock 2 150 0 minecraft:stone
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:1000L}]}}
+cmd setblock -1 150 1 refinedstorage:grid
+cmd setblock 0 150 -1 refinedstorage:external_storage[facing=north]
+cmd setblock 0 150 -2 minecraft:barrel
+cmd item replace block 0 150 -2 container.0 with minecraft:stick[minecraft:custom_data={ExternalPattern:70}] 3
+cmd item replace block 0 150 -2 container.1 with minecraft:stick[minecraft:custom_data={ExternalPattern:71}] 2
+cmd setblock -1 150 -1 refinedstorage:autocrafting_monitor
+cmd setblock -2 150 0 refinedstorage:external_storage[facing=west]
+cmd setblock -3 150 0 minecraft:barrel{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:517L}
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}},{resource:{type:"refinedstorage:fluid",fluid:"minecraft:lava",components:{}},amount:81000L},{},{},{},{},{},{},{}],outputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 3.5 180 25
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 0 150 1 south
+await 8 Refined Storage processing Pattern encoded
+bot use 1 150 0 south
+await 8 Autocrafter Pattern installed
+bot hotbar 0
+bot use -1 150 1 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+bot expect inventory-within 8 slot 1 minecraft:lava_bucket 1
+await 10 \[bot\] expect inventory ok slot 1 lava_bucket 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 4 minecraft:water_bucket 1
+bot expect inventory-within 8 slot 49 minecraft:lime_dye 1
+await 8 \[bot\] expect inventory ok slot 49 lime_dye 1
+bot inventory-click 49 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 12 ^Test passed$ && execute if data block 0 150 -2 Items[{Slot:1b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:stick",components:{"minecraft:custom_data":{ExternalPattern:71}}}}] if data block 0 150 -2 Items[{Slot:0b,id:"minecraft:stick",count:3,components:{"minecraft:custom_data":{ExternalPattern:70}}}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:lava"},amount:1000L}]
+# Forbid inserts at the physical bridge after reservation. Cancel returns
+# only its lava; the exact stick remains paid until a real destination accepts.
+cmd data merge block 0 150 -1 {refinedstorage_external:{priority:10,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+cmd tp tester -1.5 150 -3.5 0 20
+await 8 \[bot\] teleported to
+bot use -1 150 -1 north
+bot expect inventory-within 8 slot 48 minecraft:barrier 1
+await 8 \[bot\] expect inventory ok slot 48 barrier 1
+bot inventory-click 48 left
+bot inventory-close
+await-cmd 18 ^Test passed$ && execute if data block 1 150 0 refinedstorage_autocrafting.tasks[{cancelled:1b}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:stick",components:{"minecraft:custom_data":{ExternalPattern:71}}}}] if data block 0 150 -2 Items[{Slot:1b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 0 150 -2 Items[{Slot:0b,id:"minecraft:stick",count:3,components:{"minecraft:custom_data":{ExternalPattern:70}}}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block -3 150 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:517L}
+bot quit
+stop
+start
+await-cmd 25 ^Test passed$ && execute if loaded 0 150 -2 if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:stick",components:{"minecraft:custom_data":{ExternalPattern:71}}}}] if data block 0 150 -2 Items[{Slot:1b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 0 150 -2 Items[{Slot:0b,id:"minecraft:stick",count:3,components:{"minecraft:custom_data":{ExternalPattern:70}}}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block -3 150 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:517L}
+cmd data modify block 0 150 -1 refinedstorage_external.insert set value 1b
+await-cmd 18 ^Test passed$ && execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block 0 150 -2 Items[{Slot:1b,id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 0 150 -2 Items[{Slot:0b,id:"minecraft:stick",count:3,components:{"minecraft:custom_data":{ExternalPattern:70}}}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block -3 150 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:517L}
+# Run an ordinary mapped crafting recipe with no digital item disk: all actual
+# logs and finished planks live inside a separate single chest.
+cmd setblock -2 150 1 refinedstorage:external_storage[facing=west]
+cmd setblock -3 150 1 minecraft:chest[facing=north,type=single]
+cmd item replace block -3 150 1 container.0 with minecraft:oak_log 2
+cmd item replace block -3 150 1 container.1 with minecraft:oak_planks 60
+cmd data merge block -2 150 1 {refinedstorage_external:{priority:100,allow:0b,insert:1b,extract:1b,signal:0b,filters:[]}}
+cmd setblock 0 151 0 refinedstorage:pattern_grid[facing=south]
+cmd data merge block 0 151 0 {refinedstorage_grid:{cursor:9,slots:[{id:"minecraft:oak_log",count:1},{},{},{},{},{},{},{},{}]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 0.5 150 3.5 180 25
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 0 151 0 south
+await 8 Pattern encoded with actual recipe identity and output
+bot use 1 150 0 south
+await 8 Autocrafter Pattern installed
+bot use 1 150 0 south
+bot expect inventory-within 8 slot 1 minecraft:oak_planks 4
+await 8 \[bot\] expect inventory ok slot 1 oak_planks 4
+bot inventory-click 1 left
+bot inventory-close
+await-cmd 15 ^Test passed$ && execute if data block -3 150 1 Items[{Slot:0b,id:"minecraft:oak_log",count:1}] if data block -3 150 1 Items[{Slot:1b,id:"minecraft:oak_planks",count:64}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -3 150 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:517L}
+# Once a measured recipe has really sent its goods, cancellation must retire
+# the empty task without refunding those goods from the receiving machine.
+cmd setblock 2 150 0 refinedstorage:interface
+cmd data merge block 2 150 0 {refinedstorage_interface:{redstone:1b,stock:{}}}
+bot use -1 150 1 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 0 water_bucket 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 49 minecraft:lime_dye 1
+await 8 \[bot\] expect inventory ok slot 49 lime_dye 1
+bot inventory-click 49 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 15 ^Test passed$ && execute if data block 2 150 0 refinedstorage_interface.stock."0"{id:"minecraft:stick",components:{"minecraft:custom_data":{ExternalPattern:71}}} if data block 2 150 0 refinedstorage_interface.stock."1"[{id:"minecraft:lava",amount:1000L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{fluid:"minecraft:water"},amount:1000L}]
+cmd tp tester -1.5 150 -3.5 0 20
+await 8 \[bot\] teleported to
+bot use -1 150 -1 north
+bot expect inventory-within 8 slot 48 minecraft:barrier 1
+await 8 \[bot\] expect inventory ok slot 48 barrier 1
+bot inventory-click 48 left
+bot inventory-close
+await-cmd 15 ^Test passed$ && execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 0 150 -2 Items[{Slot:1b,count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 2 150 0 refinedstorage_interface.stock."1"[{id:"minecraft:lava",amount:1000L}]
+bot quit
+stop
