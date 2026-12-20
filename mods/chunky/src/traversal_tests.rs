@@ -316,15 +316,29 @@ fn persisted_loop_keeps_its_original_depth_across_resume() {
         let saved = restore(shape, input_z, 0);
         assert_eq!(saved.selection.pattern, Pattern::Loop);
         assert_eq!(saved.selection.total(), count as u64, "{case}");
-        assert!(saved.selection.chunks_from(0, count as u64).eq(expected.iter().copied()), "{case}");
+        assert!(
+            saved
+                .selection
+                .chunks_from(0, count as u64)
+                .eq(expected.iter().copied()),
+            "{case}"
+        );
 
         for done in [0, 1, 3, 5, count - 1, count] {
             let serialized = task_text(restore(shape, input_z, done as u64));
-            assert_eq!(serialized.lines().find(|line| line.starts_with("radius-z=")),
-                (!input_z.is_empty()).then_some(input_z.trim_end()));
+            assert_eq!(
+                serialized
+                    .lines()
+                    .find(|line| line.starts_with("radius-z=")),
+                (!input_z.is_empty()).then_some(input_z.trim_end())
+            );
             let resumed = parse_task(&serialized).expect("saved loop round trip");
             assert_eq!(resumed.done, done as u64);
-            assert_eq!(resumed.selection.total(), count as u64, "{case} after checkpoint");
+            assert_eq!(
+                resumed.selection.total(),
+                count as u64,
+                "{case} after checkpoint"
+            );
             assert!(
                 resumed.selection.chunks_from(resumed.done, resumed.selection.total())
                     .eq(expected[done..].iter().copied()),
