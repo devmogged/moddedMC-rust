@@ -22,6 +22,7 @@ mod release_fluids;
 mod release_item_catalog;
 mod release_item_maps;
 mod release_layouts;
+mod release_saved_fields;
 mod release_machine_recipes;
 mod release_materials;
 mod release_models;

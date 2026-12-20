@@ -1,5 +1,6 @@
 //! Released Fabric Controller's receive-only external FE storage. The network
 //! consumption policy is separate from the external capability.
+use crate::release_saved_fields::{CHARGE_KEY, SavedFields as Charge};
 use crate::{
     RUNTIME, Runtime, autocrafting, blocks, destructor, disk,
     network::{Network, Role},
@@ -610,12 +611,13 @@ pub(super) fn block_item_data<'a>(item: &'a Compound, id: &str) -> Option<Option
 }
 
 pub(super) fn block_item_charge(root: &Compound, block_type: &str, limit: i64) -> Option<i64> {
-    let data = block_item_data(root, block_type)?;
-    match data.and_then(|data| data.get("stored")) {
-        None => Some(0),
-        Some(Value::Long(n)) if *n >= 0 => Some((*n).min(limit)),
-        _ => None,
-    }
+    let Some(data) =
+        block_item_data(root, block_type)?.filter(|data| data.contains_key(CHARGE_KEY))
+    else {
+        return Some(0);
+    };
+    let charge = Charge::read(data)?.charge;
+    (charge >= 0).then_some(charge.min(limit))
 }
 
 fn item_charge(stack: &Stack, limit: i64) -> Option<i64> {
@@ -651,7 +653,7 @@ pub(super) fn set_block_item_charge(
     };
     // Energy-only adapters never reserialize the contained disk or rewrite
     // unrelated portable flags. The existing item payload owns its contents.
-    data.insert("stored".into(), Value::Long(stored));
+    Charge { charge: stored }.write_to(data);
     Some(())
 }
 

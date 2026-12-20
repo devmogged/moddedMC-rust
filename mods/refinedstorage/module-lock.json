@@ -58,6 +58,13 @@
         "models-rules.json": "56b513d2e33f0b717a75f84c0a0b08f758182dceb596477f3afdc1b7879db5ae"
       },
       "sha256": "78ae5547fb8908adfb8b3b9ca6c7bd428d8cc77159362e08810fe7e5e4dbf6bf"
+    },
+    "persisted": {
+      "path": "src/release_saved_fields.rs",
+      "rules": {
+        "persisted-rules.json": "41c1985e91a1bb610a1fb9da66a35498634d22a4bdb5462c2def608c062bb429"
+      },
+      "sha256": "3c900549b5c5778fa824a36159602918a62afb13c3af4e03483ebcf873505da6"
     }
   },
   "package": "refinedstorage",

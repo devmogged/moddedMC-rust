@@ -1,5 +1,6 @@
 //! Energiser storage, kinetic consumer and standalone transported-stack recipes.
 use crate::machines::{FACES, face_axis, look_face, orientation, relative};
+use crate::release_saved_fields::energiser::SavedFields as Charge;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -14,7 +15,7 @@ use moddedmc_api::{
     services::create_assembly::{self, Assemblies},
     services::create_kinetics::{self, Drive, Kinetics},
     services::create_transport::{self, Offer, Proposal, Transport},
-    services::item_energy::{self, Energy, ItemEnergy},
+    services::item_energy::{self, Energy},
 };
 use std::{
     collections::HashMap,
@@ -78,8 +79,6 @@ static CONTENT: OnceLock<Content> = OnceLock::new();
 static TRANSPORT: OnceLock<Transport> = OnceLock::new();
 static ASSEMBLIES: OnceLock<Assemblies> = OnceLock::new();
 const ASSEMBLY_PROCESSOR: &str = "create_new_age:energising";
-static ADDITIONS_ENERGY: OnceLock<Option<ItemEnergy>> = OnceLock::new();
-static RS_ENERGY: OnceLock<Option<ItemEnergy>> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static BLOCK_DISPLAYS: OnceLock<BlockDisplays> = OnceLock::new();
 static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
@@ -270,7 +269,7 @@ fn long(tag: &Tag, key: &str) -> i64 {
 // refill the liquid store while the recipe is still reserving energy. Keep
 // overflow as saved owner-local credit, not a new externally refillable tank.
 fn restore_energy(tag: &mut Tag, cap: i64, returned: i64) -> i64 {
-    let stored = long(tag, "Energy").clamp(0, cap);
+    let stored = Charge::read(tag).charge.clamp(0, cap);
     let credit = long(tag, REFUND).max(0).saturating_add(returned.max(0));
     let restored = credit.min(cap - stored);
     if credit == restored {
@@ -278,12 +277,15 @@ fn restore_energy(tag: &mut Tag, cap: i64, returned: i64) -> i64 {
     } else {
         tag.insert(REFUND.into(), Value::Long(credit - restored));
     }
-    tag.insert("Energy".into(), Value::Long(stored + restored));
+    Charge {
+        charge: stored + restored,
+    }
+    .write_to(tag);
     stored + restored
 }
 
 fn settle_idle_refund(tag: &mut Tag, cap: i64) -> bool {
-    if long(tag, REFUND) <= 0 || long(tag, "Energy").clamp(0, cap) >= cap {
+    if long(tag, REFUND) <= 0 || Charge::read(tag).charge.clamp(0, cap) >= cap {
         return false;
     }
     restore_energy(tag, cap, 0);
@@ -443,18 +445,6 @@ fn reset_reservation(tag: &mut Tag, cap: i64) {
     tag.remove("LastCharged");
 }
 
-fn item_energy_provider(id: &str) -> Option<ItemEnergy> {
-    // Resolve the registered v1 provider by the exact item owner. Do not
-    // probe a foreign provider with another owner's stack. Optional services
-    // are looked up after all modules have registered, at first processing.
-    let (cache, service) = match id.split_once(':')?.0 {
-        "createaddition" => (&ADDITIONS_ENERGY, "createaddition:item_energy"),
-        "refinedstorage" => (&RS_ENERGY, "refinedstorage:item_energy"),
-        _ => return None,
-    };
-    *cache.get_or_init(|| item_energy::require(service).ok())
-}
-
 fn process_transport(offer: Offer<'_>) -> Proposal {
     if offer.rpm == 0. {
         return Proposal::Pass;
@@ -486,11 +476,10 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
     let Some(Value::String(id)) = stack.get("id") else {
         return Proposal::Pass;
     };
-    // The release checks chargeable item storage before normal recipes.
-    // New Age remains usable without either optional provider installed.
-    if let Some(service) = item_energy_provider(id)
+    // Released itemEnter resolves the stack capability before looking up a recipe;
+    // a partially filled store is held even if it later declines a charge.
+    if let Some(service) = item_energy::for_item(id)
         && let Some(energy) = service.inspect(offer.stack)
-        && energy.can_receive
         && energy.stored < energy.capacity
     {
         return capacitor_proposal(
@@ -560,7 +549,7 @@ fn capacitor_proposal(
     budget: i64,
     transfer: impl FnOnce(i32) -> Option<(i32, Option<Vec<u8>>)>,
 ) -> Proposal {
-    if !energy.can_receive || !(0..energy.capacity).contains(&energy.stored) {
+    if !(0..energy.capacity).contains(&energy.stored) {
         return Proposal::Pass;
     }
     if !held || !matches!(tag.get("capacitorMode"), Some(Value::Byte(v)) if *v != 0) {
@@ -605,7 +594,10 @@ fn capacitor_proposal(
     if next.get("id") != stack.get("id") || next.get("count") != stack.get("count") {
         return Proposal::Pass;
     }
-    tag.insert("Energy".into(), Value::Long(stored - i64::from(moved)));
+    Charge {
+        charge: stored - i64::from(moved),
+    }
+    .write_to(&mut tag);
     restore_energy(&mut tag, CAPS[tier], 0);
     let charged = energy.stored + moved;
     if charged == energy.capacity {
@@ -921,7 +913,8 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
                 rate(l.kind.tier, rpm, crate::config::get().energiser_speed),
                 capacitor,
             );
-            for (key, v) in [("Energy", stored), ("charged", charged), ("needed", needed)] {
+            Charge { charge: stored }.write_to(&mut tag);
+            for (key, v) in [("charged", charged), ("needed", needed)] {
                 tag.insert(key.into(), Value::Long(v));
             }
             restore_energy(&mut tag, cap, 0);
@@ -1005,6 +998,35 @@ mod held_custody_tests {
         // Target consumed 125 and refused the other 375.
         assert_eq!(restore_energy(&mut machine, 10_000, 375), 10_000);
         assert_eq!(long(&machine, REFUND), 1_375);
+    }
+
+    #[test]
+    fn partial_store_that_declines_input_stays_held_without_spending_machine_fe() {
+        let machine = Tag::from([
+            ("Energy".into(), Value::Long(90)),
+            ("capacitorMode".into(), Value::Byte(1)),
+        ]);
+        let energy = Energy {
+            stored: 40,
+            capacity: 100,
+            can_receive: false,
+            can_extract: true,
+        };
+        let Proposal::Hold {
+            entity: Some(bytes),
+        } = capacitor_proposal(true, 0, machine, &Tag::new(), energy, 32, |offer| {
+            assert_eq!(offer, 32);
+            Some((0, None))
+        })
+        else {
+            panic!("partial recognized store left the capacitor hold")
+        };
+        let saved: Tag = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(
+            (long(&saved, "Energy"), long(&saved, "LastCharged")),
+            (90, 0)
+        );
+        assert_eq!((long(&saved, "charged"), long(&saved, "needed")), (40, 100));
     }
 
     #[test]

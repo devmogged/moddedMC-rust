@@ -1,5 +1,5 @@
 //! Refined Storage's item FE provider. Wireless batteries live in custom data;
-//! Portable Grid batteries stay with their physical block-entity payload.
+//! Portable Grids and ordinary Controllers carry the typed block-entity payload.
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,

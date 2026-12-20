@@ -41,6 +41,7 @@ mod release_block_components;
 mod release_catalog;
 mod release_finishers;
 mod release_layouts;
+mod release_saved_fields;
 mod release_models;
 mod request;
 mod security_card;

@@ -847,10 +847,102 @@ def _saved_pairs(code, owner, fields, guard, *, write):
     return pairs
 
 
+def scalar_codec(methods, owner, policy):
+    """One unconditionally loaded and stored native scalar; not an inferred capacity or payment."""
+    kind = policy["scalar_codec"]
+    wire = "Int" if kind == "I" else "Long"
+    match_pair = []
+    for direction in ("read", "write"):
+        name, desc = policy[direction]
+        code = methods.get((owner, name, desc), [])
+        write = direction == "write"
+        if not code or code[0] not in {("INSTANCE",), ("STATIC",)} or len(code) > 96:
+            raise ValueError("expected a small straight-line scalar codec")
+        ops = code[1:]
+        if (not ops or ops[-1] not in {("RETURN",), ("ARETURN",)} or any(op[0].startswith(("IF", "GOTO", "JSR"))
+                or op[0].endswith(("SWITCH", "RETURN")) or op[0] in {"?", "RET", "ATHROW"} for op in ops[:-1])):
+            raise ValueError("conditional, unknown or redirected scalar IO")
+        args = re.findall(r"L[^;]+;|[ZBCSIJFD]", desc[1:desc.index(")")])
+        tags = {f"L{_COMPOUND};", "Lnet/minecraft/world/level/storage/Value" + ("Output;" if write else "Input;")}
+        indices = [i for i, typ in enumerate(args) if typ in tags]
+        if len(indices) != 1:
+            raise ValueError("expected one named tag parameter")
+        i, = indices
+        tag = args[i][1:-1]
+        slot = int(code[0] == ("INSTANCE",)) + sum(2 if typ in ("J", "D") else 1 for typ in args[:i])
+        if any(op[0] in {"STORE", "INC"} for op in ops):
+            raise ValueError("scalar codec reassigns an input or local")
+        if ops[-1] == ("ARETURN",) and (not write or ops[-2] != ("LOAD", str(slot))):
+            raise ValueError("writer does not return its original tag")
+        operation = ("put" if write else "get") + wire
+        opcode = "INVOKEVIRTUAL" if tag == _COMPOUND else "INVOKEINTERFACE"
+        result = kind if tag == _COMPOUND else "Ljava/util/Optional;"
+        target = (opcode, tag, operation, f"(Ljava/lang/String;{kind})V" if write else f"(Ljava/lang/String;){result}")
+        if ops.count(target) != 1:
+            raise ValueError("missing or ambiguous typed scalar operation")
+        pc = ops.index(target)
+        keys = [(i, op[1]) for i, op in enumerate(ops[:pc]) if i and len(op) == 2 and op[0] == "STRING"
+                and ops[i-1] == ("LOAD", str(slot)) and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", op[1])]
+        if len(keys) != 1 or ops.count(("STRING", keys[0][1])) != 1:
+            raise ValueError("literal key not anchored to the selected tag")
+        index, key = keys[0]
+        # Exact argument, direct field, or a stored object's typed getter.
+        value = ops[index+1:pc]
+        if write:
+            if not (1 <= len(value) <= 3 and value[0][0] == "LOAD"
+                    and (len(value) == 1 or value[0] == ("LOAD", "0") and value[1][:2] == ("GETFIELD", owner))
+                    and (len(value) != 2 or value[1][-1] == kind)
+                    and (len(value) != 3 or value[2][0] in {"INVOKEVIRTUAL", "INVOKEINTERFACE"}
+                         and value[1][-1] == f"L{value[2][1]};" and value[2][-1] == f"(){kind}")):
+                raise ValueError("unsupported scalar writer operand")
+        elif value or pc + 1 >= len(ops):
+            raise ValueError("invalid scalar read value")
+        elif result == kind:
+            sink = ops[pc+1]
+            receiver = ops[:index-1]
+            anchored = receiver == [("LOAD", "0")] and len(sink) == 4 and sink[1] == owner
+            if (len(receiver) == 2 and receiver[0] == ("LOAD", "0") and receiver[1][:2] == ("GETFIELD", owner)
+                    and len(sink) == 4 and receiver[1][3] == f"L{sink[1]};"):
+                anchored = True
+            if not anchored or sink[0] not in {"INVOKEVIRTUAL", "INVOKEINTERFACE"} or not sink[3].startswith(f"({kind})"):
+                raise ValueError("scalar is not passed directly to a typed setter")
+        elif not (pc + 3 < len(ops) and ops[pc+1][0] == "LOAD" and ops[pc+2][:2] == ("LAMBDA", "accept")
+                  and len(ops[pc+2]) == 7 and ops[pc+2][3:5] == ("STATIC", owner) and ops[pc+3] == ("INVOKEVIRTUAL", "java/util/Optional",
+                        "ifPresent", "(Ljava/util/function/Consumer;)V")):
+            raise ValueError("optional scalar is not consumed by the owner's callback")
+        else:
+            callback = ops[pc+2]
+            body = methods.get((owner, *callback[5:]), [])
+            box = "Integer" if kind == "I" else "Long"
+            unbox = ("INVOKEVIRTUAL", "java/lang/" + box, "intValue" if kind == "I" else "longValue", f"(){kind}")
+            signature = re.fullmatch(rf"\(L([\w$/]+);Ljava/lang/{box};\)V", callback[6])
+            tail = body[4:]
+            # Optional snapshots may pass an enum indicating execution; never
+            # turn a filter, transformed number or other receiver into a plain read.
+            token = tail[0][-1] if tail and tail[0][0] == "GETSTATIC" else ""
+            if token:
+                tail = tail[1:]
+            call = tail[0] if tail else ()
+            suffix = tail[1:]
+            if (not signature or body[:4] != [("STATIC",), ("LOAD", "0"), ("LOAD", "1"), unbox]
+                    or len(call) != 4 or call[0] not in {"INVOKEVIRTUAL", "INVOKEINTERFACE"}
+                    or call[1] != signature[1] or not call[3].startswith(f"({kind}{token})")
+                    or suffix != ([("RETURN",)] if call[3].endswith(")V") else
+                                  [("POP2",), ("RETURN",)] if call[3].endswith((")J", ")D")) else
+                                  [("POP",), ("RETURN",)])):
+                raise ValueError("optional scalar callback does not forward the original typed value")
+        match_pair.append(key)
+    if match_pair[0] != match_pair[1]:
+        raise ValueError("stored and loaded scalar keys disagree")
+    rule, = policy["fields"].values()
+    return {rule["name"]: dict(key=match_pair[0], kind=kind, missing=rule["missing"], take=False,
+                               setter=rule.get("setter", False), **({"expose_key": True} if rule.get("expose_key") else {}))}
+
+
 def _saved_policy(policy):
     if (not isinstance(policy, dict)
             or not {"owner", "read", "write", "map", "fields"} <= policy.keys()
-            or policy.keys() - {"owner", "read", "write", "map", "fields", "guard", "read_via"}):
+            or policy.keys() - {"owner", "read", "write", "map", "fields", "guard", "read_via", "scalar_codec"}):
         raise ValueError("invalid saved-field policy")
     owner, fields = policy["owner"], policy["fields"]
     guard = policy.get("guard")
@@ -859,11 +951,17 @@ def _saved_policy(policy):
             or policy["map"] not in ("HashMap", "BTreeMap")
             or not isinstance(fields, dict) or not 1 <= len(fields) <= 32):
         raise ValueError("invalid saved-field owner, scope or container")
+    scalar = "scalar_codec" in policy
+    if scalar and (policy["scalar_codec"] not in ("I", "J") or len(fields) != 1
+            or guard is not None or "read_via" in policy
+            or any(isinstance(rule, dict) and "access" in rule for rule in fields.values())):
+        raise ValueError("expected one non-destructive signed scalar codec")
     for name in ("read", "write"):
         ref = policy[name]
         if (not isinstance(ref, list) or len(ref) != 2 or not all(isinstance(s, str) for s in ref)
                 or not re.fullmatch(_JAVA_NAME, ref[0])
-                or not re.fullmatch(rf"\(L{_COMPOUND};(?:[A-Z]|L[A-Za-z0-9_$/]+;)*\)V", ref[1])):
+                or not re.fullmatch((r"\((?:[ZBCSIJFD]|L[\w$/]+;)+\)(?:V|Lnet/minecraft/nbt/CompoundTag;)"
+                                     if scalar else rf"\(L{_COMPOUND};(?:[A-Z]|L[A-Za-z0-9_$/]+;)*\)V"), ref[1])):
             raise ValueError(f"invalid saved-field {name} signature")
     if policy["read"] == policy["write"]:
         raise ValueError("saved-field reader and writer must differ")
@@ -894,6 +992,8 @@ def _saved_policy(policy):
 def saved_fields(methods, policy):
     """Select literal Java save/load pairs under the reviewed native access contract."""
     owner, fields, guard = _saved_policy(policy)
+    if "scalar_codec" in policy:
+        return scalar_codec(methods, owner, policy)
     load = methods.get((owner, *policy["read"]), [])
     wrapper = []
     if via := policy.get("read_via"):
