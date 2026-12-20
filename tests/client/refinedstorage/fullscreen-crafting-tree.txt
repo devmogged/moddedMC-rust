@@ -1,4 +1,4 @@
-# Open the released fullscreen dependency tree from a real water request; no Start or resource movement.
+# Inspect the real water request without spending; only the later independent Start pays its recipe.
 seed 46
 area -8 145 -8 8 158 8
 properties gamemode=survival
