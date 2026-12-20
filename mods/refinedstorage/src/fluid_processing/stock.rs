@@ -1,0 +1,234 @@
+//! Autocrafting's root storage: quote only an actually extractable source,
+//! reserve or return one durable change at a time along normal provider order.
+use super::{Cell, Resource, Runtime, Staged, Stock, Storage};
+use crate::{
+    Stack,
+    item_exchange::{Change, ExternalSlots},
+    network, storage_policy, transfer,
+};
+use moddedmc_api::{Pos, containers, content::World};
+
+pub(super) fn single_inventory(world: World<'_>, pos: Pos) -> Option<()> {
+    let saved: crate::settings::Compound = fastnbt::from_bytes(&world.block_entity(pos)?).ok()?;
+    let Some(fastnbt::Value::String(kind)) = saved.get("id") else {
+        return None;
+    };
+    if !matches!(
+        kind.as_str(),
+        "minecraft:furnace"
+            | "minecraft:blast_furnace"
+            | "minecraft:smoker"
+            | "minecraft:barrel"
+            | "minecraft:dropper"
+            | "minecraft:dispenser"
+            | "minecraft:hopper"
+            | "minecraft:shulker_box"
+    ) || ["LootTable", "PumpkinCustomData", "BukkitValues"]
+        .iter()
+        .any(|key| saved.contains_key(*key))
+    {
+        return None;
+    }
+    Some(())
+}
+
+fn native_slots(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: transfer::Endpoint,
+) -> Option<ExternalSlots<'_>> {
+    containers::require_ticking_mixed_item_transfer().ok()?;
+    if single_inventory(world, endpoint.pos).is_none() {
+        // A single ordinary/trapped chest is one physical inventory. Exclude
+        // doubles until the two halves are deduplicated across distinct cables.
+        let mut state = [moddedmc_api::content::UNLOADED_STATE];
+        if !world.read(&[endpoint.pos], &mut state) {
+            return None;
+        }
+        let description = api.content.describe_state(state[0])?;
+        let (name, properties) = description.split_once('[')?;
+        if !matches!(name, "minecraft:chest" | "minecraft:trapped_chest")
+            || !properties
+                .trim_end_matches(']')
+                .split(',')
+                .any(|field| field == "type=single")
+            || !containers::require_archive_slot_transfer()
+                .ok()?
+                .checkpointable_at(world, endpoint.pos, endpoint.face, 0)
+        {
+            return None;
+        }
+    }
+    ExternalSlots::open_readonly(api, world, endpoint)
+}
+
+/// Slot visibility alone is not extraction: simulate that face, including
+/// furnace output rules and each External Storage's own filter.
+pub(crate) fn physical_contents(
+    api: Runtime,
+    world: World<'_>,
+    net: &network::Network,
+    list: &mut crate::task::List<Resource>,
+) {
+    for (endpoint, policy) in transfer::external_connections(world, net) {
+        if !policy.can_extract {
+            continue;
+        }
+        let Some(slots) = native_slots(api, world, endpoint) else {
+            continue;
+        };
+        for slot in 0..slots.size {
+            let Some(Some(sample)) = slots.sample(slot) else {
+                continue;
+            };
+            if let Some((actual, amount, Change::Slot { .. })) =
+                slots.plan(slot, &policy, &sample, sample.count, false, false)
+            {
+                list.add(&Resource::Item(actual), u64::from(amount));
+            }
+        }
+    }
+}
+
+fn physical(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: transfer::Endpoint,
+    priority: i32,
+    item: &Stack,
+    count: u32,
+    insert: bool,
+) -> Option<(Staged, u64)> {
+    let site = network::neighbor(endpoint.pos, endpoint.face)?;
+    let before = world.entity_snapshot(site)?;
+    let node = crate::blocks::node(api.content, before.state)?;
+    let policy = transfer::External::decode(&fastnbt::from_bytes(&before.nbt).ok()?)?;
+    if node.role != crate::Role::External
+        || node.face != (endpoint.face ^ 1)
+        || policy.priority != priority
+        || !policy.enabled(world.has_neighbor_signal(site))
+    {
+        return None;
+    }
+    let slots = native_slots(api, world, endpoint)?;
+    for empty in [false, true] {
+        if empty && !insert {
+            break;
+        }
+        for index in 0..slots.size {
+            if insert && slots.sample(index)?.is_none() != empty {
+                continue;
+            }
+            let Some((
+                _,
+                amount,
+                Change::Slot {
+                    endpoint,
+                    state,
+                    slot,
+                    expected,
+                    raw,
+                    ..
+                },
+            )) = slots.plan(index, &policy, item, count, insert, false)
+            else {
+                continue;
+            };
+            return Some((
+                Staged::Inventory {
+                    target: endpoint,
+                    state,
+                    slot,
+                    expected,
+                    moved: raw,
+                    insert,
+                    bridge: Some(Cell {
+                        pos: site,
+                        after: before.nbt.clone(),
+                        before,
+                    }),
+                },
+                u64::from(amount),
+            ));
+        }
+    }
+    None
+}
+
+impl Stock<'_, '_> {
+    fn move_resource(&self, resource: &Resource, amount: u64, insert: bool) -> u64 {
+        if amount == 0 || self.staged.borrow().is_some() {
+            return 0;
+        }
+        let Some(targets) = storage_policy::targets(self.api, self.world, self.net, insert) else {
+            return 0;
+        };
+        let external = if resource.item().is_some() {
+            transfer::external_connections(self.world, self.net)
+        } else {
+            Vec::new()
+        };
+        for provider in transfer::providers(&external, &targets, insert) {
+            let edit = match provider {
+                transfer::Provider::Physical(endpoint, policy) => {
+                    resource.item().and_then(|item| {
+                        physical(
+                            self.api,
+                            self.world,
+                            endpoint,
+                            policy.priority,
+                            item,
+                            amount.min(99) as u32,
+                            insert,
+                        )
+                    })
+                }
+                transfer::Provider::Digital(target) => {
+                    let prepared = match resource {
+                        Resource::Item(item) => target
+                            .prepare_move(
+                                self.world,
+                                item,
+                                amount.min(u64::from(u32::MAX)) as u32,
+                                insert,
+                            )
+                            .map(|(before, after, moved)| {
+                                (before, after, u64::from(moved.accepted))
+                            }),
+                        Resource::Fluid(fluid) => target
+                            .prepare_fluid_move(self.world, fluid, amount, insert)
+                            .and_then(|(before, after, (accepted, stored))| {
+                                (!insert || accepted == stored).then_some((before, after, accepted))
+                            }),
+                    };
+                    prepared.map(|(before, after, n)| {
+                        (
+                            Staged::Storage(Cell {
+                                pos: target.site,
+                                before,
+                                after,
+                            }),
+                            n,
+                        )
+                    })
+                }
+            };
+            if let Some((edit, n)) = edit
+                && n > 0
+            {
+                self.staged.replace(Some(edit));
+                return n;
+            }
+        }
+        0
+    }
+}
+
+impl Storage<Resource> for Stock<'_, '_> {
+    fn extract(&mut self, key: &Resource, amount: u64) -> u64 {
+        self.move_resource(key, amount, false)
+    }
+    fn insert(&mut self, key: &Resource, amount: u64) -> u64 {
+        self.move_resource(key, amount, true)
+    }
+}
