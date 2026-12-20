@@ -9701,6 +9701,21 @@ pub struct CheckedSavedDataV1 {
     pub commit_menu: unsafe extern "C" fn(*mut c_void, *const OutputArchiveEdit) -> bool,
 }
 
+/// Optional tail: sync an unchanged owned image, never replace it.
+#[repr(C)]
+pub struct CheckedSavedDataV1Flush {
+    pub base: CheckedSavedDataV1,
+    pub flush_funded: unsafe extern "C" fn(WorldRef, u64, Str) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(CheckedSavedDataV1Flush, base) == 0);
+    assert!(
+        std::mem::offset_of!(CheckedSavedDataV1Flush, flush_funded)
+            == size_of::<CheckedSavedDataV1>()
+    );
+};
+
 #[test]
 fn checked_saved_data_v1_layout() {
     assert_eq!(std::mem::offset_of!(CheckedSavedDataV1, size), 0);
