@@ -57,7 +57,27 @@ def selectors(value):
     return dict(sorted(result.items()))
 
 
-def scan(jar, patterns, expected=None, *, ranges=None, suggest_range=None):
+def posed_selectors(data, axes):
+    """Single exact original variants on a finite product; no synthesized angle or fallback."""
+    if not isinstance(data, dict) or set(data) != {"variants"} or not isinstance(data["variants"], dict):
+        raise ValueError("posed model requires literal variants")
+    axes = dict(_axes(axes))
+    expected = {",".join(f"{k}={v}" for k,v in zip(axes, parts, strict=True))
+                for parts in itertools.product(*axes.values())}
+    result = {}
+    for raw, reference in data["variants"].items():
+        key = ",".join(sorted(raw.split(",")))
+        if key not in expected or key in result:
+            raise ValueError("unreviewed or duplicated posed variant: "+raw)
+        # Identical model/rotation admission as a single layer; no random choice or UV remap.
+        _, (model, x, y) = _layer({"when": {}, "apply": reference}, axes)
+        result[key] = (model, x * 90, y * 90)
+    if result.keys() != expected:
+        raise ValueError("incomplete posed variant product")
+    return dict(sorted(result.items()))
+
+
+def scan(jar, patterns, expected=None, *, ranges=None, suggest_range=None, posed=None):
     """Suggest compact rules for uniform families. Keep refusals tied to their block IDs."""
     if not patterns or len(patterns) > 256:
         raise ValueError("select between 1 and 256 block families")
@@ -67,7 +87,9 @@ def scan(jar, patterns, expected=None, *, ranges=None, suggest_range=None):
                 or "*" in pattern.split(":")[0] or pattern.count("*") > 1 or pattern in families):
             raise ValueError(f"invalid or repeated block pattern {pattern!r}")
         families[pattern] = []
-    blocks, review, items = {}, {}, {}
+    blocks, review, items, poses = {}, {}, {}, {}
+    posed = posed or {}
+    excluded = defaultdict(set)
     watch = families if suggest_range else ranges
 
     def visit(kind, name, raw):
@@ -84,15 +106,26 @@ def scan(jar, patterns, expected=None, *, ranges=None, suggest_range=None):
             return
         if not valid_id(key) or len(matches) != 1 or key in blocks:
             raise ValueError(f"{name}: invalid or multiply selected block")
-        families[matches[0]].append(key)
+        pattern, = matches
+        if pattern in posed and key in posed[pattern].get("exclude", ()):
+            excluded[pattern].add(key)
+            return
+        families[pattern].append(key)
         try:
-            blocks[key] = selectors(decode(raw, name)[0])
+            data = decode(raw, name)[0]
+            if pattern in posed:
+                poses[key] = posed_selectors(data, posed[pattern]["posed_axes"])
+                blocks[key] = {k: v[0] for k, v in poses[key].items()}
+            else:
+                blocks[key] = selectors(data)
         except ValueError as error:
             review[key] = str(error)
 
     release = Release(jar, visit, normalize=False)
     if expected and release.sha256 != expected:
         raise ValueError("release changed during block model analysis")
+    if any(excluded[p] != set(r.get("exclude", ())) for p,r in posed.items()):
+        raise ValueError("excluded posed block does not exist in the release")
     rules = {}
     for pattern, ids in sorted(families.items()):
         if not ids:
@@ -127,6 +160,8 @@ def scan(jar, patterns, expected=None, *, ranges=None, suggest_range=None):
             if suggest_range:
                 rules[pattern] = candidate
         result["definitions"] = definitions
+    if poses:
+        result["poses"] = dict(sorted(poses.items()))
     return result
 
 
@@ -350,8 +385,18 @@ def state_domain(pattern, keys, kind):
 def select(jar, policy, *, expected=None):
     if not isinstance(policy, dict):
         raise ValueError("expected block patterns and reviewed state keys")
-    patterns, ranges, domains, multipart = {}, {}, {}, {}
+    patterns, ranges, domains, multipart, posed = {}, {}, {}, {}, {}
     for pattern, value in policy.items():
+        if isinstance(value, dict) and "posed_axes" in value and value.keys() <= {"posed_axes","exclude"}:
+            exclusions=value.get("exclude", [])
+            if (not isinstance(exclusions,list) or any(not isinstance(k,str) or not valid_id(k)
+                    or not fnmatchcase(k,pattern) for k in exclusions) or len(set(exclusions))!=len(exclusions)):
+                raise ValueError(f"{pattern}: invalid posed exclusions")
+            axes = dict(_axes(value["posed_axes"]))
+            patterns[pattern] = [",".join(f"{k}={v}" for k,v in zip(axes, parts, strict=True))
+                                 for parts in itertools.product(*axes.values())]
+            posed[pattern] = value
+            continue
         if isinstance(value, dict) and value.keys() == {"multipart"}:
             multipart[pattern] = value["multipart"]
             continue
@@ -366,7 +411,7 @@ def select(jar, policy, *, expected=None):
         patterns[pattern] = value
     projected = local_states(jar, multipart, expected) if multipart else None
     if patterns:
-        chosen = scan(jar, patterns, projected[0] if projected else expected, ranges=ranges)
+        chosen = scan(jar, patterns, projected[0] if projected else expected, ranges=ranges, posed=posed)
     elif projected:
         chosen = dict(sha256=projected[0], blocks={}, rules={}, review={})
     else:
@@ -468,11 +513,34 @@ def summary(chosen):
     return result
 
 
+def pose_module(poses):
+    # Store a palette per block and share identical selector/index/rotation maps between colors.
+    # E.g. 48 differently colored devices have one 24-state transform, not 1,152 match arms.
+    palettes, tables = defaultdict(list), {}
+    for block, states in sorted(poses.items()):
+        palette = tuple(dict.fromkeys(v[0] for v in states.values()))
+        shape = tuple((key,palette.index(model),x,y) for key,(model,x,y) in states.items())
+        group = tables.setdefault(shape,len(tables))
+        palettes[(group,palette)].append(block)
+    lines = ["", "#[rustfmt::skip]", "pub(crate) fn pose(id: &str, properties: &str) -> Option<(&'static str, i16, i16)> {",
+             "    let (table, palette): (u16, &[&'static str]) = match id {"]
+    for (group,palette),blocks in palettes.items():
+        ids = " |\n        ".join(f'"{k}"' for k in blocks)
+        options = ", ".join(f'"{v}"' for v in palette)
+        lines.append(f"        {ids} => ({group}, &[{options}]),")
+    lines += ["        _ => return None,", "    };", "    let (index, x, y) = match (table, properties) {"]
+    for shape,group in tables.items():
+        for key,index,x,y in shape:
+            lines.append(f'        ({group}, "{key}") => ({index}, {x}, {y}),')
+    lines += ["        _ => return None,", "    };", "    Some((*palette.get(index)?, x, y))", "}"]
+    return lines
+
+
 def module(chosen):
     local = chosen.get("local_multipart", {})
     grouped = defaultdict(list)
     for block, states in chosen["blocks"].items():
-        if block not in local:
+        if block not in local and block not in chosen.get("poses", {}):
             grouped[tuple(states.items())].append(block)
     lines = ["// Generated by scripts/port_state_models.py from reviewed blockstates."]
     if grouped:
@@ -485,6 +553,8 @@ def module(chosen):
             lines.extend(f'            "{key}" => "{model}",' for key, model in states)
             lines.extend(["            _ => return None,", "        },"])
         lines.extend(["        _ => return None,", "    })", "}"])
+    if poses := chosen.get("poses"):
+        lines.extend(pose_module(poses))
     if local:
         lines.extend(["", "pub(crate) fn local_multipart_model(id: &str) -> Option<&'static str> {",
                       "    Some(match id {"])
