@@ -22,7 +22,15 @@ expect Test passed
 cmd data merge block 1039 105 1026 {Items:[{Slot:3b,id:"minecraft:iron_ingot",count:2}]}
 client look_at {"pos":[1040.5,105.6,1027.95]}
 client-step 8 use {"ticks":1}
-client read_screen
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/pos","equals":[67,17]}
+client assert_result {"pointer":"/slots/1/pos","equals":[67,53]}
+client assert_result {"pointer":"/slots/2/pos","equals":[37,53]}
+client assert_result {"pointer":"/slots/3/pos","equals":[127,35]}
+client assert_result {"pointer":"/slots/4/pos","equals":[37,17]}
+client assert_result {"pointer":"/slots/5/active","equals":false}
+client assert_result {"pointer":"/slots/9/pos","equals":[8,84]}
+client assert_result {"pointer":"/slots/36/pos","equals":[8,142]}
 client assert_result {"pointer":"/title","equals":"Nuclear Furnace"}
 client assert_result {"pointer":"/slots/3/item","equals":"minecraft:iron_ingot"}
 client assert_result {"pointer":"/slots/3/count","equals":2}

@@ -376,13 +376,16 @@ def scroll_spec(methods, rule):
 
 
 def select(jar, policy, expected=None):
-    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch", "menus", "handlers", "constructor_widths", "scroll_boards"}:
+    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch", "menus", "handlers", "constructor_widths", "scroll_boards", "device_slots"}:
         raise ValueError("expected a grid, sprites, fixed screens or inventory handlers")
     fixed, watch = policy.get("screens", {}), policy.get("watch", [])
     if (not isinstance(fixed, dict) or not isinstance(watch, list)
             or any(not isinstance(group, list) or not group for group in fixed.values())):
         raise ValueError("expected screen groups and a list of watched classes")
     owners = [cls for group in fixed.values() for cls in group]
+    devices = port_menu_slots.physical_rules(policy.get("device_slots", {}))
+    for rule in devices.values():
+        owners.extend([rule["entry"][0], *rule["classes"]])
     menus = port_menu_slots.rules(policy.get("menus", {}))
     for rule in menus.values():
         owners.extend((rule["menu"], rule["screen"]))
@@ -406,7 +409,7 @@ def select(jar, policy, expected=None):
         owners.append(rule["owner"])
         if rule["behaviour"] not in (BASE_SCROLL, KINETIC_SCROLL):
             owners.append(rule["behaviour"])
-    names = list(fixed) + list(boards)
+    names = list(fixed) + list(boards) + [name + suffix for name in devices for suffix in ("_SLOTS", "_PLAYER")]
     widths = width_rules(policy.get("constructor_widths", {}))
     names.extend(widths)
     owners.extend(cls for rule in widths.values() for cls in width_sources(rule))
@@ -471,7 +474,11 @@ def select(jar, policy, expected=None):
     for path in sorted(selected | watched):
         if ("class", path) not in release.hashes:
             raise ValueError(f"missing layout class {path}")
-    methods = next(method_groups([reg], "--tables"))
+    typed = next(method_groups([reg], "--device-slots" if devices else "--tables"))
+    # Legacy method witnesses retain their original opcode spelling. One JVM scan
+    # suffices even when an existing width pass and a device share their classes.
+    methods = ({key: [("NEWARRAY",) if op == ("INT_ARRAY",) else op for op in body]
+                for key,body in typed.items()} if devices else typed)
     sizes = grids(methods, policy["grid"]) if "grid" in policy else {}
     for name, group in fixed.items():
         dims = [screen(methods, owner) for owner in group]
@@ -484,6 +491,9 @@ def select(jar, policy, expected=None):
         sizes["ICON_ATLAS"] = list(atlas)
         hashes[atlas_name] = release.hashes["assets", atlas_name]
     result = dict(sizes=sizes, watched=hashes)
+    if devices:
+        result["device_slots"] = {name: port_menu_slots.physical_layout(typed, rule)
+                                  for name,rule in sorted(devices.items())}
     if boards:
         result["scroll_boards"] = {name: scroll_spec(methods, rule) for name,rule in sorted(boards.items())}
     if widths:
@@ -508,6 +518,8 @@ def check_update(old, new):
         raise ValueError("review changed constructor width before migrating inventories")
     if old.get("handlers") != new.get("handlers"):
         raise ValueError("review changed inventory capacity or slot limit")
+    if old.get("device_slots") != new.get("device_slots"):
+        raise ValueError("review changed physical device slots and player inventory")
     if old.get("menus") != new.get("menus"):
         raise ValueError("review changed release menu slots")
     for field in ("sizes", "watched"):
@@ -528,6 +540,20 @@ def module(chosen):
         lines.append(decl + (" " if len(decl)+len(init)<100 else "\n    ") + init)
     for name, dims in sorted(chosen["sizes"].items()):
         lines.append(f"pub(crate) const {name}: [u16; {len(dims)}] = {dims};")
+    for name, device in sorted(chosen.get("device_slots", {}).items()):
+        if "grid" in device:
+            x,y,dx,dy = device["grid"]
+            lines.append(f"pub(crate) const {name}_PLAYER: [[u16; 3]; 6] = [")
+            lines.extend(f"    {v}," for v in device["inventory"])
+            lines.append("];")
+            lines.extend([f"pub(crate) fn {name.lower()}_slot(i: u8) -> (u16, u16) {{",
+                          f"    ({x} + u16::from(i % 9) * {dx}, {y} + u16::from(i / 9) * {dy})", "}"])
+            continue
+        rows = device["slots"]
+        lines.append(f"pub(crate) const {name}_PLAYER: [u16; 3] = {device['inventory']};")
+        lines.append(f"pub(crate) const {name}_SLOTS: [(u8, u16, u16); {len(rows)}] = [")
+        lines.extend(f"    ({i}, {x}, {y})," for i,x,y in rows)
+        lines.append("];")
     for name, handler in sorted(chosen.get("handlers", {}).items()):
         lines.append(f"pub(crate) const {name}_SLOTS: usize = {handler['slots']};")
         lines.append(f"pub(crate) const {name}_LIMIT: u8 = {handler['limit']};")

@@ -252,6 +252,41 @@ class LayoutTest(JavaFixture):
                     with self.assertRaises(ValueError):
                         port_layouts.constructor_width(changed, rule)
 
+    def test_physical_device_coordinates_follow_real_backings_and_constructor(self):
+        # View order is not storage identity: this range starts at native slot 4,
+        # its middle member is intentionally off screen, and player data is separate.
+        body = MENU_IMPORTS + """
+        class Panel extends AbstractContainerMenu {
+            Panel(int id, Container bank, Inventory player) { super(null,id);
+                int[] xs = {21, -10000, 57};
+                for (int i=0; i<3; ++i)
+                    addSlot(new DeviceSlot(bank,i,xs[i],i==1 ? -10000 : 23));
+        """ + PLAYER_SLOTS + "}}"
+        slot = MENU_IMPORTS + """
+        class DeviceSlot extends Slot {
+            DeviceSlot(Container b,int i,int x,int y) { super(b,i,x,y); }
+        }"""
+        entry = ["demo/Panel", "<init>", "(ILnet/minecraft/world/Container;Lnet/minecraft/world/entity/player/Inventory;)V"]
+        rule = {"entry": entry, "banks": [[2,4,3]], "classes": ["demo/DeviceSlot"]}
+        policies = {"device_slots":{"BANK":rule}}
+        examples = {"Panel":body, "DeviceSlot":slot}
+        for name, old, new in [
+                ("Dynamic", "xs[i]", "id"),
+                ("Moved", "new DeviceSlot(bank,i,", "new DeviceSlot(bank,2-i,"),
+                ("WrongBank", "new DeviceSlot(bank,", "new DeviceSlot(player,"),
+                ("OutOfFrame", "? -10000 : 23", "? -1 : 23")]:
+            examples[name] = body.replace("Panel",name).replace(old,new)
+        jar = self.menu_jar({"demo/"+k:v for k,v in examples.items()})
+        chosen = port_layouts.select(jar,policies)
+        self.assertEqual(chosen["device_slots"]["BANK"],
+                         {"slots":[[4,21,23],[6,57,23]], "inventory":[8,84,142]})
+        for name in ("Dynamic","Moved","WrongBank","OutOfFrame"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                port_layouts.select(jar,{"device_slots":{"BANK":dict(rule,entry=["demo/"+name,*entry[1:]])}})
+        for banks in ([[2,53,2]], [[2,0,3],[4,2,1]], [[2,0,3],[2,9,1]]):
+            with self.subTest(banks=banks), self.assertRaises(ValueError):
+                port_menu_slots.physical_rules({"BANK": dict(rule,banks=banks)})
+
     def test_fixed_inventory_slots_and_refused_geometry(self):
         screen = SCREEN.replace("Screen(AbstractContainerMenu", "Screen(Box").replace("176, 220", "176, 166")
         screen = screen.replace("class Screen extends Base {", """class Screen extends Base {
