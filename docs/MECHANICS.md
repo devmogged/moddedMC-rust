@@ -186,6 +186,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] A contraption can settle an ordinary non-waterloggable block into a non-colliding fluid cell, using the release's disassembly rules.
   The [native cases](../tests/scenarios/create-contraption-liquid-landing.txt) land paid piston cargo in water and pulley cargo in lava, distinguish source-water logging from flowing water, and leave a wet chest unchanged. The [stock Survival case](../tests/client/create-contraption-liquid-landing.txt) recovers all 12 marked ingots after reconnecting.
 - [ ] Mounted Dropper and Dispenser visits on rotating bodies and train carriages use their transformed facing and the released pickup and output behavior.
+  [Straight freight](../tests/scenarios/create-carriage-mounted-parcels.txt) pays ten marked parcels from the train and preserves the seven left on board. A [turning carriage](../tests/scenarios/create-carriage-turning-parcels.txt) bottles water and pays only the new side of the track; a [rotating bearing](../tests/scenarios/create-rotating-mounted-parcels.txt) collects water from the turned face. Each recovers the actual mounted inventory after restart. Carriage pitch on grades remains open.
+- [ ] On a grade, an ordinary train carriage pitches with its bogeys so its body and off-centre mounted actors follow the same inclined track pose.
 - [ ] Match released mounted Dispenser assembly when native redstone already set the Dispenser's triggered state.
 - [x] Deployers act as a native survival player
 - [x] Sequenced assembly matches the complete starting stack and the Deployer tool, and preserves the declared workpiece components alongside assembly progress.
