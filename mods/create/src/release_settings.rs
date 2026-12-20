@@ -6,3 +6,4 @@ pub(crate) const ALLOW_SHAPELESS_IN_MIXER: bool = true;
 pub(crate) const ALLOW_STONECUTTING_ON_SAW: bool = true;
 pub(crate) const BULK_CUTTING: bool = false;
 pub(crate) const BULK_PRESSING: bool = false;
+pub(crate) const DISABLE_STRESS: bool = false;

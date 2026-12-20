@@ -638,6 +638,24 @@ impl PumpMove {
         })
     }
 
+    pub(crate) fn commit_with_archive(
+        &self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        held: SlotEdit<'_>,
+        archive: moddedmc_api::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        multi_entity_cas::require_player().is_ok_and(|cas| {
+            cas.compare_player(
+                world,
+                actor,
+                &[held],
+                &columns::changes(&self.0),
+                Some(archive),
+            )
+        })
+    }
+
     pub(crate) fn refresh(self, world: World<'_>) {
         for (pos, ..) in self.0 {
             refresh_contents(world, pos);
@@ -934,6 +952,10 @@ pub(crate) fn controller_tier(
     before: &[u8],
     held: &Compound,
 ) -> Option<crate::tiers::Attempt> {
+    let cell = event.world.entity_snapshot(pos)?;
+    if crate::linked_storage::is_fluid_endpoint(&cell.nbt) {
+        return crate::linked_storage::tier_tank(event, pos, &cell, before, held);
+    }
     columns::upgrade_at(event, pos, before, held, true)
 }
 
@@ -1055,6 +1077,49 @@ pub(crate) fn move_between(carried: &[u8], target: &[u8], dispense: bool) -> Opt
         target: block.encode()?,
         fluid,
     })
+}
+
+/// The shared bank is the carried item, not another copy of its fluid.
+pub(crate) fn move_bank_column(
+    world: World<'_>,
+    pos: Pos,
+    clicked: &EntitySnapshot,
+    data: &[u8],
+    dispense: bool,
+) -> Option<(Vec<u8>, PumpMove, String)> {
+    let column = columns::Column::load(world, pos)?;
+    if column.len() < 2 || !column.fully_loaded() {
+        return None;
+    }
+    let mut bank = Tank::read(data)?;
+    let (column_fluid, in_column, _) = column.total()?;
+    let (fluid, requested) = if dispense {
+        (bank.fluid.clone(), bank.amount.min(BUCKET))
+    } else {
+        let fluid = column_fluid.to_owned();
+        let accepted = bank.exchange(&fluid, in_column.min(BUCKET), true);
+        (fluid, accepted)
+    };
+    if requested == 0 {
+        return None;
+    }
+    let (moved, edits) = column.exchange(&fluid, requested, dispense)?;
+    if moved == 0
+        || if dispense {
+            bank.exchange(&fluid, moved, false) != moved
+        } else {
+            moved != requested
+        }
+        || !edits.iter().any(|(site, saved, _)| {
+            *site == pos
+                && saved.state == clicked.state
+                && saved.incarnation == clicked.incarnation
+                && saved.nbt == clicked.nbt
+        })
+    {
+        return None;
+    }
+    Some((bank.encode()?, PumpMove(edits), fluid))
 }
 
 fn move_fluid(from: &mut Tank, to: &mut Tank, capacity: u32) -> Option<String> {
@@ -1281,6 +1346,55 @@ fn upgraded_state(item: &str, current: &Tier, state: u32) -> Option<u32> {
     content.state(&format!("{}{properties}", target.id))
 }
 
+/// Change the canonical Tank inventory and its physical tier without ever
+/// copying fluid, queued containers or installed upgrades into the shell.
+pub(crate) struct LinkedTier {
+    pub(crate) id: &'static str,
+    pub(crate) state: u32,
+    pub(crate) data: Vec<u8>,
+    pub(crate) shell: Vec<u8>,
+}
+
+pub(crate) fn linked_tier(
+    cell: &EntitySnapshot,
+    profile: &str,
+    canonical: &[u8],
+    kit: &str,
+) -> Option<LinkedTier> {
+    let mut tank = Tank::read(canonical)?;
+    let mut shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
+    let current = tier_at(cell.state)?;
+    if current.id != profile
+        || tank.tier.id != profile
+        || filters::item_id(&shell)? != profile
+        || columns::grouped(&tank.data)
+        || columns::grouped(&shell)
+        || packing::is_packed_bytes(&cell.nbt)
+        || filters::compound(&shell, FLUID)?.len() != 2
+        || stack_upgrades::has_installed(&shell)
+        || queue::read(&shell)?.iter().any(Option::is_some)
+    {
+        return None;
+    }
+    let state = upgraded_state(kit, current, cell.state)?;
+    let target = tier_at(state)?;
+    if tank.amount > target.capacity(1) {
+        return None;
+    }
+    tank.retier(target)?;
+    shell.insert("id".into(), Value::String(target.id.into()));
+    shell.insert(
+        UPGRADE_SLOTS.into(),
+        Value::Byte(target.config().upgrade_slots as i8),
+    );
+    Some(LinkedTier {
+        id: target.id,
+        state,
+        data: tank.encode()?,
+        shell: fastnbt::to_bytes(&shell).ok()?,
+    })
+}
+
 fn upgrade_tier(
     event: &UseBlock<'_>,
     before: &[u8],
@@ -1297,15 +1411,10 @@ fn upgrade_tier(
             return None;
         }
         let tier = tier_at(state)?;
-        if tank.amount > tier.capacity(1) || !fits_upgrade_slots(&tank.data, tank.tier, tier) {
+        if tank.amount > tier.capacity(1) {
             return None;
         }
-        tank.data.insert("id".into(), Value::String(tier.id.into()));
-        tank.data.insert(
-            UPGRADE_SLOTS.into(),
-            Value::Byte(tier.config().upgrade_slots as i8),
-        );
-        tank.tier = tier;
+        tank.retier(tier)?;
         let data = tank.encode()?;
         Some(if event.creative {
             event

@@ -4037,9 +4037,7 @@ fn action(ctx: Action<'_>) {
     }
     if let Some((resource, amount)) = &session.request {
         if session.role == Role::StorageMonitor
-            && !resource
-                .item()
-                .is_some_and(|item| storage_monitor::request_enabled(ctx.world, session.site, item))
+            && !storage_monitor::request_enabled(ctx.world, session.site, resource)
         {
             return;
         }
@@ -4047,7 +4045,9 @@ fn action(ctx: Action<'_>) {
             match request::start_resource(api, ctx.world, session.site, resource.clone(), *amount) {
                 Ok(()) => {
                     ctx.player.action_bar("Autocrafting task started");
-                    if matches!(resource, autocrafting::Resource::Fluid(_)) {
+                    if session.role != Role::StorageMonitor
+                        && matches!(resource, autocrafting::Resource::Fluid(_))
+                    {
                         fluid_storage::show(api, &ctx, session.site, session.opened, "");
                     } else {
                         let _ = show(
@@ -4645,36 +4645,37 @@ fn action(ctx: Action<'_>) {
         Role::StorageMonitor => {
             let changed = match ctx.tag {
                 storage_monitor::WITHDRAW_STACK | storage_monitor::WITHDRAW_ONE => {
-                    if let Some(moved) =
-                        storage_monitor::extract_fluid(api, ctx.world, session.site, &ctx.player)
-                    {
-                        if moved {
-                            ctx.player
-                                .action_bar("Extracted 1000 mB from fluid storage");
-                            let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
-                        }
-                        return;
-                    }
-                    match storage_monitor::extract(
-                        api,
-                        ctx.world,
-                        session.site,
-                        &ctx.player,
-                        ctx.tag == storage_monitor::WITHDRAW_STACK,
-                    ) {
+                    let fluid =
+                        storage_monitor::extract_fluid(api, ctx.world, session.site, &ctx.player);
+                    let is_fluid = fluid.is_some();
+                    let withdrawal = fluid.unwrap_or_else(|| {
+                        storage_monitor::extract(
+                            api,
+                            ctx.world,
+                            session.site,
+                            &ctx.player,
+                            ctx.tag == storage_monitor::WITHDRAW_STACK,
+                        )
+                    });
+                    match withdrawal {
                         storage_monitor::Withdrawal::Unchanged => false,
                         storage_monitor::Withdrawal::Moved(moved) => {
-                            ctx.player.action_bar(&format!("Extracted {moved} items"));
+                            if is_fluid {
+                                ctx.player
+                                    .action_bar("Extracted 1000 mB from fluid storage");
+                            } else {
+                                ctx.player.action_bar(&format!("Extracted {moved} items"));
+                            }
                             true
                         }
-                        storage_monitor::Withdrawal::Request(resource) => {
+                        storage_monitor::Withdrawal::Request(resource, amount) => {
                             let _ = show_view(
                                 &ctx.player,
                                 ctx.world,
                                 session.site,
                                 0,
                                 session.opened,
-                                ViewMode::Request(autocrafting::Resource::Item(resource), 1),
+                                ViewMode::Request(resource, amount),
                             );
                             return;
                         }

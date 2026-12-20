@@ -98,6 +98,15 @@ pub(crate) fn use_tank(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         }
         return Some(BlockUseResult::Consume);
     }
+    if marked && id.and_then(tiers::upgrade_path).is_some() {
+        if let (Some(raw), Some(held)) = (raw.as_deref(), &item)
+            && let Some(tiers::Attempt::Refused(reason)) =
+                tier_tank(event, event.position, &cell, raw, held)
+        {
+            tiers::feedback(event, &reason);
+        }
+        return Some(BlockUseResult::Consume);
+    }
     let gesture = if id == Some(ITEM) {
         Gesture::FluidLink
     } else if item
@@ -116,6 +125,14 @@ pub(crate) fn use_tank(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     } else {
         return Some(BlockUseResult::Consume);
     };
+    if matches!(gesture, Gesture::CarriedFluid) && tanks::is_group_data(&cell.nbt) {
+        // A transfer-mode member never becomes a placement when the receiving
+        // column is full, the bank is empty or the exact payment is refused.
+        if let Some(hand) = raw.as_deref() {
+            let _ = transfer_column(event, &cell, hand);
+        }
+        return Some(BlockUseResult::Consume);
+    }
     let accepted = raw
         .and_then(|raw| enqueue(event, &cell, gesture, raw))
         .is_some();
@@ -124,6 +141,67 @@ pub(crate) fn use_tank(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     } else {
         BlockUseResult::Fail
     })
+}
+
+/// Both the clicked primary and the Controller's eligible network member
+/// settle the kit, physical tier, and shared contents in one block-use decision.
+pub(crate) fn tier_tank(
+    event: &UseBlock<'_>,
+    pos: Pos,
+    cell: &EntitySnapshot,
+    raw: &[u8],
+    held: &Compound,
+) -> Option<tiers::Attempt> {
+    let kit = filters::item_id(held)?;
+    tiers::upgrade_path(kit)?;
+    let actor = event.player?;
+    let mode = mobs::require().ok()?.game_mode(actor)?;
+    if !actor.may_build()
+        || !matches!((event.creative, mode), (false, 0) | (true, 1))
+        || !crate::within_storage_reach(&actor.as_player()?, event.position)
+    {
+        return Some(tiers::Attempt::NotApplied);
+    }
+    let mut view = FluidView::load(event.world, pos, &cell.nbt)?;
+    if !view.is_primary() {
+        return Some(tiers::Attempt::NotApplied);
+    }
+    let bank = view.archive.banks.get_mut(&view.marker.group)?;
+    let upgraded = tanks::linked_tier(cell, bank.profile, &bank.data, kit)?;
+    let slot = if event.main_hand {
+        actor.player_selected_slot()?
+    } else {
+        40
+    };
+    let next_hand = tiers::paid_hand(raw, held.clone(), 1, event.creative)?;
+    bank.profile = upgraded.id;
+    bank.data = upgraded.data;
+    let after = view.archive.encode()?;
+    let committed = multi_entity_cas::require_player_replacement()
+        .ok()?
+        .replace(
+            event.world,
+            actor,
+            &[SlotEdit {
+                slot,
+                expected: raw,
+                replacement: &next_hand,
+            }],
+            &[block_output::CellEdit {
+                position: pos,
+                state: cell.state,
+                incarnation: cell.incarnation,
+                expected: Some(&cell.nbt),
+                replacement_state: upgraded.state,
+                replacement: Some(&upgraded.shell),
+            }],
+            Some(view.edit(&after)),
+        );
+    if !committed {
+        return Some(tiers::Attempt::NotApplied);
+    }
+    view.refresh(event.world);
+    Some(tiers::Attempt::Applied)
 }
 
 #[derive(Clone, Copy)]
@@ -370,6 +448,64 @@ pub(crate) fn remove_player(event: &PlayerBreak<'_>, cell: &EntitySnapshot) -> B
     } else {
         BreakDecision::Denied
     }
+}
+
+/// A real item-use callback pins the active hand for the existing multi-cell
+/// transaction. No deferred read of a merely occupied hotbar slot pays fluid.
+fn transfer_column(event: &UseBlock<'_>, cell: &EntitySnapshot, raw: &[u8]) -> Option<()> {
+    let world = event.world;
+    let actor = event.player?;
+    if !actor.may_build()
+        || !in_reach(actor, event.position)
+        || mobs::require().ok()?.game_mode(actor)? != 0
+        || cell.state != event.state
+    {
+        return None;
+    }
+    let hand = decode_stack(raw)?;
+    let marker = held_mark(&hand)?;
+    let key = *FLUID_KEY.get()?;
+    let prior = SAVED.get()?.read(&world, key)?;
+    let mut archive = FluidArchive::decode(&prior)?;
+    let bank = archive.banks.get_mut(&marker.group)?;
+    let ep = bank.endpoints.get(&marker.member)?;
+    if !ep.carried || ep.dimension != world.dimension_id()? {
+        return None;
+    }
+    let slot = if event.main_hand {
+        let selected = actor.player_selected_slot()?;
+        if selected >= 9 {
+            return None;
+        }
+        selected
+    } else {
+        40
+    };
+    let dispense = tanks::held::mode(&hand) == 2;
+    let (changed, cells, fluid) =
+        tanks::move_bank_column(world, event.position, cell, &bank.data, dispense)?;
+    bank.data = changed;
+    let after = archive.encode()?;
+    if !cells.commit_with_archive(
+        world,
+        actor,
+        SlotEdit {
+            slot,
+            expected: raw,
+            replacement: raw,
+        },
+        OutputArchive {
+            key,
+            expected: Some(&prior),
+            replacement: &after,
+        },
+    ) {
+        return None;
+    }
+    cells.refresh(world);
+    refresh_bank(world, &archive, marker.group);
+    tanks::fluid_effects(world, event.position, Some(actor.id()), &fluid, dispense);
+    Some(())
 }
 
 fn transfer_carried(

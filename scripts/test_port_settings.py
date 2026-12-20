@@ -116,12 +116,27 @@ class Recipe extends ConfigBase {
     void replace() { reassigned = null; }
 }"""
         owner = "demo/Recipe"
-        self.compile_fixture({port_settings.CATNIP: base, owner: source})
+        other_owner = "demo/Network"
+        network = """
+import net.createmod.catnip.config.ConfigBase;
+class Network extends ConfigBase {
+    final ConfigBool stopNetworks = b(false, "disableStress", "comment");
+}"""
+        self.compile_fixture({port_settings.CATNIP: base, owner: source, other_owner: network})
         archive = self.root / "recipe.jar"
         with zipfile.ZipFile(archive, "w") as jar:
             jar.writestr("fabric.mod.json", '{"id":"demo"}')
-            jar.write(self.root / (owner + ".class"), owner + ".class")
+            for compiled in (owner, other_owner):
+                jar.write(self.root / (compiled + ".class"), compiled + ".class")
         report = port_settings.scan(archive)
+        recipe = {"owner": owner, "catnip_bools": {"fieldAlias": "gameVisibleKey"}}
+        network = {"owner": other_owner, "catnip_bools": {"stopNetworks": "disableStress"}}
+        self.assertEqual(set(port_settings.select(report, {"sections": [recipe, network]})),
+                         {"gameVisibleKey", "disableStress"})
+        for bad in ([recipe, recipe], [recipe, {"sections": [network]}],
+                    [recipe, {"owner": other_owner, "catnip_bools": {"stopNetworks": "gameVisibleKey"}}]):
+            with self.assertRaises(ValueError):
+                port_settings.select(report, {"sections": bad})
         pick = lambda fields: port_settings.select(report, {"owner": owner, "catnip_bools": fields})
         selected = pick({"fieldAlias": "gameVisibleKey", "muted": "muted"})
         self.assertIn(b"const GAME_VISIBLE_KEY: bool = true;", port_settings.module(selected))

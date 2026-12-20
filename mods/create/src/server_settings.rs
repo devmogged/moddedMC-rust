@@ -40,6 +40,28 @@ pub(crate) struct StressValue {
     cached: std::sync::OnceLock<f32>,
 }
 
+fn table() -> &'static toml::Table {
+    static CONFIG: LazyLock<toml::Table> = LazyLock::new(|| source().parse().unwrap_or_default());
+    &CONFIG
+}
+
+/// Create's IRotate.StressImpact.isEnabled: the network still computes its
+/// real capacity and demand when stress effects are disabled.
+pub(crate) fn stress_enabled() -> bool {
+    static ENABLED: LazyLock<bool> = LazyLock::new(|| {
+        !table()
+            .get("kinetics")
+            .and_then(|section| section.get("disableStress"))
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(crate::release_settings::DISABLE_STRESS)
+    });
+    *ENABLED
+}
+
+pub(crate) fn overstressed(capacity: f32, stress: f32) -> bool {
+    capacity < stress && stress_enabled()
+}
+
 impl StressValue {
     pub(crate) const fn new(group: &'static str, path: &'static str, default: f32) -> Self {
         Self {
@@ -64,11 +86,9 @@ impl StressValue {
     }
 
     pub(crate) fn value(&self) -> f32 {
-        static CONFIG: LazyLock<toml::Table> =
-            LazyLock::new(|| source().parse().unwrap_or_default());
         *self
             .cached
-            .get_or_init(|| self.read(&CONFIG).unwrap_or(self.default))
+            .get_or_init(|| self.read(table()).unwrap_or(self.default))
     }
 }
 

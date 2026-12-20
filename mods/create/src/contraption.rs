@@ -2731,8 +2731,7 @@ impl ContraptionDisplays {
                 }
                 if let Some(effects) = EFFECTS.get() {
                     let local = [door.pos.x, door.pos.y, door.pos.z].map(|n| f64::from(n) + 0.5);
-                    let frame = Frame::rotating(transform.anchor, transform.axis, transform.angle)
-                        .with_offset(translation.map(f64::from));
+                    let frame = transform.physical_frame(translation);
                     effects.play_sound(
                         world,
                         frame.to_world(local),
@@ -3105,10 +3104,7 @@ impl ContraptionDisplays {
             );
         }
         if !self.clickable.is_empty() {
-            self.frame = Some(
-                Frame::rotating(transform.anchor, transform.axis, transform.angle)
-                    .with_offset(translation.map(f64::from)),
-            );
+            self.frame = Some(transform.physical_frame(translation));
         }
         let (Some(&stacks), Some(&displays)) = (STACKS.get(), DISPLAYS.get()) else {
             return;
@@ -3501,13 +3497,32 @@ fn can_stick(first: &str, second: &str) -> bool {
 
 #[derive(Clone, Copy)]
 pub struct StructureTransform {
+    /// An ordinary train's body pitch in its original assembly axes, before yaw.
+    pub incline: Option<(u8, f32)>,
     pub anchor: Pos,
     pub axis: u8,
     pub angle: f32,
 }
 
 impl StructureTransform {
+    pub(crate) fn physical_frame(self, translation: [f32; 3]) -> Frame {
+        let frame = match self.incline {
+            Some((axis, pitch)) => Frame::inclined(self.anchor, axis, pitch, self.angle),
+            None => Frame::rotating(self.anchor, self.axis, self.angle),
+        };
+        frame.with_offset(translation.map(f64::from))
+    }
+
     pub(crate) fn item_display(self, mut shown: ItemDisplay, translation: [f32; 3]) -> ItemDisplay {
+        if let Some((axis, angle)) = self.incline {
+            let local = Self {
+                anchor: Pos { x: 0, y: 0, z: 0 },
+                axis,
+                angle,
+                incline: None,
+            };
+            shown = local.item_display(shown, [0.0; 3]);
+        }
         let axis = usize::from(self.axis);
         let u = (axis + 1) % 3;
         let v = (axis + 2) % 3;
@@ -3700,6 +3715,12 @@ impl StructureTransform {
         let mut rotation = [0.0, 0.0, 0.0, half_cos];
         rotation[axis] = half_sin;
         let mut translation = local.map(|c| c as f32 - 0.5);
+        if let Some((pitch_axis, pitch)) = self.incline {
+            let local_pitch =
+                crate::steam_engine::spin(usize::from(pitch_axis), pitch.to_radians());
+            translation = crate::steam_engine::rotate_vector(local_pitch, translation);
+            rotation = crate::steam_engine::compose(rotation, local_pitch);
+        }
         let [a, b] = [translation[u], translation[v]];
         translation[u] = a * cos - b * sin;
         translation[v] = a * sin + b * cos;
@@ -3711,6 +3732,63 @@ impl StructureTransform {
             transform_interpolation: 1,
             position_interpolation: 0,
             brightness: -1,
+        }
+    }
+}
+
+#[cfg(test)]
+mod inclined_frame_tests {
+    use super::*;
+
+    #[test]
+    fn mounted_model_nozzle_and_inverse_hit_ray_share_the_inclined_carriage_pose() {
+        let close = |a: [f64; 3], b: [f64; 3]| {
+            assert!(
+                (0..3).all(|i| (a[i] - b[i]).abs() < 1.0e-5),
+                "{a:?} vs {b:?}"
+            );
+        };
+        for (pitch_axis, pitch, yaw) in [(2, -19.0, 0.0), (0, 19.0, 83.0), (2, 19.0, -91.0)] {
+            let transform = StructureTransform {
+                anchor: Pos { x: 2, y: 6, z: -4 },
+                incline: Some((pitch_axis, pitch)),
+                axis: 1,
+                angle: yaw,
+            };
+            let local = [5, 1, 2];
+            let center = local.map(|v| f64::from(v) + 0.5);
+            let frame = transform.physical_frame([0.0; 3]);
+            let model = transform.block_display(local);
+            let half = crate::steam_engine::rotate_vector(model.rotation, [0.5; 3]);
+            let shown = std::array::from_fn(|i| {
+                model.position[i] + f64::from(model.translation[i] + half[i])
+            });
+            close(shown, frame.to_world(center));
+            close(frame.to_local(shown), center);
+            let attached = transform.item_display(
+                ItemDisplay {
+                    position: center,
+                    rotation: [0.0, 0.0, 0.0, 1.0],
+                    scale: 1.0,
+                    context: 0,
+                    interpolation: 1,
+                },
+                [0.0; 3],
+            );
+            close(attached.position, shown);
+            for face in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] {
+                let nozzle = frame.to_world_direction(face);
+                close(
+                    crate::steam_engine::rotate_vector(model.rotation, face.map(|v| v as f32))
+                        .map(f64::from),
+                    nozzle,
+                );
+                close(
+                    crate::steam_engine::rotate_vector(attached.rotation, face.map(|v| v as f32))
+                        .map(f64::from),
+                    nozzle,
+                );
+            }
         }
     }
 }

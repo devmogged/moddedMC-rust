@@ -445,6 +445,7 @@ impl Ride {
             world,
             &self.load.blocks,
             StructureTransform {
+                incline: None,
                 anchor,
                 axis: 1,
                 angle,
@@ -559,6 +560,7 @@ fn settle_load(
         return false;
     };
     let transform = StructureTransform {
+        incline: None,
         anchor: above(landing.rail),
         axis: 1,
         angle,

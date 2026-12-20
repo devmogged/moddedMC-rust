@@ -5,6 +5,20 @@ use crate::{InterfaceUnavailable, Pos, abi, content::World, services};
 
 pub const NAME: &str = "create:kinetics";
 pub const VERSION: u32 = 1;
+pub const STRESS_RULES: &str = "create:kinetic_stress_rules";
+
+/// Independent, boot-time rule for inherited Create stress effects. This does not
+/// change v1's raw demand, capacity, speed or shaft geometry.
+#[repr(C)]
+pub struct StressRules {
+    pub size: usize,
+    pub enabled: bool,
+}
+
+pub fn stress_enabled() -> Result<bool, InterfaceUnavailable> {
+    // SAFETY: STRESS_RULES v1 is this exact immutable process-lifetime C table.
+    unsafe { services::require::<StressRules>(STRESS_RULES, VERSION) }.map(|rules| rules.enabled)
+}
 
 /// A shaft connection on a block. Axes are X=0, Y=1, Z=2; face bits are
 /// down, up, north, south, west, east (bits 0 through 5).
