@@ -78,10 +78,15 @@ impl Registry {
         if tools.is_empty() {
             return;
         }
-        // The Java registry disables its unknown-mod fallback for namespaces
-        // with explicitly mapped registry objects.
-        if let Target::Exact(id) = &target {
-            self.mapped_namespaces.insert(namespace(id).to_owned());
+        // Direct object rules and released mod-wide rules both mark their
+        // namespace as mapped. Context predicates do not claim a namespace.
+        let mapped_namespace = match &target {
+            Target::Exact(id) => Some(namespace(id)),
+            Target::Namespace(id) => Some(id.as_str()),
+            Target::Predicate(_) => None,
+        };
+        if let Some(namespace) = mapped_namespace {
+            self.mapped_namespaces.insert(namespace.to_owned());
         }
         self.rules.push((kind, target, tools));
     }
