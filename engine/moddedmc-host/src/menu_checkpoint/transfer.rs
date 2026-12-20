@@ -77,6 +77,8 @@ pub enum Target {
         dimension: String,
         pos: [i32; 3],
     },
+    /// Only a plain vanilla bucket and its paired owner archive.
+    BucketCell { dimension: String, pos: [i32; 3] },
     Entity(Uuid),
     PassengerDismount(passenger::DismountTarget),
     EntityTree {
@@ -101,6 +103,7 @@ impl Target {
                     dimension: a,
                     pos: x,
                 }
+                | Self::BucketCell { dimension: a, pos: x }
                 | Self::FluidCell {
                     dimension: a,
                     pos: x,
@@ -113,6 +116,7 @@ impl Target {
                     dimension: b,
                     pos: y,
                 }
+                | Self::BucketCell { dimension: b, pos: y }
                 | Self::FluidCell {
                     dimension: b,
                     pos: y,
@@ -158,7 +162,7 @@ impl Target {
 
     fn cell_position(&self) -> Option<(&str, [i32; 3])> {
         match self {
-            Self::Cell { dimension, pos } | Self::FluidCell { dimension, pos } => {
+            Self::Cell { dimension, pos } | Self::FluidCell { dimension, pos } | Self::BucketCell { dimension, pos } => {
                 Some((dimension, *pos))
             }
             _ => None,
@@ -211,13 +215,14 @@ impl Target {
             }
             Self::Block { dimension, pos }
             | Self::Cell { dimension, pos }
-            | Self::FluidCell { dimension, pos } => {
+            | Self::FluidCell { dimension, pos } | Self::BucketCell { dimension, pos } => {
                 if !valid_dimension(dimension) {
                     return None;
                 }
                 let kind = match self {
                     Self::Cell { .. } => "cell",
                     Self::FluidCell { .. } => "fluid_cell",
+                    Self::BucketCell { .. } => "bucket_cell",
                     _ => "block",
                 };
                 tag.put_string("kind", kind.to_owned());
@@ -279,6 +284,10 @@ impl Target {
                 pos: [tag.get_int("x")?, tag.get_int("y")?, tag.get_int("z")?],
             },
             "cell" if tag.child_tags.len() == 5 => Self::Cell {
+                dimension: tag.get_string("dimension")?.to_owned(),
+                pos: [tag.get_int("x")?, tag.get_int("y")?, tag.get_int("z")?],
+            },
+            "bucket_cell" if tag.child_tags.len() == 5 => Self::BucketCell {
                 dimension: tag.get_string("dimension")?.to_owned(),
                 pos: [tag.get_int("x")?, tag.get_int("y")?, tag.get_int("z")?],
             },
@@ -528,7 +537,7 @@ impl Transfer {
                 // The terrain may have reached disk before its native tick. On
                 // the committed fluid path, re-seed that deduplicated tick before
                 // retirement even when the block image already matches.
-                if matches!(edit.target, Target::FluidCell { .. }) {
+                if matches!(edit.target, Target::FluidCell { .. } | Target::BucketCell { .. }) {
                     pending.push(edit);
                 }
                 continue;
