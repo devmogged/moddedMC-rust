@@ -4455,6 +4455,35 @@ fn prepare_transfer_slots<'a>(
     .then_some(prepared)
 }
 
+fn authorized_menu_transfer_view(
+    player: &Player,
+    menu: (u64, u64),
+    player_end: &crate::containers::PlayerEnd,
+    target: &crate::containers::MenuTarget<'_>,
+) -> Option<crate::inventory_menu::ScreenView> {
+    if let crate::containers::MenuTarget::Bucket(_, cells) = target {
+        return crate::inventory_menu::bucket_result_view(
+            player,
+            menu,
+            matches!(player_end, crate::containers::PlayerEnd::ExactInventory),
+            |owner| {
+                cells.iter().all(|cell| {
+                    crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
+                })
+            },
+        );
+    }
+    let result = matches!(player_end, crate::containers::PlayerEnd::Result { .. });
+    crate::inventory_menu::withdrawal_view(player, menu, result)
+}
+
+fn has_plain_bucket(image: &Image) -> bool {
+    let plain = ItemStack::new(1, &pumpkin_data::item::Item::BUCKET);
+    image.slots[..PlayerInventory::MAIN_SIZE]
+        .iter()
+        .any(|stack| !stack.is_empty() && stack.are_items_and_components_equal(&plain))
+}
+
 fn settle_inventory<const REMOTE: bool>(
     world: &World,
     player: &Player,
@@ -4476,21 +4505,7 @@ fn settle_inventory<const REMOTE: bool>(
         return false;
     };
     let view = menu.and_then(|(menu, cursor)| {
-        if let crate::containers::MenuTarget::Bucket(_, cells) = &target {
-            return crate::inventory_menu::bucket_result_view(
-                player,
-                menu,
-                matches!(player_end, crate::containers::PlayerEnd::ExactInventory),
-                |owner| {
-                    cells.iter().all(|cell| {
-                        crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
-                    })
-                },
-            )
-            .map(|view| (view, cursor));
-        }
-        let result = matches!(player_end, crate::containers::PlayerEnd::Result { .. });
-        crate::inventory_menu::withdrawal_view(player, menu, result).map(|view| (view, cursor))
+        authorized_menu_transfer_view(player, menu, player_end, &target).map(|view| (view, cursor))
     });
     if menu.is_some() && view.is_none() {
         return false;
@@ -4524,15 +4539,7 @@ fn settle_inventory<const REMOTE: bool>(
                 return None;
             }
             if matches!(&target, crate::containers::MenuTarget::Bucket(_, _))
-                && image.slots[..PlayerInventory::MAIN_SIZE]
-                    .iter()
-                    .any(|stack| {
-                        !stack.is_empty()
-                            && stack.are_items_and_components_equal(&ItemStack::new(
-                                1,
-                                &pumpkin_data::item::Item::BUCKET,
-                            ))
-                    })
+                && has_plain_bucket(&image)
             {
                 return None;
             }

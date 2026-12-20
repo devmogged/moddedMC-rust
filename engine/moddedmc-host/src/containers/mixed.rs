@@ -795,7 +795,7 @@ unsafe extern "C" fn fill_catalogue_bucket(
     crate::player_transactions::transfer_menu::<false>(
         world,
         player,
-        Some(((kind, inventory), &ItemStack::EMPTY)),
+        Some(((kind, inventory), ItemStack::EMPTY)),
         &ItemStack::new(1, output),
         &change.player_end,
         MenuTarget::Bucket(&change, &cells),
