@@ -663,6 +663,71 @@ fn placed_column_cells(
     Some(cells)
 }
 
+/// Only a non-bottom secondary cell with ordinary (non-packed) drops splits.
+pub(crate) fn secondary_segment(raw: &[u8]) -> bool {
+    if crate::general_config::drop_packed() {
+        return false;
+    }
+    fastnbt::from_bytes::<Compound>(raw).is_ok_and(|shell| {
+        mark(&shell).is_some_and(|m| m.group != m.member)
+            && matches!(shell.get("tankJoints"), Some(Value::Byte(1 | 3)))
+    })
+}
+
+pub(crate) struct ColumnSplit {
+    pub cells: Vec<(Pos, EntitySnapshot)>,
+    pub survivors: Vec<(usize, u32, Vec<u8>)>,
+    pub moved: PairMove,
+}
+
+pub(crate) fn split_secondary_column(
+    world: World<'_>,
+    pos: Pos,
+    clicked: &EntitySnapshot,
+) -> Option<ColumnSplit> {
+    if !secondary_segment(&clicked.nbt) {
+        return None;
+    }
+    let marker = mark(&fastnbt::from_bytes(&clicked.nbt).ok()?)?;
+    let key = *FLUID_KEY.get()?;
+    let before = SAVED.get()?.read(&world, key)?;
+    let mut archive = FluidArchive::decode(&before)?;
+    let bank = archive.banks.get_mut(&marker.group)?;
+    let ep = bank.endpoints.get_mut(&marker.member)?;
+    let cells = placed_column_cells(world, pos, clicked, marker, bank.profile, ep)?;
+    let hit = cells.iter().position(|(p, _)| *p == pos)?;
+    if hit == 0 {
+        return None;
+    }
+    // The lower column alone remains at this paid endpoint. The upper group
+    // is ordinary and empty; the bank's fluid, queue and upgrades never move.
+    let mut survivors = Vec::with_capacity(cells.len() - 1);
+    for (i, (_, cell)) in cells.iter().enumerate() {
+        if i == hit {
+            continue;
+        }
+        let mut shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
+        let (index, height) = if i < hit {
+            (i, hit)
+        } else {
+            shell.remove(FLUID);
+            (i - hit - 1, cells.len() - hit - 1)
+        };
+        let state = tanks::split_segment_form(cell.state, &mut shell, index, height)?;
+        survivors.push((i, state, fastnbt::to_bytes(&shell).ok()?));
+    }
+    ep.height = u8::try_from(hit).ok()?;
+    Some(ColumnSplit {
+        cells,
+        survivors,
+        moved: PairMove {
+            key,
+            before,
+            after: archive.encode()?,
+        },
+    })
+}
+
 pub(crate) fn column_pickup(
     world: World<'_>,
     pos: Pos,

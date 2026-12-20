@@ -23,6 +23,7 @@ use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 use uuid::Uuid;
 
 mod archive_drops;
+pub mod secondary;
 pub use archive_drops::TABLE as ARCHIVE_DROPS;
 pub use archive_drops::TABLE_V2 as ARCHIVE_DROPS_V2;
 pub use archive_drops::TABLE_V3 as ARCHIVE_DROPS_V3;

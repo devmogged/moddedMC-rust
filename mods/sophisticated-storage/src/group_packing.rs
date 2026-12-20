@@ -491,13 +491,10 @@ fn linked_player_break(event: &PlayerBreak<'_>, clicked: &EntitySnapshot) -> Opt
     }
     // Either half of a secondary pair can survive independently. Drop
     // an ordinary shell from the clicked side, not another membership.
-    let main = fastnbt::from_bytes(&cells[0].1.nbt).ok()?;
-    let side = fastnbt::from_bytes(&cells[1].1.nbt).ok()?;
-    let (broken, survivor) = crate::linked_storage::split_pair(&main, &side, clicked_index == 0)?;
+    let (broken, state, after) = secondary_chest_images(&cells, clicked_index)?;
     let surviving = 1 - clicked_index;
-    let after = fastnbt::to_bytes(&survivor).ok()?;
     let mut edits = removal_edits(&cells)?;
-    edits[surviving].replacement_state = double_chests::single_state(cells[surviving].1.state)?;
+    edits[surviving].replacement_state = state;
     edits[surviving].replacement = Some(&after);
     let drop = if want_drop {
         Some(crate::shulkers::ordinary_shell(
@@ -527,6 +524,23 @@ fn linked_player_break(event: &PlayerBreak<'_>, clicked: &EntitySnapshot) -> Opt
             &drops,
         )
         .then_some(BreakDecision::Committed)
+}
+
+/// Both causes keep the same paid member on the actual remaining half. Player
+/// mining supplies its normal decorated shell explicitly; native destruction
+/// uses its one actual loot roll (including zero).
+fn secondary_chest_images(
+    cells: &[(Pos, EntitySnapshot)],
+    clicked: usize,
+) -> Option<(Compound, u32, Vec<u8>)> {
+    let [main, side] = cells else { return None };
+    let (broken, survivor) = crate::linked_storage::split_pair(
+        &fastnbt::from_bytes(&main.1.nbt).ok()?,
+        &fastnbt::from_bytes(&side.1.nbt).ok()?,
+        clicked == 0,
+    )?;
+    let state = double_chests::single_state(cells.get(1usize.checked_sub(clicked)?)?.1.state)?;
+    Some((broken, state, fastnbt::to_bytes(&survivor).ok()?))
 }
 
 /// A missing decision rejects an invalid group. Some(None) leaves an empty,
@@ -576,6 +590,32 @@ fn non_player_break(event: NonPlayerBreak<'_>) -> BreakDecision {
     }
     if tanks::is_state(clicked.state) && crate::linked_storage::is_fluid_column_shell(&clicked.nbt)
     {
+        if crate::linked_storage::is_secondary_tank_segment(&clicked.nbt) {
+            let apply = || {
+                let host = block_output::require_non_player_split().ok()?;
+                let split = crate::linked_storage::split_secondary_column(
+                    event.world,
+                    event.position,
+                    &clicked,
+                )?;
+                let mut edits = removal_edits(&split.cells)?;
+                for (i, state, nbt) in &split.survivors {
+                    edits[*i].replacement_state = *state;
+                    edits[*i].replacement = Some(nbt);
+                }
+                if !host.split(&event, &edits, Some(split.moved.edit())) {
+                    return None;
+                }
+                for (i, _, _) in &split.survivors {
+                    let pos = split.cells[*i].0;
+                    tanks::refresh_contents(event.world, pos);
+                    crate::upgrade_visual::refresh(event.world, pos);
+                    crate::pages::schedule_refresh(event.world, pos);
+                }
+                Some(BreakDecision::Committed)
+            };
+            return apply().unwrap_or(BreakDecision::Denied);
+        }
         return if event.drop_items {
             linked_tank_column_break(event.world, event.position, &clicked)
         } else {
@@ -603,12 +643,24 @@ fn non_player_break(event: NonPlayerBreak<'_>) -> BreakDecision {
     if double_chests::is_double(event.state) && crate::linked_storage::has_marker(&clicked.nbt) {
         let apply = || {
             let container = double_chests::Container::load(event.world, event.position)?;
-            if !container.shared_bank()?.is_primary() {
-                // Non-player split requires a stateful surviving sibling and a
-                // native loot roll in the same decision, not two separate writes.
-                return None;
-            }
+            let primary = container.shared_bank()?.is_primary();
             let cells = [(container.position, container.snapshot), container.other?];
+            if !primary {
+                let hit = cells.iter().position(|(p, c)| {
+                    *p == event.position
+                        && c.state == event.state
+                        && c.incarnation == clicked.incarnation
+                        && c.nbt == clicked.nbt
+                })?;
+                let (_, state, after) = secondary_chest_images(&cells, hit)?;
+                let mut edits = removal_edits(&cells)?;
+                edits[1 - hit].replacement_state = state;
+                edits[1 - hit].replacement = Some(&after);
+                return block_output::require_non_player_split()
+                    .ok()?
+                    .split(&event, &edits, None)
+                    .then_some(BreakDecision::Committed);
+            }
             // Consult the native loot table just once at the destroyed cell.
             // In particular an explosion that rolls no chest must not mint one.
             let drops = if event.drop_items {
