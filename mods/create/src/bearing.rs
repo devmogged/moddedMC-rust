@@ -393,6 +393,7 @@ impl MechanicalBearing {
             return false;
         };
         let transform = StructureTransform {
+            incline: None,
             anchor,
             axis,
             angle: if self.data.clockwork.is_some() {
@@ -462,6 +463,7 @@ impl MechanicalBearing {
         };
         if let Some(anchor) = contraption.anchor() {
             let transform = StructureTransform {
+                incline: None,
                 anchor,
                 axis,
                 angle: self.data.angle,
@@ -535,6 +537,7 @@ impl MechanicalBearing {
                     world,
                     &hand.blocks,
                     StructureTransform {
+                        incline: None,
                         anchor,
                         axis,
                         angle: *angle,
