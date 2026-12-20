@@ -123,6 +123,96 @@ await 10 expect inventory ok slot 45 arrow 1
 bot inventory-click 0 left
 bot expect inventory-within 10 slot 0 minecraft:diamond 3
 await 10 expect inventory ok slot 0 diamond 3
+# The friend can cook in the actual child, not the outer Iron wrapper. A manual
+# furnace consumes two paid inputs; its result and level go only to the viewer.
+cmd item replace entity guest hotbar.2 with sophisticatedbackpacks:smelting_upgrade[minecraft:custom_data={NestedCook:1}]
+cmd item replace entity guest hotbar.3 with minecraft:raw_gold
+cmd item replace entity guest hotbar.4 with minecraft:coal
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
+bot inventory-click 83 shift-left
+await-cmd 10 ^Test passed$ && execute unless data entity guest Inventory[{Slot:2b}]
+bot expect inventory-within 8 slot 10 minecraft:furnace 1
+await 10 expect inventory ok slot 10 furnace 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 10 minecraft:air 0
+await 10 expect inventory ok slot 10 air 0
+bot expect inventory-within 8 slot 84 minecraft:raw_gold 1
+await 10 expect inventory ok slot 84 raw_gold 1
+bot inventory-click 84 left
+bot expect inventory-within 8 cursor minecraft:raw_gold 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 minecraft:raw_gold 1
+bot inventory-click 85 left
+bot expect inventory-within 8 cursor minecraft:coal 1
+bot inventory-click 1 left
+bot expect inventory-within 30 slot 2 minecraft:gold_ingot 1
+await 32 expect inventory ok slot 2 gold_ingot 1
+bot inventory-click 2 left
+bot expect inventory-within 8 cursor minecraft:gold_ingot 1
+bot inventory-click 86 left
+await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:1}] unless data entity guest Inventory[{id:"minecraft:raw_gold"}] unless data entity guest Inventory[{id:"minecraft:coal"}]
+await-cmd 12 guest has 1 experience points && experience query guest points
+await-cmd 8 wearer has 0 experience points && experience query wearer points
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 10 minecraft:furnace 1
+bot inventory-click 0 shift-left
+await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{NestedCook:1}}}]
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+# A second real child wrapper cooks a different recipe automatically. Two marked
+# samples stay in the guest's hotbar, and only the child's separate stock can pay.
+cmd item replace entity guest hotbar.2 with sophisticatedbackpacks:auto_smoking_upgrade[minecraft:custom_data={NestedCook:2}]
+cmd item replace entity guest hotbar.3 with minecraft:beef[minecraft:custom_data={NestedSample:1}] 3
+cmd item replace entity guest hotbar.4 with minecraft:coal[minecraft:custom_data={NestedSample:2}] 2
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
+bot inventory-click 83 shift-left
+bot expect inventory-within 8 slot 10 minecraft:smoker 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 46 minecraft:comparator 1
+bot inventory-click 84 left
+bot expect inventory-within 8 cursor minecraft:beef 3
+bot inventory-click 9 left
+bot expect inventory-within 8 slot 9 minecraft:beef 1
+bot expect inventory-within 8 cursor minecraft:beef 3
+bot inventory-click 84 left
+bot inventory-click 85 left
+bot expect inventory-within 8 cursor minecraft:coal 2
+bot inventory-click 27 left
+bot expect inventory-within 8 slot 27 minecraft:coal 1
+bot expect inventory-within 8 cursor minecraft:coal 2
+bot inventory-click 85 left
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 10 minecraft:smoker 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 0 minecraft:diamond 3
+cmd item replace entity guest hotbar.6 with minecraft:beef
+cmd item replace entity guest hotbar.7 with minecraft:coal
+bot inventory-click 87 left
+bot expect inventory-within 8 cursor minecraft:beef 1
+bot inventory-click 1 left
+bot inventory-click 88 left
+bot expect inventory-within 8 cursor minecraft:coal 1
+bot inventory-click 2 left
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 10 minecraft:smoker 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 9 minecraft:beef 1
+wait 12
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 10 minecraft:smoker 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 1 minecraft:cooked_beef 1
+await 10 expect inventory ok slot 1 cooked_beef 1
+bot inventory-click 1 shift-left
+await-cmd 8 ^Test passed$ && execute if data entity guest Inventory[{id:"minecraft:cooked_beef",count:1}] if data entity guest Inventory[{Slot:3b,id:"minecraft:beef",count:3,components:{"minecraft:custom_data":{NestedSample:1}}}] if data entity guest Inventory[{Slot:4b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{NestedSample:2}}}] unless data entity wearer Inventory[{id:"minecraft:cooked_beef"}]
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 10 minecraft:smoker 1
+bot inventory-click 0 shift-left
+await-cmd 8 ^Test passed$ && execute if data entity guest Inventory[{id:"sophisticatedbackpacks:auto_smoking_upgrade",count:1,components:{"minecraft:custom_data":{NestedCook:2}}}]
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 0 minecraft:diamond 3
 # The selected child is an actual Copper backpack in the worn parent's Inception slot.
 # The guest installs their own Tank there and pays it one water bucket, not the outer bag.
 cmd item replace entity guest hotbar.2 with sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={WornNested:44}]

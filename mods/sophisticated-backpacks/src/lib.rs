@@ -1674,7 +1674,7 @@ fn auto_cooking_control(tag: u64) -> bool {
 }
 
 fn guest_cooking_edit(ctx: Context, tag: u64) -> bool {
-    ctx.parent.is_none()
+    (ctx.parent.is_none() || (ctx.link.is_none() && ctx.placed.is_none()))
         && processing::cooking_page_kind(ctx.page).is_some()
         && auto_cooking_control(tag)
 }
@@ -2408,6 +2408,9 @@ fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> boo
                     && no_foreign_carrier(world, Some(entity), ctx.bag)))
     } else {
         has_unique_loaded_carrier(world, entity, ctx.root().0, ctx.root().1)
+            && (ctx.parent.is_none()
+                || processing::cooking_page_kind(ctx.page).is_none()
+                || no_foreign_carrier(world, None, ctx.bag))
     }
 }
 /// The host's native view, not the last remembered page, determines whether
@@ -2671,6 +2674,16 @@ fn guest_write_allowed(world: World<'_>, viewer: Entity<'_>, ctx: Context, holde
         && (ctx.parent.is_none() || no_foreign_carrier(world, None, ctx.bag))
 }
 
+fn displayed_cooking_wrapper(ctx: Context, index: usize, stack: &Stack) -> bool {
+    ACTIVE.lock().ok().is_some_and(|views| {
+        views
+            .get(&ctx.root().0)
+            .filter(|v| v.context == ctx)
+            .and_then(|v| v.bag.as_ref()?.upgrades.get(index))
+            .is_some_and(|raw| same_stack(raw, stack))
+    })
+}
+
 fn changed(mut event: ManagedChange<'_>) {
     let Ok(ctx) = serde_json::from_slice::<Context>(event.context) else {
         return;
@@ -2742,6 +2755,9 @@ fn changed(mut event: ManagedChange<'_>) {
         let Some((index, mut state)) = processing::Smelting::on_page(bag, ctx.page) else {
             return;
         };
+        if ctx.parent.is_some() && !displayed_cooking_wrapper(ctx, index, &bag.upgrades[index]) {
+            return;
+        }
         let Some(xp) = state.replace_slots(world, kind, &before, &slots) else {
             return;
         };
@@ -3826,7 +3842,10 @@ fn open(
     if anvil_slot.is_some() && parent.is_some() {
         return false;
     }
-    if smelting_page && (parent.is_some() || processing::Smelting::on_page(bag, page).is_none()) {
+    if smelting_page
+        && ((parent.is_some() && placed.is_some())
+            || processing::Smelting::on_page(bag, page).is_none())
+    {
         return false;
     }
     if selector && (parent.is_some() || !bag.has_inception()) {
@@ -4541,7 +4560,7 @@ fn open(
                         processing::SMITH_OPEN + slot as u64,
                         "minecraft:smithing_table",
                     );
-                } else if parent.is_none()
+                } else if (parent.is_none() || placed.is_none())
                     && let Some(kind) = raw.as_deref().and_then(processing::slot_cooking_kind)
                     && raw
                         .as_deref()
@@ -4621,6 +4640,7 @@ fn open(
         }
     }
     if parent.is_some()
+        && !smelting_page
         && catcher_page.is_none()
         && filter.is_none()
         && ctx.settings_page().is_none()
@@ -6136,14 +6156,8 @@ fn edit_auto_cooking(event: &Action<'_>, ctx: Context, kind: crafting::CookingKi
     };
     // Only edit the installed station shown in this guest's live menu. Passive
     // work refreshes the view's bag snapshot alongside the physical station.
-    if ctx.guest_holder.is_some()
-        && !ACTIVE.lock().ok().is_some_and(|views| {
-            views
-                .get(&ctx.root().0)
-                .filter(|v| v.context == ctx)
-                .and_then(|v| v.bag.as_ref()?.upgrades.get(index))
-                .is_some_and(|raw| same_stack(raw, &bag.upgrades[index]))
-        })
+    if (ctx.guest_holder.is_some() || ctx.parent.is_some())
+        && !displayed_cooking_wrapper(ctx, index, &bag.upgrades[index])
     {
         return;
     }
