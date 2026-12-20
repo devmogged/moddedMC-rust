@@ -123,6 +123,25 @@ client-step 20 slot_click {"slot":47,"button":0}
 client-step 20 slot_click {"slot":0,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":3}
+# Pay the child itself, then put the guest's own water through its actual Tank.
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={WornNested:54}]
+cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket
+client-step 20 slot_click {"slot":49,"button":0}
+client-step 20 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client-step 20 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client-step 15 slot_click {"slot":84,"button":0}
+client-step 20 slot_click {"slot":13,"button":0}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client screenshot {"name":"worn-nested-child-tank"}
+client-step 20 slot_click {"slot":84,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity Wearer Inventory[{id:"minecraft:bucket"}]
+expect ^Test passed$
 # Displacing the live root invalidates the child without undoing the paid four.
 bot Wearer inventory-click 6 left
 tick 8
@@ -158,4 +177,19 @@ bot Wearer inventory-click 0 shift-left
 tick 8
 cmd execute if data entity Wearer Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{WornNested:51}}}]
 expect ^Test passed$
+cmd item replace entity Wearer hotbar.8 with minecraft:bucket
+bot Wearer inventory-click 49 left
+tick 10
+bot Wearer expect slot 10 minecraft:bucket 1
+bot Wearer inventory-click 10 left
+tick 10
+bot Wearer expect slot 13 minecraft:glass_bottle 1
+bot Wearer inventory-click 89 left
+tick 8
+bot Wearer expect cursor minecraft:bucket 1
+bot Wearer inventory-click 13 left
+tick 15
+bot Wearer expect cursor minecraft:air 0
+cmd clear Wearer minecraft:water_bucket 0
+expect ^Found 1 matching item
 stop

@@ -123,6 +123,27 @@ await 10 expect inventory ok slot 45 arrow 1
 bot inventory-click 0 left
 bot expect inventory-within 10 slot 0 minecraft:diamond 3
 await 10 expect inventory ok slot 0 diamond 3
+# The selected child is an actual Copper backpack in the worn parent's Inception slot.
+# The guest installs their own Tank there and pays it one water bucket, not the outer bag.
+cmd item replace entity guest hotbar.2 with sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={WornNested:44}]
+cmd item replace entity guest hotbar.3 with minecraft:water_bucket
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 83 shift-left
+bot expect inventory-within 10 slot 10 minecraft:bucket 1
+await 12 expect inventory ok slot 10 bucket 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 13 minecraft:glass_bottle 1
+await 12 expect inventory ok slot 13 glass_bottle 1
+bot inventory-click 84 left
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+bot inventory-click 13 left
+# Exchange refreshes this managed page; use its replacement menu, not the previous id.
+wait 0.5
+bot expect inventory-within 10 cursor minecraft:bucket 1
+await 12 expect inventory ok cursor bucket 1
+bot inventory-click 84 left
+await-cmd 10 \bINNER_TANK_PAID$ && execute if data entity guest Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity wearer Inventory[{id:"minecraft:bucket"}] run say INNER_TANK_PAID
 # Unequipping the authenticated wearer closes the nested guest lease.
 botselect wearer
 bot inventory-click 6 left
@@ -175,6 +196,25 @@ bot expect inventory-within 10 slot 0 minecraft:diamond 3
 await 10 expect inventory ok slot 0 diamond 3
 bot inventory-click 0 shift-left
 await-cmd 10 ^Test passed$ && execute if data entity wearer Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{WornNested:41}}}]
+# Same physical child after restart: withdraw the guest's water once, then remove
+# the marked upgrade the guest actually installed. The outer bag did not supply it.
+cmd item replace entity wearer hotbar.8 with minecraft:bucket
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 10 minecraft:bucket 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 13 minecraft:glass_bottle 1
+bot inventory-click 89 left
+bot expect inventory-within 10 cursor minecraft:bucket 1
+bot inventory-click 13 left
+# An owner gauge reopens the panel and returns the converted cursor to the
+# owner's first free inventory slot; the guest in-place gauge above does not.
+await-cmd 10 ^Found 1 matching item && clear wearer minecraft:water_bucket 0
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 10 minecraft:bucket 1
+bot inventory-click 0 shift-left
+await-cmd 10 \bCHILD_MARKED_UPGRADE$ && execute if data entity wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade",count:1,components:{"minecraft:custom_data":{WornNested:44}}}] run say CHILD_MARKED_UPGRADE
 bot inventory-close
 bot quit
 reject-log (?i)panicked|failed to register|\[bot\] error:

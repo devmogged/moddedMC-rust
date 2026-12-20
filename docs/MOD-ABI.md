@@ -3180,6 +3180,12 @@ player inventory update. A mismatch leaves both the record and the trial
 click uncommitted. Read fresh state before retrying. A mod must also check
 the open menu's `before_slots()` against its backing inventory.
 
+The optional 32-byte table appends `flush_funded(world, key, expected)` at byte 24.
+It syncs a nonempty present preimage only if the registered record still matches
+and no other checkpoint owns it. It never takes a replacement or pays anything.
+Both the comparison and the save use the normal flush fence. A later ground-drop
+transaction must still compare its own preimage. Older hosts refuse this operation.
+
 ## Player damage (`moddedmc:player_damage` v1)
 
 Require `player_damage::require()` during mod start. The independent 64-bit
