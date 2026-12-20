@@ -34,9 +34,9 @@ cmd execute in minecraft:the_nether run tp plumber 1028.5 100 1025.5 0 25
 await 10 teleported to .*1028
 bot hotbar 0
 bot place 1028 99 1028 up
-await-cmd 10 \bDIM_TANK_COLUMN_7$ && execute in minecraft:the_nether if block 1028 100 1028 sophisticatedstorage:tank run say DIM_TANK_COLUMN_7
+await-cmd 10 \bDIM_TANK_COLUMN_7$ && execute in minecraft:the_nether if block 1028 100 1028 sophisticatedstorage:tank if data entity plumber Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1}] run say DIM_TANK_COLUMN_7
 bot place 1028 100 1028 up
-await-cmd 10 \bDIM_TANK_COLUMN_8$ && execute in minecraft:the_nether if block 1028 100 1028 sophisticatedstorage:tank[form=bottom] if block 1028 101 1028 sophisticatedstorage:tank[form=top] unless data entity plumber Inventory[{Slot:0b}] run say DIM_TANK_COLUMN_8
+await-cmd 10 \bDIM_TANK_COLUMN_8$ && execute in minecraft:the_nether if block 1028 100 1028 sophisticatedstorage:tank[form=bottom] if block 1028 101 1028 sophisticatedstorage:tank[form=top] unless data entity plumber Inventory[{id:"sophisticatedstorage:tank"}] run say DIM_TANK_COLUMN_8
 bot hotbar 1
 bot use 1028 101 1028 north
 await-cmd 10 \bDIM_TANK_COLUMN_9$ && execute in minecraft:the_nether if data block 1028 101 1028 tankFluid.Member if data block 1028 100 1028 tankFluid.Member unless data entity plumber Inventory[{Slot:1b}] run say DIM_TANK_COLUMN_9
