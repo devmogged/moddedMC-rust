@@ -2181,6 +2181,7 @@ public final class Testkit implements FabricClientGameTest {
             case "slot_drag" -> slotDrag(r);
             case "scroll" -> {
                 double amount = number(a.get("amount"));
+                int repeat = integer(a, "repeat", 1, 16, 1);
                 if (a.has("screen_offset")) {
                     var offsets = a.getAsJsonArray("screen_offset");
                     if (a.has("slot") || offsets == null || offsets.size() != 2)
@@ -2188,12 +2189,15 @@ public final class Testkit implements FabricClientGameTest {
                     double x = number(offsets.get(0)), y = number(offsets.get(1));
                     boolean consumed = ctx.computeOnClient(mc -> {
                         var screen = mc.gui.screen();
-                        return screen != null && screen.mouseScrolled(screen.width / 2 + x, screen.height / 2 + y, 0, amount);
+                        if (screen == null) return false;
+                        for (int i = 0; i < repeat; i++)
+                            if (!screen.mouseScrolled(screen.width / 2 + x, screen.height / 2 + y, 0, amount)) return false;
+                        return true;
                     });
                     if (!consumed) throw fail("ASSERTION", "Screen declined scroll input");
                 } else {
                     if (a.has("slot")) targetSlot(Wire.integer(a, "slot", 0, Integer.MAX_VALUE));
-                    ctx.getInput().scroll(amount);
+                    for (int i = 0; i < repeat; i++) ctx.getInput().scroll(amount);
                 }
                 waitTicks(r, 1); yield Wire.object("amount", amount);
             }

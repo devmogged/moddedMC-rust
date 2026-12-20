@@ -1,0 +1,9 @@
+{
+  "namespace": "createaddition",
+  "owner": "com/mrh0/createaddition/index/CABlocks",
+  "blocks": [
+    "barbed_wire",
+    "biomass_pellet_block",
+    "electrum_block"
+  ]
+}

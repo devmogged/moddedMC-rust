@@ -471,6 +471,10 @@ impl Train {
     }
 
     pub(super) fn player_passengers(&self, world: World<'_>) -> Option<usize> {
+        self.player_passenger_ids(world).map(|aboard| aboard.len())
+    }
+
+    pub(super) fn player_passenger_ids(&self, world: World<'_>) -> Option<HashSet<i32>> {
         let entities = crate::ENTITIES.get()?;
         let players = entities.players(world);
         let mut aboard = HashSet::new();
@@ -488,7 +492,7 @@ impl Train {
                 });
             }
         }
-        Some(aboard.len())
+        Some(aboard)
     }
 
     pub(super) fn mark_train_seats(&self, world: World<'_>, active: bool) -> bool {

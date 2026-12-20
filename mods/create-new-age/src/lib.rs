@@ -16,6 +16,7 @@ mod motors;
 mod radiation;
 mod release_layouts;
 mod release_machine_recipes;
+mod release_materials;
 mod release_models;
 mod release_saved_fields;
 mod release_settings;

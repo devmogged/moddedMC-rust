@@ -189,7 +189,7 @@ def block_declarations(methods):
 
 
 @cache
-def templates():
+def templates(*, materials_only=False):
     data = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets/blocks.json"
     raw = json.loads(data.read_text(encoding="utf-8"))
     blocks, sounds = {}, {}
@@ -201,9 +201,15 @@ def templates():
         sound = raw["sound_types"][state["sound_type"]]["name"]
         sounds.setdefault(sound, name)
         pillar = block["properties"] == axes and len(block["states"]) == 3
-        if block["properties"] and not pillar:
+        # A registered machine keeps its own geometry. A material donor need
+        # not be a cube, but all of its states must agree on the projected flags.
+        if materials_only:
+            if any((v["sound_type"], v["state_flags"] & (1 << 2)) !=
+                   (state["sound_type"], state["state_flags"] & (1 << 2)) for v in block["states"]):
+                continue
+        elif block["properties"] and not pillar:
             continue
-        if any(s.get("block_entity_type") is not None or s["collision_shapes"] != [cube]
+        if not materials_only and any(s.get("block_entity_type") is not None or s["collision_shapes"] != [cube]
                or s["outline_shapes"] != [cube] for s in block["states"]):
             continue
         blocks[block["name"].upper()] = {
@@ -211,6 +217,8 @@ def templates():
             # TOOL_REQUIRED in pumpkin-data/src/block_state.rs.
             "tool": bool(state["state_flags"] & (1 << 2)), "sound": name,
         }
+        if materials_only:
+            blocks[block["name"].upper()]["donor_map_color"] = block["map_color"]
         if state["luminance"]:
             blocks[block["name"].upper()]["emission"] = state["luminance"]
         if pillar:
@@ -219,9 +227,14 @@ def templates():
 
 
 @cache
-def colors():
+def color_ids():
     path = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets/map_colors.json"
-    return {entry["name"].upper(): entry["name"] for entry in json.loads(path.read_bytes())}
+    return {entry["name"]: entry["id"] for entry in json.loads(path.read_bytes())}
+
+
+@cache
+def colors():
+    return {name.upper(): name for name in color_ids()}
 
 
 def unchanged_builder(call, methods):
@@ -323,13 +336,14 @@ def named(op):
 
 
 def material(chain, known, kind):
-    blocks, sounds = templates()
+    profile = kind == "material_only"
+    blocks, sounds = templates(materials_only=profile)
     chain = [named(op) for op in chain]
     copy = ("INVOKESTATIC", SETTINGS, "ofFullCopy", f"(L{BEHAVIOUR};)L{SETTINGS};")
     if (len(chain) >= 2 and chain[0][:2] == ("GETSTATIC", BASE + "Blocks")
             and chain[0][3] == f"L{BLOCK};" and chain[1] == copy):
         source = blocks.get(chain[0][2])
-        if not source or source.get("axis") and kind != "pillar":
+        if not source or source.get("axis") and kind != "pillar" and not profile:
             raise ValueError("unsupported material " + chain[0][2])
         spec, i = dict(source), 2
     elif (len(chain) >= 4 and chain[0][0] == "GETSTATIC" and chain[1] == DEFERRED_GET
@@ -349,6 +363,9 @@ def material(chain, known, kind):
         op = chain[i]
         if builder_call(op, SETTINGS, {"requiresCorrectToolForDrops"}):
             spec["tool"] = True
+        elif profile and builder_call(op, SETTINGS, {"noOcclusion", "forceSolidOff", "noCollission"}):
+            # Geometry remains the block owner's native state/model/shape.
+            pass
         elif kind == "wall" and builder_call(op, SETTINGS, {"forceSolidOn"}):
             # The cobblestone wall template is solid in all 324 states.
             pass

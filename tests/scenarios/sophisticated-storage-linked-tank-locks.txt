@@ -1,0 +1,122 @@
+# A placed Tank owns its local tool flag; only the Ender primary updates the fluid host.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 20 \bLINKED_TANK_7_OK$ && execute if loaded 1028 100 1028 run say LINKED_TANK_7_OK
+cmd fill 1024 99 1024 1039 99 1039 minecraft:stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+botstart plumber
+await 15 joined as plumber
+cmd tp plumber 1028.5 100 1025.5 0 25
+await 10 teleported to .*1028
+cmd gamemode survival plumber
+cmd item replace entity plumber hotbar.0 with sophisticatedstorage:tank 2
+bot hotbar 0
+bot place 1028 99 1028 up
+await-cmd 10 \bLINKED_TANK_18_OK$ && execute if block 1028 100 1028 sophisticatedstorage:tank run say LINKED_TANK_18_OK
+bot place 1030 99 1028 up
+await-cmd 10 \bLINKED_TANK_20_OK$ && execute if block 1030 100 1028 sophisticatedstorage:tank unless data entity plumber Inventory[{id:"sophisticatedstorage:tank"}] run say LINKED_TANK_20_OK
+# Both physical block entities must actually be installed by native placement.
+await-cmd 10 \bLINKED_TANK_22_OK$ && execute if data block 1028 100 1028 {id:"sophisticatedstorage:tank"} if data block 1030 100 1028 {id:"sophisticatedstorage:tank"} run say LINKED_TANK_22_OK
+cmd item replace entity plumber hotbar.1 with sophisticatedcore:ender_linker
+bot hotbar 1
+bot use 1028 100 1028 north
+await-cmd 10 \bLINKED_TANK_26_OK$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" run say LINKED_TANK_26_OK
+await-cmd 10 \bLINKED_TANK_27_OK$ && execute if data block 1028 100 1028 tankFluid.Group unless data block 1030 100 1028 tankFluid run say LINKED_TANK_27_OK
+bot use 1030 100 1028 north
+await-cmd 10 \bLINKED_TANK_29_OK$ && execute unless data entity plumber Inventory[{id:"sophisticatedcore:ender_linker"}] run say LINKED_TANK_29_OK
+cmd item replace entity plumber hotbar.2 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK"}]
+bot hotbar 2
+bot use 1030 100 1028 north
+await-cmd 10 \bLINKED_TANK_33_OK$ && execute if data block 1030 100 1028 {locked:1b} unless data block 1028 100 1028 {locked:1b} run say LINKED_TANK_33_OK
+cmd item replace entity plumber hotbar.3 with minecraft:water_bucket
+bot hotbar 3
+bot use 1030 100 1028 north
+await-cmd 10 \bLINKED_TANK_37_OK$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:bucket"}] run say LINKED_TANK_37_OK
+bot hotbar 2
+bot use 1028 100 1028 north
+await-cmd 10 \bLINKED_TANK_40_OK$ && execute if data block 1028 100 1028 {locked:1b} run say LINKED_TANK_40_OK
+bot hotbar 3
+bot use 1030 100 1028 north
+await-cmd 10 \bLINKED_TANK_43_OK$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:water_bucket"}] run say LINKED_TANK_43_OK
+bot use 1030 100 1028 north
+wait 1
+await-cmd 10 \bLINKED_TANK_46_OK$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:water_bucket"}] if data block 1030 100 1028 {locked:1b} run say LINKED_TANK_46_OK
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart plumber
+await 15 joined as plumber
+bot hotbar 2
+bot use 1028 100 1028 north
+await-cmd 10 \bLINKED_TANK_55_OK$ && execute if data block 1028 100 1028 {locked:0b} if data block 1030 100 1028 {locked:1b} run say LINKED_TANK_55_OK
+bot hotbar 3
+bot use 1030 100 1028 north
+await-cmd 10 \bLINKED_TANK_58_OK$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:bucket"}] run say LINKED_TANK_58_OK
+bot use 1028 100 1028 north
+await-cmd 10 \bLINKED_TANK_60_OK$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:water_bucket"}] run say LINKED_TANK_60_OK
+# The Controller visits both Tank addresses in one operation. The second member
+# reads the revised group, rather than silently keeping the previous lock.
+cmd item replace entity plumber hotbar.6 with sophisticatedstorage:controller
+bot hotbar 6
+bot place 1029 99 1028 up
+await-cmd 10 \bLINKED_TANK_66_OK$ && execute if block 1029 100 1028 sophisticatedstorage:controller run say LINKED_TANK_66_OK
+bot hotbar 2
+bot use 1029 100 1028 north
+await-cmd 10 \bLINKED_TANK_69_OK$ && execute if data block 1028 100 1028 {locked:1b} if data block 1030 100 1028 {locked:1b} run say LINKED_TANK_69_OK
+bot use 1029 100 1028 north
+await-cmd 10 \bLINKED_TANK_71_OK$ && execute if data block 1028 100 1028 {locked:0b} if data block 1030 100 1028 {locked:0b} run say LINKED_TANK_71_OK
+bot hotbar 3
+bot use 1030 100 1028 north
+await-cmd 10 \bLINKED_TANK_74_OK$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:bucket"}] run say LINKED_TANK_74_OK
+# Collect through the secondary into one real carried Tank; leave the other
+# member of its marked stack alone. The primary must no longer pay a bucket.
+cmd item replace entity plumber hotbar.0 with sophisticatedstorage:tank[minecraft:custom_data={"sophisticatedstorage:tank_item_mode":"collect_fluid",CampCarrier:73}] 2
+bot hotbar 0
+bot use 1030 100 1028 north
+await-cmd 10 \bLINKED_TANK_80_OK$ && execute if data entity plumber Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{CampCarrier:73}}}] if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{CampCarrier:73,"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1000}}}}}] run say LINKED_TANK_80_OK
+bot hotbar 3
+bot use 1028 100 1028 north
+wait 1
+await-cmd 10 \bLINKED_TANK_84_OK$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] run say LINKED_TANK_84_OK
+# A different marked carrier dispenses a partial supply from its genuine saved
+# Tank. A vanilla bucket can't withdraw only 250 mB; a compatible carrier can.
+cmd item replace entity plumber hotbar.4 with sophisticatedstorage:copper_tank[minecraft:max_stack_size=1,minecraft:custom_data={CampRemainder:430,"sophisticatedstorage:tank_item_mode":"dispense_fluid","pumpkin:portable_block_entity":{id:"sophisticatedstorage:copper_tank",tankFluid:{id:"minecraft:lava",amount:1250}}}]
+bot hotbar 4
+bot use 1028 100 1028 north
+await-cmd 10 \bLINKED_TANK_90_OK$ && execute if data entity plumber Inventory[{Slot:4b,id:"sophisticatedstorage:copper_tank",components:{"minecraft:custom_data":{CampRemainder:430,"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:lava",amount:250}}}}}] run say LINKED_TANK_90_OK
+# A Tank already carrying water must never take lava out of the bank.
+bot hotbar 1
+bot use 1030 100 1028 north
+wait 1
+await-cmd 10 \bLINKED_TANK_95_OK$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank",components:{"minecraft:custom_data":{CampCarrier:73,"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1000}}}}}] run say LINKED_TANK_95_OK
+bot hotbar 0
+bot use 1030 100 1028 north
+await-cmd 10 \bLINKED_TANK_98_OK$ && execute if data entity plumber Inventory[{Slot:0b,id:"sophisticatedstorage:tank",components:{"minecraft:custom_data":{CampCarrier:73,"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:lava",amount:1000}}}}}] run say LINKED_TANK_98_OK
+bot hotbar 4
+bot use 1030 100 1028 north
+await-cmd 10 \bLINKED_TANK_101_OK$ && execute if data entity plumber Inventory[{Slot:4b,id:"sophisticatedstorage:copper_tank",components:{"minecraft:custom_data":{CampRemainder:430}}}] unless data entity plumber Inventory[{Slot:4b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid run say LINKED_TANK_101_OK
+bot hotbar 3
+bot use 1030 100 1028 north
+wait 1
+await-cmd 10 \bLINKED_TANK_105_OK$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] run say LINKED_TANK_105_OK
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 10 \bLINKED_TANK_108_OK$ && execute if data entity plumber Inventory[{Slot:0b,id:"sophisticatedstorage:tank",components:{"minecraft:custom_data":{CampCarrier:73,"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:lava",amount:1250}}}}}] if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank",components:{"minecraft:custom_data":{CampCarrier:73,"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1000}}}}}] run say LINKED_TANK_108_OK
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart plumber
+await 15 joined as plumber
+await-cmd 12 \bLINKED_TANK_115_OK$ && execute if data entity plumber Inventory[{Slot:0b,id:"sophisticatedstorage:tank",components:{"minecraft:custom_data":{CampCarrier:73,"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:lava",amount:1250}}}}}] if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank",components:{"minecraft:custom_data":{CampCarrier:73,"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1000}}}}}] unless data entity plumber Inventory[{Slot:4b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid run say LINKED_TANK_115_OK
+bot hotbar 3
+bot use 1030 100 1028 north
+wait 1
+await-cmd 10 \bLINKED_TANK_119_OK$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] run say LINKED_TANK_119_OK
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop

@@ -46,12 +46,14 @@ wait 0.5
 bot use 2443 100 2449
 await-cmd 8 ^Test passed$ && execute if block 2443 101 2449 create:small_bogey[axis=x]
 cmd setblock 2443 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 2444 101 2449 minecraft:stone
+cmd setblock 2444 102 2449 create:red_seat
 cmd item replace entity tester weapon.mainhand with create:super_glue
 wait 0.5
-bot use 2443 101 2449 south
+bot use 2444 101 2449 south
 wait 0.5
 bot use 2443 102 2449 south
-await-cmd 8 \bparked_train_glued$ && execute if entity @e[type=minecraft:marker,x=2443.5,y=101,z=2449.5,distance=..0.25] run say parked_train_glued
+await-cmd 8 \bparked_train_glued$ && execute if entity @e[type=minecraft:marker,x=2444,y=101,z=2449.5,distance=..0.25] run say parked_train_glued
 cmd item replace entity tester weapon.mainhand with minecraft:air
 bot input sneak
 wait 0.5
