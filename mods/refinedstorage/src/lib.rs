@@ -1474,6 +1474,7 @@ fn show_view(
     }
     let mut slots = vec![None; MENU_SLOTS];
     let mut controls = Vec::<Control>::new();
+    let mut live_start = None;
     let mut grid = None;
     let mut tasks = Vec::new();
     let mut monitor_selected = None;
@@ -1554,6 +1555,13 @@ fn show_view(
             ) else {
                 return false;
             };
+            if moddedmc_api::native_screen::live_preview_available(player) {
+                let can_start = controls.iter().any(|c| c.tag == request::START);
+                if !can_start {
+                    controls.push(request::start_control());
+                }
+                live_start = Some(can_start);
+            }
             title
         }
         Role::SecurityManager => {
@@ -2853,7 +2861,7 @@ fn show_view(
         }
     }
     if let Some(initial) = edit_amount {
-        request::present(player, api.matrix_kind, id, &initial, &controls);
+        request::present(player, api.matrix_kind, id, &initial, &controls, live_start);
     }
     if let Some(access) = manager_access {
         manager::present(

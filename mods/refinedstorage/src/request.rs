@@ -14,6 +14,13 @@ const PREVIEW_SLOTS: std::ops::Range<usize> = 9..45;
 const MAX_SLOT: usize = 45;
 const START_SLOT: usize = 49;
 
+pub(super) const fn start_control() -> Control {
+    Control {
+        slot: START_SLOT as u8,
+        tag: START,
+    }
+}
+
 /// Quantity in the released item's whole units or Fabric's 81,000 droplets per bucket.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Quantity(pub(super) u64);
@@ -231,10 +238,7 @@ pub fn build(
                 .and_then(|no| decorated(&no, Some(reason), &[], false)),
         };
     if start.is_none() {
-        controls.push(Control {
-            slot: START_SLOT as u8,
-            tag: START,
-        });
+        controls.push(start_control());
     }
     Some(format!("Autocrafting - {}", amount.label(fluid)))
 }
@@ -270,6 +274,7 @@ pub(super) fn present(
     id: u64,
     initial: &str,
     controls: &[Control],
+    live_start: Option<bool>,
 ) {
     use moddedmc_api::native_screen::{self, Layout, Role, Slot, State};
     let Ok(screens) = native_screen::require() else {
@@ -297,10 +302,109 @@ pub(super) fn present(
             inventory: [8, 151, 209],
             slots: &slots,
         },
-        State::default(),
+        State {
+            disabled_controls: if live_start == Some(false) {
+                1 << START_SLOT
+            } else {
+                0
+            },
+            ..State::default()
+        },
     ) {
+        if live_start.is_some()
+            && native_screen::live_preview_input(player, view, initial, START_SLOT as u8, live_edit)
+        {
+            return;
+        }
         native_screen::text_input(player, view, initial, super::manager::submit_text);
     }
+}
+
+/// Changing a live field updates its quoted cost in place. The tick that actually starts
+/// a job still rebuilds the live plan; this callback never submits work or withdraws items.
+fn live_edit(world: World<'_>, context: &[u8], input: &str) -> bool {
+    let Some(result) = (|| {
+        let id = u64::from_le_bytes(context.try_into().ok()?);
+        let api = super::RUNTIME.get().copied()?;
+        let session = super::SESSIONS.lock().ok()?.get(&id)?.clone();
+        let actor = session.text_player?;
+        let _guard = super::OPERATIONS.try_lock().ok()?;
+        api.entities.with_entity(world, actor, |entity| {
+            entity
+                .as_player()
+                .is_some_and(|player| quote(api, world, &player, id, &session, input).is_some())
+        })
+    })() else {
+        return false;
+    };
+    result
+}
+
+fn quote(
+    api: Runtime,
+    world: World<'_>,
+    player: &moddedmc_api::Player<'_>,
+    id: u64,
+    session: &super::Session,
+    input: &str,
+) -> Option<()> {
+    use moddedmc_api::native_screen::{self, State};
+    let (key, old) = session.request.as_ref()?;
+    super::grid_search::current(api, world, player, session)?;
+    if session.role == super::Role::StorageMonitor
+        && !super::storage_monitor::request_enabled(world, session.site, key)
+    {
+        return None;
+    }
+    let fluid = key.item().is_none();
+    let amount = if input == old.input(fluid) {
+        *old
+    } else {
+        Quantity::parse(input, fluid)?
+    };
+    let screens = native_screen::require().ok()?;
+    let (view, context) = screens.context(player, api.matrix_kind, id)?;
+    if context != id.to_le_bytes() {
+        return None;
+    }
+    let mut slots = vec![None; super::MENU_SLOTS];
+    let mut controls = Vec::new();
+    let title = build(
+        api,
+        world,
+        session.site,
+        key,
+        amount,
+        &mut slots,
+        &mut controls,
+    )?;
+    let disabled = if controls.iter().any(|c| c.tag == START) {
+        0
+    } else {
+        1 << START_SLOT
+    };
+    let access = super::monitor::access();
+    if !api
+        .managed
+        .mutate(world, api.matrix_kind, id, &access, &slots, || true)
+    {
+        return None;
+    }
+    let mut sessions = super::SESSIONS.lock().ok()?;
+    let current = sessions.get_mut(&id)?;
+    current.request = Some((key.clone(), amount));
+    drop(sessions);
+    screens
+        .update(
+            player,
+            view,
+            State {
+                text: &title,
+                progress: None,
+                disabled_controls: disabled,
+            },
+        )
+        .then_some(())
 }
 
 /// Editing changes only the preview. Start independently validates the actual current network.

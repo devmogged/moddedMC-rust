@@ -279,7 +279,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
 | [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4 | `register_catalogue_preview`, `enable_catalogue_preview` |
-| [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
+| [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
 | [moddedmc:pig_litters](#pig-litters-moddedmcpig_litters-v1) | v1 | `set_litter` |
 | [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1, v2 | `finish_cells` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
@@ -9890,6 +9890,11 @@ open companion presentation. The server admits valid UTF-8 input against the
 same viewer, opaque presentation token and increasing input sequence as the
 view's slot controls. The submission receives the server's original view
 context and runs outside the native menu lock.
+
+V2 adds `preview_available` and `attach_preview`. A negotiated field may submit a live
+draft to the current view; only the exact accepted draft is acknowledged to the client.
+The separate confirm slot must already be a registered control. Editing grants no
+confirmation, storage transfer or task creation. Old clients and hosts retain V1.
 
 ### Archived cell transitions (`moddedmc:archived_cell_transition` v1 and v2)
 

@@ -408,6 +408,62 @@ pub fn search_input(
 
 pub type TextSubmit = fn(crate::content::World<'_>, &[u8], &str);
 
+/// Optional live cost preview for a negotiated client. Other clients retain explicit text submission.
+pub fn live_preview_available(player: &Player<'_>) -> bool {
+    // SAFETY: the published v2 table reports the companion capability for this borrowed player.
+    unsafe {
+        crate::require_interface::<abi::NativeScreenTextV2>(abi::NATIVE_SCREEN_TEXT, 2)
+            .is_ok_and(|api| (api.preview_available)(player.raw))
+    }
+}
+
+pub type PreviewText = fn(crate::content::World<'_>, &[u8], &str) -> bool;
+
+/// The input only updates a draft. The separate confirmation remains an ordinary registered control.
+pub fn live_preview_input(
+    player: &Player<'_>,
+    view: View,
+    initial: &str,
+    confirm_slot: u8,
+    preview: PreviewText,
+) -> bool {
+    static PREVIEW: std::sync::OnceLock<PreviewText> = std::sync::OnceLock::new();
+    unsafe extern "C" fn dispatch(
+        world: abi::WorldRef,
+        context: abi::Str,
+        input: abi::Str,
+    ) -> bool {
+        crate::guard("native live draft", false, || {
+            let (Some(world), Some(preview)) =
+                (crate::content::World::borrowed(world), PREVIEW.get())
+            else {
+                return false;
+            };
+            // SAFETY: both strings are borrowed synchronously from the current view.
+            unsafe { preview(world, context.bytes(), input.str()) }
+        })
+    }
+    if !std::ptr::fn_addr_eq(*PREVIEW.get_or_init(|| preview), preview) {
+        return false;
+    }
+    // SAFETY: all arguments are borrowed for this call; the callback is static.
+    unsafe {
+        crate::require_interface::<abi::NativeScreenTextV2>(abi::NATIVE_SCREEN_TEXT, 2).is_ok_and(
+            |api| {
+                (api.attach_preview)(
+                    player.raw,
+                    view.kind.0,
+                    view.inventory,
+                    view.token.get(),
+                    abi::Str::new(initial.as_bytes()),
+                    confirm_slot,
+                    dispatch,
+                )
+            },
+        )
+    }
+}
+
 /// Attach a text field to a current presentation. The submit callback receives
 /// its exact opening context and the validated text for that view.
 pub fn text_input(player: &Player<'_>, view: View, initial: &str, submit: TextSubmit) -> bool {
