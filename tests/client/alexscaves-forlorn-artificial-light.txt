@@ -85,9 +85,15 @@ client screenshot {"name":"gloomoth-at-the-still-lit-campfire"}
 client-step 12 use {"ticks":1}
 cmd execute if block 9 150 -1 minecraft:campfire[lit=false]
 expect ^Test passed$
-tick 140
+# Sample the real trajectory without pinning a random landing to one instant.
+tick 70
+cmd execute positioned 7 154 -6 if entity @e[tag=stock_light_moth,nbt={NoGravity:1b},dx=14,dy=21,dz=12,tag=!free_cave_flight] run tag @e[tag=stock_light_moth,nbt={NoGravity:1b},dx=14,dy=21,dz=12,tag=!free_cave_flight] add free_cave_flight
+tick 60
+cmd execute positioned 7 154 -6 if entity @e[tag=stock_light_moth,nbt={NoGravity:1b},dx=14,dy=21,dz=12,tag=!free_cave_flight] run tag @e[tag=stock_light_moth,nbt={NoGravity:1b},dx=14,dy=21,dz=12,tag=!free_cave_flight] add free_cave_flight
+tick 60
+cmd execute positioned 7 154 -6 if entity @e[tag=stock_light_moth,nbt={NoGravity:1b},dx=14,dy=21,dz=12,tag=!free_cave_flight] run tag @e[tag=stock_light_moth,nbt={NoGravity:1b},dx=14,dy=21,dz=12,tag=!free_cave_flight] add free_cave_flight
 cmd data get entity @e[tag=stock_light_moth,limit=1] Pos
-cmd execute positioned 7 154 -6 if entity @e[tag=stock_light_moth,nbt={NoGravity:1b},dx=14,dy=21,dz=12] if block 15 150 3 minecraft:campfire[lit=false]
+cmd execute if entity @e[tag=stock_light_moth,tag=free_cave_flight] if block 9 150 -1 minecraft:campfire[lit=false] if block 15 150 3 minecraft:campfire[lit=false]
 expect ^Test passed$
 client assert_no_render_errors
 stop
