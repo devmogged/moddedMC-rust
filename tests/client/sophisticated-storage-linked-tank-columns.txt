@@ -123,6 +123,56 @@ client assert_result {"pointer":"/slots/16/properties/name","equals":"8000 / 160
 client assert_result {"pointer":"/slots/0/properties/name","equals":"Camp overflow"}
 client screenshot {"name":"linked-column-cold-gauge"}
 client close_screen
+# A hit on the upper segment buys the whole primary; an underfunded or remote click cannot pay.
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:basic_to_copper_tier_upgrade[minecraft:custom_data={TowerKit:3}]
+client hotbar_select {"slot":3}
+client-step 20 use {"ticks":1}
+cmd execute if block 8 75 8 sophisticatedstorage:tank[form=bottom] if block 8 76 8 sophisticatedstorage:tank[form=top] if data entity TestClient Inventory[{Slot:3b,count:1,components:{"minecraft:custom_data":{TowerKit:3}}}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:basic_to_copper_tier_upgrade[minecraft:custom_data={TowerKit:3}] 3
+client camera {"pos":[10.5,75,5.5],"yaw":0,"pitch":20}
+client look_at {"pos":[10.5,75.5,8.1]}
+client-step 20 use {"ticks":1}
+cmd execute if block 10 75 8 sophisticatedstorage:tank if data entity TestClient Inventory[{Slot:3b,count:3}]
+expect ^Test passed$
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":10}
+client look_at {"pos":[8.5,76.5,8.1]}
+client-step 20 use {"ticks":1}
+cmd execute if block 8 75 8 sophisticatedstorage:copper_tank[form=bottom] if block 8 76 8 sophisticatedstorage:copper_tank[form=top] if data entity TestClient Inventory[{Slot:3b,count:1,components:{"minecraft:custom_data":{TowerKit:3}}}] unless data block 8 75 8 tankFluid.amount unless data block 8 76 8 UpgradeItems[]
+expect ^Test passed$
+client assert_model {"pos":[8,75,8],"expected":"sophisticatedstorage:block/copper_tank_bottom"}
+client assert_model {"pos":[8,76,8],"expected":"sophisticatedstorage:block/copper_tank_top"}
+# Use an ordinary, placed Controller with the primary and remote both in range.
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:controller
+client hotbar_select {"slot":4}
+client camera {"pos":[9.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[9.5,74.999,8.5]}
+client-step 24 use {"ticks":1}
+client assert_model {"pos":[9,75,8],"expected":"sophisticatedstorage:block/controller"}
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:copper_to_iron_tier_upgrade[minecraft:custom_data={TowerKit:4}] 3
+client hotbar_select {"slot":5}
+client camera {"pos":[9.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[9.5,75.5,8.1]}
+client-step 24 use {"ticks":1}
+cmd execute if block 8 75 8 sophisticatedstorage:iron_tank[form=bottom] if block 8 76 8 sophisticatedstorage:iron_tank[form=top] if block 10 75 8 sophisticatedstorage:tank if data entity TestClient Inventory[{Slot:5b,count:1,components:{"minecraft:custom_data":{TowerKit:4}}}] unless data block 8 75 8 tankFluid.amount unless data block 8 76 8 tankFluid.amount
+expect ^Test passed$
+client assert_model {"pos":[8,75,8],"expected":"sophisticatedstorage:block/iron_tank_bottom"}
+client assert_model {"pos":[8,76,8],"expected":"sophisticatedstorage:block/iron_tank_top"}
+client assert_model {"pos":[10,75,8],"expected":"sophisticatedstorage:block/tank"}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[10.5,75,5.5],"yaw":0,"pitch":20}
+client look_at {"pos":[10.5,75.5,8.1]}
+client hotbar_select {"slot":7}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"8000 / 32000 mB minecraft:water"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Camp overflow"}
+client screenshot {"name":"iron-column-paid-remote-gauge"}
+client close_screen
 client assert_no_render_errors
 client disconnect
 stop
