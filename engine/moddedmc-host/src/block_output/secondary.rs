@@ -236,8 +236,8 @@ mod tests {
 
     #[test]
     fn callback_owns_one_decision_and_nested_break_restores_its_parent() {
-        let a = 1_u32;
-        let b = 2_u32;
+        let a = 1u32;
+        let b = 2u32;
         let frame = |p: *const u32| Frame {
             context: p.cast(),
             request: p.cast(),
