@@ -167,6 +167,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ANVIL_RECIPES, 1) => ptr::from_ref(&crate::anvil::ANVIL_RECIPES).cast(),
         (abi::STACK_INTERACTIONS, 1) => ptr::from_ref(&crate::stack_interactions::TABLE).cast(),
         (abi::STACK_INTERACTIONS, 2) => {
+            ptr::from_ref(&crate::stack_interactions::archived::TABLE.v2).cast()
+        }
+        (abi::STACK_INTERACTIONS, 3) => {
             ptr::from_ref(&crate::stack_interactions::archived::TABLE).cast()
         }
         (abi::HOTBAR_PLACEMENT, 1) => ptr::from_ref(&crate::interaction::HOTBAR_PLACEMENT).cast(),

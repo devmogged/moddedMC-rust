@@ -50,6 +50,13 @@ impl moddedmc_api::stack_interactions::ArchiveInteraction for QuickStash {
         } else {
             (press.slot, press.cursor)
         };
+        // The actual carried item gets the first secondary-click override in
+        // AbstractContainerMenu. A Linker on the cursor therefore handles a
+        // slot Backpack before that Backpack's ordinary quick stash can run.
+        // With the Backpack on the cursor its own released stash still goes first.
+        if !press.registered_on_cursor && item_id(cargo).as_deref() == Some(linked::LINKER) {
+            return linked::inventory_secondary(&press);
+        }
         let Some((tier, Identity::Fresh)) = carrier(bag_raw) else {
             return Pass;
         };
