@@ -5609,6 +5609,7 @@ fn sink_container<'w>(
     }
     let target =
         blocks::kind(api.content, state[0]).and_then(|(_, face)| transfer::endpoint(site, face))?;
+    item_exchange::ExternalSlots::readable(api, world, target)?;
     api.containers.at(world, target.pos, target.face)
 }
 
@@ -5626,6 +5627,7 @@ fn machine_empty(api: Runtime, world: World<'_>, site: Pos) -> Option<bool> {
         return settings::load::<interface::Interface>(world, target.pos)
             .map(|interface| interface.stock.iter().all(Option::is_none));
     }
+    item_exchange::ExternalSlots::readable(api, world, target)?;
     let item_empty = api
         .containers
         .at(world, target.pos, target.face)
