@@ -48,6 +48,10 @@ pub(super) struct Train {
     pub(super) derailed: bool,
     #[serde(rename = "Fuel", default, skip_serializing_if = "fuel_empty")]
     pub(super) fuel_ticks: u32,
+    /// Signed velocity from manual controls, never an input lease or player ID.
+    /// Automatic service owns its separately destination-bound speed.
+    #[serde(rename = "ManualSpeed", default, skip_serializing_if = "stopped")]
+    pub(super) manual_speed: f64,
     #[serde(rename = "Throttle", default = "full_throttle")]
     pub(super) throttle: f64,
     pub(super) carriages: Vec<Carriage>,
@@ -96,6 +100,14 @@ pub(super) struct Carriage {
 struct ConductorSites {
     burners: [bool; 2],
     seats: std::collections::HashMap<[i32; 3], [bool; 2]>,
+}
+
+/// Actual release cab geometry is distinct from a bare controls-only extension
+/// train, which still has its legacy forward service.
+#[derive(Clone, Copy, Default)]
+pub(super) struct CabCrew {
+    pub(super) occupied: [bool; 2],
+    pub(super) has_station: bool,
 }
 
 impl ConductorSites {
@@ -203,6 +215,10 @@ fn level_pitch(pitch: &f32) -> bool {
 
 fn full_throttle() -> f64 {
     1.0
+}
+
+fn stopped(speed: &f64) -> bool {
+    *speed == 0.0
 }
 
 fn fuel_empty(ticks: &u32) -> bool {
@@ -409,6 +425,7 @@ impl Train {
             stopped_at: None,
             derailed: false,
             fuel_ticks: 0,
+            manual_speed: 0.0,
             throttle: full_throttle(),
             carriages,
             wheel_gaps: Vec::new(),
@@ -448,34 +465,35 @@ impl Train {
     /// Original conductor seats are directional, as are nonempty Blaze
     /// Burners next to controls. A nearby mob or a bare second cab is not
     /// authority to drive an itinerary backwards.
-    pub(super) fn staffed_cabs(&self, world: World<'_>) -> [bool; 2] {
-        let mut sides = [false; 2];
+    pub(super) fn staffed_cabs(&self, world: World<'_>) -> CabCrew {
+        let mut crew = CabCrew::default();
         for carriage in &self.carriages {
             let sites = carriage
                 .conductor_sites
                 .get_or_init(|| ConductorSites::collect(carriage));
-            for (side, present) in sides.iter_mut().zip(sites.burners) {
+            crew.has_station |= sites.burners != [false; 2] || !sites.seats.is_empty();
+            for (side, present) in crew.occupied.iter_mut().zip(sites.burners) {
                 *side |= present;
             }
-            if sides == [true; 2] {
+            if crew.occupied == [true; 2] {
                 break;
             }
             for seat in &carriage.seats {
                 let Some(cabs) = sites.seats.get(&seat.local) else {
                     continue;
                 };
-                if (0..2).any(|i| cabs[i] && !sides[i])
+                if (0..2).any(|i| cabs[i] && !crew.occupied[i])
                     && seat
                         .carrier_id(world)
                         .is_some_and(|id| crate::seat::has_train_conductor(world, id))
                 {
-                    for (side, &present) in sides.iter_mut().zip(cabs) {
+                    for (side, &present) in crew.occupied.iter_mut().zip(cabs) {
                         *side |= present;
                     }
                 }
             }
         }
-        sides
+        crew
     }
 
     pub(super) fn cab(&self) -> Option<usize> {
@@ -514,6 +532,7 @@ impl Train {
             stopped_at: None,
             derailed: false,
             fuel_ticks: 0,
+            manual_speed: 0.0,
             throttle: full_throttle(),
             carriages: vec![Carriage {
                 anchor: center.map(|coordinate| coordinate.floor() as i32),
@@ -628,6 +647,7 @@ impl Train {
         self.derailed = source.derailed;
         self.schedule.clone_from(&source.schedule);
         self.fuel_ticks = source.fuel_ticks;
+        self.manual_speed = source.manual_speed;
         self.throttle = source.throttle;
         self.wheel_gaps.clone_from(&source.wheel_gaps);
         for (carriage, moved) in self.carriages.iter_mut().zip(&source.carriages) {
@@ -646,6 +666,7 @@ impl Train {
     /// Relocation is the only recovery path for an explicit collision.
     pub(super) fn derail(&mut self) {
         self.derailed = true;
+        self.manual_speed = 0.0;
         self.stopped_at = None;
         if let Some(schedule) = self.schedule.as_mut() {
             schedule.interrupt_navigation();

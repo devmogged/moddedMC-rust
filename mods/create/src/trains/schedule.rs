@@ -1520,7 +1520,7 @@ impl NamedRouteTraffic<'_, '_> {
         });
         let targets: Vec<_> = stations.iter().map(|&(_, edge, at)| (edge, at)).collect();
         let (arrival, backwards) = schedule_route::for_train(
-            world,
+            train.staffed_cabs(world).occupied,
             content,
             train,
             graph,
@@ -2229,6 +2229,24 @@ impl ScheduleRunner {
         changed || already_docked
     }
 
+    fn stop_without_driver(
+        &mut self,
+        train: &mut Train,
+        time: u64,
+        opposite: bool,
+        status: &mut super::schedule_driver::DriverStatus,
+    ) -> (bool, bool) {
+        status.observe(true, opposite);
+        self.route = None;
+        self.speed = 0.0;
+        self.retry_at = time.saturating_add(RETRY_TICKS);
+        self.signal_wait_subticks = 0;
+        let changed = train.schedule.as_mut().is_some_and(|schedule| {
+            schedule.clear_reservations() | schedule.clear_motion() | schedule.clear_signal_wait()
+        });
+        (changed, false)
+    }
+
     /// Returns whether the timetable changed and whether the train moved.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn tick<'g>(
@@ -2239,6 +2257,7 @@ impl ScheduleRunner {
         network: &'g RailwayData,
         signals: &SignalPlan<'g>,
         train: &mut Train,
+        status: &mut super::schedule_driver::DriverStatus,
         available: bool,
         station: Option<Pos>,
         parked: &RouteTrafficCosts,
@@ -2308,8 +2327,16 @@ impl ScheduleRunner {
                 .is_some_and(Schedule::clear_reservations);
             return (released, false);
         };
+        if self.route.is_none() && time < self.retry_at {
+            return (false, false);
+        }
+        let crew = train.staffed_cabs(world);
+        let require_driver = crew.has_station && train.portable_definition().is_none();
+        if require_driver && crew.occupied == [false; 2] {
+            return self.stop_without_driver(train, time, false, status);
+        }
         if self.route.is_none() {
-            if !available || time < self.retry_at {
+            if !available {
                 return (false, false);
             }
             self.retry_at = time + RETRY_TICKS;
@@ -2345,7 +2372,7 @@ impl ScheduleRunner {
             self.route = station_point(world, content, network, &destination).and_then(
                 |(edge, distance)| {
                     let (arrival, backwards) = schedule_route::for_train(
-                        world,
+                        crew.occupied,
                         content,
                         train,
                         graph,
@@ -2381,19 +2408,17 @@ impl ScheduleRunner {
                 return (released, false);
             }
         }
+        let Some(backwards) = self.route.as_ref().map(|route| route.backwards) else {
+            return (false, false);
+        };
+        if (require_driver || backwards) && !crew.occupied[usize::from(backwards)] {
+            let opposite = backwards && crew.occupied[0];
+            return self.stop_without_driver(train, time, opposite, status);
+        }
+        status.observe(false, false);
         let Some(route) = self.route.as_mut() else {
             return (false, false);
         };
-        if route.backwards && !train.staffed_cabs(world)[1] {
-            self.route = None;
-            self.speed = 0.0;
-            self.retry_at = time + RETRY_TICKS;
-            let released = train
-                .schedule
-                .as_mut()
-                .is_some_and(Schedule::clear_reservations);
-            return (released, false);
-        }
         let Some(wheel) = train.end_wheel(!route.backwards) else {
             return (false, false);
         };
