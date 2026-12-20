@@ -39,7 +39,12 @@ client assert_result {"pointer":"/slots/0/count","equals":7}
 client assert_result {"pointer":"/title","equals":"North Grid"}
 client screenshot {"name":"refined-named-styled-catalogue"}
 client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
-client close_screen
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":7}
+client-step 10 close_screen
 cmd clear TestClient minecraft:diamond 0
 expect Found 7 matching item
 cmd execute unless data block 0 150 1 refinedstorage_storage_block.items[0]
