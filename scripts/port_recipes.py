@@ -17,7 +17,7 @@ from pathlib import Path
 from port_basin import BASIN_TYPES, NEO_FLUID_INPUTS
 from port_bottling import TYPES as BOTTLING_TYPES
 from port_cooking import STATIONS
-from port_conditions import bind, evaluate, mod_list, predicate
+from port_conditions import bind, condition_fields, evaluate, mod_list, predicate
 from port_crafting import TYPES, opening, scenario
 from port_depot import TYPES as DEPOT_TYPES
 from port_processing import FAN_TYPES, GRIND_TYPES
@@ -568,7 +568,7 @@ def resolve_conditions(release, selected, mods, basin_bucket, *, aliases=None):
     for name in sorted(selected):
         value = release.data[name][0]
         if (name in release.issues or name.split("/")[1] != "recipe"
-                or not isinstance(value, dict) or not value.keys() & CONDITIONS):
+                or not isinstance(value, dict) or not condition_fields(value)):
             continue
         try:
             node = predicate(value)

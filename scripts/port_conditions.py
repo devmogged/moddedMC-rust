@@ -5,6 +5,7 @@ import re
 from port_jar import CONDITIONS
 
 MOD_ID = re.compile("[a-z][a-z0-9_-]{0,63}")
+LOAD_CONDITION_KEY = re.compile(r"[a-z0-9_.-]+:load_conditions")
 LOADERS = {"conditions": "forge", "forge:conditions": "forge", "neoforge:conditions": "neoforge",
            "fabric:load_conditions": "fabric"}
 
@@ -66,8 +67,18 @@ def clause(rule, loader, budget, depth=0, *, live_tags=False):
     raise ValueError(f"unsupported {loader} loader condition: {kind!r}")
 
 
+def condition_fields(value):
+    """Retain known gates and opaque loader-extension roots when deciding eligibility."""
+    return value.keys() & CONDITIONS | {
+        key for key in value if isinstance(key, str) and LOAD_CONDITION_KEY.fullmatch(key)
+    }
+
+
 def predicate(value, *, live_tags=False):
-    fields = value.keys() & CONDITIONS
+    fields = condition_fields(value)
+    unknown = fields - CONDITIONS
+    if unknown:
+        raise ValueError(f"unsupported loader condition field: {min(unknown)}")
     if len(fields) != 1 and not (len(fields) == 2 and "fabric:load_conditions" in fields):
         raise ValueError("ambiguous loader conditions")
     alternatives = set()
