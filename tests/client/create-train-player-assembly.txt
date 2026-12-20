@@ -51,6 +51,7 @@ client-step 8 use {"ticks":1}
 client-step 8 screen_click {"label":"Enter assembly mode"}
 cmd station 5 151 1
 expect Track Station targets 3 151 0 Connected .* Assembling$
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
 cmd item replace entity TestClient hotbar.0 with create:railway_casing
 client look_at {"pos":[4.5,151.1,0.5]}
 client-step 8 use {"ticks":1}
