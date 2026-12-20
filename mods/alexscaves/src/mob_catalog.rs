@@ -122,6 +122,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::tremorsaurus_hunt::require()?;
     crate::grottoceratops::require(content)?;
     crate::release_spawns::require(content)?;
+    crate::nucleeper::require(content)?;
     crate::worldgen::abyssal_ruins::require_guardian_spawns(content)?;
     crate::release_goals::require()?;
     crate::deep_one_combat::require()?;
@@ -132,7 +133,6 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::corrodent::require(content)?;
     crate::vesper::require(content)?;
     crate::brainiac::require(content)?;
-    crate::nucleeper::require(content)?;
     crate::gammaroach::require(content)?;
     crate::gumbeeper::require(content)?;
     crate::candy_spawns::require(content)?;
@@ -154,10 +154,10 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::deep_one_mage::register(registry)?;
     crate::forsaken::register(registry)?;
     crate::watcher::register(registry)?;
+    crate::nucleeper::register(registry)?;
     crate::corrodent::register(registry)?;
     crate::vesper::register(registry)?;
     crate::brainiac::register(registry)?;
-    crate::nucleeper::register(registry)?;
     crate::gammaroach::register(registry, natural_spawn)?;
     crate::gumbeeper::register(registry)?;
     crate::candy_spawns::register(registry, natural_spawn)?;
@@ -188,9 +188,9 @@ pub(crate) fn interact(
     ctx: &mut moddedmc_api::interaction::UseMob<'_>,
 ) -> moddedmc_api::interaction::UseResult {
     match ctx.mob.map(logical_entity_id) {
+        Some(crate::nucleeper::ID) => crate::nucleeper::ignite(ctx),
         Some(crate::sea_pig::ID) => crate::sea_pig::feed(ctx),
         Some(crate::gammaroach::ID) => crate::gammaroach::feed(ctx),
-        Some(crate::nucleeper::ID) => crate::nucleeper::ignite(ctx),
         _ => crate::pet_commands::feed(ctx),
     }
 }
