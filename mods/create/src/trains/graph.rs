@@ -120,13 +120,49 @@ pub(super) struct TrackNode {
 pub(super) struct TrackTurn {
     pub record: CurveRecord,
     pub geometry: BezierGeometry,
+    // Navigation scouts this immutable edge every tick. A gentle straight ramp is
+    // curved rail geometry, but does not count as a corner for train speed.
+    pub slows_navigation: bool,
 }
 
 impl TrackTurn {
     fn new(record: CurveRecord) -> Option<Self> {
         let geometry = record.geometry()?;
-        Some(Self { record, geometry })
+        let slows_navigation = needs_turn_speed(record.starts, record.axes, geometry.length());
+        Some(Self {
+            record,
+            geometry,
+            slows_navigation,
+        })
     }
+}
+
+// Navigation.tick's turn scout compares the inward endpoint axes projected into
+// the horizontal plane, not the instantaneous pitch or the change in heading.
+fn needs_turn_speed(starts: [Vec3; 2], axes: [Vec3; 2], length: f64) -> bool {
+    let rise = (starts[1].y - starts[0].y).abs();
+    let axes_error = (axes[0].x + axes[1].x).hypot(axes[0].z + axes[1].z);
+    !(rise > 1.0 / 16.0 && axes_error < 1.0 / 64.0 && rise / length < f64::from(0.225_f32))
+}
+
+#[test]
+fn release_grade_exception_has_strict_height_heading_and_gradient_boundaries() {
+    let point = |x, y, z| Vec3 { x, y, z };
+    let first = point(1.0, 0.0, 0.0);
+    let check = |rise, offset, length| {
+        needs_turn_speed(
+            [point(0.0, 0.0, 0.0), point(20.0, rise, 0.0)],
+            [first, point(-1.0, 0.0, offset)],
+            length,
+        )
+    };
+    assert!(!check(3.0, 0.0, 20.0));
+    assert!(!check(-3.0, 0.0, 20.0));
+    assert!(check(0.0, 0.0, 20.0));
+    assert!(check(1.0 / 16.0, 0.0, 20.0));
+    assert!(check(3.0, 1.0 / 64.0, 20.0));
+    assert!(check(f64::from(0.225_f32) * 20.0, 0.0, 20.0));
+    assert!(check(6.0, 0.0, 20.0));
 }
 
 /// A directed edge, straight or curved, with matching reverse edge.

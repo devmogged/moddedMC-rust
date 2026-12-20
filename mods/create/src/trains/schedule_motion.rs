@@ -24,6 +24,10 @@ pub(super) fn advance(
     }
     // Navigation burns fuel before choosing a target, also while slowing
     // down. The current paid item decides the powered limits for this tick.
+    // The release scout used the acceleration of the train *before* the burn.
+    // A last bamboo tick or a new bucket can change the cap and the next step,
+    // but it cannot retroactively change the current braking horizon.
+    let brake_acceleration = fuel::acceleration(train, false);
     fuel::burn(train, backwards);
     let top = fuel::speed_limit(train, false);
     if let Some(next) = eased(distance, speed, top) {
@@ -33,9 +37,7 @@ pub(super) fn advance(
     let turning = fuel::speed_limit(train, true).min(top);
     let target = if distance <= braking {
         0.0
-    } else if turn
-        <= fuel::braking_distance(train, (speed.powi(2) - turning.powi(2)).max(0.0).sqrt())
-        || turn == 0.0
+    } else if turn.is_finite() && turn <= turn_braking_distance(speed, turning, brake_acceleration)
     {
         turning
     } else {
@@ -43,6 +45,18 @@ pub(super) fn advance(
     };
     let step = fuel::acceleration(train, target > speed);
     speed + (target - speed).clamp(-step, step)
+}
+
+// Preserve the sign: a train below the turning limit still targets its straight
+// speed on this tick. For a configured zero acceleration, infinity is a valid
+// bound; matching speeds need no braking distance and must not yield NaN.
+fn turn_braking_distance(speed: f64, turning: f64, acceleration: f64) -> f64 {
+    let difference = speed.powi(2) - turning.powi(2);
+    if difference == 0.0 {
+        0.0
+    } else {
+        difference / (2.0 * acceleration)
+    }
 }
 
 /// Approach the released distance-scaled top speed only from above. This
@@ -55,7 +69,15 @@ fn eased(distance: f64, speed: f64, top: f64) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
-    use super::eased;
+    use super::{eased, turn_braking_distance};
+
+    #[test]
+    fn curve_braking_preserves_underspeed_and_the_original_approach_acceleration() {
+        assert_eq!(turn_braking_distance(0.5, 0.25, 0.03125), 3.0);
+        assert_eq!(turn_braking_distance(0.25, 0.5, 0.03125), -3.0);
+        assert_eq!(turn_braking_distance(0.25, 0.25, 0.0), 0.0);
+        assert_eq!(turn_braking_distance(0.25, 0.5, 0.0), f64::NEG_INFINITY);
+    }
 
     #[test]
     fn the_last_ten_blocks_ease_only_an_overspeed_approach() {
