@@ -16,6 +16,7 @@ use moddedmc_api::{
 use std::cell::{Cell as Flag, RefCell};
 
 mod native_batch;
+pub(crate) use native_batch::{guard_ordinary, guarded_orders};
 mod stock;
 pub(crate) use stock::{observe_requested, pending_quote, physical_contents, warm};
 
@@ -561,6 +562,7 @@ pub(crate) fn tick(
     world: World<'_>,
     site: Pos,
     net: &network::Network,
+    native_orders: &std::collections::HashSet<u64>,
     steps: &mut dyn FnMut(&TaskPattern<Resource>) -> u32,
 ) {
     let Some(before) = world.entity_snapshot(site) else {
@@ -587,7 +589,8 @@ pub(crate) fn tick(
     };
     let mut index = 0;
     while index < frame.state.tasks.len() {
-        if !guarded(&frame.state.tasks[index], !net.external.is_empty()) {
+        let task = &frame.state.tasks[index];
+        if !native_orders.contains(&task.id) && !guarded(task, !net.external.is_empty()) {
             index += 1;
             continue;
         }

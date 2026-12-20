@@ -17,6 +17,73 @@ pub(super) fn eligible(api: Runtime, state: u32) -> bool {
     })
 }
 
+/// Select only orders whose active external layouts have known ordinary receivers.
+/// Other machines keep their released executor; never sequentially write a batch
+/// to a negotiated native receiver from that fallback.
+pub(crate) fn guarded_orders(
+    api: Runtime,
+    world: World<'_>,
+    net: &crate::Network,
+    tasks: &[crate::task::Task<Resource>],
+) -> std::collections::HashSet<u64> {
+    let mut selected = std::collections::HashSet::new();
+    let mut providers = None;
+    for task in tasks.iter().filter(|task| {
+        task.state == crate::task::TaskState::Running
+            && !super::uses_fluid(task)
+            && task
+                .patterns
+                .iter()
+                .any(|p| p.layout.external && p.layout.ingredients.len() > 1)
+    }) {
+        if containers::require_mixed_item_batch().is_err() {
+            break;
+        }
+        let live = providers.get_or_insert_with(|| crate::patterns(api, world, net, false));
+        if task.patterns.iter().filter(|p| p.layout.external).all(|p| {
+            let mut found = false;
+            for (_, provider) in live
+                .layouts
+                .iter()
+                .zip(&live.providers)
+                .filter(|(l, _)| *l == &p.layout)
+            {
+                let Some(root) = crate::chaining_root(api, world, *provider) else {
+                    continue;
+                };
+                if !ordinary_target(api, world, root) {
+                    return false;
+                }
+                found = true;
+            }
+            found
+        }) {
+            selected.insert(task.id);
+        }
+    }
+    selected
+}
+
+fn ordinary_target(api: Runtime, world: World<'_>, root: Pos) -> bool {
+    let Some(pos) = crate::loaded_node(api, world, root)
+        .ok()
+        .flatten()
+        .and_then(|n| crate::network::neighbor(root, n.face))
+    else {
+        return false;
+    };
+    let mut state = [moddedmc_api::content::UNLOADED_STATE];
+    world.read(&[pos], &mut state) && eligible(api, state[0])
+}
+
+/// A mixed-topology task may still be handled by the earlier executor. Decline
+/// this native candidate instead of paying a prefix, while trying other sinks.
+pub(crate) fn guard_ordinary(api: Runtime, world: World<'_>, root: Pos, inputs: usize) -> bool {
+    inputs > 1
+        && containers::require_mixed_item_batch().is_ok()
+        && ordinary_target(api, world, root)
+}
+
 struct Offer {
     slot: u32,
     expected: Vec<u8>,

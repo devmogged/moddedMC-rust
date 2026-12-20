@@ -5421,6 +5421,9 @@ impl task::Sinks<autocrafting::Resource> for Patterns<'_> {
         else {
             return task::SinkResult::Skipped;
         };
+        if fluid_processing::guard_ordinary(self.api, self.world, site, resources.len()) {
+            return task::SinkResult::Skipped;
+        }
         let Some(container) = sink_container(self.api, self.world, site) else {
             return task::SinkResult::Skipped;
         };
@@ -6369,8 +6372,9 @@ fn run_autocrafter(
     }
     let mut storage = Digital { api, world, net };
     let mut tasks = state.tasks;
+    let native = fluid_processing::guarded_orders(api, world, net, &tasks);
     let guarded = |task: &task::Task<autocrafting::Resource>| {
-        fluid_processing::guarded(task, !net.external.is_empty())
+        native.contains(&task.id) || fluid_processing::guarded(task, !net.external.is_empty())
     };
     let has_guarded = tasks.iter().any(guarded);
     // Sinks are needed to send an iteration or to report a received one.
@@ -6418,7 +6422,7 @@ fn run_autocrafter(
         return;
     }
     if has_guarded {
-        fluid_processing::tick(api, world, site, net, &mut steps);
+        fluid_processing::tick(api, world, site, net, &native, &mut steps);
     }
 }
 
