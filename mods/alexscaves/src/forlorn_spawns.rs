@@ -15,11 +15,11 @@ use moddedmc_api::{
 
 use crate::{
     CONTENT,
+    corrodent::ID as CORRODENT,
     underzealot::{GLOOMOTH, ID as UNDERZEALOT, VESPER},
 };
 
 const BIOME: &str = "alexscaves:forlorn_hollows";
-const CORRODENT: &str = "alexscaves:corrodent";
 const VESPER_CEILING: &str = "alexscaves:vesper_birth_ceiling";
 const DOWN: u8 = 0;
 const POOL: [Spawn<'_>; 4] = [
