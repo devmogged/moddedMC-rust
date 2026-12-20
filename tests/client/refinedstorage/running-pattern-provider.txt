@@ -78,8 +78,7 @@ tick 80
 cmd data modify block 0 150 1 rs_test_remaining set from block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
 expect Nothing changed\. The specified properties already have these values$
 client disconnect
-stop
-start
+restart
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
