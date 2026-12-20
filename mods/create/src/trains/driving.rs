@@ -1548,16 +1548,19 @@ impl TrainRuntime {
             train.move_operator(world);
         }
         let mut mounted_contacts = HashSet::new();
+        let mut parcel_visits = Vec::new();
         for train in trains.iter_mut() {
             let mut changed = false;
             for (index, carriage) in train.carriages.iter_mut().enumerate() {
                 let owner = crate::mounted_contacts::Owner::TrainCarriage(train.id, index);
-                let (owns_contact, actor_changed) =
-                    carriage.tick_mounted_world_actors(world, owner, train.derailed);
-                if owns_contact {
+                let effects = carriage.tick_mounted_world_actors(world, owner, train.derailed);
+                if effects.owns_contact {
                     mounted_contacts.insert(owner);
                 }
-                changed |= actor_changed;
+                changed |= effects.actor_state;
+                if !effects.visits.is_empty() {
+                    parcel_visits.push((train.id, index, effects.visits));
+                }
             }
             if changed {
                 dirty.push(train.id);
@@ -1592,6 +1595,20 @@ impl TrainRuntime {
             self.drivers.clear();
             self.schedules.clear();
             return false;
+        }
+        // An actor may offer material only after the actual arriving train is
+        // saved. Every paid receiver/ejection commits with that archive, not with
+        // a later movement save. A rejected action changes neither owner.
+        for (id, index, visits) in parcel_visits {
+            if let Some(carriage) = trains
+                .iter_mut()
+                .find(|train| train.id == id && !train.derailed)
+                .and_then(|train| train.carriages.get_mut(index))
+            {
+                for visit in visits {
+                    station::settle_parcel(world, id, index, &mut carriage.blocks, visit);
+                }
+            }
         }
         if !impact_steps.is_empty() {
             let mut struck = HashSet::new();
