@@ -1492,10 +1492,7 @@ mod compacting_sample_tests {
             edit(&mut settings, 0, true, &powder, &session, catalog),
             Some(())
         );
-        assert_eq!(
-            sample(&settings),
-            Some(&stack("minecraft:blaze_powder", 1))
-        );
+        assert_eq!(sample(&settings), Some(&stack("minecraft:blaze_powder", 1)));
     }
 
     #[test]
@@ -1512,7 +1509,10 @@ mod compacting_sample_tests {
             edit(&mut settings, DIRECTION, false, &[], &session, catalog),
             Some(())
         );
-        assert!(filters::flag(&settings, compacting::COMPACT_NON_UNCRAFTABLE));
+        assert!(filters::flag(
+            &settings,
+            compacting::COMPACT_NON_UNCRAFTABLE
+        ));
         assert_eq!(
             edit(&mut settings, 0, false, &sand, &session, catalog),
             Some(())
@@ -1532,20 +1532,41 @@ mod compacting_sample_tests {
             Some(())
         );
         assert_eq!(
-            edit(&mut settings, 0, true, &[], &compacting_session, panic_lookup),
+            edit(
+                &mut settings,
+                0,
+                true,
+                &[],
+                &compacting_session,
+                panic_lookup
+            ),
             Some(())
         );
         assert!(sample(&settings).is_none());
         for _ in 0..2 {
             assert_eq!(
-                edit(&mut settings, PRIMARY, true, &[], &compacting_session, panic_lookup),
+                edit(
+                    &mut settings,
+                    PRIMARY,
+                    true,
+                    &[],
+                    &compacting_session,
+                    panic_lookup
+                ),
                 Some(())
             );
         }
         assert_eq!(Primary::read(&settings), Primary::Tags);
         let before = settings.clone();
         assert_eq!(
-            edit(&mut settings, 0, true, &dirt, &compacting_session, panic_lookup),
+            edit(
+                &mut settings,
+                0,
+                true,
+                &dirt,
+                &compacting_session,
+                panic_lookup
+            ),
             None
         );
         assert_eq!(settings, before);
