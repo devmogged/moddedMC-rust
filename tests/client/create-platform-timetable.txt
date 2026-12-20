@@ -103,8 +103,8 @@ client assert_result {"pointer":"/target/block_pos","equals":[-6,153,4]}
 client-step 8 use {"ticks":1}
 cmd data get entity TestClient Inventory[{Slot:0b,id:"create:display_link"}].components."minecraft:custom_data"."moddedmc:data"
 expect following entity data: \[B;
-client camera {"pos":[-5.5,154,1.5],"yaw":180,"pitch":90}
-client look_at {"pos":[-5.5,151.87,1.5]}
+client camera {"pos":[-5.5,151,2.5],"yaw":180,"pitch":50}
+client look_at {"pos":[-5.5,151.8125,1.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[-6,151,1]}
 client-step 8 use {"ticks":1}
 cmd execute if block -6 152 1 create:display_link[facing=up] unless data entity TestClient Inventory[{id:"create:display_link"}]

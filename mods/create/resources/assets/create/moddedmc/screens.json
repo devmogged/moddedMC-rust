@@ -255,9 +255,7 @@
         "closeField": "close"
       }
     ],
-    "labels": [
-      {"text": "Station and platform settings", "x": 18, "y": 49, "width": 190, "lines": 1}
-    ],
+    "labels": [],
     "layers": [],
     "controls": [],
     "input": {"x": 18, "y": 68, "width": 190, "height": 16, "maxLength": 32}
