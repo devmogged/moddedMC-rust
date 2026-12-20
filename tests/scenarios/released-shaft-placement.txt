@@ -55,6 +55,11 @@ cmd item replace entity tester hotbar.0 with create_new_age:reinforced_motor
 bot use 8 149 3 up
 await-cmd 12 ^Test passed && execute if block 8 150 3 create_new_age:reinforced_motor[facing=south] unless data entity tester Inventory[{id:"create_new_age:reinforced_motor"}]
 cmd setblock 8 150 3 air
+# The Carbon Brushes inherit the directional base without the motor inversion.
+cmd item replace entity tester hotbar.0 with create_new_age:carbon_brushes
+bot use 8 149 3 up
+await-cmd 12 ^Test passed && execute if block 8 150 3 create_new_age:carbon_brushes[facing=north] unless data entity tester Inventory[{id:"create_new_age:carbon_brushes"}]
+cmd setblock 8 150 3 air
 # A crossing axis discards all shaft preferences; the player still looks east.
 cmd setblock 9 150 3 create:shaft[axis=x,waterlogged=false]
 cmd item replace entity tester hotbar.0 with create:mysterious_cuckoo_clock

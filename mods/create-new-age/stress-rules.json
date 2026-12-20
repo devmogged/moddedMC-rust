@@ -30,6 +30,7 @@
     ]
   },
   "placement": [
+    "carbon_brushes",
     "basic_motor",
     "advanced_motor",
     "reinforced_motor"

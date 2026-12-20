@@ -53,4 +53,5 @@ use moddedmc_api::services::create_kinetics::FacingPlacement;
 
 pub(crate) const ADVANCED_MOTOR_PLACEMENT: FacingPlacement = FacingPlacement::Toward;
 pub(crate) const BASIC_MOTOR_PLACEMENT: FacingPlacement = FacingPlacement::Toward;
+pub(crate) const CARBON_BRUSHES_PLACEMENT: FacingPlacement = FacingPlacement::Away;
 pub(crate) const REINFORCED_MOTOR_PLACEMENT: FacingPlacement = FacingPlacement::Toward;
