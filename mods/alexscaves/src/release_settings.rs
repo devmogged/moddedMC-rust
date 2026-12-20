@@ -35,6 +35,12 @@ pub(crate) const MAGNETIC_TABLET_LOOT_CHANCE: StartupScalar<f64> = StartupScalar
     default: 0.45,
     bounds: Some((0.0, 1.0)),
 };
+pub(crate) const NUCLEEPER_FUSE_TIME: StartupScalar<i32> = StartupScalar {
+    section: &["mob-behavior"],
+    key: "nucleeper_fuse_time",
+    default: 300,
+    bounds: Some((20, 2147483647)),
+};
 pub(crate) const ONLY_ONE_RESEARCH_NEEDED: StartupScalar<bool> = StartupScalar {
     section: &["item-behavior"],
     key: "only_one_research_needed",

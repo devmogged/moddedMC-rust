@@ -10,6 +10,7 @@
     "forlornTabletLootChance": {"path": ["vanilla-changes", "forlorn_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
     "lootChestInWitchHuts": {"path": ["vanilla-changes", "loot_chest_in_witch_huts"], "rule": ["bool"]},
     "magneticTabletLootChance": {"path": ["vanilla-changes", "magnetic_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "nucleeperFuseTime": {"path": ["mob-behavior", "nucleeper_fuse_time"], "rule": ["i32", 20, 2147483647]},
     "onlyOneResearchNeeded": {"path": ["item-behavior", "only_one_research_needed"], "rule": ["bool"]},
     "primordialTabletLootChance": {"path": ["vanilla-changes", "primordial_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
     "toxicTabletLootChance": {"path": ["vanilla-changes", "toxic_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]}
