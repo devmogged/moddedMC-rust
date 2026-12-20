@@ -648,9 +648,9 @@ enum Submission {
 
 impl Submission {
     fn begin(&self, menu: &mut ManagedScreen, token: u64, sequence: u32) -> bool {
-        if !self
+        if self
             .sequence(menu, token)
-            .is_some_and(|last| sequence > *last)
+            .is_none_or(|last| sequence <= *last)
         {
             return false;
         }
