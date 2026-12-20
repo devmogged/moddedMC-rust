@@ -161,6 +161,61 @@ impl NonPlayerBreak<'_> {
 }
 
 type NonPlayerBreakCallback = fn(NonPlayerBreak<'_>) -> BreakDecision;
+
+#[derive(Clone, Copy)]
+pub struct NonPlayerBreakSplit(&'static abi::NonPlayerBreakSplitV1);
+
+pub fn require_non_player_split() -> Result<NonPlayerBreakSplit, InterfaceUnavailable> {
+    // SAFETY: the separately negotiated v1 contains only the scoped split callback.
+    unsafe { crate::require_interface(abi::NON_PLAYER_BREAK_SPLIT, 1) }.map(NonPlayerBreakSplit)
+}
+
+impl NonPlayerBreakSplit {
+    /// Remove the actual clicked cell to its native fluid or air, preserve the
+    /// other loaded, connected instances of the same registered block, and settle
+    /// their exact images with the optional, already-funded owner archive.
+    /// The host rolls the clicked cell's ordinary loot once; don't call
+    /// `drops_at` first or publish anything separately. A refused split does not
+    /// authorize a second attempt or vanilla fallback from this event.
+    pub fn split(
+        self,
+        event: &NonPlayerBreak<'_>,
+        cells: &[CellEdit<'_>],
+        archive: Option<ArchiveEdit<'_>>,
+    ) -> bool {
+        if !(2..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len()) {
+            return false;
+        }
+        let cells: Vec<_> = cells
+            .iter()
+            .map(|cell| abi::OutputCellEdit {
+                position: cell.position,
+                state: cell.state,
+                incarnation: cell.incarnation,
+                expected: abi::Str::new(cell.expected.unwrap_or_default()),
+                replacement_state: cell.replacement_state,
+                replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
+            })
+            .collect();
+        let archive = archive.map(|edit| abi::OutputArchiveEdit {
+            key: edit.key.0,
+            expected_present: edit.expected.is_some(),
+            expected: abi::Str::new(edit.expected.unwrap_or_default()),
+            replacement: abi::Str::new(edit.replacement),
+        });
+        // SAFETY: the real callback and all edit descriptors are borrowed for this call only.
+        unsafe {
+            (self.0.split)(
+                event.context,
+                cells.as_ptr(),
+                cells.len(),
+                archive
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+}
 static NON_PLAYER_BREAK: OnceLock<NonPlayerBreakCallback> = OnceLock::new();
 
 unsafe extern "C" fn non_player_break(raw: *const abi::NonPlayerBreakContext) -> i32 {
