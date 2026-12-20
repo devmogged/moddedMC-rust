@@ -1,0 +1,73 @@
+"""Offline cache contract for the state-ID audit's pinned archive inventory."""
+
+from contextlib import redirect_stdout
+import hashlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
+
+
+SCRIPT = Path(__file__).with_name("state-id-audit.py")
+SPEC = importlib.util.spec_from_file_location("state_id_audit", SCRIPT)
+AUDIT = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(AUDIT)
+
+
+class StateIdAuditCacheTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.cache = self.root / "cache"
+        self.cache.mkdir()
+        self.jar = self.cache / "demo-7.jar"
+        fixture = io.BytesIO()
+        with ZipFile(fixture, "w") as source:
+            source.writestr("assets/demo/blockstates/block.json", json.dumps({
+                "variants": {"facing=north": {}, "facing=south": {}},
+            }))
+        self.pinned = fixture.getvalue()
+        docs = self.root / "docs"
+        docs.mkdir()
+        (docs / "STATE-IDS-INVENTORY.json").write_text(json.dumps([{
+            "name": "Fixture", "id": "demo", "version_id": "CF 7",
+            "url": "https://example.invalid/fixture.jar",
+            "sha1": hashlib.sha1(self.pinned).hexdigest(),
+            "blocks": 1, "estimate": 2,
+        }]), encoding="utf-8")
+
+    def audit(self, *arguments, response=None):
+        output = io.StringIO()
+        kwargs = ({"return_value": io.BytesIO(response)} if response is not None else
+                  {"side_effect": AssertionError("network unexpectedly requested")})
+        with (
+            patch.object(AUDIT, "__file__", str(self.root / "scripts" / SCRIPT.name)),
+            patch.object(sys, "argv", [SCRIPT.name, "--cache", str(self.cache), *arguments]),
+            patch.object(AUDIT.urllib.request, "urlopen", **kwargs),
+            redirect_stdout(output),
+        ):
+            AUDIT.main()
+        return output.getvalue()
+
+    def test_existing_verified_cache_is_reused_even_in_download_mode(self):
+        self.jar.write_bytes(self.pinned)
+        self.assertIn("1 blockstate files, 2 visible combinations", self.audit("--download"))
+        self.assertEqual(self.jar.read_bytes(), self.pinned)
+        self.assertEqual(list(self.cache.iterdir()), [self.jar])
+
+    def test_bad_existing_cache_is_rejected_but_not_replaced(self):
+        invalid = b"previous bad cache"
+        self.jar.write_bytes(invalid)
+        with self.assertRaisesRegex(ValueError, "Checksum mismatch"):
+            self.audit("--download")
+        self.assertEqual(self.jar.read_bytes(), invalid)
+        self.assertEqual(list(self.cache.iterdir()), [self.jar])
+
+    def test_offline_missing_entries_stay_missing(self):
+        with self.assertRaises(FileNotFoundError):
+            self.audit()
+        self.assertEqual(list(self.cache.iterdir()), [])
