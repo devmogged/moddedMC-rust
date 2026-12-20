@@ -115,7 +115,9 @@ pub(crate) fn register(
             material,
         )?;
         let id = format!("alexscaves:{path}");
-        content.set_block_entityless(registry, &id)?;
+        if id != crate::volcanic_core::CORE {
+            content.set_block_entityless(registry, &id)?;
+        }
         if emission > 0 {
             for variant in variants {
                 let selector = if variant.properties.is_empty() {
