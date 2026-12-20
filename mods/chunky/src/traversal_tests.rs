@@ -349,3 +349,44 @@ fn persisted_loop_keeps_its_original_depth_across_resume() {
         }
     }
 }
+
+#[test]
+fn rate_limit_changes_ignore_callbacks_from_older_generations() {
+    use std::time::{Duration, Instant};
+
+    let start = Instant::now();
+    let at = |ms| start + Duration::from_millis(ms);
+    let mut rate = super::CompletionRate::new(start);
+    rate.update(start, 20);
+
+    assert_eq!(rate.wake_at(at(49), 0), at(59));
+    assert_eq!(rate.wake_at(at(50), 0), at(50));
+    assert_eq!(rate.wake_at(at(50), 1), at(60));
+    let old = rate.submitted(at(50));
+
+    rate.update(at(100), 40);
+    let current = rate.submitted(at(150));
+    assert_ne!(old, current);
+    rate.record(at(150), old);
+    assert_eq!(rate.completed, 0);
+    rate.record(at(150), current);
+    assert_eq!(rate.completed, 1);
+    rate.update(at(150), 40);
+    assert_eq!(rate.generation, current);
+    assert_eq!(rate.completed, 1);
+
+    rate.update(at(200), 0);
+    assert_eq!(rate.wake_at(at(200), 1), at(200));
+    rate.record(at(200), current);
+    assert_eq!(rate.completed, 0);
+    rate.update(at(250), 20);
+    rate.record(at(300), old);
+    rate.record(at(300), current);
+    assert_eq!(rate.completed, 0);
+
+    let reenabled = rate.submitted(at(300));
+    assert_ne!(reenabled, old);
+    assert_ne!(reenabled, current);
+    rate.record(at(300), reenabled);
+    assert_eq!(rate.completed, 1);
+}
