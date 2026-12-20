@@ -311,15 +311,24 @@ public final class PackCache {
         return hash != null && hash.matches("[0-9a-f]{64}");
     }
 
-    private static byte[] verified(Path path, String key, String hash, int max, int size, Fetch fetch) throws IOException {
-        if (Files.isRegularFile(path) && Files.size(path) <= max) {
+    private static byte[] readCached(Path path, int max) {
+        if (!Files.isRegularFile(path)) return null;
+        try {
+            if (Files.size(path) > max) return null;
             try (var in = Files.newInputStream(path)) {
-                byte[] data = in.readNBytes(max + 1);
-                if (matches(data, hash, max, size)) {
-                    Files.setLastModifiedTime(path, FileTime.fromMillis(System.currentTimeMillis()));
-                    return data;
-                }
+                return in.readNBytes(max + 1);
             }
+        } catch (IOException unreadableCache) {
+            // Fetch and verify the object normally; never publish from an unreadable cache file.
+            return null;
+        }
+    }
+
+    private static byte[] verified(Path path, String key, String hash, int max, int size, Fetch fetch) throws IOException {
+        byte[] cached = readCached(path, max);
+        if (cached != null && matches(cached, hash, max, size)) {
+            Files.setLastModifiedTime(path, FileTime.fromMillis(System.currentTimeMillis()));
+            return cached;
         }
         byte[] data;
         try (var in = fetch.open(key)) {
