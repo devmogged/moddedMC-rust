@@ -913,7 +913,7 @@ mod refill_template_identity_tests {
     }
 
     fn item(id: &str, patch: Option<(&str, Value)>) -> Vec<u8> {
-        let mut fields = HashMap::from([
+        let mut fields = HashMap::<String, Value>::from([
             ("id".into(), Value::String(id.into())),
             ("count".into(), Value::Int(1)),
         ]);
