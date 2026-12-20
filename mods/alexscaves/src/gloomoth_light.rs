@@ -2,6 +2,12 @@
 
 mod idle;
 mod repellent;
+
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock},
+};
+
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     abi::MobNavigator,
@@ -59,7 +65,47 @@ struct OrbitLight {
     active: Option<Flight>,
 }
 
+type Actor = [u8; 16];
+
+fn acquired_lights<T>(f: impl FnOnce(&mut HashMap<Actor, Pos>) -> T) -> T {
+    static ACTIVE: OnceLock<Mutex<HashMap<Actor, Pos>>> = OnceLock::new();
+    let mut entries = ACTIVE
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    f(&mut entries)
+}
+
+/// The actual light a living moth has reached for its active orbit, not just
+/// a luminous block a predator happens to find nearby.
+pub(crate) fn selected_light(world: World<'_>, moth: Entity<'_>) -> Option<Pos> {
+    let owner = mobs::require().ok()?.uuid(moth)?;
+    let pos = acquired_lights(|entries| entries.get(&owner).copied())?;
+    forlorn_light::eligible(world.block_state(pos)?, TAG).then_some(pos)
+}
+
+#[derive(Default)]
+struct LightLease(Option<Actor>);
+
+impl LightLease {
+    fn acquire(&mut self, moth: Entity<'_>, light: Pos) {
+        if let Some(id) = mobs::require().ok().and_then(|api| api.uuid(moth)) {
+            acquired_lights(|active| active.insert(id, light));
+            self.0 = Some(id);
+        }
+    }
+}
+
+impl Drop for LightLease {
+    fn drop(&mut self) {
+        if let Some(id) = self.0.take() {
+            acquired_lights(|active| active.remove(&id));
+        }
+    }
+}
+
 struct Flight {
+    lease: LightLease,
     light: Pos,
     acquired: bool,
     waypoint: Option<[f64; 3]>,
@@ -141,6 +187,7 @@ impl StatefulGoal for OrbitLight {
             return false;
         }
         self.active = Some(Flight {
+            lease: LightLease::default(),
             light,
             acquired: false,
             waypoint: None,
@@ -174,7 +221,10 @@ impl StatefulGoal for OrbitLight {
         let center = flight.light.center();
         if !flight.acquired {
             let reach = body.max[0] - body.min[0] + 1.;
-            flight.acquired = distance_sq(view.position, center) <= reach * reach;
+            if distance_sq(view.position, center) <= reach * reach {
+                flight.acquired = true;
+                flight.lease.acquire(moth, flight.light);
+            }
         }
         let destination = if flight.acquired {
             if flight
