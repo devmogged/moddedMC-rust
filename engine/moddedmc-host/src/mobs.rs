@@ -4845,12 +4845,24 @@ unsafe extern "C" fn state(raw: EntityRef, out: Sink) -> bool {
     let Some(base) = (unsafe { entity(raw) }).filter(|b| registered_kind(*b).is_some()) else {
         return false;
     };
-    let bytes: Vec<u8> = match base.get_entity().get_custom_data(NAMESPACE, STATE_KEY) {
-        Some(NbtTag::ByteArray(bytes)) => bytes.iter().map(|&b| b as u8).collect(),
-        _ => Vec::new(),
-    };
-    // SAFETY: the sink is valid for this call.
-    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    let emitted = base
+        .get_entity()
+        .with_custom_data(NAMESPACE, STATE_KEY, |tag| {
+            let slice: &[u8] = match tag {
+                NbtTag::ByteArray(bytes) => {
+                    // SAFETY: `i8` and `u8` have identical size and alignment (1).
+                    unsafe { std::slice::from_raw_parts(bytes.as_ptr().cast::<u8>(), bytes.len()) }
+                }
+                _ => &[],
+            };
+            // SAFETY: the sink is valid for this call and copies synchronously.
+            unsafe { (out.put)(out.ctx, 0, Str::new(slice)) };
+        })
+        .is_some();
+    if !emitted {
+        // SAFETY: the sink is valid for this call.
+        unsafe { (out.put)(out.ctx, 0, Str::new(&[])) };
+    }
     true
 }
 
@@ -4862,9 +4874,24 @@ unsafe extern "C" fn set_state(raw: EntityRef, state: Str) -> bool {
     if bytes.len() > MAX_STATE_BYTES || registered_kind(base).is_none() {
         return false;
     }
+    let entity = base.get_entity();
+    let unchanged = entity
+        .with_custom_data(NAMESPACE, STATE_KEY, |tag| match tag {
+            NbtTag::ByteArray(existing) => {
+                // SAFETY: `i8` and `u8` have identical size and alignment (1).
+                let existing_u8 = unsafe {
+                    std::slice::from_raw_parts(existing.as_ptr().cast::<u8>(), existing.len())
+                };
+                existing_u8 == bytes
+            }
+            _ => false,
+        })
+        .unwrap_or(false);
+    if unchanged {
+        return true;
+    }
     let bytes: Box<[i8]> = bytes.iter().map(|&b| b as i8).collect();
-    base.get_entity()
-        .set_custom_data(NAMESPACE, STATE_KEY, NbtTag::ByteArray(bytes));
+    entity.set_custom_data_preserving_host_tag(NAMESPACE, STATE_KEY, NbtTag::ByteArray(bytes));
     true
 }
 

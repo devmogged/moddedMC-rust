@@ -84,9 +84,7 @@ fn center(p: Pos) -> [f64; 3] {
     p.center()
 }
 fn water(world: World<'_>, p: Pos) -> bool {
-    world
-        .fluid_id(p)
-        .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"))
+    world.is_water(p)
 }
 fn wet(world: World<'_>, mob: Entity<'_>) -> bool {
     mob.water_contact().map_or_else(
