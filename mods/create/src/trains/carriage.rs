@@ -42,6 +42,8 @@ pub(super) struct Train {
     pub(super) operator: Option<[i8; 16]>,
     #[serde(rename = "Name", default = "super::train_names::default_component")]
     pub(super) name: String,
+    #[serde(skip)]
+    pub(super) driver_status: super::schedule_driver::DriverStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) stopped_at: Option<Selection>,
     #[serde(rename = "Derailed", default)]
@@ -414,6 +416,7 @@ impl Train {
             owner: None,
             operator: None,
             name: super::train_names::default_component(),
+            driver_status: Default::default(),
             stopped_at: None,
             derailed: false,
             fuel_ticks: 0,
@@ -520,6 +523,7 @@ impl Train {
             owner: Some(owner),
             operator: None,
             name: serde_json::json!({"translate": format!("block.{namespace}.{path}")}).to_string(),
+            driver_status: Default::default(),
             stopped_at: None,
             derailed: false,
             fuel_ticks: 0,

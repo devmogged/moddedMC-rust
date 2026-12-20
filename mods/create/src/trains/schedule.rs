@@ -1984,7 +1984,6 @@ impl Route {
 pub(super) struct ScheduleRunner {
     speed: f64,
     checked_saved_motion: bool,
-    driver_status: super::schedule_driver::DriverStatus,
     route: Option<Route>,
     revision: u64,
     retry_at: u64,
@@ -2232,13 +2231,11 @@ impl ScheduleRunner {
 
     fn stop_without_driver(
         &mut self,
-        world: World<'_>,
         train: &mut Train,
         time: u64,
         opposite: bool,
     ) -> (bool, bool) {
-        self.driver_status.observe(true, opposite);
-        self.driver_status.deliver(world, train);
+        train.driver_status.observe(true, opposite);
         self.route = None;
         self.speed = 0.0;
         self.retry_at = time.saturating_add(RETRY_TICKS);
@@ -2334,7 +2331,7 @@ impl ScheduleRunner {
         let crew = train.staffed_cabs(world);
         let require_driver = crew.has_station && train.portable_definition().is_none();
         if require_driver && crew.occupied == [false; 2] {
-            return self.stop_without_driver(world, train, time, false);
+            return self.stop_without_driver(train, time, false);
         }
         if self.route.is_none() {
             if !available {
@@ -2414,10 +2411,9 @@ impl ScheduleRunner {
         };
         if (require_driver || backwards) && !crew.occupied[usize::from(backwards)] {
             let opposite = backwards && crew.occupied[0];
-            return self.stop_without_driver(world, train, time, opposite);
+            return self.stop_without_driver(train, time, opposite);
         }
-        self.driver_status.observe(false, false);
-        self.driver_status.deliver(world, train);
+        train.driver_status.observe(false, false);
         let Some(route) = self.route.as_mut() else {
             return (false, false);
         };

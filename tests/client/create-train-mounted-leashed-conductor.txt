@@ -98,6 +98,8 @@ cmd execute if block 5 153 0 minecraft:air
 expect ^Test passed$
 cmd summon minecraft:pig 7.5 151 2.5 {NoAI:1b,PersistenceRequired:1b,Tags:["MountedLeashed"]}
 tick 160
+client assert_chat {"text":"Information about Train: Unnamed Train"}
+client assert_chat {"text":"Driver has gone missing"}
 cmd station 5 151 1
 expect Docked Carriages=1 WheelPoints=2 .*schedule$
 cmd station -6 151 1
@@ -114,6 +116,8 @@ client look_at {"pos":[5.5,153.2,0.75]}
 client-step 12 use {"ticks":1}
 cmd execute as @e[tag=MountedLeashed] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say mounted_ray_boarded_the_led_pig
 expect mounted_ray_boarded_the_led_pig$
+client-step 24 wait_ticks {"ticks":20}
+client assert_chat {"text":"A new driver has been found"}
 client screenshot {"name":"led-pig-on-assembled-carriage"}
 client disconnect
 restart

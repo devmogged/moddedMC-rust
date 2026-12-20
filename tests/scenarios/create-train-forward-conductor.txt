@@ -53,7 +53,7 @@ await-cmd 8 following entity data: && data get entity @e[tag=ForwardConductor,li
 await-cmd 8 No items were found && clear tester minecraft:lead 0
 bot look-at 2451.5 102.2 2449.5
 bot use-item main
-await 20 A new driver has been found
+await 20 create\.train\.status\.found_driver
 await-cmd 8 boarded_cab$ && execute as @e[tag=ForwardConductor] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say boarded_cab
 await-cmd 30 ^Track Station targets 2449 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450
 await-cmd 30 crew_at_red$ && execute as @e[tag=ForwardConductor] on vehicle if entity @s[x=2443,y=100,z=2448,dx=3,dy=4,dz=3] run say crew_at_red
@@ -85,10 +85,16 @@ wait 0.4
 bot input none
 bot expect riding none
 await 8 \[bot\] expect riding ok none
+# The relief driver boards while only the witness is online. The owner
+# should see that change even if the paid trip is finished before reconnect.
+bot quit
+await-cmd 10 owner_offline_for_relief$ && execute unless entity @a[name=tester] if entity @a[name=CrewObserver] run say owner_offline_for_relief
 cmd summon minecraft:pig 2445.5 101 2451.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ReliefConductor"]}
 cmd ride @e[tag=ReliefConductor,limit=1] mount @e[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}},limit=1]
-await 12 A new driver has been found
 await-cmd 30 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+reject create\.train\.status\.found_driver
+botstart tester
+await-all 20 \[bot\] joined as tester && create\.train\.status\.found_driver && create\.train\.unnamed
 cmd tp tester 2440.5 101 2451.5 180 35
 await 8 \[bot\] teleported to .*2440\.5.*2451\.5
 bot hotbar 7
