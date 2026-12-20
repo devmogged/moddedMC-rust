@@ -227,6 +227,31 @@ impl Endpoint {
             .map(|[x, y, z]| Pos { x, y, z })
     }
 
+    // Coordinates are only an address inside their dimension. Carried endpoints
+    // own their paid membership, not a reservation on their previous air space.
+    fn overlaps(&self, other: &Self) -> bool {
+        !self.carried
+            && !other.carried
+            && self.dimension == other.dimension
+            && self.positions().any(|p| other.positions().any(|q| p == q))
+    }
+
+    fn blocks_enrollment(&self, destination: &Self) -> bool {
+        // Preserve unrecognized future wire addresses while editing unrelated
+        // banks, but never authorize an endpoint against one as a dimension.
+        !crate::resource_id(&self.dimension) || self.overlaps(destination)
+    }
+
+    /// Visit an already-loaded dimension without loading a chunk on behalf of
+    /// a remote bank member. The existing local path works on older Hosts.
+    fn in_loaded_dimension(&self, local: World<'_>, visit: impl for<'a> FnOnce(World<'a>)) {
+        if local.dimension_id() == Some(self.dimension.as_str()) {
+            visit(local);
+        } else if let Ok(worlds) = moddedmc_api::content::loaded_worlds::require() {
+            let _ = worlds.with_world(&self.dimension, visit);
+        }
+    }
+
     fn admits(&self, world: World<'_>, pos: Pos) -> bool {
         world.dimension_id() == Some(self.dimension.as_str()) && self.positions().any(|p| p == pos)
     }
@@ -921,29 +946,31 @@ impl SharedBank {
     }
 
     fn refresh_peers(&self, world: World<'_>, origin: Pos, upgrades_changed: bool) {
-        let Some(dimension) = world.dimension_id() else {
-            return;
-        };
+        let source = world.dimension_id();
         for (&member, endpoint) in &self.bank().endpoints {
-            for pos in endpoint.positions() {
-                let mark = Mark {
-                    group: self.id,
-                    member,
-                };
-                if pos != origin
-                    && endpoint.dimension == dimension
-                    && live_marker(world, pos) == Some(mark)
-                {
-                    if upgrades_changed && member == self.id {
-                        crate::hopper_upgrades::changed(world, pos);
-                    }
-                    crate::pages::schedule_refresh(world, pos);
-                    if self.profile().is_limited() {
-                        crate::limited_visual::changed(world, pos);
-                    }
-                    world.update_comparator_output(pos);
-                }
+            if endpoint.carried {
+                continue;
             }
+            endpoint.in_loaded_dimension(world, |there| {
+                for pos in endpoint.positions() {
+                    let mark = Mark {
+                        group: self.id,
+                        member,
+                    };
+                    if (source != there.dimension_id() || pos != origin)
+                        && live_marker(there, pos) == Some(mark)
+                    {
+                        if upgrades_changed && member == self.id {
+                            crate::hopper_upgrades::changed(there, pos);
+                        }
+                        crate::pages::schedule_refresh(there, pos);
+                        if self.profile().is_limited() {
+                            crate::limited_visual::changed(there, pos);
+                        }
+                        there.update_comparator_output(pos);
+                    }
+                }
+            });
         }
     }
 }
@@ -1524,10 +1551,10 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             let member = archive.allocate()?;
             let bank = archive.banks.get_mut(&id)?;
             if !compatible(bank.profile, container.storage)
-                || bank.endpoints.values().any(|current| {
-                    current.dimension != endpoint.dimension
-                        || endpoint.positions().any(|p| current.admits(world, p))
-                })
+                || bank
+                    .endpoints
+                    .values()
+                    .any(|current| current.blocks_enrollment(&endpoint))
             {
                 return None;
             }
@@ -1910,6 +1937,28 @@ fn relocate(world: World<'_>, position: Pos, placement: CarriedPlacement) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn endpoint_occupancy_includes_dimension_and_preserves_future_wire_fences() {
+        let home = Endpoint {
+            carried: false,
+            dimension: "minecraft:overworld".into(),
+            position: [2, 80, 7],
+            partner: None,
+            height: 2,
+        };
+        let mut remote = home.clone();
+        remote.dimension = "minecraft:the_nether".into();
+        assert!(!home.blocks_enrollment(&remote));
+        remote.dimension = home.dimension.clone();
+        remote.position[1] += 1;
+        assert!(home.blocks_enrollment(&remote));
+        let mut portable = home.clone();
+        portable.carried = true;
+        assert!(!portable.blocks_enrollment(&remote));
+        portable.dimension = "!future|minecraft:overworld".into();
+        assert!(portable.blocks_enrollment(&remote));
+    }
 
     #[test]
     fn only_column_banks_hide_their_contents_and_geometry_from_single_tank_readers() {
