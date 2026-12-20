@@ -683,7 +683,7 @@ pub trait Sinks<K> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Step {
+pub(crate) enum Step {
     Completed,
     Running,
     Idle,
@@ -1243,25 +1243,39 @@ impl<K: Clone + PartialEq> Task<K> {
         let mut index = 0;
         while index < self.patterns.len() {
             let count = steps(&self.patterns[index]);
-            let mut result = Step::Idle;
+            let mut removed = false;
             for _ in 0..count {
-                match self.patterns[index].step(&mut self.internal, storage, sinks) {
+                match self.step_pattern(index, storage, sinks) {
                     Step::Completed => {
-                        result = Step::Completed;
+                        removed = true;
+                        changed = true;
                         break;
                     }
-                    Step::Running => result = Step::Running,
+                    Step::Running => changed = true,
                     Step::Idle => {}
                 }
             }
-            changed |= result != Step::Idle;
-            if result == Step::Completed {
-                let weight = self.patterns.remove(index).weight();
-                self.completed_weight = self.completed_weight.saturating_add(weight);
-            } else {
+            if !removed {
                 index += 1;
             }
         }
+        changed
+    }
+
+    /// One original pattern iteration, including its final weight and lifecycle.
+    /// A physical measured sink must settle this iteration before attempting another.
+    pub(crate) fn step_pattern(
+        &mut self,
+        index: usize,
+        storage: &mut dyn Storage<K>,
+        sinks: &mut dyn Sinks<K>,
+    ) -> Step {
+        let result = self.patterns[index].step(&mut self.internal, storage, sinks);
+        if result != Step::Completed {
+            return result;
+        }
+        let weight = self.patterns.remove(index).weight();
+        self.completed_weight = self.completed_weight.saturating_add(weight);
         if self.patterns.is_empty() {
             self.state = if self.internal.is_empty() {
                 TaskState::Completed
@@ -1269,7 +1283,7 @@ impl<K: Clone + PartialEq> Task<K> {
                 TaskState::ReturningInternalStorage
             };
         }
-        changed
+        result
     }
 
     fn return_internal(&mut self, storage: &mut dyn Storage<K>) -> bool {

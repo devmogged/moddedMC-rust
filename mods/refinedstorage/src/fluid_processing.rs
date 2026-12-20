@@ -4,7 +4,7 @@ use crate::{
     Runtime,
     autocrafting::{self, Resource},
     blocks, chaining_root, interface, loaded_node, network, sink_id, storage_policy,
-    task::{Layout, SinkDetails, SinkResult, Sinks, Storage, Task, TaskPattern, TaskState},
+    task::{Layout, SinkDetails, SinkResult, Sinks, Step, Storage, Task, TaskPattern, TaskState},
 };
 use moddedmc_api::{
     Pos,
@@ -323,7 +323,7 @@ impl SinkLocks {
 }
 
 struct Machines<'a, 'w> {
-    patterns: crate::Patterns<'w>,
+    patterns: &'a mut crate::Patterns<'w>,
     locks: SinkLocks,
     staged: &'a RefCell<Option<Staged>>,
     failed: &'a Flag<bool>,
@@ -575,62 +575,154 @@ pub(crate) fn tick(
     let Some(before) = world.entity_snapshot(site) else {
         return;
     };
-    let Ok(mut root) = fastnbt::from_bytes(&before.nbt) else {
+    let Ok(root) = fastnbt::from_bytes(&before.nbt) else {
         return;
     };
-    let Some(mut state) = autocrafting::Autocrafter::decode(&root) else {
+    let Some(state) = autocrafting::Autocrafter::decode(&root) else {
         return;
     };
-    for index in 0..state.tasks.len() {
-        if !uses_fluid(&state.tasks[index]) {
+    let mut frame = Frame {
+        api,
+        world,
+        net,
+        task_cell: Cell {
+            pos: site,
+            before,
+            after: Vec::new(),
+        },
+        state,
+        root,
+        providers: crate::patterns(api, world, net, false),
+    };
+    let mut index = 0;
+    while index < frame.state.tasks.len() {
+        if !uses_fluid(&frame.state.tasks[index]) {
+            index += 1;
             continue;
         }
+        let id = frame.state.tasks[index].id;
+        if frame.advance_task(index, steps).is_none() {
+            // A real settlement lost its exact preimage: never retry a debit.
+            return;
+        }
+        if frame
+            .state
+            .tasks
+            .get(index)
+            .is_some_and(|task| task.id == id)
+        {
+            index += 1;
+        }
+    }
+}
+
+/// During this single native callback each successful edit becomes the exact
+/// expected image for the next. Physical sink contents/locks are independently
+/// read and compared on every iteration; a failed compare ends the frame.
+struct Frame<'a, 'w> {
+    api: Runtime,
+    world: World<'w>,
+    net: &'a network::Network,
+    task_cell: Cell,
+    state: autocrafting::Autocrafter,
+    root: crate::settings::Compound,
+    providers: crate::Patterns<'w>,
+}
+
+impl Frame<'_, '_> {
+    fn advance_task(
+        &mut self,
+        index: usize,
+        steps: &mut dyn FnMut(&TaskPattern<Resource>) -> u32,
+    ) -> Option<()> {
+        let task = &self.state.tasks[index];
+        if task.state != TaskState::Running {
+            self.advance(index, None)?;
+            return Some(());
+        }
+        let id = task.id;
+        let mut slot = 0;
+        // Use the actual provider for each original pattern in task order.
+        // Finishing a pattern shifts the following pattern into its index.
+        while let Some(task) = self.state.tasks.get(index)
+            && task.id == id
+            && task.state == TaskState::Running
+            && let Some(pattern) = task.patterns.get(slot)
+        {
+            let count = steps(pattern);
+            let mut removed = false;
+            for _ in 0..count {
+                match self.advance(index, Some(slot))? {
+                    Step::Completed => {
+                        removed = true;
+                        break;
+                    }
+                    Step::Idle => break,
+                    Step::Running => {}
+                }
+            }
+            if !removed {
+                slot += 1;
+            }
+        }
+        Some(())
+    }
+
+    fn advance(&mut self, index: usize, pattern: Option<usize>) -> Option<Step> {
         let staged = RefCell::new(None);
         let failed = Flag::new(false);
         let mut stock = Stock {
-            api,
-            world,
-            net,
+            api: self.api,
+            world: self.world,
+            net: self.net,
             staged: &staged,
         };
         let mut machines = Machines {
-            patterns: crate::patterns(api, world, net, false),
+            patterns: &mut self.providers,
             locks: SinkLocks::default(),
             staged: &staged,
             failed: &failed,
         };
-        // A native admission covers one staged inventory operation. Remaining
-        // iterations naturally continue on subsequent eligible task ticks.
-        let mut once = |pattern: &TaskPattern<Resource>| steps(pattern).min(1);
-        let mut next = state.tasks[index].clone();
-        if !next.step(&mut stock, &mut machines, &mut once) || failed.get() {
-            continue;
+        let mut next = self.state.tasks[index].clone();
+        let result = if let Some(slot) = pattern {
+            next.step_pattern(slot, &mut stock, &mut machines)
+        } else if next.step(&mut stock, &mut machines, &mut |_| 0) {
+            Step::Running
+        } else {
+            Step::Idle
+        };
+        if failed.get() {
+            return None;
+        }
+        if result == Step::Idle {
+            return Some(result);
         }
         if next.state == TaskState::Completed {
-            state.tasks.remove(index);
+            self.state.tasks.remove(index);
         } else {
-            state.tasks[index] = next;
+            self.state.tasks[index] = next;
         }
-        let Some(lock_cells) = machines.locks.finish(site, &before, &mut state) else {
-            return;
-        };
-        if state.encode(&mut root).is_none() {
-            return;
+        let cell = &mut self.task_cell;
+        let locks = machines
+            .locks
+            .finish(cell.pos, &cell.before, &mut self.state)?;
+        self.state.encode(&mut self.root)?;
+        cell.after = fastnbt::to_bytes(&self.root).ok()?;
+        if !settle(self.api, self.world, cell, &locks, staged.into_inner()) {
+            return None;
         }
-        let Ok(after) = fastnbt::to_bytes(&root) else {
-            return;
-        };
-        let task = Cell {
-            pos: site,
-            before,
-            after,
-        };
-        settle(api, world, &task, &lock_cells, staged.into_inner());
-        return;
+        cell.before.nbt = std::mem::take(&mut cell.after);
+        Some(result)
     }
 }
 
-fn settle(api: Runtime, world: World<'_>, task: &Cell, locks: &[Cell], target: Option<Staged>) {
+fn settle(
+    api: Runtime,
+    world: World<'_>,
+    task: &Cell,
+    locks: &[Cell],
+    target: Option<Staged>,
+) -> bool {
     let mut edits: Vec<_> = std::iter::once(task)
         .chain(locks)
         .map(Cell::participant)
@@ -640,11 +732,11 @@ fn settle(api: Runtime, world: World<'_>, task: &Cell, locks: &[Cell], target: O
             if !edits.iter().any(|edit| edit.position == cell.pos) =>
         {
             edits.push(cell.participant());
-            if api.multi_entity_cas.compare(world, &edits)
-                && matches!(target, Some(Staged::Interface(_)))
-            {
+            let paid = api.multi_entity_cas.compare(world, &edits);
+            if paid && matches!(target, Some(Staged::Interface(_))) {
                 interface::menu::queue(world, cell.pos);
             }
+            paid
         }
         Some(Staged::Inventory {
             target,
@@ -653,8 +745,8 @@ fn settle(api: Runtime, world: World<'_>, task: &Cell, locks: &[Cell], target: O
             expected,
             moved,
         }) if !edits.iter().any(|edit| edit.position == target.pos) => {
-            if let Ok(native) = moddedmc_api::containers::require_ticking_mixed_item_transfer() {
-                let _ = native.compare_at(
+            moddedmc_api::containers::require_ticking_mixed_item_transfer().is_ok_and(|native| {
+                native.compare_at(
                     world,
                     target.pos,
                     target.face,
@@ -664,8 +756,8 @@ fn settle(api: Runtime, world: World<'_>, task: &Cell, locks: &[Cell], target: O
                     moved,
                     true,
                     &edits,
-                );
-            }
+                )
+            })
         }
         Some(Staged::Vessel {
             pos,
@@ -673,27 +765,21 @@ fn settle(api: Runtime, world: World<'_>, task: &Cell, locks: &[Cell], target: O
             state,
             id,
             amount,
-        }) if !edits.iter().any(|edit| edit.position == *pos) => {
-            let _ = api.mixed_fluid.compare(
-                world,
-                *pos,
-                *side,
-                *state,
-                None,
-                id,
-                &[],
-                *amount,
-                true,
-                &edits,
-            );
-        }
-        None if locks.is_empty() => {
-            let _ = world.compare_entity(task.pos, &task.before, &task.after);
-        }
-        None => {
-            let _ = api.multi_entity_cas.compare(world, &edits);
-        }
-        Some(_) => {}
+        }) if !edits.iter().any(|edit| edit.position == *pos) => api.mixed_fluid.compare(
+            world,
+            *pos,
+            *side,
+            *state,
+            None,
+            id,
+            &[],
+            *amount,
+            true,
+            &edits,
+        ),
+        None if locks.is_empty() => world.compare_entity(task.pos, &task.before, &task.after),
+        None => api.multi_entity_cas.compare(world, &edits),
+        Some(_) => false,
     }
 }
 

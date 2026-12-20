@@ -68,7 +68,7 @@ cmd tick step 2t
 wait 0.5
 cmd data get block 2 150 0 refinedstorage_interface.stock
 cmd data get block 1 150 0 refinedstorage_autocrafting.tasks[0]
-cmd execute if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:5000L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{fluid:"minecraft:water"},amount:5000L}]
+cmd execute if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:5000L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:0L} unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{fluid:"minecraft:water"},amount:5000L}]
 await 4 ^Test passed$
 bot quit
 stop
