@@ -1021,3 +1021,112 @@ pub(super) fn tick(world: World<'_>, now: u64) {
         }
     }
 }
+
+#[cfg(test)]
+mod inline_default_tests {
+    use super::*;
+
+    fn saved(id: &str, patch: Option<(&str, Value)>) -> Vec<u8> {
+        let mut fields = HashMap::from([
+            ("id".to_string(), Value::String(id.into())),
+            ("count".to_string(), Value::Int(1)),
+        ]);
+        if let Some((key, value)) = patch {
+            fields.insert(
+                "components".into(),
+                Value::Compound(HashMap::from([(key.into(), value)])),
+            );
+        }
+        fastnbt::to_bytes(&fields).unwrap()
+    }
+
+    fn inline(sound: &str, seconds: f32) -> Value {
+        Value::Compound(HashMap::from([
+            (
+                "sound_event".into(),
+                Value::Compound(HashMap::from([(
+                    "sound_id".into(),
+                    Value::String(sound.into()),
+                )])),
+            ),
+            ("length_in_seconds".into(), Value::Float(seconds)),
+        ]))
+    }
+
+    fn admitted(raw: &[u8]) -> bool {
+        accepts_disc(raw)
+    }
+
+    fn resolved(raw: &[u8]) -> Option<Song> {
+        song(raw)
+    }
+
+    #[test]
+    fn registered_inline_record_is_admitted_without_a_stack_patch() {
+        let record = saved("alexsmobs:music_disc_thime", None);
+        let original = record.clone();
+        assert!(admitted(&record));
+        assert_eq!(record, original);
+    }
+
+    #[test]
+    fn registered_inline_record_keeps_its_exact_sound_key_and_duration() {
+        let record = saved("alexsmobs:music_disc_thime", None);
+        assert_eq!(
+            resolved(&record),
+            Some(Song {
+                sound: "alexsmobs:music_disc_thime".into(),
+                ticks: 6_280,
+            }),
+        );
+    }
+
+    #[test]
+    fn explicit_inline_patch_overrides_the_registered_song() {
+        let record = saved(
+            "alexsmobs:music_disc_thime",
+            Some((
+                "minecraft:jukebox_playable",
+                inline("fixture:short_record", 0.75),
+            )),
+        );
+        assert!(admitted(&record));
+        assert_eq!(
+            resolved(&record),
+            Some(Song {
+                sound: "fixture:short_record".into(),
+                ticks: 15,
+            }),
+        );
+    }
+
+    #[test]
+    fn explicit_removal_does_not_fall_back_to_a_registered_song() {
+        let record = saved(
+            "alexsmobs:music_disc_thime",
+            Some((
+                "!minecraft:jukebox_playable",
+                Value::Compound(HashMap::new()),
+            )),
+        );
+        assert!(!admitted(&record));
+        assert_eq!(resolved(&record), None);
+    }
+
+    #[test]
+    fn regular_vanilla_record_and_unrelated_item_keep_existing_behavior() {
+        let record = saved("minecraft:music_disc_cat", None);
+        assert!(admitted(&record));
+        assert_eq!(
+            resolved(&record),
+            Some(Song {
+                sound: "minecraft:music_disc.cat".into(),
+                ticks: 3_700,
+            }),
+        );
+
+        let other = saved("alexsmobs:ordinary_item", None);
+        assert!(!admitted(&other));
+        assert_eq!(resolved(&other), None);
+    }
+}
