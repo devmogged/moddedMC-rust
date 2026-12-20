@@ -2608,6 +2608,15 @@ fn show_view(
     } else {
         None
     };
+    let display_name = (opened == Opened::AtBlock
+        && request.is_none()
+        && !deposit
+        && matches!(
+            role,
+            Role::Controller | Role::Grid | Role::CraftingGrid | Role::PatternGrid
+        ))
+    .then(|| device_title_component(&snapshot.nbt))
+    .flatten();
     let session = Session {
         owner: player.name().into(),
         owner_uuid: security_manager::player_uuid(player),
@@ -2666,11 +2675,11 @@ fn show_view(
         } else {
             monitor::access().to_vec()
         };
-        api.managed.open(
+        api.managed.open_with_display_name(
             player,
             api.matrix_kind,
             id,
-            &title,
+            (&title, display_name.as_deref()),
             ManagedSlots {
                 world,
                 access: &access,
@@ -2680,11 +2689,11 @@ fn show_view(
             || Some(slots),
         )
     } else {
-        api.menus.open(
+        api.menus.open_with_display_name(
             player,
             api.kind,
             id,
-            &title,
+            (&title, display_name.as_deref()),
             ActionSlots {
                 world,
                 access: &[Access {
@@ -5185,6 +5194,21 @@ fn loaded_node(api: Runtime, world: World<'_>, at: Pos) -> Result<Option<network
         }
         node
     }))
+}
+
+/// The released physical screen keeps the whole persisted display component, not
+/// just its literal text. Submenus and wireless remotes have their own titles.
+fn device_title_component(nbt: &[u8]) -> Option<Vec<u8>> {
+    let mut root: HashMap<String, fastnbt::Value> = fastnbt::from_bytes(nbt).ok()?;
+    let name = root.remove("CustomName")?;
+    match &name {
+        fastnbt::Value::String(s) if !s.is_empty() => {}
+        fastnbt::Value::Compound(c) if !c.is_empty() => {}
+        fastnbt::Value::List(parts) if !parts.is_empty() => {}
+        _ => return None,
+    }
+    let value = fastnbt::to_bytes(&HashMap::from([("title", name)])).ok()?;
+    (value.len() <= moddedmc_api::abi::MAX_MENU_VALIDITY_CONTEXT).then_some(value)
 }
 
 fn block_custom_name(nbt: &[u8]) -> Option<String> {

@@ -4,3 +4,13 @@ pub(crate) const BASIC_ENERGISER_IMPACT: f32 = 4.0;
 pub(crate) const GENERATOR_COIL_IMPACT: f32 = 24.0;
 pub(crate) const REINFORCED_ENERGISER_IMPACT: f32 = 32.0;
 pub(crate) const STIRLING_ENGINE_CAPACITY: f32 = 32.0;
+
+pub(crate) fn impact(path: &str) -> f32 {
+    match path.strip_prefix("create_new_age:").unwrap_or(path) {
+        "advanced_energiser" => ADVANCED_ENERGISER_IMPACT,
+        "basic_energiser" => BASIC_ENERGISER_IMPACT,
+        "generator_coil" => GENERATOR_COIL_IMPACT,
+        "reinforced_energiser" => REINFORCED_ENERGISER_IMPACT,
+        _ => 0.0,
+    }
+}

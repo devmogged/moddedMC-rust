@@ -320,6 +320,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     snowing_at,
     ring_bell,
     entity_ticking,
+    state_light_emission,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -13456,6 +13457,25 @@ unsafe extern "C" fn can_support_center(raw: WorldRef, pos: Pos, face: u8) -> i3
     world
         .center_support_if_loaded(&pos, face, true)
         .map_or(-1, i32::from)
+}
+
+extern "C" fn state_light_emission(state: u32) -> i32 {
+    BlockStateId::from_runtime_id(state).map_or(-1, |id| i32::from(id.to_state().luminance))
+}
+
+#[test]
+fn native_emission_distinguishes_states_of_the_same_block() {
+    // SAFETY: the static selectors are readable for the whole call.
+    let unlit = unsafe { state("minecraft:redstone_lamp[lit=false]".into()) };
+    // SAFETY: the static selector is readable for the whole call.
+    let lit = unsafe { state("minecraft:redstone_lamp[lit=true]".into()) };
+    // SAFETY: the static selector is readable for the whole call.
+    let stone = unsafe { state("minecraft:stone".into()) };
+    assert_ne!(unlit, lit);
+    assert_eq!(state_light_emission(unlit), 0);
+    assert_eq!(state_light_emission(lit), 15);
+    assert_eq!(state_light_emission(stone), 0);
+    assert_eq!(state_light_emission(u32::MAX), -1);
 }
 
 /// Writes the selector `state` parses back: content properties in their stored order, vanilla

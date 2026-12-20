@@ -319,7 +319,7 @@ pub(super) fn linked_cursor(mut tank: Tank, item: &Compound) -> Option<super::Li
     let (lane, edit) = [1, 0].into_iter().find_map(|lane| {
         Some((
             lane,
-            plan(item, lane, &tank.fluid, tank.amount, tank.tier.capacity(1))?,
+            plan(item, lane, &tank.fluid, tank.amount, tank.capacity(1))?,
         ))
     })?;
     let insert = lane == 0;
@@ -395,13 +395,7 @@ fn exchange_linked(world: World<'_>, pos: Pos, lane: usize) -> Option<()> {
     }
     let mut tank = Tank::read(bank.data())?;
     let mut slots = read(&tank.data)?;
-    let (fluid, amount) = next_queue(
-        &mut slots,
-        lane,
-        &tank.fluid,
-        tank.amount,
-        tank.tier.capacity(1),
-    )?;
+    let (fluid, amount) = next_queue(&mut slots, lane, &tank.fluid, tank.amount, tank.capacity(1))?;
     if tank.exchange(&fluid, amount, lane == 0) != amount {
         return None;
     }

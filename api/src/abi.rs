@@ -2376,6 +2376,9 @@ pub struct BlockWorldV1 {
     pub ring_bell: unsafe extern "C" fn(WorldRef, Pos, u32, u8) -> bool,
     /// Whether the chunk is both loaded and active for entity simulation. Does not load chunks.
     pub entity_ticking: unsafe extern "C" fn(WorldRef, Pos) -> bool,
+    /// Light emitted by the registered logical block state, before any propagation.
+    /// Returns 0..=15, or -1 for an invalid or unavailable state id.
+    pub state_light_emission: unsafe extern "C" fn(u32) -> i32,
 }
 
 #[test]
@@ -9590,6 +9593,8 @@ pub struct MobAiV1 {
     pub move_control_has_wanted: unsafe extern "C" fn(EntityRef) -> i32,
     /// Add a transient native climbable state on a registered mob.
     pub set_climbing: unsafe extern "C" fn(EntityRef, bool) -> bool,
+    /// Native DefaultRandomPos.getPosAway using the real mob and supplied threat center.
+    pub random_ground_away: unsafe extern "C" fn(EntityRef, i32, i32, Vec3, *mut Vec3) -> bool,
 }
 
 #[repr(u8)]
@@ -10676,6 +10681,28 @@ const _: () = {
     );
 };
 
+/// Rich display titles for ordinary action and managed menus. This suffix adds
+/// no slot access or action; the same open request and controls are required.
+#[repr(C)]
+pub struct InventoryMenuV1DisplayNames {
+    pub base: InventoryMenuV1RouteFilter,
+    pub open_named_actions: unsafe extern "C" fn(
+        *const InventoryMenuOpen,
+        WorldRef,
+        *const InventoryMenuControl,
+        usize,
+        Str,
+    ) -> bool,
+    pub open_named_managed: unsafe extern "C" fn(*const InventoryMenuManagedOpen, Str) -> bool,
+}
+
+const _: () = {
+    assert!(
+        std::mem::offset_of!(InventoryMenuV1DisplayNames, open_named_actions)
+            == std::mem::size_of::<InventoryMenuV1RouteFilter>()
+    );
+};
+
 pub const INVENTORY_MENU_MANAGED_CATALOGUE: &str = "moddedmc:inventory_menu_managed_catalogue";
 
 /// Read-only catalogue controls alongside real slots on an existing managed view.
@@ -10856,6 +10883,42 @@ const _: () = {
     assert!(offset_of!(WorldPointsV1, beacon_beam) == 2 * size_of::<usize>());
     assert!(size_of::<WorldPointsV1>() == 3 * size_of::<usize>());
     assert!(size_of::<BeaconBeamSection>() == 8);
+};
+
+/// A currently loaded position and its exact registered logical block state.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoadedBlockMatch {
+    pub pos: Pos,
+    pub state: u32,
+}
+
+/// Append-only WorldPoints 1 extension; old Consumers can still read its base.
+#[repr(C)]
+pub struct WorldPointsV1LoadedBlocks {
+    pub base: WorldPointsV1,
+    /// Exact registered state ids within a loaded spherical radius <=32.
+    /// Up to 64 distinct selectors and 4096 results. False for invalid inputs,
+    /// an unavailable world or excess results; in that case no sink is called.
+    pub match_loaded_blocks: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u32,
+        *const u32,
+        usize,
+        usize,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, LoadedBlockMatch),
+    ) -> bool,
+}
+
+const _: () = {
+    use std::mem::{offset_of, size_of};
+    assert!(offset_of!(WorldPointsV1LoadedBlocks, base) == 0);
+    assert!(
+        offset_of!(WorldPointsV1LoadedBlocks, match_loaded_blocks) == size_of::<WorldPointsV1>()
+    );
+    assert!(size_of::<LoadedBlockMatch>() == 16);
 };
 
 pub const WORLDGEN_LOOKUP: &str = "moddedmc:worldgen_lookup";

@@ -75,6 +75,8 @@ pub(super) struct Carriage {
     flywheel_angle: f32,
     #[serde(skip)]
     running_angles: [f32; 2],
+    #[serde(skip)]
+    belt_motion: [f32; 2],
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     seats: Vec<TrainSeat>,
     #[serde(skip)]
@@ -330,6 +332,7 @@ impl Train {
                 assembly_direction: Some(direction),
                 flywheel_angle: 0.0,
                 running_angles: [0.0; 2],
+                belt_motion: [0.0; 2],
                 seats,
                 previous_dock_frame: None,
                 previous_actor_frame: None,
@@ -435,6 +438,7 @@ impl Train {
                 assembly_direction: None,
                 flywheel_angle: 0.0,
                 running_angles: [0.0; 2],
+                belt_motion: [0.0; 2],
                 seats: Vec::new(),
                 previous_dock_frame: None,
                 previous_actor_frame: None,
@@ -913,6 +917,8 @@ impl Train {
                 definition.wheel_angle(carriage.flywheel_angle, travelled)
             } else {
                 bogey_visuals::advance_angles(&mut carriage.running_angles, travelled);
+                carriage.belt_motion =
+                    bogey_visuals::advance_belt(carriage.belt_motion[0], travelled);
                 carriage.assembly_direction.map_or(0.0, |direction| {
                     flywheel_angle(carriage.flywheel_angle, direction, travelled)
                 })
@@ -1198,7 +1204,10 @@ impl Carriage {
     /// Wheel heading is expressed in world space; pitch must first rotate around
     /// the transverse axis of the original structure, which can face either way.
     fn incline(&self) -> Option<(u8, f32)> {
-        let pitch = self.frame?.pitch;
+        self.local_incline(self.frame?.pitch)
+    }
+
+    fn local_incline(&self, pitch: f32) -> Option<(u8, f32)> {
         if pitch == 0.0 {
             return None;
         }
@@ -1232,6 +1241,34 @@ impl Carriage {
             },
             translation,
         )
+    }
+
+    /// A two-bogey body follows the chord between its pivots. Each standard
+    /// truck instead faces the line between its *own* wheel points. As in
+    /// translateBogey, keep the pivot attached to the body, then undo the
+    /// body's angles and apply that truck's local pitch and world yaw.
+    fn bogey_transform(
+        &self,
+        graph: &TrackGraph,
+        body: StructureTransform,
+        translation: [f32; 3],
+        local: [i32; 3],
+    ) -> Option<(StructureTransform, [f32; 3])> {
+        if self.wheels.len() != 2 || self.frame.is_none() {
+            return None;
+        }
+        let wheels = self.wheels.get(usize::from(local != [0; 3]))?;
+        let pose = self.relocated_frame(graph, std::slice::from_ref(wheels))?;
+        let truck = StructureTransform {
+            angle: pose.yaw,
+            incline: self.local_incline(pose.pitch),
+            ..body
+        };
+        let pivot = local.map(|c| f64::from(c) + 0.5);
+        let fixed = body.physical_frame(translation).to_world(pivot);
+        let projected = truck.physical_frame(translation).to_world(pivot);
+        let shift = std::array::from_fn(|i| translation[i] + (fixed[i] - projected[i]) as f32);
+        Some((truck, shift))
     }
 
     pub(super) fn mounted_cab(&self, local: [i32; 3]) -> Option<MountedCab> {
@@ -1441,6 +1478,12 @@ impl CarriageDisplays {
             .animate_docked_doors(world, &carriage.blocks, frame, translation);
     }
 
+    pub(super) fn belt_moving(&self) -> bool {
+        self.bogeys
+            .as_ref()
+            .is_some_and(|bogeys| bogeys.iter().any(BogeyDisplay::belt_moving))
+    }
+
     pub(super) fn mount_changed(&self, mount: Option<i32>) -> bool {
         self.portable.mount_changed(mount)
     }
@@ -1451,6 +1494,7 @@ impl CarriageDisplays {
         carriage: &Carriage,
         moving: bool,
         mount: Option<i32>,
+        graph: Option<&TrackGraph>,
     ) {
         let (frame, translation) = carriage.transform();
         if let Some(id) = &carriage.portable {
@@ -1489,7 +1533,19 @@ impl CarriageDisplays {
                 .collect()
         });
         for bogey in bogeys {
-            bogey.show(world, frame, translation, carriage.running_angles);
+            let (truck, shift) = graph
+                .and_then(|g| carriage.bogey_transform(g, frame, translation, bogey.local))
+                .unwrap_or((frame, translation));
+            bogey.show(
+                world,
+                truck,
+                shift,
+                carriage.running_angles,
+                [
+                    carriage.belt_motion[0],
+                    if moving { carriage.belt_motion[1] } else { 0.0 },
+                ],
+            );
         }
     }
 

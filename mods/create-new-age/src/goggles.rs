@@ -300,7 +300,7 @@ fn rows(world: World<'_>, context: &Context) -> Option<Vec<Value>> {
             kinetic(
                 &mut out,
                 false,
-                f64::from(crate::energising::IMPACTS[tier]) * rpm(),
+                f64::from(crate::release_stress::impact(id)) * rpm(),
             );
         }
         "basic_motor" | "advanced_motor" | "reinforced_motor" => {

@@ -1,0 +1,42 @@
+# Real 2.0.2 Vesper combat and raised shield, with authored starting actors.
+# The separate native scenario verifies naturally born intact-roof ambush.
+seed 12345
+area 1024 215 1024 1055 236 1039
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+tick 30
+cmd execute if loaded 1033 216 1031
+expect ^Test passed$
+cmd fill 1025 215 1025 1054 215 1038 minecraft:smooth_stone
+cmd fill 1026 216 1026 1053 236 1037 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1032.5 216 1030.5 270 0
+client wait_position {"pos":[1032.5,216,1030.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+cmd summon alexscaves:vesper 1038.5 216 1030.5 {Tags:["stock_vesper"],PersistenceRequired:1b,NoAI:1b}
+client-step 8 wait_ticks {"ticks":4}
+cmd data merge entity @e[tag=stock_vesper,limit=1] {NoAI:0b}
+# The Survival player physically walks toward the live attacker.
+client-step 22 move {"direction":"forward","ticks":16}
+tick 45
+client assert_sound {"id":"alexscaves:vesper_scream","since_tick":0}
+client assert_sound {"id":"alexscaves:vesper_flap","since_tick":0}
+cmd data get entity TestClient Health
+expect data: (?:17|14|11)(?:\.0)?f$
+cmd execute if entity @e[tag=stock_vesper,nbt={NoGravity:1b}]
+expect ^Test passed\. Count: 1$
+cmd execute at TestClient run tp TestClient ~ ~ ~ facing entity @e[tag=stock_vesper,limit=1] eyes
+client screenshot {"name":"vesper-in-flight-after-survival-pursuit"}
+cmd kill @e[tag=stock_vesper]
+client assert_no_render_errors
+stop

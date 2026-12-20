@@ -291,7 +291,7 @@
   "bogey/drive_belt": {
     "obj": "create:models/block/track/bogey/bogey_drive_belt.obj",
     "textures": {
-      "Belts": "create:textures/block/bogey/belt.png"
+      "Belts": "create:textures/block/bogey/belt_scroll.png"
     }
   },
   "bogey/shaft": "create:block/shaft",

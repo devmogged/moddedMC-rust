@@ -40,6 +40,11 @@ await 8 Destination selected
 cmd tp tester 2451.5 101 2451.5 180 35
 await 8 \[bot\] teleported to .*2451\.5.*2451\.5
 bot use 2451 100 2450
+# Front bogey inclines before its trailing partner reaches the curve.
+await-cmd 35 The game is frozen && execute if entity @e[type=minecraft:item_display,tag=front_truck_frame,x=2429.8,y=99,z=2448,dx=0.8,dy=6,dz=3] run tick freeze
+await-cmd 8 entity data: -0\.0*[1-9][0-9]*f$ && data get entity @e[tag=front_truck_frame,limit=1] transformation.left_rotation[2]
+await-cmd 8 entity data: -?0(?:\.0+)?f$ && data get entity @e[tag=trailing_truck_frame,limit=1] transformation.left_rotation[2]
+cmd tick unfreeze
 # Stop on the actual grade, not a timed guess or a parked departure. The
 # carriage's real bogey and body renderers are already on the incline.
 await-cmd 35 The game is frozen && execute if entity @e[type=minecraft:item_display,x=2427,y=99,z=2448,dx=5,dy=8,dz=3,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run tick freeze
@@ -50,11 +55,20 @@ await-cmd 8 entity data: -?0\.0*[1-9][0-9]*f$ && data get entity @e[type=minecra
 bot quit
 stop
 start
+# A new server does not inherit the console tick freeze. Keep the resumed
+# train still until the real receiver BEs and the landing station have loaded.
+cmd tick freeze
 botstart tester
 await 25 \[bot\] joined as tester
 cmd tp tester 2428.5 106 2454.5 180 15
+await-cmd 25 ^Test passed && execute if data block 2428 103 2452 {id:"minecraft:barrel"} if data block 2428 104 2452 {id:"minecraft:barrel"} if data block 2428 105 2452 {id:"minecraft:barrel"} if data block 2428 106 2452 {id:"minecraft:barrel"}
+await-cmd 25 Track Station targets 2411 104 2449 Connected && station 2412 104 2450
 cmd tick unfreeze
 await-cmd 50 Docked Carriages=1 WheelPoints=4 Schedule complete$ && station 2412 104 2450
+await-cmd 8 (block data:|No data was found|has the following block data) && data get block 2428 103 2452 Items
+await-cmd 8 (block data:|No data was found|has the following block data) && data get block 2428 104 2452 Items
+await-cmd 8 (block data:|No data was found|has the following block data) && data get block 2428 105 2452 Items
+await-cmd 8 (block data:|No data was found|has the following block data) && data get block 2428 106 2452 Items
 await-cmd 8 \bgrade_paid_the_pitched_receivers$ && execute if data block 2428 103 2452 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{GradeCargo:71}}}]} if data block 2428 104 2452 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{GradeCargo:71}}}]} unless data block 2428 105 2452 Items[0] unless data block 2428 106 2452 Items[0] run say grade_paid_the_pitched_receivers
 # Land the same funded freight on a flat upper platform after the cold climb.
 cmd tp tester 2412.5 105 2451.5 180 35

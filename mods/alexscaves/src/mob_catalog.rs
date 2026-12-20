@@ -61,7 +61,8 @@ pub(crate) fn move_control(
         crate::aquatic_life::RADGILL => crate::aquatic_goals::acid_move(world, mob, wanted),
         crate::aquatic_life::SWEETISH => crate::aquatic_goals::vertical_move(mob, wanted, 0.7, 10.),
         crate::deep_one_mage::ID => crate::deep_one_mage::move_control(mob, wanted),
-        crate::underzealot::VESPER => crate::forlorn_spawns::vesper_is_roosting(mob),
+        crate::underzealot::VESPER => crate::vesper::move_control(mob, wanted),
+        crate::underzealot::GLOOMOTH => crate::gloomoth_light::steer(mob, wanted),
         crate::hullbreaker::ID => crate::aquatic_goals::vertical_move(mob, wanted, 0.7, 30.),
         crate::deep_one_combat::ID | crate::deep_one_knight::ID
             if mob.water_contact().is_some_and(|water| water.0) =>
@@ -128,6 +129,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::forsaken::require(content)?;
     crate::watcher::require(content)?;
     crate::corrodent::require(content)?;
+    crate::vesper::require(content)?;
     crate::gammaroach::require(content)?;
     crate::gumbeeper::require(content)?;
     crate::candy_spawns::require(content)?;
@@ -150,6 +152,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::forsaken::register(registry)?;
     crate::watcher::register(registry)?;
     crate::corrodent::register(registry)?;
+    crate::vesper::register(registry)?;
     crate::gammaroach::register(registry, natural_spawn)?;
     crate::gumbeeper::register(registry)?;
     crate::candy_spawns::register(registry, natural_spawn)?;

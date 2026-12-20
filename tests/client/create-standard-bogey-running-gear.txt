@@ -73,7 +73,9 @@ client-step 10 assert_display_mesh {"pos":[11,151,1],"model":"create:moddedmc/pa
 client-step 10 assert_display_mesh {"pos":[11,151,1],"model":"create:moddedmc/parts/bogey/large","display_radius":4,"count":1,"layers":[{"texture":"create:textures/block/bogey/frame.png","quads":45,"full_bright":false},{"texture":"create:textures/block/bogey/piston.png","quads":94,"full_bright":false},{"texture":"create:textures/block/bogey/wheel.png","quads":42,"full_bright":false}]}
 client-step 10 assert_display_mesh {"pos":[11,151,1],"model":"create:moddedmc/parts/bogey/small_wheels","display_radius":4,"count":2,"layers":[{"texture":"create:textures/block/axis.png","quads":16,"full_bright":false},{"texture":"create:textures/block/axis_top.png","quads":4,"full_bright":false},{"texture":"create:textures/block/bogey/wheel.png","quads":256,"full_bright":false}]}
 client-step 10 assert_display_mesh {"pos":[11,151,1],"model":"create:moddedmc/parts/bogey/large_wheels","display_radius":4,"count":1,"layers":[{"texture":"create:textures/block/bogey/wheel.png","quads":352,"full_bright":false}]}
-client-step 10 assert_display_mesh {"pos":[11,151,1],"model":"create:moddedmc/parts/bogey/drive_belt","display_radius":4,"count":1,"layers":[{"texture":"create:textures/block/bogey/belt.png","quads":44,"full_bright":false}]}
+client-step 10 assert_display_mesh {"pos":[11,151,1],"model":"create:moddedmc/parts/bogey/drive_belt","display_radius":4,"count":1,"layers":[{"texture":"create:textures/block/bogey/belt_scroll.png","quads":44,"full_bright":false}]}
+cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/drive_belt"}}}] item.components."minecraft:custom_data"."moddedmc:display_sheet".phase_clock.step
+expect entity data: -?0(?:\.0+)?f$
 client-step 10 assert_display_mesh {"pos":[11,151,1],"model":"create:moddedmc/parts/bogey/drive_piston","display_radius":4,"count":1,"layers":[{"texture":"create:textures/block/bogey/piston.png","quads":152,"full_bright":false}]}
 client-step 10 assert_display_mesh {"pos":[11,151,1],"model":"create:moddedmc/parts/bogey/drive_pin","display_radius":4,"count":1,"layers":[{"texture":"create:textures/block/bogey/piston.png","quads":20,"full_bright":false}]}
 client screenshot {"name":"two-paid-bogeys-with-mounted-running-gear"}
@@ -87,13 +89,25 @@ expect running_gear_driver_mounted$
 cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small_wheels"}}}] transformation.left_rotation[0]
 expect entity data: -?0(\.0+)?f$
 client key_press {"mapping":"key.forward","phase":"hold"}
+client-step 10 assert_display_mesh {"pos":[11,151,1],"model":"create:moddedmc/parts/bogey/drive_belt","uv_ticks":9,"display_radius":8,"count":1,"layers":[{"texture":"create:textures/block/bogey/belt_scroll.png","quads":44,"full_bright":false}]}
 client-step 26 assert_item_display_interpolation {"models":["create:moddedmc/parts/bogey/large_wheels"],"ticks":22}
 cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small_wheels"}}}] transformation.left_rotation[0]
 expect entity data: -?0\.[0-9]*[1-9][0-9]*f$
+cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/drive_belt"}}}] item.components."minecraft:custom_data"."moddedmc:display_sheet".phase_clock.step
+expect entity data: -[1-9][0-9]*(?:\.[0-9]+)?f$
 client key_press {"mapping":"key.forward","phase":"release"}
 tick 5
 cmd data get entity TestClient Pos
 cmd execute if entity @a[name=TestClient,x=-14,y=151,z=0.6,dx=21.5,dy=6,dz=1.4] run say running_gear_train_departed
 expect running_gear_train_departed$
+# Braking freezes the actual texture input rather than letting a wall clock keep it moving.
+tick 50
+cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/drive_belt"}}}] item.components."minecraft:custom_data"."moddedmc:display_sheet".phase_clock.step
+expect entity data: -?0(?:\.0+)?f$
+client key_press {"mapping":"key.back","phase":"hold"}
+tick 12
+cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/drive_belt"}}}] item.components."minecraft:custom_data"."moddedmc:display_sheet".phase_clock.step
+expect entity data: [1-9][0-9]*(?:\.[0-9]+)?f$
+client key_press {"mapping":"key.back","phase":"release"}
 client assert_no_render_errors
 stop

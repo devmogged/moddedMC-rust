@@ -237,7 +237,7 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
                                     base: abi::InventoryMenuV1Validity {
                                         base: abi::InventoryMenuV1Actions {
                                             base: abi::InventoryMenuV1 {
-                                                size: size_of::<abi::InventoryMenuV1RouteFilter>(),
+                                                size: size_of::<abi::InventoryMenuV1DisplayNames>(),
                                                 register: stage_kind,
                                                 open,
                                                 restore_matching,
@@ -292,9 +292,13 @@ const RESULT_MENU: abi::InventoryMenuV1ResultActions = abi::InventoryMenuV1Resul
     action_quick_move,
 };
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1RouteFilter = abi::InventoryMenuV1RouteFilter {
-    base: RESULT_MENU,
-    restrict_routes: managed::restrict_routes,
+pub static INVENTORY_MENU: abi::InventoryMenuV1DisplayNames = abi::InventoryMenuV1DisplayNames {
+    base: abi::InventoryMenuV1RouteFilter {
+        base: RESULT_MENU,
+        restrict_routes: managed::restrict_routes,
+    },
+    open_named_actions,
+    open_named_managed: managed::open_named,
 };
 
 pub static MANAGED_CATALOGUE: abi::InventoryMenuManagedCatalogueV1 =
@@ -338,6 +342,86 @@ fn menu_title(title: &str) -> TextComponent {
         return TextComponent::text(label.to_owned()).insertion(format!("{SCREEN}{layout}"));
     }
     TextComponent::text(title.to_owned())
+}
+
+// Invalid as a resource identifier: even an older companion treats this optional
+// layout as absent rather than interpreting the player's visible text as a layout.
+const DISPLAY_NAME_MARKER: &str = "moddedmc:screen/!display";
+
+/// A device's saved name is display data, never the native layout marker.
+/// Preserve its styling/translation while stripping actions even in children.
+fn display_name(raw: Str) -> Option<TextComponent> {
+    if raw.ptr.is_null() || raw.len == 0 || raw.len > abi::MAX_MENU_VALIDITY_CONTEXT {
+        return None;
+    }
+    // SAFETY: the open call borrows this checked, bounded NBT field.
+    let mut root = crate::content::read_nbt(unsafe { raw.bytes() })?;
+    let mut title = root.child_tags.remove("title")?;
+    strip_title_interactions(&mut title);
+    Some(
+        TextComponent::empty()
+            .insertion(DISPLAY_NAME_MARKER.to_owned())
+            .add_child(TextComponent::from_nbt(&title)),
+    )
+}
+
+fn strip_title_interactions(tag: &mut pumpkin_nbt::tag::NbtTag) {
+    use pumpkin_nbt::tag::NbtTag;
+    match tag {
+        NbtTag::Compound(value) => {
+            for key in [
+                "insertion",
+                "click_event",
+                "hover_event",
+                "clickEvent",
+                "hoverEvent",
+            ] {
+                value.child_tags.remove(key);
+            }
+            value
+                .child_tags
+                .values_mut()
+                .for_each(strip_title_interactions);
+        }
+        NbtTag::List(parts) => parts.iter_mut().for_each(strip_title_interactions),
+        _ => {}
+    }
+}
+
+#[test]
+fn device_title_keeps_visual_children_but_not_layout_or_input_actions() -> Result<(), &'static str>
+{
+    use pumpkin_nbt::{NbtCompound, tag::NbtTag};
+
+    let mut suffix = NbtCompound::new();
+    suffix.put_string("text", "Hall".to_owned());
+    suffix.put_byte("bold", 1);
+    suffix.put_string(
+        "insertion",
+        "moddedmc:screen/moddedmc:search_status_47".to_owned(),
+    );
+    let mut click = NbtCompound::new();
+    click.put_string("action", "suggest_command".to_owned());
+    click.put_string("command", "/help".to_owned());
+    suffix.put_compound("click_event", click);
+    let mut named = NbtCompound::new();
+    named.put_string("text", "Ore ".to_owned());
+    named.put_string("color", "aqua".to_owned());
+    named.put_list("extra", vec![NbtTag::Compound(suffix)]);
+    let mut root = NbtCompound::new();
+    root.put_compound("title", named);
+    let bytes = Nbt::from(root).write_canonical();
+    let title = display_name(Str::new(&bytes)).ok_or("expected valid title")?;
+    assert_eq!(
+        title.0.style.insertion.as_deref(),
+        Some(DISPLAY_NAME_MARKER)
+    );
+    let visual = &title.0.extra[0];
+    assert!(visual.style.color.is_some());
+    assert_eq!(visual.extra[0].style.bold, Some(true));
+    assert!(visual.extra[0].style.insertion.is_none());
+    assert!(visual.extra[0].style.click_event.is_none());
+    Ok(())
 }
 
 fn is_gamemaster(player: &dyn InventoryPlayer) -> bool {
@@ -510,6 +594,26 @@ unsafe extern "C" fn open_with_actions(
     controls: *const abi::InventoryMenuControl,
     count: usize,
 ) -> bool {
+    open_actions_impl(request, world, controls, count, None)
+}
+
+unsafe extern "C" fn open_named_actions(
+    request: *const abi::InventoryMenuOpen,
+    world: abi::WorldRef,
+    controls: *const abi::InventoryMenuControl,
+    count: usize,
+    name: Str,
+) -> bool {
+    open_actions_impl(request, world, controls, count, display_name(name))
+}
+
+fn open_actions_impl(
+    request: *const abi::InventoryMenuOpen,
+    world: abi::WorldRef,
+    controls: *const abi::InventoryMenuControl,
+    count: usize,
+    name: Option<TextComponent>,
+) -> bool {
     if world.is_null() || count > 54 || (count != 0 && controls.is_null()) {
         return false;
     }
@@ -521,7 +625,7 @@ unsafe extern "C" fn open_with_actions(
     };
     // SAFETY: the caller borrows the request for the duration of this call.
     unsafe { request.as_ref() }
-        .is_some_and(|request| open_menu(request, Some(world), controls, None, None, None, None))
+        .is_some_and(|request| open_menu(request, Some(world), controls, None, None, None, name))
 }
 
 unsafe extern "C" fn open_validated(
