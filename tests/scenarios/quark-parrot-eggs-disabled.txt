@@ -15,6 +15,8 @@ cmd give tester quark:egg_parrot_yellow_blue
 await 5 Unknown item
 cmd give tester quark:egg_parrot_gray
 await 5 Unknown item
+cmd advancement grant tester only quark:content/throw_parrot_egg
+await 5 Unknown advancement
 cmd give tester minecraft:egg
 await-cmd 6 ^Found 1 matching item && clear tester minecraft:egg 0
 reject (?i)panicked|trapped|failed to register|\[bot\] error

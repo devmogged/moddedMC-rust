@@ -602,6 +602,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Verify remaining optional viewer integrations and compatibility with third-party menus when installed (#2697, #63)
 
 ## Quark
+- [ ] Earn the Just the Parrots advancement on a successful parrot egg throw; disabling the module removes the advancement.
 - [ ] Throw the five colored parrot eggs from either hand and hatch the matching parrot at the projectile position and yaw with an initial age of -24,000.
   - The current native egg-spawn operation centers the hatch on the impact block; the 26.3 parrot does not restore a negative age from egg data.
 - [ ] Feed a tamed parrot its tagged food to start its configurable laying timer; after its loaded ticks elapse it lays an egg of its own or a randomly chosen color.

@@ -11,11 +11,11 @@
     },
     "title": {
       "translate": "advancements.quark.throw_parrot_egg.title",
-      "fallback": "A Colorful Arrival"
+      "fallback": "Just the Parrots"
     },
     "description": {
       "translate": "advancements.quark.throw_parrot_egg.description",
-      "fallback": "Throw a parrot egg."
+      "fallback": "Feed Beetroot Seeds to a Parrot and toss the egg it lays"
     },
     "frame": "goal",
     "show_toast": true,
