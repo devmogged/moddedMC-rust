@@ -1,4 +1,5 @@
 {
+  "dual_tool_wood_blocks": ["cuckoo_clock", "mysterious_cuckoo_clock"],
   "fixed_tripwire_blocks": ["cart_assembler"],
   "textures": [
     "textures/misc/relocation_line.png"

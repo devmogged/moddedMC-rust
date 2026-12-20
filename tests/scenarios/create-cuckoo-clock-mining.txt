@@ -1,0 +1,106 @@
+# Both release clocks, both standard tools, and a vanilla control. Actual placed stacks and drops.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1020 1020 1038 1038
+await-cmd 40 ^Test passed$ && execute if loaded 1028 150 1028
+cmd fill 1019 149 1019 1039 149 1038 minecraft:stone
+cmd fill 1019 150 1019 1039 155 1038 minecraft:air
+botstart ClockMiner
+await 45 \[bot\] joined as ClockMiner
+bot physics manual
+cmd gamemode survival ClockMiner
+cmd tp ClockMiner 1023.5 150 1025.5 0 0
+await 15 \[bot\] teleported to .*1023\.5.*1025\.5
+cmd item replace entity ClockMiner hotbar.0 with minecraft:oak_planks
+bot hotbar 0
+wait 0.4
+bot use 1023 149 1028 up
+await-cmd 12 \[Server\] placed_0$ && execute if block 1023 150 1028 minecraft:oak_planks unless data entity ClockMiner Inventory[{Slot:0b}] run say placed_0
+cmd item replace entity ClockMiner hotbar.1 with minecraft:diamond_axe
+bot hotbar 1
+wait 0.4
+bot dig start 1023 150 1028 north
+wait 3.7
+bot dig finish
+await-cmd 12 ^Test passed$ && execute if block 1023 150 1028 minecraft:air
+await-cmd 10 entity data: 1$ && data get entity ClockMiner Inventory[{Slot:1b}].components."minecraft:damage"
+cmd tp ClockMiner 1023.5 150 1028.5
+await-cmd 12 Found 1 matching item && clear ClockMiner minecraft:oak_planks 0
+cmd clear ClockMiner minecraft:oak_planks
+cmd tp ClockMiner 1026.5 150 1025.5 0 0
+await 15 \[bot\] teleported to .*1026\.5.*1025\.5
+cmd item replace entity ClockMiner hotbar.0 with create:cuckoo_clock
+bot hotbar 0
+wait 0.4
+bot use 1026 149 1028 up
+await-cmd 12 \[Server\] placed_1$ && execute if block 1026 150 1028 create:cuckoo_clock unless data entity ClockMiner Inventory[{Slot:0b}] run say placed_1
+cmd item replace entity ClockMiner hotbar.1 with minecraft:diamond_axe
+bot hotbar 1
+wait 0.4
+bot dig start 1026 150 1028 north
+wait 3.7
+bot dig finish
+await-cmd 12 ^Test passed$ && execute if block 1026 150 1028 minecraft:air
+await-cmd 10 entity data: 1$ && data get entity ClockMiner Inventory[{Slot:1b}].components."minecraft:damage"
+cmd tp ClockMiner 1026.5 150 1028.5
+await-cmd 12 Found 1 matching item && clear ClockMiner create:cuckoo_clock 0
+cmd clear ClockMiner create:cuckoo_clock
+cmd tp ClockMiner 1029.5 150 1025.5 0 0
+await 15 \[bot\] teleported to .*1029\.5.*1025\.5
+cmd item replace entity ClockMiner hotbar.0 with create:mysterious_cuckoo_clock
+bot hotbar 0
+wait 0.4
+bot use 1029 149 1028 up
+await-cmd 12 \[Server\] placed_2$ && execute if block 1029 150 1028 create:mysterious_cuckoo_clock unless data entity ClockMiner Inventory[{Slot:0b}] run say placed_2
+cmd item replace entity ClockMiner hotbar.1 with minecraft:diamond_axe
+bot hotbar 1
+wait 0.4
+bot dig start 1029 150 1028 north
+wait 3.7
+bot dig finish
+await-cmd 12 ^Test passed$ && execute if block 1029 150 1028 minecraft:air
+await-cmd 10 entity data: 1$ && data get entity ClockMiner Inventory[{Slot:1b}].components."minecraft:damage"
+cmd tp ClockMiner 1029.5 150 1028.5
+await-cmd 12 Found 1 matching item && clear ClockMiner create:mysterious_cuckoo_clock 0
+cmd clear ClockMiner create:mysterious_cuckoo_clock
+cmd tp ClockMiner 1032.5 150 1025.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*1025\.5
+cmd item replace entity ClockMiner hotbar.0 with create:cuckoo_clock
+bot hotbar 0
+wait 0.4
+bot use 1032 149 1028 up
+await-cmd 12 \[Server\] placed_3$ && execute if block 1032 150 1028 create:cuckoo_clock unless data entity ClockMiner Inventory[{Slot:0b}] run say placed_3
+cmd item replace entity ClockMiner hotbar.1 with minecraft:diamond_pickaxe
+bot hotbar 1
+wait 0.4
+bot dig start 1032 150 1028 north
+wait 3.7
+bot dig finish
+await-cmd 12 ^Test passed$ && execute if block 1032 150 1028 minecraft:air
+await-cmd 10 entity data: 1$ && data get entity ClockMiner Inventory[{Slot:1b}].components."minecraft:damage"
+cmd tp ClockMiner 1032.5 150 1028.5
+await-cmd 12 Found 1 matching item && clear ClockMiner create:cuckoo_clock 0
+cmd clear ClockMiner create:cuckoo_clock
+cmd tp ClockMiner 1035.5 150 1025.5 0 0
+await 15 \[bot\] teleported to .*1035\.5.*1025\.5
+cmd item replace entity ClockMiner hotbar.0 with create:mysterious_cuckoo_clock
+bot hotbar 0
+wait 0.4
+bot use 1035 149 1028 up
+await-cmd 12 \[Server\] placed_4$ && execute if block 1035 150 1028 create:mysterious_cuckoo_clock unless data entity ClockMiner Inventory[{Slot:0b}] run say placed_4
+cmd item replace entity ClockMiner hotbar.1 with minecraft:diamond_pickaxe
+bot hotbar 1
+wait 0.4
+bot dig start 1035 150 1028 north
+wait 3.7
+bot dig finish
+await-cmd 12 ^Test passed$ && execute if block 1035 150 1028 minecraft:air
+await-cmd 10 entity data: 1$ && data get entity ClockMiner Inventory[{Slot:1b}].components."minecraft:damage"
+cmd tp ClockMiner 1035.5 150 1028.5
+await-cmd 12 Found 1 matching item && clear ClockMiner create:mysterious_cuckoo_clock 0
+cmd clear ClockMiner create:mysterious_cuckoo_clock
+bot quit
+stop

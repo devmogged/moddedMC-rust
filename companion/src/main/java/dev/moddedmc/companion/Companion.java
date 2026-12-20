@@ -67,6 +67,7 @@ public final class Companion implements ClientModInitializer {
         private volatile Map<Integer, LogicalBlockShapes.Shape> logicalShapes = Map.of();
         private volatile Map<Integer, BlockState> hiddenCarriers = Map.of();
         private volatile Set<Integer> fixedTripwire = Set.of();
+        private volatile Set<BlockState> miningCarriers = Set.of();
         private volatile Map<Integer, MultiblockChestResources<SpriteId>> chestMaterials = Map.of();
         private volatile Map<BlockState, FurnaceAnimations> furnaceAnimations = Map.of();
         private volatile Map<BlockState, CrystalParticles> crystalParticles = Map.of();
@@ -284,6 +285,11 @@ public final class Companion implements ClientModInitializer {
         return current == null ? null : current.logicalShapes.get(id);
     }
 
+    static boolean mayHaveMiningMaterial(BlockState state) {
+        var current = session;
+        return current != null && current.miningCarriers.contains(state);
+    }
+
     static boolean fixedTripwire(int id) {
         var current = session;
         return current != null && current.fixedTripwire.contains(id);
@@ -458,6 +464,7 @@ public final class Companion implements ClientModInitializer {
         current.logicalShapes = logical.shapes();
         current.hiddenCarriers = logical.hiddenCarriers();
         current.fixedTripwire = logical.fixedTripwire();
+        current.miningCarriers = logical.miningCarriers();
         current.chestMaterials = ChestMaterials.load(local);
         current.furnaceAnimations = FurnaceAnimations.load(local);
         current.crystalParticles = CrystalParticles.load(local);
