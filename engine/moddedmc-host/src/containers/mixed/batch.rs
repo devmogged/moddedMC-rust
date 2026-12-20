@@ -132,10 +132,10 @@ pub(super) fn trial(
     {
         return None;
     }
-    let mut slots = 0_u32;
+    let mut slots = 0u32;
     for credit in credits {
         let physical = handler.slot(credit.slot)?;
-        let bit = 1_u32.checked_shl(u32::try_from(physical).ok()?)?;
+        let bit = 1u32.checked_shl(u32::try_from(physical).ok()?)?;
         if slots & bit != 0
             || !archive_insert::insert_delta(
                 handler,
