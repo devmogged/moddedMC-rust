@@ -10,7 +10,8 @@ cmd time set noon
 cmd weather clear
 cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 1024 1024 1071 1055
-cmd fill 1025 149 1025 1044 149 1034 minecraft:smooth_stone
+# The hillside is above this room in seed 30; a real lit floor shows the original paint.
+cmd fill 1025 149 1025 1044 149 1034 minecraft:sea_lantern
 cmd fill 1025 150 1025 1044 154 1034 minecraft:air
 cmd fill 1027 150 1028 1029 152 1028 alexscaves:smooth_limestone
 cmd setblock 1027 152 1028 minecraft:stone

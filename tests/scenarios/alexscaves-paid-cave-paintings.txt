@@ -64,6 +64,17 @@ botstart carver
 await 22 \[bot\] joined as carver
 await-cmd 8 ^Test passed$ && execute if block 1041 150 1028 alexscaves:cave_painting_mystery_9[facing=south] if block 1040 151 1028 alexscaves:cave_painting_mystery_5[facing=south] if block 1039 152 1028 alexscaves:cave_painting_mystery_1[facing=south] if block 1040 149 1032 alexscaves:cave_painting_mystery_5[facing=up]
 await-cmd 8 ^Test passed$ && execute if data entity carver Inventory[{Slot:0b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{Marker:81}}}] if data entity carver Inventory[{Slot:-106b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{Marker:82}}}]
+# Ordinary one-cell Creative carving also leaves the actual marked hand unchanged.
+bot physics manual
+cmd gamemode creative carver
+cmd tp carver 1028.5 150 1030.5 180 0
+await 12 \[bot\] teleported to .*1028\.5.*1030\.5
+cmd setblock 1028 151 1028 alexscaves:smooth_limestone
+cmd scoreboard players enable carver carve_ready
+bot use 1028 151 1028 south main 0.5 0.5 1.0
+bot cmd trigger carve_ready set 5
+await-cmd 10 ^carver has 5 carve_ready$ && scoreboard players get carver carve_ready
+await-cmd 8 ^Test passed$ && execute if block 1028 151 1028 #alexscaves:cave_paintings[facing=south] unless block 1028 151 1028 alexscaves:cave_painting_mystery_5 if data entity carver Inventory[{Slot:0b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{Marker:81}}}]
 reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop
