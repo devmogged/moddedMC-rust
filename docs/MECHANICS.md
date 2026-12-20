@@ -172,8 +172,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Real-client checks
 
 ## Create
-- [ ] Super Glue shows 99 uses, charges the actual accepted selection, and leaves a cancelled selection unpaid; a reduced-limit stack breaks on its own last use.
-- [ ] Handheld and Deployer polishing respect the held sandpaper’s actual durability and Unbreakable component without consuming extra Rose Quartz.
+- [x] Super Glue shows 99 uses, charges the actual accepted selection, and leaves a cancelled selection unpaid; a reduced-limit stack breaks on its own last use.
+- [x] Handheld and Deployer polishing respect the held sandpaper’s actual durability and Unbreakable component without consuming extra Rose Quartz.
 - [x] An ordinary furnace takes one Blaze Cake for 6,400 ticks or one sheet of Cardboard for 1,000 ticks, independently of the heated Blaze Burner.
 - [ ] A Creative Blaze Cake burns for the released 2,147,483,647 ticks in an ordinary furnace without losing the burn on world save.
 - [x] A real player's first attack picks up the Toolbox with its name, UUID and contents; equipped compartment items return first, a full inventory gets exactly one dropped Toolbox and waterlogged placement leaves water behind. [Equipped Toolbox](../tests/scenarios/create-toolbox-portable.txt) · [Full inventory and protected pickup](../tests/scenarios/create-toolbox-attack-pickup.txt).

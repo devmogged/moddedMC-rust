@@ -29,25 +29,25 @@ cmd item replace entity TestClient inventory.9 with alexscaves:sugar_staff
 client-step 10 open_screen {"screen":"inventory"}
 client-step 5 wait_ticks {"ticks":5}
 client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/9/item","equals":"create:super_glue"}
+client assert_result {"pointer":"/slots/9/properties/model","equals":"create:super_glue"}
 client assert_result {"pointer":"/slots/9/properties/durability","equals":99}
-client assert_result {"pointer":"/slots/10/item","equals":"create:sand_paper"}
+client assert_result {"pointer":"/slots/10/properties/model","equals":"create:sand_paper"}
 client assert_result {"pointer":"/slots/10/properties/durability","equals":8}
-client assert_result {"pointer":"/slots/11/item","equals":"create:red_sand_paper"}
+client assert_result {"pointer":"/slots/11/properties/model","equals":"create:red_sand_paper"}
 client assert_result {"pointer":"/slots/11/properties/durability","equals":8}
-client assert_result {"pointer":"/slots/12/item","equals":"sophisticatedstorage:packing_tape"}
+client assert_result {"pointer":"/slots/12/properties/model","equals":"sophisticatedstorage:packing_tape"}
 client assert_result {"pointer":"/slots/12/properties/durability","equals":8}
-client assert_result {"pointer":"/slots/13/item","equals":"sophisticatedstorage:super_packing_tape"}
+client assert_result {"pointer":"/slots/13/properties/model","equals":"sophisticatedstorage:super_packing_tape"}
 client assert_result {"pointer":"/slots/13/properties/durability","equals":32}
-client assert_result {"pointer":"/slots/14/item","equals":"alexscaves:magic_conch"}
+client assert_result {"pointer":"/slots/14/properties/model","equals":"alexscaves:magic_conch"}
 client assert_result {"pointer":"/slots/14/properties/durability","equals":5}
-client assert_result {"pointer":"/slots/15/item","equals":"alexscaves:sea_staff"}
+client assert_result {"pointer":"/slots/15/properties/model","equals":"alexscaves:sea_staff"}
 client assert_result {"pointer":"/slots/15/properties/durability","equals":850}
-client assert_result {"pointer":"/slots/16/item","equals":"alexscaves:primitive_club"}
+client assert_result {"pointer":"/slots/16/properties/model","equals":"alexscaves:primitive_club"}
 client assert_result {"pointer":"/slots/16/properties/durability","equals":120}
-client assert_result {"pointer":"/slots/17/item","equals":"alexscaves:ortholance"}
+client assert_result {"pointer":"/slots/17/properties/model","equals":"alexscaves:ortholance"}
 client assert_result {"pointer":"/slots/17/properties/durability","equals":340}
-client assert_result {"pointer":"/slots/18/item","equals":"alexscaves:sugar_staff"}
+client assert_result {"pointer":"/slots/18/properties/model","equals":"alexscaves:sugar_staff"}
 client assert_result {"pointer":"/slots/18/properties/durability","equals":100}
 client close_screen
 # The last use of a two-use marked glue is a real payment, not the hardcoded release maximum.

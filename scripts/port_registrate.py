@@ -601,8 +601,10 @@ def tool_builder(methods, owner, chain):
     """Read the item's constructor and ordered property transformers; unknown callbacks stay manual."""
     from port_item_profiles import PROPS, constructor_wear, load, tool_properties
     desc = f"(L{PROPS};)V"
+    if len(chain) < 3:
+        raise ValueError("missing registered item constructor")
     ctor = chain[0]
-    if (len(chain) < 3 or chain[1] != ITEM or chain[-1] != REGISTER or len(ctor) != 7
+    if (chain[1] != ITEM or chain[-1] != REGISTER or len(ctor) != 7
             or ctor[:4] != ("LAMBDA","apply",f"()L{API}/util/nullness/NonNullFunction;","CONSTRUCTOR")
             or ctor[-2:] != ("<init>",desc)):
         raise ValueError("review registered item constructor")
@@ -611,7 +613,7 @@ def tool_builder(methods, owner, chain):
     while code:
         if len(code) >= 2 and code[1] == PROPERTIES:
             fn = code[0]
-            if (fn[:4] != ("LAMBDA","apply",f"()L{API}/util/nullness/NonNullUnaryOperator;","STATIC")
+            if (len(fn) != 7 or fn[:4] != ("LAMBDA","apply",f"()L{API}/util/nullness/NonNullUnaryOperator;","STATIC")
                     or fn[-1] != f"(L{PROPS};)L{PROPS};"):
                 raise ValueError("review item properties transformer")
             body = methods.get(tuple(fn[-3:]), [])

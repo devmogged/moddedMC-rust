@@ -200,69 +200,79 @@ def conditional_registration(code, start, end):
     return False
 
 
+def registered_tool(methods, owner, namespace, path, forwarded_parent):
+    import port_items
+    import port_registrate as reg
+
+    code = methods.get((owner, "<clinit>", "()V"), [])
+    sites = [i for i, op in enumerate(code) if op == ("STRING", path)]
+    if len(sites) != 1 or sites[0] < 1:
+        raise ValueError("missing or ambiguous tool: " + path)
+    i = sites[0]
+    end = next((j for j in range(i + 1, min(i + 128, len(code))) if code[j][0] == "PUTSTATIC"), None)
+    if end is None or conditional_registration(code, i, end):
+        raise ValueError("missing or conditional tool registration: " + path)
+    holder = code[i - 1]
+    if holder[0] != "GETSTATIC" or code[end][1] != owner or code.count(code[end]) != 1:
+        raise ValueError("review tool holder: " + path)
+    chain = code[i + 1:end]
+    if holder[-1] == f"L{reg.REGISTRATE};":
+        if reg.registered_namespace(methods, holder) != namespace or code[end][-1] != f"L{reg.ENTRY};":
+            raise ValueError("Registrate tool namespace/entry mismatch")
+        return reg.tool_builder(methods, owner, chain)
+
+    supplier, fn, string = "Ljava/util/function/Supplier;", "Ljava/util/function/Function;", "Ljava/lang/String;"
+    registrations = {
+        ("INVOKEVIRTUAL", port_items.FORGE, "register",
+         f"({string}{supplier})Lnet/minecraftforge/registries/RegistryObject;"): ("get", "()" + supplier),
+        ("INVOKEVIRTUAL", port_items.NEO + "$Items", "registerItem",
+         f"({string}{fn})Lnet/neoforged/neoforge/registries/DeferredItem;"): ("apply", "()" + fn),
+    }
+    registry = methods.get((holder[1], "<clinit>", "()V"), [])
+    if (len(chain) != 2 or chain[1] not in registrations or len(chain[0]) != 7
+            or chain[0][0] != "LAMBDA" or chain[0][1:3] != registrations[chain[1]]
+            or chain[0][3] != "STATIC" or holder[-1] != f"L{chain[1][1]};"
+            or registry.count(("PUTSTATIC", *holder[1:])) != 1
+            or port_items.registries(methods, "ITEM").get(holder[1:]) != namespace):
+        raise ValueError("review deferred tool registration: " + path)
+    return deferred_wear(methods, chain[0], forwarded_parent)
+
+
 def released_tool_module(jar, rules):
-    """Compile selected original tool registrations; no item names or damage values are inferred."""
+    """Compile selected original tool registrations; neither identity nor damage is inferred from a name."""
     import re
     import zipfile
 
-    import port_items
-    import port_registrate as reg
     from port_jar import Release
+    from port_registrate import release_methods
 
-    if (not isinstance(rules,dict) or rules.keys()-{"sha256","namespace","owner","tools","forwarded_parent"}
-            or not all(isinstance(rules.get(key),str) for key in ("sha256","namespace","owner"))
-            or not re.fullmatch(r"[a-z][a-z0-9_]*",rules["namespace"]) or rules["namespace"] == "minecraft"
-            or not re.fullmatch(r"[\w$/]+",rules["owner"],re.ASCII)
-            or not isinstance(rules.get("tools"),list) or not 1 <= len(rules["tools"]) <= 128
-            or any(not isinstance(x,str) or not re.fullmatch(r"[a-z][a-z0-9_]*",x) for x in rules["tools"])
+    if (not isinstance(rules, dict) or rules.keys() - {"sha256", "namespace", "owner", "tools", "forwarded_parent"}
+            or not all(isinstance(rules.get(key), str) for key in ("sha256", "namespace", "owner"))
+            or not re.fullmatch(r"[a-z][a-z0-9_]*", rules["namespace"]) or rules["namespace"] == "minecraft"
+            or not re.fullmatch(r"[\w$/]+", rules["owner"], re.ASCII)
+            or ("forwarded_parent" in rules and (not isinstance(rules["forwarded_parent"], str)
+                or not re.fullmatch(r"[\w$/]+", rules["forwarded_parent"], re.ASCII)))
+            or not isinstance(rules.get("tools"), list) or not 1 <= len(rules["tools"]) <= 128
+            or any(not isinstance(path, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", path) for path in rules["tools"])
             or len(set(rules["tools"])) != len(rules["tools"])):
         raise ValueError("expected pinned, named tool registration policy")
-    release = Release(jar,normalize=False)
+    release = Release(jar, normalize=False)
     if release.sha256 != rules["sha256"]:
         raise ValueError("tool registrations require the exact gameplay release")
-    owner, namespace = rules["owner"], rules["namespace"]
     output = ["// Generated from original registered item properties by scripts/port_factories.py --tools.", ""]
+    symbols = set()
     with zipfile.ZipFile(jar) as archive:
-        methods = reg.release_methods(release,archive)
-        code = methods.get((owner,"<clinit>","()V"),[])
+        methods = release_methods(release, archive)
         for path in sorted(rules["tools"]):
-            sites=[i for i,op in enumerate(code) if op==("STRING",path)]
-            if len(sites)!=1 or sites[0]<1:
-                raise ValueError("missing or ambiguous tool: "+path)
-            i=sites[0]
-            end=next((j for j in range(i+1,min(i+128,len(code))) if code[j][0]=="PUTSTATIC"),None)
-            if end is None or conditional_registration(code, i, end):
-                raise ValueError("missing or conditional tool registration: " + path)
-            holder=code[i-1]
-            if holder[0]!="GETSTATIC" or code[end][1]!=owner or code.count(code[end])!=1:
-                raise ValueError("review tool holder: "+path)
-            registry=methods.get((holder[1],"<clinit>","()V"),[])
-            if registry.count(("PUTSTATIC",*holder[1:]))!=1:
-                raise ValueError("ambiguous tool registry")
-            chain=code[i+1:end]
-            if holder[-1] == f"L{reg.REGISTRATE};":
-                if reg.registered_namespace(methods, holder) != namespace or code[end][-1] != f"L{reg.ENTRY};":
-                    raise ValueError("Registrate tool namespace/entry mismatch")
-                maximum,foil=reg.tool_builder(methods,owner,chain)
-            else:
-                forge=port_items.FORGE
-                neo=port_items.NEO
-                supplier="Ljava/util/function/Supplier;"
-                fn="Ljava/util/function/Function;"
-                string="Ljava/lang/String;"
-                valid={("INVOKEVIRTUAL",forge,"register",f"({string}{supplier})Lnet/minecraftforge/registries/RegistryObject;"):
-                           ("get","()"+supplier),
-                       ("INVOKEVIRTUAL",neo+"$Items","registerItem",f"({string}{fn})Lnet/neoforged/neoforge/registries/DeferredItem;"):
-                           ("apply","()"+fn)}
-                if (len(chain)!=2 or chain[1] not in valid or len(chain[0])!=7 or chain[0][0]!="LAMBDA"
-                        or chain[0][1:3]!=valid[chain[1]] or chain[0][3]!="STATIC"
-                        or holder[-1]!="L"+chain[1][1]+";"
-                        or port_items.registries(methods,"ITEM").get(holder[1:])!=namespace):
-                    raise ValueError("review deferred tool registration: "+path)
-                maximum,foil=deferred_wear(methods,chain[0],rules.get("forwarded_parent"))
+            maximum, foil = registered_tool(methods, rules["owner"], rules["namespace"], path, rules.get("forwarded_parent"))
             if type(maximum) is not int or not 1 <= maximum <= 65535:
-                raise ValueError("no representable released maximum: "+path)
-            output.append(f"pub(crate) const {path.upper()}: u16 = {maximum};")
+                raise ValueError("no representable released maximum: " + path)
+            name = path.upper()
+            names = {name} if foil is None else {name, name + "_FOIL"}
+            if symbols & names:
+                raise ValueError("tool names collide in generated Rust: " + path)
+            symbols.update(names)
+            output.append(f"pub(crate) const {name}: u16 = {maximum};")
             if foil is not None:
-                output.append(f"pub(crate) const {path.upper()}_FOIL: bool = {str(foil).lower()};")
-    return ("\n".join(output)+"\n").encode()
+                output.append(f"pub(crate) const {name}_FOIL: bool = {str(foil).lower()};")
+    return ("\n".join(output) + "\n").encode()
