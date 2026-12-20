@@ -301,11 +301,15 @@ pub(crate) fn finish_upgrade(
     )
 }
 
+pub(crate) fn has_group(custom: &Compound) -> bool {
+    custom.contains_key(GROUP)
+}
+
 pub(crate) fn has_payload(bytes: &[u8]) -> bool {
     decode_stack(bytes).is_some_and(|stack| {
         filters::compound(&stack, "components")
             .and_then(|data| filters::compound(data, "minecraft:custom_data"))
-            .is_some_and(|data| data.contains_key(GROUP))
+            .is_some_and(has_group)
     })
 }
 
