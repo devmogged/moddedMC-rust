@@ -111,9 +111,10 @@ def reviewed(methods, hashes):
     return result
 
 
-def tool_properties(code, current):
+def component_properties(code, current):
     """Read a straight-line Item.Properties chain; a default is not an overwrite."""
     rarity = "net/minecraft/world/item/Rarity"
+    fire = False
     while code:
         arg = code[0]
         if len(code) >= 2 and arg[0] == "INT" and code[1][:2] == ("INVOKEVIRTUAL", PROPS):
@@ -134,10 +135,17 @@ def tool_properties(code, current):
             code = code[2:]
         elif (arg[:2] == ("INVOKEVIRTUAL", PROPS) and arg[2] in {"fireResistant", "m_41486_"}
               and arg[3] == f"()L{PROPS};"):
+            fire = True
+            code = code[1:]
+        elif arg == ("INVOKEVIRTUAL", PROPS, "useBlockDescriptionPrefix", f"()L{PROPS};"):
             code = code[1:]
         else:
             raise ValueError("review computed or unknown tool property")
-    return current
+    return current, fire
+
+
+def tool_properties(code, current):
+    return component_properties(code, current)[0]
 
 
 def constructor_wear(methods, klass, current):
@@ -201,7 +209,6 @@ def conditional_registration(code, start, end):
 
 
 def registered_tool(methods, owner, namespace, path, forwarded_parent):
-    import port_items
     import port_registrate as reg
 
     code = methods.get((owner, "<clinit>", "()V"), [])
@@ -221,6 +228,13 @@ def registered_tool(methods, owner, namespace, path, forwarded_parent):
             raise ValueError("Registrate tool namespace/entry mismatch")
         return reg.tool_builder(methods, owner, chain)
 
+    factory = deferred_item_factory(methods, holder, chain, namespace, path)
+    return deferred_wear(methods, factory, forwarded_parent)
+
+
+def deferred_item_factory(methods, holder, chain, namespace, path):
+    import port_items
+
     supplier, fn, string = "Ljava/util/function/Supplier;", "Ljava/util/function/Function;", "Ljava/lang/String;"
     registrations = {
         ("INVOKEVIRTUAL", port_items.FORGE, "register",
@@ -234,25 +248,136 @@ def registered_tool(methods, owner, namespace, path, forwarded_parent):
             or chain[0][3] != "STATIC" or holder[-1] != f"L{chain[1][1]};"
             or registry.count(("PUTSTATIC", *holder[1:])) != 1
             or port_items.registries(methods, "ITEM").get(holder[1:]) != namespace):
-        raise ValueError("review deferred tool registration: " + path)
-    return deferred_wear(methods, chain[0], forwarded_parent)
+        raise ValueError("review deferred item registration: " + path)
+    return chain[0]
+
+
+def registered_fire_opt_in(methods, owner, namespace, path):
+    """Read the opt-in on the actual registered item's Properties, not a netherite name or class-wide flag."""
+    import port_items
+    code = methods.get((owner, "<clinit>", "()V"), [])
+    registries = port_items.registries(methods, "ITEM")
+    sites = [i for i in range(1, len(code)-3) if code[i] == ("STRING", path)
+             and code[i-1][:1] == ("GETSTATIC",) and registries.get(code[i-1][1:]) == namespace]
+    if len(sites) != 1:
+        raise ValueError("missing or ambiguous registered fire item: " + path)
+    i = sites[0]
+    field = code[i+3]
+    if (field[:2] != ("PUTSTATIC", owner) or code.count(field) != 1 or conditional_registration(code, i, i+3)):
+        raise ValueError("review conditional or unsealed fire item: " + path)
+    factory = deferred_item_factory(methods, code[i-1], code[i+1:i+3], namespace, path)
+    v = methods.get(factory[4:], [])
+    if (len(v) < 7 or v[0] != ("STATIC",) or v[1][0] != "NEW" or v[2] != ("DUP",)
+            or v[-1] != ("ARETURN",) or v[-2][:3] != ("INVOKESPECIAL", v[1][1], "<init>")):
+        raise ValueError("review registered fire item factory: " + path)
+    fresh = [("NEW", PROPS), ("DUP",), ("INVOKESPECIAL", PROPS, "<init>", "()V")]
+    props = f"L{PROPS};"
+    if v[3:6] == fresh and v[-2][3] == f"({props})V":
+        return component_properties(v[6:-2], None)[1]
+    # A NeoForge BlockItem factory borrows the registered block and modifies its own incoming Properties.
+    if (v[3][:1] == ("GETSTATIC",) and v[3][-1] == "Ljava/util/function/Supplier;"
+            and v[4] == ("INVOKEINTERFACE", "java/util/function/Supplier", "get", "()Ljava/lang/Object;")
+            and v[5][0] == "CHECKCAST" and v[6] == load(0)
+            and v[-2][3] in {f"(Lnet/minecraft/world/level/block/Block;{props})V", f"(L{v[5][1]};{props})V"}):
+        return component_properties(v[7:-2], None)[1]
+    return applied_fire_operator(methods, v, props)
+
+
+def applied_fire_operator(methods, v, props):
+    # A bound no-argument Properties operator is a value, not proof of application.
+    # Require the constructor to invoke it on its unique incoming Properties and pass
+    # the returned object immediately to its item superclass. Captured suppliers may
+    # refer to other values but cannot see either the Properties or the operator.
+    op = "Ljava/util/function/UnaryOperator;"
+    desc = v[-2][3]
+    if (not desc.endswith(op+props+")V") or v[-3] != load(0) or v[-4] != (
+            "LAMBDA","apply","()"+op,"VIRTUAL",PROPS,"fireResistant","()"+props)):
+        raise ValueError("review registered fire operator")
+    captures = v[3:-4]
+    # javac null-checks bound suppliers; no capture may replace the allocated
+    # item below them or access the original constructor settings.
+    available, i = 0, 0
+    while i < len(captures):
+        t = captures[i]
+        if t[0] == "GETSTATIC":
+            available += 1
+        elif t[0] == "GETFIELD" and available:
+            pass
+        elif available and captures[i:i+3] == [
+                ("DUP",),("INVOKESTATIC","java/util/Objects","requireNonNull","(Ljava/lang/Object;)Ljava/lang/Object;"),("POP",)]:
+            i += 2
+        elif (available and t[:2] == ("LAMBDA","getAsInt") and t[3] == "VIRTUAL"
+              and t[-1] == "()I" and t[2] == f"(L{t[4]};)Ljava/util/function/IntSupplier;"):
+            pass
+        else:
+            raise ValueError("review captured property-operator arguments")
+        i += 1
+    import re
+    captures = desc[1:-2]
+    params = re.findall(r"L[^;]+;", captures)
+    if ("".join(params) != captures or params.count(props) != 1 or params.count(op) != 1
+            or len(params) != available + 2):
+        raise ValueError("review fire operator operands")
+    body = methods.get(v[-2][1:], [])
+    apply = ("INVOKEINTERFACE","java/util/function/UnaryOperator","apply","(Ljava/lang/Object;)Ljava/lang/Object;")
+    if (len(body) < 8 or body[:4] != [("INSTANCE",),load(0),load(len(params)-1),load(len(params))]
+            or body.count(apply) != 1):
+        raise ValueError("unapplied registered fire operator")
+    edge = body.index(apply)
+    if (edge + 3 >= len(body) or body[edge+1:edge+2] != [("CHECKCAST",PROPS)] or body[edge+2][:1] != ("INVOKESPECIAL",)
+            or body[edge+2][2:] != ("<init>",f"({props})V")
+            or body[-1] != ("RETURN",)
+            or any(x in [load(len(params)-1),load(len(params))] for x in body[4:])):
+        raise ValueError("registered fire operator result not forwarded")
+    # Constructors may compose other vanilla item defaults before applying the operator.
+    # Interpret only the operand origins. Unknown helpers may build *other* component
+    # values, but must never receive the settings, operator, receiver or another copy.
+    stack = ["this","op","properties"]
+    for t in body[4:edge]:
+        if t[0] in {"GETSTATIC","INT","STRING","FLOAT","DOUBLE"}:
+            stack.append("other")
+            continue
+        if t[0] not in {"INVOKESTATIC","INVOKEVIRTUAL","INVOKEINTERFACE"}:
+            raise ValueError("review branch, alias or effect before item operator")
+        args, sep, result = t[3][1:].partition(")")
+        types = re.findall(r"\[*L[^;()]+;|\[*[ZBCSIJFD]",args)
+        if not sep or "".join(types) != args:
+            raise ValueError("review pre-operator descriptor")
+        n = len(types)+(t[0] != "INVOKESTATIC")
+        if n > len(stack)-2:
+            raise ValueError("pre-operator call consumes tracked receiver")
+        operands = stack[-n:] if n else []
+        if n:
+            del stack[-n:]
+        if "properties" in operands:
+            if (t[0] != "INVOKEVIRTUAL" or t[1] != PROPS or result != props
+                    or operands != ["properties"]+["other"]*len(types)
+                    or t[2] not in {"stacksTo","component","rarity","useBlockDescriptionPrefix"}):
+                raise ValueError("registered fire settings escape")
+            stack.append("properties")
+        elif result != "V":
+            stack.append("other")
+    if stack != ["this","op","properties"]:
+        raise ValueError("operator applied to different item settings")
+    return True
 
 
 def released_tool_module(jar, rules):
-    """Compile selected original tool registrations; neither identity nor damage is inferred from a name."""
+    """Compile original item properties; neither identity nor defaults are inferred from names."""
     import re
     import zipfile
 
     from port_jar import Release
     from port_registrate import release_methods
 
-    if (not isinstance(rules, dict) or rules.keys() - {"sha256", "namespace", "owner", "tools", "forwarded_parent"}
+    if (not isinstance(rules, dict) or rules.keys() - {"sha256", "namespace", "owner", "tools", "forwarded_parent", "fire_opt_ins"}
             or not all(isinstance(rules.get(key), str) for key in ("sha256", "namespace", "owner"))
             or not re.fullmatch(r"[a-z][a-z0-9_]*", rules["namespace"]) or rules["namespace"] == "minecraft"
             or not re.fullmatch(r"[\w$/]+", rules["owner"], re.ASCII)
             or ("forwarded_parent" in rules and (not isinstance(rules["forwarded_parent"], str)
                 or not re.fullmatch(r"[\w$/]+", rules["forwarded_parent"], re.ASCII)))
-            or not isinstance(rules.get("tools"), list) or not 1 <= len(rules["tools"]) <= 128
+            or not isinstance(rules.get("tools"), list) or len(rules["tools"]) > 128
+            or not rules["tools"] and not rules.get("fire_opt_ins")
             or any(not isinstance(path, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", path) for path in rules["tools"])
             or len(set(rules["tools"])) != len(rules["tools"])):
         raise ValueError("expected pinned, named tool registration policy")
@@ -275,4 +400,26 @@ def released_tool_module(jar, rules):
             output.append(f"pub(crate) const {name}: u16 = {maximum};")
             if foil is not None:
                 output.append(f"pub(crate) const {name}_FOIL: bool = {str(foil).lower()};")
+        if "fire_opt_ins" in rules:
+            group = rules["fire_opt_ins"]
+            if (not isinstance(group, dict) or group.keys() != {"owner","items"}
+                    or not isinstance(group["owner"],str) or not re.fullmatch(r"[\w$/]+",group["owner"],re.ASCII)
+                    or not isinstance(group["items"],list) or not 1 <= len(group["items"]) <= 128
+                    or any(not isinstance(n,str) or not re.fullmatch(r"[a-z][a-z0-9_]*",n) for n in group["items"])
+                    or len(group["items"]) != len(set(group["items"]))):
+                raise ValueError("expected reviewed fire-resistant item registrations")
+            if output[-1]:
+                output.append("")
+            output.append("/// Items whose original registered factory opts its own settings into fire resistance.")
+            declaration = "pub(crate) const FIRE_RESISTANT: &[&str] = &["
+            literals = []
+            for n in sorted(group["items"]):
+                if not registered_fire_opt_in(methods, group["owner"], rules["namespace"], n):
+                    raise ValueError("factory does not set released fire resistance: " + n)
+                literals.append(f'"{rules["namespace"]}:{n}"')
+            inline = declaration + ", ".join(literals) + "];"
+            if len(literals) == 1 and len(inline) <= 100:
+                output.append(inline)
+            else:
+                output.extend([declaration, *(f"    {v}," for v in literals), "];"])
     return ("\n".join(output) + "\n").encode()

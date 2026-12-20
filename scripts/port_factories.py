@@ -388,7 +388,7 @@ def main(argv=None):
     parser.add_argument("--port", type=Path, help="bind factories from a single reviewed release")
     parser.add_argument("--write", action="store_true", help="create a reviewed module or append a check")
     operation = parser.add_mutually_exclusive_group()
-    operation.add_argument("--tools", action="store_true", help="generate registered durability and foil from exact gameplay factories")
+    operation.add_argument("--item-properties", "--tools", dest="tools", action="store_true", help="generate registered durability, foil and fire resistance from exact gameplay factories")
     operation.add_argument("--link-check", metavar="PATH", help="bind a server scenario to a reviewed factory")
     operation.add_argument("--cover", nargs="+", metavar="PATH", help="append scenarios to reviewed factories")
     parser.add_argument("--like", metavar="SIBLING", help="reuse this binding's Rust module and mechanic")

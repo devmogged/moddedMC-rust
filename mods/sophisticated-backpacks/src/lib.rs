@@ -28,6 +28,7 @@ mod recovery;
 mod release_factories;
 mod release_finishers;
 mod release_settings;
+mod release_tool_properties;
 mod restock;
 mod settings;
 mod sleeping;
@@ -8063,15 +8064,19 @@ impl Mod for Backpacks {
                 linked::clear_craft,
             )?;
         for (id, name, _, _) in TIERS {
+            let logical = format!("{NS}{id}");
             item_defaults.add_item(
                 reg,
                 &Item {
-                    id: &format!("{NS}{id}"),
+                    id: &logical,
                     display_name: name,
                     carrier: "minecraft:paper",
                     model: "minecraft:item/bundle",
                 },
-                if id == "netherite_backpack" {
+                if release_tool_properties::FIRE_RESISTANT
+                    .binary_search(&logical.as_str())
+                    .is_ok()
+                {
                     &netherite_defaults
                 } else {
                     &bag_defaults
