@@ -1,0 +1,89 @@
+# 3.2.1: typed water and plain bucket paid via two distinct resources.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add -6 -6 6 6
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if loaded -1 150 0
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:grid
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd setblock 1 150 0 refinedstorage:external_storage[facing=east]
+cmd setblock 2 150 0 minecraft:barrel
+# Opening the item catalogue itself must not unpack the remote chest half.
+cmd setblock 0 150 -1 refinedstorage:external_storage[facing=north]
+# The native copper-chest placement aligns age and wax of its two halves.
+cmd setblock 1 150 1 refinedstorage:external_storage[facing=south]
+cmd setblock 1 150 3 minecraft:waxed_oxidized_copper_chest[facing=west,type=left]{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:717L}
+cmd setblock 1 150 2 minecraft:weathered_copper_chest[facing=west,type=right]{Items:[{Slot:0b,id:"minecraft:bucket",count:1}]}
+# Two decorated pots: already filled inventory remains readable; unopened loot stays sealed.
+cmd setblock -2 150 0 refinedstorage:external_storage[facing=west]
+cmd setblock -3 150 0 minecraft:decorated_pot{item:{id:"minecraft:apple",count:32}}
+cmd setblock 0 151 0 refinedstorage:external_storage[facing=up]
+cmd setblock 0 152 0 minecraft:decorated_pot{LootTable:"minecraft:archaeology/trail_ruins_common",LootTableSeed:513L}
+cmd setblock 0 150 -3 minecraft:chest[facing=east,type=left,waterlogged=false]{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:347L}
+cmd setblock 0 150 -2 minecraft:chest[facing=east,type=right,waterlogged=false]{Items:[{Slot:0b,id:"minecraft:bucket",count:1}]}
+await-cmd 8 ^Test passed$ && execute if block 0 150 -2 minecraft:chest[type=right] if block 0 150 -3 minecraft:chest[type=left] if block 1 150 2 minecraft:waxed_oxidized_copper_chest[type=right] if block 1 150 3 minecraft:waxed_oxidized_copper_chest[type=left] if data block 1 150 3 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:717L} if data block 1 150 2 Items[{Slot:0b,id:"minecraft:bucket",count:1}] if data block 0 152 0 {LootTable:"minecraft:archaeology/trail_ruins_common",LootTableSeed:513L} if data block -3 150 0 {item:{id:"minecraft:apple",count:32}} if data block 0 150 -3 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:347L} if data block 0 150 -2 Items[{Slot:0b,id:"minecraft:bucket",count:1}]
+cmd item replace block 2 150 0 container.0 with minecraft:bucket[minecraft:custom_data={SourceMark:71}]
+cmd item replace block 2 150 0 container.1 with minecraft:bucket 2
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1000L}]}}
+await-cmd 8 ^Test passed$ && execute if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",components:{"minecraft:custom_data":{SourceMark:71}}}] if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:2}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 3.5 180 28
+await 10 \[bot\] teleported to .*3\.5
+bot hotbar 0
+bot use 0 150 1 south
+bot expect inventory-within 8 slot 2 minecraft:apple 32
+await 8 \[bot\] expect inventory ok slot 2 apple 32
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 0 water_bucket 1
+await-cmd 8 ^Test passed$ && execute if block 1 150 2 minecraft:waxed_oxidized_copper_chest[type=right] if block 1 150 3 minecraft:waxed_oxidized_copper_chest[type=left] if data block 1 150 3 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:717L} if data block 1 150 2 Items[{Slot:0b,id:"minecraft:bucket",count:1}] if data block 0 152 0 {LootTable:"minecraft:archaeology/trail_ruins_common",LootTableSeed:513L} if data block -3 150 0 {item:{id:"minecraft:apple",count:32}} if data block 0 150 -3 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:347L} if data block 0 150 -2 Items[{Slot:0b,id:"minecraft:bucket",count:1}]
+bot inventory-click 0 left
+bot expect inventory-within 6 cursor minecraft:water_bucket 1
+await 7 \[bot\] expect inventory ok cursor water_bucket 1
+await-cmd 8 ^Test passed$ && execute if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0]
+bot inventory-click 81 left
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data block 2 150 0 Items[{Slot:0b,components:{"minecraft:custom_data":{SourceMark:71}}}]
+bot inventory-close
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if block 1 150 2 minecraft:waxed_oxidized_copper_chest[type=right] if block 1 150 3 minecraft:waxed_oxidized_copper_chest[type=left] if data block 1 150 3 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:717L} if data block 1 150 2 Items[{Slot:0b,id:"minecraft:bucket",count:1}] if data block 0 152 0 {LootTable:"minecraft:archaeology/trail_ruins_common",LootTableSeed:513L} if data block -3 150 0 {item:{id:"minecraft:apple",count:32}} if data block 0 150 -3 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:347L} if data block 0 150 -2 Items[{Slot:0b,id:"minecraft:bucket",count:1}] if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0]
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:999L}]}}
+bot hotbar 7
+bot use 0 150 1 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:lava_bucket 1
+bot inventory-click 0 shift-left
+wait 0.6
+bot expect cursor minecraft:air 0
+await-cmd 8 ^Test passed$ && execute if data block 2 150 0 Items[{Slot:1b,count:1}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:999L}] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}]
+cmd data modify block -1 150 0 refinedstorage_storage_block.fluids[0].amount set value 1000L
+bot inventory-close
+bot use 0 150 1 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:lava_bucket 1
+bot inventory-click 0 shift-left
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:water_bucket"}] if data entity tester Inventory[{id:"minecraft:lava_bucket"}] unless data block 2 150 0 Items[{Slot:1b}] if data block 2 150 0 Items[{Slot:0b,components:{"minecraft:custom_data":{SourceMark:71}}}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0]
+bot expect cursor minecraft:air 0
+bot inventory-close
+# A single ordinary copper inventory is still visible alongside the safe filled pot.
+cmd setblock 2 150 0 minecraft:waxed_exposed_copper_chest[type=single]{Items:[{Slot:0b,id:"minecraft:apple",count:1}]}
+bot use 0 150 1 south
+bot expect inventory-within 8 slot 0 minecraft:apple 33
+await 8 \[bot\] expect inventory ok slot 0 apple 33
+bot inventory-close
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error

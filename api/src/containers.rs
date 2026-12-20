@@ -599,6 +599,78 @@ impl CatalogueTransfer {
     }
 }
 
+/// A native empty bucket, measured storage debit and the current result click are one payment.
+#[derive(Clone, Copy)]
+pub struct CatalogueBucketTransfer(&'static abi::NativeInventoryTransferV4);
+
+pub fn require_catalogue_bucket() -> Result<CatalogueBucketTransfer, InterfaceUnavailable> {
+    // SAFETY: the appended bucket operation is negotiated only on complete v4 hosts.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 4) }
+        .map(CatalogueBucketTransfer)
+}
+
+pub struct CatalogueBucket<'a> {
+    pub source: LinkedItemEnd<'a>,
+    pub cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub fluid: &'a str,
+    pub quick: bool,
+    pub device: Option<crate::player_transactions::SlotEdit<'a>>,
+}
+
+impl CatalogueBucketTransfer {
+    /// Is this exact loaded native container safe to look up without generating loot?
+    /// Does not open its ordinary handler or grant transfer authority.
+    pub fn can_inspect_native(self, world: World<'_>, position: Pos, state: u32) -> bool {
+        // SAFETY: the world is borrowed and the predicate does not return a retained handle.
+        unsafe { (self.0.can_inspect_native)(world.raw(), position, state) }
+    }
+
+    /// One unchanged owned bridge beside the sided source and one or more changed
+    /// owned storage cells. The normal result click determines where the filled bucket goes.
+    pub fn fill(
+        self,
+        world: World<'_>,
+        view: CatalogueView<'_>,
+        payment: CatalogueBucket<'_>,
+    ) -> bool {
+        let CatalogueBucket {
+            source,
+            cells,
+            fluid,
+            quick,
+            device,
+        } = payment;
+        let (Some(native), None) = source.raw() else {
+            return false;
+        };
+        if !view.cursor.is_empty()
+            || !(2..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len())
+        {
+            return false;
+        }
+        let cells = cells
+            .iter()
+            .map(crate::multi_entity_cas::Participant::raw)
+            .collect::<Vec<_>>();
+        let device = device.map(|edit| edit.raw());
+        // SAFETY: descriptors and bytes remain borrowed and valid until return.
+        unsafe {
+            (self.0.fill_catalogue_bucket)(
+                world.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                &raw const native,
+                cells.as_ptr(),
+                cells.len(),
+                abi::Str::from(fluid),
+                quick,
+                device.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+}
+
 /// An exact carried-source deposit into a loaded same-save storage endpoint.
 #[derive(Clone, Copy)]
 pub struct CarriedInventoryTransfer(&'static abi::NativeInventoryTransferV3);
@@ -1886,15 +1958,15 @@ pub fn require_ticking_archive_slot_transfer() -> Result<ArchiveSlotTransfer, In
 
 impl ArchiveSlotTransfer {
     pub fn checkpointable(self, container: &Container<'_>, slot: u32) -> bool {
-        // SAFETY: the world handle is borrowed for the call.
-        unsafe {
-            (self.0.checkpointable)(
-                container.world.raw(),
-                container.position,
-                container.face,
-                slot,
-            )
-        }
+        self.checkpointable_at(container.world, container.position, container.face, slot)
+    }
+
+    /// Inspect one physical inventory participant without resolving an ordinary
+    /// hopper handler. Looking up that handler can generate unopened native loot.
+    /// A caller that will resolve a compound chest must admit both halves first.
+    pub fn checkpointable_at(self, world: World<'_>, position: Pos, face: u8, slot: u32) -> bool {
+        // SAFETY: the same published predicate borrows the live world only for this call.
+        unsafe { (self.0.checkpointable)(world.raw(), position, face, slot) }
     }
 
     pub fn insert(

@@ -23,7 +23,11 @@ use pumpkin_core::{
     server::Server,
     world::{BlockCellCheckpoint, World},
 };
-use pumpkin_data::{Block, BlockDirection, BlockStateId, item_stack::ItemStack};
+use pumpkin_data::{
+    Block, BlockDirection, BlockStateId,
+    block_properties::{BlockProperties, ChestLikeProperties},
+    item_stack::ItemStack,
+};
 use pumpkin_inventory::player::player_inventory::PlayerInventory;
 use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::position::BlockPos;
@@ -258,6 +262,7 @@ pub static LINKED_INVENTORY_TRANSFER: abi::LinkedInventoryTransferV1 =
 pub enum MenuTarget<'a> {
     Native(&'a NativeMenuTransfer),
     Cell(ContentEntitySettlement),
+    Bucket(&'a NativeMenuTransfer, &'a [ContentEntitySettlement]),
 }
 
 pub enum PlayerEnd {
@@ -550,17 +555,21 @@ fn decode_deposit(
     })
 }
 
-pub static NATIVE_INVENTORY_TRANSFER: abi::NativeInventoryTransferV3 =
-    abi::NativeInventoryTransferV3 {
-        base: abi::NativeInventoryTransferV2 {
-            base: abi::NativeInventoryTransferV1 {
-                size: size_of::<abi::NativeInventoryTransferV3>(),
-                deposit: deposit_inventory,
-                withdraw: withdraw_inventory_guarded,
+pub static NATIVE_INVENTORY_TRANSFER: abi::NativeInventoryTransferV4 =
+    abi::NativeInventoryTransferV4 {
+        base: abi::NativeInventoryTransferV3 {
+            base: abi::NativeInventoryTransferV2 {
+                base: abi::NativeInventoryTransferV1 {
+                    size: size_of::<abi::NativeInventoryTransferV4>(),
+                    deposit: deposit_inventory,
+                    withdraw: withdraw_inventory_guarded,
+                },
+                transfer_menu,
             },
-            transfer_menu,
+            deposit_carried,
         },
-        deposit_carried,
+        fill_catalogue_bucket,
+        can_inspect_native,
     };
 
 fn carried_source(slot: u8, source: ItemStack, moved: &ItemStack) -> Option<PlayerEnd> {
@@ -689,6 +698,109 @@ fn catalogue_debits_require_the_exact_resource_and_available_count() {
     assert!(debit(&ItemStack::new(2, &Item::EMERALD)).is_none());
     assert!(catalogue_end(&cursor, &cursor, 36, Str::EMPTY).is_none());
     assert!(catalogue_end(&cursor, &cursor, abi::CATALOGUE_TO_CURSOR, Str::new(b"x")).is_none());
+}
+
+/// Preflight ordinary native container lookup without opening a loot-bearing inventory.
+unsafe extern "C" fn can_inspect_native(raw: WorldRef, position: Pos, state: u32) -> bool {
+    // SAFETY: the caller borrows the world for this synchronous lookup.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let pos = block_pos(position);
+    let Some(id) = world.get_block_state_id_if_loaded(&pos) else {
+        return false;
+    };
+    if id.as_u32() != state {
+        return false;
+    }
+    let available = |site: &_| {
+        world
+            .get_block_entity(site)
+            .is_some_and(|entity| !entity.has_loot_table())
+    };
+    if ChestLikeProperties::handles_block_id(id.to_block().id) {
+        return super::chest_members(pos, |p| world.get_block_state_id_if_loaded(&p), true)
+            .is_some_and(|positions| positions.iter().all(available));
+    }
+    available(&pos)
+}
+
+/// Both sides of a real managed result: plain bucket from an adjacent sided
+/// slot and measured fluid from the registering module's storage.
+unsafe extern "C" fn fill_catalogue_bucket(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    native: *const abi::LinkedItemSlot,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    fluid: Str,
+    quick: bool,
+    device: *const abi::PlayerSlotEdit,
+) -> bool {
+    if cells.is_null() || !(2..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count) {
+        return false;
+    }
+    // SAFETY: all handles, descriptors and their bounded bytes are borrowed only for this call.
+    let (Some(world), Some(player), Some(slot), cells, fluid, device) = (unsafe {
+        (
+            world(raw),
+            crate::native::player(actor),
+            native.as_ref(),
+            std::slice::from_raw_parts(cells, count),
+            fluid.str(),
+            device.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let (Some(expected), Some(output), Some(cells), Some(face)) = (
+        read_exact_stack(slot.expected),
+        crate::content::filled_source_bucket(fluid),
+        cells
+            .iter()
+            .map(decode_participant)
+            .collect::<Option<Vec<_>>>(),
+        BlockDirection::all().get(usize::from(slot.face)).copied(),
+    ) else {
+        return false;
+    };
+    let empty = ItemStack::new(1, &pumpkin_data::item::Item::BUCKET);
+    let bridge = block_pos(slot.position).offset(face.to_offset());
+    if expected.is_empty()
+        || !expected.are_items_and_components_equal(&empty)
+        || !cells.iter().any(|cell| {
+            cell.position == bridge && cell.expected.entity.as_ref() == Some(&cell.replacement)
+        })
+        || !cells
+            .iter()
+            .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement))
+    {
+        return false;
+    }
+    let change = NativeMenuTransfer {
+        position: slot.position,
+        state: slot.state,
+        slot: slot.slot,
+        face: slot.face,
+        expected,
+        moved: empty,
+        player_end: if quick {
+            PlayerEnd::ExactInventory
+        } else {
+            PlayerEnd::Cursor
+        },
+    };
+    crate::player_transactions::transfer_menu::<false>(
+        world,
+        player,
+        Some(((kind, inventory), ItemStack::EMPTY)),
+        &ItemStack::new(1, output),
+        &change.player_end,
+        MenuTarget::Bucket(&change, &cells),
+        device,
+    )
 }
 
 unsafe extern "C" fn transfer_menu(
@@ -1038,12 +1150,17 @@ pub fn settle_menu_transfer(
     gate: &tokio::sync::MutexGuard<'_, ()>,
     target: MenuTarget<'_>,
     mut other: impl super::Storage,
-    commit: impl FnOnce(Edit, &mut dyn super::Storage) -> bool,
+    commit: impl FnOnce(Vec<Edit>, &mut dyn super::Storage) -> bool,
 ) -> bool {
     let change = match target {
+        MenuTarget::Bucket(change, cells) => {
+            return settle_bucket(world, gate, change, cells, commit);
+        }
         MenuTarget::Native(change) => change,
         MenuTarget::Cell(cell) => {
-            return settle_content_cell(world, server, gate, cell, other, commit);
+            return settle_content_cell(world, server, gate, cell, other, |edit, store| {
+                commit(vec![edit], store)
+            });
         }
     };
     let Some(port) = resolve(
@@ -1080,8 +1197,64 @@ pub fn settle_menu_transfer(
         &change.expected,
         delta,
         &mut other,
-        commit,
+        |edit, store| commit(vec![edit], store),
     );
+    if applied {
+        port.handler.container.mark_dirty();
+    }
+    applied
+}
+
+fn settle_bucket(
+    world: &World,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    change: &NativeMenuTransfer,
+    cells: &[ContentEntitySettlement],
+    commit: impl FnOnce(Vec<Edit>, &mut dyn Storage) -> bool,
+) -> bool {
+    let Some(port) = resolve(
+        world,
+        block_pos(change.position),
+        change.state,
+        change.face,
+        change.slot,
+        1,
+    ) else {
+        return false;
+    };
+    let _tick = if port.cell().ticks {
+        let Some(tick) = world.try_block_entity_tick_checkpoint() else {
+            return false;
+        };
+        Some(tick)
+    } else {
+        None
+    };
+    let applied = crate::menu_checkpoint::transfer::block::with_fenced_destination(
+        world,
+        gate,
+        &port.positions(),
+        MixedDestination::Entities(cells),
+        |server, dimension, _, checkpoints, mut edits, other| {
+            port.with_edit(
+                world,
+                server,
+                dimension,
+                checkpoints,
+                &change.expected,
+                NativeDelta::Extract(&change.moved),
+                other,
+                |slot, storage| {
+                    edits.push(slot);
+                    commit(edits, storage)
+                },
+            )
+        },
+    )
+    .is_some_and(|(applied, changes)| {
+        debug_assert!(changes.is_empty());
+        applied
+    });
     if applied {
         port.handler.container.mark_dirty();
     }

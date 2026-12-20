@@ -6168,6 +6168,39 @@ const _: () = {
     assert!(size_of::<NativeInventoryTransferV3>() == 5 * word);
 };
 
+/// One genuine managed result can fill a plain sided bucket from the same owner's storage cells.
+#[repr(C)]
+pub struct NativeInventoryTransferV4 {
+    pub base: NativeInventoryTransferV3,
+    pub fill_catalogue_bucket: unsafe extern "C" fn(
+        world: WorldRef,
+        player: PlayerRef,
+        kind: u64,
+        inventory: u64,
+        source: *const LinkedItemSlot,
+        cells: *const ContentEntityEdit,
+        cell_count: usize,
+        fluid: Str,
+        into_inventory: bool,
+        device: *const PlayerSlotEdit,
+    ) -> bool,
+    /// Check the currently loaded native container without triggering its loot table.
+    pub can_inspect_native:
+        unsafe extern "C" fn(world: WorldRef, position: Pos, state: u32) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV4, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV4, fill_catalogue_bucket)
+            == size_of::<NativeInventoryTransferV3>()
+    );
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV4, can_inspect_native)
+            == size_of::<NativeInventoryTransferV3>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.

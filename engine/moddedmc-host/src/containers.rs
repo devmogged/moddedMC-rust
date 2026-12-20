@@ -23,6 +23,7 @@ use pumpkin_data::{
     block_properties::{ChestLikeProperties, ChestType, FurnaceLikeProperties},
     item::Item,
     item_stack::ItemStack,
+    tag::{self, Taggable},
 };
 use pumpkin_inventory::{double::DoubleInventory, inventory::Inventory};
 use pumpkin_nbt::Nbt;
@@ -1119,11 +1120,22 @@ fn chest_positions(world: &World, pos: BlockPos) -> Option<Vec<BlockPos>> {
 
 fn chest_positions_with(
     pos: BlockPos,
+    read: impl FnMut(BlockPos) -> Option<BlockStateId>,
+) -> Option<Vec<BlockPos>> {
+    chest_members(pos, read, false)
+}
+
+// Transactional vanilla cells still support only their original chest types.
+// Read-only catalogue inspection must also cover every eligible copper partner.
+fn chest_members(
+    pos: BlockPos,
     mut read: impl FnMut(BlockPos) -> Option<BlockStateId>,
+    inspect_copper: bool,
 ) -> Option<Vec<BlockPos>> {
     let state = read(pos)?;
     let block = Block::from_state_id(state);
-    if block.id != Block::CHEST.id && block.id != Block::TRAPPED_CHEST.id {
+    let copper = inspect_copper && block.has_tag(&tag::Block::MINECRAFT_COPPER_CHESTS);
+    if !copper && block.id != Block::CHEST.id && block.id != Block::TRAPPED_CHEST.id {
         return None;
     }
     let props = ChestLikeProperties::from_state_id(state);
@@ -1134,7 +1146,10 @@ fn chest_positions_with(
     };
     let other = pos.offset(direction.to_offset());
     let other_state = read(other)?;
-    if Block::from_state_id(other_state).id != block.id {
+    let other_block = Block::from_state_id(other_state);
+    if block.id != other_block.id
+        && !(copper && other_block.has_tag(&tag::Block::MINECRAFT_COPPER_CHESTS))
+    {
         return None;
     }
     let other_props = ChestLikeProperties::from_state_id(other_state);
