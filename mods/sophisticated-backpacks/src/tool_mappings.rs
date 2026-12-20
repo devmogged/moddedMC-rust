@@ -177,6 +177,7 @@ fn default_entity_rules(registry: &mut Registry) {
             {"entities": [{"type": "animal"}], "tools": ["minecraft:lead"]}
         ]}),
         Kind::Entity,
+        &|_| true,
     );
 }
 
