@@ -1951,15 +1951,15 @@ pub fn require_ticking_archive_slot_transfer() -> Result<ArchiveSlotTransfer, In
 
 impl ArchiveSlotTransfer {
     pub fn checkpointable(self, container: &Container<'_>, slot: u32) -> bool {
-        // SAFETY: the world handle is borrowed for the call.
-        unsafe {
-            (self.0.checkpointable)(
-                container.world.raw(),
-                container.position,
-                container.face,
-                slot,
-            )
-        }
+        self.checkpointable_at(container.world, container.position, container.face, slot)
+    }
+
+    /// Inspect one physical inventory participant without resolving an ordinary
+    /// hopper handler. Looking up that handler can generate unopened native loot.
+    /// A caller that will resolve a compound chest must admit both halves first.
+    pub fn checkpointable_at(self, world: World<'_>, position: Pos, face: u8, slot: u32) -> bool {
+        // SAFETY: the same published predicate borrows the live world only for this call.
+        unsafe { (self.0.checkpointable)(world.raw(), position, face, slot) }
     }
 
     pub fn insert(
