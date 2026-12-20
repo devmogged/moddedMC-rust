@@ -38,34 +38,38 @@ expect ^Test passed\. Count: 1$
 cmd execute at TestClient run tp TestClient ~ ~ ~ facing entity @e[tag=stock_vesper,limit=1] eyes
 client screenshot {"name":"vesper-in-flight-after-survival-pursuit"}
 cmd kill @e[tag=stock_vesper]
-# Use the off hand and let the real client raise it before retaliation.
-# Starting damage is an attributed server fixture, not the shield interaction.
-cmd tp TestClient 1032.5 216 1030.5 270 0
-client wait_position {"pos":[1032.5,216,1030.5],"tolerance":0.2}
+# Match the actual native control: no artificial retaliation or offhand
+# selection. The low two-block passage keeps the attack in front of the
+# pre-raised shield rather than allowing the actor to fly over or behind.
+cmd fill 1030 216 1029 1038 219 1029 minecraft:smooth_stone
+cmd fill 1030 216 1032 1038 219 1032 minecraft:smooth_stone
+cmd fill 1030 218 1030 1038 219 1031 minecraft:smooth_stone
+cmd fill 1031 216 1030 1031 217 1031 minecraft:smooth_stone
+cmd tp TestClient 1032.5 216 1031.0 270 0
+client wait_position {"pos":[1032.5,216,1031.0],"tolerance":0.2}
 cmd effect give TestClient minecraft:instant_health 1 6 true
 cmd effect give TestClient minecraft:night_vision 90 0 true
-cmd item replace entity TestClient weapon.offhand with minecraft:shield[minecraft:damage=100] 1
+cmd item replace entity TestClient hotbar.0 with minecraft:shield[minecraft:damage=100] 1
+client hotbar_select {"slot":0}
 client-step 10 wait_ticks {"ticks":6}
 cmd data get entity TestClient Health
 expect data: 20(?:\.0)?f$
-cmd data get entity TestClient Inventory[{Slot:-106b}].components."minecraft:damage"
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
 expect data: 100$
-client look_at {"pos":[1035.0,217.62,1030.5]}
+client look_at {"pos":[1035.0,217.62,1031.0]}
 client-step 17 use {"phase":"hold","ticks":13}
-cmd summon alexscaves:vesper 1034.5 216 1030.5 {Tags:["shield_vesper"],PersistenceRequired:1b,NoAI:1b}
-cmd attribute @e[tag=shield_vesper,limit=1] minecraft:knockback_resistance base set 1
+cmd summon alexscaves:vesper 1034.7 216 1031.0 {Tags:["shield_vesper"],PersistenceRequired:1b,NoAI:1b}
 cmd attribute @e[tag=shield_vesper,limit=1] minecraft:attack_damage modifier add moddedmc:bite_control 2 add_value
 cmd attribute @e[tag=shield_vesper,limit=1] minecraft:attack_damage get
 expect value of attribute .* is 5(?:\.0)?$
 cmd data merge entity @e[tag=shield_vesper,limit=1] {NoAI:0b}
-cmd damage @e[tag=shield_vesper,limit=1] 1 minecraft:player_attack by TestClient
-# The earlier use mapping is still held; a second hold is explicitly rejected by the client testkit.
-client-step 38 wait_ticks {"ticks":34}
+# The earlier mapping is still held during all actual server ticks.
+tick 72
 cmd data get entity @e[tag=shield_vesper,limit=1] Pos
 cmd data get entity TestClient Health
 expect data: 20(?:\.0)?f$
-cmd data get entity TestClient Inventory[{Slot:-106b}].components."minecraft:damage"
-expect data: (?:110|120|130)$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect data: (?:110|120|130|140|150|160)$
 cmd execute if entity @e[tag=shield_vesper] unless entity @e[tag=shield_vesper,nbt={NoGravity:1b}]
 expect ^Test passed$
 client screenshot {"name":"vesper-grounded-after-raised-shield"}

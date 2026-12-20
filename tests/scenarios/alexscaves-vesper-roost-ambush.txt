@@ -62,7 +62,11 @@ await-cmd 7 ^Test passed\. Count: 1$ && execute positioned 1032.5 216 1030.5 if 
 await-cmd 5 data: 17(?:\.0)?f$ && data get entity delver Health
 cmd kill @e[tag=orbit_vesper]
 # Right-facing health and physical shield wear are separate from the visual.
-cmd tp delver 1032.5 216 1030.5 270 0
+cmd fill 1030 216 1029 1038 219 1029 minecraft:smooth_stone
+cmd fill 1030 216 1032 1038 219 1032 minecraft:smooth_stone
+cmd fill 1030 218 1030 1038 219 1031 minecraft:smooth_stone
+cmd fill 1031 216 1030 1031 217 1031 minecraft:smooth_stone
+cmd tp delver 1032.5 216 1031.0 270 0
 cmd effect give delver minecraft:instant_health 1 6 true
 await-cmd 10 data: 20(?:\.0)?f$ && data get entity delver Health
 cmd item replace entity delver hotbar.0 with minecraft:shield[minecraft:damage=100] 1
@@ -71,7 +75,7 @@ bot look 270 0
 bot use-item main
 await 10 \[bot\] did: use-item main
 wait 0.5
-cmd summon alexscaves:vesper 1034.7 216 1030.5 {Tags:["shield_vesper"],PersistenceRequired:1b,NoAI:1b}
+cmd summon alexscaves:vesper 1034.7 216 1031.0 {Tags:["shield_vesper"],PersistenceRequired:1b,NoAI:1b}
 cmd attribute @e[tag=shield_vesper,limit=1] minecraft:attack_damage modifier add moddedmc:bite_control 2 add_value
 await-cmd 5 value of attribute .* is 5(?:\.0)?$ && attribute @e[tag=shield_vesper,limit=1] minecraft:attack_damage get
 cmd data merge entity @e[tag=shield_vesper,limit=1] {NoAI:0b}
@@ -80,6 +84,7 @@ await-cmd 10 data: 110$ && data get entity delver Inventory[{Slot:0b}].component
 await-cmd 7 data: 20(?:\.0)?f$ && data get entity delver Health
 await-cmd 5 ^Test passed$ && execute if entity @e[tag=shield_vesper] unless entity @e[tag=shield_vesper,nbt={NoGravity:1b}]
 cmd kill @e[tag=shield_vesper]
+cmd fill 1030 216 1029 1038 219 1032 minecraft:air
 # A nearer vanilla Bat carrier is not the released quarry. The real registered
 # Gloomoth is eligible here without making a light-attraction or kill claim.
 cmd gamemode spectator delver
