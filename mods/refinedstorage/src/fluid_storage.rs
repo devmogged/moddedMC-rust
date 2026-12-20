@@ -445,7 +445,7 @@ impl BucketTargets {
                         continue;
                     }
                     let Some(slots) =
-                        crate::item_exchange::ExternalSlots::open(api, world, endpoint)
+                        crate::item_exchange::ExternalSlots::open_readonly(api, world, endpoint)
                     else {
                         continue;
                     };

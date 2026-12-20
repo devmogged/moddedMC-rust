@@ -618,6 +618,13 @@ pub struct CatalogueBucket<'a> {
 }
 
 impl CatalogueBucketTransfer {
+    /// Is this exact loaded native container safe to look up without generating loot?
+    /// Does not open its ordinary handler or grant transfer authority.
+    pub fn can_inspect_native(self, world: World<'_>, position: Pos, state: u32) -> bool {
+        // SAFETY: the world is borrowed and the predicate does not return a retained handle.
+        unsafe { (self.0.can_inspect_native)(world.raw(), position, state) }
+    }
+
     /// One unchanged owned bridge beside the sided source and one or more changed
     /// owned storage cells. The normal result click determines where the filled bucket goes.
     pub fn fill(

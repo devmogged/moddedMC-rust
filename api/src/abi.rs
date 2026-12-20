@@ -6184,6 +6184,9 @@ pub struct NativeInventoryTransferV4 {
         into_inventory: bool,
         device: *const PlayerSlotEdit,
     ) -> bool,
+    /// Check the currently loaded native container without triggering its loot table.
+    pub can_inspect_native:
+        unsafe extern "C" fn(world: WorldRef, position: Pos, state: u32) -> bool,
 }
 
 const _: () = {
@@ -6191,6 +6194,10 @@ const _: () = {
     assert!(
         std::mem::offset_of!(NativeInventoryTransferV4, fill_catalogue_bucket)
             == size_of::<NativeInventoryTransferV3>()
+    );
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV4, can_inspect_native)
+            == size_of::<NativeInventoryTransferV3>() + size_of::<usize>()
     );
 };
 

@@ -82,7 +82,7 @@ pub struct Registration {
 }
 
 type InventoryId = (Uuid, u64, u64);
-type ControlAction = Arc<dyn Fn(&dyn InventoryPlayer, bool) + Send + Sync>;
+type ControlAction = Arc<dyn Fn(&dyn InventoryPlayer, bool, Option<&AtomicU64>) + Send + Sync>;
 type OpenInventory = Mutex<Option<LiveInventory>>;
 
 struct LiveInventory {
@@ -115,15 +115,23 @@ thread_local! {
 struct BucketResultGuard(Option<(CatalogueDispatch, bool)>);
 
 impl BucketResultGuard {
-    fn enter(player: &Player, id: InventoryId, owner: usize, slot: usize, quick: bool) -> Self {
+    fn enter(
+        player: &Player,
+        id: InventoryId,
+        owner: usize,
+        slot: usize,
+        quick: bool,
+        view_marker: Option<&AtomicU64>,
+    ) -> Self {
         let previous = BUCKET_RESULT.take();
         if previous.is_none()
+            && let Some(marker) = view_marker
             && let Ok(current) = player.current_screen_handler.try_lock()
             && let Ok(handler) = current.try_lock()
             && let Some(screen) = handler
                 .as_any()
                 .downcast_ref::<managed::screen::ManagedScreen>()
-            && screen.result_at(slot)
+            && screen.is_result_from(slot, marker)
             && managed::is_open_view(&*handler, id)
         {
             BUCKET_RESULT.set(Some((
@@ -790,7 +798,7 @@ fn open_menu(
         menu.set_validity(validity);
     }
     for (index, action) in actions {
-        if !menu.set_slot_action(index, Arc::new(move |player| action(player, false))) {
+        if !menu.set_slot_action(index, Arc::new(move |player| action(player, false, None))) {
             return false;
         }
     }
@@ -873,7 +881,7 @@ fn menu_actions(
             }
             let callback = kind.action?;
             let tag = control.tag;
-            let action: ControlAction = Arc::new(move |player, quick_move| {
+            let action: ControlAction = Arc::new(move |player, quick_move, view_marker| {
                 let Some(player) = player.as_any().downcast_ref::<Player>() else {
                     return;
                 };
@@ -890,7 +898,14 @@ fn menu_actions(
                     },
                     quick_move,
                 };
-                let _scope = BucketResultGuard::enter(player, id, kind.mod_idx, index, quick_move);
+                let _scope = BucketResultGuard::enter(
+                    player,
+                    id,
+                    kind.mod_idx,
+                    index,
+                    quick_move,
+                    view_marker,
+                );
                 // SAFETY: player, world and action context live through this synchronous callback.
                 unsafe { callback(&raw const action.base) };
             });

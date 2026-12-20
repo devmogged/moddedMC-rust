@@ -565,6 +565,7 @@ pub static NATIVE_INVENTORY_TRANSFER: abi::NativeInventoryTransferV4 =
             deposit_carried,
         },
         fill_catalogue_bucket,
+        can_inspect_native,
     };
 
 fn carried_source(slot: u8, source: ItemStack, moved: &ItemStack) -> Option<PlayerEnd> {
@@ -693,6 +694,32 @@ fn catalogue_debits_require_the_exact_resource_and_available_count() {
     assert!(debit(&ItemStack::new(2, &Item::EMERALD)).is_none());
     assert!(catalogue_end(&cursor, &cursor, 36, Str::EMPTY).is_none());
     assert!(catalogue_end(&cursor, &cursor, abi::CATALOGUE_TO_CURSOR, Str::new(b"x")).is_none());
+}
+
+/// Preflight ordinary native container lookup without opening a loot-bearing inventory.
+unsafe extern "C" fn can_inspect_native(raw: WorldRef, position: Pos, state: u32) -> bool {
+    // SAFETY: the caller borrows the world for this synchronous lookup.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let pos = block_pos(position);
+    let Some(id) = world.get_block_state_id_if_loaded(&pos) else {
+        return false;
+    };
+    if id.as_u32() != state {
+        return false;
+    }
+    let available = |site: &_| {
+        world
+            .get_block_entity(site)
+            .is_some_and(|entity| !entity.has_loot_table())
+    };
+    let block = id.to_block().id;
+    if block == Block::CHEST.id || block == Block::TRAPPED_CHEST.id {
+        return super::chest_positions(world, pos)
+            .is_some_and(|positions| positions.iter().all(available));
+    }
+    available(&pos)
 }
 
 /// Both sides of a real managed result: plain bucket from an adjacent sided
