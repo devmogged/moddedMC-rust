@@ -2814,14 +2814,12 @@ impl ChestMining {
     }
 }
 
-/// The two normal wire allocations seen for this non-full oak body have very different
-/// stock hardnesses (cactus / instant vines). Never apply a material to the vanilla plant.
+/// A pack can move the same logical body between reserved wire families (including at a
+/// saved allocation). Bind its declared material to the wire actually issued to this state.
 fn dual_tool_wood_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> bool {
-    let carrier = entry.carrier.to_block();
     let donor = Block::STRIPPED_SPRUCE_WOOD.default_state;
     entry.physical_state.to_block() == &Block::OAK_PLANKS
         && entry.carrier.vanilla_view() != entry.carrier
-        && (carrier == &Block::CACTUS || carrier == &Block::WEEPING_VINES)
         && entry.state.hardness.to_bits() == donor.hardness.to_bits()
         && entry.state.tool_required() == donor.tool_required()
 }
@@ -5409,7 +5407,7 @@ impl Pack {
         let mut logical_states = BTreeMap::new();
         let mut chest_mining = ChestMining::new();
         let wood_materials = registered_mining_material(&Block::STRIPPED_SPRUCE_WOOD);
-        let mut wood_mining = Vec::new();
+        let mut wood_mining = BTreeMap::new();
         let mut hidden_carriers = BTreeMap::new();
         let mut fixed_tripwire_states = BTreeSet::new();
         let mut logical_shapes = Vec::new();
@@ -5470,7 +5468,7 @@ impl Pack {
                     record_fixed_tripwire(&mut fixed_tripwire_states, fixed_wire, &entry);
                     chest_mining.record(&entry);
                     if dual_tool_wood && dual_tool_wood_wire(&entry) {
-                        wood_mining.push(state.id.as_u32());
+                        wood_mining.insert(state.id.as_u32(), entry.carrier.as_u16());
                     }
                     logical_states.insert(
                         state.id.as_u32(),

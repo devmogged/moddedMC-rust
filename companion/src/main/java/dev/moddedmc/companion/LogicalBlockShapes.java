@@ -203,12 +203,8 @@ public final class LogicalBlockShapes {
         return state.is(Blocks.TRIPWIRE) || state.is(Blocks.SCULK_SENSOR) || state.is(Blocks.CALIBRATED_SCULK_SENSOR);
     }
 
-    private static boolean woodenCarrier(BlockState state) {
-        return state.is(Blocks.CACTUS) || state.is(Blocks.WEEPING_VINES);
-    }
-
     public static Block miningMaterial(BlockGetter world, BlockPos pos, BlockState carrier) {
-        if ((!chestCarrier(carrier) && !woodenCarrier(carrier)) || !(world instanceof ClientLevel client)
+        if (!Companion.mayHaveMiningMaterial(carrier) || !(world instanceof ClientLevel client)
                 || client != level || !client.hasChunkAt(pos) || client.getBlockState(pos) != carrier) return null;
         Integer id = stateId(world, pos);
         var shape = id == null ? null : Companion.logicalShape(id);
@@ -224,6 +220,14 @@ public final class LogicalBlockShapes {
         if (states == null) return null;
         int index = (pos.getX() & 15) | ((pos.getZ() & 15) << 4) | ((pos.getY() & 15) << 8);
         return states.get(index);
+    }
+
+    static Set<BlockState> miningCarriers(Map<Integer, Shape> shapes) {
+        var carriers = new HashSet<BlockState>();
+        for (var shape : shapes.values()) {
+            if (shape.miningMaterial != null) carriers.add(shape.carrier);
+        }
+        return Set.copyOf(carriers);
     }
 
     static Set<BlockState> largeCollisionCarriers(Map<Integer, Shape> shapes) {
@@ -262,7 +266,17 @@ public final class LogicalBlockShapes {
                         boxes(definition.getAsJsonArray("collision")));
             }
             var mining = miningIds(catalog, "chest_mining", entries.size());
-            var woodMining = miningIds(catalog, "dual_tool_wood_mining", entries.size());
+            var woodMining = new HashMap<Integer, Integer>();
+            if (catalog.has("dual_tool_wood_mining")) {
+                var issued = catalog.getAsJsonObject("dual_tool_wood_mining");
+                if (issued.size() > entries.size()) throw new IOException("Too many logical wood mining states");
+                for (var row : issued.entrySet()) {
+                    int id = Integer.parseInt(row.getKey());
+                    int wire = row.getValue().getAsBigDecimal().intValueExact();
+                    if (id <= 0 || wire < 0 || woodMining.putIfAbsent(id, wire) != null)
+                        throw new IOException("Invalid wood mining reservation");
+                }
+            }
             var result = new HashMap<Integer, Shape>();
             for (var indexed : entries.entrySet()) {
                 int id = Integer.parseInt(indexed.getKey());
@@ -278,9 +292,10 @@ public final class LogicalBlockShapes {
                 var shape = pairs[shapeIndex];
                 boolean minesAsChest = mining.remove(id);
                 if (minesAsChest && !chestCarrier(carrier)) throw new IOException("Invalid mining carrier");
-                boolean dualToolWood = woodMining.remove(id);
-                if (dualToolWood && !woodenCarrier(carrier)) throw new IOException("Invalid wood mining carrier");
-                Block material = minesAsChest ? Blocks.CHEST : dualToolWood ? Blocks.STRIPPED_SPRUCE_WOOD : null;
+                Integer woodWire = woodMining.remove(id);
+                if (woodWire != null && (minesAsChest || woodWire != carrierId))
+                    throw new IOException("Mismatched logical mining reservation");
+                Block material = minesAsChest ? Blocks.CHEST : woodWire != null ? Blocks.STRIPPED_SPRUCE_WOOD : null;
                 result.put(id, new Shape(carrier, shape.outline, shape.collision, material));
             }
             if (!mining.isEmpty() || !woodMining.isEmpty()) throw new IOException("Unknown logical mining state");

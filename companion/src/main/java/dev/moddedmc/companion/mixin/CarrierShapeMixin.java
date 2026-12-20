@@ -39,7 +39,7 @@ abstract class CarrierShapeMixin {
             float speed = player.getDestroySpeed(Blocks.STONE.defaultBlockState());
             result.setReturnValue(speed / donor.getDestroySpeed(level, pos)
                     / (player.hasCorrectToolForDrops(donor) ? 30.0F : 100.0F));
-        } else {
+        } else if (donor != (BlockState)(Object)this) {
             result.setReturnValue(donor.getDestroyProgress(player, level, pos));
         }
     }
