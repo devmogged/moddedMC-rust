@@ -143,7 +143,7 @@ expect ^Test passed$
 cmd setblock -2 150 0 refinedstorage:wireless_transmitter[facing=east]
 cmd item replace entity TestClient hotbar.5 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":15L,WirelessMark:58}]
 client hotbar_select {"slot":5}
-client camera {"pos":[0.5,152,0.5],"yaw":0,"pitch":90}
+client camera {"pos":[0.5,151,0.5],"yaw":0,"pitch":90}
 client look_at {"pos":[0.5,150.5,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
 client-step 10 use {"ticks":1}
