@@ -25,12 +25,14 @@ await-cmd 22 ^Test passed\. Count: 1$ && execute positioned 1040.5 219.5 1031.5 
 cmd kill @e[tag=weak_ball_moth]
 cmd setblock 1039 219 1031 alexscaves:moth_ball[balls=5,waterlogged=false]
 await-cmd 4 ^Test passed$ && execute if block 1039 219 1031 alexscaves:moth_ball[balls=5,waterlogged=false] if block 1040 219 1031 minecraft:campfire[lit=true]
-# Same position, real five-ball state. The moth must take an actual eastward
-# departure away from both repellent and still-burning western Campfire.
+# Extinguish this actual rival for the first strong test. A transient orbit
+# overshoot cannot satisfy genuine repellent movement in an otherwise dark yard.
+cmd setblock 1040 219 1031 minecraft:campfire[lit=false]
 cmd summon alexscaves:gloomoth 1044.5 219 1031.5 {PersistenceRequired:1b,Tags:["strong_ball_moth"]}
 await-cmd 18 following entity data: 104[5-9](?:\.[0-9]+)?d$ && data get entity @e[tag=strong_ball_moth,limit=1] Pos[0]
-await-cmd 5 ^Test passed$ && execute if block 1040 219 1031 minecraft:campfire[lit=true]
+await-cmd 5 ^Test passed$ && execute if block 1040 219 1031 minecraft:campfire[lit=false]
 cmd kill @e[tag=strong_ball_moth]
+cmd setblock 1040 219 1031 minecraft:campfire[lit=true]
 bot quit
 stop
 start

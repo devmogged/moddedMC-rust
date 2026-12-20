@@ -110,11 +110,13 @@ impl StatefulGoal for OrbitLight {
         // The released target predicate reads the goal's previous blockPos,
         // before MoveToBlock stores the next selected position.
         let previous = self.previous_candidate.unwrap_or(Pos { x: 0, y: 0, z: 0 });
+        let mut permits_light = None;
         let scan = self
             .search
             .get_or_insert_with(|| Search::new(view.position))
             .next(world, TAG, |_| {
-                repellent::permits_light(world, view.position, previous)
+                *permits_light
+                    .get_or_insert_with(|| repellent::permits_light(world, view.position, previous))
             });
         if matches!(scan, Scan::Pending) {
             return false;
