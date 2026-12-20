@@ -282,3 +282,147 @@ pub fn collect(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), Str
 pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
+
+#[cfg(test)]
+mod public_index_tests {
+    use super::*;
+    use std::io::{Cursor, Write};
+
+    const ID: &str = "fixture-mod";
+    const VERSION: &str = "1.2.3";
+    const PUBLIC_RELEASE: &str = concat!(
+        "https://github.com/devmogged/mods/releases/download/",
+        "fixture-mod-v1.2.3/fixture-mod-1.2.3.mmc",
+    );
+    const WINDOWS: &str = "windows-x86_64.dll";
+    const LINUX: &str = "linux-x86_64.so";
+
+    fn archive(id: &str, version: &str, platforms: &[&str]) -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let stored = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        zip.start_file("mod.json", stored).unwrap();
+        let manifest = serde_json::json!({"id": id, "version": version, "abi": 1});
+        zip.write_all(manifest.to_string().as_bytes()).unwrap();
+        for platform in platforms {
+            zip.start_file(*platform, stored).unwrap();
+            zip.write_all(b"fixture payload, not executable").unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+
+    fn row(url: &str, size: usize, digest: &str) -> String {
+        format!(
+            "[[mods]]\nid = {ID:?}\nversion = {VERSION:?}\nkind = \"drop-in\"\n\
+            download = {url:?}\nsize = {size}\nsha256 = {digest:?}\n"
+        )
+    }
+
+    fn catalog(bytes: &[u8]) -> String {
+        row(PUBLIC_RELEASE, bytes.len(), &hex(&Sha256::digest(bytes)))
+    }
+
+    fn selected(
+        source: &str,
+        version: &str,
+        _index: &[u8],
+        _trusted_index_sha256: &str,
+        _artifact: &[u8],
+        _platforms: &[&str],
+    ) -> Result<(String, String), String> {
+        // Baseline: the current builder rejects Published before reading trusted
+        // input. Later resolution must consume all four sealed test inputs.
+        let spec = ModSpec::Published {
+            version: version.into(),
+            source: source.into(),
+        };
+        resolve(Path::new(""), ID, &spec, &BTreeMap::new()).map(|entry| (entry.version, entry.hash))
+    }
+
+    fn selected_public(
+        index: &str,
+        artifact: &[u8],
+        platforms: &[&str],
+    ) -> Result<(String, String), String> {
+        let index = index.as_bytes();
+        selected(
+            "mods",
+            VERSION,
+            index,
+            &hex(&Sha256::digest(index)),
+            artifact,
+            platforms,
+        )
+    }
+
+    #[test]
+    fn official_exact_index_and_artifact_are_resolved_for_all_requested_platforms() {
+        let bytes = archive(ID, VERSION, &[WINDOWS, LINUX]);
+        assert_eq!(
+            selected_public(&catalog(&bytes), &bytes, &[WINDOWS, LINUX]),
+            Ok((VERSION.to_string(), hex(&Sha256::digest(&bytes)))),
+        );
+    }
+
+    #[test]
+    fn unfamiliar_source_untrusted_index_or_inexact_version_is_refused() {
+        let bytes = archive(ID, VERSION, &[WINDOWS]);
+        let index = catalog(&bytes);
+        let trusted = hex(&Sha256::digest(index.as_bytes()));
+        for (source, request, digest) in [
+            ("private", VERSION, trusted.as_str()),
+            ("external", VERSION, trusted.as_str()),
+            ("mods", "1.2", trusted.as_str()),
+            ("mods", VERSION, "untrusted"),
+        ] {
+            assert!(
+                selected(source, request, index.as_bytes(), digest, &bytes, &[WINDOWS]).is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn changed_catalog_is_refused_even_with_valid_original_sha_pin() {
+        let bytes = archive(ID, VERSION, &[WINDOWS]);
+        let original = catalog(&bytes);
+        let trusted = hex(&Sha256::digest(original.as_bytes()));
+        let changed = format!("{original}# same valid catalog rows, different bytes\n");
+        assert!(
+            selected(
+                "mods",
+                VERSION,
+                changed.as_bytes(),
+                &trusted,
+                &bytes,
+                &[WINDOWS],
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn duplicate_rows_wrong_size_digest_and_unapproved_download_are_refused() {
+        let bytes = archive(ID, VERSION, &[WINDOWS]);
+        let good = catalog(&bytes);
+        let digest = hex(&Sha256::digest(&bytes));
+        for bad in [
+            format!("{good}\n{good}"),
+            row(PUBLIC_RELEASE, bytes.len() + 1, &digest),
+            row(PUBLIC_RELEASE, bytes.len(), &"0".repeat(64)),
+            row("https://example.invalid/fixture.mmc", bytes.len(), &digest),
+        ] {
+            assert!(selected_public(&bad, &bytes, &[WINDOWS]).is_err());
+        }
+    }
+
+    #[test]
+    fn even_pinned_packages_need_matching_manifest_and_requested_platform_members() {
+        for bytes in [
+            archive("wrong-mod", VERSION, &[WINDOWS, LINUX]),
+            archive(ID, "9.9.9", &[WINDOWS, LINUX]),
+            archive(ID, VERSION, &[WINDOWS]),
+        ] {
+            assert!(selected_public(&catalog(&bytes), &bytes, &[WINDOWS, LINUX]).is_err());
+        }
+    }
+}
