@@ -254,6 +254,10 @@ mod crafting_component_tests {
         components.insert("minecraft:repair_cost".into(), Value::Int(1));
         let repaired = fastnbt::to_bytes(&parts).unwrap();
         assert!(same_anvil_equipment(&base, &repaired, false));
+        let two = with_amount(&base, 2).unwrap();
+        assert!(!same_anvil_equipment(&two, &repaired, false));
+        assert!(!same_anvil_equipment(&base, &two, false));
+        assert!(!same_anvil_equipment(&two, &two, false));
         assert!(!same_anvil_equipment(
             &base,
             &input("othermod:boots", "minecraft:lore", Value::List(vec![])),
@@ -2406,6 +2410,7 @@ pub(super) fn anvil_input(slot: usize, raw: &[u8]) -> bool {
     // the modded addition slot, not a singleton archive carrier.
     (slot == 1 && info.max_count > 1)
         || (info.max_count == 1
+            && amount(raw) == Some(1)
             && host
                 .stacks
                 .component(&plain, "minecraft:max_damage")
@@ -2421,7 +2426,9 @@ pub(super) fn anvil_input(slot: usize, raw: &[u8]) -> bool {
 fn same_anvil_equipment(base: &[u8], result: &[u8], rename: bool) -> bool {
     let stable = |raw: &[u8]| {
         let mut stack = stack_fields(raw)?;
-        stack.remove("count");
+        if stack.get("count") != Some(&Value::Int(1)) {
+            return None;
+        }
         if let Some(Value::Compound(components)) = stack.get_mut("components") {
             for key in [
                 "minecraft:damage",
