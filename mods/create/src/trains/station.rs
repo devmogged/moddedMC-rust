@@ -1170,6 +1170,7 @@ pub(crate) fn use_station(context: &UseBlock<'_>, content: Content) -> Option<Bl
                 context.player,
                 content,
                 row,
+                None,
                 kinetics,
             ) {
                 Ok(result) => result,
@@ -1389,7 +1390,7 @@ pub(super) fn edit_assembly(
     match (wanted, row >= 2) {
         (AssemblyEdit::Finish, true) if train.is_none() => {
             return crate::with_world(world, |k| {
-                use_assembly(world, position, Some(actor), content, row, k)
+                use_assembly(world, position, Some(actor), content, row, None, k)
             })
             .map(|_| ());
         }
@@ -1402,9 +1403,17 @@ pub(super) fn edit_assembly(
                 if train.schedule.as_ref().is_some_and(|s| !s.automatic) {
                     return Err("Reclaim the installed Train Schedule before disassembly");
                 }
-                crate::with_world(world, |k| {
-                    use_assembly(world, position, Some(actor), content, row, k)
-                })?;
+                // Restore the station flag in the same placement batch as the physical
+                // carriages, so obstruction leaves both the dock and its train alone.
+                let flag = BlockUpdate {
+                    position,
+                    state: states[row ^ 2].ok_or("Station unavailable")?,
+                    flags: content::UPDATE_ALL,
+                };
+                return crate::with_world(world, |k| {
+                    use_assembly(world, position, Some(actor), content, row, Some(flag), k)
+                })
+                .map(|_| ());
             }
         }
         (AssemblyEdit::Leave, true) => {}
@@ -1429,6 +1438,7 @@ fn use_assembly(
     player: Option<Entity<'_>>,
     content: Content,
     row: usize,
+    docked_flag: Option<BlockUpdate>,
     kinetics: &mut crate::Kinetics,
 ) -> Result<BlockUseResult, &'static str> {
     let dimension = world
@@ -1496,7 +1506,7 @@ fn use_assembly(
         if !write(world, &data) {
             return Err("Could not save the train");
         }
-        if !train.disassemble(world, checks) {
+        if !train.disassemble(world, checks, docked_flag.as_slice()) {
             data.stations[station_index].last_disassembled_train_name = previous_name;
             data.trains.insert(index, train);
             if !write(world, &data) {

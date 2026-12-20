@@ -20,7 +20,7 @@ bot use 2451 100 2450 south
 await 8 dialog button: Disassemble train -> create:train_name/2/enter_assembly
 bot click create:train_name/2/enter_assembly
 await-cmd 8 Connected .* Assembling$ && station 2451 100 2450
-await-cmd 8 ^Test passed$ && execute if block 2450 101 2449 create:small_bogey if block 2450 102 2449 create:controls unless block 2451 100 2451 minecraft:cobblestone
+await-cmd 8 ^Test passed$ && execute if block 2451 100 2450 create:track_station[assembling=true] if block 2450 101 2449 create:small_bogey if block 2450 102 2449 create:controls unless block 2451 100 2451 minecraft:cobblestone
 bot use 2451 100 2450 south
 await 8 dialog button: Leave assembly mode -> create:train_name/3/leave_assembly
 bot click create:train_name/3/leave_assembly
@@ -48,13 +48,13 @@ await 8 dialog button: Disassemble train -> create:train_name/1/enter_assembly
 bot click create:train_name/1/enter_assembly
 await 8 Clear the space around the train before disassembling
 await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
-await-cmd 8 ^Test passed$ && execute if block 2450 101 2449 minecraft:obsidian if block 2450 102 2449 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2451 100 2450 create:track_station[assembling=false] if block 2450 101 2449 minecraft:obsidian if block 2450 102 2449 minecraft:air
 cmd setblock 2450 101 2449 minecraft:air
 bot use 2451 100 2450 south
 await 8 dialog button: Disassemble train -> create:train_name/2/enter_assembly
 bot click create:train_name/2/enter_assembly
 await-cmd 8 Connected .* Assembling$ && station 2451 100 2450
-await-cmd 8 ^Test passed$ && execute if block 2450 101 2449 create:small_bogey if block 2450 102 2449 create:controls
+await-cmd 8 ^Test passed$ && execute if block 2451 100 2450 create:track_station[assembling=true] if block 2450 101 2449 create:small_bogey if block 2450 102 2449 create:controls
 await-cmd 8 Found 3 matching item && clear tester minecraft:cobblestone[minecraft:custom_data={SeatShop:31}] 0
 bot quit
 stop
