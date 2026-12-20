@@ -75,12 +75,16 @@ bot look 270 0
 bot use-item main
 await 10 \[bot\] did: use-item main
 wait 0.5
+cmd damage delver 4 minecraft:mob_attack at 1037 216 1031
+await-cmd 8 data: 105$ && data get entity delver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 data: 20(?:\.0)?f$ && data get entity delver Health
+wait 1.2
 cmd summon alexscaves:vesper 1034.7 216 1031.0 {Tags:["shield_vesper"],PersistenceRequired:1b,NoAI:1b}
 cmd attribute @e[tag=shield_vesper,limit=1] minecraft:attack_damage modifier add moddedmc:bite_control 2 add_value
 await-cmd 5 value of attribute .* is 5(?:\.0)?$ && attribute @e[tag=shield_vesper,limit=1] minecraft:attack_damage get
 cmd data merge entity @e[tag=shield_vesper,limit=1] {NoAI:0b}
 # Native blocked 5 damage costs six wear; original extra wear still uses base three.
-await-cmd 10 data: 110$ && data get entity delver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 10 data: 115$ && data get entity delver Inventory[{Slot:0b}].components."minecraft:damage"
 await-cmd 7 data: 20(?:\.0)?f$ && data get entity delver Health
 await-cmd 5 ^Test passed$ && execute if entity @e[tag=shield_vesper] unless entity @e[tag=shield_vesper,nbt={NoGravity:1b}]
 cmd kill @e[tag=shield_vesper]
