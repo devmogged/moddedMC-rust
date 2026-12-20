@@ -2982,6 +2982,27 @@ impl Goal for ModGoal {
         .filter(|(bit, _)| self.controls & bit != 0)
         .fold(Controls::empty(), |all, (_, control)| all | control)
     }
+
+    fn tick_reach(
+        &self,
+        mob: &dyn Mob,
+        running: bool,
+    ) -> Option<pumpkin_core::entity::ai::goal::GoalReach> {
+        if running || self.controls & goal_control::CHECK_DORMANT == 0 {
+            return None;
+        }
+        let Handler::Shared(callback) = &self.handler else {
+            return None;
+        };
+        let world = mob.get_entity().world.load_full();
+        let base: &dyn EntityBase = mob;
+        let world_ref = ptr::from_ref(world.as_ref()).cast();
+        let entity_ref = ptr::from_ref(&base).cast();
+        // SAFETY: the world and the mob outlive this synchronous callback.
+        let dormant =
+            unsafe { callback(abi::goal_phase::IS_DORMANT, self.key, world_ref, entity_ref) };
+        dormant.then(pumpkin_core::entity::ai::goal::GoalReach::default)
+    }
 }
 
 /// # Safety
