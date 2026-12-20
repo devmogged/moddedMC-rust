@@ -79,5 +79,41 @@ await 8 \[bot\] expect inventory ok slot 48 barrier 1
 bot inventory-click 48 left
 bot inventory-close
 await-cmd 15 ^Test passed$ && execute if data block 0 150 -2 {tankFluid:{id:"minecraft:lava",amount:1250}} unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}]
+# A void upgrade can accept a normal manual offer but is not a storage refund.
+# Reserve the returned 1,250 again, then enable that real upgrade before cancel.
+cmd tp tester 0.5 150 3.5 180 25
+await 8 \[bot\] teleported to
+bot use -1 150 1 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 0 water_bucket 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 49 minecraft:lime_dye 1
+await 9 \[bot\] expect inventory ok slot 49 lime_dye 1
+bot inventory-click 49 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 15 ^Test passed$ && execute unless data block 0 150 -2 tankFluid if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1250L,item:{fluid:"minecraft:lava"}}]
+cmd tp tester 0.5 150 -4.0 0 20
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.2 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_fluids:{"0":"minecraft:lava"}}}]
+bot hotbar 2
+bot use 0 150 -2 north
+await-cmd 12 ^Test passed$ && execute if data block 0 150 -2 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_void_upgrade",count:1}] unless data entity tester Inventory[{id:"sophisticatedstorage:advanced_void_upgrade"}]
+cmd item replace entity tester hotbar.3 with minecraft:lava_bucket
+bot hotbar 3
+bot use 0 150 -2 north
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data block 0 150 -2 tankFluid
+cmd tp tester -1.5 150 -3.5 0 20
+await 8 \[bot\] teleported to
+bot hotbar 0
+bot use -1 150 -1 north
+bot expect inventory-within 8 slot 48 minecraft:barrier 1
+await 8 \[bot\] expect inventory ok slot 48 barrier 1
+bot inventory-click 48 left
+bot inventory-close
+await-cmd 15 ^Test passed$ && execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1250L}] unless data block 0 150 -2 tankFluid unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1},{Slot:3b,id:"minecraft:bucket",count:1}]
 bot quit
 stop
