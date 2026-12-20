@@ -1425,3 +1425,38 @@ pub(crate) fn menu_click(player: &moddedmc_api::Player<'_>, action: &str) {
         Some(())
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Groups, Selection};
+
+    #[test]
+    fn chained_group_merge_keeps_owner_scoped_aliases_on_reload() {
+        let owner = [17; 16];
+        let foreign_owner = [29; 16];
+        let mut groups = Groups::default();
+        let a = groups.create(owner, "scouts").unwrap().id;
+        let b = groups.create(owner, "supply").unwrap().id;
+        let c = groups.create(owner, "vanguard").unwrap().id;
+        let foreign = groups.create(foreign_owner, "scouts").unwrap().id;
+
+        assert_eq!(groups.merge(owner, "scouts", "supply").unwrap().id, b);
+        assert_eq!(groups.merge(owner, "supply", "vanguard").unwrap().id, c);
+
+        let bytes = serde_json::to_vec(&groups).unwrap();
+        let mut reloaded: Groups = serde_json::from_slice(&bytes).unwrap();
+        let selection = Selection::named(reloaded.get(owner, "vanguard").unwrap());
+        assert_eq!(selection.id, c);
+        assert_eq!(selection.aliases, [b, a]);
+        assert!([a, b, c].into_iter().all(|id| selection.contains(id)));
+        assert!(!selection.contains(foreign));
+        assert!(reloaded.get(owner, "scouts").is_none());
+        assert!(reloaded.get(owner, "supply").is_none());
+        assert_eq!(reloaded.get(foreign_owner, "scouts").unwrap().id, foreign);
+
+        assert!(reloaded.merge(owner, "vanguard", "vanguard").is_none());
+        assert!(reloaded.merge(owner, "scouts", "vanguard").is_none());
+        assert!(reloaded.merge(foreign_owner, "scouts", "vanguard").is_none());
+        assert_eq!(serde_json::to_vec(&reloaded).unwrap(), bytes);
+    }
+}
