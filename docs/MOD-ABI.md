@@ -2,17 +2,16 @@
 
 ## For server owners
 
-Put mod files in your server folder's `mods/` and start the server. That is all.
+Put compatible `.mmc` files in your server folder's `mods/` and start the server.
 
 ```
 myserver/
   mods/
     wayshrine.mmc     a Rust mod
-    sethome.jar       an unchanged Fabric mod
 ```
 
 - **`.mmc`**: a moddedMC mod. One file holds builds for every platform the author packed; the server picks the one for your machine. It loads in milliseconds.
-- **`.jar`**: a Fabric mod. The first start with a new jar converts it to native code, which takes a few minutes and needs the converter tools (see [recompiler/README.md](../recompiler/README.md)). The result is cached in `mods/.cache/`, so later starts are instant. Most Fabric mods use Mixin and cannot be converted yet; the server logs why a jar was skipped.
+- **Fabric `.jar` conversion (source checkout only):** The desktop app accepts `.mmc` files, and the released server does not include the converter. Converting a new JAR requires the [source checkout and converter toolchain](../recompiler/README.md) on the server machine. With that setup, the server converts supported JARs on first start and caches the result in `mods/.cache/`. Most Fabric mods use Mixin and cannot be converted; the server logs why it skipped a JAR.
 - To remove a mod, delete its file, delete its line from `<world>/moddedmc/mods.txt` and restart. The server refuses to open a world whose recorded mods did not all load, so a missing or broken mod can't silently drop its content. Removing a mod through the app does this after taking a snapshot. `mods/.cache/` can be deleted at any time; it is rebuilt.
 - A mod's own files live in `config/<mod id>/`. Fabric mods use `config/` as on a Fabric server.
 - The server log shows each mod it loaded (`moddedmc: loaded wayshrine 0.2.0 from mods\wayshrine.mmc`) and why any mod was skipped. One broken mod never stops the others or the server.
