@@ -49,6 +49,17 @@ test('Java source and wrapper changes select the client check', () => {
   assert.deepEqual(classify(['companion/build.gradle', 'tests/unknown.txt']), all);
 });
 
+test('host resource-pack modules select the gated headless Java check without expanding unrelated paths', () => {
+  const pack = 'engine/moddedmc-host/src/content_pack';
+  assert.deepEqual(classify([`${pack}/download.rs`]), { ...engine, client_java: true });
+  // Changes confined to the split archive and snapshot modules still affect the pack
+  // the client consumes. This is the exact file set of PR #3412.
+  assert.deepEqual(classify([`${pack}/archive.rs`, `${pack}/snapshot.rs`]),
+    { ...engine, client_java: true });
+  assert.deepEqual(classify([`${pack}_backup.rs`, `${pack}aging/writer.rs`]), engine);
+  assert.deepEqual(classify([`${pack}/README.md`]), none);
+});
+
 test('unknown paths retain native checks without enabling Java', () => {
   for (const path of ['Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml', 'tests/unknown.txt', '.gitmodules']) {
     assert.deepEqual(classify([path]), native, path);
