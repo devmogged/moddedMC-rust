@@ -514,6 +514,7 @@ pub enum MobAiExtension {
     BoundedRoutes,
     RandomGroundPosition,
     RandomGroundAway,
+    ActiveWoodenDoor,
     RuntimeNavigator,
     AquaticControl,
     FlightAndClimbing,
@@ -881,6 +882,10 @@ impl MobAi {
             MobAiExtension::BoundedRoutes => (
                 std::mem::offset_of!(abi::MobAiV1, follow_navigation_route),
                 "moddedmc:mob_ai.bounded_routes",
+            ),
+            MobAiExtension::ActiveWoodenDoor => (
+                std::mem::offset_of!(abi::MobAiV1, active_wooden_door),
+                "moddedmc:mob_ai.active_wooden_door",
             ),
             MobAiExtension::RandomGroundAway => (
                 std::mem::offset_of!(abi::MobAiV1, random_ground_away),
@@ -1553,6 +1558,18 @@ impl MobAi {
             )
         }
         .then_some(result.0)
+    }
+
+    /// Native door candidate for a registered mob on its existing, colliding ground path.
+    /// Unloaded terrain, iron doors, open doors and mobs without an active route return None.
+    pub fn active_wooden_door(self, mob: Entity<'_>) -> Option<crate::Pos> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, active_wooden_door))?;
+        let mut result = crate::Pos { x: 0, y: 0, z: 0 };
+        // SAFETY: table is size-checked, and the host borrows the mob and output only for the call.
+        unsafe { ((&raw const (*api).active_wooden_door).read())(mob.raw(), &raw mut result) }
+            .then_some(result)
     }
 
     /// Native walk-target preference and path malus. Negative malus marks unsuitable cells.
