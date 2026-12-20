@@ -22,6 +22,7 @@ cmd setblock 7 151 1 minecraft:redstone_wire
 tick 6
 cmd execute if block -4 151 1 minecraft:redstone_wire[power=0] if block 7 151 1 minecraft:redstone_wire[power=0]
 expect ^Test passed$
+cmd fill -8 154 -6 -5 154 -4 minecraft:smooth_stone
 cmd item replace entity TestClient hotbar.0 with create:track_station 3
 client camera {"pos":[-4.5,151,-0.5],"yaw":90,"pitch":36}
 client look_at {"pos":[-6.5,151.1,0.5]}
@@ -143,6 +144,26 @@ client screen_key {"key":"enter"}
 tick 8
 cmd data get block -6 152 1 Source.PlatformColumn
 expect following block data: 4$
+# A separately paid second link writes the physical station wait to a real sign.
+cmd setblock -9 151 3 minecraft:oak_sign[rotation=0]
+cmd item replace entity TestClient hotbar.0 with create:display_link
+client camera {"pos":[-8.5,151,2.5],"yaw":0,"pitch":35}
+client look_at {"pos":[-8.5,151.48,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-9,151,3]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[-7.5,151,1.5],"yaw":-90,"pitch":35}
+client look_at {"pos":[-5.5,151.45,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute if block -7 151 1 create:display_link[facing=west] unless data entity TestClient Inventory[{id:"create:display_link"}]
+expect ^Test passed$
+client look_at {"pos":[-6.68,151.46,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-7,151,1]}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Train Schedule Status"}
+tick 8
+cmd data get block -7 151 1 Source.Id
+expect following block data: "create:train_status"
 cmd item replace entity TestClient hotbar.0 with create:schedule[minecraft:custom_data={PassengerNotice:31}]
 client camera {"pos":[3.5,151,3.5],"yaw":0,"pitch":-40}
 client-step 8 use {"ticks":1}
@@ -177,9 +198,11 @@ cmd station -6 151 1
 expect ^Ore West targets .* Docked Carriages=1 WheelPoints=2 Waiting for redstone$
 cmd data get block -4 153 4 Display0.Sections
 expect following block data: .*now.*Unnamed Train.*West
-client camera {"pos":[-6.5,151,-0.5],"yaw":0,"pitch":0}
+cmd data get block -9 151 3 front_text.messages[0]
+expect Waiting for redstone
+client camera {"pos":[-6.5,155,-4.5],"yaw":0,"pitch":15}
 client look_at {"pos":[-6.5,153.5,4.17]}
-client screenshot {"name":"ore-west-ready-timetable"}
+client screenshot {"name":"ore-west-ready-timetable","hide_hud":true}
 client assert_no_render_errors
 client disconnect
 restart
@@ -191,8 +214,10 @@ cmd station -6 151 1
 expect ^Ore West targets .* Docked Carriages=1 WheelPoints=2 Waiting for redstone$
 cmd data get block -4 153 4 Display0.Sections
 expect following block data: .*now.*Unnamed Train.*West
-client camera {"pos":[-6.5,151,-0.5],"yaw":0,"pitch":0}
+cmd data get block -9 151 3 front_text.messages[0]
+expect Waiting for redstone
+client camera {"pos":[-6.5,155,-4.5],"yaw":0,"pitch":15}
 client look_at {"pos":[-6.5,153.5,4.17]}
-client screenshot {"name":"ore-west-restored-timetable"}
+client screenshot {"name":"ore-west-restored-timetable","hide_hud":true}
 client assert_no_render_errors
 stop
