@@ -68,6 +68,7 @@ struct Kind {
     action: Option<abi::InventoryMenuActionCallback>,
     catalogue_wheel: bool,
     catalogue_insert: bool,
+    catalogue_preview: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -79,6 +80,7 @@ pub struct Registration {
     last_managed: bool,
     catalogue_wheel: bool,
     catalogue_insert: bool,
+    catalogue_preview: bool,
 }
 
 type InventoryId = (Uuid, u64, u64);
@@ -407,6 +409,12 @@ unsafe extern "C" fn stage_catalogue_insert(reg: Reg, kind: u64) -> i32 {
     enable_staged_input(staged, kind, |staging| &mut staging.catalogue_insert)
 }
 
+unsafe extern "C" fn stage_catalogue_preview(reg: Reg, kind: u64) -> i32 {
+    // SAFETY: the caller lends this module's live registration context.
+    let staged = &mut unsafe { native::staging(reg) }.inventory_menu;
+    enable_staged_input(staged, kind, |staging| &mut staging.catalogue_preview)
+}
+
 fn enable_staged_input(
     staged: &mut Registration,
     kind: u64,
@@ -456,6 +464,7 @@ pub fn register(owner: &'static str, mod_idx: usize, registration: Registration)
                     action: registration.legacy_action,
                     catalogue_wheel: false,
                     catalogue_insert: false,
+                    catalogue_preview: false,
                 },
             );
     }
@@ -473,6 +482,7 @@ pub fn register(owner: &'static str, mod_idx: usize, registration: Registration)
                     action: registration.managed_action,
                     catalogue_wheel: registration.catalogue_wheel,
                     catalogue_insert: registration.catalogue_insert,
+                    catalogue_preview: registration.catalogue_preview,
                 },
             );
     }
@@ -1199,6 +1209,11 @@ unsafe extern "C" fn allow_managed_catalogue(
                 .try_lock()
                 .is_ok_and(|current| Arc::ptr_eq(&screen, &current))
         {
+            return;
+        }
+        if click.button == abi::MENU_CATALOGUE_PREVIEW {
+            // Presentation only. Do not lend the V7/V8 cursor or world settlement scope.
+            callback(actor, click);
             return;
         }
         let Some(_scope) = CatalogueDispatchGuard::enter(id, registered_owner, player, &screen)
