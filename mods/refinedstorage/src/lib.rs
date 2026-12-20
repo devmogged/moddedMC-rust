@@ -156,6 +156,8 @@ const PROCESSING_CLEAR_OUTPUTS: u64 = 1341;
 const PROCESSING_TOGGLE_MODE: u64 = 1342;
 const PROCESSING_ALTERNATIVES: u64 = 1343;
 const PROCESSING_SAMPLE_TYPE: u64 = 1344;
+const PROCESSING_ROW_UP: u64 = 1345;
+const PROCESSING_ROW_DOWN: u64 = 1346;
 const PROCESSING_ALTERNATIVE: u64 = 1350;
 const STONECUTTER_INPUT: u64 = 1400;
 const SMITHING_INPUT: u64 = 1401;
@@ -275,6 +277,7 @@ struct Session {
     /// The autocrafting request screen's resource and amount, over this site.
     request: Option<(autocrafting::Resource, request::Quantity)>,
     processing_amount: Option<processing::AmountSlot>,
+    processing_row: usize,
     /// Exact displayed inventory stacks for a wireless deposit selection.
     deposit: Option<Vec<Option<Stack>>>,
     /// The Autocrafting Monitor's tasks, in the order it listed them.
@@ -1374,6 +1377,7 @@ enum ViewMode<'a> {
     ManagerSearch(&'a str),
     GridSearch(&'a str),
     PatternEdit(&'a str, u64),
+    PatternWindow(&'a str, usize, Option<u64>),
 }
 
 fn show_view(
@@ -1387,7 +1391,12 @@ fn show_view(
     let (query, update) = match &view {
         ViewMode::GridSearch(query) => (*query, None),
         ViewMode::PatternEdit(query, id) => (*query, Some(*id)),
+        ViewMode::PatternWindow(query, _, id) => (*query, *id),
         _ => ("", None),
+    };
+    let mut processing_row = match &view {
+        ViewMode::PatternWindow(_, row, _) => *row,
+        _ => 0,
     };
     let processing_amount = match &view {
         ViewMode::ProcessingAmount(slot) => Some(*slot),
@@ -1397,6 +1406,7 @@ fn show_view(
         ViewMode::Overview
         | ViewMode::GridSearch(_)
         | ViewMode::PatternEdit(_, _)
+        | ViewMode::PatternWindow(_, _, _)
         | ViewMode::ProcessingAmount(_) => (None, false, ""),
         ViewMode::Request(key, units) => {
             let Some(amount) = request::Quantity::from_storage(units, key.item().is_none()) else {
@@ -2351,12 +2361,23 @@ fn show_view(
                 let Some(editor) = processing_editor.as_ref() else {
                     return false;
                 };
-                for (index, item) in editor.pattern.inputs.iter().enumerate() {
+                let maximum = editor.pattern.last_row();
+                processing_row = processing_row.min(maximum);
+                if let Some(selected) = editor.selected
+                    && !(processing_row * 3..processing_row * 3 + processing::WINDOW)
+                        .contains(&selected)
+                {
+                    processing_row = (selected / 3).min(maximum);
+                }
+                let row_start = processing_row * 3;
+                let range =
+                    row_start..(row_start + processing::WINDOW).min(editor.pattern.inputs.len());
+                for (index, item) in editor.pattern.inputs[range.clone()].iter().enumerate() {
                     slots[index] = item
                         .as_ref()
                         .and_then(|item| item.icon(api))
                         .and_then(|item| {
-                            if editor.selected == Some(index) {
+                            if editor.selected == Some(row_start + index) {
                                 decorated(&item, None, &[], true)
                             } else {
                                 Some(item.raw)
@@ -2367,7 +2388,7 @@ fn show_view(
                         tag: PROCESSING_INPUT_SELECT + index as u64,
                     });
                 }
-                for (index, item) in editor.pattern.outputs.iter().enumerate() {
+                for (index, item) in editor.pattern.outputs[range].iter().enumerate() {
                     slots[9 + index] = item
                         .as_ref()
                         .and_then(|item| item.icon(api))
@@ -2378,6 +2399,26 @@ fn show_view(
                     });
                 }
                 if !alternatives_open {
+                    for (slot, tag, enabled, label) in [
+                        (
+                            42,
+                            PROCESSING_ROW_UP,
+                            processing_row > 0,
+                            "Previous pattern row",
+                        ),
+                        (
+                            43,
+                            PROCESSING_ROW_DOWN,
+                            processing_row < maximum,
+                            "Next pattern row",
+                        ),
+                    ] {
+                        controls.push(Control { slot, tag });
+                        if enabled {
+                            slots[usize::from(slot)] = Stack::of("minecraft:arrow")
+                                .and_then(|icon| decorated(&icon, Some(label), &[], false));
+                        }
+                    }
                     slots[44] = Stack::of(if editor.sample_fluid {
                         "minecraft:water_bucket"
                     } else {
@@ -2663,6 +2704,7 @@ fn show_view(
         snapshot: snapshot.nbt,
         request,
         processing_amount,
+        processing_row,
         deposit: shown_deposit,
         tasks,
         monitor_selected,
@@ -2802,6 +2844,7 @@ fn show_view(
         .iter()
         .filter(|control| {
             pattern_sample(control.tag)
+                || matches!(control.tag, PROCESSING_ROW_UP | PROCESSING_ROW_DOWN)
                 || (STORAGE_REMOVE..STORAGE_REMOVE + storage_policy::SLOTS as u64)
                     .contains(&control.tag)
                 || (matches!(
@@ -3012,6 +3055,10 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                         let Some(editor) = processing::load_editor(ctx.world, ctx.position) else {
                             return BlockUseResult::Fail;
                         };
+                        if editor.pattern.inputs.iter().all(Option::is_none) {
+                            ctx.action_bar("Processing Pattern needs an input");
+                            return BlockUseResult::Success;
+                        }
                         let Some(data) = editor.pattern.item_data() else {
                             ctx.action_bar("Pattern needs a valid output");
                             return BlockUseResult::Success;
@@ -4311,6 +4358,16 @@ fn action(ctx: Action<'_>) {
                     page,
                     session.opened,
                     if session.role == Role::PatternGrid
+                        && pattern_type(ctx.world, session.site)
+                            == Some(special::PatternType::Processing)
+                    {
+                        ViewMode::PatternWindow(
+                            query,
+                            session.processing_row,
+                            (session.grid.is_some() && pattern_sample(ctx.tag))
+                                .then_some(ctx.inventory),
+                        )
+                    } else if session.role == Role::PatternGrid
                         && session.grid.is_some()
                         && pattern_sample(ctx.tag)
                     {
@@ -4338,6 +4395,31 @@ fn action(ctx: Action<'_>) {
                 return;
             }
             if session.role == Role::PatternGrid {
+                if matches!(ctx.tag, PROCESSING_ROW_UP | PROCESSING_ROW_DOWN) {
+                    let Some(grid) = &session.grid else { return };
+                    let previous = ctx.tag == PROCESSING_ROW_UP;
+                    let button = if previous { 42 } else { 43 };
+                    if session.shown.get(button).is_none_or(Option::is_none)
+                        || pattern_type(ctx.world, session.site)
+                            != Some(special::PatternType::Processing)
+                    {
+                        return;
+                    }
+                    let row = if previous {
+                        session.processing_row.saturating_sub(1)
+                    } else {
+                        session.processing_row + 1
+                    };
+                    show_view(
+                        &ctx.player,
+                        ctx.world,
+                        session.site,
+                        session.page,
+                        session.opened,
+                        ViewMode::PatternWindow(&grid.query, row, Some(ctx.inventory)),
+                    );
+                    return;
+                }
                 let changed = match ctx.tag {
                     PATTERN_FUZZY => {
                         pattern_type(ctx.world, session.site)
@@ -4383,47 +4465,65 @@ fn action(ctx: Action<'_>) {
                             true
                         })
                     }
-                    PROCESSING_SAMPLE_TYPE => {
-                        processing::update_editor(ctx.world, session.site, |editor| {
+                    PROCESSING_SAMPLE_TYPE => processing::update_shown_editor(
+                        ctx.world,
+                        session.site,
+                        &snapshot,
+                        |editor| {
                             editor.sample_fluid = !editor.sample_fluid;
                             Some(())
-                        })
-                        .is_some()
-                    }
-                    PROCESSING_ALTERNATIVES => {
-                        processing::update_editor(ctx.world, session.site, |editor| {
+                        },
+                    )
+                    .is_some(),
+                    PROCESSING_ALTERNATIVES => processing::update_shown_editor(
+                        ctx.world,
+                        session.site,
+                        &snapshot,
+                        |editor| {
                             editor.select_next();
                             Some(())
-                        })
-                        .is_some()
-                    }
+                        },
+                    )
+                    .is_some(),
                     tag if (PROCESSING_ALTERNATIVE
                         ..PROCESSING_ALTERNATIVE + ALTERNATIVE_SLOTS as u64)
                         .contains(&tag) =>
                     {
-                        processing::update_editor(ctx.world, session.site, |editor| {
-                            let input = editor.pattern.inputs[editor.selected?].as_ref()?.item()?;
-                            let tag = alternative_tags(api, input)
-                                .into_iter()
-                                .nth((tag - PROCESSING_ALTERNATIVE) as usize)?;
-                            editor.toggle_alternative(&tag).then_some(())
-                        })
+                        processing::update_shown_editor(
+                            ctx.world,
+                            session.site,
+                            &snapshot,
+                            |editor| {
+                                let input =
+                                    editor.pattern.inputs[editor.selected?].as_ref()?.item()?;
+                                let tag = alternative_tags(api, input)
+                                    .into_iter()
+                                    .nth((tag - PROCESSING_ALTERNATIVE) as usize)?;
+                                editor.toggle_alternative(&tag).then_some(())
+                            },
+                        )
                         .is_some()
                     }
-                    PROCESSING_CLEAR_INPUTS => {
-                        processing::update_editor(ctx.world, session.site, |editor| {
+                    PROCESSING_CLEAR_INPUTS => processing::update_shown_editor(
+                        ctx.world,
+                        session.site,
+                        &snapshot,
+                        |editor| {
                             editor.clear_inputs();
                             Some(())
-                        })
-                        .is_some()
-                    }
-                    PROCESSING_CLEAR_OUTPUTS => {
-                        processing::update_editor(ctx.world, session.site, |editor| {
+                        },
+                    )
+                    .is_some(),
+                    PROCESSING_CLEAR_OUTPUTS => processing::update_shown_editor(
+                        ctx.world,
+                        session.site,
+                        &snapshot,
+                        |editor| {
                             editor.clear_outputs();
                             Some(())
-                        })
-                        .is_some()
-                    }
+                        },
+                    )
+                    .is_some(),
                     tag if (PROCESSING_INPUT_SELECT..PROCESSING_OUTPUT_SELECT + 9)
                         .contains(&tag) =>
                     {
@@ -4433,9 +4533,11 @@ fn action(ctx: Action<'_>) {
                                 PROCESSING_OUTPUT_SELECT
                             } else {
                                 PROCESSING_INPUT_SELECT
-                            }) as usize;
+                            }) as usize
+                            + session.processing_row * 3;
                         cursor_ghost(&api, &ctx).is_some_and(|held| {
-                            let slot = processing::AmountSlot::new(output, index);
+                            let slot = processing::AmountSlot::new(output, index)
+                                .at_row(session.processing_row);
                             if held.is_none() && !ctx.quick_move && slot.populated(&snapshot.nbt) {
                                 show_view(
                                     &ctx.player,
@@ -4447,9 +4549,12 @@ fn action(ctx: Action<'_>) {
                                 );
                                 return false;
                             }
-                            processing::update_editor(ctx.world, session.site, |editor| {
-                                editor.set(output, index, held.as_ref()).then_some(())
-                            })
+                            processing::update_shown_editor(
+                                ctx.world,
+                                session.site,
+                                &snapshot,
+                                |editor| editor.set(output, index, held.as_ref()).then_some(()),
+                            )
                             .is_some()
                         })
                     }
@@ -5589,7 +5694,7 @@ fn pattern_type_button(
 /// crafting take the top two rows.
 fn per_page(role: Role, pattern_type: special::PatternType) -> usize {
     if pattern_type == special::PatternType::Processing {
-        26
+        24
     } else if pattern_type != special::PatternType::Crafting {
         27
     } else if role == Role::CraftingGrid {

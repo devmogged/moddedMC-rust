@@ -42,53 +42,64 @@ client-step 10 use {"ticks":1}
 client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":3,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":43,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":6,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":84,"button":0,"mode":"pickup"}
-client-step 10 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":15,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":84,"button":0,"mode":"pickup"}
 # Shift clears just the output ghost; the physical sample stays in its hotbar slot.
-client-step 10 slot_click {"slot":9,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":15,"button":0,"mode":"quick_move"}
 client read_screen
-client assert_result {"pointer":"/slots/9/count","equals":0}
+client assert_result {"pointer":"/slots/15/count","equals":0}
 client assert_result {"pointer":"/slots/84/item","equals":"minecraft:white_concrete"}
 client-step 10 slot_click {"slot":84,"button":0,"mode":"pickup"}
-client-step 10 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":15,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":84,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":44,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
-client-step 10 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":7,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":42,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":3,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":43,"button":0,"mode":"pickup"}
 client read_screen
-client assert_result {"pointer":"/slots/0/item","equals":"minecraft:white_concrete_powder"}
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:water_bucket"}
-client assert_result {"pointer":"/slots/9/item","equals":"minecraft:white_concrete"}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:white_concrete_powder"}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:white_concrete"}
 client assert_result {"pointer":"/slots/82/item","equals":"minecraft:white_concrete_powder"}
 client assert_result {"pointer":"/slots/83/item","equals":"minecraft:water_bucket"}
 client assert_result {"pointer":"/slots/84/item","equals":"minecraft:white_concrete"}
-client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":6,"button":0,"mode":"pickup"}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
-client assert_result {"pointer":"/title","equals":"Configure input 1"}
+client assert_result {"pointer":"/title","equals":"Configure input 10"}
 client screen_click {"dx":-45,"dy":-96,"button":0}
 client screen_key {"key":"select_all"}
 client type_text {"text":"2"}
 client-step 10 screen_click {"dx":58,"dy":-96,"button":0}
-client-step 10 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":7,"button":0,"mode":"pickup"}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
-client assert_result {"pointer":"/title","equals":"Configure input 2"}
+client assert_result {"pointer":"/title","equals":"Configure input 11"}
 client screen_click {"dx":-45,"dy":-96,"button":0}
 client screen_key {"key":"select_all"}
 client type_text {"text":"1.25"}
 client-step 10 screen_click {"dx":58,"dy":-96,"button":0}
-client-step 10 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":15,"button":0,"mode":"pickup"}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
-client assert_result {"pointer":"/title","equals":"Configure output 1"}
+client assert_result {"pointer":"/title","equals":"Configure output 10"}
 client screen_click {"dx":-45,"dy":-96,"button":0}
 client screen_key {"key":"select_all"}
 client type_text {"text":"2"}
 client-step 10 screen_click {"dx":58,"dy":-96,"button":0}
 client read_screen
-client assert_result {"pointer":"/slots/0/count","equals":2}
-client assert_result {"pointer":"/slots/9/count","equals":2}
+client assert_result {"pointer":"/slots/6/count","equals":2}
+client assert_result {"pointer":"/slots/15/count","equals":2}
 client assert_result {"pointer":"/slots/82/count","equals":1}
 client assert_result {"pointer":"/slots/83/count","equals":1}
 client assert_result {"pointer":"/slots/84/count","equals":1}
@@ -97,6 +108,10 @@ client screenshot {"name":"mixed-processing-samples"}
 client-step 10 close_screen
 cmd execute if data block 0 150 1 refinedstorage_processing_editor.inputs[{id:"minecraft:white_concrete_powder",count:2}] if data block 0 150 1 refinedstorage_processing_editor.inputs[{amount:101250L,resource:{type:"refinedstorage:fluid"}}] if data block 0 150 1 refinedstorage_processing_editor.outputs[{id:"minecraft:white_concrete",count:2}]
 expect Test passed
+cmd data get block 0 150 1 refinedstorage_processing_editor.inputs[10].amount
+expect following block data: 101250L
+cmd data get block 0 150 1 refinedstorage_processing_editor.outputs[9].id
+expect minecraft:white_concrete
 # Remove the physical reference stacks before starting the actual task.
 cmd item replace entity TestClient hotbar.1 with minecraft:air
 cmd item replace entity TestClient hotbar.2 with minecraft:air

@@ -174,10 +174,15 @@ def property_chain(code, methods, values, *, holders=None):
             code = [*body[:3], code[0], *body[4:-1]]
     if code[:3] != constructor(PROPS):
         raise ValueError("custom item properties")
+    return property_updates(code[3:], methods, values, holders=holders)
+
+
+def property_updates(code, methods, values, *, holders=None):
+    """Mutations on the exact properties object established by the caller."""
     components = {}
     meat = False
     remainder = None
-    i = 3
+    i = 0
     while i < len(code):
         op = code[i]
         if builder_call(op, PROPS, {"fireResistant", "m_41486_"}):
@@ -194,7 +199,7 @@ def property_chain(code, methods, values, *, holders=None):
             components["minecraft:max_stack_size"] = int(op[1])
             i += 1
         elif (i + 1 < len(code) and (target := named_remainder(op))
-              and builder_call(code[i + 1], PROPS, {"craftRemainder"}, f"L{ITEM};")):
+              and builder_call(code[i + 1], PROPS, {"craftRemainder", "m_41495_"}, f"L{ITEM};")):
             if remainder is not None:
                 raise ValueError("repeated crafting remainder")
             remainder = target

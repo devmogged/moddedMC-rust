@@ -1,0 +1,33 @@
+# The vanilla Crafter dispenses one output and each ingredient's declared container into its adjacent chest.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/alexscaves.mmc
+datapack tests/fixtures/fluid-bucket-crafting fluid-bucket-crafting
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed && execute if loaded 1026 150 1026
+cmd fill 1024 149 1024 1030 149 1030 minecraft:stone
+cmd fill 1024 150 1024 1030 153 1030 minecraft:air
+cmd setblock 1026 150 1026 minecraft:crafter[orientation=east_up]
+cmd setblock 1027 150 1026 minecraft:chest
+cmd item replace block 1026 150 1026 container.0 with create:honey_bucket
+cmd item replace block 1026 150 1026 container.1 with create:chocolate_bucket
+cmd item replace block 1026 150 1026 container.2 with createaddition:seed_oil_bucket
+cmd item replace block 1026 150 1026 container.3 with createaddition:bioethanol_bucket
+cmd item replace block 1026 150 1026 container.4 with alexscaves:purple_soda_bucket
+cmd item replace block 1026 150 1026 container.5 with minecraft:water_bucket
+cmd item replace block 1026 150 1026 container.6 with alexscaves:acid_bucket
+cmd item replace block 1026 150 1026 container.7 with minecraft:stick
+cmd setblock 1025 150 1026 minecraft:redstone_block
+await-cmd 8 ^Test passed && execute if data block 1027 150 1026 Items[{id:"minecraft:gold_nugget",count:1}]
+cmd data get block 1027 150 1026 Items
+await-cmd 5 ^Test passed && execute if data block 1027 150 1026 Items[{id:"minecraft:gold_nugget",count:1}] if data block 1027 150 1026 Items[{id:"minecraft:bucket",count:7}] unless data block 1026 150 1026 Items[0]
+cmd setblock 1025 150 1026 minecraft:air
+stop
+start
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed && execute if loaded 1026 150 1026
+cmd setblock 1025 150 1026 minecraft:redstone_block
+wait 1
+await-cmd 5 ^Test passed && execute if data block 1027 150 1026 Items[{id:"minecraft:gold_nugget",count:1}] if data block 1027 150 1026 Items[{id:"minecraft:bucket",count:7}] unless data block 1026 150 1026 Items[0]
+reject (?i)panicked|trapped|failed to register
+stop
