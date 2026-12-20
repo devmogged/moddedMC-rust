@@ -141,6 +141,33 @@ mod tests {
     use super::{Notice, TrainStatus};
 
     #[test]
+    fn unchanged_failure_reason_stays_quiet_until_recovery_or_real_replacement() {
+        let mut status = TrainStatus::default();
+        status.no_match("Ore *");
+        status.no_path();
+        status.no_package("unreachable".into());
+        assert!(status.pending.iter().eq([&Notice::NoMatch("Ore *".into())]));
+        status.navigation_succeeded();
+        status.navigation_succeeded();
+        status.observe(true, false);
+        status.new_schedule();
+        // Reset the suppression flags, not the original train's pending chat.
+        assert!(status.pending.iter().eq([
+            &Notice::NoMatch("Ore *".into()),
+            &Notice::NavigationSucceeded,
+            &Notice::Missing
+        ]));
+        status.no_path();
+        status.observe(true, false);
+        assert!(
+            status
+                .pending
+                .iter()
+                .eq([&Notice::Missing, &Notice::NoPath, &Notice::Missing])
+        );
+    }
+
+    #[test]
     fn no_duplicate_missing_and_only_last_three_when_offline() {
         let mut status = TrainStatus::default();
         for (missing, opposite) in [

@@ -115,6 +115,7 @@ await-cmd 12 block data: \[\{Slot: 1,.*Origin.*count: 11.*minecraft:emerald && d
 await-cmd 8 ^Test passed && execute if block 2451 101 2449 minecraft:air
 bot input none
 cmd tp tester 2451.5 101 2451.5 180 35
+cmd gamemode survival tester
 cmd item replace entity tester weapon.mainhand with create:schedule 1
 wait 0.75
 bot use-item main
@@ -153,6 +154,11 @@ bot input sneak
 wait 0.5
 bot use 2440 100 2450
 await 5 Reclaimed the Train Schedule
+await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+# The paid item now really lives in the first empty hotbar slot. Keep it;
+# disassembly is the separate, ordinary empty-hand action.
+bot hotbar 7
+await-cmd 8 empty_disassembly_hand$ && execute unless data entity tester SelectedItem run say empty_disassembly_hand
 bot use 2440 100 2450
 await-cmd 8 ^Test passed && execute if block 2441 101 2449 minecraft:chest[type=single]
 await-cmd 8 minecraft:iron_ingot && data get block 2441 101 2449 Items[{Slot:0b}].id

@@ -191,7 +191,7 @@ pub(crate) fn unload_mail(tag: &mut Tag, accept: &mut impl FnMut(&Value) -> bool
     }
 }
 
-pub(crate) fn any_item(tag: &Tag, matches: impl FnMut(&Value) -> bool) -> bool {
+pub(crate) fn any_item(tag: &Tag, matches: impl Fn(&Value) -> bool) -> bool {
     Inventory::load(tag).is_some_and(|inv| inv.slots.iter().flatten().any(matches))
 }
 

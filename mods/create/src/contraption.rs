@@ -602,18 +602,22 @@ fn is_mounted_mail(item: &Value) -> bool {
             .is_some_and(crate::logistics_package::is_package)
 }
 
+fn mail_slot(item: &Value) -> Option<i8> {
+    let Value::Compound(fields) = item else {
+        return None;
+    };
+    let slot = match fields.get("Slot")? {
+        Value::Byte(slot) => *slot,
+        Value::Int(slot) => i8::try_from(*slot).ok()?,
+        _ => return None,
+    };
+    (0..27).contains(&slot).then_some(slot)
+}
+
 fn mail_container_slots(items: &[Value]) -> Option<HashSet<i8>> {
     let mut occupied = HashSet::new();
     for item in items {
-        let Value::Compound(fields) = item else {
-            return None;
-        };
-        let slot = match fields.get("Slot")? {
-            Value::Byte(slot) => *slot,
-            Value::Int(slot) => i8::try_from(*slot).ok()?,
-            _ => return None,
-        };
-        if !(0..27).contains(&slot) || !occupied.insert(slot) {
+        if !occupied.insert(mail_slot(item)?) {
             return None;
         }
     }
@@ -1009,14 +1013,14 @@ impl Blocks {
     }
 
     /// Inspect real mounted mail slots without removing any items.
-    pub(crate) fn any_mail(&self, mut accept: impl FnMut(&Value) -> bool) -> bool {
-        let mut matches = |item: &Value| is_mounted_mail(item) && accept(item);
+    pub(crate) fn any_mail(&self, accept: impl Fn(&Value) -> bool) -> bool {
+        let matches = |item: &Value| is_mounted_mail(item) && accept(item);
         self.block_list.iter().any(|block| {
             let (Some(entry), Some(tag)) = (self.palette.get(block.palette_index()), block.nbt.as_ref()) else { return false };
             if entry.name == crate::item_vault::ID {
-                crate::item_vault::mounted::any_item(tag, &mut matches)
+                crate::item_vault::mounted::any_item(tag, matches)
             } else if entry.is_simple_mounted_storage() && !tag.contains_key("LootTable") {
-                matches!(tag.get("Items"), Some(Value::List(items)) if mail_container_slots(items).is_some() && items.iter().any(&mut matches))
+                matches!(tag.get("Items"), Some(Value::List(items)) if mail_container_slots(items).is_some() && items.iter().any(matches))
             } else {
                 false
             }
@@ -1025,12 +1029,32 @@ impl Blocks {
 
     /// Read the first actual mounted package, including an empty original address.
     pub(crate) fn first_mail_address(&self) -> Option<String> {
-        let mut address = None;
-        self.any_mail(|item| {
-            address = Some(crate::logistics_package::address(item).to_owned());
-            true
-        });
-        address
+        self.block_list.iter().find_map(|block| {
+            let entry = self.palette.get(block.palette_index())?;
+            let tag = block.nbt.as_ref()?;
+            if entry.name == crate::item_vault::ID {
+                let mut first = None;
+                crate::item_vault::mounted::occupied_slots(tag, &mut |_, item| {
+                    if first.is_none() && is_mounted_mail(item) {
+                        first = Some(crate::logistics_package::address(item).to_owned());
+                    }
+                });
+                return first;
+            }
+            if !entry.is_simple_mounted_storage() || tag.contains_key("LootTable") {
+                return None;
+            }
+            let Value::List(items) = tag.get("Items")? else {
+                return None;
+            };
+            mail_container_slots(items)?;
+            // getStackInSlot scans physical slots, not the incidental order of Items NBT.
+            let item = items
+                .iter()
+                .filter(|item| is_mounted_mail(item))
+                .min_by_key(|item| mail_slot(item))?;
+            Some(crate::logistics_package::address(item).to_owned())
+        })
     }
 
     /// Remove only exact stacks which the receiving port draft has accepted.
@@ -3895,6 +3919,35 @@ mod mounted_mail_tests {
             assert_eq!(calls, 1);
             assert_eq!(body.block_list[0].nbt.as_ref(), Some(&before));
         }
+    }
+
+    #[test]
+    fn failed_delivery_names_the_lowest_actual_slot_even_when_nbt_is_out_of_order() {
+        let mut addressed = Vec::new();
+        for (slot, address) in [(12i8, "Later slot"), (1, "First slot")] {
+            let mut stack = item("create:cardboard_package_12x12", 1);
+            crate::logistics_package::set_address(&mut stack, address).unwrap();
+            if let Value::Compound(fields) = &mut stack {
+                fields.insert("Slot".into(), Value::Byte(slot));
+            }
+            addressed.push(stack);
+        }
+        let mut tag = HashMap::from([("Items".into(), Value::List(addressed))]);
+        assert_eq!(
+            container("minecraft:barrel", tag.clone())
+                .first_mail_address()
+                .as_deref(),
+            Some("First slot")
+        );
+        tag.insert(
+            "LootTable".into(),
+            Value::String("minecraft:chests/simple_dungeon".into()),
+        );
+        assert!(
+            container("minecraft:barrel", tag)
+                .first_mail_address()
+                .is_none()
+        );
     }
 
     #[test]
