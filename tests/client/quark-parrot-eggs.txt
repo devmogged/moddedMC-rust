@@ -15,7 +15,7 @@ client wait_resource_pack
 client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":20}
 client wait_chunks
 # Expose the vanilla display ancestors, never grant the Quark goal under test.
-cmd advancement grant TestClient through minecraft:husbandry/breed_an_animal
+cmd advancement grant TestClient until minecraft:husbandry/breed_an_animal
 cmd execute if entity @a[name=TestClient,advancements={quark:content/throw_parrot_egg=false}]
 expect ^Test passed
 cmd item replace entity TestClient hotbar.0 with quark:egg_parrot_green 2
