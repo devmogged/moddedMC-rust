@@ -1,0 +1,47 @@
+# Released Tremorzilla taming. Spending a real drum starts a chew;
+# repeated clicks do not pay again, and only the completed first three
+# attempts persist without ever assigning ownership.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 -8 31 8
+await-cmd 40 ^Test passed$ && execute if loaded 15 150 0
+cmd fill 3 149 -5 28 149 5 minecraft:smooth_stone
+cmd fill 3 150 -5 28 163 5 minecraft:air
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 12.5 150 0.5
+await 10 \[bot\] teleported to .*12\.5.*150\.0.*0\.5
+cmd summon alexscaves:tremorzilla 15.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["keeper_tremorzilla"]}
+await 12 \[bot\] entity dimensions ravager .*4\.5000 11\.0000
+cmd item replace entity keeper weapon.mainhand with alexscaves:waste_drum 3
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+await-cmd 5 ^Found 2 matching item && clear keeper alexscaves:waste_drum 0
+await-cmd 7 entity data: \[B; 1b, 0b, 0b, 0b\]$ && data get entity @e[tag=keeper_tremorzilla,limit=1] data."alexscaves:tremorzilla_tame"
+await-cmd 4 ^Test passed$ && execute as @e[tag=keeper_tremorzilla,limit=1] unless data entity @s "moddedmc:PetOwner"
+wait 1
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+await-cmd 5 ^Found 1 matching item && clear keeper alexscaves:waste_drum 0
+await-cmd 7 entity data: \[B; 2b, 0b, 0b, 0b\]$ && data get entity @e[tag=keeper_tremorzilla,limit=1] data."alexscaves:tremorzilla_tame"
+cmd save-all flush
+await 35 Saved the game
+bot quit
+stop
+start
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd tp keeper 12.5 150 0.5
+await 10 \[bot\] teleported to .*12\.5.*150\.0.*0\.5
+await-cmd 7 entity data: \[B; 2b, 0b, 0b, 0b\]$ && data get entity @e[tag=keeper_tremorzilla,limit=1] data."alexscaves:tremorzilla_tame"
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+await-cmd 7 entity data: \[B; 3b, 0b, 0b, 0b\]$ && data get entity @e[tag=keeper_tremorzilla,limit=1] data."alexscaves:tremorzilla_tame"
+await-cmd 4 ^Test passed$ && execute as @e[tag=keeper_tremorzilla,limit=1] unless data entity @s "moddedmc:PetOwner"
+await-cmd 4 ^No items were found on player keeper$ && clear keeper alexscaves:waste_drum 0
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop
