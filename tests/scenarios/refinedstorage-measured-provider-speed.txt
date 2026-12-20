@@ -77,7 +77,15 @@ cmd tick freeze
 await 5 The game is frozen
 cmd setblock 2 150 0 refinedstorage:interface
 await 5 Changed the block at 2, 150, 0
-cmd data merge block 2 150 0 {refinedstorage_interface:{redstone:1b}}
+cmd data merge block 2 150 0 {refinedstorage_interface:{redstone:1b,stock:{"0":[{id:"minecraft:lava",amount:15500L}],"1":{id:"minecraft:cobblestone",count:64},"2":{id:"minecraft:cobblestone",count:64},"3":{id:"minecraft:cobblestone",count:64},"4":{id:"minecraft:cobblestone",count:64},"5":{id:"minecraft:cobblestone",count:64},"6":{id:"minecraft:cobblestone",count:64},"7":{id:"minecraft:cobblestone",count:64},"8":{id:"minecraft:cobblestone",count:64}}}}
+await 5 Modified block data of 2, 150, 0
+# The real Interface has 500 mB free, less than one whole recipe. Neither
+# task may spend any of its paid buffer, even if its fast provider retries.
+cmd tick step 2t
+wait 0.5
+cmd execute if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:15500L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:1L} if data block 1 150 0 refinedstorage_autocrafting.tasks[1].patterns[0].progress{toSend:5L} if data block 1 150 0 refinedstorage_autocrafting.tasks[1].internal[{item:{fluid:"minecraft:lava"},amount:5000L}]
+await 4 ^Test passed$
+cmd data remove block 2 150 0 refinedstorage_interface.stock."0"
 await 5 Modified block data of 2, 150, 0
 cmd tick step 2t
 wait 0.5

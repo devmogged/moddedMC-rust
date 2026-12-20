@@ -74,7 +74,11 @@ expect ^Test passed$
 cmd execute unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] if block 2 150 0 minecraft:stone
 expect ^Test passed$
 cmd setblock 2 150 0 refinedstorage:interface
-cmd data merge block 2 150 0 {refinedstorage_interface:{redstone:1b}}
+cmd data merge block 2 150 0 {refinedstorage_interface:{redstone:1b,stock:{"0":[{id:"minecraft:lava",amount:15500L}],"1":{id:"minecraft:cobblestone",count:64},"2":{id:"minecraft:cobblestone",count:64},"3":{id:"minecraft:cobblestone",count:64},"4":{id:"minecraft:cobblestone",count:64},"5":{id:"minecraft:cobblestone",count:64},"6":{id:"minecraft:cobblestone",count:64},"7":{id:"minecraft:cobblestone",count:64},"8":{id:"minecraft:cobblestone",count:64}}}}
+tick 2
+cmd execute if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:15500L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:1L} if data block 1 150 0 refinedstorage_autocrafting.tasks[1].patterns[0].progress{toSend:5L} if data block 1 150 0 refinedstorage_autocrafting.tasks[1].internal[{item:{fluid:"minecraft:lava"},amount:5000L}]
+expect ^Test passed$
+cmd data remove block 2 150 0 refinedstorage_interface.stock."0"
 tick 2
 cmd execute if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:6000L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{original:1L,toSend:0L} if data block 1 150 0 refinedstorage_autocrafting.tasks[1].patterns[0].progress{original:5L,toSend:0L}
 expect ^Test passed$

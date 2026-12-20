@@ -657,8 +657,7 @@ impl Frame<'_, '_> {
                         removed = true;
                         break;
                     }
-                    Step::Idle => break,
-                    Step::Running => {}
+                    Step::Idle | Step::Running => {}
                 }
             }
             if !removed {
