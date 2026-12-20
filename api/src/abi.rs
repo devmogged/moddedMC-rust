@@ -9593,6 +9593,8 @@ pub struct MobAiV1 {
     pub move_control_has_wanted: unsafe extern "C" fn(EntityRef) -> i32,
     /// Add a transient native climbable state on a registered mob.
     pub set_climbing: unsafe extern "C" fn(EntityRef, bool) -> bool,
+    /// Native DefaultRandomPos.getPosAway using the real mob and supplied threat center.
+    pub random_ground_away: unsafe extern "C" fn(EntityRef, i32, i32, Vec3, *mut Vec3) -> bool,
 }
 
 #[repr(u8)]
@@ -10881,6 +10883,42 @@ const _: () = {
     assert!(offset_of!(WorldPointsV1, beacon_beam) == 2 * size_of::<usize>());
     assert!(size_of::<WorldPointsV1>() == 3 * size_of::<usize>());
     assert!(size_of::<BeaconBeamSection>() == 8);
+};
+
+/// A currently loaded position and its exact registered logical block state.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoadedBlockMatch {
+    pub pos: Pos,
+    pub state: u32,
+}
+
+/// Append-only WorldPoints 1 extension; old Consumers can still read its base.
+#[repr(C)]
+pub struct WorldPointsV1LoadedBlocks {
+    pub base: WorldPointsV1,
+    /// Exact registered state ids within a loaded spherical radius <=32.
+    /// Up to 64 distinct selectors and 4096 results. False for invalid inputs,
+    /// an unavailable world or excess results; in that case no sink is called.
+    pub match_loaded_blocks: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u32,
+        *const u32,
+        usize,
+        usize,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, LoadedBlockMatch),
+    ) -> bool,
+}
+
+const _: () = {
+    use std::mem::{offset_of, size_of};
+    assert!(offset_of!(WorldPointsV1LoadedBlocks, base) == 0);
+    assert!(
+        offset_of!(WorldPointsV1LoadedBlocks, match_loaded_blocks) == size_of::<WorldPointsV1>()
+    );
+    assert!(size_of::<LoadedBlockMatch>() == 16);
 };
 
 pub const WORLDGEN_LOOKUP: &str = "moddedmc:worldgen_lookup";
