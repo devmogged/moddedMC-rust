@@ -32,6 +32,16 @@
     "deployer",
     "mechanical_crafter",
     "mechanical_arm",
-    "chain_conveyor"
+    "chain_conveyor",
+    "belt",
+    "encased_chain_drive",
+    "adjustable_chain_gearshift",
+    "speedometer",
+    "stressometer",
+    "gantry_shaft",
+    "sequenced_gearshift",
+    "flywheel",
+    "rotation_speed_controller",
+    "display_board"
   ]
 }

@@ -474,6 +474,18 @@ impl Kind {
             Self::Deployer { .. } => released::DEPLOYER_IMPACT.value(),
             Self::Crafter(_) => released::MECHANICAL_CRAFTER_IMPACT.value(),
             Self::Arm(_) => released::MECHANICAL_ARM_IMPACT.value(),
+            Self::Belt(_) => released::BELT_IMPACT.value(),
+            Self::ChainDrive(drive) if drive.powered.is_some() => released::ADJUSTABLE_CHAIN_GEARSHIFT_IMPACT.value(),
+            Self::ChainDrive(_) => released::ENCASED_CHAIN_DRIVE_IMPACT.value(),
+            Self::Gauge(gauge) => match gauge.kind {
+                crate::kinetic_gauge::GaugeType::Speed => released::SPEEDOMETER_IMPACT.value(),
+                crate::kinetic_gauge::GaugeType::Stress => released::STRESSOMETER_IMPACT.value(),
+            },
+            Self::GantryShaft(_) => released::GANTRY_SHAFT_IMPACT.value(),
+            Self::SequencedGearshift(_) => released::SEQUENCED_GEARSHIFT_IMPACT.value(),
+            Self::Flywheel(_) => released::FLYWHEEL_IMPACT.value(),
+            Self::SpeedController(_) => released::ROTATION_SPEED_CONTROLLER_IMPACT.value(),
+            Self::DisplayBoard(_) => released::DISPLAY_BOARD_IMPACT.value(),
             // Nonliteral helper registrations retain their previously qualified defaults.
             Self::Backtank | Self::Piston(_) => 4.0,
             Self::CuckooClock(..) => 1.0,
@@ -777,10 +789,18 @@ impl Be {
         if self.overstressed { 0.0 } else { self.speed }
     }
 
-    fn calculate_stress_applied(&mut self) -> f32 {
-        self.last_stress_applied = self
-            .addon
-            .map_or_else(|| self.kind.impact(), |node| node.drive.impact);
+    /// Only the BeltBlockEntity at the saved physical controller position pays stress.
+    /// A noncontroller (including an uninitialized segment) still transmits rotation.
+    pub(crate) fn effective_impact(&self, pos: Pos) -> f32 {
+        if matches!(self.kind, Kind::Belt(_)) && self.controller != Some(pos) {
+            return 0.0;
+        }
+        self.addon
+            .map_or_else(|| self.kind.impact(), |node| node.drive.impact)
+    }
+
+    fn calculate_stress_applied(&mut self, pos: Pos) -> f32 {
+        self.last_stress_applied = self.effective_impact(pos);
         self.last_stress_applied
     }
 
@@ -1475,7 +1495,7 @@ impl Kinetics {
             && let Some(be) = self.bes.get_mut(&pos)
             && let Some(id) = be.network
         {
-            let impact = be.calculate_stress_applied();
+            let impact = be.calculate_stress_applied(pos);
             self.update_stress_for(id, pos, impact);
         }
         self.bes.contains_key(&pos)
@@ -2399,7 +2419,7 @@ impl Kinetics {
         }
         network.unloaded_stress -= be.last_stress_applied * be.speed.abs();
         let size_before = network.size();
-        let stress = be.calculate_stress_applied();
+        let stress = be.calculate_stress_applied(pos);
         network.members.insert(pos, (be.serial, stress));
         network.unloaded_members = (network.unloaded_members - 1).max(0);
         network.unloaded_capacity = network.unloaded_capacity.max(0.0);
@@ -2424,7 +2444,7 @@ impl Kinetics {
             let capacity = be.calculate_added_stress_capacity();
             network.sources.insert(pos, (be.serial, capacity));
         }
-        let stress = be.calculate_stress_applied();
+        let stress = be.calculate_stress_applied(pos);
         network.members.insert(pos, (be.serial, stress));
         let (capacity, stress, size) = (
             network.current_capacity,
@@ -2595,7 +2615,7 @@ impl Kinetics {
             && speed != 0.0
         {
             let capacity = be.calculate_added_stress_capacity();
-            let impact = be.calculate_stress_applied();
+            let impact = be.calculate_stress_applied(pos);
             self.update_capacity_for(id, pos, capacity);
             self.update_stress_for(id, pos, impact);
             self.update_stress(id);
@@ -2617,7 +2637,7 @@ impl Kinetics {
                         .bes
                         .get_mut(&pos)
                         .expect("generator")
-                        .calculate_stress_applied();
+                        .calculate_stress_applied(pos);
                     self.update_stress_for(id, pos, impact);
                 }
                 return;

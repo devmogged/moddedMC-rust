@@ -250,6 +250,16 @@ def registered_block_chains(methods, owner, requested, *, namespace=None):
                 or class_init[end][3] != BLOCK_ENTRY or name in rows):
             raise ValueError("ambiguous block registration: " + name)
         segments = class_init[i+1:end]
+        presentation = {
+            ("INVOKEVIRTUAL", BLOCK_BUILDER, "lang", f"(Ljava/lang/String;)L{BLOCK_BUILDER};"),
+            ("INVOKEVIRTUAL", BLOCK_BUILDER, "clientExtension", f"(L{API}/util/nullness/NonNullSupplier;)L{BLOCK_BUILDER};"),
+            ("INVOKEVIRTUAL", BUILDER, "model", f"(L{API}/util/nullness/NonNullBiConsumer;)L{BUILDER};"),
+        }
+        lang = ("INVOKEVIRTUAL", BLOCK_BUILDER, "lang", f"(Ljava/lang/String;)L{BLOCK_BUILDER};")
+        # The compact class reader hides arbitrary localized text. It is not a
+        # literal block ID or a stress argument; admit it only as the lang argument.
+        segments = [("STRING", "") if t == ("TEXT",) and segments[j+1:j+2] == [lang] else t
+                    for j,t in enumerate(segments)]
         if any(t == block or t[0] not in {"INVOKEVIRTUAL", "INVOKESTATIC", "CHECKCAST", "LAMBDA", "INT", "DOUBLE",
                                             "DUP", "GETSTATIC", "ARRAY", "GETFIELD", "AASTORE", "NEW", "INVOKESPECIAL",
                                             "STRING", "ACONST_NULL"} for t in segments):
@@ -262,6 +272,7 @@ def registered_block_chains(methods, owner, requested, *, namespace=None):
             if (t[0] == "NEW" and "L" + t[1] + ";" in builder_types
                     or len(t) == 4 and t[0] in ("GETFIELD", "GETSTATIC") and t[3] in builder_types
                     or len(t) == 4 and t[0].startswith("INVOKE") and t[3].partition(")")[2] in builder_types
+                    and t not in presentation
                     and not (t[0] == "INVOKEVIRTUAL" and t[1] in (BLOCK_BUILDER, BUILDER)
                              and t[2] in ("transform","item","addLayer","blockstate","initialProperties",
                                           "onRegister","properties","simpleItem","tag"))):
