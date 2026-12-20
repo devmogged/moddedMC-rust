@@ -2195,7 +2195,7 @@ fn preview(ship: &Candidate) -> String {
             [iron, cotton, copper],
             crate::config::get().ship_upgrade_refund_modifier,
         );
-        body.push_str(&format!("\nUpgrade quotes (not affordability; default effects): iron scantlings x{iron} ({iron_ticks} ticks, +100% hull HP), cotton sails x{cotton} ({cotton_ticks} ticks, +10% speed), copper plating x{copper} ({copper_ticks} ticks, +20% turning). Removal times if installed: iron {iron_remove}, cotton {cotton_remove}, copper {copper_remove} ticks. Material refunds if removed: iron x{iron_refund}, cotton x{cotton_refund}, copper x{copper_refund}."));
+        body.push_str(&format!("\nPaid upgrade quotes (not affordability; default effects): iron scantlings x{iron} ({iron_ticks} ticks, +100% hull HP), cotton sails x{cotton} ({cotton_ticks} ticks, +10% speed), copper plating x{copper} ({copper_ticks} ticks, +20% turning). Removal times if installed: iron {iron_remove}, cotton {cotton_remove}, copper {copper_remove} ticks. Material refunds if removed: iron x{iron_refund}, cotton x{cotton_refund}, copper x{copper_refund}."));
     }
     if profile(ship.kind).is_some() {
         body.push_str(&format!("\nHull HP: {}/{}.", ship.health, ship.max_health));
