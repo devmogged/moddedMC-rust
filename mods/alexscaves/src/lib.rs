@@ -9,6 +9,7 @@ mod aquatic_life;
 mod attached_plants;
 mod barrels;
 mod bone;
+mod brainiac;
 mod candicorn;
 mod candy_decor;
 mod candy_shapes;
