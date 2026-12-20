@@ -359,7 +359,6 @@ impl Presentation {
 
     pub(super) fn claim_input(&mut self, token: u64, sequence: u32, slot: u8) -> bool {
         let bit = 1u64.checked_shl(u32::from(slot)).unwrap_or_default();
-        if self.text.as_ref().is_some_and(|(_,field)| matches!(field, live_text::Field::Preview {calculating,..} if *calculating != 0)) {return false}
         if token != self.token
             || sequence <= self.last_input
             || self.controls & bit == 0
@@ -667,6 +666,28 @@ impl Submission {
         })
     }
 
+    fn action(
+        &self,
+        handler: &crate::inventory_menu::ScreenView,
+        player: &Player,
+        token: u64,
+        sequence: u32,
+    ) -> Option<InputAction> {
+        let mut screen = lock(handler);
+        let menu = screen.as_any_mut().downcast_mut::<ManagedScreen>()?;
+        if !menu.can_use(player) || self.sequence(menu, token).as_deref() != Some(&sequence) {
+            return None;
+        }
+        if matches!(self, Self::Recipe) {
+            return menu.transfer.map(InputAction::Transfer);
+        }
+        if let Some(search) = &menu.search {
+            return Some(InputAction::Search(search.submit, search.inventory));
+        }
+        let (_, submit) = menu.presentation.as_ref()?.text.as_ref()?;
+        Some(InputAction::Submit(*submit, Arc::clone(&menu.context)))
+    }
+
     fn sequence<'m>(&self, menu: &'m mut ManagedScreen, token: u64) -> Option<&'m mut u32> {
         match self {
             Self::Text => text_sequence(menu, token),
@@ -745,26 +766,9 @@ async fn dispatch_input(
         return;
     }
     // A newer edit or a changed menu during plugin dispatch supersedes this request.
-    let action = {
-        let mut screen = lock(&handler);
-        let Some(menu) = screen.as_any_mut().downcast_mut::<ManagedScreen>() else {
-            return;
-        };
-        if !menu.can_use(player.as_ref())
-            || submission.sequence(menu, token).as_deref() != Some(&sequence)
-        {
-            return;
-        }
-        if matches!(submission, Submission::Recipe) {
-            let Some(binding) = menu.transfer else { return };
-            InputAction::Transfer(binding)
-        } else if let Some(search) = &menu.search {
-            InputAction::Search(search.submit, search.inventory)
-        } else if let Some((_, submit)) = menu.presentation.as_ref().and_then(|p| p.text.as_ref()) {
-            InputAction::Submit(*submit, Arc::clone(&menu.context))
-        } else {
-            return;
-        }
+    let Some(action) = submission.action(&handler, player, token, sequence) else {
+        live_text::acknowledge(player, &handler, token, sequence, false);
+        return;
     };
     if !is_current() {
         return;

@@ -85,6 +85,9 @@ unsafe extern "C" fn attach_preview(
         return false;
     };
     with_view(player, kind, inventory, |menu| {
+        if menu.search.is_some() {
+            return false;
+        }
         let id = menu.sync_id();
         let Some(p) = &mut menu.presentation else {
             return false;

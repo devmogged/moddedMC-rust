@@ -12485,6 +12485,7 @@ pub struct NativeScreenTextV1 {
 /// Recalculate only the displayed draft; returning true acknowledges the edit.
 pub type NativeScreenPreviewFn = unsafe extern "C" fn(WorldRef, Str, Str) -> bool;
 
+/// The v1 explicit submit and optional acknowledged, read-only live draft on the same screen.
 #[repr(C)]
 pub struct NativeScreenTextV2 {
     pub v1: NativeScreenTextV1,

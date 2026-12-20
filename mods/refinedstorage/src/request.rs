@@ -312,7 +312,12 @@ pub(super) fn present(
         },
     ) {
         if live_start.is_some()
-            && native_screen::live_preview_input(player, view, initial, START_SLOT as u8, live_edit)
+            && native_screen::live_preview_input::<LiveQuote>(
+                player,
+                view,
+                initial,
+                START_SLOT as u8,
+            )
         {
             return;
         }
@@ -322,22 +327,25 @@ pub(super) fn present(
 
 /// Changing a live field updates its quoted cost in place. The tick that actually starts
 /// a job still rebuilds the live plan; this callback never submits work or withdraws items.
-fn live_edit(world: World<'_>, context: &[u8], input: &str) -> bool {
-    let Some(result) = (|| {
-        let id = u64::from_le_bytes(context.try_into().ok()?);
-        let api = super::RUNTIME.get().copied()?;
-        let session = super::SESSIONS.lock().ok()?.get(&id)?.clone();
-        let actor = session.text_player?;
-        let _guard = super::OPERATIONS.try_lock().ok()?;
-        api.entities.with_entity(world, actor, |entity| {
-            entity
-                .as_player()
-                .is_some_and(|player| quote(api, world, &player, id, &session, input).is_some())
-        })
-    })() else {
-        return false;
-    };
-    result
+struct LiveQuote;
+impl moddedmc_api::native_screen::PreviewText for LiveQuote {
+    fn quote(world: World<'_>, context: &[u8], input: &str) -> bool {
+        let Some(result) = (|| {
+            let id = u64::from_le_bytes(context.try_into().ok()?);
+            let api = super::RUNTIME.get().copied()?;
+            let session = super::SESSIONS.lock().ok()?.get(&id)?.clone();
+            let actor = session.text_player?;
+            let _guard = super::OPERATIONS.try_lock().ok()?;
+            api.entities.with_entity(world, actor, |entity| {
+                entity
+                    .as_player()
+                    .is_some_and(|player| quote(api, world, &player, id, &session, input).is_some())
+            })
+        })() else {
+            return false;
+        };
+        result
+    }
 }
 
 fn quote(

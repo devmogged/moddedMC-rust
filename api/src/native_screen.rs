@@ -417,34 +417,30 @@ pub fn live_preview_available(player: &Player<'_>) -> bool {
     }
 }
 
-pub type PreviewText = fn(crate::content::World<'_>, &[u8], &str) -> bool;
+/// A type-level handler; dispatch never assumes native function addresses uniquely identify callbacks.
+pub trait PreviewText {
+    fn quote(world: crate::content::World<'_>, context: &[u8], text: &str) -> bool;
+}
 
 /// The input only updates a draft. The separate confirmation remains an ordinary registered control.
-pub fn live_preview_input(
+pub fn live_preview_input<T: PreviewText>(
     player: &Player<'_>,
     view: View,
     initial: &str,
     confirm_slot: u8,
-    preview: PreviewText,
 ) -> bool {
-    static PREVIEW: std::sync::OnceLock<PreviewText> = std::sync::OnceLock::new();
-    unsafe extern "C" fn dispatch(
+    unsafe extern "C" fn dispatch<T: PreviewText>(
         world: abi::WorldRef,
         context: abi::Str,
         input: abi::Str,
     ) -> bool {
         crate::guard("native live draft", false, || {
-            let (Some(world), Some(preview)) =
-                (crate::content::World::borrowed(world), PREVIEW.get())
-            else {
+            let Some(world) = crate::content::World::borrowed(world) else {
                 return false;
             };
             // SAFETY: both strings are borrowed synchronously from the current view.
-            unsafe { preview(world, context.bytes(), input.str()) }
+            unsafe { T::quote(world, context.bytes(), input.str()) }
         })
-    }
-    if !std::ptr::fn_addr_eq(*PREVIEW.get_or_init(|| preview), preview) {
-        return false;
     }
     // SAFETY: all arguments are borrowed for this call; the callback is static.
     unsafe {
@@ -457,7 +453,7 @@ pub fn live_preview_input(
                     view.token.get(),
                     abi::Str::new(initial.as_bytes()),
                     confirm_slot,
-                    dispatch,
+                    dispatch::<T>,
                 )
             },
         )
