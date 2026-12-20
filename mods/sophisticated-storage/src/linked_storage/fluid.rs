@@ -117,14 +117,12 @@ pub(crate) fn use_tank(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         return Some(BlockUseResult::Consume);
     };
     if matches!(gesture, Gesture::CarriedFluid) && tanks::is_group_data(&cell.nbt) {
-        let committed = raw
-            .as_deref()
-            .and_then(|hand| transfer_column(event, &cell, hand));
-        return Some(if committed.is_some() {
-            BlockUseResult::Consume
-        } else {
-            BlockUseResult::Fail
-        });
+        // A transfer-mode member never becomes a placement when the receiving
+        // column is full, the bank is empty or the exact payment is refused.
+        if let Some(hand) = raw.as_deref() {
+            let _ = transfer_column(event, &cell, hand);
+        }
+        return Some(BlockUseResult::Consume);
     }
     let accepted = raw
         .and_then(|raw| enqueue(event, &cell, gesture, raw))

@@ -190,22 +190,38 @@ cmd item replace entity plumber hotbar.5 with sophisticatedstorage:copper_tank
 bot hotbar 5
 bot place 2052 100 2052 up
 await-cmd 10 \bSS_PAID_COLUMN$ && execute if block 2052 100 2052 sophisticatedstorage:copper_tank[form=bottom] if block 2052 101 2052 sophisticatedstorage:copper_tank[form=top] unless data entity plumber Inventory[{id:"sophisticatedstorage:copper_tank"}] run say SS_PAID_COLUMN
+# Start just below the released 12,000 mB per Copper segment. The paid
+# carried bucket must publish both new physical amounts together.
+cmd data merge block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:11750}}
 bot hotbar 1
 bot input sneak
 bot action sophisticatedstorage:tank_next_mode pressed
 await-cmd 10 \bSS_COLUMN_DISPENSE$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}] run say SS_COLUMN_DISPENSE
 bot input none
+cmd gamemode adventure plumber
 bot use 2052 101 2052 north
-await-cmd 10 \bSS_COLUMN_FILL$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 2052 101 2052 tankFluid.amount unless loaded 1028 100 1028 run say SS_COLUMN_FILL
+wait 0.5
+await-cmd 8 \bSS_COLUMN_DENIED$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:11750}} unless data block 2052 101 2052 tankFluid.amount if block 2052 101 2051 minecraft:air if data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say SS_COLUMN_DENIED
+cmd gamemode survival plumber
+bot use 2052 101 2052 north
+await-cmd 10 \bSS_COLUMN_FILL$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:12000}} if data block 2052 101 2052 {tankFluid:{id:"minecraft:water",amount:750}} unless loaded 1028 100 1028 run say SS_COLUMN_FILL
 bot use 2052 100 2052 north
 wait 0.5
-await-cmd 10 \bSS_COLUMN_NO_EXTRA$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 2052 101 2052 tankFluid.amount run say SS_COLUMN_NO_EXTRA
+await-cmd 10 \bSS_COLUMN_NO_EXTRA$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:12000}} if data block 2052 101 2052 {tankFluid:{id:"minecraft:water",amount:750}} if block 2052 100 2051 minecraft:air if data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say SS_COLUMN_NO_EXTRA
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart plumber
+await 20 joined as plumber
+bot hotbar 1
+await-cmd 15 \bSS_COLD_COLUMN$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:12000}} if data block 2052 101 2052 {tankFluid:{id:"minecraft:water",amount:750}} unless loaded 1028 100 1028 run say SS_COLD_COLUMN
 bot input sneak
 bot action sophisticatedstorage:tank_previous_mode pressed
 await-cmd 10 \bSS_COLUMN_COLLECT$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"collect_fluid"}}}] run say SS_COLUMN_COLLECT
 bot input none
 bot use 2052 100 2052 north
-await-cmd 10 \bSS_COLUMN_RETURN$ && execute unless data block 2052 100 2052 tankFluid.amount unless data block 2052 101 2052 tankFluid.amount if data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say SS_COLUMN_RETURN
+await-cmd 10 \bSS_COLUMN_RETURN$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:11750}} unless data block 2052 101 2052 tankFluid.amount if data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say SS_COLUMN_RETURN
 bot input sneak
 bot action sophisticatedstorage:tank_previous_mode pressed
 await-cmd 10 \bSS_CARRIED_PLACE$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"place_tank"}}}] run say SS_CARRIED_PLACE

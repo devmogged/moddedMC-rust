@@ -121,7 +121,7 @@ expect Test passed
 client screenshot {"name":"storage-carried-column"}
 client look_at {"pos":[7.5,75.5,8.1]}
 client-step 20 use {"ticks":1}
-cmd execute if data block 7 75 8 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 7 76 8 tankFluid.amount
+cmd execute if data block 7 75 8 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 7 76 8 tankFluid.amount if block 7 75 7 minecraft:air if data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member
 expect Test passed
 client-step 8 sneak {"phase":"hold","ticks":3}
 client-step 12 scroll {"amount":-1}
