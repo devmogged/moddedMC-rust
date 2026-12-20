@@ -6457,6 +6457,7 @@ pub const MIXED_FLUID_TRANSFER: &str = "moddedmc:mixed_fluid_transfer";
 /// A loaded vanilla bucket transition and an exact, already-funded mod archive.
 pub const ARCHIVE_BUCKET: &str = "moddedmc:archive_bucket";
 
+/// The Host selects and journals one native bucket state with a funded archive.
 #[repr(C)]
 pub struct ArchiveBucketV1 {
     pub size: usize,
