@@ -9623,6 +9623,9 @@ pub mod goal_phase {
     pub const START: u32 = 2;
     pub const STOP: u32 = 3;
     pub const TICK: u32 = 4;
+    /// Optional pure dormancy query for `goal_control::CHECK_DORMANT` goals when not running.
+    /// Returning `true` guarantees `CAN_START` will return `false` without touching world state.
+    pub const IS_DORMANT: u32 = 5;
 }
 
 /// What a running goal takes over and how often it ticks.
@@ -9635,6 +9638,9 @@ pub mod goal_control {
     /// Tick only on full selector updates, like a vanilla goal whose
     /// requiresUpdateEveryTick returns false. This bit takes no controls.
     pub const REDUCED_TICK: u32 = 16;
+    /// Opt in to `goal_phase::IS_DORMANT` queries during entity-island reach auditing when the
+    /// goal is not running. Only valid for shared (stateless) callbacks.
+    pub const CHECK_DORMANT: u32 = 32;
 }
 
 /// A goal phase for one mob; `key` is the mod's from its `GoalDefinition`. Runs every tick the

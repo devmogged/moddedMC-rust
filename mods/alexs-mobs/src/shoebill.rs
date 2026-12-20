@@ -26,7 +26,7 @@ const FOOD: &str = "alexsmobs:shoebill_foodstuffs";
 const LUCK: &str = "alexsmobs:shoebill_luck_foods";
 const LURE: &str = "alexsmobs:shoebill_lure_foods";
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 struct State {
     cooldown: u16,
     luck: u8,
@@ -71,10 +71,10 @@ impl State {
         false
     }
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn animate(&mut self, animation: u8) {
         if self.animation != animation {
