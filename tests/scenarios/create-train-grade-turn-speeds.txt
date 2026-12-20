@@ -1,0 +1,122 @@
+# An actual horizontal corner limits the scheduled train; a straight one-block grade does not.
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-navigated-grades/server.toml create/server.toml
+start
+steps create-track-and-bogey
+steps create-train-west-to-north-curve
+cmd tp tester 2436.5 101 2423.5 180 30
+await-cmd 15 ^Test passed$ && execute if loaded 2433 98 2406 if loaded 2439 100 2435
+cmd fill 2433 98 2405 2439 98 2418 minecraft:stone
+cmd fill 2433 99 2405 2439 104 2433 minecraft:air
+cmd fill 2436 99 2406 2436 99 2417 create:track[shape=zo,turn=false,waterlogged=false]
+await-cmd 12 Create railway: Graphs=2 .* Curves=1$ && railway 2436 100 2435
+cmd gamemode survival tester
+cmd setblock 2436 99 2433 minecraft:stone
+cmd setblock 2436 98 2419 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:track 16
+cmd tp tester 2436.5 101 2433.5 0 35
+await 8 \[bot\] teleported to .*2436\.5.*2433\.5
+bot use 2436 100 2435 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2436.5 100 2419.5 180 35
+await 8 \[bot\] teleported to .*2436\.5.*2419\.5
+bot input sprint
+wait 0.25
+bot use 2436 99 2417 up
+bot input none
+await-cmd 6 short_stack_refused$ && execute if data entity tester Inventory[{Slot:0b,id:"create:track",count:16}] if block 2436 100 2435 create:track[turn=false] if block 2436 99 2417 create:track[turn=false] run say short_stack_refused
+cmd item replace entity tester weapon.mainhand with create:track 32
+cmd tp tester 2436.5 101 2433.5 0 35
+await 8 \[bot\] teleported to .*2436\.5.*2433\.5
+bot use 2436 100 2435 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2436.5 100 2419.5 180 35
+await 8 \[bot\] teleported to .*2436\.5.*2419\.5
+bot input sprint
+wait 0.25
+bot use 2436 99 2417 up
+bot input none
+await-cmd 14 Create railway: Graphs=1 .* Curves=2$ && railway 2436 100 2435
+# The real long connection starts at the clicked top rail, not after a straight approach.
+await-cmd 8 extended_grade$ && execute if data block 2436 100 2435 Connections[{Primary:1b,Positions:[{Pos:{X:2436,Y:99,Z:2417}}]}] run say extended_grade
+await-cmd 6 paid_seventeen_rails$ && execute if data entity tester Inventory[{Slot:0b,id:"create:track",count:15}] run say paid_seventeen_rails
+cmd gamemode creative tester
+cmd item replace entity tester weapon.mainhand with create:track_station
+cmd tp tester 2438.5 100 2413.5 180 35
+await 8 \[bot\] teleported to .*2438\.5.*2413\.5
+bot use 2436 99 2412
+wait 0.5
+bot use 2438 98 2412
+await-cmd 8 Track Station targets 2436 99 2412 Connected && station 2438 99 2412
+steps create-carriage-grade-body
+cmd fill 2433 99 2427 2433 106 2427 minecraft:barrel[facing=up,open=false]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schedule
+cmd tp tester 2438.5 100 2414.5 180 35
+await 8 \[bot\] teleported to .*2438\.5.*2414\.5
+bot hotbar 0
+bot use 2438 99 2412
+await 8 Destination selected
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd time query gametime
+bot use 2451 100 2450
+await-cmd 45 The game is frozen && execute if entity @e[type=minecraft:item_display,tag=front_truck_frame,x=2441,y=99,z=2447,dx=1,dy=3,dz=3] run tick freeze
+cmd time query gametime
+cmd data get entity @e[type=minecraft:item_display,tag=front_truck_frame,limit=1] Pos
+cmd execute at @e[type=minecraft:item_display,tag=front_truck_frame,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["corner_origin"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,tag=corner_origin]
+cmd tick sprint 5t
+await 12 \[bot\].*commands.tick.sprint.report
+cmd data get entity @e[type=minecraft:item_display,tag=front_truck_frame,limit=1] Pos
+await-cmd 6 corner_speed$ && execute at @e[type=minecraft:marker,tag=corner_origin,limit=1] if entity @e[type=minecraft:item_display,tag=front_truck_frame,distance=0.15..0.35] run say corner_speed
+cmd tick unfreeze
+await-cmd 45 The game is frozen && execute if entity @e[type=minecraft:item_display,tag=front_truck_frame,x=2435,y=96,z=2426,dx=3,dy=7,dz=2] run tick freeze
+cmd time query gametime
+cmd data get entity @e[type=minecraft:item_display,tag=front_truck_frame,limit=1] Pos
+cmd execute at @e[type=minecraft:item_display,tag=front_truck_frame,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["gentle_grade_origin"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,tag=gentle_grade_origin]
+cmd tick sprint 5t
+await 12 \[bot\].*commands.tick.sprint.report
+cmd data get entity @e[type=minecraft:item_display,tag=front_truck_frame,limit=1] Pos
+await-cmd 6 gentle_grade_speed$ && execute at @e[type=minecraft:marker,tag=gentle_grade_origin,limit=1] if entity @e[type=minecraft:item_display,tag=front_truck_frame,distance=0.83..1.17] run say gentle_grade_speed
+cmd tick unfreeze
+await-cmd 35 Docked Carriages=1 WheelPoints=4 Schedule complete$ && station 2438 99 2412
+cmd data get block 2433 101 2427 Items
+cmd data get block 2433 102 2427 Items
+cmd data get block 2433 103 2427 Items
+await-cmd 8 paid_grade_freight$ && execute if data block 2433 102 2427 Items[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{GradeCargo:71}}}] run say paid_grade_freight
+cmd tp tester 2438.5 100 2413.5 180 35
+await 8 \[bot\] teleported to .*2438\.5.*2413\.5
+bot hotbar 7
+bot input sneak
+wait 0.4
+bot use 2438 99 2412
+await 8 Reclaimed the Train Schedule
+await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+# The extender changes padding, not minimum radius: an unpaid tight corner cannot consume this selection.
+cmd fill 2435 105 2438 2452 105 2456 minecraft:stone
+cmd fill 2435 106 2438 2452 109 2456 minecraft:air
+cmd setblock 2450 106 2454 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setblock 2447 106 2451 create:track[shape=zo,turn=false,waterlogged=false]
+cmd setblock 2437 106 2441 create:track[shape=zo,turn=false,waterlogged=false]
+cmd item replace entity tester hotbar.0 with create:track 32
+cmd tp tester 2450.5 106 2452.5 90 35
+await 8 \[bot\] teleported to .*2450\.5.*2452\.5
+bot hotbar 0
+bot use 2450 106 2454 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2447.5 106 2453.5 180 35
+await 8 \[bot\] teleported to .*2447\.5.*2453\.5
+bot input sprint
+wait 0.25
+bot use 2447 106 2451 up
+await-cmd 6 too_sharp_unspent$ && execute if block 2450 106 2454 create:track[turn=false] if block 2447 106 2451 create:track[turn=false] if data entity tester Inventory[{Slot:0b,id:"create:track",count:32}] run say too_sharp_unspent
+cmd tp tester 2437.5 106 2443.5 180 35
+await 8 \[bot\] teleported to .*2437\.5.*2443\.5
+bot use 2437 106 2441 up
+bot input none
+await-cmd 8 paid_corner$ && execute if data block 2450 106 2454 Connections[{Primary:1b,Positions:[{Pos:{X:2437,Y:106,Z:2441}}]}] if data entity tester Inventory[{Slot:0b,id:"create:track",count:12}] run say paid_corner
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:

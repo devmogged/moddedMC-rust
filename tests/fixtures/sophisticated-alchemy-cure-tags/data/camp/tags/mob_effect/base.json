@@ -1,0 +1,10 @@
+{
+  "values": [
+    "minecraft:slowness",
+    "minecraft:poison",
+    {
+      "id": "camp:absent_effect",
+      "required": false
+    }
+  ]
+}

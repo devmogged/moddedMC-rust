@@ -1,4 +1,6 @@
 //! Item-specific cursor and slot replacements in ordinary menus.
+pub mod archived;
+
 use std::sync::Arc;
 
 use moddedmc_api::abi::{self, Reg, Str, code};

@@ -49,6 +49,14 @@ pub(super) fn award_roadkill(world: World<'_>, player: i32) {
     }
 }
 
+/// TrackBlockItem's extension gesture is the held key, not the sprinting pose.
+pub(super) fn holds_track_extender(player: Entity<'_>) -> bool {
+    INPUT
+        .get()
+        .and_then(|input| input.player_input(player))
+        .is_some_and(|keys| keys & moddedmc_api::abi::PLAYER_INPUT_SPRINT != 0)
+}
+
 pub(super) fn game_mode(player: Entity<'_>) -> Option<i32> {
     INPUT.get()?.game_mode(player)
 }

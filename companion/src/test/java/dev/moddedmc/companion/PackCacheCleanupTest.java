@@ -12,7 +12,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.zip.ZipFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -115,6 +117,53 @@ final class PackCacheCleanupTest {
             }
         } finally {
             Files.setPosixFilePermissions(assets, original);
+        }
+    }
+
+    @Test
+    void onlyVerifiedBytesReplaceAnUnreadableCachedBlob() throws Exception {
+        Path cache = scratch.resolve("cache");
+        Path downloads = scratch.resolve("downloads");
+        Path assets = Files.createDirectories(cache.resolve("assets"));
+        assumeTrue(Files.getFileStore(assets).supportsFileAttributeView("posix"));
+        Witness witness = witness();
+        Files.write(cache.resolve("manifest-" + witness.manifest() + ".json"), witness.bytes());
+        byte[] stale = "stale".getBytes(StandardCharsets.UTF_8);
+        Path cached = Files.write(assets.resolve(witness.blob()), stale);
+        var original = Files.getPosixFilePermissions(cached);
+        var unreadable = PosixFilePermissions.fromString("-w-------");
+        var requests = new ArrayList<String>();
+        String blobKey = "assets/" + witness.blob();
+
+        try {
+            Files.setPosixFilePermissions(cached, unreadable);
+            assertFalse(Files.isReadable(cached), "fixture requires an unreadable cached blob");
+            assertTrue(Files.isWritable(assets), "cache directory remains writable");
+
+            IOException rejected = assertThrows(IOException.class, () ->
+                    PackCache.materialize(cache, downloads, witness.manifest(), key -> {
+                        requests.add(key);
+                        return new ByteArrayInputStream(new byte[DATA.length]);
+                    }));
+            assertTrue(rejected.getMessage().startsWith("SHA-256 or size mismatch for assets/"),
+                    () -> "expected replacement verification, received " + rejected);
+            assertEquals(List.of(blobKey), requests);
+            try (var outputs = Files.list(downloads)) {
+                assertEquals(0, outputs.count());
+            }
+            Files.setPosixFilePermissions(cached, original);
+            assertArrayEquals(stale, Files.readAllBytes(cached));
+
+            Files.setPosixFilePermissions(cached, unreadable);
+            requests.clear();
+            assertVerifiedZip(PackCache.materialize(cache, downloads, witness.manifest(), key -> {
+                requests.add(key);
+                return new ByteArrayInputStream(DATA);
+            }));
+            assertEquals(List.of(blobKey), requests, "the verified manifest stays cached");
+            assertArrayEquals(DATA, Files.readAllBytes(cached));
+        } finally {
+            Files.setPosixFilePermissions(cached, original);
         }
     }
 
