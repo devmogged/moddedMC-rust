@@ -48,6 +48,8 @@ mod diving_helmet;
 mod drowned_diving_gear;
 mod face_decor;
 mod ferrouslime;
+mod forlorn_light;
+mod gloomoth_light;
 mod forlorn_spawns;
 mod formations;
 mod forsaken;

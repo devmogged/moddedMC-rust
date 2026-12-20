@@ -1,0 +1,181 @@
+//! Physical light acquisition and the 2.0.2 flying orbit.
+use moddedmc_api::{
+    Pos, RegistrationError, Registry,
+    content::World,
+    entities::Entity,
+    equipment,
+    mob_ai::{self, Goal, StatefulGoal, goal_control},
+    mobs::{self, MobMoveTarget},
+};
+
+use crate::{
+    forlorn_light::{self, Scan, Search},
+    underzealot::GLOOMOTH,
+};
+
+const TAG: &str = "alexscaves:gloomoth_light_sources";
+const APPROACH_LIMIT: i64 = 1_200;
+
+pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    mob_ai::require_stateful_goals()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .add::<OrbitLight>(
+            reg,
+            &Goal {
+                kind: GLOOMOTH,
+                key: 0x676c_6f6f_6d6c_6974,
+                priority: 2,
+                controls: goal_control::MOVE | goal_control::LOOK,
+            },
+        )
+}
+
+#[derive(Default)]
+struct OrbitLight {
+    search: Option<Search>,
+    next: i64,
+    active: Option<Flight>,
+}
+
+struct Flight {
+    light: Pos,
+    acquired: bool,
+    waypoint: Option<[f64; 3]>,
+    until: i64,
+}
+
+fn allowed(moth: Entity<'_>) -> bool {
+    moth.vehicle().is_none()
+        && equipment::require().is_ok_and(|eq| eq.living_held_item(moth, true).is_none())
+}
+
+fn distance_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
+    (0..3).map(|i| (a[i] - b[i]).powi(2)).sum()
+}
+
+fn orbit_position(world: World<'_>, center: [f64; 3], from: [f64; 3]) -> Option<[f64; 3]> {
+    for _ in 0..8 {
+        let radius = f64::from(world.random_float()? * 4. + 1.);
+        let height = f64::from(world.random_float()? * 2.);
+        let angle = f64::from((std::f64::consts::TAU * f64::from(world.random_float()?)) as f32);
+        let destination = [
+            center[0] + radius * angle.cos(),
+            center[1] + height,
+            center[2] - radius * angle.sin(),
+        ];
+        if world
+            .clip_colliders(from, destination)
+            .is_some_and(|hit| !hit.hit)
+        {
+            return Some(destination);
+        }
+    }
+    None
+}
+
+impl StatefulGoal for OrbitLight {
+    fn can_start(&mut self, world: World<'_>, moth: Entity<'_>) -> bool {
+        let (Some(now), Some(view)) = (world.game_time(), moth.view()) else {
+            return false;
+        };
+        if now < self.next || !allowed(moth) {
+            self.search = None;
+            return false;
+        }
+        let scan = self
+            .search
+            .get_or_insert_with(|| Search::new(view.position))
+            .next(world, view.position, TAG);
+        if matches!(scan, Scan::Pending) {
+            return false;
+        }
+        self.search = None;
+        self.next = now + 50 + i64::from(moth.world_random_int(50).unwrap_or(0));
+        let Scan::Light(light) = scan else {
+            return false;
+        };
+        self.active = Some(Flight {
+            light,
+            acquired: false,
+            waypoint: None,
+            until: now + APPROACH_LIMIT,
+        });
+        true
+    }
+
+    fn start(&mut self, _: World<'_>, moth: Entity<'_>) {
+        if let Ok(mobs) = mobs::require() {
+            mobs.set_no_gravity(moth, true);
+        }
+    }
+
+    fn should_continue(&mut self, world: World<'_>, moth: Entity<'_>) -> bool {
+        self.active.as_ref().is_some_and(|flight| {
+            allowed(moth)
+                && (flight.acquired || world.game_time().is_some_and(|now| now < flight.until))
+                && world
+                    .block_state(flight.light)
+                    .is_some_and(|state| forlorn_light::eligible(state, TAG))
+        })
+    }
+
+    fn tick(&mut self, world: World<'_>, moth: Entity<'_>) {
+        let (Some(flight), Some(view), Some(body)) =
+            (self.active.as_mut(), moth.view(), moth.body())
+        else {
+            return;
+        };
+        let center = flight.light.center();
+        if !flight.acquired {
+            let reach = body.max[0] - body.min[0] + 1.;
+            flight.acquired = distance_sq(view.position, center) <= reach * reach;
+        }
+        let destination = if flight.acquired {
+            if flight
+                .waypoint
+                .is_none_or(|p| distance_sq(view.position, p) < 1.)
+                || flight.waypoint.is_some_and(|p| {
+                    world
+                        .clip_colliders(view.position, p)
+                        .is_none_or(|hit| hit.hit)
+                })
+            {
+                flight.waypoint = orbit_position(world, center, view.position);
+            }
+            flight.waypoint
+        } else if forlorn_light::visible(world, view.position, flight.light) {
+            Some(center)
+        } else {
+            self.active = None;
+            None
+        };
+        if let Some(position) = destination {
+            crate::mob_catalog::approach(
+                moth,
+                MobMoveTarget {
+                    position,
+                    speed: if flight_acquired(&self.active) {
+                        1.1
+                    } else {
+                        1.
+                    },
+                },
+                f64::from(0.05_f32),
+                1.,
+            );
+        }
+    }
+
+    fn stop(&mut self, _: World<'_>, moth: Entity<'_>) {
+        self.active = None;
+        if moth.vehicle().is_none()
+            && let Ok(mobs) = mobs::require()
+        {
+            mobs.set_no_gravity(moth, false);
+        }
+    }
+}
+
+fn flight_acquired(flight: &Option<Flight>) -> bool {
+    flight.as_ref().is_some_and(|flight| flight.acquired)
+}

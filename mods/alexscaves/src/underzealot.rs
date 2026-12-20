@@ -1,6 +1,7 @@
 //! Alex's Caves 2.0.2: collect living prey, march, pray and transform it.
 
 mod ambush;
+mod light;
 
 use std::{
     collections::HashMap,
@@ -159,6 +160,14 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         },
     )?;
     ambush::register(reg)?;
+    if crate::CONTENT.get().is_some_and(|content| {
+        [WorldExtension::StateLightEmission, WorldExtension::ClipColliders, WorldExtension::Destroy]
+            .into_iter()
+            .all(|extension| content.require_extension(extension).is_ok())
+    }) {
+        light::register(reg)?;
+        crate::gloomoth_light::register(reg)?;
+    }
     native.add(
         reg,
         ID,
