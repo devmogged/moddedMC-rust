@@ -656,7 +656,7 @@ impl Filter {
         raw: Option<&[u8]>,
         native: Option<&impl Native>,
     ) -> bool {
-        if matches!(kind, Kind::Io | Kind::Pickup) {
+        if matches!(kind, Kind::Io | Kind::Pickup) || (kind == Kind::Refill && raw.is_some()) {
             native.is_some_and(|native| self.set_io_template(slot, raw, native))
         } else {
             self.set_template(slot, raw)
