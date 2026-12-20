@@ -31,10 +31,32 @@ type Cost = (String, u32);
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Ingredient {
+    #[serde(default, deserialize_with = "recipe_ingredient_id")]
     item: Option<String>,
+    #[serde(default, deserialize_with = "recipe_ingredient_id")]
     tag: Option<String>,
     #[serde(default = "one")]
     count: u32,
+}
+
+fn recipe_ingredient_id<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    let Some(id) = Option::<String>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    if id.contains(':') {
+        return Ok(Some(id));
+    }
+    // Small Ships uses ResourceLocation's default Minecraft namespace.
+    if id.is_empty()
+        || !id.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'/' | b'.' | b'_' | b'-')
+        })
+    {
+        return Err(serde::de::Error::custom("invalid unqualified ingredient ID"));
+    }
+    Ok(Some(format!("minecraft:{id}")))
 }
 
 fn one() -> u32 {
