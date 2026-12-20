@@ -73,6 +73,23 @@ fn native_slots(
     (slots.size == if single { 27 } else { 54 }).then_some((slots, pair.map(|halves| halves[0])))
 }
 
+fn registered_slots(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: transfer::Endpoint,
+) -> Option<ExternalSlots<'_>> {
+    let provider = world.entity_snapshot(endpoint.pos)?;
+    // Refined devices already participate through their normal network roles.
+    // A foreign single-cell plan is a provider; an arbitrary saved block isn't.
+    if crate::blocks::node(api.content, provider.state).is_some() {
+        return None;
+    }
+    ExternalSlots::open_readonly(api, world, endpoint)
+}
+
+mod registered;
+pub(crate) use registered::{observe_requested, pending as pending_quote, warm};
+
 /// Slot visibility alone is not extraction: simulate that face, including
 /// furnace output rules and each External Storage's own filter.
 pub(crate) fn physical_contents(
@@ -90,6 +107,9 @@ pub(crate) fn physical_contents(
         }
         if let Some(tank) = crate::mixed_fluid::Sided::open(api, world, endpoint) {
             tank.task_contents(&policy, list);
+        }
+        if registered::quote(api, world, endpoint, &policy, list) {
+            continue;
         }
         let Some((slots, shared)) = native_slots(api, world, endpoint) else {
             continue;
@@ -170,7 +190,49 @@ fn physical(
             ));
         }
     };
-    let count = count.min(99);
+    item_move(
+        api,
+        world,
+        endpoint,
+        &policy,
+        item,
+        count.min(99),
+        insert,
+        bridge,
+    )
+}
+
+#[expect(clippy::too_many_arguments)]
+fn item_move(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: transfer::Endpoint,
+    policy: &transfer::External,
+    item: &crate::Stack,
+    count: u32,
+    insert: bool,
+    bridge: Cell,
+) -> Option<(Staged, u64)> {
+    if let Some(slots) = registered_slots(api, world, endpoint) {
+        let (amount, before, after) = if insert {
+            slots.task_return(policy, item, count)?
+        } else {
+            (0..slots.size).find_map(|slot| {
+                slots
+                    .task_extract(slot, policy, item, count)
+                    .map(|(paid, before, after)| (paid.count, before, after))
+            })?
+        };
+        let provider = Cell {
+            pos: endpoint.pos,
+            before,
+            after,
+        };
+        return Some((
+            Staged::ExternalItems { provider, bridge },
+            u64::from(amount),
+        ));
+    }
     let (slots, _) = native_slots(api, world, endpoint)?;
     for empty in [false, true] {
         if empty && !insert {
@@ -191,7 +253,7 @@ fn physical(
                     raw,
                     ..
                 },
-            )) = slots.plan(index, &policy, item, count, insert, false)
+            )) = slots.plan(index, policy, item, count, insert, false)
             else {
                 continue;
             };
