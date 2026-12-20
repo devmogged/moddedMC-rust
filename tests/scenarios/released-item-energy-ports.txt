@@ -1,0 +1,44 @@
+# Three physical depots: two original item-energy consumers, two ordinary Controller colors and a full control.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc target/mods/refinedstorage.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 3.5 150 2.5
+await-cmd 20 ^Test passed && execute if loaded 12 150 4
+cmd difficulty peaceful
+cmd fill 0 149 0 16 149 9 minecraft:smooth_stone
+cmd fill 0 150 0 16 155 9 minecraft:air
+cmd setblock 4 150 4 create:depot
+cmd setblock 4 152 4 createaddition:tesla_coil[facing=up,powered=false]
+cmd setblock 8 150 4 create:depot
+cmd setblock 8 152 4 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 12 150 4 create:depot
+cmd setblock 12 152 4 createaddition:tesla_coil[facing=up,powered=false]
+cmd setblock 7 152 4 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor.*Speed=128 && kinetics 7 152 4 128
+cmd data merge block 4 152 4 {energy:70}
+cmd data merge block 8 152 4 {Energy:90L}
+cmd data merge block 12 152 4 {energy:80}
+cmd summon minecraft:item 4.5 151.5 4.5 {Item:{id:"refinedstorage:red_controller",count:1,components:{"minecraft:custom_data":{Survey:31},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:997L,Field:32}}},PickupDelay:32767s}
+cmd summon minecraft:item 8.5 151.5 4.5 {Item:{id:"refinedstorage:blue_controller",count:1,components:{"minecraft:custom_data":{Survey:41},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:971L,Field:42}}},PickupDelay:32767s}
+cmd summon minecraft:item 12.5 151.5 4.5 {Item:{id:"refinedstorage:controller",count:1,components:{"minecraft:custom_data":{Survey:51},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:1000L,Field:52}}},PickupDelay:32767s}
+await-cmd 30 ^Test passed && execute if data block 4 150 4 {HeldItem:{Item:{id:"refinedstorage:red_controller",count:1,components:{"minecraft:custom_data":{Survey:31},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:1000L,Field:32}}}}}
+await-cmd 30 ^Test passed && execute if data block 8 150 4 {HeldItem:{Item:{id:"refinedstorage:blue_controller",count:1,components:{"minecraft:custom_data":{Survey:41},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:1000L,Field:42}}}}}
+await-cmd 30 ^Test passed && execute if data block 12 150 4 {HeldItem:{Item:{id:"refinedstorage:controller",count:1,components:{"minecraft:custom_data":{Survey:51},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:1000L,Field:52}}}}}
+await-cmd 30 ^Test passed && execute if data block 4 152 4 {energy:67}
+await-cmd 30 ^Test passed && execute if data block 8 152 4 {Energy:61L}
+await-cmd 30 ^Test passed && execute if data block 12 152 4 {energy:80}
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 3.5 150 2.5
+await-cmd 15 ^Test passed && execute if loaded 12 150 4
+await-cmd 20 ^Test passed && execute if data block 4 150 4 {HeldItem:{Item:{id:"refinedstorage:red_controller",count:1,components:{"minecraft:custom_data":{Survey:31},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:1000L,Field:32}}}}}
+await-cmd 20 ^Test passed && execute if data block 8 150 4 {HeldItem:{Item:{id:"refinedstorage:blue_controller",count:1,components:{"minecraft:custom_data":{Survey:41},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:1000L,Field:42}}}}}
+await-cmd 20 ^Test passed && execute if data block 12 150 4 {HeldItem:{Item:{id:"refinedstorage:controller",count:1,components:{"minecraft:custom_data":{Survey:51},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:1000L,Field:52}}}}}
+await-cmd 20 ^Test passed && execute if data block 4 152 4 {energy:67}
+await-cmd 20 ^Test passed && execute if data block 8 152 4 {Energy:61L}
+await-cmd 20 ^Test passed && execute if data block 12 152 4 {energy:80}
+reject-log (?i)panicked|trapped|failed to register|failed to save
+stop

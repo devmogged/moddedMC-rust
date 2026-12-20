@@ -130,59 +130,15 @@ fn stored_energy(root: &Compound, capacity: i64) -> Option<i64> {
     }
 }
 
-fn item_data<'a>(item: &'a Compound, id: &str) -> Option<Option<&'a Compound>> {
-    match item.get("components") {
-        None => Some(None),
-        Some(Value::Compound(components)) => match components.get(CONTENTS) {
-            None => Some(None),
-            Some(Value::Compound(data)) if matches!(data.get("id"), Some(Value::String(known)) if known == id) => {
-                Some(Some(data))
-            }
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
 fn item_root(stack: &Stack) -> Option<Compound> {
     if !is_item(&stack.id) || stack.count != 1 {
         return None;
     }
     Some(
-        item_data(&stack.key, &stack.id)?
+        crate::energy::block_item_data(&stack.key, &stack.id)?
             .cloned()
             .unwrap_or_default(),
     )
-}
-
-pub(crate) fn item_energy(item: &Compound, capacity: i64) -> Option<i64> {
-    if !matches!(item.get("id"), Some(Value::String(id)) if id == NORMAL)
-        || item.get("count") != Some(&Value::Int(1))
-    {
-        return None;
-    }
-    item_data(item, NORMAL)?.map_or(Some(0), |data| stored_energy(data, capacity))
-}
-
-pub(crate) fn set_item_energy(item: &mut Compound, stored: i64) -> Option<()> {
-    let Value::Compound(components) = item
-        .entry("components".into())
-        .or_insert_with(|| Value::Compound(Compound::new()))
-    else {
-        return None;
-    };
-    let Value::Compound(data) = components.entry(CONTENTS.into()).or_insert_with(|| {
-        Value::Compound(Compound::from([(
-            "id".into(),
-            Value::String(NORMAL.into()),
-        )]))
-    }) else {
-        return None;
-    };
-    // Energy-only adapters never reserialize the contained disk or rewrite
-    // unrelated portable flags. The existing item payload owns its contents.
-    data.insert("stored".into(), Value::Long(stored));
-    Some(())
 }
 
 fn item_with_state(stack: &Stack, state: &State) -> Option<Vec<u8>> {
