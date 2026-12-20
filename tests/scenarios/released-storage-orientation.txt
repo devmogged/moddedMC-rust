@@ -1,0 +1,22 @@
+# Real Survival rotation must keep the full saved orientation, not skip vertical rolls.
+mods target/mods/refinedstorage.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1028 1028
+await-cmd 20 ^Test passed && execute if loaded 1025 99 1025
+cmd fill 1024 99 1024 1028 99 1028 minecraft:stone
+cmd fill 1024 100 1024 1028 104 1028 minecraft:air
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd clear tester
+cmd tp tester 1025.5 101 1023.5 0 80
+cmd item replace entity tester hotbar.0 with refinedstorage:autocrafter_manager
+bot hotbar 0
+bot use 1025 99 1025 up
+await-cmd 12 ^Test passed && execute if block 1025 100 1025 refinedstorage:autocrafter_manager[direction=up_south] unless data entity tester Inventory[{id:"refinedstorage:autocrafter_manager"}]
+cmd item replace entity tester hotbar.0 with refinedstorage:wrench
+bot use 1025 100 1025 north
+await-cmd 8 ^Test passed && execute if block 1025 100 1025 refinedstorage:autocrafter_manager[direction=up_west]
+bot quit
+stop

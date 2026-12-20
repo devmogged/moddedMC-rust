@@ -1149,3 +1149,104 @@ def saved_module(fields, policy):
                      "    }"]
     rows += ["}", ""]
     return "\n".join(rows).encode()
+
+
+def placement_module(jar, policy, expected):
+    """Generate only the direction at a selected state write; item admission and other fields stay native."""
+    import zipfile
+    from port_registrate import release_methods
+    release = Release(jar, normalize=False)
+    if release.sha256 != expected or not isinstance(policy, dict) or not policy:
+        raise ValueError("changed release or empty placement selection")
+    lines = ["// Generated from the released placement methods by scripts/port_blocks.py.",
+             "use moddedmc_api::content::placement::LookRule;", ""]
+    with zipfile.ZipFile(jar) as archive:
+        methods = release_methods(release, archive)
+        for key, rule in sorted(policy.items()):
+            if not re.fullmatch(r"[a-z][a-z0-9_]*", key) or not isinstance(rule, dict):
+                raise ValueError("invalid placement selection")
+            method = tuple(rule["method"])
+            if len(method) != 3 or not all(isinstance(x,str) for x in method):
+                raise ValueError("expected a complete placement method")
+            ops = methods.get(method, [])
+            if set(rule) in ({"method","property"},{"method","property","through"}):
+                value = placement_write(methods, method, ops, rule)
+                lines.append(f"pub(crate) const {key.upper()}: LookRule = LookRule::{value};")
+            elif set(rule) == {"method","oriented_enum"}:
+                limit, targets = placement_oriented(methods, method, ops, rule["oriented_enum"])
+                lines += [f"pub(crate) const {key.upper()}: LookRule = LookRule::Oriented {{",
+                          f"    down: {limit[0]},", f"    up: {limit[1]},", "};", "",
+                          f"pub(crate) fn {key}_next(state: &str) -> Option<&'static str> {{",
+                          "    Some(match state {"]
+                lines += [f'        "{a}" => "{b}",' for a,b in targets]
+                lines += ["        _ => return None,", "    })", "}"]
+            else:
+                raise ValueError("unknown placement policy")
+    return ("\n".join(lines)+"\n").encode()
+
+
+_PDIR = "net/minecraft/core/Direction"
+_PCTX = "net/minecraft/world/item/context/BlockPlaceContext"
+_PUSE = "net/minecraft/world/item/context/UseOnContext"
+_PPLAYER = "net/minecraft/world/entity/player/Player"
+_PPROP = BASE+"state/properties/"
+_PSET = ("INVOKEVIRTUAL", STATE, "setValue", f"(L{_PPROP}Property;Ljava/lang/Comparable;)Ljava/lang/Object;")
+_OPPOSITE = ("INVOKEVIRTUAL",_PDIR,"getOpposite",f"()L{_PDIR};")
+
+
+def placement_write(methods, method, ops, rule):
+    owner, name, desc = method
+    field = tuple(rule["property"])
+    if len(field) != 2 or not ops or ops[0] != ("INSTANCE",):
+        raise ValueError("missing placement instance/property")
+    def unique(indices, reason):
+        items = list(indices)
+        if len(items) != 1: raise ValueError(reason)
+        return items[0]
+    def prop(body):
+        return unique((i for i,x in enumerate(body) if x == ("GETSTATIC",*field,f"L{_PPROP}EnumProperty;")),
+                      "missing or ambiguous placement property")
+    def producer(body, ends, *, direct):
+        for cls, getter, kind, root in [
+                (_PCTX,"getNearestLookingDirection","NearestOpposite","1"),
+                (_PCTX,"getHorizontalDirection","HorizontalOpposite","1"),
+                (_PPLAYER,"getDirection","HorizontalOpposite",None)]:
+            if ends < 3: continue
+            load, get, inv = body[ends-3:ends]
+            if (load[:1] != ("LOAD",) or get != ("INVOKEVIRTUAL",cls,getter,f"()L{_PDIR};") or inv != _OPPOSITE):
+                continue
+            if root is not None:
+                if load != ("LOAD",root) or not desc.startswith(f"(L{_PCTX};)") or ("STORE",root) in body: continue
+            else:
+                store = ("STORE",load[1])
+                i = unique((i for i,x in enumerate(body[:ends-3]) if x == store), "ambiguous placing player")
+                if (body[i-2:i] != [("LOAD","1"),("INVOKEVIRTUAL",_PUSE,"getPlayer",f"()L{_PPLAYER};")]
+                        or desc != f"(L{_PUSE};)Lnet/minecraft/world/InteractionResult;"): continue
+            return kind
+        raise ValueError("unsupported direction producer")
+    if "through" not in rule:
+        i = prop(ops)+1
+        if ops[i+3:i+4] == [_PSET]:
+            return producer(ops, i+3, direct=True)
+        if i+1 < len(ops) and ops[i][:1] == ("LOAD",) and ops[i+1] == _PSET:
+            k=unique((k for k,x in enumerate(ops) if x==("STORE",ops[i][1])), "ambiguous direction local")
+            if k>=i: raise ValueError("direction not initialized at property")
+            return producer(ops,k,direct=True)
+        raise ValueError("unsupported placement write")
+    # An item placement may pass the computed face to the real block commit.
+    helper = tuple(rule["through"])
+    inner = methods.get(helper, [])
+    if (len(helper)!=3 or helper[0]!=owner or helper[2]!=f"(L{_PPLAYER};L{_PDIR};L{_PCTX};)Lnet/minecraft/world/InteractionResult;"
+            or inner[:1]!=[("INSTANCE",)] or ("STORE","2") in inner):
+        raise ValueError("unsupported delegated placement direction")
+    i=prop(inner)
+    if inner[i+1:i+3] != [("LOAD","2"), _PSET]:
+        raise ValueError("delegated field does not use the direction argument")
+    call=unique((i for i,x in enumerate(ops) if x==("INVOKEVIRTUAL",*helper)), "ambiguous placement call")
+    if call<4 or ops[call-4]!=("LOAD","0") or any(x[:1]!=("LOAD",) for x in ops[call-3:call]):
+        raise ValueError("delegated placement has an opaque receiver or arguments")
+    local=ops[call-2][1]
+    k=unique((k for k,x in enumerate(ops) if x==("STORE",local)), "ambiguous delegated facing")
+    if k>=call: raise ValueError("uninitialized delegated facing")
+    return producer(ops,k,direct=False)
+

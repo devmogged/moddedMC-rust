@@ -4,6 +4,67 @@ use std::{marker::PhantomData, sync::OnceLock};
 use super::{WORLD_TABLE, World};
 use crate::{InterfaceUnavailable, RegistrationError, Registry, abi, guard, require_interface, s};
 
+/// A release-derived direction only. Position, permission, water, item components and
+/// payment remain decisions of each caller's real placement transaction.
+#[derive(Clone, Copy, Debug)]
+pub enum LookRule {
+    /// Horizontal direction opposite to the player's look.
+    HorizontalOpposite,
+    /// Nearest cardinal direction opposite to the player's look.
+    NearestOpposite,
+    /// Horizontal facing except when the release's strict pitch cutoffs are crossed.
+    Oriented { down: f32, up: f32 },
+}
+
+const HORIZONTAL_NAMES: [&str; 4] = ["north", "east", "south", "west"];
+const UP_NAMES: [&str; 4] = ["up_north", "up_east", "up_south", "up_west"];
+const DOWN_NAMES: [&str; 4] = ["down_north", "down_east", "down_south", "down_west"];
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LookFacing {
+    /// Native down, up, north, south, west, east.
+    pub face: u8,
+    /// North, east, south, west, including the horizontal roll of a vertical face.
+    pub horizontal: usize,
+}
+
+impl LookFacing {
+    pub fn oriented_name(self) -> &'static str {
+        match self.face {
+            0 => DOWN_NAMES[self.horizontal],
+            1 => UP_NAMES[self.horizontal],
+            _ => HORIZONTAL_NAMES[self.horizontal],
+        }
+    }
+}
+
+impl LookRule {
+    pub fn project(self, yaw: f32, pitch: f32) -> Option<LookFacing> {
+        if !yaw.is_finite() || !pitch.is_finite() {
+            return None;
+        }
+        let horizontal = ((f64::from(yaw) / 90.0 + 0.5).floor() as i64).rem_euclid(4) as usize;
+        let side = [2, 5, 3, 4][horizontal];
+        let (face, horizontal) = match self {
+            Self::HorizontalOpposite => (side, horizontal),
+            Self::Oriented { up, .. } if pitch > up => (1, (horizontal + 2) % 4),
+            Self::Oriented { down, .. } if pitch < down => (0, horizontal),
+            Self::Oriented { .. } => (side, horizontal),
+            Self::NearestOpposite => {
+                let (yaw, pitch) = (yaw.to_radians(), pitch.to_radians());
+                let (x, y, z) = (-yaw.sin() * pitch.cos(), -pitch.sin(), yaw.cos() * pitch.cos());
+                let face = if x.abs() > z.abs() && x.abs() > y.abs() {
+                    if x > 0.0 { 4 } else { 5 }
+                } else if y.abs() > z.abs() {
+                    if y > 0.0 { 0 } else { 1 }
+                } else if z > 0.0 { 2 } else { 3 };
+                (face, horizontal)
+            }
+        };
+        Some(LookFacing { face, horizontal })
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct BlockPlacement(&'static abi::BlockPlacementV1);
 
