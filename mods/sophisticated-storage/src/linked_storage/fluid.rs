@@ -27,13 +27,13 @@ fn held_member(hand: &Compound) -> Option<(Mark, u8)> {
     Some((mark(native)?, 1))
 }
 
-fn authorized_carrier(world: World<'_>, archive: &FluidArchive, hand: &Compound) -> Option<Mark> {
+fn authorized_carrier(archive: &FluidArchive, hand: &Compound) -> Option<Mark> {
     let (marker, height) = held_member(hand)?;
     let bank = archive.banks.get(&marker.group)?;
     let ep = bank.endpoints.get(&marker.member)?;
     (ep.carried
+        && crate::resource_id(&ep.dimension)
         && ep.height == height
-        && ep.dimension == world.dimension_id()?
         && (marker.group != marker.member || filters::item_id(hand)? == bank.profile))
         .then_some(marker)
 }
@@ -369,7 +369,7 @@ pub(super) fn apply(
                     if bank
                         .endpoints
                         .values()
-                        .any(|other| other.dimension != here.dimension || other == &here)
+                        .any(|other| other.blocks_enrollment(&here))
                     {
                         return None;
                     }
@@ -512,10 +512,11 @@ fn enroll_column(
         Linker::Bank(group) => {
             let member = archive.allocate()?;
             let bank = archive.banks.get_mut(&group)?;
-            if bank.endpoints.values().any(|old| {
-                old.dimension != address.dimension
-                    || (!old.carried && old.positions().any(|p| address.admits(world, p)))
-            }) {
+            if bank
+                .endpoints
+                .values()
+                .any(|old| old.blocks_enrollment(&address))
+            {
                 return None;
             }
             bank.endpoints.insert(member, address);
@@ -622,13 +623,11 @@ pub(crate) fn prepare_column_move(
         return None;
     }
     let ep = bank.endpoints.get_mut(&marker.member)?;
-    if !ep.carried
-        || ep.dimension != world.dimension_id()?
-        || usize::from(ep.height) != shells.len()
-    {
+    if !ep.carried || !crate::resource_id(&ep.dimension) || usize::from(ep.height) != shells.len() {
         return None;
     }
     ep.position = [root.x, root.y, root.z];
+    ep.dimension = world.dimension_id()?.into();
     ep.carried = false;
     Some(Some(PairMove {
         key,
@@ -849,7 +848,7 @@ fn transfer_column(event: &UseBlock<'_>, cell: &EntitySnapshot, raw: &[u8]) -> O
     let key = *FLUID_KEY.get()?;
     let prior = SAVED.get()?.read(&world, key)?;
     let mut archive = FluidArchive::decode(&prior)?;
-    let marker = authorized_carrier(world, &archive, &hand)?;
+    let marker = authorized_carrier(&archive, &hand)?;
     let slot = if event.main_hand {
         let selected = actor.player_selected_slot()?;
         if selected >= 9 {
@@ -956,7 +955,7 @@ fn transfer_carried(
     archive: &mut FluidArchive,
     before: Option<&[u8]>,
 ) -> Option<()> {
-    let marker = authorized_carrier(world, archive, held)?;
+    let marker = authorized_carrier(archive, held)?;
     let bank = archive.banks.get(&marker.group)?;
     let dispense = tanks::held::mode(held) == 2;
     let (remote, next) = if let Gesture::CarriedProvider(face) = click.gesture {
@@ -1048,30 +1047,29 @@ fn transfer_carried(
 }
 
 fn refresh_bank(world: World<'_>, archive: &FluidArchive, group: u64) {
-    let Some(dimension) = world.dimension_id() else {
-        return;
-    };
     let Some(bank) = archive.banks.get(&group) else {
         return;
     };
     for (&member, ep) in &bank.endpoints {
-        if ep.carried || ep.dimension != dimension {
+        if ep.carried {
             continue;
         }
-        for pos in ep.positions() {
-            if world
-                .entity_snapshot(pos)
-                .and_then(|cell| fastnbt::from_bytes(&cell.nbt).ok())
-                .and_then(|shell| mark(&shell))
-                == Some(Mark { group, member })
-            {
-                tanks::refresh_contents(world, pos);
-                if member == group && [pos.x, pos.y, pos.z] == ep.position {
-                    tanks::linked_primary_changed(world, pos, &bank.data);
+        ep.in_loaded_dimension(world, |there| {
+            for pos in ep.positions() {
+                if there
+                    .entity_snapshot(pos)
+                    .and_then(|cell| fastnbt::from_bytes(&cell.nbt).ok())
+                    .and_then(|shell| mark(&shell))
+                    == Some(Mark { group, member })
+                {
+                    tanks::refresh_contents(there, pos);
+                    if member == group && [pos.x, pos.y, pos.z] == ep.position {
+                        tanks::linked_primary_changed(there, pos, &bank.data);
+                    }
+                    crate::pages::schedule_refresh(there, pos);
                 }
-                crate::pages::schedule_refresh(world, pos);
             }
-        }
+        });
     }
 }
 
@@ -1188,7 +1186,9 @@ pub(super) fn relocate(world: World<'_>, pos: Pos, placed: CarriedPlacement) -> 
     if *ep == dest {
         return Some(true);
     }
-    if ep.dimension != dest.dimension
+    if ep.height != 1
+        || (placed.mark.member == placed.mark.group && filters::item_id(&shell)? != bank.profile)
+        || (!crate::resource_id(&ep.dimension) || (!ep.carried && ep.dimension != dest.dimension))
         || (!ep.carried
             && ep.positions().any(|p| {
                 world

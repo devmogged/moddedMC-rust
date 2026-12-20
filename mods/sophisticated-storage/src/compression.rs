@@ -51,17 +51,6 @@ fn valid_width(width: usize) -> Option<usize> {
     (MIN_BANK..=MAX_BANK).contains(&width).then_some(width)
 }
 
-fn resource_id(id: &str) -> bool {
-    let Some((namespace, path)) = id.split_once(':') else {
-        return false;
-    };
-    let ordinary = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-".contains(&c);
-    !namespace.is_empty()
-        && !path.is_empty()
-        && namespace.bytes().all(ordinary)
-        && path.bytes().all(|c| ordinary(c) || c == b'/')
-}
-
 impl Config {
     fn parse(input: &[u8]) -> Option<Self> {
         let json: serde_json::Value = serde_json::from_slice(input).ok()?;
@@ -79,8 +68,8 @@ impl Config {
                     let (count, fine) = result.split_once('x')?;
                     if count.is_empty()
                         || !count.bytes().all(|c| c.is_ascii_digit())
-                        || !resource_id(coarse)
-                        || !resource_id(fine)
+                        || !crate::resource_id(coarse)
+                        || !crate::resource_id(fine)
                     {
                         return None;
                     }
@@ -745,7 +734,7 @@ fn plain(raw: &[u8]) -> Option<(Compound, u32)> {
     let Value::String(id) = item.get("id")? else {
         return None;
     };
-    if item.len() != 2 || id == "minecraft:air" || !resource_id(id) {
+    if item.len() != 2 || id == "minecraft:air" || !crate::resource_id(id) {
         return None;
     }
     Some((item, u32::try_from(count).ok().filter(|&n| n > 0)?))
