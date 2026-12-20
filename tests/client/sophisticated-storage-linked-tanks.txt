@@ -187,7 +187,7 @@ expect Test passed
 # owner-approved Survival gesture pays one. The primary returns the same item.
 cmd execute unless data entity TestClient Inventory[{Slot:6b}]
 expect Test passed
-cmd item replace entity TestClient hotbar.6 with sophisticatedstorage:void_upgrade[minecraft:custom_data={LinkedTankUpgrade:723}] 2
+cmd item replace entity TestClient hotbar.6 with sophisticatedstorage:void_upgrade[minecraft:custom_name="Canister sieve",minecraft:custom_data={LinkedTankUpgrade:723}] 2
 client hotbar_select {"slot":6}
 cmd gamemode adventure TestClient
 client-step 24 use {"ticks":1}
@@ -204,8 +204,9 @@ cmd execute if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedstorag
 expect Test passed
 client hotbar_select {"slot":8}
 client-step 20 use {"ticks":1}
-client read_screen
-client assert_result {"pointer":"/slots/0/item","equals":"sophisticatedstorage:void_upgrade"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Canister sieve"}
 client-step 20 slot_click {"slot":0,"button":0}
 client-step 20 slot_click {"slot":51,"button":0}
 client close_screen
