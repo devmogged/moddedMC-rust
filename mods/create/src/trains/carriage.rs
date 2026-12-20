@@ -135,6 +135,12 @@ impl TrainSeat {
 struct CarriageFrame {
     center: [f64; 3],
     yaw: f32,
+    #[serde(default, skip_serializing_if = "level_pitch")]
+    pitch: f32,
+}
+
+fn level_pitch(pitch: &f32) -> bool {
+    *pitch == 0.0
 }
 
 fn full_throttle() -> f64 {
@@ -421,7 +427,11 @@ impl Train {
                 blocks: Blocks::default(),
                 portable: Some(item.to_owned()),
                 wheels: vec![wheels],
-                frame: Some(CarriageFrame { center, yaw }),
+                frame: Some(CarriageFrame {
+                    center,
+                    yaw,
+                    pitch: 0.0,
+                }),
                 assembly_direction: None,
                 flywheel_angle: 0.0,
                 running_angles: [0.0; 2],
@@ -924,7 +934,7 @@ impl Train {
             (angle / 90.0 - (angle / 90.0).round()).abs() < 0.001
                 && shift.into_iter().all(|v| v.abs() < 0.01)
         };
-        if !aligned(transform.angle, translation) {
+        if transform.incline.is_some() || !aligned(transform.angle, translation) {
             return false;
         }
         let inverse = StructureTransform {
@@ -935,7 +945,10 @@ impl Train {
         let mut occupied: HashSet<_> = blocks.positions(transform.anchor).collect();
         for carriage in &self.carriages[1..] {
             let (frame, shift) = carriage.transform();
-            if !aligned(frame.angle, shift) || (frame.angle - transform.angle).abs() > 0.01 {
+            if frame.incline.is_some()
+                || !aligned(frame.angle, shift)
+                || (frame.angle - transform.angle).abs() > 0.01
+            {
                 return false;
             }
             let anchor = inverse.apply([
@@ -1000,8 +1013,8 @@ fn wheel_pair(
 impl Carriage {
     fn seat_position(&self, local: [i32; 3]) -> [f64; 3] {
         let (transform, translation) = self.transform();
-        crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
-            .with_offset(translation.map(f64::from))
+        transform
+            .physical_frame(translation)
             .to_world(crate::seat::position(pos(local)))
     }
 
@@ -1118,9 +1131,7 @@ impl Carriage {
             self.previous_dock_frame = None;
             return had_dock;
         }
-        let frame =
-            crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
-                .with_offset(translation.map(f64::from));
+        let frame = transform.physical_frame(translation);
         let before = self.previous_dock_frame.replace(frame).unwrap_or(frame);
         crate::addon_mounted_energy::tick_carriage_docks(&mut self.blocks, world, before, frame)
     }
@@ -1130,16 +1141,17 @@ impl Carriage {
         graph: &TrackGraph,
         wheels: &[[TravellingPoint; 2]],
     ) -> Option<CarriageFrame> {
-        let (_, previous_yaw) = Self::wheel_pose(graph, &self.wheels)?;
-        let (center, next_yaw) = Self::wheel_pose(graph, wheels)?;
+        let (_, previous_yaw, _) = Self::wheel_pose(graph, &self.wheels)?;
+        let (center, next_yaw, pitch) = Self::wheel_pose(graph, wheels)?;
         let yaw = next_yaw - previous_yaw + self.frame.map_or(0.0, |frame| frame.yaw);
         Some(CarriageFrame {
             center: [center.x, center.y + 1.5, center.z],
+            pitch: if self.portable.is_some() { 0.0 } else { pitch },
             yaw: (yaw + 180.0).rem_euclid(360.0) - 180.0,
         })
     }
 
-    fn wheel_pose(graph: &TrackGraph, wheels: &[[TravellingPoint; 2]]) -> Option<(Vec3, f32)> {
+    fn wheel_pose(graph: &TrackGraph, wheels: &[[TravellingPoint; 2]]) -> Option<(Vec3, f32, f32)> {
         let [front, rear] = wheels.first()?;
         let (front, rear) = (front.location(graph)?, rear.location(graph)?);
         let center = front.plus(rear).scale(0.5);
@@ -1156,6 +1168,10 @@ impl Carriage {
         Some((
             center,
             (-direction.z).atan2(direction.x).to_degrees() as f32,
+            -direction
+                .y
+                .atan2(direction.x.hypot(direction.z))
+                .to_degrees() as f32,
         ))
     }
 
@@ -1164,7 +1180,7 @@ impl Carriage {
         graph: &TrackGraph,
         wheels: &[[TravellingPoint; 2]],
     ) -> Option<CarriageFrame> {
-        let (center, next_yaw) = Self::wheel_pose(graph, wheels)?;
+        let (center, next_yaw, pitch) = Self::wheel_pose(graph, wheels)?;
         let base_yaw = if self.portable.is_some() {
             0.0
         } else {
@@ -1174,8 +1190,26 @@ impl Carriage {
         let yaw = next_yaw - base_yaw;
         Some(CarriageFrame {
             center: [center.x, center.y + 1.5, center.z],
+            pitch: if self.portable.is_some() { 0.0 } else { pitch },
             yaw: (yaw + 180.0).rem_euclid(360.0) - 180.0,
         })
+    }
+
+    /// Wheel heading is expressed in world space; pitch must first rotate around
+    /// the transverse axis of the original structure, which can face either way.
+    fn incline(&self) -> Option<(u8, f32)> {
+        let pitch = self.frame?.pitch;
+        if pitch == 0.0 {
+            return None;
+        }
+        let [x, _, z] = *FACES.get(usize::from(self.assembly_direction?))?;
+        if x != 0 {
+            Some((2, pitch * x as f32))
+        } else if z != 0 {
+            Some((0, -pitch * z as f32))
+        } else {
+            None
+        }
     }
 
     pub(super) fn transform(&self) -> (StructureTransform, [f32; 3]) {
@@ -1191,6 +1225,7 @@ impl Carriage {
         };
         (
             StructureTransform {
+                incline: self.incline(),
                 anchor,
                 axis: 1,
                 angle,
@@ -1284,8 +1319,7 @@ impl Carriage {
         transform: StructureTransform,
         translation: [f32; 3],
     ) -> crate::collider::Frame {
-        crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
-            .with_offset(translation.map(f64::from))
+        transform.physical_frame(translation)
     }
 
     pub(super) fn driver_position(&self) -> [f64; 3] {
@@ -1313,11 +1347,10 @@ impl Carriage {
                 })
             })
             .unwrap_or([0, 1, 0]);
-        let (sin, cos) = f64::from(transform.angle).to_radians().sin_cos();
         let [x, y, z] = local.map(f64::from);
-        let offset = [x * cos + z * sin, y - 7.0 / 16.0, z * cos - x * sin];
-        let anchor = coords(transform.anchor);
-        std::array::from_fn(|i| f64::from(anchor[i]) + 0.5 + f64::from(shift[i]) + offset[i])
+        transform
+            .physical_frame(shift)
+            .to_world([x + 0.5, y + 0.5 - 7.0 / 16.0, z + 0.5])
     }
 }
 
@@ -1389,9 +1422,7 @@ impl CarriageDisplays {
         if super::targeting::state_at(world, offset(transform.anchor, [0, -1, 0])).is_none() {
             return false;
         }
-        let frame =
-            crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
-                .with_offset(translation.map(f64::from));
+        let frame = transform.physical_frame(translation);
         self.blocks
             .control_doors(world, &mut carriage.blocks, frame, mode, first_movement)
     }
