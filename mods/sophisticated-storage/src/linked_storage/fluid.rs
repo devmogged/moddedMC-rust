@@ -216,6 +216,9 @@ pub(super) fn apply(
                 }
                 _ => return None,
             };
+            if existing.is_none() {
+                tanks::clear_admitted_queue(&mut shell);
+            }
             marker.write_key(&mut shell, FLUID)?;
             (marker, pay(&hand, kind, marker.group, WIRE)?)
         }
@@ -471,6 +474,10 @@ fn refresh_bank(world: World<'_>, archive: &FluidArchive, group: u64) {
                 == Some(Mark { group, member })
             {
                 tanks::refresh_contents(world, pos);
+                if member == group {
+                    tanks::linked_queue_changed(world, pos, &bank.data);
+                }
+                crate::pages::schedule_refresh(world, pos);
             }
         }
     }
@@ -517,6 +524,25 @@ impl FluidView {
             expected: Some(&self.before),
             replacement: after,
         }
+    }
+    pub(crate) fn compare_shell(
+        &self,
+        world: World<'_>,
+        position: Pos,
+        cell: &EntitySnapshot,
+        after: &[u8],
+    ) -> bool {
+        multi_entity_cas::require_archive().is_ok_and(|api| {
+            api.compare_archive(
+                world,
+                &[multi_entity_cas::Participant {
+                    position,
+                    expected: cell,
+                    replacement: &cell.nbt,
+                }],
+                self.edit(after),
+            )
+        })
     }
     pub(crate) fn refresh(&self, world: World<'_>) {
         refresh_bank(world, &self.archive, self.marker.group);
