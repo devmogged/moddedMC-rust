@@ -113,8 +113,8 @@ client screenshot {"name":"mixed-processing-samples"}
 # can be produced from the network's paid recipe, not the original ghost.
 client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
 client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/18/properties/name","equals":"#minecraft:concrete_powders"}
-client-step 10 slot_click {"slot":18,"button":0,"mode":"pickup"}
+client assert_result {"pointer":"/slots/21/properties/name","equals":"#minecraft:concrete_powders"}
+client-step 10 slot_click {"slot":21,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
 cmd data get block 0 150 1 refinedstorage_processing_editor.alternatives[9][0]
