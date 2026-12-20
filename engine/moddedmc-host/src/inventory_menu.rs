@@ -67,6 +67,7 @@ struct Kind {
     managed: Option<abi::InventoryMenuManagedCallback>,
     action: Option<abi::InventoryMenuActionCallback>,
     catalogue_wheel: bool,
+    catalogue_insert: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -77,6 +78,7 @@ pub struct Registration {
     managed_action: Option<abi::InventoryMenuActionCallback>,
     last_managed: bool,
     catalogue_wheel: bool,
+    catalogue_insert: bool,
 }
 
 type InventoryId = (Uuid, u64, u64);
@@ -319,13 +321,28 @@ unsafe extern "C" fn stage_managed(
 unsafe extern "C" fn stage_catalogue_wheel(reg: Reg, kind: u64) -> i32 {
     // SAFETY: the SDK lends the current module's staging context during registration.
     let staged = &mut unsafe { native::staging(reg) }.inventory_menu;
+    enable_staged_input(staged, kind, |staging| &mut staging.catalogue_wheel)
+}
+
+unsafe extern "C" fn stage_catalogue_insert(reg: Reg, kind: u64) -> i32 {
+    // SAFETY: the caller lends this module's live registration context.
+    let staged = &mut unsafe { native::staging(reg) }.inventory_menu;
+    enable_staged_input(staged, kind, |staging| &mut staging.catalogue_insert)
+}
+
+fn enable_staged_input(
+    staged: &mut Registration,
+    kind: u64,
+    field: fn(&mut Registration) -> &mut bool,
+) -> i32 {
     if staged.managed.is_none_or(|(id, _)| id != kind) {
         return code::INVALID_DEFINITION;
     }
-    if staged.catalogue_wheel {
+    let flag = field(staged);
+    if *flag {
         return code::DUPLICATE_ID;
     }
-    staged.catalogue_wheel = true;
+    *flag = true;
     code::OK
 }
 
@@ -361,6 +378,7 @@ pub fn register(owner: &'static str, mod_idx: usize, registration: Registration)
                     managed: None,
                     action: registration.legacy_action,
                     catalogue_wheel: false,
+                    catalogue_insert: false,
                 },
             );
     }
@@ -377,6 +395,7 @@ pub fn register(owner: &'static str, mod_idx: usize, registration: Registration)
                     managed: Some(callback),
                     action: registration.managed_action,
                     catalogue_wheel: registration.catalogue_wheel,
+                    catalogue_insert: registration.catalogue_insert,
                 },
             );
     }

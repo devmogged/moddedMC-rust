@@ -674,6 +674,9 @@ impl Grid {
         let movement = source.movement(record, gesture)?;
         let (amount, replacement, mut disk) = movement.prepare(|amount| {
             let mut disk = disk::load_cartridge(state.disk.as_ref()?)?;
+            if gesture.deposit_only() && !record.is_some_and(|shown| disk.fluids.contains(shown)) {
+                return None;
+            }
             let moved = fluid_storage::change_disk(
                 &mut disk,
                 &movement.resource,
@@ -938,6 +941,9 @@ impl Grid {
         } else {
             Vec::new()
         };
+        if cursor.is_empty() && gesture.deposit_only() {
+            return None;
+        }
         if self.container_fluid() && !cursor.is_empty() {
             if !ctx.quick_move
                 && let Some(index) = ctx.tag.checked_sub(CONTENT).map(|index| index as usize)
