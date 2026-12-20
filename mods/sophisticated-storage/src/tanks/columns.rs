@@ -198,44 +198,21 @@ impl Column {
     ) -> Option<(Change, u64)> {
         let (fluid, stored, capacity) = self.total()?;
         let root = &self.root().2;
-        if stored != 0 && fluid != XP || stored == 0 && crate::locking::is_locked(&root.data) {
-            return None;
-        }
-        if super::voids(&root.data, XP, filters::VoidMode::Always)
-            || stored >= capacity
-                && [
-                    filters::VoidMode::StorageOverflow,
-                    filters::VoidMode::SlotOverflow,
-                ]
-                .into_iter()
-                .any(|mode| super::voids(&root.data, XP, mode))
-        {
-            let points = debit_points(orb, u32::MAX / MB_PER_POINT)?;
-            let (pos, saved, mut tank) = self.into_root();
-            tank.record_void(u32::try_from(points).ok()? * MB_PER_POINT);
-            return Some(((pos, saved, tank.encode()?), points));
-        }
-
-        // The ground journal debits an orb with one cell at a time. Leave a
-        // sub-point gap for repartitioning instead of charging for it twice.
-        let available = capacity.saturating_sub(stored);
-        if available == 0 {
-            return None;
-        }
+        let available = match orb_capacity(root, fluid, stored, capacity, orb)? {
+            OrbCapacity::Void(points) => {
+                let (pos, saved, mut tank) = self.into_root();
+                tank.record_void(u32::try_from(points).ok()? * MB_PER_POINT);
+                return Some(((pos, saved, tank.encode()?), points));
+            }
+            OrbCapacity::Store(available) => available,
+        };
         let per_cell = self.root().2.capacity(1);
         if rises(XP) {
             self.0.reverse();
         }
         for (pos, saved, mut tank) in self.0 {
             let room = per_cell.saturating_sub(tank.amount).min(available);
-            let budget = if room == available {
-                room.div_ceil(MB_PER_POINT)
-            } else {
-                room / MB_PER_POINT
-            };
-            if let Some(points) = debit_points(orb, budget) {
-                tank.fluid = XP.into();
-                tank.amount += room.min(u32::try_from(points).ok()? * MB_PER_POINT);
+            if let Some(points) = store_orb(&mut tank, orb, room, available) {
                 return Some(((pos, saved, tank.encode()?), points));
             }
         }
@@ -307,6 +284,66 @@ impl Column {
                 Some((pos, saved, tank.encode()?))
             })
             .collect()
+    }
+}
+
+enum OrbCapacity {
+    Void(u64),
+    Store(u32),
+}
+
+fn orb_capacity(
+    root: &Tank,
+    fluid: &str,
+    stored: u32,
+    capacity: u32,
+    orb: abi::ExperienceOrbSnapshot,
+) -> Option<OrbCapacity> {
+    if stored != 0 && fluid != XP || stored == 0 && crate::locking::is_locked(&root.data) {
+        return None;
+    }
+    if super::voids(&root.data, XP, filters::VoidMode::Always)
+        || stored >= capacity
+            && [
+                filters::VoidMode::StorageOverflow,
+                filters::VoidMode::SlotOverflow,
+            ]
+            .into_iter()
+            .any(|mode| super::voids(&root.data, XP, mode))
+    {
+        return debit_points(orb, u32::MAX / MB_PER_POINT).map(OrbCapacity::Void);
+    }
+    let available = capacity.saturating_sub(stored);
+    (available != 0).then_some(OrbCapacity::Store(available))
+}
+
+// A single native orb can span several physical cells. Only the last cell can
+// accept a final point whose fluid does not fit exactly.
+fn store_orb(
+    tank: &mut Tank,
+    orb: abi::ExperienceOrbSnapshot,
+    room: u32,
+    available: u32,
+) -> Option<u64> {
+    let budget = if room == available {
+        room.div_ceil(MB_PER_POINT)
+    } else {
+        room / MB_PER_POINT
+    };
+    let points = debit_points(orb, budget)?;
+    tank.fluid = XP.into();
+    tank.amount += room.min(u32::try_from(points).ok()? * MB_PER_POINT);
+    Some(points)
+}
+
+/// A standalone shared reservoir has just one capacity and one actual paid shelf.
+pub(super) fn bank_orb(tank: &mut Tank, orb: abi::ExperienceOrbSnapshot) -> Option<u64> {
+    match orb_capacity(tank, &tank.fluid, tank.amount, tank.capacity(1), orb)? {
+        OrbCapacity::Void(points) => {
+            tank.record_void(u32::try_from(points).ok()? * MB_PER_POINT);
+            Some(points)
+        }
+        OrbCapacity::Store(available) => store_orb(tank, orb, available, available),
     }
 }
 
