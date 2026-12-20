@@ -382,6 +382,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
 
 fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
     discovery::spelunkery::use_block(args)
+        .or_else(|| paintings::carve(args))
         .or_else(|| abyssal_altar::use_block(args))
         .or_else(|| nuclear_furnace::use_block(args))
         .or_else(|| barrels::use_block(args))
