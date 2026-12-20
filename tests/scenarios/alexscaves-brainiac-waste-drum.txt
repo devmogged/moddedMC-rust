@@ -43,7 +43,7 @@ await 16 \[bot\] teleported to .*37\.5.*150\.0.*0\.5
 # No new drum is present after the cold reopen; this drink proves the saved carry.
 await-cmd 40 ^Test passed$ && execute as @e[tag=barrel_owner,limit=1] if data entity @s active_effects[{id:"minecraft:strength"}] if data entity @s active_effects[{id:"minecraft:resistance"}]
 await-cmd 8 data: (?:2[2-9]|3[0-9]|40)(?:\.\d+)?f$ && data get entity @e[tag=barrel_owner,limit=1] Health
-await-cmd 8 ^Test passed$ && execute if block 10 150 0 minecraft:air if entity @e[tag=barrel_owner]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if block 10 150 0 minecraft:air if entity @e[tag=barrel_owner]
 await-cmd 7 ^Test passed$ && execute as @e[tag=barrel_owner,limit=1] unless data entity @s data."alexscaves:brainiac_barrel"
 reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
 bot quit
