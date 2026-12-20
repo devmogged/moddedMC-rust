@@ -37,7 +37,7 @@ await 8 Destination selected
 cmd tp tester 2451.5 101 2451.5 180 35
 await 8 \[bot\] teleported to .*2451\.5.*2451\.5
 bot use 2451 100 2450
-await 10 Driver has gone missing
+await-all 12 create\.train\.status\.missing_driver && create\.train\.unnamed
 await-cmd 8 No items were found && clear tester create:schedule 0
 cmd summon minecraft:pig 2453.5 101 2451.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ForwardConductor"]}
 cmd tick freeze
@@ -57,8 +57,19 @@ await 20 A new driver has been found
 await-cmd 8 boarded_cab$ && execute as @e[tag=ForwardConductor] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say boarded_cab
 await-cmd 30 ^Track Station targets 2449 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450
 await-cmd 30 crew_at_red$ && execute as @e[tag=ForwardConductor] on vehicle if entity @s[x=2443,y=100,z=2448,dx=3,dy=4,dz=3] run say crew_at_red
+# A second player keeps the cab loaded. The train's owner's next warning
+# is held while offline; it must not be sent to this unrelated witness.
+botstart CrewObserver
+await 15 \[bot\] joined as CrewObserver
+cmd tp CrewObserver 2445.5 101 2451.5
+botselect tester
+bot quit
+await-cmd 10 real_owner_left$ && execute unless entity @a[name=tester] if entity @a[name=CrewObserver] run say real_owner_left
 cmd kill @e[tag=ForwardConductor]
-await 10 Driver has gone missing
+wait 1.5
+reject Driver has gone missing|create\.train\.status\.missing_driver
+botstart tester
+await-all 20 \[bot\] joined as tester && create\.train\.status\.missing_driver
 cmd ride tester mount @e[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}},limit=1]
 await-cmd 8 player_only$ && execute as tester on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say player_only
 cmd setblock 2444 100 2452 minecraft:air
@@ -89,6 +100,8 @@ await 8 Reclaimed the Train Schedule
 # not the arbitrary source stack's unrelated custom components.
 await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
 await-cmd 8 exactly_one_paid_program$ && execute if data entity tester Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{id:"create:schedule"}].components."minecraft:custom_data".ForwardCrew unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say exactly_one_paid_program
+bot quit
+botselect CrewObserver
 bot quit
 stop
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:

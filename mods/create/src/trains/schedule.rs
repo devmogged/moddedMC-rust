@@ -1984,7 +1984,7 @@ impl Route {
 pub(super) struct ScheduleRunner {
     speed: f64,
     checked_saved_motion: bool,
-    missing_driver: bool,
+    driver_status: super::schedule_driver::DriverStatus,
     route: Option<Route>,
     revision: u64,
     retry_at: u64,
@@ -2230,31 +2230,6 @@ impl ScheduleRunner {
         changed || already_docked
     }
 
-    // TrainStatus reports a change once, not once per route retry. A notice
-    // belongs to the actual train owner's session, never to the paid item.
-    fn driver_notice(&mut self, world: World<'_>, train: &Train, missing: bool, opposite: bool) {
-        if self.missing_driver == missing {
-            return;
-        }
-        self.missing_driver = missing;
-        let (Some(owner), Some(entities), Ok(mobs)) = (
-            train.owner,
-            crate::ENTITIES.get(),
-            moddedmc_api::mobs::require(),
-        ) else {
-            return;
-        };
-        let Some(id) = mobs.by_uuid(world, &owner.map(i8::cast_unsigned)) else {
-            return;
-        };
-        let text = match (missing, opposite) {
-            (false, _) => "A new driver has been found",
-            (true, true) => "Path requires a driver facing the opposite direction",
-            (true, false) => "Driver has gone missing",
-        };
-        entities.with_entity(world, id, |player| mobs.message(player, text, false));
-    }
-
     fn stop_without_driver(
         &mut self,
         world: World<'_>,
@@ -2262,7 +2237,8 @@ impl ScheduleRunner {
         time: u64,
         opposite: bool,
     ) -> (bool, bool) {
-        self.driver_notice(world, train, true, opposite);
+        self.driver_status.observe(true, opposite);
+        self.driver_status.deliver(world, train);
         self.route = None;
         self.speed = 0.0;
         self.retry_at = time.saturating_add(RETRY_TICKS);
@@ -2440,9 +2416,8 @@ impl ScheduleRunner {
             let opposite = backwards && crew.occupied[0];
             return self.stop_without_driver(world, train, time, opposite);
         }
-        if self.missing_driver {
-            self.driver_notice(world, train, false, false);
-        }
+        self.driver_status.observe(false, false);
+        self.driver_status.deliver(world, train);
         let Some(route) = self.route.as_mut() else {
             return (false, false);
         };

@@ -84,8 +84,9 @@ client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
 client look_at {"pos":[-5.5,151.5,1.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[-6,151,1]}
 client-step 8 use {"ticks":1}
-cmd data get entity TestClient SelectedItem.components."minecraft:custom_data"."moddedmc:data"
-expect following entity data:
+tick 2
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" run say paid_destination_recorded
+expect paid_destination_recorded$
 client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
 client look_at {"pos":[5.5,151.5,1.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
