@@ -114,36 +114,25 @@ fn axis(face: u8) -> u8 {
     if face < 4 { 2 } else { 0 }
 }
 fn drive(face: u8) -> Drive {
+    let (axis, mask) = crate::release_stress::ROLLING_MILL_SHAFT[usize::from(face)];
     Drive::consumer(
-        axis(face),
-        3 << (face & !1),
+        axis,
+        mask,
         crate::release_stress::impact(ID, crate::config::get()),
     )
 }
 
 pub fn placement(args: Placement<'_>, kinetics: Kinetics) -> Option<u32> {
     facing(args.state)?;
-    let mut preferred = None;
-    for (face, step) in [
-        (2, [0, 0, -1]),
-        (3, [0, 0, 1]),
-        (4, [-1, 0, 0]),
-        (5, [1, 0, 0]),
-    ] {
+    let preferred = moddedmc_api::services::create_kinetics::preferred_horizontal_shaft(|face| {
+        let [dx, dy, dz] = [[0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]][usize::from(face - 2)];
         let pos = Pos {
-            x: args.position.x + step[0],
-            y: args.position.y + step[1],
-            z: args.position.z + step[2],
+            x: args.position.x + dx,
+            y: args.position.y + dy,
+            z: args.position.z + dz,
         };
-        if kinetics.shaft_faces(args.world, pos) & (1 << (face ^ 1)) == 0 {
-            continue;
-        }
-        if preferred.is_some_and(|previous| axis(previous) != axis(face)) {
-            preferred = None;
-            break;
-        }
-        preferred = Some(face);
-    }
+        kinetics.shaft_faces(args.world, pos) & (1 << (face ^ 1)) != 0
+    });
     let look = [3, 4, 2, 5][((args.yaw / 90.0 + 0.5).floor() as i32 & 3) as usize];
     Some(states()?[usize::from(preferred.unwrap_or(look ^ 1) - 2)])
 }

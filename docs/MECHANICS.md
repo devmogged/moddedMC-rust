@@ -232,6 +232,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] A configured Create shaft can overload an otherwise working motor-driven line, stop a paid add-on Rolling Mill without consuming its input, and resume the same work when the load is removed. The motor and shaft use their separate per-block settings; the coil and mill use their own release providers.
 - [x] Create per-block stress overrides also reach helper-registered machinery and Belt controllers without charging the other segments of the same belt.
 - [x] Create Powered Shafts and boiler goggles use the configured capacity of the attached Steam Engine, with zero capacity generating no rotation.
+- [ ] When placed between horizontal shafts, the ordinary and Mysterious Cuckoo Clocks face away from the last eligible side in the released order, including shafts on add-on machines; mixed axes use the player's direction.
+- [x] A Survival player can place a Mechanical Press onto a live add-on drive line, have the shaft axis outrank look direction, and start the paid Press without a wrench. Opposed shafts and competing axes choose the original placement direction for Press, Rolling Mill and Energiser.
 - [x] A Survival player can mine either placed Cuckoo Clock with an axe or pickaxe, spend normal tool wear, and collect the original clock without using a wrench.
 - [x] The released global Create `disableStress` setting lets an otherwise overloaded network operate and changes its stress gauge and tooltip presentation.
 - [x] Create processing outputs roll each member of a chance stack independently, including Tesla charging and a New Age energiser scaling the rolled count by the paid input stack.

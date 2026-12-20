@@ -450,19 +450,146 @@ def stress_index(out, rows, dialect, namespace):
     out.extend(["        _ => 0.0,", "    }", "}"])
 
 
+# Fold only reversible, state-local shaft queries. No world lookup, placement,
+# tick, speed modifier or drive provider is inferred from a shaft rule.
+_KBASE = "com/simibubi/create/content/kinetics/base/"
+_PROPS = "net/minecraft/world/level/block/state/properties/"
+_STATE = "net/minecraft/world/level/block/state/BlockState"
+_DIR = "net/minecraft/core/Direction"
+_AXIS = _DIR + "$Axis"
+_AXIS_DESC = f"(L{_STATE};)L{_AXIS};"
+_FACE_DESC = f"(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;L{_STATE};L{_DIR};)Z"
+_GET_AXIS = ("INVOKEVIRTUAL", _DIR, "getAxis", f"()L{_AXIS};")
+_GET_VALUE = ("INVOKEVIRTUAL", _STATE, "getValue", f"(L{_PROPS}Property;)Ljava/lang/Comparable;")
+_PROP_BASES = {"FACING": ("DirectionalKineticBlock", "DirectionProperty", "DirectionProperty"),
+               "HORIZONTAL_FACING": ("HorizontalKineticBlock", "Property", "DirectionProperty"),
+               "AXIS": ("RotatedPillarKineticBlock", "EnumProperty", "EnumProperty")}
+
+
+def kinetic_factory(methods, factory):
+    """Use the allocated block, not a factory's declared (possibly wider) result."""
+    kind, owner, name, sig = factory[3:]
+    props = "Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;"
+    if kind == "CONSTRUCTOR" and name == "<init>" and sig == f"({props})V":
+        return owner
+    if kind != "STATIC":
+        raise ValueError("unsupported stationary block factory")
+    body = methods.get((owner,name,sig), [])
+    if (len(body) < 6 or body[0] != ("STATIC",) or body[1][:1] != ("NEW",)
+            or body[2:4] != [("DUP",),("LOAD","0")] or body[-1] != ("ARETURN",)):
+        raise ValueError("review stationary factory allocation")
+    block = body[1][1]
+    ctor = body[-2]
+    if (sig != f"({props})L{block};" or ctor[:3] != ("INVOKESPECIAL",block,"<init>")
+            or not ctor[3].startswith("("+props) or not ctor[3].endswith(")V")):
+        raise ValueError("stationary factory returned a different constructor")
+    # A verified JVM class can pass a concrete variant as its declared interface.
+    # No opaque operation, control flow, or reassignment of the actual return object.
+    args = re.findall(r"L[^;]+;|I",ctor[3][1+len(props):-2])
+    if len(args)>8 or ctor[3] != "("+props+"".join(args)+")V":
+        raise ValueError("unsupported stationary factory parameters")
+    seq = iter(body[4:-2])
+    for typ in args:
+        op = next(seq, ())
+        if typ == "I" and op[:1] == ("INT",): continue
+        if typ.startswith("L") and op[:1] == ("GETSTATIC",) and op[3] == typ: continue
+        if (typ.startswith("L") and op[:1] == ("NEW",) and next(seq,()) == ("DUP",)
+                and next(seq,()) == ("INVOKESPECIAL",op[1],"<init>","()V")): continue
+        raise ValueError("unsupported stationary factory argument")
+    if next(seq, None) is not None:
+        raise ValueError("unsupported stationary factory side effect")
+    return block
+
+
+def shaft_profile(methods, cls):
+    axis = methods.get((cls,"getRotationAxis",_AXIS_DESC), [])
+    if len(axis) not in (6,7) or axis[:2] != [("INSTANCE",),("LOAD","1")] or axis[2][:2] != ("GETSTATIC",cls):
+        raise ValueError("review rotation axis in " + cls)
+    field = axis[2]
+    prop = field[2]
+    if prop not in _PROP_BASES:
+        raise ValueError("unsupported kinetic state property")
+    base, alias_type, state_type = _PROP_BASES[prop]
+    base = _KBASE + base
+    alias_type, state_type = (f"L{_PROPS}{t};" for t in (alias_type,state_type))
+    # Inherited field resolution is exact. A subclass shadow, including a mutable
+    # one, is distinct even if its field key has the same spelling.
+    if (field[3] != alias_type or methods.get((cls,"<type>",base)) is None
+            or any(t[1:] == (prop,alias_type) for t in methods.get((cls,"<fields>","-"),[]))
+            or any(t[1:] == (prop,alias_type) for t in methods.get((cls,"<mutable-properties>","-"),[]))
+            or ("STATIC",prop,alias_type) not in methods.get((base,"<fields>","-"),[])
+            or methods.get((base,"<clinit>","()V")) != [("STATIC",),
+                    ("GETSTATIC",_PROPS+"BlockStateProperties",prop,state_type),("PUTSTATIC",base,prop,alias_type),("RETURN",)]):
+        raise ValueError("unresolved stationary property owner: " + cls)
+    at = [field,_GET_VALUE]
+    axis_state = prop == "AXIS"
+    receiver = [("CHECKCAST",_AXIS)] if axis_state else [("CHECKCAST",_DIR),_GET_AXIS]
+    if axis[2:] != at + receiver + [("ARETURN",)]:
+        raise ValueError("unsupported stationary axis computation")
+    towards = methods.get((cls,"hasShaftTowards",_FACE_DESC), [])
+    if not towards or towards[0] != ("INSTANCE",):
+        raise ValueError("missing stationary face predicate: " + cls)
+    # Accept only an exact bool returned by a reference equality, including both
+    # branch destinations. Check the operand identities, not an opcode substring.
+    mid = towards[1:-5]
+    if towards[-5:] != [("IF_ACMPNE",str(len(mid)+3)),("INT","1"),("GOTO",str(len(mid)+4)),("INT","0"),("IRETURN",)]:
+        raise ValueError("unsupported stationary face branch: " + cls)
+    state, side = [("LOAD","3"),*at], [("LOAD","4")]
+    opposite = [("CHECKCAST",_DIR),("INVOKEVIRTUAL",_DIR,"getOpposite",f"()L{_DIR};")]
+    if not axis_state and mid == side + state: style = "front"
+    elif not axis_state and mid == side + state + opposite: style = "back"
+    elif mid in (side + [_GET_AXIS] + state + ([] if axis_state else receiver),
+                 side + [_GET_AXIS,("LOAD","0"),("LOAD","3"),("INVOKEVIRTUAL",cls,"getRotationAxis",_AXIS_DESC)]): style = "axial"
+    else: raise ValueError("world-dependent or unrecognized stationary shaft: " + cls)
+    axes = (0,1,2) if axis_state else (1,1,2,2,0,0)
+    return prop, tuple((a, (48,3,12)[a] if style == "axial" else 1 << (i ^ int(style == "back")))
+                       for i,a in enumerate(axes))
+
+
+def shaft_index(out, methods, policy):
+    chains = registered_block_chains(methods,policy["owner"],policy["shafts"],namespace=policy["namespace"])
+    collapse = policy.get("horizontal_axis", [])
+    if (not isinstance(collapse, list) or any(not isinstance(n,str) or n not in chains for n in collapse)
+            or len(collapse) != len(set(collapse))):
+        raise ValueError("unknown axis-only native block")
+    for name,(factory,_) in sorted(chains.items()):
+        prop, rows = shaft_profile(methods,kinetic_factory(methods,factory))
+        if prop == "HORIZONTAL_FACING":
+            # Indices 0–1 are not representable on a horizontal block state.
+            rows = ((1,0),(1,0),*rows[2:])
+        if name in collapse:
+            if prop != "HORIZONTAL_FACING" or rows[2] != rows[3] or rows[4] != rows[5]:
+                raise ValueError("native horizontal axis loses directional shaft identity")
+            prop, rows = "horizontal axis", (rows[4],(1,0),rows[2])
+        payload = ", ".join(f"({axis}, {mask})" for axis,mask in rows)
+        decl = f"pub(crate) const {name.upper()}_SHAFT: [(u8, u8); {len(rows)}] ="
+        value = f"[{payload}];"
+        out.extend(["", f"/// Released {prop} state -> (rotation axis, stationary shaft face bits)."])
+        out.extend([f"{decl} {value}"] if len(decl)+1+len(value) <= 100 else [decl, "    "+value])
+
+
 def stress_module(jar, policy, expected):
     import zipfile
     from port_jar import Release
-    if (not isinstance(policy, dict) or set(policy)-{"helpers","fields"} != {"owner","source","blocks","namespace"}
+    if (not isinstance(policy, dict) or set(policy)-{"helpers","fields","shafts","horizontal_axis","dependency"} != {"owner","source","blocks","namespace"}
             or not isinstance(policy["namespace"],str) or not re.fullmatch(r"[a-z0-9_]+",policy["namespace"])
             or not isinstance(policy["owner"],str) or not re.fullmatch(r"[A-Za-z0-9_$/]+",policy["owner"])):
         raise ValueError("invalid reviewed kinetic registration policy")
     verified_helpers(policy)
+    if "shafts" not in policy and ("horizontal_axis" in policy or "dependency" in policy):
+        raise ValueError("unused stationary shaft policy")
     release = Release(jar,normalize=False)
     if release.sha256 != expected:
         raise ValueError("release changed while reading kinetic block registrations")
     with zipfile.ZipFile(jar) as archive:
-        return stress_projection(release_methods(release,archive),policy)
+        methods = release_methods(release,archive)
+        if "dependency" in policy:
+            dep = policy["dependency"]
+            path, release_dep = material_dependency(jar,dep)
+            with zipfile.ZipFile(path) as peer:
+                methods = material_sources(release,methods,release_dep,release_methods(release_dep,peer),dep["classes"])
+                return stress_projection(methods,policy)
+        return stress_projection(methods,policy)
 
 
 def stress_projection(methods,policy):
@@ -501,6 +628,8 @@ def stress_projection(methods,policy):
         else:
             out.append(f"pub(crate) const {symbol}: f32 = {source};")
     stress_index(out, rows, policy["source"], policy["namespace"])
+    if "shafts" in policy:
+        shaft_index(out, methods, policy)
     return ("\n".join(out)+"\n").encode()
 
 

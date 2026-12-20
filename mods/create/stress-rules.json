@@ -67,5 +67,14 @@
       "encasedCogwheel",
       "encasedLargeCogwheel"
     ]
-  }
+  },
+  "shafts": [
+    "creative_motor",
+    "hand_crank",
+    "encased_fan",
+    "mechanical_press"
+  ],
+  "horizontal_axis": [
+    "mechanical_press"
+  ]
 }

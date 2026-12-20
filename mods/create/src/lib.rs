@@ -1826,9 +1826,14 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         return None;
     }
     // RotatedPillarKineticBlock.getPreferredAxis
+    let neighbor_kinds = addon_kinetics::loaded_kinds(
+        args.world,
+        states,
+        std::array::from_fn::<_, 6, _>(|i| positions[i]),
+        std::array::from_fn(|i| ids[i]),
+    );
     let connected = (0..6u8).filter(|&face| {
-        states
-            .kind(ids[usize::from(face)])
+        neighbor_kinds[usize::from(face)]
             .is_some_and(|neighbor| neighbor.has_shaft_towards(face ^ 1))
     });
     let preferred = connected

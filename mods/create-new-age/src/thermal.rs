@@ -132,9 +132,10 @@ impl Kind {
         let Self::Stirling(axis) = self else {
             return None;
         };
+        let (axis, mask) = crate::release_stress::STIRLING_ENGINE_SHAFT[usize::from(axis)];
         Some(Drive::generator(
             axis,
-            [0b110000, 0b000011, 0b001100][usize::from(axis)],
+            mask,
             rpm,
             crate::release_stress::STIRLING_ENGINE_CAPACITY,
         ))

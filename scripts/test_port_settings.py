@@ -53,6 +53,50 @@ RULES = dict(owner="demo/Server", values={"radius": ["u8", 1, 10], "enabled": ["
 
 
 class StressRegistrationsTest(unittest.TestCase):
+    def test_stationary_shaft_keeps_signed_faces_and_refuses_opaque_state(self):
+        import port_registrate as r
+        cls, base = "fixture/Crank", r._KBASE + "DirectionalKineticBlock"
+        field_type = f"L{r._PROPS}DirectionProperty;"
+        f = ("GETSTATIC",cls,"FACING",field_type)
+        axis_key, face_key = (cls,"getRotationAxis",r._AXIS_DESC), (cls,"hasShaftTowards",r._FACE_DESC)
+        methods = {(cls,"<type>",base): [], (base,"<fields>","-"): [("STATIC","FACING",field_type)],
+                   (base,"<clinit>","()V"): [("STATIC",),("GETSTATIC",r._PROPS+"BlockStateProperties","FACING",field_type),
+                                            ("PUTSTATIC",base,"FACING",field_type),("RETURN",)],
+                   axis_key: [("INSTANCE",),("LOAD","1"),f,r._GET_VALUE,("CHECKCAST",r._DIR),r._GET_AXIS,("ARETURN",)]}
+        def predicate(operands):
+            n = len(operands)
+            return [("INSTANCE",),*operands,("IF_ACMPNE",str(n+3)),("INT","1"),("GOTO",str(n+4)),("INT","0"),("IRETURN",)]
+        read = [("LOAD","3"),f,r._GET_VALUE]
+        both = [("LOAD","4"),r._GET_AXIS,*read,("CHECKCAST",r._DIR),r._GET_AXIS]
+        only = [("LOAD","4"),*read]
+        back = [*only,("CHECKCAST",r._DIR),("INVOKEVIRTUAL",r._DIR,"getOpposite",f"()L{r._DIR};")]
+        for ops, expected in ((only,[1,2,4,8,16,32]),(back,[2,1,8,4,32,16]),(both,[3,3,12,12,48,48])):
+            prop, profile = r.shaft_profile({**methods,face_key:predicate(ops)},cls)
+            self.assertEqual(prop,"FACING")
+            self.assertEqual(list(profile),list(zip([1,1,2,2,0,0],expected)))
+        front = predicate(only)
+        for changed in ({face_key:predicate([("LOAD","1"),*read])},
+                        {face_key:[*front[:-5],("IF_ACMPNE","5"),*front[-4:]]},
+                        {(cls,"<mutable-properties>","-"):[("MUTABLE","FACING",field_type)]},
+                        {(cls,"<fields>","-"):[("STATIC","FACING",field_type)]},
+                        {(base,"<clinit>","()V"):[("STATIC",),("RETURN",)]}):
+            with self.subTest(delta=changed), self.assertRaises(ValueError):
+                r.shaft_profile({**methods,face_key:front,**changed},cls)
+
+    def test_stationary_factory_follows_single_allocated_variant(self):
+        import port_registrate as r
+        block, owner = "fixture/Device", "fixture/Registration"
+        p = "Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;"
+        k = (owner,"variant",f"({p})L{block};")
+        factory = ("LAMBDA","apply","()LFactory;","STATIC",*k)
+        body = [("STATIC",),("NEW",block),("DUP",),("LOAD","0"),("INT","2"),
+                ("INVOKESPECIAL",block,"<init>",f"({p}I)V"),("ARETURN",)]
+        self.assertEqual(r.kinetic_factory({k:body},factory),block)
+        for bad in (body[:4]+[("GOTO","5")]+body[4:], body[:1]+[("NEW","fixture/Other")]+body[2:],
+                    body[:-1]+[("POP",),("ACONST_NULL",),("ARETURN",)]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                r.kinetic_factory({k:bad},factory)
+
     def test_one_registered_machine_and_no_nearby_or_computed_defaults(self):
         import port_registrate as r
         owner = "fixtures/Blocks"

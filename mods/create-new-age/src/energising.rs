@@ -101,11 +101,13 @@ impl Kind {
         )
     }
     fn drive(self) -> Drive {
-        Drive::consumer(
-            face_axis(self.face),
-            (1 << self.face) | (1 << (self.face ^ 1)),
-            crate::release_stress::impact(IDS[self.tier]),
-        )
+        use crate::release_stress as r;
+        let (axis, mask) = [
+            r::BASIC_ENERGISER_SHAFT,
+            r::ADVANCED_ENERGISER_SHAFT,
+            r::REINFORCED_ENERGISER_SHAFT,
+        ][self.tier][usize::from(self.face)];
+        Drive::consumer(axis, mask, crate::release_stress::impact(IDS[self.tier]))
     }
 }
 fn kind(content: Content, state: u32) -> Option<Kind> {
@@ -250,18 +252,10 @@ pub fn register(
 pub fn place(content: Content, context: Placement<'_>) -> Option<u32> {
     let kinetics = *KINETICS.get()?;
     let mut k = kind(content, context.state)?;
-    let mut preferred = None;
-    for f in 2..6 {
-        if kinetics.shaft_faces(context.world, relative(context.position, f)) & (1 << (f ^ 1)) == 0
-        {
-            continue;
-        }
-        if preferred.is_some_and(|p| face_axis(p) != face_axis(f)) {
-            preferred = None;
-            break;
-        }
-        preferred = Some(f);
-    }
+    let preferred = moddedmc_api::services::create_kinetics::preferred_horizontal_shaft(|face| {
+        kinetics.shaft_faces(context.world, relative(context.position, face)) & (1 << (face ^ 1))
+            != 0
+    });
     k.face = preferred.unwrap_or_else(|| look_face(context.yaw, 0.) ^ 1);
     content.state(&k.selector())
 }

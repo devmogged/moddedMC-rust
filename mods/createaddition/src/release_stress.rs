@@ -23,3 +23,15 @@ pub(crate) fn impact(path: &str, settings: &crate::config::Settings) -> f32 {
         _ => 0.0,
     }
 }
+
+/// Released FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const ALTERNATOR_SHAFT: [(u8, u8); 6] =
+    [(1, 3), (1, 3), (2, 12), (2, 12), (0, 48), (0, 48)];
+
+/// Released FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const ELECTRIC_MOTOR_SHAFT: [(u8, u8); 6] =
+    [(1, 1), (1, 2), (2, 4), (2, 8), (0, 16), (0, 32)];
+
+/// Released HORIZONTAL_FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const ROLLING_MILL_SHAFT: [(u8, u8); 6] =
+    [(1, 0), (1, 0), (2, 12), (2, 12), (0, 48), (0, 48)];

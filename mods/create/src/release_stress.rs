@@ -214,3 +214,18 @@ pub(crate) fn impact(path: &str) -> f32 {
         _ => 0.0,
     }
 }
+
+/// Released FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const CREATIVE_MOTOR_SHAFT: [(u8, u8); 6] =
+    [(1, 1), (1, 2), (2, 4), (2, 8), (0, 16), (0, 32)];
+
+/// Released FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const ENCASED_FAN_SHAFT: [(u8, u8); 6] =
+    [(1, 2), (1, 1), (2, 8), (2, 4), (0, 32), (0, 16)];
+
+/// Released FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const HAND_CRANK_SHAFT: [(u8, u8); 6] =
+    [(1, 2), (1, 1), (2, 8), (2, 4), (0, 32), (0, 16)];
+
+/// Released horizontal axis state -> (rotation axis, stationary shaft face bits).
+pub(crate) const MECHANICAL_PRESS_SHAFT: [(u8, u8); 3] = [(0, 48), (1, 0), (2, 12)];

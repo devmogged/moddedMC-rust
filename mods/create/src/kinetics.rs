@@ -347,7 +347,6 @@ impl Kind {
             | Self::Wheel(axis)
             | Self::LargeWaterWheel(axis)
             | Self::Pulley(axis)
-            | Self::Press(axis)
             | Self::Valve(axis) => axis,
             Self::ChainDrive(drive) => drive.axis,
             Self::SequencedGearshift(gear) => gear.axis(),
@@ -362,11 +361,12 @@ impl Kind {
             Self::Gauge(gauge) => gauge.axis(),
             Self::Crafter(crafter) => face_axis(crafter.facing),
             Self::HosePulley(facing) => face_axis(crate::fluids::hose_pulley::shaft_side(facing)),
-            Self::Motor(facing)
-            | Self::WaterWheel(facing)
-            | Self::HandCrank(facing)
+            Self::Motor(f) => crate::release_stress::CREATIVE_MOTOR_SHAFT[f as usize].0,
+            Self::HandCrank(f) => crate::release_stress::HAND_CRANK_SHAFT[f as usize].0,
+            Self::Fan(f) => crate::release_stress::ENCASED_FAN_SHAFT[f as usize].0,
+            Self::Press(axis) => crate::release_stress::MECHANICAL_PRESS_SHAFT[axis as usize].0,
+            Self::WaterWheel(facing)
             | Self::ValveHandle(facing)
-            | Self::Fan(facing)
             | Self::Bearing(facing)
             | Self::Windmill(facing)
             | Self::Drill(facing)
@@ -396,16 +396,25 @@ impl Kind {
         match self {
             Self::Addon { shaft_faces, .. } => shaft_faces & (1 << face) != 0,
             Self::EncasedCogwheel(cog) => cog.has_shaft(face),
-            Self::Motor(facing) => facing == face,
+            Self::Motor(f) => {
+                crate::release_stress::CREATIVE_MOTOR_SHAFT[f as usize].1 & (1 << face) != 0
+            }
+            Self::HandCrank(f) => {
+                crate::release_stress::HAND_CRANK_SHAFT[f as usize].1 & (1 << face) != 0
+            }
+            Self::Fan(f) => {
+                crate::release_stress::ENCASED_FAN_SHAFT[f as usize].1 & (1 << face) != 0
+            }
+            Self::Press(axis) => {
+                crate::release_stress::MECHANICAL_PRESS_SHAFT[axis as usize].1 & (1 << face) != 0
+            }
             Self::Pump(_)
             | Self::Mixer
             | Self::Crafter(_)
             | Self::DisplayBoard(_)
             | Self::Arm(_) => false,
             Self::HosePulley(facing) => crate::fluids::hose_pulley::shaft_side(facing) == face,
-            Self::HandCrank(facing)
-            | Self::ValveHandle(facing)
-            | Self::Fan(facing)
+            Self::ValveHandle(facing)
             | Self::Bearing(facing)
             | Self::Windmill(facing)
             | Self::Drill(facing)
