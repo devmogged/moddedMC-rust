@@ -13,6 +13,39 @@ from port_test_fixture import JavaFixture
 
 
 class ForgeBlocks(JavaFixture):
+
+    def test_registered_material_parent_exposes_only_named_unshadowed_classes(self):
+        import port_registrate as r
+        local = SimpleNamespace(hashes={("class","port/Machine.class"):1})
+        dep = SimpleNamespace(hashes={("class","lib/Metal.class"):1,("class","lib/Other.class"):1})
+        key, foreign = ("lib/Metal","donor","()V"), ("lib/Other","donor","()V")
+        methods = r.material_sources(local, {foreign:"not imported"}, dep, {key:"released",foreign:"wrong"}, ["lib/Metal"])
+        self.assertEqual(methods.get(key), "released")
+        self.assertEqual(methods.get(foreign), "not imported")
+        for bad in [[], ["lib/Missing"], ["lib/Metal","lib/Metal"], ["../outside"], ["port/Machine"]]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                r.material_sources(local, {}, dep, {}, bad)
+        local.hashes[("class","lib/Metal.class")]=1
+        with self.assertRaises(ValueError):
+            r.material_sources(local, {}, dep, {}, ["lib/Metal"])
+
+    def test_material_parent_uses_only_the_exact_separate_sibling_archive(self):
+        import hashlib
+        import port_registrate as r
+
+        primary = self.root / "addon.jar"
+        parent = self.root / "parent.jar"
+        for jar in [primary, parent]:
+            with zipfile.ZipFile(jar, "w") as target:
+                target.writestr("marker", jar.name)
+        pin = {"jar": parent.name, "sha256": hashlib.sha256(parent.read_bytes()).hexdigest(),
+               "classes": ["lib/Donor"]}
+        self.assertEqual(r.material_dependency(primary, pin)[0], parent)
+        for diff in [{"jar": primary.name}, {"jar": "../parent.jar"}, {"jar": "absent.jar"},
+                     {"sha256": "0"*64}, {"sha256": "bad"}]:
+            with self.subTest(diff=diff), self.assertRaises(ValueError):
+                r.material_dependency(primary, pin | diff)
+
     def test_registrate_properties_are_owned_by_the_final_registered_block(self):
         import port_registrate as r
         owner = "fixture/Blocks"
@@ -43,6 +76,27 @@ class ForgeBlocks(JavaFixture):
         self.enterContext(patch("port_blocks.templates", return_value=({"COBWEB": cobweb}, {})))
         profile = r.material_rows(methods,owner,["press"],"fixture")["press"]
         self.assertEqual((profile["template"],profile["hardness"],profile["resistance"]),("minecraft:cobweb",4,6))
+        # The builder retains a single initial supplier independently of ordered property callbacks.
+        ci = init.index(donor)
+        late = [*init[:ci], *init[ci+2:ci+4], *init[ci:ci+2], *end]
+        ck = (owner,"<clinit>","()V")
+        self.assertEqual(r.material_rows(methods|{ck:late},owner,["press"],"fixture")["press"], profile)
+        with self.assertRaises(ValueError):
+            r.material_rows(methods|{ck:late[:-3]+init[ci:ci+2]+end},owner,["press"],"fixture")
+        # Two released variants may use the same settings with a different primitive flag.
+        variant = (*factory[:3],"STATIC","fixture/Machine","variant",f"({props})Lfixture/Machine;")
+        allocate = [("STATIC",),("NEW","fixture/Machine"),("DUP",),("INT","1"),("LOAD","0"),
+                    ("INVOKESPECIAL","fixture/Machine","<init>",f"(Z{props})V"),("ARETURN",)]
+        ctor = [*forward[:2],("LOAD","2"),*forward[3:]]
+        sources = methods | {ck:[variant if x == factory else x for x in init],variant[4:]:allocate,
+                             allocate[-2][1:]:ctor}
+        self.assertEqual(r.material_rows(sources,owner,["press"],"fixture")["press"],profile)
+        for key, code in [(variant[4:], [*allocate[:3],("LOAD","0"),("INT","1"),*allocate[5:]]),
+                          (variant[4:], [*allocate[:-1],("LOAD","0"),("ARETURN",)]),
+                          (variant[4:], [*allocate[:3],("IF","NE"),*allocate[3:]]),
+                          (allocate[-2][1:], [*ctor[:-1],("LOAD","2"),("RETURN",)])]:
+            with self.subTest(key=key,code=code), self.assertRaises(ValueError):
+                r.material_rows(sources|{key:code},owner,["press"],"fixture")
         with self.assertRaisesRegex(ValueError, "does not own"):
             r.material_rows(methods,owner,["press"],"different")
         for key, body in [

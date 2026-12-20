@@ -977,15 +977,6 @@ fn register_pump(content: &Content, registry: &mut Registry<'_>) -> Result<(), R
             states: &states,
         },
         Some(placement),
-    )?;
-    content.set_block_material(
-        registry,
-        PUMP,
-        &content::BlockMaterial {
-            template: "minecraft:gold_block",
-            hardness: None,
-            map_color: None,
-        },
     )
 }
 

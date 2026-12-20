@@ -278,7 +278,6 @@ impl Mod for CreateNewAge {
         for (id, hardness, resistance, tool, sound) in [
             ("electrical_connector", 0.4, 0.4, false, "minecraft:stone"),
             ("street_light", 0.3, 0.3, true, "minecraft:lantern"),
-            ("lamp_post", 3.0, 6.0, true, "minecraft:netherite_block"),
         ] {
             physics.set(
                 registry,
