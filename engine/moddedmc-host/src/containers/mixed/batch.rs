@@ -51,6 +51,7 @@ unsafe extern "C" fn compare(
     pos: Pos,
     face: u8,
     state: u32,
+    require_empty: bool,
     credits: *const abi::MixedItemCredit,
     count: usize,
     participants: *const abi::ContentEntityEdit,
@@ -71,13 +72,15 @@ unsafe extern "C" fn compare(
     else {
         return false;
     };
-    // SAFETY: the caller lends a live world and both bounded descriptor arrays for this call.
     let (Some(world), Some(credits), Some(cells)) = (
+        // SAFETY: the active serial caller lends this world for this call.
         unsafe { world(raw) },
+        // SAFETY: the caller lends count descriptors; pointer and count were checked.
         unsafe { std::slice::from_raw_parts(credits, count) }
             .iter()
             .map(Credit::decode)
             .collect::<Option<Vec<_>>>(),
+        // SAFETY: the caller lends cells descriptors; pointer and count were checked.
         unsafe { std::slice::from_raw_parts(participants, cells) }
             .iter()
             .map(decode_participant)
@@ -85,6 +88,12 @@ unsafe extern "C" fn compare(
     ) else {
         return false;
     };
+    if cells
+        .iter()
+        .any(|cell| !crate::content::owns_block_in_tick(raw, cell.expected.state))
+    {
+        return false;
+    }
     if !cells.iter().any(|cell| {
         let p = cell.position.0;
         p.x.checked_sub(pos.x) == Some(offset.x)
@@ -102,7 +111,7 @@ unsafe extern "C" fn compare(
         face,
         credits[0].slot,
         &credits[0].expected,
-        NativeDelta::Batch(&credits),
+        NativeDelta::Batch(&credits, require_empty),
         MixedDestination::Entities(&cells),
         None,
     )
@@ -111,11 +120,14 @@ unsafe extern "C" fn compare(
 pub(super) fn trial(
     handler: &Handler,
     credits: &[Credit],
+    require_empty: bool,
     before: &NbtCompound,
     current: &[ItemStack],
     trial: &mut [ItemStack],
 ) -> Option<NbtCompound> {
-    if !archive_insert::supported(before)
+    if current.len() != 27
+        || (require_empty && current.iter().any(|stack| !stack.is_empty()))
+        || !archive_insert::supported(before)
         || before.get_list("Items") != Some(items(current).as_slice())
     {
         return None;

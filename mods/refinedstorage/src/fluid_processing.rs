@@ -359,6 +359,7 @@ impl Machines<'_, '_> {
                 state[0],
                 inputs,
                 batch,
+                lock == autocrafting::LockMode::UntilConnectedMachineIsEmpty,
             )
             .map(Staged::NativeBatch);
         }

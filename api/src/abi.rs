@@ -6478,6 +6478,7 @@ pub struct MixedItemBatchV1 {
         Pos,
         u8,
         u32,
+        bool,
         *const MixedItemCredit,
         usize,
         *const ContentEntityEdit,

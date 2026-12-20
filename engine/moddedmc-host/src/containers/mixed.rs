@@ -1685,7 +1685,7 @@ unsafe extern "C" fn compare<const VERSION: u8, const GUARDED_DEBIT: bool>(
 #[derive(Clone, Copy)]
 enum NativeDelta<'a> {
     Insert(&'a ItemStack),
-    Batch(&'a [batch::Credit]),
+    Batch(&'a [batch::Credit], bool),
     Extract(&'a ItemStack),
     Replace(&'a ItemStack),
 }
@@ -1836,7 +1836,7 @@ impl ResolvedSlot {
                                     trial,
                                 )
                         }
-                        NativeDelta::Replace(_) | NativeDelta::Batch(_) => false,
+                        NativeDelta::Replace(_) | NativeDelta::Batch(..) => false,
                     }
                 },
                 persist,
@@ -1851,8 +1851,8 @@ impl ResolvedSlot {
                     NativeDelta::Insert(moved) => {
                         insert_trial(handler, physical, expected, moved, &before, current, trial)
                     }
-                    NativeDelta::Batch(credits) => {
-                        batch::trial(handler, credits, &before, current, trial)
+                    NativeDelta::Batch(credits, require_empty) => {
+                        batch::trial(handler, credits, require_empty, &before, current, trial)
                     }
                     NativeDelta::Extract(moved) => {
                         extract_trial(handler, physical, expected, moved, &before, current, trial)
@@ -1882,7 +1882,7 @@ fn settle_native<const VERSION: u8>(
         return false;
     };
     let cell = port.cell();
-    if matches!(delta, NativeDelta::Batch(_)) && !batch::admitted(&port) {
+    if matches!(delta, NativeDelta::Batch(..)) && !batch::admitted(&port) {
         return false;
     }
     if matches!(delta, NativeDelta::Replace(_)) && cell.state.to_block().id != Block::DISPENSER.id {

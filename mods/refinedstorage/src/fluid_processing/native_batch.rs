@@ -25,6 +25,7 @@ struct Offer {
 
 pub(super) struct Proposal {
     payment: MixedItemBatch,
+    require_empty: bool,
     target: Endpoint,
     state: u32,
     source: Pos,
@@ -32,6 +33,7 @@ pub(super) struct Proposal {
     offers: Vec<Offer>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn plan(
     api: Runtime,
     world: World<'_>,
@@ -40,6 +42,7 @@ pub(super) fn plan(
     state: u32,
     inputs: &[(Resource, u64)],
     payment: MixedItemBatch,
+    require_empty: bool,
 ) -> Option<Proposal> {
     // Ordinary container lookup can resolve a deferred loot table. Inspect the real native
     // record before lookup; the Host independently refuses such a cell again at commit.
@@ -50,7 +53,9 @@ pub(super) fn plan(
         return None;
     }
     let live = api.containers.at(world, target.pos, target.face)?;
-    if live.slots()? != 27 {
+    if live.slots()? != 27
+        || (require_empty && (0..27).any(|slot| live.stack(slot).is_some_and(|s| !s.is_empty())))
+    {
         return None;
     }
     let mut amounts: Vec<(&Stack, u64)> = Vec::new();
@@ -112,6 +117,7 @@ pub(super) fn plan(
     }
     Some(Proposal {
         payment,
+        require_empty,
         target,
         state,
         source,
@@ -153,6 +159,7 @@ impl Proposal {
             self.target.pos,
             self.target.face,
             self.state,
+            self.require_empty,
             &offers,
             cells,
         )

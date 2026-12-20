@@ -299,7 +299,7 @@ fn vehicle_edit(
                         trial,
                     )
             }
-            NativeDelta::Replace(_) | NativeDelta::Batch(_) => false,
+            NativeDelta::Replace(_) | NativeDelta::Batch(..) => false,
         }
     {
         return None;

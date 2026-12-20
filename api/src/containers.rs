@@ -938,12 +938,14 @@ impl MixedItemBatch {
     /// Only one loaded ordinary Barrel or single Chest/Trapped Chest, through its real face.
     /// At least one exact content participant must touch that face. The existing single-slot
     /// API is unchanged, including when this optional interface is unavailable.
+    #[allow(clippy::too_many_arguments)]
     pub fn credit(
         self,
         world: World<'_>,
         position: Pos,
         face: u8,
         state: u32,
+        require_empty: bool,
         credits: &[BatchCredit<'_>],
         participants: &[crate::multi_entity_cas::Participant<'_>],
     ) -> bool {
@@ -966,6 +968,7 @@ impl MixedItemBatch {
                 position,
                 face,
                 state,
+                require_empty,
                 offered.as_ptr(),
                 offered.len(),
                 cells.as_ptr(),
