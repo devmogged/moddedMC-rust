@@ -480,7 +480,10 @@ impl ManagedScreen {
                 );
         allowed.then(|| {
             let callback = Arc::clone(callback);
-            let action: MenuAction = Arc::new(move |player| callback(player, quick_move));
+            // This per-screen state is not shared even when a new viewer opens the same backing store.
+            let marker = result.then(|| Arc::clone(&self.results));
+            let action: MenuAction =
+                Arc::new(move |player| callback(player, quick_move, marker.as_deref()));
             action
         })
     }
@@ -672,6 +675,16 @@ impl ManagedScreen {
         }
         self.result_actions = slots;
         true
+    }
+
+    pub(in crate::inventory_menu) fn is_result_from(
+        &self,
+        slot: usize,
+        marker: &AtomicU64,
+    ) -> bool {
+        std::ptr::eq(self.results.as_ref(), marker)
+            && slot < u64::BITS as usize
+            && self.result_actions & (1 << slot) != 0
     }
 
     pub(super) const fn has_result_actions(&self) -> bool {

@@ -89,6 +89,14 @@ pub(super) struct Carriage {
 struct MountedWorldActors {
     contacts: bool,
     bells: bool,
+    dispensing: bool,
+}
+
+#[derive(Default)]
+pub(super) struct MountedWorldChanges {
+    pub(super) owns_contact: bool,
+    pub(super) actor_state: bool,
+    pub(super) visits: Vec<crate::mounted_dispensing::Visit>,
 }
 
 /// The saved physical seat carrier follows its carriage through movement and coupling.
@@ -1042,7 +1050,10 @@ impl Carriage {
 
     fn mounted_world_actors(&mut self) -> MountedWorldActors {
         *self.mounted_world_actors.get_or_insert_with(|| {
-            let mut actors = MountedWorldActors::default();
+            let mut actors = MountedWorldActors {
+                dispensing: self.blocks.has_dispensing_actors(),
+                ..MountedWorldActors::default()
+            };
             for entry in &self.blocks.palette {
                 actors.contacts |= entry.name == crate::elevator::CONTACT;
                 actors.bells |= crate::mounted_bells::is_moving_bell(&entry.name);
@@ -1052,7 +1063,8 @@ impl Carriage {
     }
 
     pub(super) fn prepare_mounted_world_actors(&mut self) {
-        if self.mounted_world_actors().bells {
+        let actors = self.mounted_world_actors();
+        if actors.bells || actors.dispensing {
             self.previous_actor_frame = Some(self.collision_frame());
         }
     }
@@ -1064,15 +1076,15 @@ impl Carriage {
         world: World<'_>,
         owner: crate::mounted_contacts::Owner,
         cancelled: bool,
-    ) -> (bool, bool) {
+    ) -> MountedWorldChanges {
         let actors = self.mounted_world_actors();
-        if !actors.contacts && !actors.bells {
-            return (false, false);
+        if !actors.contacts && !actors.bells && !actors.dispensing {
+            return MountedWorldChanges::default();
         }
         let (transform, translation) = self.transform();
         if state_at(world, offset(transform.anchor, [0, -1, 0])).is_none() {
             self.previous_actor_frame = None;
-            return (false, false);
+            return MountedWorldChanges::default();
         }
         let frame = Self::collision_frame_for(transform, translation);
         let before = self.previous_actor_frame.take().unwrap_or(frame);
@@ -1082,10 +1094,15 @@ impl Carriage {
                 .tick_moving_contacts(world, owner, frame, cancelled);
         let bells_changed =
             actors.bells && !cancelled && self.blocks.tick_bells(world, before, frame, None);
-        (
-            actors.contacts && !cancelled,
-            contact_changed || bells_changed,
-        )
+        MountedWorldChanges {
+            owns_contact: actors.contacts && !cancelled,
+            actor_state: contact_changed || bells_changed,
+            visits: if actors.dispensing && !cancelled {
+                crate::mounted_dispensing::Visit::collect(&self.blocks, before, frame)
+            } else {
+                Vec::new()
+            },
+        }
     }
 
     pub(super) fn tick_docks(&mut self, world: World<'_>) -> bool {

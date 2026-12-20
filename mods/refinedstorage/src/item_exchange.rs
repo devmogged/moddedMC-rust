@@ -115,6 +115,48 @@ impl<'w> ExternalSlots<'w> {
         })
     }
 
+    /// A catalogue read must not run vanilla's loot opener just to discover what is in a container.
+    pub fn open_readonly(api: Runtime, world: World<'w>, endpoint: Endpoint) -> Option<Self> {
+        let mut state = [UNLOADED_STATE];
+        if !world.read(&[endpoint.pos], &mut state) {
+            return None;
+        }
+        let description = api.content.describe_state(state[0])?;
+        let name = description.split('[').next()?.strip_prefix("minecraft:");
+        if let Some(name) = name
+            && (matches!(
+                name,
+                "chest"
+                    | "trapped_chest"
+                    | "barrel"
+                    | "hopper"
+                    | "dispenser"
+                    | "dropper"
+                    | "shulker_box"
+                    | "decorated_pot"
+                    | "crafter"
+            ) || name.ends_with("_shulker_box")
+                || name.ends_with("copper_chest"))
+        {
+            if let Ok(preflight) = containers::require_catalogue_bucket() {
+                if !preflight.can_inspect_native(world, endpoint.pos, state[0]) {
+                    return None;
+                }
+            } else if matches!(name, "chest" | "trapped_chest") || name.ends_with("copper_chest") {
+                let read = containers::require_archive_slot_transfer().ok()?;
+                if !read.checkpointable_at(world, endpoint.pos, endpoint.face, 0)
+                    || ((description.contains("type=left") || description.contains("type=right"))
+                        && !read.checkpointable_at(world, endpoint.pos, endpoint.face, 27))
+                {
+                    return None;
+                }
+            } else if name == "decorated_pot" {
+                // Older hosts can unpack even on lookup and cannot inspect this container first.
+                return None;
+            }
+        }
+        Self::open(api, world, endpoint)
+    }
     pub fn sample(&self, slot: u32) -> Option<Option<Stack>> {
         match self.container.stack(slot) {
             Some(raw) => Stack::parse(&raw).map(Some),

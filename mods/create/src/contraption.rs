@@ -385,7 +385,7 @@ pub struct Blocks {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bell_actors: Option<Vec<crate::mounted_bells::Actor>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    dispensing_actors: Vec<crate::mounted_dispensing::Actor>,
+    pub(crate) dispensing_actors: Vec<crate::mounted_dispensing::Actor>,
     #[serde(
         default,
         alias = "LinearContacts",
@@ -647,12 +647,23 @@ impl Blocks {
         )
     }
 
-    pub(crate) fn tick_dispensing(&mut self, world: World<'_>, before: Frame, after: Frame) {
+    pub(crate) fn has_dispensing_actors(&self) -> bool {
+        !self.dispensing_actors.is_empty()
+    }
+
+    pub(crate) fn tick_dispensing(
+        &mut self,
+        world: World<'_>,
+        before: Frame,
+        after: Frame,
+    ) -> bool {
+        let mut changed = false;
         let mut actors = std::mem::take(&mut self.dispensing_actors);
         for actor in &mut actors {
-            actor.tick(world, self, before, after);
+            changed |= actor.tick(world, self, before, after);
         }
         self.dispensing_actors = actors;
+        changed
     }
 
     pub fn harvest(&mut self, world: World<'_>, before: Frame, after: Frame) {
