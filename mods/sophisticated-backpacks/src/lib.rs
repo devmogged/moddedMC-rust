@@ -849,7 +849,9 @@ impl Store {
     }
     fn recipe_upgrade_mut(&mut self, ctx: Context, index: usize) -> Option<&mut Vec<u8>> {
         let raw = self.recipe_bag_mut(ctx)?.upgrades.get_mut(index)?;
-        if ctx.link.is_some() {
+        if ctx.link.is_some()
+            || (ctx.parent.is_some() && processing::recipe_index(ctx.page).is_some())
+        {
             let views = ACTIVE.lock().ok()?;
             let view = views.get(&ctx.root().0)?;
             if view.context != ctx || !same_stack(raw, view.selector.as_ref()?.first()?) {
@@ -1376,6 +1378,16 @@ fn rename_from_screen(world: World<'_>, context: &[u8], name: &str) {
                 return None;
             }
             let snapshot = host.transfers.snapshot(entity)?;
+            if ctx.parent.is_some()
+                && (snapshot
+                    .slots
+                    .iter()
+                    .chain([&snapshot.cursor])
+                    .any(|raw| stack_bag(raw).is_some_and(|(id, _)| id == ctx.bag))
+                    || !no_foreign_carrier(world, Some(entity), ctx.bag))
+            {
+                return None;
+            }
             let _lock = STORE_LOCK.try_lock().ok()?;
             let before = host.transfers.read(world, key)??;
             let mut store = Store::decode(&before)?;
@@ -2409,7 +2421,7 @@ fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> boo
     } else {
         has_unique_loaded_carrier(world, entity, ctx.root().0, ctx.root().1)
             && (ctx.parent.is_none()
-                || processing::cooking_page_kind(ctx.page).is_none()
+                || !workstation_page(ctx.page)
                 || (!carries_id(world, entity, ctx.bag)
                     && no_foreign_carrier(world, Some(entity), ctx.bag)))
     }
@@ -2713,7 +2725,7 @@ fn changed(mut event: ManagedChange<'_>) {
     // Native menu validity may already borrow the viewer's inventory. Only
     // the managed change lends both exact viewer images, including its cursor.
     if ctx.parent.is_some()
-        && processing::cooking_page_kind(ctx.page).is_some()
+        && workstation_page(ctx.page)
         && !no_foreign_carrier(world, None, ctx.bag)
     {
         return;
@@ -2883,7 +2895,7 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     }
     if let Some(index) = processing::anvil_index(ctx.page) {
-        if ctx.parent.is_some() {
+        if ctx.parent.is_some() && ctx.placed.is_some() {
             return;
         }
         let Some(raw) = store.recipe_upgrade_mut(ctx, index) else {
@@ -3279,9 +3291,7 @@ fn open(
                 return Err(message);
             }
             if context.parent.is_some()
-                && (processing::craft_index(context.page).is_some()
-                    || processing::stone_index(context.page).is_some()
-                    || processing::smith_index(context.page).is_some())
+                && processing::recipe_index(context.page).is_some()
                 && (carries_id(world, entity, context.bag)
                     || !no_foreign_carrier(world, Some(entity), context.bag)
                     || host.transfers.snapshot(entity).is_none_or(|snapshot| {
@@ -3661,7 +3671,7 @@ fn open(
                 }
                 Destination::AnvilTake(target) => {
                     let index = processing::anvil_index(context.page)
-                        .filter(|_| context.parent.is_none())
+                        .filter(|_| context.parent.is_none() || context.placed.is_none())
                         .ok_or("Anvil menu is no longer active.")?;
                     let (expected, preview) = ACTIVE
                         .lock()
@@ -3698,7 +3708,7 @@ fn open(
                         context.bag,
                         context.carrier_tier(),
                         context.page,
-                        None,
+                        context.parent,
                         false,
                     ))
                 }
@@ -3848,7 +3858,7 @@ fn open(
         player.action_bar("Install a supported processing upgrade first.");
         return false;
     }
-    if anvil_slot.is_some() && parent.is_some() {
+    if anvil_slot.is_some() && parent.is_some() && placed.is_some() {
         return false;
     }
     if smelting_page
@@ -4531,7 +4541,7 @@ fn open(
                         pump::OPEN + slot as u64,
                         "minecraft:bucket",
                     );
-                } else if parent.is_none()
+                } else if (parent.is_none() || placed.is_none())
                     && raw.as_deref().and_then(processing::Anvil::decode).is_some()
                 {
                     control(
@@ -4649,7 +4659,7 @@ fn open(
         }
     }
     if parent.is_some()
-        && !smelting_page
+        && !workstation_page(page)
         && catcher_page.is_none()
         && filter.is_none()
         && ctx.settings_page().is_none()
@@ -4658,8 +4668,6 @@ fn open(
         && battery_slot.is_none()
         && xp_slot.is_none()
         && pump_slot.is_none()
-        && craft_slot.is_none()
-        && stone_slot.is_none()
     {
         control(47, RETURN_PARENT, "minecraft:arrow");
     }
@@ -4922,7 +4930,10 @@ fn open(
             "minecraft:experience_bottle",
             &anvil_preview.as_ref().map_or_else(
                 || "No valid result".into(),
-                |preview| format!("Cost: {} levels", preview.levels),
+                |preview| match preview.levels {
+                    1 => "Cost: 1 level".into(),
+                    levels => format!("Cost: {levels} levels"),
+                },
             ),
         );
     }
@@ -5101,13 +5112,9 @@ fn open(
     } else if craft_slot.is_some() {
         format!("{prefix}Crafting - take result to backpack")
     } else if anvil_slot.is_some() {
-        format!(
-            "{prefix}Anvil - {}",
-            anvil_preview.as_ref().map_or_else(
-                || "No result".into(),
-                |preview| format!("{} levels", preview.levels)
-            )
-        )
+        // The menu title is sent on open. Cost and validity change with the
+        // real inputs and are refreshed in the level control (slot 6).
+        format!("{prefix}Anvil")
     } else if let Some(screen) = &template_screen {
         screen.title()
     } else if ctx.display_page() {
