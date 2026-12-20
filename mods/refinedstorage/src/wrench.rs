@@ -97,14 +97,20 @@ pub fn use_on(ctx: &mut UseOnBlock<'_>) -> UseResult {
         ctx.action_bar("Wrench dismantling is not available yet");
         return UseResult::Consume;
     }
-    if let Some(next) = next_face(definition.role, face).and_then(|face| {
-        blocks::state(
-            api.content,
-            &definition,
-            face,
-            blocks::powered(api.content, current[0]),
-        )
-    }) && ctx.world.compare_state(ctx.position, current[0], next)
+    let next = if definition.role == Role::AutocrafterManager {
+        crate::release_catalog::rotated_manager(api.content, current[0])
+    } else {
+        next_face(definition.role, face).and_then(|face| {
+            blocks::state(
+                api.content,
+                &definition,
+                face,
+                blocks::powered(api.content, current[0]),
+            )
+        })
+    };
+    if let Some(next) = next
+        && ctx.world.compare_state(ctx.position, current[0], next)
     {
         ctx.action_bar("Rotated network device");
     }

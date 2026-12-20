@@ -523,6 +523,15 @@ class ReadRegistrations {
             }
             return;
         }
+        if (mode.equals("--enum-switch-init")) {
+            if (!model.flags().has(java.lang.reflect.AccessFlag.SYNTHETIC)) return;
+            for (var method : model.methods()) {
+                if (method.methodName().equalsString("<clinit>") && method.methodType().equalsString("()V")) {
+                    tableMethod(owner, method, "<enum-switch-init>", "()V", false, true, false);
+                }
+            }
+            return;
+        }
         if (mode.equals("--guarded-item-use")) {
             for (var method : model.methods()) {
                 if (!method.methodName().equalsString("use")
@@ -856,7 +865,8 @@ class ReadRegistrations {
     static void tableMethod(String owner, java.lang.classfile.MethodModel method, String name,
                             String type, boolean settings, boolean intArrays, boolean typedTests) throws IOException {
         var row = new StringBuilder(owner).append('\t').append(name).append('\t').append(type);
-        if (method.code().isEmpty() || !method.code().get().exceptionHandlers().isEmpty()) {
+        boolean guardedEnum = name.equals("<enum-switch-init>");
+        if (method.code().isEmpty() || (!guardedEnum && !method.code().get().exceptionHandlers().isEmpty())) {
             emitGoal(row.append("\t?"));
             return;
         }
@@ -866,6 +876,19 @@ class ReadRegistrations {
         for (var element : code) {
             if (element instanceof LabelTarget label) targets.put(label.label(), index);
             if (element instanceof Instruction) ++index;
+        }
+        if (guardedEnum) {
+            var handlers = new StringBuilder(owner).append("\t<enum-switch-guards>\t()V");
+            for (var h : code.exceptionHandlers()) {
+                if (h.catchType().isEmpty() || !h.catchType().get().asInternalName().equals("java/lang/NoSuchFieldError")) {
+                    emitGoal(row.append("\t?"));
+                    return;
+                }
+                handlers.append("\tMISSING ").append(targets.getOrDefault(h.tryStart(), -1)).append(' ')
+                        .append(targets.getOrDefault(h.tryEnd(), -1)).append(' ')
+                        .append(targets.getOrDefault(h.handler(), -1));
+            }
+            emitGoal(handlers);
         }
         row.append(method.flags().has(java.lang.reflect.AccessFlag.STATIC) ? "\tSTATIC" : "\tINSTANCE");
         for (var element : code) {

@@ -1130,6 +1130,22 @@ Build the changed packages and run the emitted scenario through `scripts/scenari
 
 For each required group the test picks one inventory criterion it can exercise. It collects all the stacks for those criteria before clearing the inventory. With no explicit requirements every criterion is required. The evidence records the ordered `recipes` and the concrete `items` for each case. Other branches and the client's recipe book display need separate checks. Minecraft namespace overrides, conditions, slot counts, custom triggers and unverified parents stay in review.
 
+## Import ordinary inventory progression
+
+For release-defined player milestones, add `--inventory-progression` to the existing
+`port_jar.py` data import. Select the advancement and every missing parent, for example:
+
+```sh
+python scripts/port_jar.py GAMEPLAY.jar --port mods/refinedstorage --inventory-progression --select refinedstorage/advancement/root.json --select refinedstorage/advancement/autocrafting.json --check
+```
+
+`--write` stages reviewed additions. Item literals, live tags, per-stack count bounds, distinct
+simultaneous predicates and the original AND/OR criterion groups survive translation. An existing
+custom-trigger parent may be referenced, but cannot be invented by this pass. Rewards, unknown
+conditions, missing/cyclic parents, component-sensitive icons and vanilla overrides stay held.
+This uses Minecraft's native inventory event; no Rust callback should award these a second time.
+The procedure does not bundle original client art or translations.
+
 ## Import custom advancements and machine statistics
 
 For a single argument-free event or an inclusive custom-stat threshold, bind the advancement ID, trigger and optional stat in [trigger-rules.json](../mods/create-enchantment-industry/trigger-rules.json). A string means the advancement and event have the same ID. For a gated criterion, pin the feature too and bind it to a native config in `feature-rules.json`.
@@ -2565,3 +2581,8 @@ To regenerate native tool properties for an adopted port, run `python scripts/po
 `--item-properties` is the same command. An optional `fire_opt_ins` group names the released item factories whose own settings request fire resistance: a fresh Forge builder, a NeoForge BlockItem factory, or an applied typed operator. A similarly named block registration is not an item, and a callback that is merely constructed is not evidence. Output identifies explicit original opt-ins, not arbitrary modded damage tags or later equipment behavior. The native item defaults preserve each port’s other components.
 
 Run `python scripts/port_factories.py GAMEPLAY.jar --port mods/PORT --repair` to compare the released repair selectors, or add `--write` to regenerate `src/release_repair.rs`. The same selector represents a literal item (`namespace:item`) or a live tag (`#namespace:tag`); these are not interchangeable. The pass recognizes a registered item’s complete direct repair predicate, an armor-material constructor’s actual ingredient supplier, and paired handheld and inventory item tests in a reviewed Fabric method. Unknown parents, reordered operands, ambiguous callbacks, and different selection/debit predicates remain manual. Small Ships owns its physical two-slot payment and repair math; the extractor does not synthesize either. For Fabric 1.20.1 names the field mappings are from Yarn’s [Items](https://maven.fabricmc.net/docs/yarn-1.20.1+build.10/net/minecraft/item/Items.html) and [ItemTags](https://maven.fabricmc.net/docs/yarn-1.20.1+build.10/net/minecraft/registry/tag/ItemTags.html).
+
+### Released placement directions
+Run `python scripts/port_blocks.py <local-gameplay-jar> --placement mods/<port>/placement-rules.json --check mods/<port>/src/release_placement.rs`. Without `--check` it prints the generated Rust. These selectors belong to the gameplay release, not to an unrelated configuration-source lock.
+
+A selected property must receive the original look direction and inversion, directly or through the selected placement argument. Limited Barrel has both a horizontal property and a separately derived vertical enum. Backpack retains its own actual hand, placement authorization and inventory. Refined Storage's selected Manager must declare the actual orientation implementation; its pitch cutoffs, named directions and Wrench successors come from that implementation and its original switch tables. Unrecognized delegates, ambiguous fields and other switch handlers fail rather than becoming guessed placements. This does not generate physical models, payments or the remainder of a block's placement method.

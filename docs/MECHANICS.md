@@ -3,6 +3,7 @@
 The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-rust/#progress) counts the ticked boxes under each port. A port turns green (done) on its own once every box here is ticked and the chart's content bar is full. Tick a box only when the mechanic is on `main` and its scenarios pass; add a box when you find a mechanic the list is missing. Each heading must match the port's name in `docs/BACKLOG.md`.
 
 ## Alex's Caves
+- [x] Cave Book, Desolate Dagger, Moth Ball and the eight-component Nuclear Furnace advancement use their released inventory criteria and parents; collecting an unrelated stack does not newly grant them.
 - [x] A Survival anvil repairs the Primitive Club with Heavy Bone, the Galena Gauntlet with Packed Galena, and the Desolate Dagger with Pure Darkness, spending the material and level and preserving the tool’s data.
 - [ ] [Candy terrain transitions](../tests/scenarios/alexscaves-candy-terrain-transitions.txt) implement 2.0.2 Frosted Chocolate conversion below a full occluding cover, preserving frosting and full fluid exceptions, Ice Cream support states, Candy Cane Pole tip connections, and exterior liquid support for an upward-facing dry Gummy Ring. The native case covers the corrected cover predicate, marked payments and cold reload. The [real Java client case](../tests/client/alexscaves-candy-terrain-transitions.txt) also verifies the released multipart pole models before and after restart when the original art is supplied locally. Original art is not bundled. Soda retained inside a Gummy Ring needs a custom-fluid-bearing state in the host and is not implemented here. Client color or drip effects and the separately falling Frostmint actor are out of scope.
 - [ ] [Licoroot cultivation](../tests/scenarios/alexscaves-licoroot-cultivation.txt): bonemeal-only growth into a 9–19-block trunk, oriented corkscrews and dry terminal vines, with release chocolate-family substrate and an unobstructed trunk/canopy. The native Survival case grew a trunk at least nine blocks high after paying bone meal, found horizontal roots and dry terminal vines, and preserved the blocked or incorrect-soil sprouts. High random tick speed did not grow the young sprout. The [stock Java case](../tests/client/alexscaves-licoroot-cultivation.txt) also spends a real sprout and bone meal, then shows the trunk, lateral canopy and hanging vine tips with the normal released art. The full horizontal orientation, terrain replacement, submerged vines and biome generation remain open.
@@ -235,6 +236,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Real-client checks
 
 ## Create
+- [x] The Cardboard and train-track acquisition advancements use the released material and live tracks tag on the changed item stack, not a later unrelated pickup.
 - [x] Survival crafting consumes the Honey or Chocolate Bucket's contents and leaves one empty iron bucket in that ingredient slot.
   The [stock crafting table](../tests/client/released-fluid-bucket-crafting.txt) returns each bucket in its own slot and preserves the collected buckets across restart. A [vanilla Crafter](../tests/scenarios/released-fluid-bucket-crafting.txt) sends the same paid remainders to its output chest.
 - [x] Super Glue shows 99 uses, charges the actual accepted selection, and leaves a cancelled selection unpaid; a reduced-limit stack breaks on its own last use.
@@ -763,6 +765,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Release and client checks
 
 ## Refined Storage
+- [x] All 27 Fabric 3.2.1 inventory progression nodes use the original parent graph, item and tag choices, and simultaneous multi-item requirements. A single-item criterion follows the actual changed stack.
 
 - [x] Mining an item or fluid Storage Block whose cell fits in a carrying item returns its contents on the block itself; upgrading that block at a crafting table preserves its resources, returns the old storage part, and restores the cell when placed.
   [Survival item cell](../tests/scenarios/refinedstorage-storage-block-restart.txt) · [Stock Java fluid cell](../tests/client/refinedstorage/storage-block-upgrade.txt).
@@ -809,6 +812,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] A Network Transmitter's live status names a connected receiver's dimension instead of reporting a local distance for a cross-dimension link.
 - [x] Relay pass-through
 - [x] Autocrafter Manager menus
+- [x] A Survival player can place an Autocrafter Manager with a vertical roll and use the Wrench to cycle all twelve released orientations without resetting its color or powered state.
+- [ ] Grid, Crafting Grid and Pattern Grid retain the original twelve-way display orientation for vertical placement and Wrench rotation.
 - [x] Interface item and fluid requests, automation and restart recovery
 - [x] Storage Monitor item and fluid readouts, front-face transfers and autocrafting requests
 - [x] Front-striking a Storage Monitor set to a craftable fluid opens its one-bucket preview when physical extraction fails, respects the recent-extraction delay, and starts only against the active exact filter.

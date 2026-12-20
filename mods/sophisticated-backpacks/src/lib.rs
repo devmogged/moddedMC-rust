@@ -27,6 +27,7 @@ mod recipe_output;
 mod recovery;
 mod release_factories;
 mod release_finishers;
+mod release_placement;
 mod release_settings;
 mod release_tool_properties;
 mod restock;
