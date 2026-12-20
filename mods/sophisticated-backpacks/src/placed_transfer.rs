@@ -226,13 +226,15 @@ pub(super) fn within_reach(player: Entity<'_>, pos: Pos) -> bool {
 }
 
 pub(super) fn placement_facing(yaw: f32) -> HorizontalFacing {
-    // Vanilla Direction.fromYRot rounds ties toward positive infinity.
-    match ((f64::from(yaw) / 90.0 + 0.5).floor() as i32).rem_euclid(4) {
-        0 => HorizontalFacing::North,
-        1 => HorizontalFacing::East,
-        2 => HorizontalFacing::South,
-        _ => HorizontalFacing::West,
-    }
+    let index = crate::release_placement::PLACED_BAG
+        .project(yaw, 0.0)
+        .map_or(0, |f| f.horizontal());
+    [
+        HorizontalFacing::North,
+        HorizontalFacing::East,
+        HorizontalFacing::South,
+        HorizontalFacing::West,
+    ][index]
 }
 
 pub(super) fn aimed_block(
