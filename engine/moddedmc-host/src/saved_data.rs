@@ -763,15 +763,18 @@ unsafe extern "C" fn flush_funded(raw: WorldRef, handle: u64, expected: Str) -> 
     let (Some(path), Some(key)) = (data_path(raw), transfer_key_name(handle)) else {
         return false;
     };
-    let _flush = FLUSH.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut all = saves();
-    let Loaded::Ready(save) = get_or_load(&mut all, &path) else {
-        return false;
-    };
     // SAFETY: the ABI borrows these bounded bytes through this synchronous call.
-    flush_funded_image(save, &path, &key, unsafe { expected.bytes() })
+    persist_exact_archive(&path, &key, unsafe { expected.bytes() })
 }
 
+pub fn persist_exact_archive(path: &Path, key: &str, expected: &[u8]) -> bool {
+    let _flush = FLUSH.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut all = saves();
+    let Loaded::Ready(save) = get_or_load(&mut all, path) else {
+        return false;
+    };
+    flush_funded_image(save, path, key, expected)
+}
 fn flush_funded_image(save: &mut Save, path: &Path, key: &str, expected: &[u8]) -> bool {
     if expected.is_empty()
         || save.values.get(key).map(Vec::as_slice) != Some(expected)

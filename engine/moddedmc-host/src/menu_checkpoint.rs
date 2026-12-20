@@ -549,6 +549,13 @@ impl DropPlan {
                     .get_float("height")
                     .is_some_and(|height| (0.001..=16.0).contains(&height));
         }
+        if self.record.get_string("id") == Some("minecraft:minecart") {
+            return expected.is_none()
+                && pumpkin_core::entity::vehicle::minecart::mounted::matches_record(
+                    &self.record,
+                    None,
+                );
+        }
         if self.is_experience()
             || pumpkin_core::world::is_durable_controlled_projectile(&self.record)
             || pumpkin_core::world::is_durable_native_projectile(&self.record)

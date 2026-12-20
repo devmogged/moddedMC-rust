@@ -739,6 +739,7 @@ impl Mod for Create {
                     model: "create:item/wrench",
                 },
             )?;
+        cart_assembler_mounted::portable::register(registry)?;
         ITEMS
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
@@ -3346,6 +3347,9 @@ fn pre_use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == cart_assembler_mounted::portable::ITEM {
+        return cart_assembler_mounted::portable::place(context);
+    }
     if let Some(result) = states().and_then(|states| redstone_memory::wrench(context, states)) {
         return result;
     }
