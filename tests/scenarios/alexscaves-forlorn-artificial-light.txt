@@ -41,6 +41,7 @@ cmd kill @e[tag=first_blocked_light]
 cmd setblock 1030 216 1036 minecraft:air
 cmd fill 1032 216 1030 1034 218 1032 minecraft:air
 cmd fill 1026 218 1027 1052 218 1037 minecraft:smooth_stone
+cmd fill 1026 233 1027 1052 233 1037 minecraft:smooth_stone
 cmd setblock 1041 219 1031 minecraft:campfire[lit=true]
 cmd setblock 1047 219 1035 minecraft:campfire[lit=false]
 cmd summon alexscaves:gloomoth 1046.5 219 1031.5 {NoAI:1b,PersistenceRequired:1b,Tags:["light_moth"]}
@@ -49,7 +50,9 @@ await-cmd 22 ^Test passed\. Count: 1$ && execute positioned 1041.5 219.5 1031.5 
 await-cmd 18 ^Test passed\. Count: 1$ && execute positioned 1041.5 219.5 1031.5 if entity @e[tag=light_moth,nbt={NoGravity:1b},distance=3.4..5.8]
 # Do not mistake the nearby dark campfire receiving light from the bright one for an emitter.
 cmd setblock 1041 219 1031 minecraft:campfire[lit=false]
-await-cmd 8 ^Test passed$ && execute if entity @e[tag=light_moth] unless entity @e[tag=light_moth,nbt={NoGravity:1b}] if block 1047 219 1035 minecraft:campfire[lit=false]
+# A still-flighted actor is legitimate now: when the light is put out it
+# leaves the low light-orbit band for the tall room, rather than grounding.
+await-cmd 18 ^Test passed$ && execute positioned 1026 223.0 1027 if entity @e[tag=light_moth,nbt={NoGravity:1b},dx=25,dy=8,dz=10] if block 1041 219 1031 minecraft:campfire[lit=false] if block 1047 219 1035 minecraft:campfire[lit=false]
 reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
 bot quit
 stop
