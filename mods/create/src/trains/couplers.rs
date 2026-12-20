@@ -591,6 +591,7 @@ fn apply(
                 owner: front.owner,
                 operator,
                 name: serde_json::json!({"text": name}).to_string(),
+                driver_status: Default::default(),
                 stopped_at: None,
                 derailed: false,
                 fuel_ticks: 0,

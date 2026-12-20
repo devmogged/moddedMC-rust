@@ -1197,8 +1197,13 @@ impl TrainRuntime {
         let Some(trains) = self.trains.as_mut() else {
             return false;
         };
-        for carriage in trains.iter_mut().flat_map(|train| &mut train.carriages) {
-            carriage.prepare_mounted_world_actors();
+        for train in &mut *trains {
+            // TrainStatus belongs to the train, not its active route: the owner
+            // can log back in after the schedule has already finished.
+            train.driver_status.deliver(world, train.owner, &train.name);
+            for carriage in &mut train.carriages {
+                carriage.prepare_mounted_world_actors();
+            }
         }
         let mut moved = Vec::new();
         let mut impact_steps = Vec::new();

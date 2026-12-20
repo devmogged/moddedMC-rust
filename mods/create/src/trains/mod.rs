@@ -32,6 +32,7 @@ mod save;
 pub(super) mod schedule;
 mod schedule_cargo;
 pub(crate) mod schedule_conditions;
+mod schedule_driver;
 mod schedule_groups;
 mod schedule_instructions;
 pub(crate) mod schedule_mail;
