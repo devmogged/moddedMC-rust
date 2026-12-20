@@ -212,8 +212,7 @@ function AddressChip({ label, address }: { label: string; address: string }) {
   );
 }
 
-const COMPANION_SETUP_URL =
-  "https://github.com/devmogged/moddedMC-rust/blob/main/docs/COMPANION.md#install";
+const COMPANION_SETUP_URL = "https://github.com/devmogged/moddedMC-rust/blob/main/docs/COMPANION.md#install";
 
 /** Copy the player setup guide so hosts can share it with friends. */
 function CompanionChip() {
