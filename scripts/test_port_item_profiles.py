@@ -192,3 +192,47 @@ class ConditionalToolRegistration(unittest.TestCase):
             self.assertTrue(profile.conditional_registration(candidate, 3, 6))
         code[7] = ("IFNE","11")
         self.assertFalse(profile.conditional_registration(code, 3, 6))
+
+
+class RepairSelectors(unittest.TestCase):
+    def test_direct_release_holder_is_not_a_replaceable_tag(self):
+        from port_food_predicates import ITEM, IS_ITEM, REPAIR_SIGNATURE, item_repair_operand
+        owner, holder, n = "example/Items", "example/Holder", "isValidRepairItem"
+        field = (owner, "MATERIAL", "L"+holder+";")
+        prefix = [("INSTANCE",), ("LOAD","2"), ("GETSTATIC",*field),
+                  ("INVOKEVIRTUAL",holder,"get","()Ljava/lang/Object;"),("CHECKCAST",ITEM),
+                  sorted(IS_ITEM)[0]]
+        sources = {field: "example:metal"}
+        self.assertEqual(item_repair_operand(prefix+[("IRETURN",)], n, sources), "example:metal")
+        fallback = [("IFNE","11"),("LOAD","0"),("LOAD","1"),("LOAD","2"),
+                    ("INVOKESPECIAL",ITEM,n,REPAIR_SIGNATURE),("IFEQ","13"),("INT","1"),
+                    ("GOTO","14"),("INT","0"),("IRETURN",)]
+        self.assertEqual(item_repair_operand(prefix+fallback,n,sources), "example:metal")
+        for bad in [prefix[:1]+[("LOAD","1")]+prefix[2:]+fallback,
+                    prefix+fallback[:4]+[("INVOKESPECIAL",ITEM+"Shield",n,REPAIR_SIGNATURE)]+fallback[5:],
+                    prefix+[("IFNE","13")]+fallback[1:]]:
+            self.assertIsNone(item_repair_operand(bad,n,sources))
+        self.assertIsNone(item_repair_operand(prefix+[("IRETURN",)],n,{}))
+
+    def test_live_tag_must_match_both_original_lookup_and_consume(self):
+        from port_food_predicates import FABRIC_FIELDS, FABRIC_STACK, FABRIC_TEST, released_held_pair
+        fields={v:("GETSTATIC",*k) for k,v in FABRIC_FIELDS.items()}
+        load=("LOAD","4")
+        owner="example/Vehicle"; desc="(Lnet/minecraft/class_1657;)Z"; fn="lambda$repair$0"
+        search=("INVOKEVIRTUAL","net/minecraft/class_1661","method_43256","(Ljava/util/function/Predicate;)Z")
+        get=("INVOKEVIRTUAL","net/minecraft/class_1657","method_6047",f"()L{FABRIC_STACK};")
+        callback=("LAMBDA","test","()Ljava/util/function/Predicate;","STATIC",owner,fn,f"(L{FABRIC_STACK};)Z")
+        body=[("INSTANCE",),("LOAD","1"),get,fields["minecraft:iron_nugget"],FABRIC_TEST[False],("IFEQ","17"),
+              ("LOAD","1"),callback,search,("IFEQ","17"),load,fields["#minecraft:planks"],FABRIC_TEST[True],
+              ("IFEQ","17"),load,("INT","1"),("INVOKEVIRTUAL",FABRIC_STACK,"method_7934","(I)V"),("IRETURN",)]
+        method=(owner,"repair",desc); key=callback[4:]
+        methods={method:body,key:[("STATIC",),("LOAD","0"),fields["#minecraft:planks"],FABRIC_TEST[True],("IRETURN",)]}
+        self.assertEqual(released_held_pair(methods,*method),("minecraft:iron_nugget","#minecraft:planks"))
+        modified=dict(methods)
+        modified[key]=[("STATIC",),("LOAD","0"),fields["minecraft:string"],FABRIC_TEST[False],("IRETURN",)]
+        with self.assertRaises(ValueError):
+            released_held_pair(modified,*method)
+        modified=dict(methods)
+        modified[method]=[("INT","2") if op==("INT","1") else op for op in body]
+        with self.assertRaises(ValueError):
+            released_held_pair(modified,*method)

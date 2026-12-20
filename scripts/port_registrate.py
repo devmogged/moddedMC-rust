@@ -798,7 +798,7 @@ def material_rows(methods, owner, requested, namespace=None, helpers=None):
         rows[name] = blocks.material([donor, sub, *changes], {}, "material_only")
     return rows
 
-def release_methods(release, archive):
+def release_methods(release, archive, mode="--tables"):
     """Bounded access to the pinned registration owner and its actual method dependencies."""
     import hashlib
     import struct
@@ -822,7 +822,7 @@ def release_methods(release, archive):
                     raise ValueError("registration class changed")
                 reg = Registrations()
                 reg.classes.extend(struct.pack(">I",len(raw))+raw)
-                self.update(next(method_groups([reg],"--tables")))
+                self.update(next(method_groups([reg], mode)) if mode else next(method_groups([reg])))
                 self.loaded.add(owner)
             return super().get(key, fallback)
 

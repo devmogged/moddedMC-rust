@@ -1,0 +1,19 @@
+{
+  "sha256": "ae923c8e6941487edf5d9f2d6fe99d97c599d0cec21a2cacee9c0d8f84de2dbf",
+  "sources": [
+    {
+      "kind": "held_pair",
+      "symbol": "HULL",
+      "owner": "com/talhanation/smallships/world/entity/ship/Ship",
+      "method": "interactIronNuggets",
+      "descriptor": "(Lnet/minecraft/class_1657;)Z"
+    },
+    {
+      "kind": "held_pair",
+      "symbol": "SAIL",
+      "owner": "com/talhanation/smallships/world/entity/ship/sail/SailDamage",
+      "method": "interactPatch",
+      "descriptor": "(Lcom/talhanation/smallships/world/entity/ship/Ship;Lnet/minecraft/class_1657;Lnet/minecraft/class_1268;)Z"
+    }
+  ]
+}
