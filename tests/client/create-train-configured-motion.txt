@@ -134,8 +134,9 @@ client look_at {"pos":[11.5,151.5,2.5]}
 client-step 8 use {"ticks":1}
 cmd clear TestClient create:schedule 0
 expect No items were found
-# The paid train is still visibly approaching at this point, rather than docked.
-tick 48
+# The schedule dwells for 100 ticks before departure. After another 48
+# movement ticks the cargo is still visibly approaching, rather than docked.
+tick 148
 cmd station 0 151 2
 expect Track Station targets -1 151 1 Connected at [0-9.]+/[0-9.]+$
 cmd data get entity @e[type=minecraft:block_display,tag=motion_charge,limit=1] Pos
