@@ -948,8 +948,8 @@ pub(crate) fn is_link_bucket(id: &str) -> bool {
             .is_some_and(|r| bucket_fluid(r, id).is_some())
 }
 
-/// Enroll only a standalone, unpacked vessel. Never strand installed upgrades
-/// or actual container work on a shell that no longer owns native fluid.
+/// Adopt fluid and paid queues from the standalone primary. A secondary must be
+/// empty, and neither path strands installed upgrades on a marker-only shell.
 pub(crate) fn linkable(
     world: World<'_>,
     pos: Pos,
@@ -957,10 +957,10 @@ pub(crate) fn linkable(
     secondary: bool,
 ) -> Option<Vec<u8>> {
     let tank = read_snapshot(cell)?;
+    let queue = queue::read(&tank.data)?;
     if columns::grouped(&tank.data)
         || stack_upgrades::has_installed(&tank.data)
-        || queue::read(&tank.data)?.iter().any(Option::is_some)
-        || (secondary && tank.amount != 0)
+        || (secondary && (tank.amount != 0 || queue.iter().any(Option::is_some)))
         || crate::MENU.get().is_some_and(|menu| {
             API.get().is_some_and(|api| {
                 api.menus
@@ -971,6 +971,18 @@ pub(crate) fn linkable(
         return None;
     }
     tank.encode()
+}
+
+/// The admitted primary's four real slots have already moved to the bank.
+pub(crate) fn clear_admitted_queue(shell: &mut Compound) {
+    shell.remove(queue::KEY);
+}
+
+pub(crate) fn linked_queue_changed(world: World<'_>, pos: Pos, raw: &[u8]) {
+    let pending = Tank::read(raw)
+        .and_then(|tank| queue::read(&tank.data))
+        .is_some_and(|slots| slots[0].is_some() || slots[1].is_some());
+    queue::schedule_root(world, pos, pending.then_some(pos));
 }
 
 pub(crate) fn carried_member_shell(state: u32, saved: &[u8]) -> Option<Vec<u8>> {
