@@ -72,9 +72,14 @@ def finisher_rows(release, policy):
             or not set(kinds) <= {NEXT, BOOK, RECOLOR, STORAGE} or len(kinds) != len(set(kinds))
             or not isinstance(plain, list) or not all(item(k).startswith(owner + ":") for k in plain)):
         raise ValueError("invalid finisher serializers or plain sources")
+    prefix = owner + "/recipe/"
+    # A conflicting canonical alias keeps the last decoded value in Release.data.
+    # Check before serializer selection: that value can hide a known finisher.
+    for member, issue in sorted(release.issues.items()):
+        if member.startswith(prefix) and issue == "conflicting plural and singular resources":
+            raise ValueError(f"{member}: {issue}")
     rows, seen, skipped = [], set(), set()
     for member, (value, _) in sorted(release.data.items()):
-        prefix = owner + "/recipe/"
         if not member.startswith(prefix) or not member.endswith(".json") or not isinstance(value, dict):
             continue
         kind = value.get("type")

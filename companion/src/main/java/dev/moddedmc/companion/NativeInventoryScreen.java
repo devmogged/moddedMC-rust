@@ -32,6 +32,8 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
     private EditBox textInput;
     // Only an explicitly attached, negotiated live field receives this mode. Names and item data never select it.
     private int liveConfirm = -1, awaiting;
+    private DependencyTreeScreen.Graph graph;
+    private Button fullscreen;
     private String lastSent;
     private boolean changed, invalid, ready = true;
     private com.google.common.util.concurrent.RateLimiter draftRate;
@@ -119,6 +121,27 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
     @Override protected void init() {
         super.init();
         if (initialText != null) installText(textInput == null ? initialText : textInput.getValue());
+        // This tool is outside the server's slot grid: no hidden container clicks or slot replacement.
+        fullscreen = addRenderableWidget(Button.builder(Component.literal("Full tree"), ignored -> {
+            if (graphUsable() && minecraft.player != null && minecraft.player.containerMenu == menu)
+                minecraft.gui.setScreen(new DependencyTreeScreen(this, graph));
+        }).bounds(Math.max(0, Math.min(width - 49, leftPos + imageWidth + 3)), 3, 46, 16).build());
+        syncGraphButton();
+    }
+
+    boolean matchesTree(long frameToken) { return token == frameToken; }
+
+    void acceptTree(DependencyTreeScreen.Graph replacement) {
+        graph = replacement;
+        syncGraphButton();
+    }
+
+    private boolean graphUsable() {
+        return graph != null && !changed && awaiting == 0 && !invalid;
+    }
+
+    private void syncGraphButton() {
+        if (fullscreen != null) fullscreen.visible = graphUsable();
     }
 
     private void installText(String value) {
@@ -131,6 +154,7 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
                 changed = true;
                 ready = false;
                 invalid = !positive(text);
+                syncGraphButton();
                 textInput.setTextColor(invalid ? 0xffff5555 : 0xffe0e0e0);
             });
             return;
@@ -165,6 +189,7 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
                 invalid = true;
                 textInput.setTextColor(0xffff5555);
             }
+            syncGraphButton();
         }
     }
 

@@ -1170,6 +1170,48 @@ pub(crate) fn linkable(
     tank.encode()
 }
 
+/// Compute the complete successor of an existing paid segment without writing
+/// another block. Preserve the facing and tier presentation of this shell.
+pub(crate) fn split_segment_form(
+    state: u32,
+    shell: &mut Compound,
+    index: usize,
+    height: usize,
+) -> Option<u32> {
+    if index >= height {
+        return None;
+    }
+    let joints = i8::from(index > 0) | (i8::from(index + 1 < height) << 1);
+    if joints == 0 {
+        columns::forget(shell);
+    } else {
+        shell.insert("tankJoints".into(), Value::Byte(joints));
+    }
+    let api = API.get()?;
+    let current = api.content.describe_state(state)?;
+    let facing = current
+        .split(['[', ']', ','])
+        .find_map(|p| p.strip_prefix("facing="))?;
+    let hidden = if current
+        .split(['[', ']', ','])
+        .any(|p| p == "show_tier=false")
+    {
+        ",show_tier=false"
+    } else {
+        ""
+    };
+    let form = match (index, height) {
+        (_, 1) => "",
+        (0, _) => ",form=bottom",
+        (i, h) if i + 1 == h => ",form=top",
+        _ => ",form=middle",
+    };
+    api.content.state(&format!(
+        "{}[facing={facing}{form}{hidden}]",
+        tier_at(state)?.id
+    ))
+}
+
 /// The admitted primary's items have moved to the bank in the same decision.
 pub(crate) fn clear_admitted_contents(shell: &mut Compound) {
     shell.remove(queue::KEY);
@@ -1551,52 +1593,66 @@ fn upgraded_state(item: &str, current: &Tier, state: u32) -> Option<u32> {
     content.state(&format!("{}{properties}", target.id))
 }
 
+pub(crate) fn upgraded_tank_state(kit: &str, state: u32) -> Option<u32> {
+    upgraded_state(kit, tier_at(state)?, state)
+}
+
 /// Change the canonical Tank inventory and its physical tier without ever
 /// copying fluid, queued containers or installed upgrades into the shell.
 pub(crate) struct LinkedTier {
     pub(crate) id: &'static str,
-    pub(crate) state: u32,
+    pub(crate) cells: Vec<(u32, Vec<u8>)>,
     pub(crate) data: Vec<u8>,
-    pub(crate) shell: Vec<u8>,
 }
 
 pub(crate) fn linked_tier(
-    cell: &EntitySnapshot,
+    cells: &[(Pos, EntitySnapshot)],
     profile: &str,
     canonical: &[u8],
+    target_state: u32,
     kit: &str,
 ) -> Option<LinkedTier> {
+    let height = cells.len();
     let mut tank = Tank::read_bank(canonical)?;
-    let mut shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
-    let current = tier_at(cell.state)?;
+    let current = tank.tier;
     if current.id != profile
-        || tank.tier.id != profile
-        || filters::item_id(&shell)? != profile
+        || tank.bank_height.unwrap_or(1) != height
         || columns::grouped(&tank.data)
-        || columns::grouped(&shell)
-        || packing::is_packed_bytes(&cell.nbt)
-        || filters::compound(&shell, FLUID)?.len() != 2
-        || stack_upgrades::has_installed(&shell)
-        || queue::read(&shell)?.iter().any(Option::is_some)
     {
         return None;
     }
-    let state = upgraded_state(kit, current, cell.state)?;
-    let target = tier_at(state)?;
-    if tank.amount > effective_capacity(target, 1, &tank.data) {
+    let target = tier_at(target_state)?;
+    if tank.amount > effective_capacity(target, height, &tank.data) {
         return None;
     }
     tank.retier(target)?;
-    shell.insert("id".into(), Value::String(target.id.into()));
-    shell.insert(
-        UPGRADE_SLOTS.into(),
-        Value::Byte(target.config().upgrade_slots as i8),
-    );
+    let replacements = cells
+        .iter()
+        .map(|(_, cell)| {
+            let mut shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
+            if tier_at(cell.state)?.id != profile
+                || filters::item_id(&shell)? != profile
+                || columns::grouped(&shell) != (height > 1)
+                || packing::is_packed_bytes(&cell.nbt)
+                || filters::compound(&shell, FLUID)?.len() != 2
+                || stack_upgrades::has_installed(&shell)
+                || queue::read(&shell)?.iter().any(Option::is_some)
+            {
+                return None;
+            }
+            let state = upgraded_state(kit, current, cell.state)?;
+            shell.insert("id".into(), Value::String(target.id.into()));
+            shell.insert(
+                UPGRADE_SLOTS.into(),
+                Value::Byte(target.config().upgrade_slots as i8),
+            );
+            Some((state, fastnbt::to_bytes(&shell).ok()?))
+        })
+        .collect::<Option<Vec<_>>>()?;
     Some(LinkedTier {
         id: target.id,
-        state,
         data: tank.encode()?,
-        shell: fastnbt::to_bytes(&shell).ok()?,
+        cells: replacements,
     })
 }
 

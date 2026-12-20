@@ -1,0 +1,104 @@
+# A paid one-shot with a real staffed rear cab retains eastward cruise through a cold boot.
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-cold-motion/server.toml create/server.toml
+start
+steps create-track-and-bogey
+cmd setblock 2451 100 2451 minecraft:stone
+cmd setblock 2453 100 2451 minecraft:stone
+cmd gamemode survival tester
+cmd setblock 2451 101 2449 minecraft:barrel
+cmd item replace block 2451 101 2449 container.0 with minecraft:lava_bucket
+cmd item replace block 2451 101 2449 container.2 with minecraft:iron_ingot 5
+cmd setblock 2452 101 2449 minecraft:oak_planks
+cmd setblock 2451 102 2449 create:blaze_burner[blaze=smouldering,facing=east]
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd item replace entity tester weapon.mainhand with minecraft:coal
+bot use 2451 102 2449 south
+await-cmd 8 No items were found && clear tester minecraft:coal 0
+await-cmd 8 paid_burner_heated$ && execute if block 2451 102 2449 create:blaze_burner[blaze=kindled] run say paid_burner_heated
+await-cmd 8 block data: (1600|15[0-9]{2})$ && data get block 2451 102 2449 burnTimeRemaining
+steps create-train-assemble-rear-cab
+# A genuinely eastbound trip with a rear-facing funded cab; do not move or turn the original train.
+cmd tp tester 2475.5 101 2449.5 -90 40
+await 8 \[bot\] teleported to .*2475\.5.*2449\.5
+await-cmd 10 far_track_loaded$ && execute if loaded 2457 99 2447 if loaded 2499 104 2452 run say far_track_loaded
+cmd fill 2457 100 2447 2499 104 2452 minecraft:air
+cmd fill 2457 99 2447 2499 99 2452 minecraft:stone
+cmd fill 2457 100 2449 2499 100 2449 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setblock 2493 100 2451 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:track_station
+cmd tp tester 2493.5 101 2447.5 -90 35
+await 8 \[bot\] teleported to .*2493\.5.*2447\.5
+bot use 2494 100 2449 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b,id:"create:track_station"}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2493 99 2450
+await-cmd 8 Track Station targets 2494 100 2449 Connected && station 2493 100 2450
+cmd item replace entity tester weapon.mainhand with create:wrench
+bot use 2493 100 2450
+await 8 Rename station -> create:train_name/[0-9]+/open_station$
+bot click-label Rename station
+await 8 Save station name -> create:train_name/[0-9]+/set_station$
+bot click create:train_name/1/set_station/Back Bay
+await 8 Station name saved
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd item replace entity tester weapon.mainhand with create:schedule[minecraft:custom_data={RearService:1}]
+bot use-item main
+await 8 Destination name -> create:mail_schedule/1/station_filter$
+bot click create:mail_schedule/1/station_filter/Back Bay
+await 8 Destination name saved
+bot use-item main
+await 8 Run itinerary once -> create:mail_schedule/[1-9][0-9]*/one_shot$
+bot click-label Run itinerary once
+await 8 Schedule will run once
+cmd tick freeze
+await 8 The game is frozen
+bot use 2451 100 2450
+await 8 Named destination schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+cmd tick sprint 195t
+await 12 \[bot\].*commands.tick.sprint.report
+steps create-train-measure-cruise
+await-cmd 6 warm_moving$ && execute at @e[type=minecraft:marker,tag=real_cruise_start,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=0.85..1.15,sort=nearest,limit=1] positioned ~1 ~ ~ if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.15] run say warm_moving
+cmd kill @e[type=minecraft:marker,tag=real_cruise_start]
+bot quit
+stop
+start
+cmd tick freeze
+await 8 The game is frozen
+botstart tester
+await 25 \[bot\] joined as tester
+# Load the actual moving carriage before measuring a rendered wheel on the restored world.
+cmd tp tester 2478.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2478\.5.*2451\.5
+await-cmd 10 rear_carriage_chunk_loaded$ && execute if loaded 2463 101 2449 if loaded 2493 100 2450 if loaded 2451 100 2450 run say rear_carriage_chunk_loaded
+cmd railway 2462 100 2449
+cmd station 2493 100 2450
+cmd tick sprint 12t
+await 12 \[bot\].*commands.tick.sprint.report
+cmd station 2493 100 2450
+cmd data get entity @e[type=minecraft:item_display,sort=nearest,limit=1] Pos
+steps create-train-measure-cruise
+await-cmd 6 cold_kept_momentum$ && execute at @e[type=minecraft:marker,tag=real_cruise_start,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=0.85..1.15,sort=nearest,limit=1] positioned ~1 ~ ~ if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.15] run say cold_kept_momentum
+cmd kill @e[type=minecraft:marker,tag=real_cruise_start]
+cmd tick unfreeze
+await-cmd 24 ^Back Bay targets 2494 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2493 100 2450
+cmd tp tester 2493.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2493\.5.*2451\.5
+bot hotbar 7
+bot input sneak
+wait 0.4
+bot use 2493 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+bot hotbar 8
+bot input sneak
+wait 0.4
+bot use 2493 100 2450
+await-cmd 8 charged_conductor_returned$ && execute if block 2494 102 2449 create:blaze_burner[blaze=kindled] run say charged_conductor_returned
+await-cmd 8 cargo_returned_once$ && execute if data block 2494 101 2449 Items[{Slot:0b,id:"minecraft:bucket",count:1}] if data block 2494 101 2449 Items[{Slot:2b,id:"minecraft:iron_ingot",count:5}] run say cargo_returned_once
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:

@@ -15,6 +15,7 @@ bot use 2451 102 2449 south
 await-cmd 8 No items were found && clear tester minecraft:coal 0
 await-cmd 8 paid_burner_heated$ && execute if block 2451 102 2449 create:blaze_burner[blaze=kindled] run say paid_burner_heated
 await-cmd 8 block data: (1600|15[0-9]{2})$ && data get block 2451 102 2449 burnTimeRemaining
+steps create-train-assemble-rear-cab
 steps create-train-rear-service
 await-cmd 30 ^Back Bay targets 2454 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2453 100 2450
 await-cmd 8 ^Track Station targets 2449 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450

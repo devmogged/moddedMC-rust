@@ -3138,7 +3138,7 @@ pub const fn block_pos(pos: Pos) -> BlockPos {
     BlockPos(Vector3::new(pos.x, pos.y, pos.z))
 }
 
-const fn abi_pos(pos: BlockPos) -> Pos {
+pub const fn abi_pos(pos: BlockPos) -> Pos {
     Pos {
         x: pos.0.x,
         y: pos.0.y,
@@ -10907,7 +10907,7 @@ fn wants_tick_events(id: BlockStateId) -> bool {
     })
 }
 
-fn owner(id: BlockStateId) -> Option<usize> {
+pub fn owner(id: BlockStateId) -> Option<usize> {
     let entry = content::state(id.as_u32())?;
     Some(RUNTIME.get()?.blocks.get(entry.block.id.as_u16())?.owner())
 }
@@ -11028,18 +11028,22 @@ pub fn player_break_output(
         return PlayerBreakOutcome::Pass;
     };
     let player: &dyn EntityBase = args.player;
-    // SAFETY: world and player handles are borrowed through the synchronous callback.
-    match unsafe {
-        callback(
-            ptr::from_ref(args.world).cast(),
-            ptr::from_ref(&player).cast(),
-            abi_pos(args.position),
-            args.state.as_u32(),
-            args.allowed,
-            args.drop,
-            args.player.get_entity().is_sneaking(),
-        )
-    } {
+    let actor = ptr::from_ref(&player).cast();
+    let decision = crate::block_output::player_split::scoped(args, actor, || {
+        // SAFETY: world and player handles are borrowed through this synchronous callback.
+        unsafe {
+            callback(
+                ptr::from_ref(args.world).cast(),
+                actor,
+                abi_pos(args.position),
+                args.state.as_u32(),
+                args.allowed,
+                args.drop,
+                args.player.get_entity().is_sneaking(),
+            )
+        }
+    });
+    match decision {
         abi::PLAYER_BREAK_COMMITTED if args.allowed => PlayerBreakOutcome::Broken,
         abi::PLAYER_BREAK_PASS => PlayerBreakOutcome::Pass,
         _ => PlayerBreakOutcome::Denied,
@@ -11079,7 +11083,10 @@ unsafe extern "C" fn non_player_break_loot_at(
     out: Sink,
 ) -> bool {
     use pumpkin_core::world::NonPlayerBreakRequest;
-    // SAFETY: SDK borrows the original request only for its active callback.
+    if !crate::block_output::secondary::preview(context) {
+        return false;
+    }
+    // SAFETY: the current callback owns this exact request for its scope.
     let (Some(request), Some(state)) = (
         unsafe { context.cast::<NonPlayerBreakRequest<'_>>().as_ref() },
         BlockStateId::from_runtime_id(state),
@@ -11121,8 +11128,11 @@ pub fn non_player_break_output(
         loot_context: ptr::from_ref(request).cast(),
         loot_at: non_player_break_loot_at,
     };
-    // SAFETY: request, world and context live for the synchronous callback.
-    match unsafe { callback(&raw const context) } {
+    let decision = crate::block_output::secondary::scoped(&context, || {
+        // SAFETY: request, world and context live for the synchronous callback.
+        unsafe { callback(&raw const context) }
+    });
+    match decision {
         abi::PLAYER_BREAK_COMMITTED => NonPlayerBreakOutcome::Broken,
         abi::PLAYER_BREAK_PASS => NonPlayerBreakOutcome::Pass,
         _ => NonPlayerBreakOutcome::Denied,

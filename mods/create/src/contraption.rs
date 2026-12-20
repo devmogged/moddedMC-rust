@@ -253,8 +253,23 @@ impl BlockMovementChecks {
             {
                 return Some(BlockMovement::Immovable);
             }
+            // Create's movement rules refuse only BLOCK for this registered
+            // original full cube. Its vanilla DESTROY reaction is not NO_PICKUP:
+            // it may travel on the cart while remaining impossible to wrench.
+            let budding = entry.name == "minecraft:budding_amethyst";
+            if budding
+                && crate::server_settings::movement_setting(
+                    &entry.name,
+                    crate::server_settings::contraptions(),
+                ) == Some("UNMOVABLE")
+            {
+                return Some(BlockMovement::Immovable);
+            }
             if dry
-                && properties.piston_reaction == PISTON_REACTION_NORMAL
+                && (properties.piston_reaction == PISTON_REACTION_NORMAL
+                    || (budding
+                        && properties.piston_reaction
+                            == moddedmc_api::abi::PISTON_REACTION_DESTROY))
                 && !properties.replaceable
                 && !properties.has_block_entity
                 && matches!(
@@ -435,6 +450,30 @@ impl Blocks {
                     .get(block.palette_index())
                     .is_some_and(|entry| entry.can_ride_native_cart(block.nbt.is_some()))
             })
+    }
+
+    /// Preserve actual block data on a portable native cart, not an arbitrary
+    /// entity or an old contact lease attached to a retired cart UUID.
+    pub(crate) fn portable_native_cells(&self) -> bool {
+        let limit = moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
+        (1..=limit).contains(&self.block_list.len())
+            && self.native_cell_payload()
+            && self.block_list.iter().all(|row| {
+                row.local_pos()
+                    .into_iter()
+                    .all(|n| n.unsigned_abs() <= limit as u32)
+            })
+            && self
+                .block_list
+                .iter()
+                .map(StructureBlockInfo::local_pos)
+                .collect::<std::collections::HashSet<_>>()
+                .len()
+                == self.block_list.len()
+    }
+
+    pub(crate) fn forget_portable_contact_projection(&mut self) {
+        self.moving_contacts = crate::mounted_contacts::Actors::default();
     }
 
     /// A conservative body for an exact native terrain+saved-owner transfer.
@@ -1560,7 +1599,7 @@ impl Blocks {
         self.place_structure_with_auxiliary(world, checks, transform, controller, &[])
     }
 
-    fn place_structure_with_auxiliary(
+    pub(crate) fn place_structure_with_auxiliary(
         &self,
         world: World<'_>,
         checks: &BlockMovementChecks,

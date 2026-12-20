@@ -1,0 +1,79 @@
+# A real Survival owner sends the registered mounted attack gesture. All
+# three release attacks can reach the nearby living target at this height.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 0 -16 47 31
+await-cmd 45 ^Test passed$ && execute if loaded 3 150 -8 if loaded 34 150 -8 if loaded 3 150 25 if loaded 34 150 25
+cmd fill 3 149 -8 34 149 25 minecraft:smooth_stone
+await 12 ^Successfully filled 1088 block\(s\)$
+cmd fill 3 150 -8 34 164 25 minecraft:air
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 12.5 150 0.5 0 0
+await 10 \[bot\] teleported to .*12\.5.*150\.0.*0\.5
+cmd summon alexscaves:tremorzilla 15.5 150 0.5 {PersistenceRequired:1b,Tags:["combat_tremor"],"moddedmc:PetOwner":[I;-1261719165,-973326754,-1588483595,1320720137],"moddedmc:PetSitting":1b}
+cmd summon minecraft:iron_golem 15.5 151 7.8 {Tags:["combat_quarry"],NoAI:1b,NoGravity:1b}
+cmd summon minecraft:iron_golem 15.5 151 19.0 {Tags:["combat_far"],NoAI:1b,NoGravity:1b}
+cmd summon minecraft:iron_golem 19.0 151 5.0 {Tags:["combat_team"],NoAI:1b,NoGravity:1b}
+cmd team add combat_owner
+cmd team join combat_owner keeper
+cmd team join combat_owner @e[tag=combat_team,limit=1]
+cmd summon minecraft:wolf 18.4 151 6.1 {Tags:["combat_pet"],NoAI:1b,NoGravity:1b,Sitting:1b,Owner:[I;-1261719165,-973326754,-1588483595,1320720137],Health:20f,attributes:[{id:"minecraft:max_health",base:20d}]}
+await-cmd 6 entity data: 20(?:\.0)?f$ && data get entity @e[tag=combat_pet,limit=1] Health
+await-cmd 7 entity data: 100(?:\.0)?f$ && data get entity @e[tag=combat_quarry,limit=1] Health
+bot action alexscaves:tremorzilla_attack pressed
+wait 1.2
+await-cmd 5 entity data: 100(?:\.0)?f$ && data get entity @e[tag=combat_quarry,limit=1] Health
+bot expect entity-within 8 minecraft:ravager near 15.5 150 0.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+wait 0.45
+bot expect riding minecraft:ravager
+await 8 \[bot\] expect riding ok minecraft:ravager
+bot look 0 0
+bot action alexscaves:tremorzilla_attack pressed
+bot action alexscaves:tremorzilla_attack released
+await-cmd 4 entity data: 90(?:\.0)?f$ && data get entity @e[tag=combat_quarry,limit=1] Health
+await-cmd 5 entity data: 100(?:\.0)?f$ && data get entity @e[tag=combat_far,limit=1] Health
+await-cmd 5 entity data: 100(?:\.0)?f$ && data get entity @e[tag=combat_team,limit=1] Health
+await-cmd 5 entity data: 20(?:\.0)?f$ && data get entity @e[tag=combat_pet,limit=1] Health
+wait 1.9
+await-cmd 5 entity data: 90(?:\.0)?f$ && data get entity @e[tag=combat_quarry,limit=1] Health
+bot input sneak
+wait 0.5
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+bot input none
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 12.5 150 0.5 0 0
+await 10 \[bot\] teleported to .*12\.5.*150\.0.*0\.5
+bot expect entity-within 8 minecraft:ravager near 15.5 150 0.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+wait 0.45
+bot expect riding minecraft:ravager
+await 8 \[bot\] expect riding ok minecraft:ravager
+# This time the live owner aims in the opposite direction. No parked attack
+# is restored from the save, and the previous forward target is untouched.
+cmd summon minecraft:iron_golem 15.5 151 -4.0 {Tags:["combat_reverse"],NoAI:1b,NoGravity:1b}
+await-cmd 6 entity data: 100(?:\.0)?f$ && data get entity @e[tag=combat_reverse,limit=1] Health
+bot look 180 0
+bot action alexscaves:tremorzilla_attack pressed
+bot action alexscaves:tremorzilla_attack released
+await-cmd 4 entity data: 90(?:\.0)?f$ && data get entity @e[tag=combat_reverse,limit=1] Health
+await-cmd 5 entity data: 90(?:\.0)?f$ && data get entity @e[tag=combat_quarry,limit=1] Health
+bot quit
+stop

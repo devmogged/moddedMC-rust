@@ -1,5 +1,8 @@
 //! Paid Waste Drum taming and owner access of the released Tremorzilla.
 
+mod combat;
+mod riding;
+
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, PoisonError},
@@ -44,13 +47,22 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         entities.require_extension(field)?;
     }
     mobs::require_lifecycle()?;
+    riding::require()?;
+    combat::require()?;
     interaction::require()?.require_extension(InteractionExtension::BlockUse)
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     mobs::require_lifecycle()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .configure(registry, ID, 0, Some(crate::mob_catalog::tick), None)
+        .configure(
+            registry,
+            ID,
+            0,
+            Some(crate::mob_catalog::tick),
+            Some(riding::travel),
+        )?;
+    combat::register(registry)
 }
 
 #[derive(serde::Deserialize)]
@@ -139,11 +151,21 @@ fn chew(ctx: &mut UseMob<'_>, mob: Entity<'_>, player: Entity<'_>, api: Mobs) ->
     UseResult::Success
 }
 
+fn chewing(key: Key, mob: Entity<'_>) -> bool {
+    let Some(age) = mob.age() else { return false };
+    CHEWING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&key)
+        .is_some_and(|chew| (0..CHEW_LENGTH).contains(&(age - chew.started)))
+}
+
 pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     let Ok(api) = mobs::require() else { return };
     let Some((key, tick, age)) = location(world, mob, api) else {
         return;
     };
+    combat::tick(world, mob, key, tick);
     let feeder = {
         let mut all = CHEWING.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(chew) = all.get_mut(&key) else {

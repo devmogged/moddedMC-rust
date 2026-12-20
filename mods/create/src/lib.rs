@@ -120,6 +120,7 @@ mod release_fluids;
 mod release_item_maps;
 mod release_layouts;
 mod release_machine_recipes;
+mod release_repair;
 mod release_saved_fields;
 mod release_settings;
 mod release_stress;
@@ -581,57 +582,6 @@ impl Mod for Create {
         logistics_table::register(*content, registry)?;
         logistics_network::register(registry)?;
         portable_interface::register(*content, registry)?;
-        let input_blocks: Vec<_> = [
-            crafter::ID,
-            belt_tunnel::ID,
-            belt_tunnel::BRASS,
-            item_vault::ID,
-            creative_crate::ID,
-            logistics_packager::PACKAGER,
-            logistics_packager::REPACKAGER,
-            logistics_stock::TICKER,
-            portable_interface::STORAGE,
-            trains::station::ID,
-        ]
-        .into_iter()
-        .chain(logistics_port::blocks())
-        .chain(toolbox::blocks())
-        .collect();
-        ITEM_INPUT
-            .get()
-            .ok_or(RegistrationError::InvalidDefinition)?
-            .register(registry, &input_blocks, receive_item)?;
-        ITEM_INPUT
-            .get()
-            .ok_or(RegistrationError::InvalidDefinition)?
-            .register_outputs(
-                registry,
-                std::iter::once((item_vault::ID, item_vault::HOST_OUTPUT_SLOTS))
-                    .chain([(creative_crate::ID, 2)])
-                    .chain([(trains::station::ID, 1)])
-                    .chain([
-                        (logistics_packager::PACKAGER, 1),
-                        (logistics_packager::REPACKAGER, 1),
-                        (logistics_stock::TICKER, logistics_checkout::CAPACITY as u32),
-                        (
-                            portable_interface::STORAGE,
-                            portable_storage::HOST_OUTPUT_SLOTS,
-                        ),
-                    ])
-                    .chain(logistics_port::blocks().map(|block| (block, 18)))
-                    .chain(toolbox::blocks().map(|block| (block, toolbox::SLOTS as u32))),
-                extract_item,
-            )?;
-        let item_input = ITEM_INPUT
-            .get()
-            .ok_or(RegistrationError::InvalidDefinition)?;
-        if item_input.require_output_candidates().is_ok() {
-            item_input.register_output_candidates(
-                registry,
-                &[portable_interface::STORAGE],
-                portable_storage::output_candidates,
-            )?;
-        }
         depot::register(*content, registry)?;
         weighted_ejector::custody::register(registry)?;
         weighted_ejector::stack_setting::register()?;
@@ -715,6 +665,62 @@ impl Mod for Create {
         steam_engine::register(*content, registry)?;
         steam_whistle::register(*content, registry)?;
         millstone::register(*content, registry)?;
+        let machine_io = ITEM_INPUT
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let millstone = millstone::automation(machine_io);
+        let input_blocks: Vec<_> = [
+            crafter::ID,
+            belt_tunnel::ID,
+            belt_tunnel::BRASS,
+            item_vault::ID,
+            creative_crate::ID,
+            logistics_packager::PACKAGER,
+            logistics_packager::REPACKAGER,
+            logistics_stock::TICKER,
+            portable_interface::STORAGE,
+            trains::station::ID,
+        ]
+        .into_iter()
+        .chain(logistics_port::blocks())
+        .chain(toolbox::blocks())
+        .chain(millstone)
+        .collect();
+        machine_io.register(registry, &input_blocks, receive_item)?;
+        if let Some(block) = millstone {
+            machine_io.register_hopper_transfer(registry, &[block], |request| {
+                request.dispatch(millstone::offer, millstone::take)
+            })?;
+        }
+        machine_io.register_outputs(
+            registry,
+            std::iter::once((item_vault::ID, item_vault::HOST_OUTPUT_SLOTS))
+                .chain(millstone.map(|id| (id, release_layouts::MILLSTONE_OUTPUT.advertised())))
+                .chain([(creative_crate::ID, 2)])
+                .chain([(trains::station::ID, 1)])
+                .chain([
+                    (logistics_packager::PACKAGER, 1),
+                    (logistics_packager::REPACKAGER, 1),
+                    (logistics_stock::TICKER, logistics_checkout::CAPACITY as u32),
+                    (
+                        portable_interface::STORAGE,
+                        portable_storage::HOST_OUTPUT_SLOTS,
+                    ),
+                ])
+                .chain(logistics_port::blocks().map(|block| (block, 18)))
+                .chain(toolbox::blocks().map(|block| (block, toolbox::SLOTS as u32))),
+            extract_item,
+        )?;
+        let item_input = ITEM_INPUT
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        if item_input.require_output_candidates().is_ok() {
+            item_input.register_output_candidates(
+                registry,
+                &[portable_interface::STORAGE],
+                portable_storage::output_candidates,
+            )?;
+        }
         crusher::register(*content, registry)?;
         moddedmc_api::block_physics::MaterialProfile::register(
             release_materials::MATERIALS,
@@ -733,6 +739,7 @@ impl Mod for Create {
                     model: "create:item/wrench",
                 },
             )?;
+        cart_assembler_mounted::portable::register(registry)?;
         ITEMS
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
@@ -1832,10 +1839,11 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         std::array::from_fn::<_, 6, _>(|i| positions[i]),
         std::array::from_fn(|i| ids[i]),
     );
-    let connected = (0..6u8).filter(|&face| {
+    let connects = |face: u8| {
         neighbor_kinds[usize::from(face)]
             .is_some_and(|neighbor| neighbor.has_shaft_towards(face ^ 1))
-    });
+    };
+    let connected = (0..6u8).filter(|&face| connects(face));
     let preferred = connected
         .clone()
         .next_back()
@@ -1908,7 +1916,7 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         Some(Kind::Gauge(gauge)) => return kinetic_gauge::placed(&args, gauge, look, states, &ids),
         Some(Kind::WeightedEjector(_)) => return release_catalog::placed(&args),
         Some(Kind::CuckooClock(_, mysterious)) => {
-            return cuckoo_clock::place(states, &ids, args.yaw, mysterious);
+            return cuckoo_clock::place(states, connects, args.yaw, mysterious);
         }
         Some(Kind::HosePulley(_)) => {
             return fluids::hose_pulley::placed_state(&args, &ids, states);
@@ -1962,15 +1970,7 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
             return piston::placed_state(args, facing, connected, block.sticky);
         }
         Some(Kind::Motor(_)) => {
-            let face = if args.sneak {
-                look
-            } else {
-                connected
-                    .clone()
-                    .next_back()
-                    .filter(|_| preferred.is_some())
-                    .unwrap_or(look ^ 1)
-            };
+            let face = release_stress::CREATIVE_MOTOR_PLACEMENT.facing(look, args.sneak, connects);
             format!("{MOTOR}[facing={}]", DIRECTIONS[usize::from(face)])
         }
         Some(Kind::Fan(_)) => {
@@ -3237,6 +3237,9 @@ fn validate_kinetic_placement(context: &UseOnBlock<'_>) -> UseResult {
 }
 
 fn receive_item(offer: item_input::Offer<'_>) -> u32 {
+    if millstone::is_millstone(offer.state) {
+        return millstone::offer(offer, None);
+    }
     if CONTENT
         .get()
         .is_some_and(|content| trains::station::is_station(*content, offer.state))
@@ -3270,6 +3273,9 @@ fn receive_item(offer: item_input::Offer<'_>) -> u32 {
 }
 
 fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
+    if millstone::is_millstone(take.state) {
+        return millstone::take(take, None);
+    }
     if CONTENT
         .get()
         .is_some_and(|content| trains::station::is_station(*content, take.state))
@@ -3334,6 +3340,9 @@ fn pre_use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == cart_assembler_mounted::portable::ITEM {
+        return cart_assembler_mounted::portable::place(context);
+    }
     if let Some(result) = states().and_then(|states| redstone_memory::wrench(context, states)) {
         return result;
     }

@@ -174,6 +174,7 @@ pub struct PreActions {
     pre_use_ray: Option<abi::PreUseRayFn>,
     pub(crate) native_item_uses: Vec<(u16, abi::NativeItemUseFn)>,
     pub(crate) stack_interactions: Vec<crate::stack_interactions::Rule>,
+    pub(crate) archive_clicks: Vec<crate::stack_interactions::archived::Rule>,
     global_block_permission: Option<abi::GlobalBlockPermissionFn>,
     entity_block_placement: Option<abi::EntityBlockPlacementFn>,
     explosion_blocks: Option<abi::ExplosionBlocksFn>,
@@ -894,6 +895,7 @@ fn register_mined_loot(actions: &PreActions) {
 pub fn register_pre_actions(actions: &PreActions) {
     crate::native_item_use::commit(&actions.native_item_uses);
     crate::stack_interactions::commit(&actions.stack_interactions);
+    crate::stack_interactions::archived::commit(&actions.archive_clicks);
     register_recipe_actions(actions);
     register_mined_loot(actions);
     if let Some(callback) = actions.explosion_resistance
@@ -2652,6 +2654,11 @@ impl ItemPlacementClick {
 }
 
 impl ItemHands {
+    pub(crate) fn clicked_rail(self, world: &World) -> Option<BlockPos> {
+        self.placement_click
+            .filter(|click| ptr::eq(click.world, world))
+            .map(|click| click.position)
+    }
     pub const fn held_slot(self) -> usize {
         self.held.slot
     }

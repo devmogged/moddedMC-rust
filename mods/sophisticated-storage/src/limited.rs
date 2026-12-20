@@ -654,3 +654,145 @@ fn local_hit([x, y, z]: [f64; 3], position: Pos) -> [f64; 3] {
         z - f64::from(position.z),
     ]
 }
+
+#[cfg(test)]
+mod hopper_contents_menu_tests {
+    use super::{Compound, Direction, Value};
+    use crate::{
+        filter_menu::TagPicker,
+        hopper_menu::{change, render},
+        hopper_upgrades::{self, Hopper, INPUT_FILTER, OUTPUT_FILTER},
+        inventory::decode_stack,
+    };
+
+    const HOPPERS: [&str; 2] = [
+        "sophisticatedstorage:hopper_upgrade",
+        "sophisticatedstorage:advanced_hopper_upgrade",
+    ];
+    // The first sample and list-mode button in each real managed-menu row.
+    const ROWS: [(&str, &str, usize, usize); 2] = [
+        (INPUT_FILTER, OUTPUT_FILTER, 0, 9),
+        (OUTPUT_FILTER, INPUT_FILTER, 9, 0),
+    ];
+    const COUNTS: [usize; 2] = [1, 1];
+    const HORIZONTAL: Direction = Direction {
+        horizontal: 2,
+        front: 2,
+    };
+
+    fn sample(id: &str) -> Compound {
+        Compound::from([
+            ("id".into(), Value::String(id.into())),
+            ("count".into(), Value::Int(1)),
+        ])
+    }
+
+    fn row(id: &str, allow: bool) -> Value {
+        Value::Compound(Compound::from([
+            ("is_allow_list".into(), Value::Byte(i8::from(allow))),
+            (
+                "filter_items".into(),
+                Value::Compound(Compound::from([("0".into(), Value::Compound(sample(id)))])),
+            ),
+        ]))
+    }
+
+    fn settings(key: &str, opposite: &str) -> Compound {
+        Compound::from([
+            (key.into(), row("minecraft:emerald", false)),
+            (opposite.into(), row("minecraft:iron_ingot", true)),
+        ])
+    }
+
+    fn projection(
+        settings: &Compound,
+        hopper: Hopper,
+        pickers: &[TagPicker; 2],
+    ) -> Vec<Option<Vec<u8>>> {
+        let mut slots = vec![None; 54];
+        render(settings, hopper, HORIZONTAL, &mut slots, COUNTS, pickers).unwrap();
+        slots
+    }
+
+    fn displayed(slots: &[Option<Vec<u8>>], slot: usize) -> Option<Compound> {
+        slots[slot].as_deref().and_then(decode_stack)
+    }
+
+    fn cycle_mode(settings: &mut Compound, hopper: Hopper, slot: usize, pickers: &[TagPicker; 2]) {
+        change(settings, hopper, HORIZONTAL, slot + 5, &[], COUNTS, pickers).unwrap();
+    }
+
+    #[test]
+    fn storage_mode_hides_only_its_row_and_allow_restores_the_saved_sample() {
+        let pickers = [TagPicker::default(), TagPicker::default()];
+
+        for id in HOPPERS {
+            for (key, opposite, slot, other) in ROWS {
+                let hopper = hopper_upgrades::kind(id).unwrap();
+                let mut settings = settings(key, opposite);
+                let before = projection(&settings, hopper, &pickers);
+                assert_eq!(displayed(&before, slot), Some(sample("minecraft:emerald")));
+                assert_eq!(
+                    displayed(&before, other),
+                    Some(sample("minecraft:iron_ingot"))
+                );
+
+                cycle_mode(&mut settings, hopper, slot, &pickers);
+                let storage = projection(&settings, hopper, &pickers);
+                assert_eq!(displayed(&storage, slot), None, "{id} {key}");
+                assert_eq!(displayed(&storage, other), displayed(&before, other));
+
+                cycle_mode(&mut settings, hopper, slot, &pickers);
+                let allow = projection(&settings, hopper, &pickers);
+                assert_eq!(displayed(&allow, slot), displayed(&before, slot));
+                assert_eq!(displayed(&allow, other), displayed(&before, other));
+            }
+        }
+    }
+
+    #[test]
+    fn storage_mode_refuses_replacing_and_clearing_the_saved_sample() {
+        let pickers = [TagPicker::default(), TagPicker::default()];
+        let carried = fastnbt::to_bytes(&sample("minecraft:coal")).unwrap();
+
+        for id in HOPPERS {
+            for (key, opposite, slot, other) in ROWS {
+                let hopper = hopper_upgrades::kind(id).unwrap();
+                let mut settings = settings(key, opposite);
+                cycle_mode(&mut settings, hopper, slot, &pickers);
+                let before = settings.clone();
+
+                for cursor in [&[][..], carried.as_slice()] {
+                    assert!(
+                        change(
+                            &mut settings,
+                            hopper,
+                            HORIZONTAL,
+                            slot,
+                            cursor,
+                            COUNTS,
+                            &pickers
+                        )
+                        .is_none(),
+                        "{id} {key}",
+                    );
+                    assert_eq!(settings, before);
+                }
+
+                change(
+                    &mut settings,
+                    hopper,
+                    HORIZONTAL,
+                    other,
+                    &carried,
+                    COUNTS,
+                    &pickers,
+                )
+                .unwrap();
+                let after = projection(&settings, hopper, &pickers);
+                assert_eq!(displayed(&after, other), Some(sample("minecraft:coal")));
+                assert_eq!(settings.get(key), before.get(key));
+            }
+        }
+    }
+}

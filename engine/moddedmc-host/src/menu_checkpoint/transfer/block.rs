@@ -799,6 +799,39 @@ pub fn decode_break_output_removal(edit: &abi::OutputCellEdit) -> Option<CellSet
     decode_custom_removal(edit, true)
 }
 
+/// Only a registered sibling of the same exact block kind may survive a split.
+pub fn decode_break_survivor(
+    edit: &abi::OutputCellEdit,
+    clicked: BlockStateId,
+) -> Option<CellSettlement> {
+    let before = BlockStateId::from_runtime_id(edit.state)?;
+    let after = BlockStateId::from_runtime_id(edit.replacement_state)?;
+    if before.is_vanilla()
+        || before.to_block().id != clicked.to_block().id
+        || after.to_block().id != clicked.to_block().id
+        || edit.incarnation == 0
+        || edit.expected.len == 0
+        || edit.replacement.len == 0
+    {
+        return None;
+    }
+    decode_cell(edit, before, after)
+}
+
+/// Fast check before using the destruction context for a loot roll. The final
+/// settlement repeats the comparison for every participant under one fence.
+pub fn break_preimages_match(world: &World, cells: &[CellSettlement]) -> bool {
+    cells.iter().all(|cell| {
+        world
+            .content_entity_snapshot(&cell.position)
+            .is_some_and(|(state, id, data)| {
+                state == cell.expected.state
+                    && id == cell.expected.incarnation
+                    && cell.expected.entity.as_ref() == Some(&data)
+            })
+    })
+}
+
 fn decode_custom_removal(
     edit: &abi::OutputCellEdit,
     allow_protected: bool,
@@ -894,22 +927,115 @@ pub fn settle_break_output(
     archive: Option<Edit>,
     plans: &[crate::menu_checkpoint::DropPlan],
 ) -> Result<(), ReplayError> {
+    settle_structural_output(world, cells, archive, plans, Settlement::BreakOutput)
+}
+
+/// A sibling write still needs its own existing permission; unchanged guards
+/// have no implied placement/removal authority.
+pub fn mining_sibling_allowed(
+    world: &World,
+    player: &Player,
+    clicked: BlockPos,
+    cell: &CellSettlement,
+) -> bool {
+    use pumpkin_core::block::registry::player_block_allowed;
+    let pos = cell.position;
+    if world.is_in_spawn_protection(player, &pos) {
+        return false;
+    }
+    if pos != clicked
+        && cell.expected.state == cell.replacement.state
+        && cell.expected.entity == cell.replacement.entity
+    {
+        return true;
+    }
+    player_block_allowed(world, player, pos, cell.expected.state, false)
+        && (pos == clicked
+            || player_block_allowed(world, player, pos, cell.replacement.state, true))
+}
+
+#[derive(Clone, Copy)]
+pub struct MiningHand<'a> {
+    pub player: &'a Player,
+    pub slot: u8,
+    pub tool: &'a pumpkin_data::item_stack::ItemStack,
+    pub clicked: BlockPos,
+}
+
+impl MiningHand<'_> {
+    fn with_current<T>(
+        self,
+        world: &World,
+        positions: &[BlockPos],
+        commit: impl FnOnce() -> Option<T>,
+    ) -> Result<Option<T>, ReplayError> {
+        // Native permissions and loot may call foreign code; never hold an
+        // inventory/border lock over those calls. Pin the original selected
+        // stack, live player/world and border through the actual decision.
+        let player = self.player;
+        let inventory = player.inventory();
+        let _selection = inventory
+            .try_selection_gate()
+            .ok_or(ReplayError::Unavailable)?;
+        let main = inventory
+            .main_inventory
+            .try_read()
+            .map_err(|_| ReplayError::Unavailable)?;
+        let current = main.get(usize::from(self.slot)).ok_or(ReplayError::Stale)?;
+        let border = world
+            .worldborder
+            .try_lock()
+            .map_err(|_| ReplayError::Unavailable)?;
+        if inventory.get_selected_slot() != self.slot
+            || current.uid != self.tool.uid
+            || current.item_count != self.tool.item_count
+            || !current.are_items_and_components_equal(self.tool)
+            || !std::ptr::eq(world, player.world().as_ref())
+            || player.get_entity().is_removed()
+            || !player.living_entity.is_alive()
+            || !player
+                .abilities
+                .try_lock()
+                .is_ok_and(|abilities| abilities.allow_modify_world)
+            || player.gamemode.load() != pumpkin_util::GameMode::Survival
+            || !player.can_interact_with_block_at(&self.clicked, 0.0)
+            || positions.iter().any(|p| {
+                !border.contains_block(p.0.x, p.0.z) || world.is_in_spawn_protection(player, p)
+            })
+        {
+            return Err(ReplayError::Stale);
+        }
+        Ok(commit())
+    }
+}
+
+pub fn settle_player_break_output(
+    world: &World,
+    cells: &[CellSettlement],
+    archive: Option<Edit>,
+    plans: &[crate::menu_checkpoint::DropPlan],
+    hand: MiningHand<'_>,
+) -> Result<(), ReplayError> {
+    settle_structural_output(world, cells, archive, plans, Settlement::PlayerBreak(hand))
+}
+
+fn settle_structural_output(
+    world: &World,
+    cells: &[CellSettlement],
+    archive: Option<Edit>,
+    plans: &[crate::menu_checkpoint::DropPlan],
+    mode: Settlement<'_>,
+) -> Result<(), ReplayError> {
     let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
     let mut edits = archive.into_iter().collect::<Vec<_>>();
     for plan in plans {
         edits.push(crate::player_transactions::publication(plan).ok_or(ReplayError::Stale)?);
     }
     append_cell_edits(&dimension, cells, &mut edits)?;
-    let changes = settle_cells(
-        world,
-        &dimension,
-        cells,
-        edits,
-        false,
-        None,
-        Settlement::BreakOutput,
-        || {},
-    )?;
+    // Unchanged siblings are live read guards, not durable writes. All cells
+    // are still pinned and their exact images/incarnations checked together.
+    edits.retain(|edit| edit.before != edit.after);
+    let changes = settle_cells(world, &dimension, cells, edits, false, None, mode, || {})?;
     for change in changes {
         change.publish(world);
     }
@@ -1782,6 +1908,7 @@ fn append_placement(
 enum Settlement<'a> {
     Normal,
     BreakOutput,
+    PlayerBreak(MiningHand<'a>),
     MenuResult,
     ArchiveBucket {
         water_fill: bool,
@@ -1813,7 +1940,7 @@ fn with_settlement_checkpoints(
     // Off-tick destruction can race the tick's shared mutation fence. Retry
     // admission only, never a loot roll, stale preimage or journal decision.
     let mut settle = Some(settle);
-    let mut retries = if matches!(mode, Settlement::BreakOutput) {
+    let mut retries = if matches!(mode, Settlement::BreakOutput | Settlement::PlayerBreak(_)) {
         4
     } else {
         0
@@ -1853,6 +1980,8 @@ fn with_settlement_checkpoints(
                         commit()
                     },
                 )
+            } else if let Settlement::PlayerBreak(hand) = mode {
+                hand.with_current(world, positions, commit)?
             } else if let Settlement::ArchiveBucket { water_fill } = mode {
                 let border = world
                     .worldborder
@@ -2019,7 +2148,10 @@ fn settle_cells(
                 cells,
                 fluid,
             };
-            let outcome = if matches!(mode, Settlement::BreakOutput | Settlement::MenuResult) {
+            let outcome = if matches!(
+                mode,
+                Settlement::BreakOutput | Settlement::PlayerBreak(_) | Settlement::MenuResult
+            ) {
                 // Like single-cell block output, an absent archive preimage
                 // may be created as part of this decision. The publication
                 // adapter still verifies every prospective entity UUID.

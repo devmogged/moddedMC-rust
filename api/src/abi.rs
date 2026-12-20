@@ -1150,6 +1150,29 @@ pub struct StackInteractionsV1 {
         unsafe extern "C" fn(Reg, Str, StackInteractionFn, StackInteractionEventFn) -> i32,
 }
 
+/// Pure archive-backed item proposal for one genuine secondary click on ordinary player storage.
+/// Inputs are the server's canonical cursor/slot and the exact archive of the registrar.
+/// Return 0 to defer to vanilla, 1 to refuse without change, or 2 after one successful emit.
+pub type InventoryArchiveClickFn = unsafe extern "C" fn(
+    Str,
+    u32,
+    Str,
+    Str,
+    bool,
+    bool,
+    Str,
+    *mut c_void,
+    InventoryArchiveEmitFn,
+) -> u8;
+pub type InventoryArchiveEmitFn = unsafe extern "C" fn(*mut c_void, Str, Str, Str) -> bool;
+
+/// Registers an ordinary player-inventory proposal against an item and archive owned by the same module.
+#[repr(C)]
+pub struct StackInteractionsV2 {
+    pub v1: StackInteractionsV1,
+    pub register_archive: unsafe extern "C" fn(Reg, Str, u64, InventoryArchiveClickFn) -> i32,
+}
+
 #[test]
 fn stack_interactions_v1_layout() {
     assert_eq!(std::mem::offset_of!(StackInteractionsV1, size), 0);
@@ -3266,8 +3289,30 @@ pub struct NativeMinecartsV1 {
         usize,
         *const OutputArchiveEdit,
     ) -> bool,
+    /// Install the pre-ride pickup planner for an existing cargo archive owner.
+    pub register_portable: unsafe extern "C" fn(Reg, Str, Str, NativeCartPortableFn) -> i32,
+    /// Use only from the portable item's genuine on-block interaction on a loaded rail.
+    pub place_portable: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
+/// A byte-only proposal: the host owns the player, both entities, the item and the registered key.
+#[repr(C)]
+pub struct NativePortableCart {
+    pub placing: bool,
+    pub creative: bool,
+    /// Authoritative cardinal placement yaw, vanilla quarter turns (0 south, 1 west, 2 north, 3 east).
+    pub facing: u8,
+    pub cart: [u8; 16],
+    pub dimension: Str,
+    pub position: Pos,
+    pub archive_present: bool,
+    pub archive: Str,
+    /// Empty at pickup; the physical portable item's registered data at placement.
+    pub payload: Str,
+}
+
+/// Result 0 refuses; result 1 supplies the new archive (field 0) and, on pickup, the payload (1).
+pub type NativeCartPortableFn = unsafe extern "C" fn(*const NativePortableCart, Sink) -> bool;
 /// The marked owner's final decision before accepted ordinary native minecart removal.
 pub type NativeCartPreDestroyFn = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
 
@@ -6435,6 +6480,31 @@ const _: () = {
     assert!(size_of::<GuardedArchiveTransferV1>() == 2 * word);
 };
 
+/// V2 extends V1 with one unmodified, reciprocal pair of registered chest
+/// halves guarding the same native inventory delta and existing archive edit.
+#[repr(C)]
+pub struct GuardedArchiveTransferV2 {
+    pub base: GuardedArchiveTransferV1,
+    pub compare_pair: unsafe extern "C" fn(
+        WorldRef,
+        *const LinkedItemSlot,
+        Str,
+        bool,
+        *const OutputCellGuard,
+        *const OutputCellGuard,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(GuardedArchiveTransferV2, base) == 0);
+    assert!(
+        std::mem::offset_of!(GuardedArchiveTransferV2, compare_pair)
+            == size_of::<GuardedArchiveTransferV1>()
+    );
+    assert!(size_of::<GuardedArchiveTransferV2>() == 3 * size_of::<usize>());
+};
+
 pub const GUARDED_ITEM_DEBIT: &str = "moddedmc:guarded_item_debit";
 
 /// Consume an exact native slot stack under content block entity guards.
@@ -7051,6 +7121,49 @@ pub struct NonPlayerBreakContext {
 pub type NonPlayerBreakOutputFn = unsafe extern "C" fn(*const NonPlayerBreakContext) -> i32;
 
 pub const BLOCK_BREAK_OUTPUT: &str = "moddedmc:block_break_output";
+
+/// Complete only the current permitted player dig in its owning callback.
+pub const PLAYER_BREAK_SPLIT: &str = "moddedmc:player_break_split";
+
+/// One exact Survival dig may remove its clicked cell and retain connected siblings.
+#[repr(C)]
+pub struct PlayerBreakSplitV1 {
+    pub size: usize,
+    pub split: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        Pos,
+        u32,
+        *const OutputCellEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(PlayerBreakSplitV1, split) == size_of::<usize>());
+    assert!(size_of::<PlayerBreakSplitV1>() == 2 * size_of::<usize>());
+};
+
+pub const NON_PLAYER_BREAK_SPLIT: &str = "moddedmc:non_player_break_split";
+
+/// A single actual non-player destruction callback may remove its clicked cell
+/// while keeping face-connected, same-block siblings. Loot is rolled by the host.
+#[repr(C)]
+pub struct NonPlayerBreakSplitV1 {
+    pub size: usize,
+    pub split: unsafe extern "C" fn(
+        *const NonPlayerBreakContext,
+        *const OutputCellEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NonPlayerBreakSplitV1, split) == size_of::<usize>());
+    assert!(size_of::<NonPlayerBreakSplitV1>() == 2 * size_of::<usize>());
+};
 
 /// Durable removal of a group of exact custom cells with a single output batch.
 #[repr(C)]
@@ -12593,6 +12706,29 @@ pub struct NativeScreenV2 {
         *const NativeScreenTexture,
     ) -> u64,
 }
+
+/// Screen-local diagram. Each root uses zero as parent; child indices are
+/// one-based references to a preceding node. Counts are display only.
+#[repr(C)]
+pub struct ScreenTreeNode {
+    pub parent: u16,
+    pub stack: Str,
+    pub needed: u64,
+    pub available: u64,
+    pub to_craft: u64,
+    pub missing: u64,
+}
+
+/// Optional read-only tree attachment to an existing managed presentation.
+/// Empty clears the graph. It has no input, inventory or action callback.
+#[repr(C)]
+pub struct NativeScreenV3 {
+    pub v2: NativeScreenV2,
+    pub tree_available: unsafe extern "C" fn(PlayerRef) -> bool,
+    pub tree: unsafe extern "C" fn(PlayerRef, u64, u64, u64, *const ScreenTreeNode, usize) -> bool,
+}
+
+pub const MAX_SCREEN_TREE_NODES: usize = 2048;
 
 pub const CLIENT_PRESENTATION: &str = "moddedmc:client_presentation";
 

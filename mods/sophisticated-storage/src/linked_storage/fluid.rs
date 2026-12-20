@@ -194,17 +194,47 @@ pub(crate) fn tier_tank(
         return Some(tiers::Attempt::NotApplied);
     }
     let mut view = FluidView::load(event.world, pos, &cell.nbt)?;
-    if !view.is_primary() {
+    // A hit anywhere on the primary column buys the entire member. A remote
+    // endpoint of the same bank never buys a cheaper local tier.
+    if view.marker.group != view.marker.member {
         return Some(tiers::Attempt::NotApplied);
     }
     let bank = view.archive.banks.get_mut(&view.marker.group)?;
-    let upgraded = tanks::linked_tier(cell, bank.profile, &bank.data, kit)?;
+    let ep = bank.endpoints.get(&view.marker.member)?;
+    let cells = if ep.height == 1 {
+        vec![(pos, cell.clone())]
+    } else {
+        placed_column_cells(event.world, pos, cell, view.marker, bank.profile, ep)?
+    };
+    let target_state = tanks::upgraded_tank_state(kit, cell.state)?;
+    let cost = i32::from(ep.height);
+    let offered = match held.get("count") {
+        None => 1,
+        Some(Value::Int(n)) if *n > 0 => *n,
+        _ => return None,
+    };
+    if offered < cost {
+        return Some(tiers::insufficient(held, cost));
+    }
     let slot = if event.main_hand {
         actor.player_selected_slot()?
     } else {
         40
     };
-    let next_hand = tiers::paid_hand(raw, held.clone(), 1, event.creative)?;
+    let next_hand = tiers::paid_hand(raw, held.clone(), cost, event.creative)?;
+    let upgraded = tanks::linked_tier(&cells, bank.profile, &bank.data, target_state, kit)?;
+    let edits = cells
+        .iter()
+        .zip(&upgraded.cells)
+        .map(|((p, saved), (state, shell))| block_output::CellEdit {
+            position: *p,
+            state: saved.state,
+            incarnation: saved.incarnation,
+            expected: Some(&saved.nbt),
+            replacement_state: *state,
+            replacement: Some(shell),
+        })
+        .collect::<Vec<_>>();
     bank.profile = upgraded.id;
     bank.data = upgraded.data;
     let after = view.archive.encode()?;
@@ -218,14 +248,7 @@ pub(crate) fn tier_tank(
                 expected: raw,
                 replacement: &next_hand,
             }],
-            &[block_output::CellEdit {
-                position: pos,
-                state: cell.state,
-                incarnation: cell.incarnation,
-                expected: Some(&cell.nbt),
-                replacement_state: upgraded.state,
-                replacement: Some(&upgraded.shell),
-            }],
+            &edits,
             Some(view.edit(&after)),
         );
     if !committed {
@@ -661,6 +684,71 @@ fn placed_column_cells(
         return None;
     }
     Some(cells)
+}
+
+/// Only a non-bottom secondary cell with ordinary (non-packed) drops splits.
+pub(crate) fn secondary_segment(raw: &[u8]) -> bool {
+    if crate::general_config::drop_packed() {
+        return false;
+    }
+    fastnbt::from_bytes::<Compound>(raw).is_ok_and(|shell| {
+        mark(&shell).is_some_and(|m| m.group != m.member)
+            && matches!(shell.get("tankJoints"), Some(Value::Byte(1 | 3)))
+    })
+}
+
+pub(crate) struct ColumnSplit {
+    pub cells: Vec<(Pos, EntitySnapshot)>,
+    pub survivors: Vec<(usize, u32, Vec<u8>)>,
+    pub moved: PairMove,
+}
+
+pub(crate) fn split_secondary_column(
+    world: World<'_>,
+    pos: Pos,
+    clicked: &EntitySnapshot,
+) -> Option<ColumnSplit> {
+    if !secondary_segment(&clicked.nbt) {
+        return None;
+    }
+    let marker = mark(&fastnbt::from_bytes(&clicked.nbt).ok()?)?;
+    let key = *FLUID_KEY.get()?;
+    let before = SAVED.get()?.read(&world, key)?;
+    let mut archive = FluidArchive::decode(&before)?;
+    let bank = archive.banks.get_mut(&marker.group)?;
+    let ep = bank.endpoints.get_mut(&marker.member)?;
+    let cells = placed_column_cells(world, pos, clicked, marker, bank.profile, ep)?;
+    let hit = cells.iter().position(|(p, _)| *p == pos)?;
+    if hit == 0 {
+        return None;
+    }
+    // The lower column alone remains at this paid endpoint. The upper group
+    // is ordinary and empty; the bank's fluid, queue and upgrades never move.
+    let mut survivors = Vec::with_capacity(cells.len() - 1);
+    for (i, (_, cell)) in cells.iter().enumerate() {
+        if i == hit {
+            continue;
+        }
+        let mut shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
+        let (index, height) = if i < hit {
+            (i, hit)
+        } else {
+            shell.remove(FLUID);
+            (i - hit - 1, cells.len() - hit - 1)
+        };
+        let state = tanks::split_segment_form(cell.state, &mut shell, index, height)?;
+        survivors.push((i, state, fastnbt::to_bytes(&shell).ok()?));
+    }
+    ep.height = u8::try_from(hit).ok()?;
+    Some(ColumnSplit {
+        cells,
+        survivors,
+        moved: PairMove {
+            key,
+            before,
+            after: archive.encode()?,
+        },
+    })
 }
 
 pub(crate) fn column_pickup(

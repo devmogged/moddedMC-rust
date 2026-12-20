@@ -1,4 +1,19 @@
 {
+  "machine_ports": {
+    "ROLLING": {
+      "registration": [
+        "com/mrh0/createaddition/blocks/rolling_mill/RollingMillBlockEntity",
+        "com/mrh0/createaddition/index/CABlockEntities",
+        "ROLLING_MILL"
+      ],
+      "wrapper": "com/mrh0/createaddition/blocks/rolling_mill/RollingMillBlockEntity$MillstoneInventoryHandler",
+      "banks": [
+        "ROLLING_INPUT_SLOTS",
+        "ROLLING_OUTPUT_SLOTS"
+      ],
+      "recipe": "canProcess"
+    }
+  },
   "constructor_widths": {
     "ROLLING_INPUT_SLOTS": {
       "methods": [

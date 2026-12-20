@@ -166,6 +166,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ANVIL_RULES, 1) => ptr::from_ref(&crate::anvil::ANVIL_RULES).cast(),
         (abi::ANVIL_RECIPES, 1) => ptr::from_ref(&crate::anvil::ANVIL_RECIPES).cast(),
         (abi::STACK_INTERACTIONS, 1) => ptr::from_ref(&crate::stack_interactions::TABLE).cast(),
+        (abi::STACK_INTERACTIONS, 2) => {
+            ptr::from_ref(&crate::stack_interactions::archived::TABLE).cast()
+        }
         (abi::HOTBAR_PLACEMENT, 1) => ptr::from_ref(&crate::interaction::HOTBAR_PLACEMENT).cast(),
         (abi::STORED_ITEM_PLACEMENT, 1) => {
             ptr::from_ref(&crate::interaction::stored_placement::TABLE).cast()
@@ -289,6 +292,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::NATIVE_CONTAINER_WITHDRAW, 4) => {
             ptr::from_ref(&crate::containers::NATIVE_CONTAINER_WITHDRAW_V4).cast()
+        }
+        (abi::GUARDED_ARCHIVE_TRANSFER, 2) => {
+            ptr::from_ref(&crate::containers::mixed::GUARDED_ARCHIVE_TRANSFER_V2).cast()
         }
         (abi::GUARDED_ARCHIVE_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::mixed::GUARDED_ARCHIVE_TRANSFER).cast()
@@ -537,6 +543,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::NATIVE_SCREEN_TEXT, 1) => {
             ptr::from_ref(&crate::inventory_menu::NATIVE_SCREEN_TEXT).cast()
         }
+        (abi::NATIVE_SCREEN, 3) => {
+            ptr::from_ref(&crate::inventory_menu::presentation::TREE_TABLE).cast()
+        }
         (abi::NATIVE_SCREEN, 2) => {
             ptr::from_ref(&crate::inventory_menu::presentation::TEXTURED_TABLE).cast()
         }
@@ -695,6 +704,12 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ARCHIVE_DROPS, 1) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS).cast(),
         (abi::ARCHIVE_DROPS, 2) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V2).cast(),
         (abi::ARCHIVE_DROPS, 3) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V3).cast(),
+        (abi::PLAYER_BREAK_SPLIT, 1) => {
+            ptr::from_ref(&crate::block_output::player_split::TABLE).cast()
+        }
+        (abi::NON_PLAYER_BREAK_SPLIT, 1) => {
+            ptr::from_ref(&crate::block_output::secondary::TABLE).cast()
+        }
         (abi::BLOCK_BREAK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::BREAK_OUTPUT).cast(),
         (abi::BLOCK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::TABLE).cast(),
         (abi::ACTOR_TRANSACTION, 1) => {

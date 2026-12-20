@@ -4,7 +4,7 @@ import zipfile
 from collections import Counter
 
 from port_factory_component_readers import attach as attach_literal_reads
-from port_factory_named_sources import registrations
+from port_factory_named_sources import literal_registration_sites, registrations
 from port_factory_receivers import ClassIndex
 
 TYPE = "net/minecraft/core/component/DataComponentType"
@@ -95,13 +95,16 @@ def resolve(release, methods, rows):
         tables, sites = index.tables["--tables"], index.tables["--factory-services"]
         candidates = [r for r in rows if r["caller"][0] in callers]
         entries = list(registrations(methods, sites, candidates, ROOT, DESC))
+        anchors = set(literal_registration_sites(tables, sites, ROOT))
         if ("other", "META-INF/neoforge.mods.toml") in release.hashes and ("other", "fabric.mod.json") not in release.hashes:
             entries.extend(registrations(methods, sites, candidates, ROOT, DESC, deferred=True))
-        counts = Counter(name for _, _, name, _ in entries)
+            anchors.update(literal_registration_sites(tables, sites, ROOT, deferred=True))
+        counts = Counter(name for _, _, name in anchors)
         witnesses = []
         for row, pc, name, field in entries:
             sam = ("SAM", str(pc), "()Ljava/lang/Object;", DESC)
-            if (counts[name] != 1 or row["factory"] not in builders or sam not in sites.get(row["caller"], ())):
+            if (counts[name] != 1 or (row["caller"], pc, name) not in anchors
+                    or row["factory"] not in builders or sam not in sites.get(row["caller"], ())):
                 continue
             codecs, cached = builders[row["factory"]]
             direct = row["opcode"] == "INVOKEVIRTUAL"
