@@ -638,6 +638,24 @@ impl PumpMove {
         })
     }
 
+    pub(crate) fn commit_with_archive(
+        &self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        held: SlotEdit<'_>,
+        archive: moddedmc_api::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        multi_entity_cas::require_player().is_ok_and(|cas| {
+            cas.compare_player(
+                world,
+                actor,
+                &[held],
+                &columns::changes(&self.0),
+                Some(archive),
+            )
+        })
+    }
+
     pub(crate) fn refresh(self, world: World<'_>) {
         for (pos, ..) in self.0 {
             refresh_contents(world, pos);
@@ -1055,6 +1073,49 @@ pub(crate) fn move_between(carried: &[u8], target: &[u8], dispense: bool) -> Opt
         target: block.encode()?,
         fluid,
     })
+}
+
+/// The shared bank is the carried item, not another copy of its fluid.
+pub(crate) fn move_bank_column(
+    world: World<'_>,
+    pos: Pos,
+    clicked: &EntitySnapshot,
+    data: &[u8],
+    dispense: bool,
+) -> Option<(Vec<u8>, PumpMove, String)> {
+    let column = columns::Column::load(world, pos)?;
+    if column.len() < 2 || !column.fully_loaded() {
+        return None;
+    }
+    let mut bank = Tank::read(data)?;
+    let (column_fluid, in_column, _) = column.total()?;
+    let (fluid, requested) = if dispense {
+        (bank.fluid.clone(), bank.amount.min(BUCKET))
+    } else {
+        let fluid = column_fluid.to_owned();
+        let accepted = bank.exchange(&fluid, in_column.min(BUCKET), true);
+        (fluid, accepted)
+    };
+    if requested == 0 {
+        return None;
+    }
+    let (moved, edits) = column.exchange(&fluid, requested, dispense)?;
+    if moved == 0
+        || if dispense {
+            bank.exchange(&fluid, moved, false) != moved
+        } else {
+            moved != requested
+        }
+        || !edits.iter().any(|(site, saved, _)| {
+            *site == pos
+                && saved.state == clicked.state
+                && saved.incarnation == clicked.incarnation
+                && saved.nbt == clicked.nbt
+        })
+    {
+        return None;
+    }
+    Some((bank.encode()?, PumpMove(edits), fluid))
 }
 
 fn move_fluid(from: &mut Tank, to: &mut Tank, capacity: u32) -> Option<String> {

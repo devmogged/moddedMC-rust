@@ -116,6 +116,14 @@ pub(crate) fn use_tank(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     } else {
         return Some(BlockUseResult::Consume);
     };
+    if matches!(gesture, Gesture::CarriedFluid) && tanks::is_group_data(&cell.nbt) {
+        // A transfer-mode member never becomes a placement when the receiving
+        // column is full, the bank is empty or the exact payment is refused.
+        if let Some(hand) = raw.as_deref() {
+            let _ = transfer_column(event, &cell, hand);
+        }
+        return Some(BlockUseResult::Consume);
+    }
     let accepted = raw
         .and_then(|raw| enqueue(event, &cell, gesture, raw))
         .is_some();
@@ -370,6 +378,64 @@ pub(crate) fn remove_player(event: &PlayerBreak<'_>, cell: &EntitySnapshot) -> B
     } else {
         BreakDecision::Denied
     }
+}
+
+/// A real item-use callback pins the active hand for the existing multi-cell
+/// transaction. No deferred read of a merely occupied hotbar slot pays fluid.
+fn transfer_column(event: &UseBlock<'_>, cell: &EntitySnapshot, raw: &[u8]) -> Option<()> {
+    let world = event.world;
+    let actor = event.player?;
+    if !actor.may_build()
+        || !in_reach(actor, event.position)
+        || mobs::require().ok()?.game_mode(actor)? != 0
+        || cell.state != event.state
+    {
+        return None;
+    }
+    let hand = decode_stack(raw)?;
+    let marker = held_mark(&hand)?;
+    let key = *FLUID_KEY.get()?;
+    let prior = SAVED.get()?.read(&world, key)?;
+    let mut archive = FluidArchive::decode(&prior)?;
+    let bank = archive.banks.get_mut(&marker.group)?;
+    let ep = bank.endpoints.get(&marker.member)?;
+    if !ep.carried || ep.dimension != world.dimension_id()? {
+        return None;
+    }
+    let slot = if event.main_hand {
+        let selected = actor.player_selected_slot()?;
+        if selected >= 9 {
+            return None;
+        }
+        selected
+    } else {
+        40
+    };
+    let dispense = tanks::held::mode(&hand) == 2;
+    let (changed, cells, fluid) =
+        tanks::move_bank_column(world, event.position, cell, &bank.data, dispense)?;
+    bank.data = changed;
+    let after = archive.encode()?;
+    if !cells.commit_with_archive(
+        world,
+        actor,
+        SlotEdit {
+            slot,
+            expected: raw,
+            replacement: raw,
+        },
+        OutputArchive {
+            key,
+            expected: Some(&prior),
+            replacement: &after,
+        },
+    ) {
+        return None;
+    }
+    cells.refresh(world);
+    refresh_bank(world, &archive, marker.group);
+    tanks::fluid_effects(world, event.position, Some(actor.id()), &fluid, dispense);
+    Some(())
 }
 
 fn transfer_carried(
