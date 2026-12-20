@@ -12328,6 +12328,10 @@ pub struct EquipmentV1 {
     /// Ordinary native equipment checks still apply. No profile means no player.
     pub on_player_equipment_admission:
         unsafe extern "C" fn(Reg, Str, PlayerEquipmentAdmissionFn) -> i32,
+    /// Read a live player's or mob's real nonempty equipped stack as canonical NBT.
+    pub living_slot_stack: unsafe extern "C" fn(EntityRef, i32, Sink) -> bool,
+    /// Apply native durability only to the same four-slot armor stack the caller observed.
+    pub wear_armor_slot: unsafe extern "C" fn(EntityRef, i32, Str, u32) -> bool,
 }
 
 /// Borrowed profile name, UUID, exact stack NBT and stable equipment slot index.
