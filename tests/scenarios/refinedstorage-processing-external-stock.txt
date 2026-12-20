@@ -90,5 +90,23 @@ await 8 \[bot\] expect inventory ok slot 1 oak_planks 4
 bot inventory-click 1 left
 bot inventory-close
 await-cmd 15 ^Test passed$ && execute if data block -3 150 1 Items[{Slot:0b,id:"minecraft:oak_log",count:1}] if data block -3 150 1 Items[{Slot:1b,id:"minecraft:oak_planks",count:64}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -3 150 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:517L}
+# Once a measured recipe has really sent its goods, cancellation must retire
+# the empty task without refunding those goods from the receiving machine.
+cmd setblock 2 150 0 refinedstorage:interface
+cmd data merge block 2 150 0 {refinedstorage_interface:{redstone:1b,stock:{}}}
+bot use 1 150 0 south
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 0 water_bucket 1
+bot inventory-click 0 left
+bot inventory-close
+await-cmd 15 ^Test passed$ && execute if data block 2 150 0 refinedstorage_interface.stock."0"{id:"minecraft:stick",components:{"minecraft:custom_data":{ExternalPattern:71}}} if data block 2 150 0 refinedstorage_interface.stock."1"[{id:"minecraft:lava",amount:1000L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{fluid:"minecraft:water"},amount:1000L}]
+cmd tp tester -1.5 150 -3.5 0 20
+await 8 \[bot\] teleported to
+bot use -1 150 -1 north
+bot expect inventory-within 8 slot 48 minecraft:barrier 1
+await 8 \[bot\] expect inventory ok slot 48 barrier 1
+bot inventory-click 48 left
+bot inventory-close
+await-cmd 15 ^Test passed$ && execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 0 150 -2 Items[{Slot:1b,count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 2 150 0 refinedstorage_interface.stock."1"[{id:"minecraft:lava",amount:1000L}]
 bot quit
 stop
