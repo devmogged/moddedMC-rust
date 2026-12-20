@@ -89,6 +89,13 @@ impl Visit {
                 effect
             }
             Action::FilledBucket(ref fluid) => {
+                // A custom stack-size component may have refilled this slot
+                // from mounted storage after selection. The wrapped result
+                // replaces ONE whole stack: discard this speculative image
+                // rather than consuming several paid buckets for one source.
+                if count(&raw) != 1 {
+                    return None;
+                }
                 let Some(effect) = self.place(world, fluid) else {
                     return fallback(changed);
                 };
