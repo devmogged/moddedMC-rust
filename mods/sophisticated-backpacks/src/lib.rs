@@ -1536,6 +1536,12 @@ fn guest_resources(ctx: Context) -> bool {
         && (ctx.parent.is_none() || ctx.link.is_none())
 }
 
+// Compare physical identities only: carrying a different real Ender member
+// is not carrying either the exposed wrapper or the consenting wearer's bag.
+fn guest_resource_carrier(ctx: Context, raw: &[u8]) -> bool {
+    stack_bag(raw).is_some_and(|(id, _)| id == ctx.bag || id == ctx.root().0)
+}
+
 fn resource_navigation(ctx: Context, tag: u64) -> Option<Destination> {
     if ctx.page == UPGRADES {
         for (first_tag, first_page) in [

@@ -506,7 +506,10 @@ fn exchange_at(
     }
 
     let snapshot = host.transfers.snapshot(entity)?;
-    let duplicate = |raw: &[u8]| stack_bag(raw).is_some_and(|(other, _)| other == id);
+    let duplicate = |raw: &[u8]| match guest {
+        Some((ctx, _)) => guest_resource_carrier(ctx, raw),
+        None => stack_bag(raw).is_some_and(|(other, _)| other == id),
+    };
     if duplicate(&snapshot.cursor) {
         return None;
     }
