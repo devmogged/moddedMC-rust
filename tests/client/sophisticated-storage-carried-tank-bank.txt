@@ -111,6 +111,7 @@ client hotbar_select {"slot":8}
 client-step 20 use {"ticks":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/16/properties/name","equals":"1000 / 8000 mB minecraft:water"}
+client screenshot {"name":"storage-carried-member-bank"}
 client close_screen
 cmd item replace entity TestClient hotbar.6 with sophisticatedcore:ender_linker
 client hotbar_select {"slot":6}
