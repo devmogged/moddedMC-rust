@@ -138,7 +138,8 @@ class FactoryStrength(JavaFixture):
         steps = port_materials.commands(groups)
         self.assertLess(steps.index("cmd setblock 1032 239 1032 minecraft:dirt"),
                         steps.index("cmd setblock 1032 240 1032 demo:thin"))
-        port_materials.apply_results("  ok: port_materials 0 .2 0 15 1111111\n", groups)
+        port_materials.apply_results("  ok: port_materials 0 .2 0 15 1111111 13\n", groups)
+        self.assertEqual(row["observed"]["map_color"], 13)
         self.assertEqual(row["differences"], ["resistance"])
         self.assertEqual(row["status"], "differs")
 
