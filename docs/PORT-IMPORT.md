@@ -191,6 +191,8 @@ python scripts/port_factories.py cache/release.jar --port mods/create --cover po
 
 Use `port_fluids.py` without a port to list Registrate fluid factory descriptors and refusals. Review the factory and its helpers before binding it. The [Dragons Plus policy](../mods/create-dragons-plus/fluids-rules.json) selects the enabled Fabric dye feature, its tag groups, water solvent and 81,000 droplets per bucket. The reader checks the source, flowing fluid, bucket, item model, label and both mixing directions against the release. Optional variants stay in the report. Unknown conditions, ambiguous tags and fractional millibuckets stop generation.
 
+For native world fluids, opt in to `native.bucket_items` to generate the *item* registration as well. The Forge source supplier must reach the same vanilla BucketItem constructor as the returned properties. For Registrate, pin the supplied nested library (and the exact sibling provider when another mod supplies it); the default bucket factory's properties are followed by the item's own typed settings operators in order. A custom constructor, unrecognized callback, changed library or other fluid supplier is not inferred. The existing static-item emitter writes stack defaults and ordinary crafting remainders. This does not infer drinking, dispensing, machine emptying or world placement rules. See the [three-port Survival table](../tests/client/released-fluid-bucket-crafting.txt).
+
 ```sh
 python scripts/port_fluids.py cache/addon.jar
 python scripts/port_fluids.py cache/addon.jar --port mods/demo --write

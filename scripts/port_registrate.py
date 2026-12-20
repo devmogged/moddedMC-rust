@@ -72,7 +72,7 @@ def registered_namespace(methods, holder):
 
 def tag_array(code, i):
     """Only accept an array literal of tag fields. Tags themselves come from release data."""
-    if i + 1 >= len(code) or code[i][0] != "INT" or code[i + 1] != ("ANEWARRAY", TAG[1:-1]):
+    if i + 1 >= len(code) or code[i][0] != "INT" or code[i + 1] not in {("ANEWARRAY", TAG[1:-1]), ("ARRAY", TAG[1:-1])}:
         return None
     count = int(code[i][1])
     if not 0 <= count <= 64:
@@ -721,17 +721,11 @@ def material_sources(local, methods, dependency, inherited, classes):
 
 def material_dependency(jar, rule):
     """A reviewed sibling input, not a classpath search or an ambient mod installation."""
-    import os
-    from pathlib import Path
-    from port_jar import Release, safe_path
+    from port_jar import Release, sibling_release_path
 
-    if (not isinstance(rule, dict) or set(rule) != {"jar", "sha256", "classes"}
-            or not isinstance(rule["jar"], str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+()-]*\.jar", rule["jar"])
-            or not isinstance(rule["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", rule["sha256"])):
+    if not isinstance(rule, dict) or set(rule) != {"jar", "sha256", "classes"}:
         raise ValueError("invalid material dependency pin")
-    path = safe_path(Path(os.path.abspath(Path(jar).parent)) / rule["jar"])
-    if not path.is_file() or path == Path(jar).resolve():
-        raise ValueError("missing separate pinned material dependency " + rule["jar"])
+    path = sibling_release_path(jar, rule["jar"], rule["sha256"])
     release = Release(path, normalize=False)
     if release.sha256 != rule["sha256"]:
         raise ValueError("material dependency release changed: " + rule["jar"])

@@ -5,6 +5,7 @@ import unittest
 from types import SimpleNamespace
 
 import port_fluids as fluids
+from port_classfile import constructor
 
 
 class FluidFactory(unittest.TestCase):
@@ -98,6 +99,44 @@ class ReviewedFamily(unittest.TestCase):
 
 
 class NativeRegistrations(unittest.TestCase):
+
+    def test_registered_bucket_operations_compose_and_refuse_wrong_receiver(self):
+        props, builder, fluid = fluids.PROPS, fluids.ITEM_BUILDER, fluids.BUILDER
+        option = ("demo/Factory", "limit", f"(L{props};)L{props};")
+        callback = ("LAMBDA", "apply", f"()L{fluids.OPERATOR};", "STATIC", *option)
+        methods = {option: [("STATIC",),("LOAD","0"),("INT","8"),
+                            ("INVOKEVIRTUAL",props,"stacksTo",f"(I)L{props};"),("ARETURN",)]}
+        bucket = ("INVOKEVIRTUAL",fluid,"bucket",f"()L{builder};")
+        chain = [("STORE","2"),("LOAD","2"),bucket,callback,
+                 ("INVOKEVIRTUAL",builder,"properties",f"(L{fluids.OPERATOR};)L{builder};"),
+                 ("INVOKEVIRTUAL",builder,"register","()Lcom/tterrag/registrate/util/entry/ItemEntry;"),
+                 ("POP",),("LOAD","2"),fluids.REGISTRATE_REGISTER,("PUTSTATIC","demo/Fluids","INK",f"L{fluids.ENTRY};")]
+        initial = ({"minecraft:max_stack_size":1}, False, "minecraft:bucket")
+        self.assertEqual(fluids.registrate_bucket(methods,chain,initial),
+                         ({"minecraft:max_stack_size":8}, False, "minecraft:bucket"))
+        # The same call on fresh settings is not a mutation of this bucket.
+        factory = {option: [("STATIC",),*constructor(props),*methods[option][2:]]}
+        for source, body in [(factory,chain), (methods,[*chain[:-3],("LOAD","1"),*chain[-2:]]),
+                             (methods,[*chain[:3],("INVOKESTATIC","demo/Factory","mutate","()V"),*chain[3:]])]:
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                fluids.registrate_bucket(source,body,initial)
+        self.assertEqual(initial[0], {"minecraft:max_stack_size":1})
+
+    def test_forge_bucket_does_not_invent_crafting_or_confuse_consumption(self):
+        props, bucket = fluids.PROPS, fluids.BUCKET
+        key = ("demo/Fluids","INK",fluids.FORGE_HOLDER)
+        factory = ("demo/Items","ink","()Lnet/minecraft/world/item/Item;")
+        base = [("STATIC",),("NEW",bucket),("DUP",),("GETSTATIC",*key),*constructor(props)]
+        end = [("INVOKESPECIAL",bucket,"<init>",f"(Ljava/util/function/Supplier;L{props};)V"),("ARETURN",)]
+        mapped = [("GETSTATIC","net/minecraft/world/item/Items","f_42446_","Lnet/minecraft/world/item/Item;"),
+                  ("INVOKEVIRTUAL",props,"m_41495_",f"(Lnet/minecraft/world/item/Item;)L{props};")]
+        self.assertEqual(fluids.deferred_bucket({factory:base+end},factory,key), ({},False,None))
+        self.assertEqual(fluids.deferred_bucket({factory:base+mapped+end},factory,key), ({},False,"minecraft:bucket"))
+        for fields, source in [(mapped,(key[0],"OTHER",key[2])), (mapped*2,key),
+                               ([mapped[0],("INVOKEVIRTUAL",props,"usingConvertsTo",mapped[1][3])],key)]:
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                fluids.deferred_bucket({factory:base+fields+end},factory,source)
+
     def test_literal_builder_projections_reject_duplicate_or_dynamic_values(self):
         owner = fluids.NEO_PROPERTIES
         body = [("INT", "1400"), ("INVOKEVIRTUAL", owner, "density", f"(I)L{owner};"),

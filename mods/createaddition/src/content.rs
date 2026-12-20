@@ -70,6 +70,7 @@ impl Mod for CreateAddition {
         crate::release_item_maps::start()?;
         moddedmc_api::fluid_world::require_registration()?;
         moddedmc_api::fluid_world::require_native()?;
+        crate::release_fluids::bucket_items::start()?;
         let _ = POLISHING.set(moddedmc_api::services::create_polishing::require()?);
         let interaction = moddedmc_api::interaction::require()?;
         interaction.require_extension(moddedmc_api::interaction::InteractionExtension::ItemUse)?;
@@ -85,31 +86,8 @@ impl Mod for CreateAddition {
         // Both release fluids have native world levels and distinct bucket identities.
         let native_fluids = moddedmc_api::fluid_world::require_native()
             .map_err(|_| RegistrationError::InvalidDefinition)?;
-        let bucket_defaults = fastnbt::to_bytes(&HashMap::from([
-            ("id", fastnbt::Value::String("minecraft:paper".into())),
-            (
-                "components",
-                fastnbt::Value::Compound(HashMap::from([(
-                    "minecraft:max_stack_size".into(),
-                    fastnbt::Value::Int(1),
-                )])),
-            ),
-        ]))
-        .map_err(|_| RegistrationError::InvalidDefinition)?;
-        for (fluid, _, model, display_name) in crate::release_fluids::RELEASE_FLUIDS {
-            DEFAULTS
-                .get()
-                .ok_or(RegistrationError::InvalidDefinition)?
-                .add_item(
-                    registry,
-                    &Item {
-                        id: fluid.bucket,
-                        display_name,
-                        carrier: "minecraft:paper",
-                        model,
-                    },
-                    &bucket_defaults,
-                )?;
+        crate::release_fluids::bucket_items::register(registry)?;
+        for fluid in crate::release_fluids::RELEASE_FLUIDS {
             native_fluids.register(registry, fluid)?;
         }
         let sandpaper_defaults = fastnbt::to_bytes(&HashMap::from([
