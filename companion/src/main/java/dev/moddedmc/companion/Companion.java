@@ -464,7 +464,7 @@ public final class Companion implements ClientModInitializer {
         current.logicalShapes = logical.shapes();
         current.hiddenCarriers = logical.hiddenCarriers();
         current.fixedTripwire = logical.fixedTripwire();
-        current.miningCarriers = LogicalBlockShapes.miningCarriers(current.logicalShapes);
+        current.miningCarriers = logical.miningCarriers();
         current.chestMaterials = ChestMaterials.load(local);
         current.furnaceAnimations = FurnaceAnimations.load(local);
         current.crystalParticles = CrystalParticles.load(local);

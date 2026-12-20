@@ -47,8 +47,9 @@ public final class LogicalBlockShapes {
     private static final int MAX_PACKET = HEADER + SECTION_VOLUME * ENTRY_BYTES;
 
     record Shape(BlockState carrier, VoxelShape outline, VoxelShape collision, Block miningMaterial) {}
-    record Catalog(Map<Integer, Shape> shapes, Map<Integer, BlockState> hiddenCarriers, Set<Integer> fixedTripwire) {
-        static final Catalog EMPTY = new Catalog(Map.of(), Map.of(), Set.of());
+    record Catalog(Map<Integer, Shape> shapes, Map<Integer, BlockState> hiddenCarriers,
+                   Set<Integer> fixedTripwire, Set<BlockState> miningCarriers) {
+        static final Catalog EMPTY = new Catalog(Map.of(), Map.of(), Set.of(), Set.of());
     }
     record ShapePair(VoxelShape outline, VoxelShape collision) {}
     record Section(int x, int y, int z) {}
@@ -222,14 +223,6 @@ public final class LogicalBlockShapes {
         return states.get(index);
     }
 
-    static Set<BlockState> miningCarriers(Map<Integer, Shape> shapes) {
-        var carriers = new HashSet<BlockState>();
-        for (var shape : shapes.values()) {
-            if (shape.miningMaterial != null) carriers.add(shape.carrier);
-        }
-        return Set.copyOf(carriers);
-    }
-
     static Set<BlockState> largeCollisionCarriers(Map<Integer, Shape> shapes) {
         var carriers = new HashSet<BlockState>();
         for (var shape : shapes.values()) {
@@ -278,6 +271,7 @@ public final class LogicalBlockShapes {
                 }
             }
             var result = new HashMap<Integer, Shape>();
+            var miningCarriers = new HashSet<BlockState>();
             for (var indexed : entries.entrySet()) {
                 int id = Integer.parseInt(indexed.getKey());
                 var value = indexed.getValue().getAsJsonArray();
@@ -296,6 +290,7 @@ public final class LogicalBlockShapes {
                 if (woodWire != null && (minesAsChest || woodWire != carrierId))
                     throw new IOException("Mismatched logical mining reservation");
                 Block material = minesAsChest ? Blocks.CHEST : woodWire != null ? Blocks.STRIPPED_SPRUCE_WOOD : null;
+                if (material != null) miningCarriers.add(carrier);
                 result.put(id, new Shape(carrier, shape.outline, shape.collision, material));
             }
             if (!mining.isEmpty() || !woodMining.isEmpty()) throw new IOException("Unknown logical mining state");
@@ -323,7 +318,7 @@ public final class LogicalBlockShapes {
                         throw new IOException("Invalid fixed tripwire identity");
                 }
             }
-            return new Catalog(Map.copyOf(result), Map.copyOf(hidden), Set.copyOf(fixed));
+            return new Catalog(Map.copyOf(result), Map.copyOf(hidden), Set.copyOf(fixed), Set.copyOf(miningCarriers));
         } catch (IOException | RuntimeException error) {
             LoggerFactory.getLogger("moddedmc-companion").warn("Could not read logical block shapes", error);
             return Catalog.EMPTY;
