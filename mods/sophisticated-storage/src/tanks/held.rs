@@ -170,31 +170,12 @@ pub(crate) fn linked_transfer(data: &[u8], held: &Compound) -> Option<super::Lin
     let mut bank = Tank::read(data)?;
     let (one, mut carried) = carried_stack(held)?;
     let dispense = mode(held) == 2;
+    let bank_capacity = bank.tier.capacity(1);
     let fluid = if dispense {
-        &carried.fluid
+        super::move_fluid(&mut carried.tank, &mut bank, bank_capacity)?
     } else {
-        &bank.fluid
-    }
-    .clone();
-    let available = if dispense {
-        carried.amount
-    } else {
-        bank.amount
-    }
-    .min(BUCKET);
-    if available == 0 {
-        return None;
-    }
-    let settled = if dispense {
-        let moved = bank.exchange(&fluid, available, true);
-        moved > 0 && carried.exchange(&fluid, moved, false) == moved
-    } else {
-        let moved = carried.exchange(&fluid, available, true);
-        moved > 0 && bank.exchange(&fluid, moved, false) == moved
+        super::move_fluid(&mut bank, &mut carried.tank, carried.capacity)?
     };
-    if !settled {
-        return None;
-    }
     Some(super::LinkedFluidTransfer {
         data: bank.encode()?,
         item: encode(one, carried)?,
