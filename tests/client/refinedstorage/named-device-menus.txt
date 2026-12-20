@@ -44,6 +44,13 @@ client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":0}
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
 client assert_result {"pointer":"/cursor/count","equals":7}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/82/count","equals":7}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:7}]
+expect ^Test passed$
 client-step 10 close_screen
 cmd clear TestClient minecraft:diamond 0
 expect Found 7 matching item
