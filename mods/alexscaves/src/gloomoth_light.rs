@@ -82,13 +82,10 @@ impl StatefulGoal for OrbitLight {
             self.search = None;
             return false;
         }
-        let Some(from) = forlorn_light::eye_position(moth, view.position) else {
-            return false;
-        };
         let scan = self
             .search
             .get_or_insert_with(|| Search::new(view.position))
-            .next(world, from, TAG);
+            .next(world, TAG);
         if matches!(scan, Scan::Pending) {
             return false;
         }
@@ -97,6 +94,13 @@ impl StatefulGoal for OrbitLight {
         let Scan::Light(light) = scan else {
             return false;
         };
+        // MoveToBlockGoal selects first, then rejects that attempt if its
+        // collider ray is blocked. It does not fall through to another lamp.
+        if !forlorn_light::eye_position(moth, view.position)
+            .is_some_and(|from| forlorn_light::visible(world, from, light))
+        {
+            return false;
+        }
         self.active = Some(Flight {
             light,
             acquired: false,

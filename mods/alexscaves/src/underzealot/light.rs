@@ -64,19 +64,23 @@ impl StatefulGoal for BreakLight {
             self.search = None;
             return false;
         }
-        let Some(from) = forlorn_light::eye_position(mob, view.position) else {
-            return false;
-        };
         let scan = self
             .search
             .get_or_insert_with(|| Search::new(view.position))
-            .next(world, from, TAG);
+            .next(world, TAG);
         if matches!(scan, Scan::Pending) {
             return false;
         }
         self.search = None;
         self.next_search = now + 500 + i64::from(mob.world_random_int(1_000).unwrap_or(0));
         let Scan::Light(pos) = scan else { return false };
+        // MoveToBlockGoal selects first, then rejects that attempt if its
+        // collider ray is blocked. It does not fall through to another lamp.
+        if !forlorn_light::eye_position(mob, view.position)
+            .is_some_and(|from| forlorn_light::visible(world, from, pos))
+        {
+            return false;
+        }
         self.active = world.block_state(pos).map(|state| Light {
             pos,
             state,

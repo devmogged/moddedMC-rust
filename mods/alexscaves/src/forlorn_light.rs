@@ -78,7 +78,7 @@ impl Search {
         }
     }
 
-    pub fn next(&mut self, world: World<'_>, from: [f64; 3], tag: &str) -> Scan {
+    pub fn next(&mut self, world: World<'_>, tag: &str) -> Scan {
         let limit = PER_LAYER * (2 * RANGE + 1) as usize;
         let len = (limit - self.index).min(SCAN_BUDGET);
         let mut positions = [Pos { x: 0, y: 0, z: 0 }; SCAN_BUDGET];
@@ -106,7 +106,6 @@ impl Search {
                         .accepted
                         .entry(state)
                         .or_insert_with(|| eligible(state, tag))
-                    && visible(world, from, pos)
                 {
                     return Scan::Light(pos);
                 }
