@@ -12,6 +12,9 @@ cmd item replace block 2450 102 2451 container.6 with minecraft:bucket[minecraft
 cmd setblock 2450 102 2448 minecraft:slime_block
 cmd setblock 2450 102 2447 minecraft:dispenser[facing=north,triggered=false]
 cmd setblock 2450 103 2448 minecraft:barrel[facing=up,open=false]
+# Fund the service before departure. Otherwise the running locomotive quite
+# correctly burns the newly collected lava in this same accessible Barrel.
+cmd item replace block 2450 103 2448 container.0 with minecraft:coal
 cmd item replace block 2450 102 2447 container.0 with minecraft:bucket[minecraft:custom_data={LavaFare:0}] 1
 cmd item replace block 2450 102 2447 container.1 with minecraft:bucket[minecraft:custom_data={LavaFare:1}] 1
 cmd item replace block 2450 102 2447 container.2 with minecraft:bucket[minecraft:custom_data={LavaFare:2}] 1
@@ -74,6 +77,10 @@ wait 0.5
 bot use 2440 100 2450
 await-cmd 10 ^Track Station targets 2439 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
 bot input none
+cmd data get block 2440 102 2451 Items
+cmd data get block 2440 102 2447 Items
+cmd data get block 2440 103 2448 Items
+cmd data get block 2440 103 2450 Items
 await-cmd 8 ^Test passed$ && execute if block 2440 102 2451 minecraft:dispenser[facing=south] if data block 2440 102 2451 {Items:[{Slot:6b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WaterFare:31}}},{Slot:0b,id:"minecraft:bucket",count:1}]} unless data block 2440 102 2451 Items[{id:"minecraft:water_bucket"}]
 await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=2445,y=102,z=2452,distance=..12,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,x=2445,y=102,z=2452,distance=..12,nbt={Item:{id:"minecraft:water_bucket"}}]
 await-cmd 8 ^Test passed$ && execute if block 2450 102 2452 minecraft:oak_slab[type=bottom,waterlogged=false]
