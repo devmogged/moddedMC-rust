@@ -60,6 +60,7 @@ public final class PackCache {
         // The game's resource manager owns each download until its removal is complete.
         Path zip = downloads.resolve("pack-" + id + (managed ? "-" + UUID.randomUUID() : "") + ".zip");
         try {
+            Exception packFailure = null;
             try {
                 Manifest manifest = manifest(cache, id, fetch);
                 Path assembled = cache.resolve("pack-" + id + ".zip");
@@ -67,8 +68,17 @@ public final class PackCache {
                     assemble(cache, zip, manifest, fetch);
                     if (managed) rememberAssembly(cache, assembled, zip, budget);
                 }
+            } catch (IOException | RuntimeException error) {
+                packFailure = error;
+                throw error;
             } finally {
-                prune(cache, zip, budget);
+                try {
+                    prune(cache, zip, budget);
+                } catch (IOException | RuntimeException cleanup) {
+                    if (packFailure == null) throw cleanup;
+                    // The caller uses the primary timeout to select the verified ZIP fallback.
+                    packFailure.addSuppressed(cleanup);
+                }
             }
             if (managed) {
                 for (Path path : retired) releaseDownload(path);
