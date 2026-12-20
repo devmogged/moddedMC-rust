@@ -574,8 +574,8 @@ pub fn transfer_key_name(handle: u64) -> Option<String> {
     keys().get(&handle).map(|key| key.stored.clone())
 }
 
-/// Resolve an owned death-claim key and its exact archive preimage.
-pub fn death_claim_archive(
+/// Resolve a key registered by the owner and its exact available archive preimage.
+pub fn owned_archive_image(
     world: &pumpkin_core::world::World,
     owner: &str,
     handle: u64,

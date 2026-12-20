@@ -8132,6 +8132,16 @@ impl Mod for Backpacks {
                 },
             )?;
         }
+        if moddedmc_api::stack_interactions::archive_available() {
+            let key = *KEY.get().ok_or(RegistrationError::InvalidDefinition)?;
+            for (id, ..) in TIERS {
+                moddedmc_api::stack_interactions::register_archive::<transfers::QuickStash>(
+                    reg,
+                    &format!("{NS}{id}"),
+                    key,
+                )?;
+            }
+        }
         mob_backpacks::register(reg)?;
         for id in UPGRADE_ITEMS {
             let key = format!("{NS}{id}");

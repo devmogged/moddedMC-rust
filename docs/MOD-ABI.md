@@ -316,7 +316,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:spawner_ticks](#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
 | [moddedmc:stack_data_capacity](#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
-| [moddedmc:stack_interactions](#stack-interactions-moddedmcstack_interactions-v1) | v1 | `register` |
+| [moddedmc:stack_interactions](#stack-interactions-moddedmcstack_interactions-v1) | v1, v2 | `register_archive` |
 | [moddedmc:stack_text](#localized-stack-text-moddedmcstack_text-v1) | v1 | `resolve` |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
 | [moddedmc:state_landing](#exact-state-landings-moddedmcstate_landing-v1) | v1 | `set` |
@@ -872,6 +872,18 @@ Click callbacks must be pure. A nonzero event in the replacement pair
 requests a feedback callback with the world, player and event after
 commit. A rejected trial inventory emits nothing. The menu is locked
 during feedback, so do not access player inventories from the callback.
+
+V2 additionally registers a pure secondary-click proposal for a module's own
+item and saved-data key. It applies only to a real non-Creative, non-Spectator
+player's ordinary inventory slots (physical 0..35, not crafting or equipment).
+The callback sees the actual player UUID, physical index, cursor and slot
+stacks, which one it registered, and its own archive image. It can pass the
+click to vanilla, refuse without spending, or propose new images for the
+three participants in one decision. Neither stack can grow or change item ID;
+a partially spent non-registered stack must retain its original components.
+No world or inventory access is allowed during the proposal. This is not a
+witness for other copies of an item or for remote/worn containers.
+
 
 ### Stack data capacity (`moddedmc:stack_data_capacity` v1)
 
