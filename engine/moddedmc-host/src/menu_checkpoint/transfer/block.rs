@@ -1314,18 +1314,16 @@ mod archive_bucket_receipt_tests {
     use super::*;
 
     #[test]
-    fn persisted_bucket_rejects_orphan_malformed_and_extra_participants() {
+    fn persisted_bucket_rejects_orphan_malformed_and_extra_participants() -> Result<(), &'static str>
+    {
         use pumpkin_data::Block;
         let pos = [2, 70, 4];
         let image = |state| {
-            Some(
-                CellImage {
-                    state,
-                    entity: None,
-                }
-                .encode(pos)
-                .expect("canonical vanilla cell"),
-            )
+            CellImage {
+                state,
+                entity: None,
+            }
+            .encode(pos)
         };
         let funds = Edit {
             target: Target::Archive("create:train".into()),
@@ -1344,7 +1342,7 @@ mod archive_bucket_receipt_tests {
         let receipt = |edits| super::super::Transfer { id, edits };
         let data = receipt(vec![funds.clone(), cell.clone()])
             .encode()
-            .expect("valid paired bucket receipt");
+            .ok_or("valid paired bucket receipt")?;
         assert!(super::super::Transfer::decode(id, &data).is_some());
         assert!(receipt(vec![cell.clone()]).encode().is_none());
         assert!(
@@ -1365,6 +1363,7 @@ mod archive_bucket_receipt_tests {
         };
         assert!(receipt(vec![funds.clone(), bad]).encode().is_none());
         assert!(receipt(vec![cell, funds]).encode().is_none());
+        Ok(())
     }
 }
 

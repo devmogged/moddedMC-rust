@@ -101,15 +101,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn native_slab_bucket_exchange_round_trips_one_state_and_refuses_other_cells() {
+    fn native_slab_bucket_exchange_round_trips_one_state_and_refuses_other_cells()
+    -> Result<(), &'static str> {
         let block = &Block::OAK_SLAB;
         for kind in [SlabType::Top, SlabType::Bottom] {
             let dry = block
                 .with_property(block.default_state.id, Property::SlabType(kind))
-                .expect("vanilla top or bottom slab state");
+                .ok_or("vanilla top or bottom slab state")?;
             let wet = block
                 .set_waterlogged(dry, true)
-                .expect("vanilla wet slab state");
+                .ok_or("vanilla wet slab state")?;
             assert_eq!(destination(dry, 0), Some(wet));
             assert_eq!(destination(wet, 2), Some(dry));
             for (state, action) in [(wet, 0), (dry, 2), (dry, 1), (wet, 3)] {
@@ -118,7 +119,7 @@ mod tests {
         }
         let double = block
             .with_property(block.default_state.id, Property::SlabType(SlabType::Double))
-            .expect("vanilla double slab state");
+            .ok_or("vanilla double slab state")?;
         for unsupported in [
             double,
             Block::CHEST.default_state.id,
@@ -144,5 +145,6 @@ mod tests {
         }
         assert!(!admitted(air, Block::DIAMOND_BLOCK.default_state.id));
         assert_eq!(destination(air, 4), None);
+        Ok(())
     }
 }
