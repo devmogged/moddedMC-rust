@@ -436,7 +436,11 @@ mod registered_tool_tests {
                 }]
             }),
             Kind::Block,
-            &["minecraft:shears", "warehouse:probe", "warehouse:service_key"],
+            &[
+                "minecraft:shears",
+                "warehouse:probe",
+                "warehouse:service_key",
+            ],
         );
         assert!(guessed(&registry, "warehouse:crate", "minecraft:shears"));
         assert!(!guessed(
