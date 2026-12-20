@@ -2654,6 +2654,11 @@ impl ItemPlacementClick {
 }
 
 impl ItemHands {
+    pub(crate) fn clicked_rail(self, world: &World) -> Option<BlockPos> {
+        self.placement_click
+            .filter(|click| ptr::eq(click.world, world))
+            .map(|click| click.position)
+    }
     pub const fn held_slot(self) -> usize {
         self.held.slot
     }

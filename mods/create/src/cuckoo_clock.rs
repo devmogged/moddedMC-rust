@@ -11,8 +11,7 @@ use moddedmc_api::{
 use crate::{
     DIRECTIONS, EFFECTS, StateIds,
     display_model::ModelDisplay,
-    kinetic_gauge::shaft_towards,
-    kinetics::{Kind, Kinetics, face_axis},
+    kinetics::{Kind, Kinetics},
     steam_engine::{compose, rotate_vector, spin},
 };
 
@@ -94,18 +93,16 @@ pub(crate) fn add_states(content: Content, states: &mut StateIds) {
 
 pub(crate) fn place(
     states: &StateIds,
-    neighbors: &[u32; 7],
+    connects: impl FnMut(u8) -> bool,
     yaw: f32,
     mysterious: bool,
 ) -> Option<u32> {
-    // Iterate.horizontalDirections is north, east, south, west.
-    let mut shafts = [2, 5, 3, 4]
-        .into_iter()
-        .filter(|&face| shaft_towards(states, neighbors, face));
-    let preferred = shafts
-        .next_back()
-        .filter(|face| shafts.all(|other| face_axis(*face) == face_axis(other)));
-    let face = preferred.unwrap_or_else(|| crate::nearest_looking_direction(yaw, 0.0)) ^ 1;
+    let rule = if mysterious {
+        crate::release_stress::MYSTERIOUS_CUCKOO_CLOCK_PLACEMENT
+    } else {
+        crate::release_stress::CUCKOO_CLOCK_PLACEMENT
+    };
+    let face = rule.facing(crate::nearest_looking_direction(yaw, 0.0), false, connects);
     states.lookup(&format!("{}[{}]", block_id(mysterious), properties(face)))
 }
 

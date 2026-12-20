@@ -784,14 +784,9 @@ impl SharedBank {
     ) -> Option<bool> {
         self.commit_using(world, pos, inventory, |edit| {
             Some(if let Some(request) = native {
-                // The existing native endpoint cannot compare a second exact
-                // cell; don't allow the side to outlive a paid member guard.
-                if other.is_some() {
-                    return None;
-                }
                 containers::require_guarded_archive_transfer()
                     .ok()?
-                    .compare_at(
+                    .compare_carrier_at(
                         world,
                         request.position,
                         request.face,
@@ -801,6 +796,7 @@ impl SharedBank {
                         request.moved,
                         request.insert,
                         (pos, cell),
+                        other.map(|(position, snapshot)| (*position, snapshot)),
                         edit,
                     )
             } else {

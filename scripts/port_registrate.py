@@ -476,21 +476,25 @@ def kinetic_factory(methods, factory):
         raise ValueError("unsupported stationary block factory")
     body = methods.get((owner,name,sig), [])
     if (len(body) < 6 or body[0] != ("STATIC",) or body[1][:1] != ("NEW",)
-            or body[2:4] != [("DUP",),("LOAD","0")] or body[-1] != ("ARETURN",)):
+            or body[2] != ("DUP",) or body[-1] != ("ARETURN",)):
         raise ValueError("review stationary factory allocation")
     block = body[1][1]
     ctor = body[-2]
     if (sig != f"({props})L{block};" or ctor[:3] != ("INVOKESPECIAL",block,"<init>")
-            or not ctor[3].startswith("("+props) or not ctor[3].endswith(")V")):
+            or not ctor[3].startswith("(") or not ctor[3].endswith(")V")):
         raise ValueError("stationary factory returned a different constructor")
     # A verified JVM class can pass a concrete variant as its declared interface.
     # No opaque operation, control flow, or reassignment of the actual return object.
-    args = re.findall(r"L[^;]+;|I",ctor[3][1+len(props):-2])
-    if len(args)>8 or ctor[3] != "("+props+"".join(args)+")V":
+    args = re.findall(r"L[^;]+;|[IZ]",ctor[3][1:-2])
+    if args.count(props) != 1 or len(args)>9 or ctor[3] != "("+"".join(args)+")V":
         raise ValueError("unsupported stationary factory parameters")
-    seq = iter(body[4:-2])
+    seq = iter(body[3:-2])
     for typ in args:
         op = next(seq, ())
+        if typ == props:
+            if op != ("LOAD","0"): raise ValueError("changed stationary factory properties")
+            continue
+        if typ == "Z" and op in (("INT","0"),("INT","1")): continue
         if typ == "I" and op[:1] == ("INT",): continue
         if typ.startswith("L") and op[:1] == ("GETSTATIC",) and op[3] == typ: continue
         if (typ.startswith("L") and op[:1] == ("NEW",) and next(seq,()) == ("DUP",)
@@ -568,27 +572,164 @@ def shaft_index(out, methods, policy):
         out.extend([f"{decl} {value}"] if len(decl)+1+len(value) <= 100 else [decl, "    "+value])
 
 
+_PLACE_CTX = "net/minecraft/world/item/context/BlockPlaceContext"
+_PLACE_PLAYER = "net/minecraft/world/entity/player/Player"
+_PLACE = f"(L{_PLACE_CTX};)L{_STATE};"
+_PREF = f"(L{_PLACE_CTX};)L{_DIR};"
+_OWN = _KBASE + "DirectionalKineticBlock"
+_HORIZ = _KBASE + "HorizontalKineticBlock"
+
+
+def placement_words(body, cls, base, prop):
+    """Normalize reviewed calls by full JVM identity, keeping branch destinations and local slots."""
+    preference = "getPreferredHorizontalFacing" if prop == "HORIZONTAL_FACING" else "getPreferredFacing"
+    names = {
+        ("INVOKEVIRTUAL", cls, preference, _PREF): "preferred",
+        ("INVOKESPECIAL", base, preference, _PREF): "base_preferred",
+        ("INVOKESPECIAL", base, "getStateForPlacement", _PLACE): "base_place",
+        ("INVOKEVIRTUAL", cls, "defaultBlockState", f"()L{_STATE};"): "default",
+        ("GETSTATIC", cls, prop, f"L{_PROPS}{'Property' if prop == 'HORIZONTAL_FACING' else 'DirectionProperty'};"): "property",
+        ("INVOKEVIRTUAL", _STATE, "setValue", f"(L{_PROPS}Property;Ljava/lang/Comparable;)Ljava/lang/Object;"): "set",
+        ("CHECKCAST", _STATE): "state",
+        ("INVOKEVIRTUAL", _PLACE_CTX, "getPlayer", f"()L{_PLACE_PLAYER};"): "player",
+        ("INVOKEVIRTUAL", _PLACE_PLAYER, "isShiftKeyDown", "()Z"): "sneaking",
+        ("INVOKEVIRTUAL", _PLACE_CTX, "getNearestLookingDirection", f"()L{_DIR};"): "look",
+        ("INVOKEVIRTUAL", _PLACE_CTX, "getHorizontalDirection", f"()L{_DIR};"): "horizontal",
+        ("INVOKEVIRTUAL", _DIR, "getOpposite", f"()L{_DIR};"): "opposite",
+    }
+    return " ".join(names.get(op, ":".join(op)) for op in body)
+
+
+_PLACE_BASE = ("INSTANCE LOAD:0 LOAD:1 preferred STORE:2 LOAD:2 IFNULL:13 "
+               "LOAD:1 player IFNULL:33 LOAD:1 player sneaking IFEQ:33 LOAD:1 look STORE:3 "
+               "LOAD:0 default property LOAD:1 player IFNULL:28 LOAD:1 player sneaking IFEQ:28 "
+               "LOAD:3 GOTO:30 LOAD:3 opposite set state ARETURN "
+               "LOAD:0 default property LOAD:2 opposite set state ARETURN")
+_PLACE_DELEGATE = ("INSTANCE LOAD:0 LOAD:1 preferred STORE:2 LOAD:1 player IFNULL:11 "
+                   "LOAD:1 player sneaking IFNE:13 LOAD:2 IFNONNULL:17 LOAD:0 LOAD:1 base_place "
+                   "ARETURN LOAD:0 default property LOAD:2 set state ARETURN")
+_PLACE_HORIZONTAL = ("INSTANCE LOAD:0 LOAD:1 preferred STORE:2 LOAD:2 IFNULL:14 "
+                     "LOAD:0 default property LOAD:2 opposite set state ARETURN "
+                     "LOAD:0 default property LOAD:1 horizontal opposite set state ARETURN")
+_INVERT_PREF = ("INSTANCE LOAD:0 LOAD:1 base_preferred STORE:2 LOAD:2 IFNONNULL:8 "
+                "ACONST_NULL GOTO:10 LOAD:2 opposite ARETURN")
+
+
+def preferred_source(methods, base, name, field):
+    """Dispatch the trusted Create neighbor query, not a mod's unrelated method of the same name."""
+    body = methods.get((base, name, _PREF), [])
+    context = [("LOAD","1"), ("INVOKEVIRTUAL",_PLACE_CTX,"getLevel","()Lnet/minecraft/world/level/Level;"),
+               ("LOAD","1"), ("INVOKEVIRTUAL",_PLACE_CTX,"getClickedPos","()Lnet/minecraft/core/BlockPos;"),
+               ("LOAD","6"), ("INVOKEVIRTUAL","net/minecraft/core/BlockPos","relative",
+                              f"(L{_DIR};)Lnet/minecraft/core/BlockPos;")]
+    rotate = _KBASE + "IRotate"
+    block = ("INVOKEVIRTUAL",_STATE,"getBlock","()Lnet/minecraft/world/level/block/Block;")
+    expected = [
+        ("INSTANCE",),("ACONST_NULL",),("STORE","2"),
+        ("GETSTATIC","net/createmod/catnip/data/Iterate",field,f"[L{_DIR};"),
+        ("STORE","3"),("LOAD","3"),("ARRAYLENGTH",),("STORE","4"),("INT","0"),("STORE","5"),
+        ("LOAD","5"),("LOAD","4"),("IF_ICMPGE","56"),("LOAD","3"),("LOAD","5"),("AALOAD",),("STORE","6"),
+        *context,("INVOKEVIRTUAL","net/minecraft/world/level/Level","getBlockState",f"(Lnet/minecraft/core/BlockPos;)L{_STATE};"),
+        ("STORE","7"),("LOAD","7"),block,("INSTANCEOF",rotate),("IFEQ","54"),
+        ("LOAD","7"),block,("CHECKCAST",rotate),*context,("LOAD","7"),("LOAD","6"),
+        ("INVOKEVIRTUAL",_DIR,"getOpposite",f"()L{_DIR};"),("INVOKEINTERFACE",rotate,"hasShaftTowards",_FACE_DESC),
+        ("IFEQ","54"),("LOAD","2"),("IFNULL","52"),("LOAD","2"),_GET_AXIS,
+        ("LOAD","6"),_GET_AXIS,("IF_ACMPEQ","52"),("ACONST_NULL",),("STORE","2"),("GOTO","56"),
+        ("LOAD","6"),("STORE","2"),("INC","5","1"),("GOTO","9"),("LOAD","2"),("ARETURN",),
+    ]
+    if body != expected:
+        raise ValueError("unrecognized kinetic neighbor query: " + base)
+
+
+def placement_profile(methods, cls):
+    for base,prop,pref,order in (
+            (_OWN,"FACING","getPreferredFacing","directions"),
+            (_HORIZ,"HORIZONTAL_FACING","getPreferredHorizontalFacing","horizontalDirections")):
+        if methods.get((cls,"<type>",base)) is None:
+            continue
+        preferred_source(methods,base,pref,order)
+        typ = f"L{_PROPS}{'DirectionProperty' if prop == 'FACING' else 'Property'};"
+        if (any(t[1:] == (prop,typ) for field in ("<fields>","<mutable-properties>")
+                for t in methods.get((cls,field,"-"),[]))
+                or ("STATIC",prop,typ) not in methods.get((base,"<fields>","-"),[])
+                or methods.get((base,"<clinit>","()V")) != [("STATIC",),
+                    ("GETSTATIC",_PROPS+"BlockStateProperties",prop,f"L{_PROPS}DirectionProperty;"),
+                    ("PUTSTATIC",base,prop,typ),("RETURN",)]):
+            raise ValueError("shadowed placement state: " + cls)
+        own = placement_words(methods.get((cls,"getStateForPlacement",_PLACE),[]),cls,base,prop)
+        override = placement_words(methods.get((cls,pref,_PREF),[]),cls,base,prop)
+        if prop == "HORIZONTAL_FACING" and own == _PLACE_HORIZONTAL and not override:
+            return "HorizontalAway"
+        if prop == "FACING" and placement_words(methods.get((base,"getStateForPlacement",_PLACE),[]),base,base,prop) == _PLACE_BASE:
+            if (own == _PLACE_DELEGATE and not override) or (not own and override == _INVERT_PREF):
+                # The inherited base inverts a preferred side. The thin subclass first
+                # inverts the same side, yielding the same facing as the explicit delegate.
+                return "Toward"
+            if not own and not override:
+                return "Away"
+        break
+    raise ValueError("unsupported kinetic placement override: " + cls)
+
+
+def placement_order(jar, member):
+    """Both the enumerated face order and its upstream library are part of placement."""
+    from port_items import nested_methods
+    owner = "net/createmod/catnip/data/Iterate"
+    methods = nested_methods(jar, member, owner)
+    result = f"[L{_DIR};"
+    initial = methods.get((owner,"<clinit>","()V"),[])
+    for field,source,method in [("directions",_DIR,"values"),("horizontalDirections",owner,"getHorizontals")]:
+        writes = [i for i,x in enumerate(initial) if x == ("PUTSTATIC",owner,field,result)]
+        if len(writes) != 1 or not writes[0] or initial[writes[0]-1] != ("INVOKESTATIC",source,method,"()"+result):
+            raise ValueError("unrecognized kinetic direction order: " + field)
+    if methods.get((owner,"getHorizontals","()"+result)) != [
+            ("STATIC",),("INT","4"),("ARRAY",_DIR),("STORE","0"),("INT","0"),("STORE","1"),
+            ("LOAD","1"),("INT","4"),("IF_ICMPGE","15"),("LOAD","0"),("LOAD","1"),("LOAD","1"),
+            ("INVOKESTATIC",_DIR,"from2DDataValue",f"(I)L{_DIR};"),("AASTORE",),("INC","1","1"),
+            ("GOTO","5"),("LOAD","0"),("ARETURN",)]:
+        raise ValueError("unrecognized horizontal direction order")
+
+
+def placement_index(out, methods, policy):
+    chains = registered_block_chains(methods,policy["owner"],policy["placement"],namespace=policy["namespace"])
+    out.extend(["", "use moddedmc_api::services::create_kinetics::FacingPlacement;", ""])
+    for name,(factory,_) in sorted(chains.items()):
+        variant = placement_profile(methods,kinetic_factory(methods,factory))
+        decl = f"pub(crate) const {name.upper()}_PLACEMENT: FacingPlacement ="
+        value = f"FacingPlacement::{variant};"
+        out.extend([f"{decl} {value}"] if len(decl)+1+len(value) <= 100 else [decl,"    "+value])
+
+
 def stress_module(jar, policy, expected):
     import zipfile
     from port_jar import Release
-    if (not isinstance(policy, dict) or set(policy)-{"helpers","fields","shafts","horizontal_axis","dependency"} != {"owner","source","blocks","namespace"}
+    if (not isinstance(policy, dict) or set(policy)-{"helpers","fields","shafts","horizontal_axis","dependency","placement","direction_order"} != {"owner","source","blocks","namespace"}
             or not isinstance(policy["namespace"],str) or not re.fullmatch(r"[a-z0-9_]+",policy["namespace"])
             or not isinstance(policy["owner"],str) or not re.fullmatch(r"[A-Za-z0-9_$/]+",policy["owner"])):
         raise ValueError("invalid reviewed kinetic registration policy")
     verified_helpers(policy)
+    if ("placement" in policy) != ("direction_order" in policy):
+        raise ValueError("placement needs the released direction-order provider")
     if "shafts" not in policy and ("horizontal_axis" in policy or "dependency" in policy):
         raise ValueError("unused stationary shaft policy")
     release = Release(jar,normalize=False)
     if release.sha256 != expected:
         raise ValueError("release changed while reading kinetic block registrations")
     with zipfile.ZipFile(jar) as archive:
-        methods = release_methods(release,archive)
+        def mode(owner):
+            # Only the trusted inherited neighbor queries need typed INSTANCEOF.
+            return "--typed-tables" if "placement" in policy and owner in (_OWN,_HORIZ) else "--tables"
+        methods = release_methods(release,archive,mode)
         if "dependency" in policy:
             dep = policy["dependency"]
             path, release_dep = material_dependency(jar,dep)
+            if "placement" in policy:
+                placement_order(path,policy["direction_order"])
             with zipfile.ZipFile(path) as peer:
-                methods = material_sources(release,methods,release_dep,release_methods(release_dep,peer),dep["classes"])
+                methods = material_sources(release,methods,release_dep,release_methods(release_dep,peer,mode),dep["classes"])
                 return stress_projection(methods,policy)
+        if "placement" in policy:
+            placement_order(jar,policy["direction_order"])
         return stress_projection(methods,policy)
 
 
@@ -630,6 +771,8 @@ def stress_projection(methods,policy):
     stress_index(out, rows, policy["source"], policy["namespace"])
     if "shafts" in policy:
         shaft_index(out, methods, policy)
+    if "placement" in policy:
+        placement_index(out, methods, policy)
     return ("\n".join(out)+"\n").encode()
 
 
@@ -822,7 +965,8 @@ def release_methods(release, archive, mode="--tables"):
                     raise ValueError("registration class changed")
                 reg = Registrations()
                 reg.classes.extend(struct.pack(">I",len(raw))+raw)
-                self.update(next(method_groups([reg], mode)) if mode else next(method_groups([reg])))
+                dialect = mode(owner) if callable(mode) else mode
+                self.update(next(method_groups([reg], dialect)) if dialect else next(method_groups([reg])))
                 self.loaded.add(owner)
             return super().get(key, fallback)
 

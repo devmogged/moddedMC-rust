@@ -65,6 +65,15 @@ pub static GUARDED_ARCHIVE_TRANSFER: abi::GuardedArchiveTransferV1 =
         compare: compare_archive,
     };
 
+pub static GUARDED_ARCHIVE_TRANSFER_V2: abi::GuardedArchiveTransferV2 =
+    abi::GuardedArchiveTransferV2 {
+        base: abi::GuardedArchiveTransferV1 {
+            size: size_of::<abi::GuardedArchiveTransferV2>(),
+            compare: compare_archive,
+        },
+        compare_pair: compare_archive_pair,
+    };
+
 struct EntityContentStorage<'a, 'w, 'g> {
     entity: LiveEntityStorage<'w, 'g>,
     content: &'a mut dyn Storage,
@@ -1491,6 +1500,77 @@ unsafe extern "C" fn compare_archive(
     guard: *const abi::OutputCellGuard,
     archive: *const abi::OutputArchiveEdit,
 ) -> bool {
+    // SAFETY: descriptors and the world are borrowed through this call.
+    unsafe { compare_archive_guarded(raw, native, moved, insert, guard, None, archive) }
+}
+
+unsafe extern "C" fn compare_archive_pair(
+    raw: WorldRef,
+    native: *const abi::LinkedItemSlot,
+    moved: Str,
+    insert: bool,
+    first: *const abi::OutputCellGuard,
+    second: *const abi::OutputCellGuard,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: caller provides the second descriptor for this synchronous action.
+    let Some(second) = (unsafe { second.as_ref() }) else {
+        return false;
+    };
+    // SAFETY: all descriptors and the world remain borrowed through this call.
+    unsafe { compare_archive_guarded(raw, native, moved, insert, first, Some(second), archive) }
+}
+
+// A paired provider cannot bind an unrelated cell or saved archive to a native
+// slot. The two registered logical halves must agree, face into each other,
+// and belong to the module that registered the existing archive.
+fn reciprocal_bank_guards(
+    a: &abi::OutputCellGuard,
+    b: &abi::OutputCellGuard,
+    key: u64,
+) -> Option<()> {
+    let one = pumpkin_data::content::state(a.state)?;
+    let two = pumpkin_data::content::state(b.state)?;
+    let block = BlockStateId::from_runtime_id(a.state)?;
+    let owner = crate::module(crate::content::owner(block)?)?.id;
+    let archive = saved_data::transfer_key_name(key)?;
+    if archive.split_once(':')?.0 != owner
+        || one.block.id != two.block.id
+        || one.properties.get("type")? != "right"
+        || two.properties.get("type")? != "left"
+        || one.properties.len() != two.properties.len()
+        || one
+            .properties
+            .iter()
+            .any(|(k, v)| !matches!(k, "type" | "waterlogged") && two.properties.get(k) != Some(v))
+    {
+        return None;
+    }
+    reciprocal_positions(one.properties.get("facing")?, a.position, b.position).then_some(())
+}
+
+fn reciprocal_positions(facing: &str, right: Pos, left: Pos) -> bool {
+    let (dx, dz) = match facing {
+        "north" => (-1, 0),
+        "east" => (0, -1),
+        "south" => (1, 0),
+        "west" => (0, 1),
+        _ => return false,
+    };
+    right.y == left.y
+        && right.x.checked_add(dx) == Some(left.x)
+        && right.z.checked_add(dz) == Some(left.z)
+}
+
+unsafe fn compare_archive_guarded(
+    raw: WorldRef,
+    native: *const abi::LinkedItemSlot,
+    moved: Str,
+    insert: bool,
+    guard: *const abi::OutputCellGuard,
+    second: Option<&abi::OutputCellGuard>,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
     // SAFETY: the ABI caller borrows the world and all three descriptors for this call.
     let (Some(world), Some(native), Some(guard), Some(archive)) = (
         unsafe { world(raw) },
@@ -1500,12 +1580,32 @@ unsafe extern "C" fn compare_archive(
     ) else {
         return false;
     };
+    if let Some(second) = second
+        && (!archive.expected_present
+            || reciprocal_bank_guards(guard, second, archive.key).is_none())
+    {
+        return false;
+    }
     let (Some((expected, moved)), Some(guard), Some(archive)) = (
         transfer_stacks(native.expected, moved),
         decode_guard(guard),
         crate::block_output::archive_edit(archive),
     ) else {
         return false;
+    };
+    let second = match second {
+        Some(second) => match decode_guard(second) {
+            Some(cell) => Some(cell),
+            None => return false,
+        },
+        None => None,
+    };
+    let pair;
+    let cells = if let Some(second) = second {
+        pair = [guard, second];
+        pair.as_slice()
+    } else {
+        std::slice::from_ref(&guard)
     };
     settle_native::<3>(
         world,
@@ -1519,7 +1619,7 @@ unsafe extern "C" fn compare_archive(
         } else {
             NativeDelta::Extract(&moved)
         },
-        MixedDestination::GuardedEntities(&[guard]),
+        MixedDestination::GuardedEntities(cells),
         Some(archive),
     )
 }
@@ -1827,5 +1927,36 @@ fn commit_item_edits(world: &World, edits: Vec<Edit>, mut storage: &mut dyn Stor
         TransferOutcome::CommittedPending(_) => {
             saved_data::fail_stop("mixed native item transfer requires recovery")
         }
+    }
+}
+
+#[cfg(test)]
+mod paired_chest_guards {
+    use super::{Pos, reciprocal_positions};
+    #[test]
+    fn each_right_half_faces_its_one_reciprocal_partner() {
+        let right = Pos { x: 4, y: 70, z: 9 };
+        for (facing, x, z) in [
+            ("north", 3, 9),
+            ("east", 4, 8),
+            ("south", 5, 9),
+            ("west", 4, 10),
+        ] {
+            let left = Pos { x, y: 70, z };
+            assert!(reciprocal_positions(facing, right, left));
+            assert!(!reciprocal_positions(facing, left, right));
+            assert!(!reciprocal_positions(facing, right, Pos { y: 69, ..left }));
+        }
+        assert!(!reciprocal_positions(
+            "north",
+            Pos {
+                x: i32::MIN,
+                ..right
+            },
+            Pos {
+                x: i32::MAX,
+                ..right
+            }
+        ));
     }
 }

@@ -1,0 +1,55 @@
+# Paid Survival Wrench: one physical carrier -> one item -> one fresh physical carrier.
+mods target/mods/create.mmc
+start
+steps create-cart-assembler-paid-barrel
+steps create-cart-assembler-restorable-ride
+cmd tp tester 2575.4 101 2568.4
+await 8 \[bot\] teleported to .*2575\.4.*2568\.4
+cmd data merge entity @e[type=minecraft:minecart,tag=cart_candidate,limit=1] {CustomName:"Copper Courier"}
+await-cmd 5 \[I; && data get entity @e[type=minecraft:minecart,tag=cart_candidate,limit=1] UUID
+cmd summon minecraft:pig 2575.4 101 2570.5 {Tags:["cart_wrench_passenger"],NoAI:1b}
+cmd ride @e[tag=cart_wrench_passenger,limit=1] mount @e[tag=cart_candidate,limit=1]
+await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute as @e[tag=cart_wrench_passenger] on vehicle if entity @s[tag=cart_candidate]
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+bot look-at 2575.24 101.32 2570.5
+wait 0.5
+bot use-entity minecraft:minecart 2575.5 101.0625 2570.5 main
+await 5 \[bot\] did: use-entity
+wait 0.4
+await-cmd 8 No items were found && clear tester create:minecart_contraption 0
+await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute as @e[tag=cart_wrench_passenger] on vehicle if entity @s[tag=cart_candidate]
+cmd ride @e[tag=cart_wrench_passenger,limit=1] dismount
+cmd tp @e[tag=cart_wrench_passenger,limit=1] 2566 101 2578
+bot use-entity minecraft:minecart 2575.5 101.0625 2570.5 main
+await-cmd 8 Found 1 matching item && clear tester create:minecart_contraption 0
+await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:1b,id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Copper Courier"}}] if data entity tester Inventory[{Slot:0b,id:"create:wrench",count:1}] unless entity @e[tag=cart_candidate] unless entity @e[type=minecraft:block_display,x=2573,y=102,z=2570,dx=12,dy=3,dz=1] unless entity @e[type=minecraft:item,x=2571,y=101,z=2567,dx=14,dy=4,dz=6,nbt={Item:{id:"create:minecart_contraption"}}] unless entity @e[type=minecraft:item,x=2571,y=101,z=2567,dx=14,dy=4,dz=6,nbt={Item:{id:"minecraft:copper_ingot"}}]
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 8 Found 1 matching item && clear tester create:minecart_contraption 0
+cmd tp tester 2575.4 101 2568.4
+bot hotbar 1
+bot look-at 2575.5 100.99 2569.5
+wait 0.5
+bot use 2575 100 2569 up main 0.5 1.0 0.5
+wait 0.4
+await-cmd 8 Found 1 matching item && clear tester create:minecart_contraption 0
+await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute unless entity @e[type=minecraft:minecart,x=2574,y=101,z=2569,dx=3,dy=2,dz=2] if block 2571 103 2570 minecraft:air
+bot look-at 2575.5 101.07 2570.5
+wait 0.5
+bot use 2575 101 2570 up main 0.5 0.13 0.5
+await-cmd 8 No items were found && clear tester create:minecart_contraption 0
+await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=minecraft:minecart,name="Copper Courier",tag=!cart_candidate,x=2575,y=101,z=2570,dx=1,dy=1,dz=1] unless entity @e[tag=cart_candidate]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2574,y=102,z=2570,dx=3,dy=3,dz=1]
+await-cmd 5 \[I; && data get entity @e[type=minecraft:minecart,name="Copper Courier",limit=1] UUID
+cmd setblock 2575 101 2571 minecraft:redstone_block
+cmd data merge entity @e[type=minecraft:minecart,name="Copper Courier",limit=1] {Motion:[0.4d,0.0d,0.0d]}
+await-cmd 12 \bwrench_returned_original_paid_payload$ && execute if block 2578 102 2570 minecraft:stone if block 2578 103 2570 minecraft:air if block 2581 102 2570 minecraft:slime_block if block 2581 103 2570 minecraft:barrel[facing=up,open=false] if data block 2581 103 2570 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}] unless data block 2581 103 2570 Items[1] if block 2571 103 2570 minecraft:air run say wrench_returned_original_paid_payload
+await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute unless entity @e[type=minecraft:block_display,x=2571,y=102,z=2570,dx=14,dy=3,dz=1] unless entity @e[type=minecraft:item,x=2571,y=101,z=2567,dx=14,dy=4,dz=6,nbt={Item:{id:"create:minecart_contraption"}}] unless entity @e[type=minecraft:item,x=2571,y=101,z=2567,dx=14,dy=4,dz=6,nbt={Item:{id:"minecraft:copper_ingot"}}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

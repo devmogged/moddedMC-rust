@@ -76,5 +76,11 @@
   ],
   "horizontal_axis": [
     "mechanical_press"
-  ]
+  ],
+  "placement": [
+    "creative_motor",
+    "cuckoo_clock",
+    "mysterious_cuckoo_clock"
+  ],
+  "direction_order": "META-INF/jarjar/ponder-neoforge-1.0.82+mc1.21.1.jar"
 }
