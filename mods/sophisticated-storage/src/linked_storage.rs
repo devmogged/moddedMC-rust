@@ -33,7 +33,8 @@ use crate::{
 mod fluid;
 
 pub(crate) use fluid::{
-    FluidView, contents as fluid_contents, is_endpoint as is_fluid_endpoint, use_tank,
+    FluidView, contents as fluid_contents, is_endpoint as is_fluid_endpoint,
+    queue_carried_provider, remove_player as remove_tank_member, use_tank,
 };
 
 const ITEM: &str = "sophisticatedcore:ender_linker";
@@ -115,6 +116,8 @@ impl CarriedPlacement {
 enum Gesture {
     FluidLink,
     FluidContainer,
+    CarriedFluid,
+    CarriedProvider(u8),
     Linker,
     Tier,
     ControllerTier,
@@ -182,6 +185,9 @@ struct Bank<P = &'static Storage> {
 
 #[derive(Clone, PartialEq, Eq)]
 struct Endpoint {
+    // Only a successful paid Tank break can issue a carried member. Retain the
+    // last ordinary dimension/address so earlier placed-only saves can re-place it.
+    carried: bool,
     dimension: String,
     position: [i32; 3],
     // Both paid cells belong to this address. If the secondary endpoint splits,
@@ -192,6 +198,7 @@ struct Endpoint {
 impl Endpoint {
     fn at(world: World<'_>, position: Pos) -> Option<Self> {
         Some(Self {
+            carried: false,
             dimension: world.dimension_id()?.into(),
             position: [position.x, position.y, position.z],
             partner: None,
@@ -224,6 +231,11 @@ impl Endpoint {
             return None;
         };
         Some(Self {
+            carried: match fields.get("Carried") {
+                None | Some(Value::Byte(0)) => false,
+                Some(Value::Byte(1)) if !fields.contains_key("Partner") => true,
+                _ => return None,
+            },
             dimension: if wide {
                 dimension.strip_prefix(WIDE_DIM)?.to_owned()
             } else {
@@ -249,6 +261,9 @@ impl Endpoint {
             ("Dimension".into(), Value::String(dimension)),
             ("Position".into(), Value::IntArray(position)),
         ]);
+        if self.carried {
+            fields.insert("Carried".into(), Value::Byte(1));
+        }
         if let Some(other) = self.partner {
             fields.insert(
                 "Partner".into(),
@@ -1067,11 +1082,28 @@ fn queue(
     raw: Vec<u8>,
     linked_targets: Vec<TierTarget>,
 ) -> Option<()> {
-    let actor = event.player?;
-    if !actor.may_build() || !in_reach(actor, event.position) {
+    queue_at(
+        (event.world, event.player?, event.main_hand),
+        event.position,
+        snapshot,
+        gesture,
+        raw,
+        linked_targets,
+    )
+}
+
+fn queue_at(
+    (world, actor, main_hand): (World<'_>, Entity<'_>, bool),
+    position: Pos,
+    snapshot: &EntitySnapshot,
+    gesture: Gesture,
+    raw: Vec<u8>,
+    linked_targets: Vec<TierTarget>,
+) -> Option<()> {
+    if !actor.may_build() || !in_reach(actor, position) {
         return None;
     }
-    let slot = if event.main_hand {
+    let slot = if main_hand {
         u8::try_from(actor.player_selected_slot()?)
             .ok()
             .filter(|slot| *slot < 9)?
@@ -1082,14 +1114,14 @@ fn queue(
         gesture,
         linked_targets,
         uuid: mobs::require().ok()?.uuid(actor)?,
-        position: event.position,
+        position,
         state: snapshot.state,
         incarnation: snapshot.incarnation,
         slot,
         raw,
     };
     let mut pending = REQUESTS.try_lock().ok()?;
-    let queue = pending.entry((event.world.id(), actor.id())).or_default();
+    let queue = pending.entry((world.id(), actor.id())).or_default();
     if matches!(gesture, Gesture::Limited(_)) {
         // Preserve the first and second native click even if both arrived
         // before the next content tick. Normal clients need no longer queue.
@@ -1141,7 +1173,11 @@ pub(crate) fn tick(world: World<'_>) {
                 let completed = establish(world, actor, request).is_some();
                 let message = match (gesture, completed) {
                     (
-                        Gesture::Limited(_) | Gesture::ControllerTier | Gesture::FluidContainer,
+                        Gesture::Limited(_)
+                        | Gesture::ControllerTier
+                        | Gesture::FluidContainer
+                        | Gesture::CarriedFluid
+                        | Gesture::CarriedProvider(_),
                         _,
                     ) => {
                         continue;
@@ -1243,7 +1279,13 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
     let hand_now = actor
         .player_inventory_stack(u32::from(slot))
         .unwrap_or_default();
-    if matches!(gesture, Gesture::FluidLink | Gesture::FluidContainer) {
+    if matches!(
+        gesture,
+        Gesture::FluidLink
+            | Gesture::FluidContainer
+            | Gesture::CarriedFluid
+            | Gesture::CarriedProvider(_)
+    ) {
         return fluid::apply(
             world,
             actor,

@@ -125,7 +125,111 @@ def collect(release, items, blocks, review, *, policy=None):
     return result
 
 
+# Direct membership in the original 1.20.1 furnace table, not every wooden item.
+# Legacy ForgeHooks resolves its vanilla fallback from AbstractFurnaceBlockEntity.getFuel().
+WOOD_1201 = dict(wooden_doors=200, wooden_trapdoors=300, fence_gates=300, wooden_fences=300,
+                 planks=300, wooden_stairs=300, wooden_slabs=150, wooden_buttons=100,
+                 wooden_pressure_plates=300, signs=200, hanging_signs=800)
+
+
+def literal_members(release, name, *, optional=False):
+    path = f"minecraft/tags/item/{name}.json"
+    if optional and path not in release.data and path not in release.issues:
+        return set()
+    rec = release.data.get(path)
+    if path in release.issues or not rec or not isinstance(rec[0], dict):
+        raise ValueError(f"missing or invalid fuel tag: {path}")
+    value = rec[0]
+    if (value.keys() - {"values", "replace"} or value.get("replace", False) is not False
+            or not isinstance(value.get("values"), list)):
+        raise ValueError(f"review non-additive fuel tag: {path}")
+    # Nested/optional/foreign lookups are intentionally not approximated.
+    return {item(key) for key in value["values"]}
+
+
+def fuel_loader(jar_path, namespace, mode):
+    """The 1.20.1 vanilla tag table does not apply to arbitrary data packs."""
+    import tomllib
+    with zipfile.ZipFile(jar_path) as jar:
+        neo = mode in {"neoforge_map", "registrate_items"}
+        path = "META-INF/neoforge.mods.toml" if neo else "META-INF/mods.toml"
+        def small(name):
+            infos = [f for f in jar.infolist() if f.filename == name]
+            if len(infos) != 1 or infos[0].file_size > 1 << 20:
+                raise ValueError("missing or ambiguous fuel loader metadata: " + name)
+            return jar.read(infos[0])
+        meta = tomllib.loads(small(path).decode("utf-8-sig"))
+        if meta.get("modLoader") != "javafml" or not any(
+                r.get("modId") == namespace for r in meta.get("mods", []) if isinstance(r,dict)):
+            raise ValueError("fuel loader does not declare " + namespace)
+        if not neo:
+            pack = decode(small("pack.mcmeta"), "pack.mcmeta")[0].get("pack", {})
+            deps = meta.get("dependencies", {}).get(namespace, [])
+            if (pack.get("forge:data_pack_format",pack.get("pack_format")) != 15
+                    or not any(d.get("modId") == "forge" and d.get("mandatory") is True
+                               and d.get("versionRange","").startswith("[47.") for d in deps)):
+                raise ValueError("expected a Forge 47 / 1.20.1 data release")
+
+
+def released_fuels(release, policy):
+    namespace = policy.get("namespace")
+    if (set(policy) - {"namespace","item_fuels","release_fuels","held_above_u16"}
+            or not isinstance(namespace,str) or namespace == "minecraft"):
+        raise ValueError("expected fuel policy for a declared mod")
+    sources = policy["release_fuels"]
+    if not isinstance(sources,dict) or len(sources) != 1:
+        raise ValueError("expected one reviewed fuel authority")
+    mode, rules = next(iter(sources.items()))
+    fuel_loader(release.source_path, namespace, mode)
+    if mode == "neoforge_map":
+        if rules != FUEL or rules not in release.data or rules in release.issues:
+            raise ValueError("missing unconditional NeoForge furnace fuel map")
+        values, excluded = entries(release, rules, set())
+        values = {k: v.get("burn_time") if isinstance(v,dict) and set(v)=={"burn_time"} else v
+                  for k,v in values.items()}
+    elif mode == "forge_1_20_1_item_tags":
+        if not isinstance(rules,list) or not rules or not set(rules) <= WOOD_1201.keys() or len(set(rules)) != len(rules):
+            raise ValueError("review original vanilla fuel tag")
+        values, excluded = {}, []
+        nonflammable = literal_members(release, "non_flammable_wood", optional=True)
+        for tag in rules:
+            for key in sorted(literal_members(release, tag) - nonflammable):
+                if key in values and values[key] != WOOD_1201[tag]:
+                    raise ValueError("overlapping released fuel tags")
+                values[key] = WOOD_1201[tag]
+    elif mode == "registrate_items":
+        from port_registrate import item_burn_times
+        values, excluded = item_burn_times(release, namespace, rules), []
+    else:
+        raise ValueError("unknown item fuel authority")
+    standalone = policy.get("item_fuels",[])
+    held = policy.get("held_above_u16",[])
+    if (not isinstance(held,list) or not isinstance(standalone,list)
+            or any(not isinstance(key,str) for key in [*standalone,*held])
+            or len(standalone)!=len(set(standalone)) or len(held)!=len(set(held))
+            or not set(standalone) <= values.keys()):
+        raise ValueError("expected distinct reviewed standalone and held fuels")
+    actual_held = set()
+    result = dict(compost={}, item_fuels={}, block_fuels={}, excluded=excluded)
+    for key, ticks in sorted(values.items()):
+        if (item(key).split(":")[0] != namespace or type(ticks) is not int or not 1 <= ticks <= 2**31-1):
+            raise ValueError("invalid owned fuel: " + key)
+        if ticks > 65535:
+            actual_held.add(key)
+            continue
+        ns, name = key.split(":")
+        is_block = ("assets",f"assets/{ns}/blockstates/{name}.json") in release.hashes
+        if is_block == (key in standalone):
+            raise ValueError("missing or misclassified item/block fuel: " + key)
+        result["block_fuels" if is_block else "item_fuels"][key] = ticks
+    if actual_held != set(held) or not (result["item_fuels"] or result["block_fuels"]):
+        raise ValueError("review missing, admitted or newly oversized furnace fuel")
+    return result
+
+
 def reviewed(release, policy):
+    if isinstance(policy,dict) and "release_fuels" in policy:
+        return released_fuels(release, policy)
     review = []
     maps = collect(release, (), (), review, policy=policy)
     if review:
@@ -148,10 +252,14 @@ def module(maps, *, standalone=False):
         if not maps[field]:
             continue
         needs.append(f"    items::require_{interface}()?;")
-        body += [f"    let api = items::require_{interface}().map_err(|_| RegistrationError::InvalidDefinition)?;",
-                 "    for (key, value) in ["]
-        body.extend(f'        ("{key}", {value}),' for key, value in maps[field].items())
-        body.append("    ] {")
+        body.append(f"    let api = items::require_{interface}().map_err(|_| RegistrationError::InvalidDefinition)?;")
+        if len(maps[field]) == 1:
+            (key, value), = maps[field].items()
+            body += ["    {", f'        let (key, value) = ("{key}", {value});']
+        else:
+            body.append("    for (key, value) in [")
+            body.extend(f'        ("{key}", {value}),' for key, value in maps[field].items())
+            body.append("    ] {")
         if field == "compost":
             body.append("        api.register(registry, key, value)?;")
         else:
@@ -199,7 +307,9 @@ def steps(maps):
                 if kind == "excluded":
                     condition = f'if block {pos} minecraft:furnace[lit=false] if data block {pos} Items[{{Slot:1b,id:"{key}"}}]'
                 else:
-                    condition = f"if data block {pos} {{lit_total_time:{value}s}} unless data block {pos} Items[{{Slot:1b}}]"
+                    # The native 16-bit counter is stored as signed NBT Short.
+                    saved = value if value <= 32767 else value - 65536
+                    condition = f"if data block {pos} {{lit_total_time:{saved}s}} unless data block {pos} Items[{{Slot:1b}}]"
             checks.extend([label, f"await-cmd 3 ^Test passed$ && execute {condition}"])
         yield from sprint(24)
         yield from checks
