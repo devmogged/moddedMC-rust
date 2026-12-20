@@ -182,7 +182,11 @@ expect entity data: -0\.0*[1-9][0-9]*f$
 # Look across the track at the very same moving body, not through the tall
 # receiver column on the other side. The camera does not move the train.
 cmd execute at @e[type=minecraft:block_display,tag=rear_grade_dropper,limit=1] run tp TestClient ~3 ~4 ~-11 facing entity @e[type=minecraft:block_display,tag=rear_grade_dropper,limit=1]
-client-step 4 wait_ticks {"ticks":4}
+client wait_ticks {"ticks":25}
+cmd data get entity @e[type=minecraft:block_display,tag=rear_grade_dropper,limit=1] Pos
+client assert_display_mesh {"pos":[2432,100,2449],"model":"create:moddedmc/parts/standard_curve/tie","carrier_model":"create:moddedmc/parts/standard_curve/span","count":11,"layers":[{"texture":"create:textures/block/standard_track.png","quads":6,"full_bright":false},{"texture":"create:textures/block/standard_track_mip.png","quads":4,"full_bright":false}]}
+client assert_display_mesh {"pos":[2432,100,2449],"model":"create:moddedmc/parts/standard_curve/left","carrier_model":"create:moddedmc/parts/standard_curve/span","count":11,"layers":[{"texture":"create:textures/block/standard_track.png","quads":8,"full_bright":false}]}
+client assert_display_mesh {"pos":[2432,100,2449],"model":"create:moddedmc/parts/standard_curve/right","carrier_model":"create:moddedmc/parts/standard_curve/span","count":11,"layers":[{"texture":"create:textures/block/standard_track.png","quads":8,"full_bright":false}]}
 client screenshot {"name":"off-center-dropper-on-the-four-block-climb"}
 tick 240
 cmd station 2412 104 2450
