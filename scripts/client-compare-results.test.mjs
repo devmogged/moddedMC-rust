@@ -131,7 +131,8 @@ function peerComparison(t, alter = steps => ({ steps })) {
 test('client comparison counts successful peer joins and actions as executable lines', t => {
   const report = peerComparison(t);
   assert.deepEqual(report.errors, ['No paired screenshots']);
-  assert.deepEqual(report.comparisons.map(({ command, match }) => [command, match]), [['assert_model', true]]);
+  assert.deepEqual(report.comparisons.map(({ command, match }) => [command, match]),
+    [['join', true], ['assert_model', true]]);
 });
 
 test('client comparison rejects missing or duplicate peer lines even when both reports agree', t => {

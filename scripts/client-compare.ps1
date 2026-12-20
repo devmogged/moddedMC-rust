@@ -182,7 +182,7 @@ if ($native.status -ne 'PASS' -or $java.status -ne 'PASS') {
 if (@($native.steps).Count -ne @($java.steps).Count) { $errors += 'Step counts differ' }
 $expectedLines = @()
 for ($i=0; $i -lt $scenarioLines.Count; $i++) {
-    if ($scenarioLines[$i].Trim() -match '^(start|stop|restart|cmd|probe|expect|tick|client|client-step|live|freeze)(?:\s|$)') { $expectedLines += ($i+1) }
+    if ($scenarioLines[$i].Trim() -match '^(start|stop|restart|cmd|probe|expect|tick|bot|client|client-step|live|freeze)(?:\s|$)') { $expectedLines += ($i+1) }
 }
 if ((@($native.steps.line) -join ',') -ne ($expectedLines -join ',') -or (@($java.steps.line) -join ',') -ne ($expectedLines -join ',')) { $errors += 'Reports do not cover every executable scenario line exactly once' }
 $limit = [Math]::Min(@($native.steps).Count,@($java.steps).Count)
