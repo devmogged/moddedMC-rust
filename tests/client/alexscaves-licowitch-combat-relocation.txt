@@ -15,12 +15,19 @@ cmd fill 1025 215 1025 1054 215 1038 minecraft:smooth_stone
 cmd fill 1026 216 1026 1053 235 1037 minecraft:air
 cmd fill 1040 215 1025 1040 233 1038 minecraft:stone
 cmd fill 1040 217 1026 1040 217 1037 minecraft:air
+# A low open-top yard keeps actual combat knockback from moving the quarry
+# past the observed side while leaving the original eye ray and body cell clear.
+cmd fill 1041 216 1029 1041 216 1033 minecraft:stone
+cmd fill 1047 216 1029 1047 216 1033 minecraft:stone
+cmd fill 1042 216 1029 1046 216 1029 minecraft:stone
+cmd fill 1042 216 1033 1046 216 1033 minecraft:stone
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd tp TestClient 1044.5 216 1031.5 90 0
 client wait_position {"pos":[1044.5,216,1031.5],"tolerance":0.2}
 client wait_chunks
 cmd attribute TestClient minecraft:max_health base set 100
+cmd attribute TestClient minecraft:knockback_resistance base set 1
 cmd effect give TestClient minecraft:instant_health 1 6 true
 tick 1
 cmd summon alexscaves:licowitch 1035.5 216 1031.5 {PersistenceRequired:1b,Tags:["relocating_licowitch"]}
@@ -30,7 +37,11 @@ expect ^Test passed\. Count: 1$
 client look_at {"pos":[1038.5,217.5,1031.5]}
 client screenshot {"name":"licowitch-remains-beyond-the-stone-eye-slit"}
 tick 225
-cmd execute if entity @e[tag=relocating_licowitch,x=1042,y=215,z=1025,dx=10,dy=4,dz=13]
+cmd data get entity TestClient Pos
+cmd data get entity @e[tag=relocating_licowitch,limit=1] Pos
+cmd data get entity @e[tag=relocating_licowitch,limit=1] data."alexscaves:licowitch_teleport_cooldown"
+expect following entity data: \[B;
+cmd execute if entity @e[tag=relocating_licowitch,x=1041,y=215,z=1025,dx=12,dy=4,dz=13]
 expect ^Test passed\. Count: 1$
 cmd execute if block 1040 216 1031 minecraft:stone if block 1040 218 1031 minecraft:stone
 expect ^Test passed$
