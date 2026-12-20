@@ -142,7 +142,11 @@ expect ^Test passed$
 tick 260
 cmd station -6 151 1
 expect Docked Carriages=1 WheelPoints=2 Schedule complete$
-cmd execute if block 4 154 3 minecraft:oak_slab[waterlogged=false] if block 3 154 3 minecraft:oak_slab[waterlogged=false] if data block 2 153 3 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}]} if data block -2 153 3 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}]} unless data block 0 153 3 Items[{id:"minecraft:copper_ingot"}]
+cmd execute if block 4 154 3 minecraft:oak_slab[type=bottom,waterlogged=true]
+expect ^Test passed$
+cmd execute if block 3 154 3 minecraft:oak_slab[type=bottom,waterlogged=false]
+expect ^Test passed$
+cmd execute if data block 2 153 3 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}]} if data block -2 153 3 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}]} unless data block 0 153 3 Items[{id:"minecraft:copper_ingot"}]
 expect ^Test passed$
 client disconnect
 restart
@@ -151,6 +155,8 @@ client wait_resource_pack
 client wait_chunks
 cmd station -6 151 1
 expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd execute if block 4 154 3 minecraft:oak_slab[type=bottom,waterlogged=true] if block 3 154 3 minecraft:oak_slab[type=bottom,waterlogged=false]
+expect ^Test passed$
 cmd execute if block 1 153 3 minecraft:chest[type=left] unless data block 1 153 3 Items[0] if data block 1 153 4 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:617L}
 expect ^Test passed$
 cmd execute if entity @e[type=minecraft:item,x=-4,y=151,z=4,distance=..7,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}}]

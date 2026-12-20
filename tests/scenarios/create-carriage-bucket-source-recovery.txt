@@ -1,0 +1,55 @@
+# The first visit fills from a wet slab. The next empties that bucket into a distinct dry slab.
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-mounted-actors/server.toml create/server.toml
+start
+steps create-track-and-bogey
+cmd setblock 2450 102 2450 minecraft:slime_block
+cmd setblock 2450 102 2451 minecraft:dispenser[facing=south,triggered=false]
+cmd item replace block 2450 102 2451 container.6 with minecraft:bucket[minecraft:custom_data={WaterFare:31}] 2
+steps create-assemble-train
+await-cmd 8 ^Test passed$ && execute if block 2450 102 2451 minecraft:air
+# The first two real outlet visits each have a supported action: the newly
+# filled bucket is eligible on visit two, the single tagged empty is not.
+cmd setblock 2450 102 2452 minecraft:oak_slab[type=bottom,waterlogged=true]
+cmd setblock 2449 102 2452 minecraft:oak_slab[type=bottom,waterlogged=false]
+await-cmd 8 ^Test passed$ && execute if block 2450 102 2452 minecraft:oak_slab[type=bottom,waterlogged=true] if block 2449 102 2452 minecraft:oak_slab[type=bottom,waterlogged=false]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schedule
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot hotbar 0
+bot use 2440 100 2450
+await 8 Destination selected
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await-cmd 22 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 8 ^Test passed$ && execute if block 2450 102 2452 minecraft:oak_slab[type=bottom,waterlogged=false]
+await-cmd 8 ^Test passed$ && execute if block 2449 102 2452 minecraft:oak_slab[type=bottom,waterlogged=true]
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+bot hotbar 8
+bot input sneak
+wait 0.5
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 \bfree_hand_for_unloading$ && execute unless data entity tester Inventory[{Slot:7b}] run say free_hand_for_unloading
+bot hotbar 7
+wait 0.5
+bot use 2440 100 2450
+await-cmd 10 ^Track Station targets 2439 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
+bot input none
+await-cmd 8 ^Test passed$ && execute if block 2440 102 2451 minecraft:dispenser[facing=south] if data block 2440 102 2451 {Items:[{Slot:6b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WaterFare:31}}},{Slot:0b,id:"minecraft:bucket",count:1}]} unless data block 2440 102 2451 Items[{id:"minecraft:water_bucket"}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=2445,y=102,z=2452,distance=..12,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,x=2445,y=102,z=2452,distance=..12,nbt={Item:{id:"minecraft:water_bucket"}}]
+await-cmd 8 ^Test passed$ && execute if block 2450 102 2452 minecraft:oak_slab[type=bottom,waterlogged=false]
+await-cmd 8 ^Test passed$ && execute if block 2449 102 2452 minecraft:oak_slab[type=bottom,waterlogged=true]
+bot quit
+stop
+reject-log (?i)panicked|could not save
