@@ -1428,7 +1428,7 @@ pub(crate) fn menu_click(player: &moddedmc_api::Player<'_>, action: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Groups, Selection};
+    use super::{ArmyOrder, Groups, Member, Selection};
 
     #[test]
     fn chained_group_merge_keeps_owner_scoped_aliases_on_reload() {
@@ -1462,5 +1462,59 @@ mod tests {
                 .is_none()
         );
         assert_eq!(serde_json::to_vec(&reloaded).unwrap(), bytes);
+    }
+
+    #[test]
+    fn delayed_member_orders_reload_without_admitting_stale_ownership() {
+        let original = Member {
+            owner: [17; 16],
+            epoch: 23,
+            dimension: "minecraft:overworld".to_owned(),
+            group: [1; 16],
+            previous_group: None,
+            orders: [None; 3],
+            dismiss_keep_team: None,
+            formation_index: None,
+            ignores_orders: false,
+        };
+        let mut pending = original.clone();
+        pending.move_to([2; 16]);
+        pending.move_to([3; 16]);
+        pending.queue(ArmyOrder::Move([8, 64, -8]));
+        pending.queue(ArmyOrder::Aggression(1));
+        pending.queue(ArmyOrder::Shield(true));
+        pending.queue(ArmyOrder::Move([16, 64, -16]));
+
+        let key = crate::unit_counts::id([97; 16]);
+        let mut groups = Groups::default();
+        groups.members.insert(key.clone(), pending);
+        let bytes = serde_json::to_vec(&groups).unwrap();
+        let reloaded: Groups = serde_json::from_slice(&bytes).unwrap();
+        let member = reloaded.members.get(&key).unwrap();
+
+        assert_eq!(member.group, [3; 16]);
+        assert_eq!(member.previous_group, Some(original.group));
+        assert_eq!(
+            member.orders,
+            [
+                Some(ArmyOrder::Aggression(1)),
+                Some(ArmyOrder::Shield(true)),
+                Some(ArmyOrder::Move([16, 64, -16])),
+            ]
+        );
+        assert!(member.matches(&original));
+        let mut candidate = original.clone();
+        candidate.group = [3; 16];
+        assert!(member.matches(&candidate));
+        for group in [[2; 16], [4; 16]] {
+            candidate.group = group;
+            assert!(!member.matches(&candidate));
+        }
+        candidate.group = original.group;
+        candidate.epoch += 1;
+        assert!(!member.matches(&candidate));
+        candidate.epoch = original.epoch;
+        candidate.owner = [29; 16];
+        assert!(!member.matches(&candidate));
     }
 }
