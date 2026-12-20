@@ -98,6 +98,15 @@ pub(crate) fn use_tank(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         }
         return Some(BlockUseResult::Consume);
     }
+    if marked && id.and_then(tiers::upgrade_path).is_some() {
+        if let (Some(raw), Some(held)) = (raw.as_deref(), &item)
+            && let Some(tiers::Attempt::Refused(reason)) =
+                tier_tank(event, event.position, &cell, raw, held)
+        {
+            tiers::feedback(event, &reason);
+        }
+        return Some(BlockUseResult::Consume);
+    }
     let gesture = if id == Some(ITEM) {
         Gesture::FluidLink
     } else if item
@@ -132,6 +141,67 @@ pub(crate) fn use_tank(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     } else {
         BlockUseResult::Fail
     })
+}
+
+/// Both the clicked primary and the Controller's eligible network member
+/// settle the kit, physical tier, and shared contents in one block-use decision.
+pub(crate) fn tier_tank(
+    event: &UseBlock<'_>,
+    pos: Pos,
+    cell: &EntitySnapshot,
+    raw: &[u8],
+    held: &Compound,
+) -> Option<tiers::Attempt> {
+    let kit = filters::item_id(held)?;
+    tiers::upgrade_path(kit)?;
+    let actor = event.player?;
+    let mode = mobs::require().ok()?.game_mode(actor)?;
+    if !actor.may_build()
+        || !matches!((event.creative, mode), (false, 0) | (true, 1))
+        || !crate::within_storage_reach(&actor.as_player()?, event.position)
+    {
+        return Some(tiers::Attempt::NotApplied);
+    }
+    let mut view = FluidView::load(event.world, pos, &cell.nbt)?;
+    if !view.is_primary() {
+        return Some(tiers::Attempt::NotApplied);
+    }
+    let bank = view.archive.banks.get_mut(&view.marker.group)?;
+    let upgraded = tanks::linked_tier(cell, bank.profile, &bank.data, kit)?;
+    let slot = if event.main_hand {
+        actor.player_selected_slot()?
+    } else {
+        40
+    };
+    let next_hand = tiers::paid_hand(raw, held.clone(), 1, event.creative)?;
+    bank.profile = upgraded.id;
+    bank.data = upgraded.data;
+    let after = view.archive.encode()?;
+    let committed = multi_entity_cas::require_player_replacement()
+        .ok()?
+        .replace(
+            event.world,
+            actor,
+            &[SlotEdit {
+                slot,
+                expected: raw,
+                replacement: &next_hand,
+            }],
+            &[block_output::CellEdit {
+                position: pos,
+                state: cell.state,
+                incarnation: cell.incarnation,
+                expected: Some(&cell.nbt),
+                replacement_state: upgraded.state,
+                replacement: Some(&upgraded.shell),
+            }],
+            Some(view.edit(&after)),
+        );
+    if !committed {
+        return Some(tiers::Attempt::NotApplied);
+    }
+    view.refresh(event.world);
+    Some(tiers::Attempt::Applied)
 }
 
 #[derive(Clone, Copy)]
