@@ -1,8 +1,10 @@
 """A final component holder does not prove a unique registration ID."""
+import unittest
 import zipfile
 
 import port_factories
-from port_factory_components import TYPE
+from port_factory_components import ROOT, TYPE
+from port_factory_named_sources import DEFERRED, NEO, REGISTER, REGISTRY, STRING, SUPPLIER, literal_registration_sites
 from port_test_fixture import JavaFixture
 
 
@@ -32,7 +34,10 @@ class ComponentFactoryLiteralIds(JavaFixture):
                 import net.minecraft.core.registries.BuiltInRegistries;
                 public class Components {
                     interface Api { Names create(Registry registry, String namespace); }
-                    interface Names { Entry register(String id, Supplier<DataComponentType> supplier); }
+                    interface Names {
+                        Entry register(String id, Supplier<DataComponentType> supplier);
+                        Entry lookup(String id, Supplier<DataComponentType> supplier);
+                    }
                     interface Entry {}
                     static final Codec CODEC = null;
                     static Api api = null;
@@ -50,6 +55,7 @@ class ComponentFactoryLiteralIds(JavaFixture):
                     static {
                         COMPONENTS.register("discarded", Components::unresolved);
                         COMPONENTS.register("opaque", UNREAD_SUPPLIER);
+                        COMPONENTS.lookup("unique", UNREAD_SUPPLIER);
                     }
                     static DataComponentType unresolved() { throw new AssertionError("not executed"); }
                 }""",
@@ -64,3 +70,20 @@ class ComponentFactoryLiteralIds(JavaFixture):
         self.assertEqual(by_id["fixture:unique"]["field"][1], "UNIQUE")
         self.assertEqual(by_id["other:discarded"]["field"][1], "OTHER")
         self.assertEqual(by_id["fixture:unique"]["codecs"]["persistent"]["field"][1], "CODEC")
+
+class DeferredLiteralIds(unittest.TestCase):
+    def test_counts_discarded_deferred_fixture_site_without_a_supplier_body(self):
+        owner = "fixture/Deferred"
+        caller = (owner, "<clinit>", "()V")
+        root = (owner, "COMPONENTS", DEFERRED)
+        methods = {
+            (owner, "<fields>", "-"): [("STATIC", "COMPONENTS", DEFERRED)],
+            caller: [("STATIC",), ROOT, ("STRING", "fixture"),
+                     ("INVOKESTATIC", NEO, "create", f"({REGISTRY}{STRING}){DEFERRED}"),
+                     ("PUTSTATIC", *root), ("GETSTATIC", *root), ("STRING", "direct"),
+                     ("GETSTATIC", owner, "UNRESOLVED", SUPPLIER),
+                     ("INVOKEVIRTUAL", *REGISTER), ("POP",), ("RETURN",)],
+        }
+        self.assertEqual(list(literal_registration_sites(methods, {}, ROOT, deferred=True)),
+                         [(caller, 6, "fixture:direct")])
+        self.assertEqual(list(literal_registration_sites(methods, {}, ROOT)), [])
