@@ -216,6 +216,7 @@ bot expect slot 19 minecraft:white_wool 1
 bot inventory-click 53 left
 bot expect inventory-within 7 slot 10 minecraft:light_blue_wool 1
 bot expect slot 19 minecraft:yellow_wool 1
+await 20 \[bot\] did: expect slot 19 minecraft:yellow_wool 1
 bot inventory-close
 await-cmd 6 ^Test passed$ && execute if data block 1026 100 1024 refinedstorage_storage_block.items[35] unless data block 1025 100 1026 refinedstorage_autocrafting.tasks[0]
 reject (?i)panicked|Autocrafter task progress could not be saved|\[bot\] error:
