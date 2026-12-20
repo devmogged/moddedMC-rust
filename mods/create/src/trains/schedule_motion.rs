@@ -7,6 +7,8 @@ pub(super) fn advance(train: &mut Train, speed: f64, stop: f64, turn: f64, braki
     if stop <= 0.0 {
         return 0.0;
     }
+    // Navigation.tick adds a quarter block to its *speed calculation*, not
+    // to the legal travel distance. The caller still clips movement to stop.
     let distance = stop + 0.25;
     // The last short step clamps to the stop before going through the fuel
     // wrapper. A stationary train cannot creep just because its limits are zero.
