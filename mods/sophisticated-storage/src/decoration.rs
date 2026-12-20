@@ -530,6 +530,7 @@ mod sleeping {
     use super::*;
 
     pub(super) const ITEM: &str = "sophisticatedbackpacks:sleeping_upgrade";
+    pub(super) const PREVIEW: &str = "sophisticatedbackpacks:sleeping_bag_preview";
     const COLOR: &str = "sophisticatedbackpacks:sleeping_bag_color";
     const DEPLOYMENT: &str = "sophisticatedbackpacks:sleeping_bag_deployment";
     // The Backpacks port uses the same default when it unfolds an unpainted bag.
@@ -545,6 +546,16 @@ mod sleeping {
             Some(Value::Int(rgb)) => Some(rgb & 0x00ff_ffff),
             _ => None,
         }
+    }
+
+    pub(super) fn preview_stack(rgb: i32) -> Option<Vec<u8>> {
+        let argb = rgb | 0xff00_0000_u32 as i32;
+        let stack = fastnbt::nbt!({
+            "id": PREVIEW,
+            "count": 1i32,
+            "components": { "minecraft:custom_model_data": { "colors": [argb] } }
+        });
+        fastnbt::to_bytes(&stack).ok()
     }
 
     pub(super) fn finish(
@@ -662,7 +673,7 @@ fn access(inv: &Inventory) -> [Access; SLOTS] {
     out
 }
 
-fn projection(inv: &Inventory, _sleeping_preview_registered: bool) -> Option<Vec<Option<Vec<u8>>>> {
+fn projection(inv: &Inventory, sleeping_preview_registered: bool) -> Option<Vec<Option<Vec<u8>>>> {
     let mut out = vec![None; SLOTS];
     for (slot, stack) in PHYSICAL_SLOTS
         .into_iter()
@@ -685,9 +696,17 @@ fn projection(inv: &Inventory, _sleeping_preview_registered: bool) -> Option<Vec
         },
     )?);
     if let Some(item) = sleeping_workpiece(inv) {
-        out[FACE_MODE] = None;
+        let original = sleeping::color(&item);
+        out[FACE_MODE] = if sleeping_preview_registered {
+            original.and_then(|original| {
+                let selected = colors(inv.entity_data(), SELECTION)?[0];
+                sleeping::preview_stack(if selected == NO_TINT { original } else { selected })
+            })
+        } else {
+            None
+        };
         out[ACCENT..ACCENT + DYES.len()].fill(None);
-        if sleeping::color(&item).is_none() {
+        if original.is_none() {
             out[MAIN..MAIN + DYES.len()].fill(None);
         }
     } else if faces {
@@ -733,7 +752,8 @@ fn open(world: World<'_>, player: &Player<'_>, target: Target) -> Option<()> {
         return None;
     }
     let (saved, inv) = target.read(world)?;
-    let stacks = projection(&inv, false)?;
+    let preview_registered = api.stacks.registry_id(sleeping::PREVIEW).is_some();
+    let stacks = projection(&inv, preview_registered)?;
     if api.menus.is_open(world, menu, id)
         && observed(world, id).is_some_and(|old| !same_as_displayed(&old, &saved))
     {
@@ -902,7 +922,8 @@ fn refresh(world: World<'_>, id: u64) -> Option<()> {
         return None;
     }
     let (saved, inv) = view.target.read(world)?;
-    let stacks = projection(&inv, false)?;
+    let preview_registered = api.stacks.registry_id(sleeping::PREVIEW).is_some();
+    let stacks = projection(&inv, preview_registered)?;
     if !api
         .menus
         .mutate(world, menu, id, &access(&inv), &stacks, || {
