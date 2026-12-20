@@ -31,19 +31,19 @@ expect ^Test passed$
 cmd item replace entity TestClient hotbar.1 with sophisticatedcore:ender_linker
 client camera {"pos":[4.5,75,5.5],"yaw":0,"pitch":23}
 client look_at {"pos":[4.5,75.5,8.1]}
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:xp_pump_upgrade[minecraft:custom_data={CampPump:19}]
+client hotbar_select {"slot":2}
+client-step 24 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] if data block 4 75 8 UpgradeItems[{id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{CampPump:19}}}] unless data block 12 75 8 UpgradeItems[]
+expect ^Test passed$
 client hotbar_select {"slot":1}
 client-step 24 use {"ticks":1}
-cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data block 4 75 8 tankFluid.Group
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data block 4 75 8 tankFluid.Group unless data block 4 75 8 UpgradeItems[]
 expect ^Test passed$
 client camera {"pos":[12.5,75,5.5],"yaw":0,"pitch":23}
 client look_at {"pos":[12.5,75.5,8.1]}
 client-step 24 use {"ticks":1}
 cmd execute unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] if data block 12 75 8 tankFluid.Member
-expect ^Test passed$
-cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:xp_pump_upgrade[minecraft:custom_data={CampPump:19}]
-client hotbar_select {"slot":2}
-client-step 24 use {"ticks":1}
-cmd execute unless data entity TestClient Inventory[{Slot:2b}] unless data block 4 75 8 UpgradeItems[] unless data block 12 75 8 UpgradeItems[]
 expect ^Test passed$
 cmd experience set TestClient 11 levels
 cmd experience set TestClient 0 points
