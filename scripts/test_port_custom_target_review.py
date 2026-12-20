@@ -54,7 +54,7 @@ class ExactSourceModel(unittest.TestCase):
 class PinnedPolicy(unittest.TestCase):
     def test_checked_in_policy_is_scoped_to_exact_release(self):
         root = Path(__file__).resolve().parent.parent
-        digest, policy = load_policy(root / "mods/alexs-mobs/custom-target-review.json")
+        digest, policy = load_policy(root / "tests/fixtures/port-import/alexs-mobs-custom-target-review.json")
         self.assertEqual(digest, "16bc5bcc19db9029c24f951346ec71098e6f5b0afef96e61894a2e9407aad37c")
         self.assertEqual(policy, reviewed)
 
