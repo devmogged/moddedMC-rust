@@ -184,6 +184,12 @@ pub fn fissure_settings() -> Option<(f32, f64, u32)> {
     with_armor_settings("dragonlord", fissure_settings_from)
 }
 
+pub fn blood_tempest_dodge_enabled() -> bool {
+    with_armor_settings("blood_tempest", |root| {
+        boolean(root, "bloodTempestDodgeEnabled", true)
+    })
+}
+
 pub fn dragonlord_flight_enabled() -> bool {
     with_armor_settings("dragonlord", dragonlord_flight_enabled_from)
 }
