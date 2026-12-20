@@ -6454,6 +6454,17 @@ const _: () = {
 
 pub const MIXED_FLUID_TRANSFER: &str = "moddedmc:mixed_fluid_transfer";
 
+/// A loaded vanilla bucket transition and an exact, already-funded mod archive.
+pub const ARCHIVE_BUCKET: &str = "moddedmc:archive_bucket";
+
+#[repr(C)]
+pub struct ArchiveBucketV1 {
+    pub size: usize,
+    /// Actions 0/1 empty water/lava; 2/3 fill water/lava. The caller cannot
+    /// supply a block postimage. Invalid, unchanged or unsupported cells refuse.
+    pub compare: unsafe extern "C" fn(WorldRef, Pos, u32, u8, *const OutputArchiveEdit) -> bool,
+}
+
 #[repr(C)]
 pub struct MixedFluidTransferV1 {
     pub size: usize,
