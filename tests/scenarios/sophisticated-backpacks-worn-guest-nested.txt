@@ -305,6 +305,35 @@ bot inventory-click 45 left
 bot expect inventory-within 10 slot 10 minecraft:bucket 1
 bot inventory-click 0 shift-left
 await-cmd 10 \bCHILD_MARKED_UPGRADE$ && execute if data entity wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade",count:1,components:{"minecraft:custom_data":{WornNested:44}}}] run say CHILD_MARKED_UPGRADE
+# The wearer also uses the child after restart: the new station is paid here,
+# not inherited from the earlier guest. A blast furnace must use its own recipe.
+cmd item replace entity wearer hotbar.2 with sophisticatedbackpacks:blasting_upgrade[minecraft:custom_data={NestedCook:3}]
+cmd item replace entity wearer hotbar.3 with minecraft:raw_iron
+cmd item replace entity wearer hotbar.4 with minecraft:coal
+bot inventory-click 83 shift-left
+bot expect inventory-within 8 slot 10 minecraft:blast_furnace 1
+await 10 expect inventory ok slot 10 blast_furnace 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 10 minecraft:air 0
+await 10 expect inventory ok slot 10 air 0
+bot expect inventory-within 8 slot 84 minecraft:raw_iron 1
+bot inventory-click 84 left
+bot expect inventory-within 8 cursor minecraft:raw_iron 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 minecraft:raw_iron 1
+bot inventory-click 85 left
+bot expect inventory-within 8 cursor minecraft:coal 1
+bot inventory-click 1 left
+bot expect inventory-within 25 slot 2 minecraft:iron_ingot 1
+await 28 expect inventory ok slot 2 iron_ingot 1
+bot inventory-click 2 left
+bot expect inventory-within 8 cursor minecraft:iron_ingot 1
+bot inventory-click 84 left
+await-cmd 10 ^Test passed$ && execute if data entity wearer Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1}] unless data entity wearer Inventory[{id:"minecraft:raw_iron"}] unless data entity wearer Inventory[{id:"minecraft:coal"}]
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 10 minecraft:blast_furnace 1
+bot inventory-click 0 shift-left
+await-cmd 10 ^Test passed$ && execute if data entity wearer Inventory[{id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{NestedCook:3}}}]
 bot inventory-close
 bot quit
 reject-log (?i)panicked|failed to register|\[bot\] error:

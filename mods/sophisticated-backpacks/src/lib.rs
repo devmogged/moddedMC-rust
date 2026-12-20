@@ -2410,7 +2410,8 @@ fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> boo
         has_unique_loaded_carrier(world, entity, ctx.root().0, ctx.root().1)
             && (ctx.parent.is_none()
                 || processing::cooking_page_kind(ctx.page).is_none()
-                || no_foreign_carrier(world, None, ctx.bag))
+                || (!carries_id(world, entity, ctx.bag)
+                    && no_foreign_carrier(world, Some(entity), ctx.bag)))
     }
 }
 /// The host's native view, not the last remembered page, determines whether
@@ -2706,6 +2707,14 @@ fn changed(mut event: ManagedChange<'_>) {
                     })
             })
             .unwrap_or(false)
+    {
+        return;
+    }
+    // Native menu validity may already borrow the viewer's inventory. Only
+    // the managed change lends both exact viewer images, including its cursor.
+    if ctx.parent.is_some()
+        && processing::cooking_page_kind(ctx.page).is_some()
+        && !no_foreign_carrier(world, None, ctx.bag)
     {
         return;
     }
@@ -6127,15 +6136,20 @@ fn edit_auto_cooking(event: &Action<'_>, ctx: Context, kind: crafting::CookingKi
     let (Some(host), Some(&menu_kind)) = (HOST.get(), KIND.get()) else {
         return;
     };
-    let cursor =
-        if (COOK_INPUT_GHOST..COOK_FUEL_GHOST + 20).contains(&event.tag) || event.tag == 531 {
-            let Some(cursor) = host.cursor.get(&event.player, menu_kind, ctx.menu) else {
-                return;
-            };
-            cursor
-        } else {
-            Vec::new()
+    let cursor = if ctx.parent.is_some()
+        || (COOK_INPUT_GHOST..COOK_FUEL_GHOST + 20).contains(&event.tag)
+        || event.tag == 531
+    {
+        let Some(cursor) = host.cursor.get(&event.player, menu_kind, ctx.menu) else {
+            return;
         };
+        cursor
+    } else {
+        Vec::new()
+    };
+    if ctx.parent.is_some() && guest_resource_carrier(ctx, &cursor) {
+        return;
+    }
     let Ok(_lock) = STORE_LOCK.lock() else { return };
     let Some(mut store) = read(event.world) else {
         return;
