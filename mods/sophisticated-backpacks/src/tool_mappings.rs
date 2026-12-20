@@ -62,13 +62,17 @@ fn target(value: &Value, kind: Kind) -> Option<Target> {
     }
 }
 
-fn tool(value: &Value) -> Option<Tool> {
+fn tool(value: &Value, registered_item: &impl Fn(&str) -> bool) -> Option<Tool> {
     if let Some(id) = value.as_str() {
-        return Some(Tool::Exact(qualify(id)));
+        let id = qualify(id);
+        return registered_item(&id).then_some(Tool::Exact(id));
     }
     match value.get("type")?.as_str()? {
         "tag" => Some(Tool::Tag(qualify(value.get("tag")?.as_str()?))),
-        "nocomponents" => Some(Tool::NoComponents(qualify(value.get("item")?.as_str()?))),
+        "nocomponents" => {
+            let id = qualify(value.get("item")?.as_str()?);
+            registered_item(&id).then_some(Tool::NoComponents(id))
+        }
         _ => None,
     }
 }
@@ -91,7 +95,7 @@ impl Registry {
         self.rules.push((kind, target, tools));
     }
 
-    fn read(&mut self, value: &Value, kind: Kind) {
+    fn read(&mut self, value: &Value, kind: Kind, registered_item: &impl Fn(&str) -> bool) {
         let (key, objects) = match kind {
             Kind::Block => ("block_tools", "blocks"),
             Kind::Entity => ("entity_tools", "entities"),
@@ -115,14 +119,21 @@ impl Registry {
                 } else {
                     Target::Namespace(name.clone())
                 };
-                self.add(kind, target, tools.iter().filter_map(tool).collect());
+                let tools = tools
+                    .iter()
+                    .filter_map(|value| tool(value, registered_item))
+                    .collect();
+                self.add(kind, target, tools);
             } else if entry.len() == 2
                 && let (Some(targets), Some(tools)) = (
                     entry.get(objects).and_then(Value::as_array),
                     entry.get("tools").and_then(Value::as_array),
                 )
             {
-                let tools: Vec<_> = tools.iter().filter_map(tool).collect();
+                let tools: Vec<_> = tools
+                    .iter()
+                    .filter_map(|value| tool(value, registered_item))
+                    .collect();
                 for target in targets.iter().filter_map(|value| target(value, kind)) {
                     self.add(kind, target, tools.clone());
                 }
@@ -175,7 +186,7 @@ static MAPPINGS: LazyLock<Mutex<(u64, Registry)>> = LazyLock::new(|| {
     Mutex::new((0, registry))
 });
 
-fn refresh(registry: &mut (u64, Registry)) {
+fn refresh(host: &Host, registry: &mut (u64, Registry)) {
     let Ok(resources) = moddedmc_api::resources::require() else {
         return;
     };
@@ -186,6 +197,10 @@ fn refresh(registry: &mut (u64, Registry)) {
     let Some(ids) = resources.list("registry") else {
         return;
     };
+    // The SDK cannot distinguish a missing item from an older host without
+    // the registry operation. A known vanilla item gives us that capability check.
+    let has_item_lookup = host.stacks.registry_id("minecraft:paper").is_some();
+    let registered_item = |id: &str| !has_item_lookup || host.stacks.registry_id(id).is_some();
     let mut next = Registry::default();
     let mut release_entities = false;
     for id in ids {
@@ -217,8 +232,8 @@ fn refresh(registry: &mut (u64, Registry)) {
                     .trim_end_matches(".json")
             });
         match kind {
-            "block_tools" => next.read(&value, Kind::Block),
-            "entity_tools" => next.read(&value, Kind::Entity),
+            "block_tools" => next.read(&value, Kind::Block, &registered_item),
+            "entity_tools" => next.read(&value, Kind::Entity, &registered_item),
             _ => {}
         }
     }
@@ -244,7 +259,7 @@ pub(super) fn matches(
     let Ok(mut registry) = MAPPINGS.lock() else {
         return false;
     };
-    refresh(&mut registry);
+    refresh(host, &mut registry);
     registry.1.matches(
         (kind, object),
         &item,
@@ -281,6 +296,7 @@ mod namespace_fallback_tests {
                 }]
             }),
             Kind::Block,
+            &|_| true,
         );
         let drawer = "storagedrawers:oak_full_drawers_1";
         for key in ["storagedrawers:drawer_key", "storagedrawers:quantify_key"] {
@@ -306,6 +322,7 @@ mod namespace_fallback_tests {
                 }]
             }),
             Kind::Block,
+            &|_| true,
         );
         for ns in ["refinedstorage", "extrastorage", "rsrequestify"] {
             let block = format!("{ns}:test_block");
@@ -334,6 +351,7 @@ mod namespace_fallback_tests {
                 "block_tools": [{ "unmapped": ["minecraft:shears"] }]
             }),
             Kind::Block,
+            &|_| true,
         );
         registry.read(
             &serde_json::json!({
@@ -343,6 +361,7 @@ mod namespace_fallback_tests {
                 ]
             }),
             Kind::Block,
+            &|_| true,
         );
         assert!(block_matches(
             &registry,
@@ -363,8 +382,8 @@ mod namespace_fallback_tests {
 mod registered_tool_tests {
     use super::*;
 
-    fn read_with_items(registry: &mut Registry, rules: &Value, kind: Kind, _items: &[&str]) {
-        registry.read(rules, kind);
+    fn read_with_items(registry: &mut Registry, rules: &Value, kind: Kind, items: &[&str]) {
+        registry.read(rules, kind, &|id| items.contains(&id));
     }
 
     fn guessed(registry: &Registry, object: &str, item: &str) -> bool {
