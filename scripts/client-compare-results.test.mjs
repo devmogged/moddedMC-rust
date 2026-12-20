@@ -71,3 +71,28 @@ test('client comparison keeps scalar idmap behaviors without rendering', t => {
     ['minecraft:stone', 'minecraft:stone'],
   ]), [['assert_result', true], ['assert_result', false], ['assert_result', true]]);
 });
+
+test('client comparison normalizes nested report values without mapping property names or reordering arrays', t => {
+  assert.deepEqual(comparison(t, [
+    [{ slots: [[{ item: nativeId }]], extra: [null, 1, true, []] },
+      { slots: [[{ item: oracleId }]], extra: [null, 1, true, []] }],
+    [{ [nativeId]: nativeId }, { [oracleId]: oracleId }],
+    [[nativeId, 'minecraft:stone'], ['minecraft:stone', oracleId]],
+    [{ item: nativeId }, { item: 'create:block/unknown' }],
+    [{ item: nativeId }, { item: oracleId.toUpperCase() }],
+    [{ item: oracleId }, { item: nativeId }],
+  ]), [['assert_result', true], ['assert_result', false], ['assert_result', false],
+    ['assert_result', false], ['assert_result', false], ['assert_result', false]]);
+});
+
+test('client comparison does not flatten a singleton result array into a scalar', t => {
+  assert.deepEqual(comparison(t, [
+    [['minecraft:stone'], 'minecraft:stone'],
+    ['minecraft:stone', ['minecraft:stone']],
+    [[], null],
+    [[nativeId], [oracleId]],
+    [[], []],
+    [null, null],
+  ]), [['assert_result', false], ['assert_result', false], ['assert_result', false],
+    ['assert_result', true], ['assert_result', true], ['assert_result', true]]);
+});
