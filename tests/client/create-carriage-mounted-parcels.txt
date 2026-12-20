@@ -105,6 +105,8 @@ expect Docked Carriages=1 WheelPoints=2$
 cmd execute if block 4 153 1 minecraft:air if block 4 153 2 minecraft:air if block 4 154 1 minecraft:air
 expect ^Test passed$
 cmd fill -9 153 3 5 153 3 minecraft:barrel[facing=up,open=false]
+# Exactly one trackside outlet has no inventory: the paid ingot must be collectible.
+cmd setblock -4 153 3 minecraft:air
 cmd setblock 4 154 3 minecraft:oak_slab[type=bottom,waterlogged=false]
 cmd setblock 3 154 3 minecraft:oak_slab[type=bottom,waterlogged=false]
 cmd setblock 0 153 3 minecraft:dropper[facing=up,triggered=false]
@@ -139,6 +141,14 @@ client wait_chunks
 cmd station -6 151 1
 expect Docked Carriages=1 WheelPoints=2 Schedule complete$
 cmd execute if block 1 153 3 minecraft:chest[type=left] unless data block 1 153 3 Items[0] if data block 1 153 4 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:617L}
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,x=-4,y=151,z=4,distance=..7,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}}]
+expect ^Test passed
+cmd tp TestClient @e[type=minecraft:item,x=-4,y=151,z=4,distance=..7,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{StockParcel:71}}}},limit=1,sort=nearest]
+tick 25
+cmd clear TestClient minecraft:copper_ingot[minecraft:custom_data={StockParcel:71}] 0
+expect Found 1 matching item
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{StockParcel:71}}}}]
 expect ^Test passed$
 cmd tp TestClient 2.5 151 5.5 180 -20
 client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":-20}

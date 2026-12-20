@@ -86,6 +86,25 @@ bot input none
 # The early straight has no inventories. Marked output must have become a real
 # item on that stretch, not a silent debit of the train archive.
 await-cmd 8 \bpaid_loose_freight_survived$ && execute if entity @e[type=minecraft:item,x=2447,y=102,z=2452,distance=..8,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{BentDelivery:49}}}}] run say paid_loose_freight_survived
+cmd scoreboard objectives add ctfreight dummy
+cmd scoreboard players set total ctfreight 0
+cmd execute as @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{BentDelivery:49}}}}] store result score @s ctfreight run data get entity @s Item.count
+cmd execute as @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{BentDelivery:49}}}}] run scoreboard players operation total ctfreight += @s ctfreight
+cmd execute store result score onboard ctfreight run data get block 2434 102 2439 Items[{Slot:2b}].count
+cmd scoreboard players operation total ctfreight += onboard ctfreight
+cmd scoreboard players set receiver ctfreight 0
+cmd execute if data block 2433 102 2438 Items[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{BentDelivery:49}}}] store result score receiver ctfreight run data get block 2433 102 2438 Items[{Slot:0b}].count
+cmd scoreboard players operation total ctfreight += receiver ctfreight
+cmd scoreboard players set receiver ctfreight 0
+cmd execute if data block 2433 102 2439 Items[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{BentDelivery:49}}}] store result score receiver ctfreight run data get block 2433 102 2439 Items[{Slot:0b}].count
+cmd scoreboard players operation total ctfreight += receiver ctfreight
+cmd scoreboard players set receiver ctfreight 0
+cmd execute if data block 2433 102 2440 Items[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{BentDelivery:49}}}] store result score receiver ctfreight run data get block 2433 102 2440 Items[{Slot:0b}].count
+cmd scoreboard players operation total ctfreight += receiver ctfreight
+cmd scoreboard players set receiver ctfreight 0
+cmd execute if data block 2433 102 2441 Items[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{BentDelivery:49}}}] store result score receiver ctfreight run data get block 2433 102 2441 Items[{Slot:0b}].count
+cmd scoreboard players operation total ctfreight += receiver ctfreight
+await-cmd 8 \bcold_all_thirty_two_parcels$ && execute if score total ctfreight matches 32 run say cold_all_thirty_two_parcels
 await-cmd 8 \bturned_dispenser_bottled_water$ && execute if block 2434 103 2439 minecraft:dispenser[facing=west] if data block 2434 103 2439 {Items:[{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}},{id:"minecraft:glass_bottle",count:1}]} run say turned_dispenser_bottled_water
 bot quit
 stop
