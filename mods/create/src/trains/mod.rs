@@ -17,6 +17,7 @@ mod graph;
 mod handcar_collision;
 mod impact;
 mod item;
+mod manual_station;
 mod math;
 pub(crate) mod observer;
 mod operator_schedules;

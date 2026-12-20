@@ -1828,7 +1828,7 @@ mod traffic_tests {
     }
 }
 
-struct Route {
+pub(super) struct Route {
     backwards: bool,
     path: Vec<EdgeKey>,
     index: usize,
@@ -1842,7 +1842,11 @@ impl Route {
         Self::directed(arrival, destination, false)
     }
 
-    fn directed(arrival: schedule_route::Arrival, destination: f64, backwards: bool) -> Self {
+    pub(super) fn directed(
+        arrival: schedule_route::Arrival,
+        destination: f64,
+        backwards: bool,
+    ) -> Self {
         Self {
             backwards,
             path: arrival.path,
@@ -1904,7 +1908,11 @@ impl Route {
         Some((edge, offset))
     }
 
-    fn next<'a>(&self, graph: &'a TrackGraph, current: &TrackEdge) -> Option<&'a TrackEdge> {
+    pub(super) fn next<'a>(
+        &self,
+        graph: &'a TrackGraph,
+        current: &TrackEdge,
+    ) -> Option<&'a TrackEdge> {
         let (a, b) = if self.backwards {
             (&current.to, &current.from)
         } else {
@@ -1922,7 +1930,7 @@ impl Route {
         next.filter(|edge| edge.train_can_enter())
     }
 
-    fn remaining(&self, graph: &TrackGraph, wheel: &TravellingPoint) -> Option<f64> {
+    pub(super) fn remaining(&self, graph: &TrackGraph, wheel: &TravellingPoint) -> Option<f64> {
         let (lead, offset) = wheel.directed(graph, self.backwards)?;
         let index = self.index
             + self.path[self.index..]
@@ -1939,6 +1947,39 @@ impl Route {
         Some(distance.max(0.0))
     }
 
+    pub(super) fn admitted(
+        &self,
+        graph: &TrackGraph,
+        wheel: &TravellingPoint,
+        signals: &super::signal::SignalPlan<'_>,
+    ) -> bool {
+        let Some((lead, offset)) = wheel.directed(graph, self.backwards) else {
+            return false;
+        };
+        let Some(index) = self
+            .path
+            .iter()
+            .position(|(a, b)| *a == lead.from && *b == lead.to)
+        else {
+            return false;
+        };
+        self.path[index..].iter().enumerate().all(|(i, (a, b))| {
+            let Some(edge) = graph.edge(a, b) else {
+                return false;
+            };
+            let start = if i == 0 { offset } else { 0.0 };
+            let end = if i + index + 1 == self.path.len() {
+                self.destination
+            } else {
+                edge.length()
+            };
+            edge.train_can_enter()
+                && signals
+                    .navigation_boundaries()
+                    .cost(edge, start, end, &mut 0)
+                    .is_finite()
+        })
+    }
     /// Remaining distance and distances to the first buffer and curve.
     fn distances(
         &self,
