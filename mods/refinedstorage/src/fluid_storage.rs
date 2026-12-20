@@ -833,7 +833,7 @@ pub(crate) struct Grid {
 }
 
 /// Actual installed processing outputs; buckets stay distinct item outputs.
-fn pattern_fluids(api: Runtime, world: World<'_>, net: &Network) -> Vec<Resource> {
+pub(super) fn pattern_fluids(api: Runtime, world: World<'_>, net: &Network) -> Vec<Resource> {
     let mut resources = Vec::new();
     for layout in crate::patterns(api, world, net, false).layouts {
         for (key, _) in layout.outputs {
@@ -959,16 +959,128 @@ pub(crate) fn network_amount(
     )
 }
 
-/// Shared whole-bucket withdrawal for wired grids and storage monitors.
-/// A partial fluid cell or a missing player bucket must not lose resources.
-pub(crate) fn withdraw_bucket(
+/// A front strike has no inventory menu. Never replay a refused payment as
+/// a second withdrawal or disguise a known, unsupported native payer as a recipe.
+pub(super) enum MonitorPayout {
+    Paid,
+    Unavailable,
+    Refused,
+}
+
+pub(super) fn monitor_withdraw(
     api: Runtime,
     world: World<'_>,
     site: Pos,
     player: &Player<'_>,
     resource: &Resource,
-) -> bool {
-    withdraw_bucket_charged(api, world, site, player, resource, None)
+) -> MonitorPayout {
+    let Some(filled) = bucket_item(resource).as_deref().and_then(Stack::of) else {
+        return MonitorPayout::Unavailable;
+    };
+    let Ok(net) = crate::graph(api, world, site) else {
+        return MonitorPayout::Refused;
+    };
+    let Some(targets) = BucketTargets::network(api, world, &net, false) else {
+        return MonitorPayout::Refused;
+    };
+    let actor = player.name();
+    let Some(mut cells) = targets.prepare(world, resource, false, Some(actor)) else {
+        return MonitorPayout::Unavailable;
+    };
+    player
+        .with_entity_context(|_, entity| {
+            let snap = player_transactions::require_archive_transfers()
+                .ok()?
+                .snapshot(entity)?;
+            // Source 3.2.1 matches any carried BUCKET item, in inventory order (including offhand);
+            // the fallback stored item is specifically the plain bucket resource.
+            let carried = snap.slots.iter().enumerate().find_map(|(i, raw)| {
+                let s = Stack::parse(raw)?;
+                (s.id == "minecraft:bucket").then_some((i, s))
+            });
+            let mut after = snap.slots.clone();
+            if let Some((i, s)) = carried {
+                after[i] = if s.count == 1 {
+                    Vec::new()
+                } else {
+                    s.with_count(s.count - 1)?
+                };
+            } else {
+                let plain = Stack::of("minecraft:bucket")?;
+                match targets.pay_empty_bucket(api, world, &plain, actor, &mut cells, true) {
+                    Some(NetworkBucketPayment::Digital) => {}
+                    Some(NetworkBucketPayment::Native { .. }) => {
+                        return Some(MonitorPayout::Refused);
+                    }
+                    None => return Some(MonitorPayout::Unavailable),
+                }
+            }
+            let dest = after[..36].iter().position(Vec::is_empty);
+            if let Some(i) = dest {
+                after[i].clone_from(&filled.raw);
+            }
+            let slots = snap
+                .slots
+                .iter()
+                .zip(&after)
+                .enumerate()
+                .filter(|(_, (a, b))| a != b)
+                .map(|(i, (expected, replacement))| SlotEdit {
+                    slot: i as u32,
+                    expected,
+                    replacement,
+                })
+                .collect::<Vec<_>>();
+            let ok = if dest.is_some() {
+                let participants = cells
+                    .iter()
+                    .map(|c| Participant {
+                        position: c.site,
+                        expected: &c.before,
+                        replacement: &c.replacement,
+                    })
+                    .collect::<Vec<_>>();
+                api.multi_entity_player
+                    .compare_player(world, entity, &slots, &participants, None)
+            } else if let [cell] = cells.as_slice() {
+                // No block placement/removal occurs: use the existing paid content
+                // exchange, not a player block-replacement permission on the bank.
+                let source = player_transactions::BlockEntityEdit {
+                    position: cell.site,
+                    expected: &cell.before,
+                    replacement: &cell.replacement,
+                };
+                if let [slot] = slots.as_slice() {
+                    api.player_transactions.compare_block_drop(
+                        world,
+                        entity,
+                        SlotEdit {
+                            slot: slot.slot,
+                            expected: slot.expected,
+                            replacement: slot.replacement,
+                        },
+                        source,
+                        &filled.raw,
+                    )
+                } else if slots.is_empty() {
+                    api.block_overflow_give
+                        .give_block(world, entity, &filled.raw, source)
+                } else {
+                    false
+                }
+            } else {
+                // Multi-record output needs an atomic content-cell and player drop
+                // operation. Never pay a partial source or echo the output on refusal.
+                false
+            };
+            Some(if ok {
+                MonitorPayout::Paid
+            } else {
+                MonitorPayout::Refused
+            })
+        })
+        .flatten()
+        .unwrap_or(MonitorPayout::Refused)
 }
 
 fn withdraw_bucket_charged(

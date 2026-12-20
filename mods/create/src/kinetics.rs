@@ -2568,7 +2568,7 @@ impl Kinetics {
         be.capacity = max_stress;
         be.stress = current_stress;
         be.network_size = size;
-        let overstressed = max_stress < current_stress;
+        let overstressed = crate::server_settings::overstressed(max_stress, current_stress);
         be.dirty = true;
         if overstressed != be.overstressed {
             let previous = be.get_speed();
