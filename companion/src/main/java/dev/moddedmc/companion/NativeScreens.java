@@ -121,6 +121,7 @@ final class NativeScreens {
             if (Companion.negotiated()) {
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 0})));
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 7})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 11})));
             }
         });
         ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> receive(context.client(), packet.bytes));
@@ -128,6 +129,14 @@ final class NativeScreens {
 
     private static void receive(Minecraft client, byte[] bytes) {
         if (!Companion.negotiated() || client.player == null) return;
+        if (bytes.length == 27 && bytes[0] == VERSION && bytes[1] == 12) {
+            if (client.gui.screen() instanceof SearchScreen screen && screen.getMenu() == client.player.containerMenu
+                    && screen.getMenu().containerId == Byte.toUnsignedInt(bytes[2])) {
+                var data = ByteBuffer.wrap(bytes);
+                screen.enableWheel(data.getLong(3), data.getLong(11), data.getLong(19));
+            }
+            return;
+        }
         if (bytes.length == 10 && bytes[0] == VERSION && bytes[1] == 10) {
             CatalogueScreen.restore(client, ByteBuffer.wrap(bytes).getLong(2));
             return;
@@ -199,6 +208,14 @@ final class NativeScreens {
         if (connection == null || !Companion.negotiated()) return;
         byte[] bytes = ByteBuffer.allocate(15).put((byte) VERSION).put((byte) 2)
                 .putLong(token).putInt(sequence).put((byte) slot).array();
+        connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));
+    }
+
+    static void wheel(long token, int sequence, int revision, int slot, int mode) {
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection == null || !Companion.negotiated()) return;
+        byte[] bytes = ByteBuffer.allocate(20).put((byte) VERSION).put((byte) 13)
+                .putLong(token).putInt(sequence).putInt(revision).put((byte) slot).put((byte) mode).array();
         connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));
     }
 

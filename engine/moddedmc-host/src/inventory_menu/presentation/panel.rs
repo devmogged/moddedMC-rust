@@ -24,6 +24,66 @@ pub(super) const HELLO: u8 = 7;
 const FRAME: u8 = 8;
 pub(super) const CLICK: u8 = 9;
 const RESTORE: u8 = 10;
+pub(super) const WHEEL_HELLO: u8 = 11;
+const WHEEL_OPEN: u8 = 12;
+pub(super) const WHEEL_INPUT: u8 = 13;
+static WHEEL_CLIENTS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Mutex::default);
+
+pub(super) struct Wheel {
+    token: u64,
+    sequence: u32,
+    owner: usize,
+}
+
+pub(super) fn wheel_join(player: &Player) {
+    if lock(&CAPABLE).contains(&player.entity_id()) {
+        lock(&WHEEL_CLIENTS).insert(player.entity_id());
+    }
+}
+
+pub(super) unsafe extern "C" fn enable_wheel(
+    raw: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+) -> bool {
+    let Some(player) = open_player(raw) else {
+        return false;
+    };
+    if !lock(&WHEEL_CLIENTS).contains(&player.entity_id()) {
+        return false;
+    }
+    let Some(owner) = KINDS.read().ok().and_then(|k| {
+        k.get(&kind)
+            .filter(|entry| entry.catalogue_wheel)
+            .map(|entry| entry.mod_idx)
+    }) else {
+        return false;
+    };
+    with_view(player, kind, inventory, |menu| {
+        let Some(samples) = menu.wheel_samples() else {
+            return false;
+        };
+        let sync = menu.sync_id();
+        let Some(search) = &mut menu.search else {
+            return false;
+        };
+        if search.wheel.is_some() || search.panel.is_some() {
+            return false;
+        }
+        let token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
+        let mut bytes = vec![VERSION, WHEEL_OPEN, sync];
+        bytes.extend(search.token.to_be_bytes());
+        bytes.extend(token.to_be_bytes());
+        bytes.extend(samples.to_be_bytes());
+        search.wheel = Some(Wheel {
+            token,
+            sequence: 0,
+            owner,
+        });
+        player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &bytes));
+        true
+    })
+}
 const MAX_PACKET: usize = 512 * 1024;
 const MAX_HEIGHT: u16 = 640;
 static CAPABLE: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Mutex::default);
@@ -41,6 +101,7 @@ pub(super) fn join(player: &Player) {
 }
 
 pub(super) fn leave(id: i32) {
+    lock(&WHEEL_CLIENTS).remove(&id);
     lock(&CAPABLE).remove(&id);
     lock(&PENDING).remove(&id);
 }
@@ -207,11 +268,37 @@ struct Selection {
     token: u64,
     sequence: u32,
     index: usize,
+    revision: Option<u32>,
     kind: GhostClickKind,
     button: i32,
 }
 
 fn decode(bytes: &[u8]) -> Option<Selection> {
+    if let [
+        VERSION,
+        WHEEL_INPUT,
+        token @ ..,
+        a,
+        b,
+        c,
+        d,
+        e,
+        f,
+        g,
+        h,
+        slot,
+        mode @ 3..=5,
+    ] = bytes
+    {
+        return Some(Selection {
+            token: u64::from_be_bytes(token.try_into().ok()?),
+            sequence: u32::from_be_bytes([*a, *b, *c, *d]),
+            index: usize::from(*slot),
+            revision: Some(u32::from_be_bytes([*e, *f, *g, *h])),
+            kind: GhostClickKind::Pickup,
+            button: i32::from(*mode),
+        });
+    }
     let [VERSION, CLICK, token @ .., a, b, c, d, hi, lo, kind, button] = bytes else {
         return None;
     };
@@ -225,6 +312,7 @@ fn decode(bytes: &[u8]) -> Option<Selection> {
         token: u64::from_be_bytes(token.try_into().ok()?),
         sequence: u32::from_be_bytes([*a, *b, *c, *d]),
         index: usize::from(u16::from_be_bytes([*hi, *lo])),
+        revision: None,
         kind,
         button: i32::from(*button),
     })
@@ -248,6 +336,7 @@ struct Pending {
     player: Weak<Player>,
     input: Selection,
     cursor: ItemStack,
+    wheel_stack: Option<ItemStack>,
 }
 
 // A storage transaction may require the serial world tick. Keep one request per player.
@@ -266,21 +355,43 @@ pub(super) async fn dispatch(server: &Arc<Server>, player: &Arc<Player>, bytes: 
         return;
     }
     let handler = lock(&player.current_screen_handler).clone();
-    let cursor = {
+    let (cursor, wheel_stack) = {
         let mut screen = lock(&handler);
         let Some(menu) = screen.as_any_mut().downcast_mut::<ManagedScreen>() else {
             return;
         };
-        if !menu.can_use(player.as_ref())
-            || !menu
+        if !menu.can_use(player.as_ref()) {
+            return;
+        }
+        let observed = if let Some(revision) = input.revision {
+            if menu.search.as_ref().is_none_or(|s| s.panel.is_some())
+                || menu.get_behaviour().revision.load(Ordering::Relaxed) != revision
+            {
+                return;
+            }
+            let Some(click) = menu.wheel_target(input.index, input.button) else {
+                return;
+            };
+            let Some(wheel) = menu.search.as_mut().and_then(|s| s.wheel.as_mut()) else {
+                return;
+            };
+            if wheel.token != input.token || wheel.sequence >= input.sequence {
+                return;
+            }
+            wheel.sequence = input.sequence;
+            Some(click.stack)
+        } else {
+            if !menu
                 .search
                 .as_mut()
                 .and_then(|s| s.panel.as_mut())
                 .is_some_and(|p| p.claim(input))
-        {
-            return;
-        }
-        lock(&menu.get_behaviour().cursor_stack).clone()
+            {
+                return;
+            }
+            None
+        };
+        (lock(&menu.get_behaviour().cursor_stack).clone(), observed)
     };
     if server
         .plugin_manager
@@ -307,6 +418,7 @@ pub(super) async fn dispatch(server: &Arc<Server>, player: &Arc<Player>, bytes: 
             player: Arc::downgrade(player),
             input,
             cursor,
+            wheel_stack,
         },
     );
     HAS_WORK.store(true, Ordering::Release);
@@ -332,12 +444,7 @@ fn apply(player: &Player, request: Pending) {
         let Some(menu) = screen.as_any_mut().downcast_mut::<ManagedScreen>() else {
             return;
         };
-        let Some(page) = menu.search.as_ref().and_then(|s| s.panel.as_ref()) else {
-            return;
-        };
-        if page.token != input.token
-            || page.sequence != input.sequence
-            || !menu.can_use(player)
+        if !menu.can_use(player)
             || !crate::player_transactions::same(
                 &request.cursor,
                 &lock(&menu.get_behaviour().cursor_stack),
@@ -345,19 +452,54 @@ fn apply(player: &Player, request: Pending) {
         {
             return;
         }
-        let owner = page.mod_idx;
-        let click = GhostClick {
-            kind: input.kind,
-            slot: Some(abi::CATALOGUE_CELL + input.index),
-            player_slot: None,
-            button: input.button,
-            drag_slots: 0,
-            stack: page
-                .stacks
-                .get(input.index)
-                .cloned()
-                .unwrap_or_else(|| ItemStack::EMPTY.clone()),
-            cursor: request.cursor,
+        let (click, owner) = if let Some(revision) = input.revision {
+            let Some(wheel) = menu
+                .search
+                .as_ref()
+                .filter(|s| s.panel.is_none())
+                .and_then(|s| s.wheel.as_ref())
+            else {
+                return;
+            };
+            if wheel.token != input.token
+                || wheel.sequence != input.sequence
+                || menu.get_behaviour().revision.load(Ordering::Relaxed) != revision
+            {
+                return;
+            }
+            let Some(click) = menu.wheel_target(input.index, input.button) else {
+                return;
+            };
+            if !request
+                .wheel_stack
+                .as_ref()
+                .is_some_and(|shown| crate::player_transactions::same(shown, &click.stack))
+            {
+                return;
+            }
+            (click, wheel.owner)
+        } else {
+            let Some(page) = menu.search.as_ref().and_then(|s| s.panel.as_ref()) else {
+                return;
+            };
+            if page.token != input.token || page.sequence != input.sequence {
+                return;
+            }
+            let owner = page.mod_idx;
+            let click = GhostClick {
+                kind: input.kind,
+                slot: Some(abi::CATALOGUE_CELL + input.index),
+                player_slot: None,
+                button: input.button,
+                drag_slots: 0,
+                stack: page
+                    .stacks
+                    .get(input.index)
+                    .cloned()
+                    .unwrap_or_else(|| ItemStack::EMPTY.clone()),
+                cursor: request.cursor,
+            };
+            (click, owner)
         };
         (menu.panel_action(click), owner)
     };
@@ -372,6 +514,30 @@ fn apply(player: &Player, request: Pending) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wheel_input_carries_only_a_revision_address_and_mode() -> Result<(), &'static str> {
+        let mut bytes = vec![VERSION, WHEEL_INPUT];
+        bytes.extend(19u64.to_be_bytes());
+        bytes.extend(4u32.to_be_bytes());
+        bytes.extend(1234u32.to_be_bytes());
+        bytes.extend([83, 3]);
+        let input = decode(&bytes).ok_or("complete request")?;
+        assert_eq!(
+            (
+                input.index,
+                input.revision,
+                input.token,
+                input.sequence,
+                input.button
+            ),
+            (83, Some(1234), 19, 4, 3)
+        );
+        assert!(decode(&bytes[..19]).is_none());
+        bytes[19] = 2;
+        assert!(decode(&bytes).is_none());
+        Ok(())
+    }
 
     #[test]
     fn invalid_geometry_is_refused_before_reading_samples() {

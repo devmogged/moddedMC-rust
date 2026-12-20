@@ -23,6 +23,7 @@ mod release_item_catalog;
 mod release_item_maps;
 mod release_layouts;
 mod release_machine_recipes;
+mod release_materials;
 mod release_models;
 mod release_settings;
 mod release_stress;

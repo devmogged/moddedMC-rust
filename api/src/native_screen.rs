@@ -260,6 +260,34 @@ impl Screens {
     }
 }
 
+/// Declare wheel support during registration of this module's own managed kind.
+/// An older host leaves the capability absent without disabling normal controls.
+pub fn register_catalogue_wheel(
+    reg: &mut crate::Registry<'_>,
+    kind: MenuKind,
+) -> Result<bool, crate::RegistrationError> {
+    // SAFETY: registration lends its context and V2 has the complete table.
+    unsafe {
+        let Ok(api) =
+            crate::require_interface::<abi::NativeScreenSearchV2>(abi::NATIVE_SCREEN_SEARCH, 2)
+        else {
+            return Ok(false);
+        };
+        crate::RegistrationError::from_code((api.register_catalogue_wheel)(reg.reg, kind.0))?;
+    }
+    Ok(true)
+}
+
+/// Enable modified wheel gestures only on this already open, searchable item catalogue.
+/// Older hosts/clients remain ordinary search and never generate synthetic clicks.
+pub fn enable_catalogue_wheel(player: &Player<'_>, kind: MenuKind, inventory: u64) -> bool {
+    // SAFETY: the V2 table extends the search table, and the player is borrowed for this call.
+    unsafe {
+        crate::require_interface::<abi::NativeScreenSearchV2>(abi::NATIVE_SCREEN_SEARCH, 2)
+            .is_ok_and(|api| (api.enable_catalogue_wheel)(player.raw, kind.0, inventory))
+    }
+}
+
 pub type SearchSubmit = fn(crate::content::World<'_>, &Player<'_>, u64, &str);
 
 /// Add live search to a managed chest menu without replacing its click handlers.

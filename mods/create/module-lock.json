@@ -61,6 +61,13 @@
       },
       "sha256": "632abff35d3aae769683fd92236033673f5c0808490952da823430d8125f2e69"
     },
+    "material": {
+      "path": "src/release_materials.rs",
+      "rules": {
+        "material-rules.json": "06f47db66d8975ec02e32e1bb1d089851e0d4b412de01ca65a89b9ec43103efd"
+      },
+      "sha256": "762c1dd81b43edb64c82db4ce6ad32fc745411cfd63fe86b25173ea5edf81707"
+    },
     "models": {
       "path": "src/release_models.rs",
       "rules": {
