@@ -35,6 +35,17 @@ client-step 12 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":13}
 client assert_result {"pointer":"/title","equals":"Portable Grid - 40 / 1000 FE"}
+# A same-ID but differently marked cursor cannot accept one marked result.
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client scroll {"slot":0,"amount":1}
+client-step 12 wait_ticks {"ticks":5}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/slots/0/count","equals":13}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 40 / 1000 FE"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
 # Unmodified scrolling is navigation; it cannot buy or deposit a resource.
 client scroll {"slot":0,"amount":1}
 client-step 10 wait_ticks {"ticks":4}
