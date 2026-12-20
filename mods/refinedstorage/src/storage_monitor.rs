@@ -333,9 +333,13 @@ pub fn extract_fluid(
     {
         return Some(Withdrawal::Unchanged);
     }
-    if fluid_storage::withdraw_bucket(api, world, site, player, &fluid) {
-        record_extraction(world, site);
-        return Some(Withdrawal::Moved(1));
+    match fluid_storage::monitor_withdraw(api, world, site, player, &fluid) {
+        fluid_storage::MonitorPayout::Paid => {
+            record_extraction(world, site);
+            return Some(Withdrawal::Moved(1));
+        }
+        fluid_storage::MonitorPayout::Refused => return Some(Withdrawal::Unchanged),
+        fluid_storage::MonitorPayout::Unavailable => {}
     }
     // 3.2.1 tries the configured exact output after any failed physical extraction,
     // not just when the network contains zero fluid (a partial bucket can remain).
