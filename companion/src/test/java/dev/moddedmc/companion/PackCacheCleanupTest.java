@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -69,6 +70,52 @@ final class PackCacheCleanupTest {
 
         assertVerifiedZip(PackCache.materialize(cache, downloads, witness.manifest(), offline));
         assertFalse(Files.exists(stale), "normal cleanup still removes the stale temporary file");
+    }
+
+    @Test
+    void pruneFailureDoesNotHideAnIncrementalTimeout() throws Exception {
+        Path cache = scratch.resolve("cache");
+        Path downloads = scratch.resolve("downloads");
+        Path assets = Files.createDirectories(cache.resolve("assets"));
+        assumeTrue(Files.getFileStore(assets).supportsFileAttributeView("posix"));
+        Witness witness = witness();
+        Path blocked = Files.write(assets.resolve(witness.blob()), DATA);
+        var original = Files.getPosixFilePermissions(assets);
+        var timeout = new SocketTimeoutException("Simulated incremental timeout");
+
+        try {
+            Files.setPosixFilePermissions(assets, PosixFilePermissions.fromString("r-x------"));
+            assertFalse(Files.isWritable(assets), "fixture requires an unwritable asset directory");
+            var reported = assertThrows(SocketTimeoutException.class, () ->
+                    PackCache.materialize(cache, downloads, witness.manifest(), key -> {
+                        assertEquals("manifest-" + witness.manifest() + ".json", key);
+                        throw timeout;
+                    }, 0));
+            assertSame(timeout, reported);
+            assertEquals(1, reported.getSuppressed().length);
+            assertInstanceOf(IOException.class, reported.getSuppressed()[0]);
+
+            IOException badManifest = assertThrows(IOException.class, () ->
+                    PackCache.materialize(cache, downloads, witness.manifest(), key ->
+                            new ByteArrayInputStream(new byte[witness.bytes().length]), 0));
+            assertTrue(badManifest.getMessage().startsWith("SHA-256 or size mismatch for manifest-"));
+            assertFalse(badManifest instanceof SocketTimeoutException);
+            assertEquals(1, badManifest.getSuppressed().length);
+
+            // A valid assembly still cannot pass a failed required prune under this tiny budget.
+            IOException failedPrune = assertThrows(IOException.class, () ->
+                    PackCache.materialize(cache, downloads, witness.manifest(), key -> {
+                        assertEquals("manifest-" + witness.manifest() + ".json", key);
+                        return new ByteArrayInputStream(witness.bytes());
+                    }, 0));
+            assertEquals(0, failedPrune.getSuppressed().length);
+            assertTrue(Files.exists(blocked));
+            try (var outputs = Files.list(downloads)) {
+                assertEquals(0, outputs.count());
+            }
+        } finally {
+            Files.setPosixFilePermissions(assets, original);
+        }
     }
 
     @Test
