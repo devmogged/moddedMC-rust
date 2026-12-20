@@ -38,18 +38,35 @@ cmd fill -12 150 -42 -12 150 -31 create:track[shape=zo,turn=false,waterlogged=fa
 tick 12
 cmd railway -12 151 -13
 expect Create railway: Graphs=2 .* Curves=1$
-cmd gamemode survival Builder
-cmd item replace entity Builder weapon.mainhand with create:track 32
-cmd tp Builder -11.5 152 -14.5 0 35
-bot Builder await-teleport
-bot Builder use -12 151 -13 up
-tick 8
-cmd data get entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+client join
+client wait_resource_pack
+client wait_chunks
+cmd setblock -12 150 -15 minecraft:smooth_stone
+cmd setblock -12 149 -29 minecraft:smooth_stone
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:track 32
+client hotbar_select {"slot":0}
+cmd tp TestClient -11.5 151 -14.5 0 35
+tick 12
+client camera {"pos":[-11.5,151,-14.5],"yaw":0,"pitch":35}
+client look_at {"pos":[-11.5,151.1,-12.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-12,151,-13]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 expect entity data: \[B;
-cmd tp Builder -11.5 151 -28.5 180 35
-bot Builder await-teleport
-bot Builder use -12 150 -31 up
+cmd tp TestClient -11.5 150 -28.5 180 35
+tick 12
+client camera {"pos":[-11.5,150,-28.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-11.5,150.1,-30.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-12,150,-31]}
+client-step 5 key_press {"mapping":"key.sprint","phase":"hold"}
+client-step 6 use {"ticks":1}
+client-step 3 key_press {"mapping":"key.sprint","phase":"release"}
 tick 16
+cmd execute if data block -12 151 -13 Connections[{Primary:1b,Positions:[{Pos:{X:-12,Y:150,Z:-31}}]}]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:track",count:15}]
+expect ^Test passed$
 cmd railway -12 151 -13
 expect Create railway: Graphs=1 .* Curves=2$
 cmd item replace entity Builder weapon.mainhand with create:track_station
@@ -97,9 +114,6 @@ expect Docked Carriages=1 WheelPoints=2$
 bot Builder input none
 cmd tp Builder 10.5 151 6.5
 bot Builder await-teleport
-client join
-client wait_resource_pack
-client wait_chunks
 cmd gamemode survival TestClient
 cmd item replace entity TestClient hotbar.0 with create:schedule
 client hotbar_select {"slot":0}
@@ -130,7 +144,7 @@ cmd execute at @e[type=minecraft:marker,tag=real_corner_origin,limit=1] if entit
 expect real_corner_speed$
 tick 245
 cmd data get entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] Pos
-cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1,x=-13,y=149,z=-26,dx=3,dy=5,dz=11] run say straight_grade_present
+cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1,x=-13,y=149,z=-29,dx=2,dy=4,dz=13] run say straight_grade_present
 expect straight_grade_present$
 cmd execute at @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["straight_grade_origin"]}
 tick 5

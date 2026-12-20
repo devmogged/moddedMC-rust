@@ -10,15 +10,37 @@ cmd fill 2433 98 2405 2439 98 2418 minecraft:stone
 cmd fill 2433 99 2405 2439 104 2433 minecraft:air
 cmd fill 2436 99 2406 2436 99 2417 create:track[shape=zo,turn=false,waterlogged=false]
 await-cmd 12 Create railway: Graphs=2 .* Curves=1$ && railway 2436 100 2435
-cmd item replace entity tester weapon.mainhand with create:track 64
+cmd gamemode survival tester
+cmd setblock 2436 99 2433 minecraft:stone
+cmd setblock 2436 98 2419 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:track 16
 cmd tp tester 2436.5 101 2433.5 0 35
 await 8 \[bot\] teleported to .*2436\.5.*2433\.5
 bot use 2436 100 2435 up
 await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 cmd tp tester 2436.5 100 2419.5 180 35
 await 8 \[bot\] teleported to .*2436\.5.*2419\.5
+bot input sprint
+wait 0.25
 bot use 2436 99 2417 up
+bot input none
+await-cmd 6 short_stack_refused$ && execute if data entity tester Inventory[{Slot:0b,id:"create:track",count:16}] if block 2436 100 2435 create:track[turn=false] if block 2436 99 2417 create:track[turn=false] run say short_stack_refused
+cmd item replace entity tester weapon.mainhand with create:track 32
+cmd tp tester 2436.5 101 2433.5 0 35
+await 8 \[bot\] teleported to .*2436\.5.*2433\.5
+bot use 2436 100 2435 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2436.5 100 2419.5 180 35
+await 8 \[bot\] teleported to .*2436\.5.*2419\.5
+bot input sprint
+wait 0.25
+bot use 2436 99 2417 up
+bot input none
 await-cmd 14 Create railway: Graphs=1 .* Curves=2$ && railway 2436 100 2435
+# The real long connection starts at the clicked top rail, not after a straight approach.
+await-cmd 8 extended_grade$ && execute if data block 2436 100 2435 Connections[{Primary:1b,Positions:[{Pos:{X:2436,Y:99,Z:2417}}]}] run say extended_grade
+await-cmd 6 paid_seventeen_rails$ && execute if data entity tester Inventory[{Slot:0b,id:"create:track",count:15}] run say paid_seventeen_rails
+cmd gamemode creative tester
 cmd item replace entity tester weapon.mainhand with create:track_station
 cmd tp tester 2438.5 100 2413.5 180 35
 await 8 \[bot\] teleported to .*2438\.5.*2413\.5
