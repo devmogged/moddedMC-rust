@@ -701,6 +701,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ARCHIVE_DROPS, 1) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS).cast(),
         (abi::ARCHIVE_DROPS, 2) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V2).cast(),
         (abi::ARCHIVE_DROPS, 3) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V3).cast(),
+        (abi::PLAYER_BREAK_SPLIT, 1) => {
+            ptr::from_ref(&crate::block_output::player_split::TABLE).cast()
+        }
         (abi::NON_PLAYER_BREAK_SPLIT, 1) => {
             ptr::from_ref(&crate::block_output::secondary::TABLE).cast()
         }

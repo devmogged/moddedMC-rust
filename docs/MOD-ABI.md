@@ -287,6 +287,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
 | [moddedmc:player_block_placements](#committed-player-block-placements-moddedmcplayer_block_placements-v1) | v1 | `observe` |
+| [moddedmc:player_break_split](#paid-player-secondary-split-moddedmcplayer_break_split-v1) | v1 | `split` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
 | [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
 | [moddedmc:player_death_with_kept_inventory](#player-death-with-retained-inventory-moddedmcplayer_death_with_kept_inventory-v1) | v1 | `observe` |
@@ -9977,3 +9978,16 @@ present to own the transaction.
 ### Imported entity persistent data
 
 When loading entity NBT, the engine migrates top-level NeoForgeData and ForgeData compounds into native entity data under neoforge:persistent_data and forge:persistent_data respectively. Existing native data takes precedence. Entity::data exposes the full compound and subsequent native saves preserve it. Native item ports may declare item types that cannot be nested in containers using the live moddedmc:non_nestable_container_items item tag; consumers can check it with ItemStacks::in_tag.
+
+### Paid player secondary split (`moddedmc:player_break_split` v1)
+
+Only the original registered player-break callback may propose this change.
+The clicked block is removed; its exact, face-connected same-kind siblings
+survive. One already-present same-owner archive may change in the same decision.
+The Host checks the actual Survival player, selected slot, full held tool and
+all cell preimages. Native harvesting and loot rules own the clicked payout:
+zero or one ordinary transformed shell, never caller-supplied stacks. Extra
+rolls, tool capture hooks, XP-bearing blocks and unsupported edits refuse
+without publishing loot or charging the dig. On success the normal player
+mining path still owns tool wear and statistics. This does not put player
+statistics or post-break tool wear in the structural receipt.

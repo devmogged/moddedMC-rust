@@ -408,7 +408,19 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
                 && event.drop_block
                 && creative(&event) == Some(false)
             {
-                linked_tank_column_break(event.world, event.position, &clicked)
+                if crate::linked_storage::is_secondary_tank_segment(&clicked.nbt) {
+                    let Ok(host) = block_output::require_player_split() else {
+                        return BreakDecision::Denied;
+                    };
+                    split_linked_secondary(
+                        event.world,
+                        event.position,
+                        &clicked,
+                        |cells, archive| host.split(&event, cells, Some(archive)),
+                    )
+                } else {
+                    linked_tank_column_break(event.world, event.position, &clicked)
+                }
             } else {
                 BreakDecision::Denied
             };
@@ -591,30 +603,15 @@ fn non_player_break(event: NonPlayerBreak<'_>) -> BreakDecision {
     if tanks::is_state(clicked.state) && crate::linked_storage::is_fluid_column_shell(&clicked.nbt)
     {
         if crate::linked_storage::is_secondary_tank_segment(&clicked.nbt) {
-            let apply = || {
-                let host = block_output::require_non_player_split().ok()?;
-                let split = crate::linked_storage::split_secondary_column(
-                    event.world,
-                    event.position,
-                    &clicked,
-                )?;
-                let mut edits = removal_edits(&split.cells)?;
-                for (i, state, nbt) in &split.survivors {
-                    edits[*i].replacement_state = *state;
-                    edits[*i].replacement = Some(nbt);
-                }
-                if !host.split(&event, &edits, Some(split.moved.edit())) {
-                    return None;
-                }
-                for (i, _, _) in &split.survivors {
-                    let pos = split.cells[*i].0;
-                    tanks::refresh_contents(event.world, pos);
-                    crate::upgrade_visual::refresh(event.world, pos);
-                    crate::pages::schedule_refresh(event.world, pos);
-                }
-                Some(BreakDecision::Committed)
+            let Ok(host) = block_output::require_non_player_split() else {
+                return BreakDecision::Denied;
             };
-            return apply().unwrap_or(BreakDecision::Denied);
+            return split_linked_secondary(
+                event.world,
+                event.position,
+                &clicked,
+                |cells, archive| host.split(&event, cells, Some(archive)),
+            );
         }
         return if event.drop_items {
             linked_tank_column_break(event.world, event.position, &clicked)
@@ -728,6 +725,35 @@ fn linked_tank_column_break(world: World<'_>, pos: Pos, clicked: &EntitySnapshot
     } else {
         BreakDecision::Denied
     }
+}
+
+/// Both mining causes share the release's lower-linked, upper-ordinary split.
+/// The native break callback alone decides the actual clicked block's loot.
+fn split_linked_secondary(
+    world: World<'_>,
+    pos: Pos,
+    clicked: &EntitySnapshot,
+    settle: impl FnOnce(&[CellEdit<'_>], block_output::ArchiveEdit<'_>) -> bool,
+) -> BreakDecision {
+    let apply = || {
+        let split = crate::linked_storage::split_secondary_column(world, pos, clicked)?;
+        let mut edits = removal_edits(&split.cells)?;
+        for (i, state, nbt) in &split.survivors {
+            edits[*i].replacement_state = *state;
+            edits[*i].replacement = Some(nbt);
+        }
+        if !settle(&edits, split.moved.edit()) {
+            return None;
+        }
+        for (i, _, _) in &split.survivors {
+            let pos = split.cells[*i].0;
+            tanks::refresh_contents(world, pos);
+            crate::upgrade_visual::refresh(world, pos);
+            crate::pages::schedule_refresh(world, pos);
+        }
+        Some(BreakDecision::Committed)
+    };
+    apply().unwrap_or(BreakDecision::Denied)
 }
 
 fn settle_native_removal(
