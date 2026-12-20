@@ -2584,7 +2584,7 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     } else if tank::index(ctx.page).is_some() {
         tank::accepts(usize::from(slot), stack)
     } else if processing::anvil_index(ctx.page).is_some() {
-        processing::safe_stack(stack)
+        processing::anvil_input(usize::from(slot), stack)
     } else if battery::index(ctx.page).is_some() {
         battery::accepts(stack)
     } else if ctx.page == UPGRADES {

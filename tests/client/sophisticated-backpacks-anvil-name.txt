@@ -73,8 +73,8 @@ client wait_position {"pos":[3.5,150,1.0],"tolerance":0.2}
 client wait_chunks
 cmd experience set TestClient 0 levels
 cmd experience set TestClient 0 points
-cmd item replace entity TestClient hotbar.4 with minecraft:feather[minecraft:lore=[{text:"Trail survey",color:"blue"}]]
-cmd item replace entity TestClient hotbar.7 with minecraft:feather[minecraft:custom_data={CampToken:8}]
+cmd item replace entity TestClient hotbar.4 with minecraft:feather[minecraft:lore=[{text:"Trail survey",color:"blue"}],minecraft:custom_data={CampToken:8,Station:"Camp"}]
+cmd item replace entity TestClient hotbar.7 with minecraft:feather[minecraft:custom_data={"moddedmc:data":[B;7b,8b],CampToken:9}]
 cmd item replace entity TestClient hotbar.5 with minecraft:raw_gold
 cmd item replace entity TestClient hotbar.6 with minecraft:coal
 client hotbar_select {"slot":8}
@@ -97,9 +97,15 @@ client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:feather"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
 client-step 12 slot_click {"slot":88,"button":0}
-cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{CampToken:8}}}]
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{"moddedmc:data":[B;7b,8b],CampToken:9}}}]
 expect ^Test passed$
 client-step 12 slot_click {"slot":85,"button":0}
+# The authored tag can travel with the base, not with a second input.
+client-step 12 slot_click {"slot":1,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:feather"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
 client-step 12 slot_click {"slot":0,"button":0}
 client wait_ticks {"ticks":8}
 client read_screen
@@ -111,6 +117,20 @@ client-step 15 screen_click {"dx":58,"dy":-90}
 client wait_ticks {"ticks":8}
 client read_screen
 client assert_result {"pointer":"/slots/2/item","equals":"minecraft:feather"}
+# A marked base with a separate plain ingredient must not produce a result.
+client-step 12 slot_click {"slot":87,"button":0}
+client-step 12 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:feather"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":87,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:feather"}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:coal",count:1}]
+expect ^Test passed$
 client-step 15 slot_click {"slot":2,"button":0}
 client wait_ticks {"ticks":8}
 client read_screen
@@ -124,8 +144,10 @@ client-step 15 slot_click {"slot":2,"button":0}
 client wait_ticks {"ticks":8}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:feather"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
 client-step 10 slot_click {"slot":85,"button":0}
-cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:feather",count:1,components:{"minecraft:custom_name":"Camp Quill","minecraft:lore":[{text:"Trail survey",color:"blue"}]}}]
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:feather",count:1,components:{"minecraft:custom_name":"Camp Quill","minecraft:lore":[{text:"Trail survey",color:"blue"}],"minecraft:custom_data":{CampToken:8,Station:"Camp"}}}]
 expect ^Test passed$
 cmd experience query TestClient levels
 expect TestClient has 4 experience levels

@@ -2062,8 +2062,8 @@ impl Anvil {
         (state
             .slots
             .iter()
-            .flatten()
-            .all(|raw| safe_stack(raw) && amount(raw).is_some())
+            .enumerate()
+            .all(|(slot, raw)| raw.as_deref().is_none_or(|raw| anvil_input(slot, raw)))
             && state.name.as_deref().is_none_or(valid_anvil_name)
             && (state.slots[0].is_some() || state.name.is_none()))
         .then_some(state)
@@ -2089,8 +2089,8 @@ impl Anvil {
                 .any(|(a, b)| !same_stack(a, b))
             || slots
                 .iter()
-                .flatten()
-                .any(|raw| !safe_stack(raw) || amount(raw).is_none())
+                .enumerate()
+                .any(|(slot, raw)| raw.as_deref().is_some_and(|raw| !anvil_input(slot, raw)))
         {
             return false;
         }
@@ -2102,12 +2102,20 @@ impl Anvil {
     }
 
     pub fn preview(&self, player: moddedmc_api::Player<'_>) -> Option<crafting::AnvilResult> {
-        crafting::require().ok()?.anvil_result(
+        let base = self.slots[0].as_deref()?;
+        let marked = !safe_stack(base);
+        // The extended admission is for a rename, not for recipes that merge
+        // two stacks and may choose one component patch over the other.
+        if marked && (self.slots[1].is_some() || self.name.is_none()) {
+            return None;
+        }
+        let result = crafting::require().ok()?.anvil_result(
             player,
-            self.slots[0].as_deref()?,
+            base,
             self.slots[1].as_deref().unwrap_or_default(),
             self.name.as_deref(),
-        )
+        )?;
+        (!marked || preserves_anvil_data(base, &result)).then_some(result)
     }
 
     fn apply_inputs(&self, result: &crafting::AnvilResult) -> Option<Self> {
@@ -2255,13 +2263,52 @@ pub fn icon(id: &str, label: &str) -> Stack {
 /// finishers and container stacks until their complete transaction contracts
 /// are available. Native ordinary vanilla recipes are still datapack driven.
 pub(super) fn safe_stack(raw: &[u8]) -> bool {
+    vanilla_recipe_stack(raw, false)
+}
+
+pub(super) fn anvil_input(slot: usize, raw: &[u8]) -> bool {
+    slot < 2
+        && (safe_stack(raw) && amount(raw).is_some()
+            || slot == 0 && amount(raw) == Some(1) && vanilla_recipe_stack(raw, true))
+}
+
+// This exception admits only inert scalar author data. In particular, an
+// opaque namespaced field, a nested compound, or an encoded archive is not
+// taken as evidence of a safe ordinary item.
+fn plain_anvil_data(data: &HashMap<String, Value>) -> bool {
+    data.iter().all(|(key, value)| {
+        !key.is_empty()
+            && key
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+            && matches!(
+                value,
+                Value::Byte(_)
+                    | Value::Short(_)
+                    | Value::Int(_)
+                    | Value::Long(_)
+                    | Value::Float(_)
+                    | Value::Double(_)
+                    | Value::String(_)
+            )
+    })
+}
+
+fn vanilla_recipe_stack(raw: &[u8], allow_plain_anvil_data: bool) -> bool {
     let Some(fields) = stack_fields(raw) else {
         return false;
     };
     let Some(Value::String(id)) = fields.get("id") else {
         return false;
     };
-    if !id.starts_with("minecraft:") || id.ends_with("shulker_box") || id.ends_with("bundle") {
+    if !id.starts_with("minecraft:")
+        || id.ends_with("shulker_box")
+        || id.ends_with("bundle")
+        || allow_plain_anvil_data
+            && fields
+                .keys()
+                .any(|key| !matches!(key.as_str(), "id" | "count" | "components"))
+    {
         return false;
     }
     match fields.get("components") {
@@ -2278,9 +2325,181 @@ pub(super) fn safe_stack(raw: &[u8]) -> bool {
                         | "minecraft:charged_projectiles"
                 )
                 && (key != "minecraft:custom_data"
-                    || matches!(value, Value::Compound(data) if data.is_empty()))
+                    || matches!(value, Value::Compound(data)
+                        if data.is_empty() || allow_plain_anvil_data && plain_anvil_data(data)))
         }),
         _ => false,
+    }
+}
+
+fn preserves_anvil_data(base: &[u8], result: &crafting::AnvilResult) -> bool {
+    if result.base_count != 1
+        || result.addition_count != 0
+        || amount(&result.result) != Some(1)
+        || !vanilla_recipe_stack(&result.result, true)
+    {
+        return false;
+    }
+    let (Some(before), Some(after)) = (stack_fields(base), stack_fields(&result.result)) else {
+        return false;
+    };
+    let (Some(Value::Compound(before_components)), Some(Value::Compound(after_components))) =
+        (before.get("components"), after.get("components"))
+    else {
+        return false;
+    };
+    let rename_field = |key: &str| matches!(key, "minecraft:custom_name" | "minecraft:repair_cost");
+    before.get("id") == after.get("id")
+        && before_components
+            .keys()
+            .filter(|key| !rename_field(key))
+            .count()
+            == after_components
+                .keys()
+                .filter(|key| !rename_field(key))
+                .count()
+        && before_components
+            .iter()
+            .all(|(key, value)| rename_field(key) || after_components.get(key) == Some(value))
+}
+
+#[cfg(test)]
+mod anvil_data_tests {
+    use super::*;
+
+    fn stack(id: &str, count: i32, parts: &[(&str, Value)]) -> Vec<u8> {
+        fastnbt::to_bytes(&HashMap::from([
+            ("id", Value::String(id.into())),
+            ("count", Value::Int(count)),
+            (
+                "components",
+                Value::Compound(
+                    parts
+                        .iter()
+                        .map(|(k, v)| ((*k).into(), v.clone()))
+                        .collect(),
+                ),
+            ),
+        ]))
+        .unwrap()
+    }
+
+    fn mark(key: &str, value: Value) -> (&str, Value) {
+        (
+            "minecraft:custom_data",
+            Value::Compound(HashMap::from([(key.into(), value)])),
+        )
+    }
+
+    #[test]
+    fn admits_a_single_marked_vanilla_base_only_into_anvil() {
+        let parts = [mark("CampToken", Value::Int(8))];
+        let tagged = stack("minecraft:feather", 1, &parts);
+        assert!(anvil_input(0, &tagged));
+        assert!(!anvil_input(1, &tagged));
+        assert!(!safe_stack(&tagged));
+        assert!(!anvil_input(0, &stack("minecraft:feather", 2, &parts)));
+
+        let plain = stack("minecraft:feather", 1, &[]);
+        assert!(anvil_input(0, &plain));
+        assert!(anvil_input(1, &plain));
+        assert!(!anvil_input(2, &plain));
+        assert!(safe_stack(&plain));
+    }
+
+    #[test]
+    fn ordinary_anvil_exception_is_not_carrier_admission() {
+        let parts = [mark("CampToken", Value::Int(8))];
+        for raw in [
+            stack(
+                "minecraft:feather",
+                1,
+                &[mark("moddedmc:data", Value::Int(8))],
+            ),
+            stack(
+                "minecraft:feather",
+                1,
+                &[mark(
+                    "Payload",
+                    Value::ByteArray(fastnbt::ByteArray::new(vec![8])),
+                )],
+            ),
+            stack(
+                "minecraft:feather",
+                1,
+                &[mark("Nested", Value::Compound(HashMap::new()))],
+            ),
+            stack("minecraft:shulker_box", 1, &parts),
+            stack("sophisticatedbackpacks:backpack", 1, &parts),
+            stack(
+                "minecraft:feather",
+                1,
+                &[("minecraft:custom_data", Value::Int(8))],
+            ),
+        ] {
+            assert!(!anvil_input(0, &raw));
+            assert!(!anvil_input(1, &raw));
+            assert!(!safe_stack(&raw));
+        }
+    }
+
+    #[test]
+    fn marked_rename_retains_original_item_count_and_components() {
+        let marker = mark("CampToken", Value::Int(8));
+        let lore = (
+            "minecraft:lore",
+            Value::List(vec![Value::String("Trail survey".into())]),
+        );
+        let before = stack("minecraft:feather", 1, &[marker.clone(), lore.clone()]);
+        let result_parts = [
+            marker.clone(),
+            lore.clone(),
+            ("minecraft:custom_name", Value::String("Camp Quill".into())),
+            ("minecraft:repair_cost", Value::Int(4)),
+        ];
+        let result = crafting::AnvilResult {
+            result: stack("minecraft:feather", 1, &result_parts),
+            levels: 1,
+            base_count: 1,
+            addition_count: 0,
+        };
+        assert!(preserves_anvil_data(&before, &result));
+        let mut extra = result_parts.to_vec();
+        extra.push(("minecraft:damage", Value::Int(7)));
+        for invalid_bytes in [
+            stack("minecraft:feather", 1, &extra),
+            stack("minecraft:feather", 2, &result_parts),
+            stack("minecraft:stick", 1, &result_parts),
+            stack("minecraft:feather", 1, std::slice::from_ref(&lore)),
+            stack("minecraft:feather", 1, std::slice::from_ref(&marker)),
+            stack(
+                "minecraft:feather",
+                1,
+                &[mark("CampToken", Value::Long(8)), lore],
+            ),
+        ] {
+            assert!(!preserves_anvil_data(
+                &before,
+                &crafting::AnvilResult {
+                    result: invalid_bytes,
+                    ..result.clone()
+                }
+            ));
+        }
+        assert!(!preserves_anvil_data(
+            &before,
+            &crafting::AnvilResult {
+                addition_count: 1,
+                ..result.clone()
+            }
+        ));
+        assert!(!preserves_anvil_data(
+            &before,
+            &crafting::AnvilResult {
+                base_count: 0,
+                ..result
+            }
+        ));
     }
 }
 
