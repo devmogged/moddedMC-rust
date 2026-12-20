@@ -29,6 +29,13 @@ bot use 2412 103 2450
 await-cmd 8 Track Station targets 2411 104 2449 Connected && station 2412 104 2450
 cmd tp tester 2451.5 102 2447.5 90 35
 await 8 \[bot\] teleported to .*2451\.5.*2447\.5
+# Four wheel points bound one long body. Unlike the single bogey in the
+# stock client case, its grade follows the two bogey centres, not one axle.
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+await 8 Replaced a slot on tester with \[Train Casing\]
+bot use 2454 100 2449
+await-cmd 8 ^Test passed$ && execute if block 2454 101 2449 create:small_bogey[axis=x]
+cmd setblock 2454 102 2449 minecraft:slime_block
 cmd fill 2450 102 2450 2455 102 2450 minecraft:slime_block
 cmd setblock 2455 102 2451 minecraft:dropper[facing=south,triggered=false]
 cmd item replace block 2455 102 2451 container.4 with minecraft:copper_ingot[minecraft:custom_data={GradeCargo:71}] 64
@@ -41,7 +48,7 @@ cmd item replace entity tester weapon.mainhand with minecraft:air
 bot input sneak
 wait 0.5
 bot use 2451 100 2450
-await-cmd 12 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+await-cmd 12 Docked Carriages=1 WheelPoints=4$ && station 2451 100 2450
 bot input none
 # Native block-display NBT encodes its pack's numeric state. Identify the
 # original rear model in local coordinates while the carriage is still level.
@@ -74,8 +81,8 @@ botstart tester
 await 25 \[bot\] joined as tester
 cmd tp tester 2428.5 106 2454.5 180 15
 cmd tick unfreeze
-await-cmd 50 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2412 104 2450
-await-cmd 8 \bgrade_paid_the_pitched_receiver$ && execute if data block 2428 104 2452 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{GradeCargo:71}}}]} if data block 2428 105 2452 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{GradeCargo:71}}}]} unless data block 2428 106 2452 Items[0] run say grade_paid_the_pitched_receiver
+await-cmd 50 Docked Carriages=1 WheelPoints=4 Schedule complete$ && station 2412 104 2450
+await-cmd 8 \bgrade_paid_the_pitched_receivers$ && execute if data block 2428 103 2452 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{GradeCargo:71}}}]} if data block 2428 104 2452 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{GradeCargo:71}}}]} unless data block 2428 105 2452 Items[0] unless data block 2428 106 2452 Items[0] run say grade_paid_the_pitched_receivers
 # Land the same funded freight on a flat upper platform after the cold climb.
 cmd tp tester 2412.5 105 2451.5 180 35
 await 8 \[bot\] teleported to .*2412\.5.*2451\.5
@@ -89,7 +96,7 @@ wait 0.5
 bot use 2412 104 2450
 await-cmd 10 ^Track Station targets 2411 104 2449 Connected at [0-9.]+/[0-9.]+$ && station 2412 104 2450
 bot input none
-await-cmd 8 ^Test passed && execute if block 2412 105 2449 create:small_bogey if block 2417 106 2451 minecraft:dropper[facing=south] if data block 2417 106 2451 Items[{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{GradeCargo:71}}}]
+await-cmd 8 ^Test passed && execute if block 2412 105 2449 create:small_bogey if block 2416 105 2449 create:small_bogey if block 2417 106 2451 minecraft:dropper[facing=south] if data block 2417 106 2451 Items[{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{GradeCargo:71}}}]
 bot quit
 stop
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
