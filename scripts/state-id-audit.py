@@ -5,6 +5,7 @@ import json
 import math
 import pathlib
 import re
+import tempfile
 import urllib.request
 import zipfile
 
@@ -43,6 +44,22 @@ def estimate(jar):
     return blocks, total
 
 
+def cache_download(row, jar):
+    request = urllib.request.Request(row["url"], headers={"User-Agent": "moddedMC-rust/state-id-audit"})
+    with tempfile.TemporaryDirectory(dir=jar.parent, prefix=".state-id-") as work:
+        candidate = pathlib.Path(work) / "download.jar"
+        digest = hashlib.sha1()
+        with urllib.request.urlopen(request, timeout=90) as response, candidate.open("xb") as output:
+            for chunk in iter(lambda: response.read(1024 * 1024), b""):
+                digest.update(chunk)
+                output.write(chunk)
+        if digest.hexdigest() != row["sha1"]:
+            raise ValueError(f"Checksum mismatch: {jar}")
+        # An existing entry is still the caller's to validate, never ours to repair.
+        if not jar.exists() and not jar.is_symlink():
+            candidate.replace(jar)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=pathlib.Path, required=True)
@@ -55,12 +72,10 @@ def main():
     for row in rows:
         file_id = row["version_id"].removeprefix("CF ")
         jar = args.cache / f"{row['id']}-{file_id}.jar"
-        if not jar.exists():
+        if not jar.exists() and not jar.is_symlink():
             if not args.download:
                 raise FileNotFoundError(jar)
-            request = urllib.request.Request(row["url"], headers={"User-Agent": "moddedMC-rust/state-id-audit"})
-            with urllib.request.urlopen(request, timeout=90) as response:
-                jar.write_bytes(response.read())
+            cache_download(row, jar)
         if hashlib.sha1(jar.read_bytes()).hexdigest() != row["sha1"]:
             raise ValueError(f"Checksum mismatch: {jar}")
         blocks, states = estimate(jar)

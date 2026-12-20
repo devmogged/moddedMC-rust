@@ -42,7 +42,9 @@ class StateIdAuditCacheTest(unittest.TestCase):
 
     def audit(self, *arguments, response=None):
         output = io.StringIO()
-        kwargs = ({"return_value": io.BytesIO(response)} if response is not None else
+        if isinstance(response, bytes):
+            response = io.BytesIO(response)
+        kwargs = ({"return_value": response} if response is not None else
                   {"side_effect": AssertionError("network unexpectedly requested")})
         with (
             patch.object(AUDIT, "__file__", str(self.root / "scripts" / SCRIPT.name)),
@@ -71,3 +73,37 @@ class StateIdAuditCacheTest(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             self.audit()
         self.assertEqual(list(self.cache.iterdir()), [])
+
+    def test_mismatched_download_leaves_no_entry_and_can_retry(self):
+        with self.assertRaisesRegex(ValueError, "Checksum mismatch"):
+            self.audit("--download", response=b"wrong release response")
+        self.assertEqual(list(self.cache.iterdir()), [])
+        self.assertIn("1 blockstate files, 2 visible combinations",
+                      self.audit("--download", response=self.pinned))
+        self.assertEqual(self.jar.read_bytes(), self.pinned)
+        self.assertEqual(list(self.cache.iterdir()), [self.jar])
+
+    def test_interrupted_stream_leaves_no_temporary_or_final_archive(self):
+        class Interrupted(io.BytesIO):
+            def read(self, size=-1):
+                if self.tell():
+                    raise OSError("fixture read stopped")
+                return super().read(1)
+
+        with self.assertRaisesRegex(OSError, "fixture read stopped"):
+            self.audit("--download", response=Interrupted(self.pinned))
+        self.assertEqual(list(self.cache.iterdir()), [])
+
+    def test_entry_appearing_during_download_is_checked_without_replacement(self):
+        jar = self.jar
+
+        class ExistingEntry(io.BytesIO):
+            def read(self, size=-1):
+                if not self.tell():
+                    jar.write_bytes(b"another existing invalid entry")
+                return super().read(size)
+
+        with self.assertRaisesRegex(ValueError, "Checksum mismatch"):
+            self.audit("--download", response=ExistingEntry(self.pinned))
+        self.assertEqual(jar.read_bytes(), b"another existing invalid entry")
+        self.assertEqual(list(self.cache.iterdir()), [self.jar])
