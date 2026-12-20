@@ -62,15 +62,17 @@ def posed_selectors(data, axes):
     if not isinstance(data, dict) or set(data) != {"variants"} or not isinstance(data["variants"], dict):
         raise ValueError("posed model requires literal variants")
     axes = dict(_axes(axes))
-    expected = {",".join(f"{k}={v}" for k,v in zip(axes, parts, strict=True))
+    expected = {",".join(f"{k}={v}" for k, v in zip(axes, parts, strict=True))
                 for parts in itertools.product(*axes.values())}
     result = {}
     for raw, reference in data["variants"].items():
         key = ",".join(sorted(raw.split(",")))
         if key not in expected or key in result:
-            raise ValueError("unreviewed or duplicated posed variant: "+raw)
+            raise ValueError(f"unreviewed or duplicated posed variant: {raw}")
         # Identical model/rotation admission as a single layer; no random choice or UV remap.
         _, (model, x, y) = _layer({"when": {}, "apply": reference}, axes)
+        if model.startswith("moddedmc:"):
+            raise ValueError(f"{raw}: invalid release model")
         result[key] = (model, x * 90, y * 90)
     if result.keys() != expected:
         raise ValueError("incomplete posed variant product")
@@ -124,7 +126,7 @@ def scan(jar, patterns, expected=None, *, ranges=None, suggest_range=None, posed
     release = Release(jar, visit, normalize=False)
     if expected and release.sha256 != expected:
         raise ValueError("release changed during block model analysis")
-    if any(excluded[p] != set(r.get("exclude", ())) for p,r in posed.items()):
+    if any(excluded[p] != set(r.get("exclude", ())) for p, r in posed.items()):
         raise ValueError("excluded posed block does not exist in the release")
     rules = {}
     for pattern, ids in sorted(families.items()):
@@ -387,13 +389,13 @@ def select(jar, policy, *, expected=None):
         raise ValueError("expected block patterns and reviewed state keys")
     patterns, ranges, domains, multipart, posed = {}, {}, {}, {}, {}
     for pattern, value in policy.items():
-        if isinstance(value, dict) and "posed_axes" in value and value.keys() <= {"posed_axes","exclude"}:
-            exclusions=value.get("exclude", [])
-            if (not isinstance(exclusions,list) or any(not isinstance(k,str) or not valid_id(k)
-                    or not fnmatchcase(k,pattern) for k in exclusions) or len(set(exclusions))!=len(exclusions)):
+        if isinstance(value, dict) and "posed_axes" in value and value.keys() <= {"posed_axes", "exclude"}:
+            exclusions = value.get("exclude", [])
+            if (not isinstance(exclusions, list) or any(not isinstance(k, str) or not valid_id(k)
+                    or not fnmatchcase(k, pattern) for k in exclusions) or len(set(exclusions)) != len(exclusions)):
                 raise ValueError(f"{pattern}: invalid posed exclusions")
             axes = dict(_axes(value["posed_axes"]))
-            patterns[pattern] = [",".join(f"{k}={v}" for k,v in zip(axes, parts, strict=True))
+            patterns[pattern] = [",".join(f"{k}={v}" for k, v in zip(axes, parts, strict=True))
                                  for parts in itertools.product(*axes.values())]
             posed[pattern] = value
             continue
@@ -519,18 +521,18 @@ def pose_module(poses):
     palettes, tables = defaultdict(list), {}
     for block, states in sorted(poses.items()):
         palette = tuple(dict.fromkeys(v[0] for v in states.values()))
-        shape = tuple((key,palette.index(model),x,y) for key,(model,x,y) in states.items())
-        group = tables.setdefault(shape,len(tables))
-        palettes[(group,palette)].append(block)
+        shape = tuple((key, palette.index(model), x, y) for key, (model, x, y) in states.items())
+        group = tables.setdefault(shape, len(tables))
+        palettes[(group, palette)].append(block)
     lines = ["", "#[rustfmt::skip]", "pub(crate) fn pose(id: &str, properties: &str) -> Option<(&'static str, i16, i16)> {",
              "    let (table, palette): (u16, &[&'static str]) = match id {"]
-    for (group,palette),blocks in palettes.items():
+    for (group, palette), blocks in palettes.items():
         ids = " |\n        ".join(f'"{k}"' for k in blocks)
         options = ", ".join(f'"{v}"' for v in palette)
         lines.append(f"        {ids} => ({group}, &[{options}]),")
     lines += ["        _ => return None,", "    };", "    let (index, x, y) = match (table, properties) {"]
-    for shape,group in tables.items():
-        for key,index,x,y in shape:
+    for shape, group in tables.items():
+        for key, index, x, y in shape:
             lines.append(f'        ({group}, "{key}") => ({index}, {x}, {y}),')
     lines += ["        _ => return None,", "    };", "    Some((*palette.get(index)?, x, y))", "}"]
     return lines

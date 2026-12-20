@@ -285,6 +285,13 @@ pub(crate) fn grid_display_state(
     if !oriented_grid(def.role) {
         return None;
     }
+    let mapped = mapping(content, live)?;
+    if mapped.def.id != def.id {
+        return None;
+    }
+    if !rotate && mapped.canonical_grid && mapped.powered == active {
+        return Some(live);
+    }
     let descriptor = content.describe_state(live)?;
     let (id, _) = descriptor.split_once('[')?;
     if id != def.id {
@@ -574,6 +581,7 @@ struct Mapping {
     def: Definition,
     face: u8,
     powered: bool,
+    canonical_grid: bool,
 }
 static STATES: OnceLock<HashMap<u32, Mapping>> = OnceLock::new();
 
@@ -593,13 +601,31 @@ fn mapping(content: Content, state: u32) -> Option<&'static Mapping> {
                     .into_iter()
                     .filter_map(move |(properties, face, powered)| {
                         let state = content.state(&format!("{}[{properties}]", def.id))?;
-                        Some((state, Mapping { def, face, powered }))
+                        Some((
+                            state,
+                            Mapping {
+                                def,
+                                face,
+                                powered,
+                                canonical_grid: oriented_grid(def.role)
+                                    && properties.starts_with("active="),
+                            },
+                        ))
                     })
             })
-            .chain(
-                crate::release_catalog::network_states(content)
-                    .map(|(state, def, face, powered)| (state, Mapping { def, face, powered })),
-            )
+            .chain(crate::release_catalog::network_states(content).map(
+                |(state, def, face, powered)| {
+                    (
+                        state,
+                        Mapping {
+                            def,
+                            face,
+                            powered,
+                            canonical_grid: false,
+                        },
+                    )
+                },
+            ))
             .collect()
     });
     mappings.get(&state)
@@ -647,4 +673,55 @@ pub fn node(content: Content, state: u32) -> Option<Node> {
         relay_open: false,
         channel: def.channel,
     })
+}
+
+#[cfg(test)]
+mod grid_rotation_tests {
+    use super::*;
+
+    #[test]
+    fn three_screen_families_keep_the_old_states_and_the_whole_released_roll_cycle() {
+        let mut ids = 0;
+        for def in definitions().filter(|def| oriented_grid(def.role)) {
+            ids += 1;
+            let states = variants(&def);
+            assert_eq!(states.len(), 6 + 12 * 2);
+            for face in FACING {
+                assert!(
+                    states
+                        .iter()
+                        .any(|(state, _, _)| state == &format!("facing={face}"))
+                );
+            }
+            let mut direction = "north";
+            let mut seen = std::collections::BTreeSet::new();
+            for _ in 0..12 {
+                assert!(seen.insert(direction), "short cycle for {}", def.id);
+                for active in [false, true] {
+                    let selector = format!("active={active},direction={direction}");
+                    assert!(
+                        states
+                            .iter()
+                            .any(|(key, _, lit)| key == &selector && *lit == active)
+                    );
+                    assert_eq!(
+                        grid_direction(&format!("{}[{selector}]", def.id)),
+                        Some(direction)
+                    );
+                    assert!(crate::release_models::pose(def.id, &selector).is_some());
+                }
+                direction = crate::release_placement::oriented_machine_next(direction).unwrap();
+            }
+            assert_eq!(direction, "north");
+        }
+        assert_eq!(ids, 3 * 16);
+        assert_eq!(
+            grid_direction("refinedstorage:grid[facing=up]"),
+            Some("up_north")
+        );
+        assert_eq!(
+            grid_direction("refinedstorage:grid[facing=west]"),
+            Some("west")
+        );
+    }
 }

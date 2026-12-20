@@ -24,7 +24,7 @@ client-step 8 use {"ticks":1}
 cmd execute if block 7 150 3 minecraft:cobblestone unless data entity TestClient Inventory[{id:"minecraft:cobblestone"}]
 expect ^Test passed
 cmd setblock 7 150 3 air
-cmd setblock 8 150 3 air
+
 cmd item replace entity TestClient hotbar.0 with refinedstorage:red_grid
 tick 5
 client hotbar_select {"slot":0}
@@ -46,6 +46,7 @@ tick 5
 client hotbar_select {"slot":1}
 client look_at {"pos":[7.5,150.97,3.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[7,150,3]}
+client screenshot {"name":"grid-red-east","hide_hud":true}
 client-step 8 use {"ticks":1}
 cmd execute if block 7 150 3 refinedstorage:red_grid[active=true,direction=up_south] if data entity TestClient Inventory[{id:"refinedstorage:wrench"}]
 expect ^Test passed
@@ -139,34 +140,38 @@ client hotbar_select {"slot":0}
 client look_at {"pos":[7.5,149.99,3.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[7,149,3]}
 client-step 8 use {"ticks":1}
-cmd execute if block 7 150 3 createaddition:electric_motor unless data entity TestClient Inventory[{id:"createaddition:electric_motor"}]
+cmd execute if block 7 150 3 createaddition:electric_motor[facing=up] unless data entity TestClient Inventory[{id:"createaddition:electric_motor"}]
 expect ^Test passed
-client assert_model {"pos":[7,150,3],"expected":"createaddition:block/electric_motor/block"}
+client-step 8 wait_ticks {"ticks":8}
+client assert_block_part {"pos":[7,150,3],"expected":"createaddition:block/electric_motor/block","display":"createaddition:moddedmc/display/electric_motor/2/body","lighting":false}
 cmd setblock 7 150 3 air
-cmd setblock 8 150 3 air
+
 cmd item replace entity TestClient hotbar.0 with createaddition:alternator
 tick 5
 client hotbar_select {"slot":0}
 client look_at {"pos":[7.5,149.99,3.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[7,149,3]}
 client-step 8 use {"ticks":1}
-cmd execute if block 7 150 3 createaddition:alternator unless data entity TestClient Inventory[{id:"createaddition:alternator"}]
+cmd execute if block 7 150 3 createaddition:alternator[facing=up] unless data entity TestClient Inventory[{id:"createaddition:alternator"}]
 expect ^Test passed
-client assert_model {"pos":[7,150,3],"expected":"createaddition:block/alternator/block"}
+client-step 8 wait_ticks {"ticks":8}
+client assert_block_part {"pos":[7,150,3],"expected":"createaddition:block/alternator/block","display":"createaddition:moddedmc/display/alternator/1/body","lighting":false}
 cmd setblock 7 150 3 air
-cmd setblock 8 150 3 air
+
 cmd item replace entity TestClient hotbar.0 with create_new_age:basic_motor
 tick 5
 client hotbar_select {"slot":0}
 client look_at {"pos":[7.5,149.99,3.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[7,149,3]}
 client-step 8 use {"ticks":1}
-cmd execute if block 7 150 3 create_new_age:basic_motor unless data entity TestClient Inventory[{id:"create_new_age:basic_motor"}]
+cmd execute if block 7 150 3 create_new_age:basic_motor[facing=up] unless data entity TestClient Inventory[{id:"create_new_age:basic_motor"}]
 expect ^Test passed
-client assert_model {"pos":[7,150,3],"expected":"create_new_age:block/basic_motor/vertical"}
+client-step 8 wait_ticks {"ticks":8}
+client assert_block_part {"pos":[7,150,3],"expected":"create_new_age:block/basic_motor/vertical","display":"create_new_age:moddedmc/display/basic_motor/4/body","lighting":false}
 cmd setblock 7 150 3 create_new_age:basic_motor[facing=west]
 client-step 8 wait_ticks {"ticks":8}
-client assert_model {"pos":[7,150,3],"expected":"create_new_age:block/basic_motor/horizontal"}
+client-step 8 wait_ticks {"ticks":8}
+client assert_block_part {"pos":[7,150,3],"expected":"create_new_age:block/basic_motor/horizontal","display":"create_new_age:moddedmc/display/basic_motor/2/body","lighting":false}
 client assert_no_render_errors
 client disconnect
 stop
