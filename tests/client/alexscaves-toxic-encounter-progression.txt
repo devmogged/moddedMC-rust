@@ -72,10 +72,10 @@ live 12000
 client attack {"ticks":1}
 client wait_ticks {"ticks":4}
 freeze
-cmd execute unless entity @e[tag=stock_nucleeper] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/defeat_nucleeper=true,alexscaves:alexscaves/uranium_rod=false}]
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/defeat_nucleeper=true,alexscaves:alexscaves/uranium_rod=false}]
 expect ^Test passed\. Count: 1$
-client-step 16 assert_sound {"id":"alexscaves:nuclear_siren","stopped":true,"timeout_ms":12000}
-cmd execute if block 2528 -32 2231 minecraft:redstone_wire[power=0] unless entity @e[type=alexscaves:nuclear_explosion]
+client-step 31 assert_sound {"id":"alexscaves:nuclear_siren","stopped":true,"timeout_ms":12000}
+cmd execute if block 2528 -32 2231 minecraft:redstone_wire[power=0] unless entity @e[tag=stock_nucleeper] unless entity @e[type=alexscaves:nuclear_explosion]
 expect ^Test passed$
 # Keep the mined uranium and add only the remaining real recipe inputs.
 cmd give TestClient alexscaves:uranium 5
@@ -120,8 +120,11 @@ live 12000
 client attack {"ticks":1}
 client wait_ticks {"ticks":4}
 freeze
-cmd execute unless entity @e[tag=stock_toxic_brainiac] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/discover_toxic_caves=true,alexscaves:alexscaves/uranium=true,alexscaves:alexscaves/defeat_nucleeper=true,alexscaves:alexscaves/uranium_rod=true,alexscaves:alexscaves/defeat_brainiac=true}]
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/discover_toxic_caves=true,alexscaves:alexscaves/uranium=true,alexscaves:alexscaves/defeat_nucleeper=true,alexscaves:alexscaves/uranium_rod=true,alexscaves:alexscaves/defeat_brainiac=true}]
 expect ^Test passed\. Count: 1$
+tick 26
+cmd execute unless entity @e[tag=stock_toxic_brainiac]
+expect ^Test passed$
 client disconnect
 restart
 client reconnect {"timeout_ms":60000}
