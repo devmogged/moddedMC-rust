@@ -813,7 +813,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Relay pass-through
 - [x] Autocrafter Manager menus
 - [x] A Survival player can place an Autocrafter Manager with a vertical roll and use the Wrench to cycle all twelve released orientations without resetting its color or powered state.
-- [ ] Grid, Crafting Grid and Pattern Grid retain the original twelve-way display orientation for vertical placement and Wrench rotation.
+- [x] Grid, Crafting Grid and Pattern Grid retain the original twelve-way display orientation for vertical placement and Wrench rotation.
 - [x] Interface item and fluid requests, automation and restart recovery
 - [x] Storage Monitor item and fluid readouts, front-face transfers and autocrafting requests
 - [x] Front-striking a Storage Monitor set to a craftable fluid opens its one-bucket preview when physical extraction fails, respects the recent-extraction delay, and starts only against the active exact filter.
