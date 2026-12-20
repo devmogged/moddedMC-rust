@@ -949,6 +949,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   Survival client inventory/drop/pickup and a two-boot native split/secondary-link regression preserve exact counts, components, and independent group cargo.
 - [ ] Ender Linkers show blank, bound, pending and named-target tooltips and use the released sounds and particles for successful and refused linking.
 - [ ] Stash items without opening a backpack using a secondary inventory click, both with the backpack on the cursor and with it in a slot.
+  [Fresh ordinary bags](../tests/scenarios/sophisticated-backpacks-inventory-stash.txt) take the offered stack in either orientation and return its exact components after restart. Already-bound, partially filled and linked bags remain open.
 - [x] Open another player's worn backpack when both server and backpack access settings permit it.
   [Stock Java](../tests/client/sophisticated-backpacks-worn-sharing.txt) verifies rear-body admission, shared cargo, private controls, and cold opt-out. [Survival](../tests/scenarios/sophisticated-backpacks-worn-sharing.txt), [server opt-out](../tests/scenarios/sophisticated-backpacks-worn-sharing-disabled.txt), and [Curios priority](../tests/scenarios/sophisticated-backpacks-worn-sharing-curios.txt) cover the physical carriers and conservation.
 - [ ] Worn guest opening follows the rendered torso when the wearer turns their head independently while moving.
