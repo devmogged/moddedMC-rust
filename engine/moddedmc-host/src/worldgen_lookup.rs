@@ -96,7 +96,7 @@ fn catalog_snapshot<'a>(
             WorldGenerator::Flat(generator) => {
                 [u16::from(Biome::from_name(&generator.biome)?.id)].into()
             }
-            WorldGenerator::Custom(_) => return None,
+            WorldGenerator::Custom(_) | WorldGenerator::Hybrid(_) => return None,
         };
         for id in &possible {
             biomes
@@ -183,7 +183,7 @@ unsafe extern "C" fn biomes(raw: WorldRef, out: Sink) -> bool {
             }
         }
         WorldGenerator::Flat(generator) => emit(&out, 0, &generator.biome),
-        WorldGenerator::Custom(_) => return false,
+        WorldGenerator::Custom(_) | WorldGenerator::Hybrid(_) => return false,
     }
     true
 }
@@ -221,7 +221,7 @@ unsafe extern "C" fn structures(raw: WorldRef, out: Sink) -> bool {
     let generator = world.level.world_gen();
     match generator.as_ref() {
         WorldGenerator::Flat(_) => true,
-        WorldGenerator::Custom(_) => false,
+        WorldGenerator::Custom(_) | WorldGenerator::Hybrid(_) => false,
         WorldGenerator::Noise(_) => {
             for name in StructureKeys::all_names() {
                 let Some(key) = StructureKeys::from_name(name) else {
@@ -584,7 +584,7 @@ unsafe extern "C" fn noise_biomes(
                 emit(&out, index as u64, &generator.biome);
             }
         }
-        WorldGenerator::Custom(_) => return false,
+        WorldGenerator::Custom(_) | WorldGenerator::Hybrid(_) => return false,
     }
     true
 }

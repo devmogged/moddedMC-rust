@@ -749,7 +749,7 @@ unsafe extern "C" fn structure_bounds_at(
                     return -2;
                 }
                 WorldGenerator::Flat(_) => return -2,
-                WorldGenerator::Custom(_) => return -1,
+                WorldGenerator::Custom(_) | WorldGenerator::Hybrid(_) => return -1,
                 WorldGenerator::Noise(_) => {}
             }
             let tags = chunk
@@ -1039,7 +1039,7 @@ unsafe extern "C" fn block_movement_properties(
     };
     let state = BlockState::from_id(id);
     *out = abi::BlockMovementProperties {
-        piston_reaction: match state.piston_behavior {
+        piston_reaction: match state.id.to_block().piston_behavior {
             PistonBehavior::Normal => abi::PISTON_REACTION_NORMAL,
             PistonBehavior::Destroy => abi::PISTON_REACTION_DESTROY,
             PistonBehavior::Block => abi::PISTON_REACTION_BLOCK,
@@ -1259,9 +1259,7 @@ pub fn compare_transition_in_world(
         world.emit_game_event_with_context(
             kind.name(),
             Vector3::new(x, y, z),
-            &GameEventContext {
-                source_entity: source.as_deref(),
-            },
+            &GameEventContext::new(source.as_deref(), None),
         );
     }
     true
@@ -4257,11 +4255,11 @@ unsafe extern "C" fn set_sound_profile(
         name: "CUSTOM",
         volume,
         pitch,
-        break_sound,
-        step_sound,
-        place_sound,
-        hit_sound,
-        fall_sound,
+        break_sound: Some(break_sound),
+        step_sound: Some(step_sound),
+        place_sound: Some(place_sound),
+        hit_sound: Some(hit_sound),
+        fall_sound: Some(fall_sound),
     });
     code::OK
 }
@@ -6358,7 +6356,7 @@ unsafe fn stage_liquid_block(
     block.item_alias = Some(String::new());
     let template = Block::WATER.default_state;
     block.physics = Some(content::BlockPhysics {
-        hardness: template.hardness,
+        hardness: Block::WATER.hardness,
         blast_resistance: properties.base.blast_resistance,
         tool_required: false,
         sound_type: template.sound_type,
@@ -7157,7 +7155,7 @@ fn split_items(
                             Box::new(ConsumableImpl::new(
                                 f32::from(ticks) / 20.0,
                                 ConsumeAnimation::Eat,
-                                IdOr::Id(Sound::ItemBrushBrushingGeneric),
+                                Some(IdOr::Id(Sound::ItemBrushBrushingGeneric)),
                                 false,
                                 Cow::Borrowed(&[]),
                             )) as Box<dyn DataComponentImpl>,
@@ -8812,7 +8810,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                     return false;
                 }
                 should_observe_state(
-                    state.to_state().block_entity_type == content::CUSTOM_ENTITY_TYPE,
+                    state.to_block().block_entity_type == content::CUSTOM_ENTITY_TYPE,
                     content::is_lazy_entity(state),
                     runtime.overlays.contains_key(state.as_u32()),
                     runtime.blocks.get(state.to_block().id.as_u16()),
@@ -9670,29 +9668,13 @@ impl BlockBehaviour for Behaviour {
         land_on_content(args, multiplier);
     }
 
-    fn update_entity_movement_after_fall_on(
-        &self,
-        args: pumpkin_core::block::UpdateEntityMovementAfterFallOnArgs<'_>,
-    ) {
-        let Some([living, nonliving]) =
-            runtime_block(args.block.id).and_then(|block| block.callbacks()?.landing_bounce)
-        else {
-            DefaultBlockBehaviour.update_entity_movement_after_fall_on(args);
-            return;
-        };
-        let entity = args.entity.get_entity();
-        let mut velocity = entity.velocity.load();
-        if entity.is_sneaking() {
-            velocity.y = 0.0;
-        } else if velocity.y < 0.0 {
-            let restitution = if args.entity.get_living_entity().is_some() {
-                living
-            } else {
-                nonliving
-            };
-            velocity.y *= -restitution;
+    fn bounce_restitution(&self, block: &Block, living: bool) -> f32 {
+        match runtime_block(block.id).and_then(|block| block.callbacks()?.landing_bounce) {
+            Some([living_restitution, _]) if living => living_restitution as f32,
+            // The engine scales non-living bounces by 0.8 afterwards.
+            Some([_, nonliving]) => (nonliving / 0.8) as f32,
+            None => DefaultBlockBehaviour.bounce_restitution(block, living),
         }
-        entity.velocity.store(velocity);
     }
 
     fn is_pathfindable(&self, state: &BlockState, computation: PathComputationType) -> bool {
@@ -12833,8 +12815,8 @@ unsafe extern "C" fn harvest_replant(
     if mature == replanted
         || crop != replanted.to_block()
         || crop.is_air()
-        || mature.to_state().block_entity_type != u16::MAX
-        || replanted.to_state().block_entity_type != u16::MAX
+        || mature.to_block().block_entity_type != u16::MAX
+        || replanted.to_block().block_entity_type != u16::MAX
         || pumpkin_core::world::is_protected_cell(mature)
         || !Arc::ptr_eq(&world, &player.world())
         || player.is_spectator()
@@ -12906,9 +12888,7 @@ unsafe extern "C" fn harvest_replant(
     world.emit_game_event_with_context(
         GameEvent::BlockDestroy.name(),
         pos.to_centered_f64(),
-        &GameEventContext {
-            source_entity: Some(player),
-        },
+        &GameEventContext::new(Some(player), None),
     );
     true
 }
@@ -13256,9 +13236,7 @@ unsafe extern "C" fn break_block_as_entity(
     world.emit_game_event_with_context(
         GameEvent::BlockDestroy.name(),
         pos.to_f64(),
-        &GameEventContext {
-            source_entity: Some(source),
-        },
+        &GameEventContext::new(Some(source), None),
     );
     1
 }
@@ -13475,7 +13453,7 @@ unsafe extern "C" fn destroy_speed(raw: WorldRef, pos: Pos, out: *mut f32) -> bo
     let Some(id) = world.get_block_state_id_if_loaded(&block_pos(pos)) else {
         return false;
     };
-    *out = BlockState::from_id(id).hardness;
+    *out = id.to_block().hardness;
     true
 }
 

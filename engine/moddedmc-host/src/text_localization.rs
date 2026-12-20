@@ -392,6 +392,7 @@ mod tests {
             Some("Mine\nEfficiency III\nBasement")
         );
         stack.set_data_component(TooltipDisplayImpl {
+            split_lines: false,
             hide_tooltip: false,
             hidden_components: vec![DataComponent::Lore].into(),
         });

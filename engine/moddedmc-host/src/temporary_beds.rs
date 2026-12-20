@@ -140,6 +140,6 @@ unsafe extern "C" fn wake(raw: WorldRef, head: Pos) -> bool {
     else {
         return false;
     };
-    player.wake_up();
+    player.stop_sleep_in_bed(true, true);
     true
 }

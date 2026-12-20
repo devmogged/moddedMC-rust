@@ -817,9 +817,7 @@ unsafe extern "C" fn emit_game_event(
     world.emit_game_event_with_context(
         kind.name(),
         position,
-        &pumpkin_core::world::game_event::GameEventContext {
-            source_entity: source.as_deref(),
-        },
+        &pumpkin_core::world::game_event::GameEventContext::new(source.as_deref(), None),
     );
     true
 }
@@ -927,7 +925,9 @@ unsafe fn play_block_material_sound(
         None if hit => state.get_sound_type().hit_sound,
         None => state.get_sound_type().break_sound,
     };
-    world.play_sound_fine(sound, category, &position, volume, pitch);
+    if let Some(sound) = sound {
+        world.play_sound_fine(sound, category, &position, volume, pitch);
+    }
     true
 }
 

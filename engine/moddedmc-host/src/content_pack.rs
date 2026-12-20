@@ -2127,11 +2127,11 @@ fn block_sound_profiles(
                 let profile = state.custom_sound_profile().map(|sound| {
                     json!({
                         "volume": sound.volume, "pitch": sound.pitch,
-                        "break": sound.break_sound.to_name(),
-                        "step": sound.step_sound.to_name(),
-                        "place": sound.place_sound.to_name(),
-                        "hit": sound.hit_sound.to_name(),
-                        "fall": sound.fall_sound.to_name(),
+                        "break": sound.break_sound.map(|sound| sound.to_name()),
+                        "step": sound.step_sound.map(|sound| sound.to_name()),
+                        "place": sound.place_sound.map(|sound| sound.to_name()),
+                        "hit": sound.hit_sound.map(|sound| sound.to_name()),
+                        "fall": sound.fall_sound.map(|sound| sound.to_name()),
                     })
                 });
                 groups

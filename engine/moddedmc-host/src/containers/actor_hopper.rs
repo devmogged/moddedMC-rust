@@ -203,8 +203,17 @@ unsafe extern "C" fn transfer(
     } else {
         (context.target, from)
     };
+    let Some(world) = crate::content::shared(context.world) else {
+        return false;
+    };
     if context.world.cancelled_by_plugin(|| {
-        InventoryMoveItemEvent::new(source, destination, stack.item.registry_key.to_string(), 1)
+        InventoryMoveItemEvent::new(
+            world,
+            source,
+            destination,
+            stack.item.registry_key.to_string(),
+            1,
+        )
     }) {
         return false;
     }
