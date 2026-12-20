@@ -75,11 +75,11 @@ client close_screen
 cmd damage TestClient 10 minecraft:generic
 cmd damage CampKeeper 6 minecraft:generic
 tick 80
-cmd execute if entity CampKeeper[nbt={Health:14.0f}] if entity TestClient[nbt={Health:10.0f}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potion",components:{"minecraft:custom_data":{CampDose:1}}}]
+cmd execute if entity @a[name=CampKeeper,nbt={Health:14.0f}] if entity @a[name=TestClient,nbt={Health:10.0f}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potion",components:{"minecraft:custom_data":{CampDose:1}}}]
 expect ^Test passed$
 cmd damage CampKeeper 2 minecraft:generic
 tick 100
-cmd execute if entity CampKeeper[nbt={Health:16.0f}] if entity TestClient[nbt={Health:10.0f}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potion",components:{"minecraft:custom_data":{CampDose:1}}}]
+cmd execute if entity @a[name=CampKeeper,nbt={Health:16.0f}] if entity @a[name=TestClient,nbt={Health:10.0f}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potion",components:{"minecraft:custom_data":{CampDose:1}}}]
 expect ^Test passed$
 client disconnect
 restart

@@ -224,6 +224,32 @@ mod crafting_component_tests {
     }
 
     #[test]
+    fn alchemy_uses_annotated_vanilla_doses_without_accepting_portable_cargo() {
+        let marked = |id, key: &str| {
+            input(
+                id,
+                "minecraft:custom_data",
+                Value::Compound(HashMap::from([(key.into(), Value::Int(41))])),
+            )
+        };
+        assert!(alchemy_stack(&marked("minecraft:honey_bottle", "Med")));
+        assert!(!safe_stack(&marked("minecraft:honey_bottle", "Med")));
+        for id in [
+            "othermod:dose",
+            "minecraft:bundle",
+            "minecraft:red_shulker_box",
+        ] {
+            assert!(!alchemy_stack(&marked(id, "Med")));
+        }
+        assert!(!alchemy_stack(&marked("minecraft:potion", "camp:portable")));
+        assert!(!alchemy_stack(&input(
+            "minecraft:potion",
+            "minecraft:container",
+            Value::List(vec![])
+        )));
+    }
+
+    #[test]
     fn a_stored_equipment_input_can_leave_without_its_providing_mod() {
         let boots = input("othermod:boots", "minecraft:damage", Value::Int(12));
         let wrapper = fastnbt::to_bytes(&fastnbt::nbt!({"id": ANVIL_ID, "count": 1i32})).unwrap();
