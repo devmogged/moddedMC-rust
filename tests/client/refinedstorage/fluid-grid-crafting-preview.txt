@@ -60,6 +60,22 @@ client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
 client screenshot {"name":"refined-grid-paid-water-crafting-preview"}
 cmd execute if block 2 150 0 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1250L}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}]
 expect ^Test passed$
+# The player can leave a read-only preview without committing. An installed Pattern
+# removed while its old row is still visible must not start or preview a stale job.
+client-step 10 close_screen
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+cmd data modify storage refinedstorage:preview_fixture saved set from block 1 150 0 refinedstorage_autocrafting.patterns
+cmd data remove block 1 150 0 refinedstorage_autocrafting.patterns
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client-step 12 screen_click {"dx":-54,"dy":-84,"button":0,"control":true}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Fluid storage - page 1 / 1"}
+cmd execute if block 2 150 0 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1250L}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}]
+expect ^Test passed$
+cmd data modify block 1 150 0 refinedstorage_autocrafting.patterns set from storage refinedstorage:preview_fixture saved
+cmd data remove storage refinedstorage:preview_fixture saved
 # Removing the existing water exposes the same craftable-only result (zero actual fluid).
 client-step 10 close_screen
 cmd data remove block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}]
