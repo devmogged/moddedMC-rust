@@ -1,4 +1,6 @@
 //! Alex's Caves 2.0.2: Licowitch pursuit, peppermint fan, moving Hex and summons.
+mod relocation;
+
 use fastnbt::IntArray;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
@@ -30,6 +32,7 @@ const SUMMONS: [(f32, &str); 6] = [
 ];
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    relocation::require(content)?;
     content.require_extension(WorldExtension::Random)?;
     content.require_extension(WorldExtension::ClipColliders)?;
     let entities = entities::require()?;
@@ -287,6 +290,7 @@ impl StatefulGoal for Retaliate {
 #[derive(Default)]
 struct Attack {
     clock: SpellClock,
+    relocation: relocation::Pursuit,
     previous_tick: Option<i32>,
 }
 
@@ -320,7 +324,16 @@ impl StatefulGoal for Attack {
         target(world, witch).is_some()
     }
 
+    fn should_continue(&mut self, world: World<'_>, witch: Entity<'_>) -> bool {
+        self.relocation.charging() || self.can_start(world, witch)
+    }
+
     fn tick(&mut self, world: World<'_>, witch: Entity<'_>) {
+        if let Ok(ai) = mob_ai::require()
+            && self.relocation.tick_jump(world, witch, ai)
+        {
+            return;
+        }
         let (Ok(ai), Some(victim), Some(view), Some(width)) = (
             mob_ai::require(),
             target(world, witch),
@@ -329,6 +342,9 @@ impl StatefulGoal for Attack {
         ) else {
             return;
         };
+        if self.relocation.pursue(world, witch, ai, victim.at) {
+            return;
+        }
         let offset: [f64; 3] = std::array::from_fn(|i| victim.at[i] - view.position[i]);
         let horizontal = offset[0].hypot(offset[2]);
         let distance = horizontal.hypot(offset[1]);
@@ -377,6 +393,7 @@ impl StatefulGoal for Attack {
 
     fn stop(&mut self, _: World<'_>, witch: Entity<'_>) {
         self.clock.stop();
+        self.relocation.interrupt();
         self.previous_tick = None;
         if let Ok(ai) = mob_ai::require() {
             ai.stop(witch);
@@ -499,6 +516,7 @@ fn try_summon(world: World<'_>, witch: Entity<'_>, victim: &Target) -> bool {
 }
 
 pub(crate) fn tick(world: World<'_>, witch: Entity<'_>) {
+    relocation::tick_cooldown(witch);
     let (Ok(api), Ok(es), Ok(ai)) = (mobs::require(), entities::require(), mob_ai::require())
     else {
         return;
