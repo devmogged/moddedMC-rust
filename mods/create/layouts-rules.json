@@ -12,5 +12,21 @@
     "com/simibubi/create/content/kinetics/motor/KineticScrollValueBehaviour",
     "com/simibubi/create/foundation/blockEntity/behaviour/scrollValue/ScrollValueBehaviour",
     "com/simibubi/create/foundation/blockEntity/behaviour/ValueSettingsBehaviour"
-  ]
+  ],
+  "constructor_widths": {
+    "MILLSTONE_INPUT_SLOTS": {
+      "field": [
+        "com/simibubi/create/content/kinetics/millstone/MillstoneBlockEntity",
+        "inputInv"
+      ],
+      "kind": "item_handler"
+    },
+    "MILLSTONE_OUTPUT_SLOTS": {
+      "field": [
+        "com/simibubi/create/content/kinetics/millstone/MillstoneBlockEntity",
+        "outputInv"
+      ],
+      "kind": "item_handler"
+    }
+  }
 }

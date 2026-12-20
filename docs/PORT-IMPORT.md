@@ -876,6 +876,16 @@ The generator emits `_SLOTS` and `_LIMIT` constants for a direct
 overloaded constructors, overridden slot counts and dynamic limits.
 Review the handler's item restrictions separately.
 
+For an inventory allocated into a field, add a named entry under
+`constructor_widths` with `"field": ["internal/Owner", "fieldName"]` and
+`"kind": "item_handler"`, `"fixed_empty_list"` (Forge's empty ItemStack), or
+`"forwarded_container"` with the exact nested `delegate`. The layout reader
+extracts the literal allocated on this instance; a delegated size must reach
+the vanilla SimpleContainer constructor unchanged. It refuses multiple or
+conditional constructors, reassignment, computed sizes and nonempty fillers.
+The resulting Rust constants can size the actual storage and the slots offered
+to automation. Slot roles, menu geometry and save migration remain separate.
+
 For a fixed inventory, add a `menus` entry keyed by the native screen ID.
 Give the internal `menu` and `screen` class names, the number of native
 chest `rows` and the native `slots` in release order. Run `--emit-menus`

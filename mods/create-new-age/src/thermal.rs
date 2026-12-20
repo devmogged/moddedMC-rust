@@ -1,5 +1,6 @@
 //! Default-rate heat transport and thermal machines from the published 1.2.0 release.
 use crate::machines::{FACES, face_axis, look_face, orientation, preferred, relative};
+use crate::release_layouts::FUEL_SLOTS;
 use crate::release_models::Blaze;
 use crate::stirling_visual::Flywheel;
 use crate::thermal_model::{self, PumpState};
@@ -797,7 +798,6 @@ fn rollback(content: Content, world: World<'_>, peers: &[&Saved], expected: f32)
 }
 // Release 1.2.0 builds a three-slot SimpleContainer. Existing one-stack
 // native and compact release saves both fill the slots in list order.
-const FUEL_SLOTS: usize = 3;
 type FuelSlots = [Option<Tag>; FUEL_SLOTS];
 
 fn fuel_slots(tag: &Tag) -> Option<FuelSlots> {
