@@ -630,6 +630,7 @@ fn refresh_bank(world: World<'_>, archive: &FluidArchive, group: u64) {
                 tanks::refresh_contents(world, pos);
                 if member == group {
                     tanks::linked_queue_changed(world, pos, &bank.data);
+                    crate::xp_pump::linked_changed(world, pos, &bank.data);
                 }
                 crate::pages::schedule_refresh(world, pos);
             }

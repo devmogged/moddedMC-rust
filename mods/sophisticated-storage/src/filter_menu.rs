@@ -1212,7 +1212,7 @@ pub(crate) fn action(
     if editor.kind == Kind::Alchemy {
         crate::alchemy::edit_rule(settings, count, slot, &cursor)?;
     } else if editor.kind == Kind::XpPump {
-        if xp_pump::manual(world, position, player, settings, slot).is_some() {
+        if xp_pump::manual(world, position, actor, settings, slot).is_some() {
             return Some(());
         }
         xp_pump::change(settings, slot)?;

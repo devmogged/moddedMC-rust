@@ -677,6 +677,22 @@ pub(crate) fn plan_pump(
     let column = columns::Column::load(world, pos)?;
     let (held, stored, capacity) = column.total()?;
     let root = &column.root().2;
+    let (fluid, amount) =
+        pump_amount(root, (held, stored, capacity), request, insert, granularity)?;
+    let fluid = fluid.to_owned();
+    let (moved, edits) = column.exchange(&fluid, amount, insert)?;
+    (moved != 0 && moved == amount).then_some((PumpMove(edits), moved))
+}
+
+/// Both physical and shared Tanks quote the same release limits, whole-point
+/// rounding and real fluid tags before any player or tank balance is changed.
+fn pump_amount<'a>(
+    root: &Tank,
+    (held, stored, capacity): (&'a str, u32, u32),
+    request: u32,
+    insert: bool,
+    granularity: u32,
+) -> Option<(&'a str, u32)> {
     let fluid = if stored == 0 || held == XP {
         XP
     } else if moddedmc_api::tags::require()
@@ -705,9 +721,26 @@ pub(crate) fn plan_pump(
     };
     let mut amount = request.min(available);
     amount -= amount % granularity;
+    (amount > 0).then_some((fluid, amount))
+}
+
+pub(crate) fn plan_bank_pump(
+    raw: &[u8],
+    request: u32,
+    insert: bool,
+    granularity: u32,
+) -> Option<(Vec<u8>, u32)> {
+    let mut tank = Tank::read(raw)?;
+    let (fluid, amount) = pump_amount(
+        &tank,
+        (&tank.fluid, tank.amount, tank.capacity(1)),
+        request,
+        insert,
+        granularity,
+    )?;
     let fluid = fluid.to_owned();
-    let (moved, edits) = column.exchange(&fluid, amount, insert)?;
-    (moved != 0 && moved == amount).then_some((PumpMove(edits), moved))
+    (tank.exchange(&fluid, amount, insert) == amount).then_some(())?;
+    Some((tank.encode()?, amount))
 }
 
 pub(crate) fn refresh_contents(world: World<'_>, pos: Pos) {
@@ -978,10 +1011,11 @@ pub(crate) fn is_link_bucket(id: &str) -> bool {
             .is_some_and(|r| bucket_fluid(r, id).is_some())
 }
 
-// These upgrades operate entirely on the canonical fluid image. Orb magnets
-// and XP Pumps require separate, real entity/point settlement at the live host.
+// Voiding and capacity live in the bank. XP Pump transfers also require a
+// real player-point or equipment decision; ground orbs remain separate.
 pub(crate) fn linked_upgrade(item: &Compound) -> bool {
-    filters::item_id(item).is_some_and(|id| voiding::label(id).is_some())
+    filters::item_id(item)
+        .is_some_and(|id| voiding::label(id).is_some() || id == crate::xp_pump::ID)
         || stack_boost(item).is_some()
 }
 
