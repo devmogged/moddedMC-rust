@@ -33,8 +33,11 @@ use crate::{
 mod fluid;
 
 pub(crate) use fluid::{
-    FluidView, contents as fluid_contents, is_endpoint as is_fluid_endpoint,
-    queue_carried_provider, remove_player as remove_tank_member, tier_tank, use_tank,
+    FluidView, column_pickup as fluid_column_pickup, contents as fluid_contents,
+    is_column_shell as is_fluid_column_shell, is_endpoint as is_fluid_endpoint,
+    prepare_column_move as prepare_fluid_column_move, queue_carried_provider,
+    remove_player as remove_tank_member, tier_tank, use_tank,
+    valid_column_shells as valid_fluid_column_shells,
 };
 
 const ITEM: &str = "sophisticatedcore:ender_linker";
@@ -156,6 +159,7 @@ use fluid::FluidClick;
 
 struct Request {
     gesture: Gesture,
+    column: Vec<(Pos, u64)>,
     linked_targets: Vec<TierTarget>,
     uuid: [u8; 16],
     position: Pos,
@@ -194,6 +198,9 @@ struct Endpoint {
     // Both paid cells belong to this address. If the secondary endpoint splits,
     // either physical half may be the surviving single without moving the bank.
     partner: Option<[i32; 3]>,
+    // A placed Tank column is one endpoint at its lowest cell, not a set of
+    // separately payable members. Chest pairs still use only `partner`.
+    height: u8,
 }
 
 impl Endpoint {
@@ -203,6 +210,7 @@ impl Endpoint {
             dimension: world.dimension_id()?.into(),
             position: [position.x, position.y, position.z],
             partner: None,
+            height: 1,
         })
     }
 
@@ -212,7 +220,9 @@ impl Endpoint {
     }
 
     fn positions(&self) -> impl Iterator<Item = Pos> + '_ {
-        std::iter::once(self.position)
+        let [x, base, z] = self.position;
+        (0..self.height)
+            .filter_map(move |dy| Some([x, base.checked_add(i32::from(dy))?, z]))
             .chain(self.partner)
             .map(|[x, y, z]| Pos { x, y, z })
     }
@@ -221,7 +231,7 @@ impl Endpoint {
         world.dimension_id() == Some(self.dimension.as_str()) && self.positions().any(|p| p == pos)
     }
 
-    fn decode(value: &Value, wide: bool) -> Option<Self> {
+    fn decode(value: &Value, wide: bool, column: bool) -> Option<Self> {
         let Value::Compound(fields) = value else {
             return None;
         };
@@ -231,18 +241,34 @@ impl Endpoint {
         let Value::IntArray(position) = fields.get("Position")? else {
             return None;
         };
+        // Older versions project addresses to known fields when rewriting unrelated
+        // banks. Preserve the geometry in the already-roundtripped address field.
+        let (height, dim) = if column {
+            let (h, dim) = dimension.strip_prefix(WIDE_DIM)?.split_once('|')?;
+            let h: u8 = h.parse().ok()?;
+            if h == 0
+                || usize::from(h) > crate::tanks::MAX_COLUMN_HEIGHT
+                || fields.contains_key("Partner")
+            {
+                return None;
+            }
+            (h, dim)
+        } else if wide {
+            (1, dimension.strip_prefix(WIDE_DIM)?)
+        } else {
+            (1, dimension.as_str())
+        };
+        let position: [i32; 3] = position.as_ref().try_into().ok()?;
+        position[1].checked_add(i32::from(height - 1))?;
         Some(Self {
             carried: match fields.get("Carried") {
                 None | Some(Value::Byte(0)) => false,
                 Some(Value::Byte(1)) if !fields.contains_key("Partner") => true,
                 _ => return None,
             },
-            dimension: if wide {
-                dimension.strip_prefix(WIDE_DIM)?.to_owned()
-            } else {
-                dimension.clone()
-            },
-            position: position.as_ref().try_into().ok()?,
+            dimension: dim.to_owned(),
+            position,
+            height,
             partner: match fields.get("Partner") {
                 None => None,
                 Some(Value::IntArray(position)) => Some(position.as_ref().try_into().ok()?),
@@ -251,8 +277,10 @@ impl Endpoint {
         })
     }
 
-    fn encode(&self, wide: bool) -> Value {
-        let dimension = if wide {
+    fn encode(&self, wide: bool, column: bool) -> Value {
+        let dimension = if column {
+            format!("{WIDE_DIM}{}|{}", self.height, self.dimension)
+        } else if wide {
             format!("{WIDE_DIM}{}", self.dimension)
         } else {
             self.dimension.clone()
@@ -322,6 +350,12 @@ impl Bank {
 // The archive format is shared, not the storage family: each factory has
 // its own durable key, target wire, admitted profiles, and cargo reader.
 trait BankProfile: Copy {
+    // Old Tank readers must not interpret the first physical segment as a
+    // complete column or allow a remote member to spend from a truncated bank.
+    const COLUMN_WIRE: Option<&'static [u8]> = None;
+    fn valid_column(_: &[u8], _: u8) -> bool {
+        false
+    }
     fn resolve(name: &str) -> Option<Self>;
     fn profile_id(self) -> &'static str;
     fn wide(data: &[u8]) -> bool;
@@ -370,7 +404,13 @@ impl<P: BankProfile> Archive<P> {
                 return None;
             };
             let data: Vec<_> = data.iter().map(|&byte| byte as u8).collect();
-            let wide = P::wide(&data);
+            let column = P::COLUMN_WIRE.is_some_and(|prefix| data.starts_with(prefix));
+            let data = if column {
+                data[P::COLUMN_WIRE?.len()..].to_vec()
+            } else {
+                data
+            };
+            let wide = column || P::wide(&data);
             let Value::List(endpoints) = fields.get("Endpoints")? else {
                 return None;
             };
@@ -382,13 +422,19 @@ impl<P: BankProfile> Archive<P> {
                 let member = read_id(fields.get("Member")?)?;
                 if member > next
                     || members
-                        .insert(member, Endpoint::decode(endpoint, wide)?)
+                        .insert(member, Endpoint::decode(endpoint, wide, column)?)
                         .is_some()
                 {
                     return None;
                 }
             }
             let endpoints = members;
+            if column && !P::valid_column(&data, endpoints.get(&id)?.height) {
+                return None;
+            }
+            if column != endpoints.values().any(|endpoint| endpoint.height > 1) {
+                return None;
+            }
             if endpoints.is_empty()
                 || banks
                     .insert(
@@ -408,17 +454,23 @@ impl<P: BankProfile> Archive<P> {
     }
 
     fn encode(&self) -> Option<Vec<u8>> {
-        let banks = self.banks.iter().map(|(&id, bank)| {
+        let mut banks = Vec::with_capacity(self.banks.len());
+        for (&id, bank) in &self.banks {
             let id = i64::try_from(id).ok()?;
-            let data = ByteArray::new(bank.data.iter().map(|&byte| byte as i8).collect());
-                let endpoints = bank.endpoints.iter().map(|(&id, endpoint)| {
-                    let mut endpoint = endpoint.encode(P::wide(&bank.data));
-                    let Value::Compound(fields) = &mut endpoint else { return None };
-                    fields.insert("Member".into(), Value::Long(i64::try_from(id).ok()?));
-                    Some(endpoint)
-                }).collect::<Option<Vec<_>>>()?;
-            Some(fastnbt::nbt!({"Id": id, "Profile": bank.profile.profile_id(), "Data": data, "Endpoints": endpoints}))
-        }).collect::<Option<Vec<_>>>()?;
+            let column = bank.endpoints.values().any(|endpoint| endpoint.height > 1);
+            let prefix = if column { P::COLUMN_WIRE? } else { &[] };
+            let data = ByteArray::new(prefix.iter().chain(&bank.data).map(|&b| b as i8).collect());
+            let wide = P::wide(&bank.data);
+            let mut endpoints = Vec::with_capacity(bank.endpoints.len());
+            for (&member, address) in &bank.endpoints {
+                let Value::Compound(mut entry) = address.encode(wide, column) else {
+                    return None;
+                };
+                entry.insert("Member".into(), Value::Long(i64::try_from(member).ok()?));
+                endpoints.push(Value::Compound(entry));
+            }
+            banks.push(fastnbt::nbt!({"Id": id, "Profile": bank.profile.profile_id(), "Data": data, "Endpoints": endpoints}));
+        }
         let next = i64::try_from(self.next).ok()?;
         fastnbt::to_bytes(&fastnbt::nbt!({"Next": next, "Banks": banks})).ok()
     }
@@ -1111,8 +1163,18 @@ fn queue_at(
     } else {
         40
     };
+    let column =
+        if matches!(gesture, Gesture::FluidLink) && crate::tanks::is_group_data(&snapshot.nbt) {
+            crate::tanks::packing_cells(world, position, false)?
+                .into_iter()
+                .map(|(p, c)| (p, c.incarnation))
+                .collect()
+        } else {
+            Vec::new()
+        };
     let request = Request {
         gesture,
+        column,
         linked_targets,
         uuid: mobs::require().ok()?.uuid(actor)?,
         position,
@@ -1262,6 +1324,7 @@ fn compatible(left: &Storage, right: &Storage) -> bool {
 fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()> {
     let Request {
         gesture,
+        column,
         linked_targets,
         uuid,
         position,
@@ -1302,6 +1365,7 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
                 slot,
                 selected,
             },
+            &column,
         );
     }
     if matches!(gesture, Gesture::ControllerTier) {
@@ -1835,6 +1899,76 @@ fn relocate(world: World<'_>, position: Pos, placement: CarriedPlacement) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_column_banks_hide_their_contents_and_geometry_from_single_tank_readers() {
+        let plain = Endpoint {
+            carried: false,
+            dimension: "minecraft:overworld".into(),
+            position: [2, 80, 7],
+            partner: None,
+            height: 1,
+        };
+        let mut column = plain.clone();
+        column.height = 3;
+        let stored=fastnbt::to_bytes(&fastnbt::nbt!({"id":"sophisticatedstorage:tank","linkedTankBankHeight":3_i8,"tankFluid":{"id":"minecraft:water","amount":17000}})).unwrap();
+        let mut archive = Archive::<&'static str>::default();
+        let marker = archive
+            .add("sophisticatedstorage:tank", stored.clone(), column.clone())
+            .unwrap();
+        let remote = archive.allocate().unwrap();
+        archive
+            .banks
+            .get_mut(&marker.group)
+            .unwrap()
+            .endpoints
+            .insert(remote, plain.clone());
+        let ordinary =
+            fastnbt::to_bytes(&fastnbt::nbt!({"id":"sophisticatedstorage:tank"})).unwrap();
+        let old_bank = archive
+            .add("sophisticatedstorage:tank", ordinary.clone(), plain.clone())
+            .unwrap();
+        let wire = archive.encode().unwrap();
+        let raw: Compound = fastnbt::from_bytes(&wire).unwrap();
+        let Some(Value::List(banks)) = raw.get("Banks") else {
+            panic!("bank list")
+        };
+        let Value::Compound(first) = &banks[0] else {
+            panic!("bank")
+        };
+        let Some(Value::ByteArray(bytes)) = first.get("Data") else {
+            panic!("protected contents")
+        };
+        assert!(
+            fastnbt::from_bytes::<Compound>(&bytes.iter().map(|&x| x as u8).collect::<Vec<_>>())
+                .is_err()
+        );
+        let Some(Value::List(members)) = first.get("Endpoints") else {
+            panic!("members")
+        };
+        for member in members {
+            let old = Endpoint::decode(member, false, false).unwrap();
+            assert_ne!(old.dimension, "minecraft:overworld");
+            let roundtripped = old.encode(false, false);
+            assert!(Endpoint::decode(&roundtripped, true, true).is_some());
+        }
+        let restored = Archive::<&'static str>::decode(&wire).unwrap();
+        let Value::Compound(old) = &banks[1] else {
+            panic!("ordinary bank")
+        };
+        let Some(Value::ByteArray(legacy)) = old.get("Data") else {
+            panic!("unchanged ordinary data")
+        };
+        assert_eq!(
+            legacy.iter().map(|&x| x as u8).collect::<Vec<_>>(),
+            ordinary
+        );
+        assert!(restored.banks[&old_bank.group].endpoints[&old_bank.member] == plain);
+        let bank = &restored.banks[&marker.group];
+        assert_eq!(bank.data, stored);
+        assert!(bank.endpoints[&marker.member] == column);
+        assert!(bank.endpoints[&remote] == plain);
+    }
 
     #[test]
     fn relocation_retries_only_the_same_paid_placement_and_expires() {

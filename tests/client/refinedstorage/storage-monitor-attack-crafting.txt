@@ -68,7 +68,7 @@ client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScre
 client screen_click {"dx":-45,"dy":-96,"button":0}
 client screen_key {"key":"select_all"}
 client type_text {"text":"5.75"}
-client-step 10 screen_click {"dx":58,"dy":-96,"button":0}
+client wait_ticks {"ticks":35}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Autocrafting - 5"}
 client assert_result {"pointer":"/slots/4/count","equals":5}
