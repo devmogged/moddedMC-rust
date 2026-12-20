@@ -1,0 +1,9 @@
+{
+  "assets/create/textures/gui/moddedmc_toolbox.png": {
+    "size": [218,255],
+    "layers": [
+      {"source":"textures/gui/toolbox.png", "at":[30,0], "size":[188,171]},
+      {"source":"textures/gui/player_inventory.png", "at":[0,147], "size":[176,108]}
+    ]
+  }
+}
