@@ -270,12 +270,27 @@ pub async fn runtime_status(app: AppHandle) -> Result<Status, String> {
 fn status_for_runtime_target(
     installed: Option<String>,
     latest: Result<Manifest, String>,
-    _target: &str,
+    target: &str,
 ) -> Status {
+    let latest = latest.and_then(|manifest| {
+        if target == "unsupported" {
+            return Err("This platform has no supported server runtime.".into());
+        }
+        for role in ["server", "agent"] {
+            if !manifest
+                .files
+                .iter()
+                .any(|file| file.role == role && file.target == target)
+            {
+                return Err(format!("This release has no {role} for {target}."));
+            }
+        }
+        Ok(manifest.version)
+    });
     match latest {
-        Ok(m) => Status {
+        Ok(version) => Status {
             installed,
-            latest: Some(m.version),
+            latest: Some(version),
             error: None,
         },
         Err(error) => Status {
