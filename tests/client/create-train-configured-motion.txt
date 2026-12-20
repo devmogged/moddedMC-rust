@@ -156,15 +156,10 @@ client camera {"pos":[0.5,151,4.5],"yaw":180,"pitch":35}
 client look_at {"pos":[0.5,151.5,2.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,151,2]}
 client-step 8 use {"ticks":1,"sneaking":true}
-# Reclaim spawns the original schedule above the station, not in the hand.
-cmd execute if entity @e[type=minecraft:item,x=0.5,y=152,z=2.5,distance=..1.25,nbt={Item:{id:"create:schedule",count:1}}]
-expect ^Test passed\. Count: 1$
-client-step 8 key_press {"mapping":"key.forward","phase":"hold"}
-client-step 28 wait_ticks {"ticks":24}
-client-step 3 key_press {"mapping":"key.forward","phase":"release"}
+# The current station gives the paid itinerary back to the player directly.
 cmd clear TestClient create:schedule 0
 expect Found 1 matching item
-cmd execute unless entity @e[type=minecraft:item,x=0.5,y=152,z=2.5,distance=..1.25,nbt={Item:{id:"create:schedule"}}]
+cmd execute if data entity TestClient Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,x=0.5,y=152,z=2.5,distance=..3,nbt={Item:{id:"create:schedule"}}]
 expect ^Test passed$
 client hotbar_select {"slot":1}
 client camera {"pos":[0.5,151,4.5],"yaw":180,"pitch":35}
