@@ -609,59 +609,11 @@ pub(crate) fn stock_identity(world: World<'_>, pos: Pos) -> Option<(Pos, Option<
     let actual = stock_target(world, pos)?;
     let content = CONTENT.get()?;
     let descriptor = content.describe_state(read(world, actual))?;
-    let Some((block, properties)) = descriptor.split_once('[') else {
-        return Some((actual, None));
-    };
-    if !matches!(block, "minecraft:chest" | "minecraft:trapped_chest") {
-        return Some((actual, None));
-    }
-    let property = |name: &str| {
-        properties
-            .trim_end_matches(']')
-            .split(',')
-            .filter_map(|s| s.split_once('='))
-            .find_map(|(k, v)| (k == name).then_some(v))
-    };
-    let kind = property("type")?;
-    if !matches!(kind, "left" | "right") {
-        return Some((actual, None));
-    }
-    let facing = property("facing")?;
-    let clockwise = match facing {
-        "north" => 5,
-        "east" => 3,
-        "south" => 4,
-        "west" => 2,
-        _ => return None,
-    };
-    let other = shift(
-        actual,
-        if kind == "left" {
-            clockwise
-        } else {
-            clockwise ^ 1
-        },
-    );
-    let opposite = if kind == "left" { "right" } else { "left" };
-    let paired = content.describe_state(read(world, other)).is_some_and(|d| {
-        d.split_once('[').is_some_and(|(b, props)| {
-            b == block
-                && props
-                    .trim_end_matches(']')
-                    .split(',')
-                    .any(|p| p == format!("type={opposite}"))
-                && props
-                    .trim_end_matches(']')
-                    .split(',')
-                    .any(|p| p == format!("facing={facing}"))
-        })
-    });
-    if paired && CONTAINERS.get()?.at(world, actual, NO_FACE)?.slots()? == 54 {
-        Some(if kind == "right" {
-            (actual, Some(other))
-        } else {
-            (other, Some(actual))
-        })
+    let paired = moddedmc_api::containers::chest_pair(*content, world, actual, &descriptor);
+    if let Some([right, left]) = paired
+        && CONTAINERS.get()?.at(world, actual, NO_FACE)?.slots()? == 54
+    {
+        Some((right, Some(left)))
     } else {
         Some((actual, None))
     }
