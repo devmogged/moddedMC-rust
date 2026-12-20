@@ -3205,16 +3205,20 @@ mod reserved_meal_tests {
         state.spare_equipment[2] = bowl.clone();
         let before = state.clone();
         assert!(!state.remainder_slots_provably_full(&bowl, 64));
-        let (slot, _, prepared) = prepare_reserved_meal(&state, eligible, |_| {
-            Some(Some((bowl.clone(), 64)))
-        })
-        .unwrap();
+        let (slot, _, prepared) =
+            prepare_reserved_meal(&state, eligible, |_| Some(Some((bowl.clone(), 64)))).unwrap();
 
         assert_eq!(slot, 0);
-        assert_eq!(crate::model::stack_count(&prepared.food_reserve[0]), Some(1));
+        assert_eq!(
+            crate::model::stack_count(&prepared.food_reserve[0]),
+            Some(1)
+        );
         assert_eq!(prepared.food_reserve[1], before.food_reserve[1]);
         assert_eq!(prepared.spare_equipment.len(), 7);
-        assert_eq!(crate::model::stack_count(&prepared.spare_equipment[2]), Some(2));
+        assert_eq!(
+            crate::model::stack_count(&prepared.spare_equipment[2]),
+            Some(2)
+        );
         assert_eq!(prepared.equipment, before.equipment);
         assert_eq!(state, before);
     }
