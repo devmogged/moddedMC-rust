@@ -1,7 +1,7 @@
 //! Transient, public visual state for tracked registered mobs.
 
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap},
     sync::{
         LazyLock, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -89,7 +89,7 @@ struct Presentation {
     parts: Parts,
     scatter: Option<ScatterSample>,
     since: Option<u64>,
-    viewers: HashSet<Uuid>,
+    viewers: Vec<Uuid>,
 }
 
 type Presentations = HashMap<(Uuid, Uuid), Presentation>;
@@ -477,50 +477,52 @@ pub fn tick(server: &Server, time: u64) {
         return;
     }
     let worlds = server.worlds.load();
-    let mut current = HashSet::new();
+    let mut current = Vec::new();
     active.retain(|(world_id, uuid), entry| {
         let Some(world) = worlds.iter().find(|world| world.uuid == *world_id) else {
             return false;
         };
-        let Some(entity) = world.get_entity_by_id(entry.entity) else {
+        let tracked = world.entity_tracker.get_tracked_entity(entry.entity);
+        let fallback_entity;
+        let entity: &dyn EntityBase = if let Some(ref tracked) = tracked
+            && !tracked.entity.get_entity().is_removed()
+        {
+            tracked.entity.as_ref()
+        } else if let Some(e) = world.get_entity_by_id(entry.entity) {
+            fallback_entity = e;
+            fallback_entity.as_ref()
+        } else {
             return false;
         };
         let matches_kind = if entry.projectile {
             entity.named_entity_type() == Some(entry.kind.as_str())
         } else if entry.kind == ACTOR_VISUAL {
-            crate::actor_visual::horizontal_pose(entity.as_ref()) == Some(entry.pose.as_str())
+            crate::actor_visual::horizontal_pose(entity) == Some(entry.pose.as_str())
         } else {
-            crate::mobs::registered_kind(entity.as_ref()) == Some(entry.kind.as_str())
+            crate::mobs::registered_kind(entity) == Some(entry.kind.as_str())
         };
         if entity.get_entity().entity_uuid != *uuid || !matches_kind {
             return false;
         }
         let since = *entry.since.get_or_insert(time);
-        let tracked = world.entity_tracker.get_tracked_entity(entry.entity);
-        let players = world.players.load();
         current.clear();
-        let mut payload = None;
-        for player in players.iter() {
-            let id = player.gameprofile.id;
-            if !tracked
-                .as_ref()
-                .is_some_and(|tracked| tracked.is_seen_by(&id))
-            {
-                continue;
-            }
-            current.insert(id);
-            if !crate::companion::player_should_refresh_entity_lease(
-                player,
-                time,
-                entry.viewers.contains(&id),
-            ) {
-                continue;
-            }
-            let bytes =
-                payload.get_or_insert_with(|| entry.payload(*uuid, time.saturating_sub(since)));
-            if let Some(bytes) = bytes {
-                player.try_send_client_packet(&CCustomPayload::new(CHANNEL, bytes));
-            }
+        if let Some(tracked) = tracked {
+            let mut payload = None;
+            tracked.for_each_viewer(|id, player| {
+                current.push(id);
+                if !crate::companion::player_should_refresh_entity_lease(
+                    player,
+                    time,
+                    entry.viewers.contains(&id),
+                ) {
+                    return;
+                }
+                let bytes =
+                    payload.get_or_insert_with(|| entry.payload(*uuid, time.saturating_sub(since)));
+                if let Some(bytes) = bytes {
+                    player.try_send_client_packet(&CCustomPayload::new(CHANNEL, bytes));
+                }
+            });
         }
         std::mem::swap(&mut entry.viewers, &mut current);
         true
