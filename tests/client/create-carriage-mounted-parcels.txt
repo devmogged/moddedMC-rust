@@ -167,9 +167,12 @@ cmd clear TestClient minecraft:copper_ingot[minecraft:custom_data={StockParcel:7
 expect Found 1 matching item
 cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{StockParcel:71}}}}]
 expect ^Test passed$
-cmd tp TestClient 2.5 151 5.5 180 -20
-client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":-20}
-client look_at {"pos":[2.5,153.45,3.5]}
+# Observe the delivered Barrel from dry footing above runoff of the actual wet slab.
+cmd setblock 2 154 5 minecraft:smooth_stone
+cmd tp TestClient 2.5 155 5.5 180 55
+tick 5
+client camera {"pos":[2.5,155,5.5],"yaw":180,"pitch":55}
+client look_at {"pos":[2.5,153.95,3.65]}
 client assert_result {"pointer":"/target/block_pos","equals":[2,153,3]}
 client-step 8 use {"ticks":1}
 client read_screen
