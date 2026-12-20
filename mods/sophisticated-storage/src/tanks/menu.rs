@@ -393,6 +393,16 @@ fn may_move_upgrade(world: World<'_>, uuid: [u8; 16], view: View) -> bool {
         .unwrap_or(false)
 }
 
+fn boost_shelf_changed(before: &[Option<Compound>], after: &[Option<Compound>]) -> bool {
+    before.iter().zip(after).any(|(old, new)| {
+        old != new
+            && old
+                .iter()
+                .chain(new)
+                .any(|item| super::stack_boost(item).is_some())
+    })
+}
+
 fn change_linked(
     event: &mut ManagedChange<'_>,
     view: View,
@@ -433,9 +443,9 @@ fn change_linked(
     queue_change(&mut queued, (&tank.fluid, tank.amount), edits)?;
     queue::write(&mut tank.data, queued);
     if upgrades != installed {
-        let old_capacity = tank.capacity(1);
+        let changed = boost_shelf_changed(&installed, &upgrades);
         stack_upgrades::write_slots(&mut tank.data, upgrades);
-        if tank.capacity(1) < old_capacity && tank.amount > tank.capacity(1) {
+        if changed && tank.amount > tank.capacity(1) {
             return None;
         }
     }
@@ -505,10 +515,9 @@ pub(crate) fn change(mut event: ManagedChange<'_>, view: View) {
         return;
     }
     queue::write(&mut data, queued);
-    let tier = column.root().2.tier;
-    let previous = column.root().2.capacity(column.len());
+    let changed = boost_shelf_changed(&installed, &after);
     stack_upgrades::write_slots(&mut data, after);
-    let committed = if super::effective_capacity(tier, column.len(), &data) != previous {
+    let committed = if changed {
         if !may_move_upgrade(world, event.change.player_uuid, view) {
             return;
         }
