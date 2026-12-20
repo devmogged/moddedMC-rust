@@ -13,6 +13,8 @@ use moddedmc_api::{
 
 use crate::radiation::IRRADIATED;
 
+mod barrel;
+
 pub(crate) const ID: &str = "alexscaves:brainiac";
 const ATTACK: &str = "alexscaves:brainiac_attack";
 const LICK: &str = "alexscaves:brainiac_lick";
@@ -87,20 +89,23 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
                 priority: 1,
                 controls: goal_control::MOVE | goal_control::LOOK,
             },
-        )
+        )?;
+    barrel::register(reg)
 }
 
 #[derive(Clone, Copy)]
 enum Swing {
     Smash,
     Bite,
+    Drink,
 }
 
 impl Swing {
-    fn multiplier(self) -> f32 {
+    fn multiplier(self) -> Option<f32> {
         match self {
-            Self::Smash => 2.,
-            Self::Bite => 1.,
+            Self::Smash => Some(2.),
+            Self::Bite => Some(1.),
+            Self::Drink => None,
         }
     }
 
@@ -108,6 +113,7 @@ impl Swing {
         match self {
             Self::Smash => 20,
             Self::Bite => 25,
+            Self::Drink => 75,
         }
     }
 }
@@ -202,9 +208,10 @@ impl Hunt {
                     && (10..=15).contains(&time)
                     && sees
                     && distance < width + 2.
+                    && let Some(multiplier) = swing.multiplier()
                     && let Some(attack) = mob.attribute_value(ATTACK_ATTRIBUTE)
                 {
-                    ai.attack(world, mob, target.id(), attack as f32 * swing.multiplier());
+                    ai.attack(world, mob, target.id(), attack as f32 * multiplier);
                     target.add_effect(IRRADIATED, 400, 0, false, true);
                     if let Ok(api) = mobs::require() {
                         api.projectile_knockback(target, 0.3, [dx, dz], None);
@@ -217,6 +224,15 @@ impl Hunt {
 
         if !selector {
             return;
+        }
+        if barrel::carried(mob)
+            && mobs::require()
+                .ok()
+                .and_then(|api| api.health(mob))
+                .is_some_and(|(health, maximum)| health < maximum * 0.5)
+            && mob.combat_random_int(20) == Some(0)
+        {
+            self.swing = Some((Swing::Drink, now));
         }
         ai.walk_to(mob, prey.position, 1.2);
         if !sees {
@@ -244,20 +260,29 @@ impl Hunt {
 
 impl StatefulGoal for Hunt {
     fn can_start(&mut self, _: World<'_>, mob: Entity<'_>) -> bool {
-        quarry(mob).is_some()
+        quarry(mob).is_some() || matches!(self.swing, Some((Swing::Drink, _)))
     }
 
     fn should_continue(&mut self, _: World<'_>, mob: Entity<'_>) -> bool {
-        quarry(mob).is_some()
+        quarry(mob).is_some() || matches!(self.swing, Some((Swing::Drink, _)))
     }
 
     fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
-        let (Some(now), Some(id), Ok(ai), Ok(entities)) = (
-            world.game_time(),
-            quarry(mob),
-            mob_ai::require(),
-            entities::require(),
-        ) else {
+        let Some(now) = world.game_time() else { return };
+        // The canister is drunk on the body clock, independently of whether
+        // the original target is still present at frame 60.
+        if let Some((Swing::Drink, start)) = self.swing {
+            let age = now.saturating_sub(start);
+            if age >= 60 && age < Swing::Drink.duration() {
+                barrel::drink(mob);
+            }
+            if age >= Swing::Drink.duration() {
+                self.swing = None;
+            }
+        }
+        let (Some(id), Ok(ai), Ok(entities)) =
+            (quarry(mob), mob_ai::require(), entities::require())
+        else {
             return;
         };
         entities.with_entity(world, id, |target| self.follow(world, mob, target, ai, now));
