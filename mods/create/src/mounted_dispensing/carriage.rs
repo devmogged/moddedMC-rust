@@ -1,6 +1,7 @@
 //! One ordinary carriage visit. A native slot or item drop and the train's
 //! paid cargo must share one decision. Never emit first and save the train later.
 use super::*;
+use moddedmc_api::fluid_world::{ArchiveBucket, ArchiveBucketAction};
 use moddedmc_api::{block_output::ArchiveEdit, containers, saved_data, stacks};
 
 #[derive(Clone, Copy)]
@@ -13,6 +14,11 @@ pub(crate) struct Visit {
 
 pub(crate) enum Effect {
     Internal,
+    Bucket {
+        journal: ArchiveBucket,
+        target: (Pos, u32),
+        action: ArchiveBucketAction,
+    },
     Insert {
         target: Pos,
         face: u8,
@@ -76,12 +82,72 @@ impl Visit {
                     self.spawn(world, &potion)?
                 }
             }
-            // No published native fluid-cell + opaque train archive operation.
-            // Neither a source nor a paid bucket may move independently.
-            Action::EmptyBucket | Action::FilledBucket(_) => return fallback(changed),
+            Action::EmptyBucket => {
+                let Some(effect) = self.pickup(world, body) else {
+                    return fallback(changed);
+                };
+                effect
+            }
+            Action::FilledBucket(ref fluid) => {
+                let Some(effect) = self.place(world, fluid) else {
+                    return fallback(changed);
+                };
+                // Vanilla's wrapped placement returns the empty directly to
+                // the selected slot. It isn't a separate extra container.
+                let selected = private_items_mut(body, self.block)?
+                    .iter_mut()
+                    .find(|item| super::slot(item) == Some(slot))?;
+                *selected = with_slot(plain_stack("minecraft:bucket"), slot);
+                return Some((effect, true));
+            }
         };
         debit(body, self.block, slot, &raw)?;
         Some((effect, true))
+    }
+
+    fn place(self, world: World<'_>, fluid: &str) -> Option<Effect> {
+        let action = match fluid {
+            "minecraft:water" => ArchiveBucketAction::EmptyWater,
+            "minecraft:lava" => ArchiveBucketAction::EmptyLava,
+            _ => return None,
+        };
+        let journal = fluid_world::require_archive_bucket().ok()?;
+        let target = self.outlet.target();
+        let cell = fluid_world::require().ok()?.inspect(world, target)?;
+        let vacant = CONTENT.get()?.state("minecraft:air") == Some(cell.state);
+        if !(vacant
+            || (action == ArchiveBucketAction::EmptyWater
+                && cell.has_waterlogged_property
+                && !cell.waterlogged))
+        {
+            return None;
+        }
+        Some(Effect::Bucket {
+            journal,
+            target: (target, cell.state),
+            action,
+        })
+    }
+
+    fn pickup(self, world: World<'_>, body: &mut Blocks) -> Option<Effect> {
+        let journal = fluid_world::require_archive_bucket().ok()?;
+        let target = self.outlet.target();
+        let cell = fluid_world::require().ok()?.inspect(world, target)?;
+        if !(cell.source && (cell.liquid_block || cell.waterlogged)) {
+            return None;
+        }
+        let (action, filled) = match cell.fluid.as_deref()? {
+            "minecraft:water" => (ArchiveBucketAction::FillWater, "minecraft:water_bucket"),
+            "minecraft:lava" => (ArchiveBucketAction::FillLava, "minecraft:lava_bucket"),
+            _ => return None,
+        };
+        // The original explicit pickup offers its filled result before
+        // shrinking the selected empties. No three-way overflow spawn yet.
+        keep_container(body, self.block, &plain_stack(filled))?.then_some(Effect::Bucket {
+            journal,
+            target: (target, cell.state),
+            action,
+        })
     }
 
     fn spawn(self, world: World<'_>, item: &Value) -> Option<Effect> {
@@ -173,6 +239,14 @@ impl Effect {
     pub(crate) fn commit(self, world: World<'_>, edit: ArchiveEdit<'_>) -> bool {
         match self {
             Self::Internal => saved_data::require_checked().is_ok_and(|s| s.write(world, edit)),
+            Self::Bucket {
+                journal,
+                target,
+                action,
+            } => edit.expected.is_some_and(|before| {
+                saved_data::flush_funded(world, edit.key, before)
+                    && journal.compare(world, target, action, edit)
+            }),
             Self::Insert {
                 target,
                 face,
