@@ -19,7 +19,8 @@ await-cmd 10 Found 8 matching item && clear tester minecraft:stick 0
 await-cmd 10 Test passed && execute if entity @a[name=tester,advancements={create:root=true}]
 wait 2
 await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create:precision_mechanism=false}]
-cmd give tester create:precision_mechanism
+cmd execute at tester run summon minecraft:item ~ ~ ~ {Item:{id:"create:precision_mechanism",count:1},PickupDelay:0s}
+await-cmd 10 Found 2 matching item && clear tester create:precision_mechanism 0
 await-cmd 10 Test passed && execute if entity @a[name=tester,advancements={create:precision_mechanism=true}]
 bot quit
 stop

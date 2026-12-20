@@ -29,7 +29,9 @@ cmd give tester create:cardboard
 cmd give tester create:track
 cmd give tester alexscaves:nuclear_furnace_component 7
 await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={create:cardboard=true,create:track_0=true,alexscaves:alexscaves/nuclear_furnace_component=false}]
-cmd give tester alexscaves:nuclear_furnace_component 1
+# Only one item arrives, but the newly changed physical stack now contains eight.
+cmd execute at tester run summon minecraft:item ~ ~ ~ {Item:{id:"alexscaves:nuclear_furnace_component",count:1},PickupDelay:0s}
+await-cmd 10 Found 8 matching item && clear tester alexscaves:nuclear_furnace_component 0
 await-cmd 10 Test passed && execute if entity @a[name=tester,advancements={alexscaves:alexscaves/nuclear_furnace_component=true}]
 # One real representative for every released node. Keep distinct simultaneous items in the same inventory.
 cmd clear tester
