@@ -2,7 +2,6 @@
 //! reserve or return one durable change at a time along normal provider order.
 use super::{Cell, Resource, Runtime, Staged, Stock, Storage};
 use crate::{
-    Stack,
     item_exchange::{Change, ExternalSlots},
     network, storage_policy, transfer,
 };
@@ -74,6 +73,9 @@ pub(crate) fn physical_contents(
         if !policy.can_extract {
             continue;
         }
+        if let Some(tank) = crate::mixed_fluid::Sided::open(api, world, endpoint) {
+            tank.task_contents(&policy, list);
+        }
         let Some(slots) = native_slots(api, world, endpoint) else {
             continue;
         };
@@ -95,7 +97,7 @@ fn physical(
     world: World<'_>,
     endpoint: transfer::Endpoint,
     priority: i32,
-    item: &Stack,
+    resource: &Resource,
     count: u32,
     insert: bool,
 ) -> Option<(Staged, u64)> {
@@ -110,6 +112,38 @@ fn physical(
     {
         return None;
     }
+    let bridge = Cell {
+        pos: site,
+        after: before.nbt.clone(),
+        before,
+    };
+    let item = match resource {
+        Resource::Item(item) => item,
+        Resource::Fluid(key) => {
+            if !(if insert {
+                policy.can_insert
+            } else {
+                policy.can_extract
+            }) || !policy.allows_fluid(key)
+            {
+                return None;
+            }
+            let tank = crate::mixed_fluid::Sided::open(api, world, endpoint)?;
+            let (provider, fluid, amount) = tank.task_move(key, count, insert)?;
+            return Some((
+                Staged::ExternalFluid {
+                    endpoint,
+                    provider: provider.clone(),
+                    fluid,
+                    amount,
+                    insert,
+                    bridge,
+                },
+                u64::from(amount),
+            ));
+        }
+    };
+    let count = count.min(99);
     let slots = native_slots(api, world, endpoint)?;
     for empty in [false, true] {
         if empty && !insert {
@@ -142,11 +176,7 @@ fn physical(
                     expected,
                     moved: raw,
                     insert,
-                    bridge: Some(Cell {
-                        pos: site,
-                        after: before.nbt.clone(),
-                        before,
-                    }),
+                    bridge: Some(bridge),
                 },
                 u64::from(amount),
             ));
@@ -163,26 +193,18 @@ impl Stock<'_, '_> {
         let Some(targets) = storage_policy::targets(self.api, self.world, self.net, insert) else {
             return 0;
         };
-        let external = if resource.item().is_some() {
-            transfer::external_connections(self.world, self.net)
-        } else {
-            Vec::new()
-        };
+        let external = transfer::external_connections(self.world, self.net);
         for provider in transfer::providers(&external, &targets, insert) {
             let edit = match provider {
-                transfer::Provider::Physical(endpoint, policy) => {
-                    resource.item().and_then(|item| {
-                        physical(
-                            self.api,
-                            self.world,
-                            endpoint,
-                            policy.priority,
-                            item,
-                            amount.min(99) as u32,
-                            insert,
-                        )
-                    })
-                }
+                transfer::Provider::Physical(endpoint, policy) => physical(
+                    self.api,
+                    self.world,
+                    endpoint,
+                    policy.priority,
+                    resource,
+                    amount.min(u64::from(u32::MAX)) as u32,
+                    insert,
+                ),
                 transfer::Provider::Digital(target) => {
                     let prepared = match resource {
                         Resource::Item(item) => target
