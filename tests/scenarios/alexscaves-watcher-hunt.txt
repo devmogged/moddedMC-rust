@@ -32,8 +32,10 @@ cmd summon alexscaves:watcher 1044.5 150 1051.5 {PersistenceRequired:1b,Tags:["u
 await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1044.5 150 1051.5 if entity @e[tag=upward_watcher,distance=..0.8]
 wait 2
 await-cmd 8 following entity data: 20f$ && data get entity delver Health
+# Reset only the idle drift from the separate Creative control. Initiate
+# Survival pursuit from the visible front lip with no connecting stairs.
+cmd tp @e[tag=upward_watcher,limit=1] 1044.5 150 1051.5
 cmd gamemode survival delver
-# This front lip is clear at eye height from below but has no connecting stair.
 await-cmd 17 ^Test passed\. Count: 1$ && execute if entity @e[tag=upward_watcher,x=1040,y=155,z=1038,dx=10,dy=20,dz=14]
 # Removing the active Survival quarry returns the same Watcher to ordinary
 # gravity. Its fall has no health cost; unrelated vanilla damage still works.
