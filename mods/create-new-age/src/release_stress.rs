@@ -48,3 +48,9 @@ pub(crate) const REINFORCED_MOTOR_SHAFT: [(u8, u8); 6] =
 
 /// Released AXIS state -> (rotation axis, stationary shaft face bits).
 pub(crate) const STIRLING_ENGINE_SHAFT: [(u8, u8); 3] = [(0, 48), (1, 3), (2, 12)];
+
+use moddedmc_api::services::create_kinetics::FacingPlacement;
+
+pub(crate) const ADVANCED_MOTOR_PLACEMENT: FacingPlacement = FacingPlacement::Toward;
+pub(crate) const BASIC_MOTOR_PLACEMENT: FacingPlacement = FacingPlacement::Toward;
+pub(crate) const REINFORCED_MOTOR_PLACEMENT: FacingPlacement = FacingPlacement::Toward;

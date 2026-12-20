@@ -28,5 +28,11 @@
       "com/simibubi/create/content/kinetics/base/HorizontalKineticBlock",
       "com/simibubi/create/content/kinetics/base/RotatedPillarKineticBlock"
     ]
-  }
+  },
+  "placement": [
+    "basic_motor",
+    "advanced_motor",
+    "reinforced_motor"
+  ],
+  "direction_order": "META-INF/jarjar/ponder-neoforge-1.0.82+mc1.21.1.jar"
 }

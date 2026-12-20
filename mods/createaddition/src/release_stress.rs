@@ -35,3 +35,9 @@ pub(crate) const ELECTRIC_MOTOR_SHAFT: [(u8, u8); 6] =
 /// Released HORIZONTAL_FACING state -> (rotation axis, stationary shaft face bits).
 pub(crate) const ROLLING_MILL_SHAFT: [(u8, u8); 6] =
     [(1, 0), (1, 0), (2, 12), (2, 12), (0, 48), (0, 48)];
+
+use moddedmc_api::services::create_kinetics::FacingPlacement;
+
+pub(crate) const ALTERNATOR_PLACEMENT: FacingPlacement = FacingPlacement::Toward;
+pub(crate) const ELECTRIC_MOTOR_PLACEMENT: FacingPlacement = FacingPlacement::Toward;
+pub(crate) const SERVO_MOTOR_PLACEMENT: FacingPlacement = FacingPlacement::Toward;

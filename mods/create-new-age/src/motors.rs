@@ -16,7 +16,7 @@ use moddedmc_api::{
     services::create_kinetics::{self, Drive, Kinetics},
 };
 
-use crate::machines::{FACES, face_axis, look_face, preferred, relative};
+use crate::machines::{FACES, face_axis, look_face, relative};
 
 type Tag = HashMap<String, Value>;
 const IDS: [&str; 5] = [
@@ -195,11 +195,18 @@ pub fn place(content: Content, context: Placement<'_>) -> Option<u32> {
     let mut kind = kind(content, context.state)?;
     let look = look_face(context.yaw, context.pitch);
     kind.face = if kind.motor() {
-        if context.sneak {
-            look
-        } else {
-            preferred(&context, *KINETICS.get()?).unwrap_or(look ^ 1)
-        }
+        use crate::release_stress as r;
+        let placement = [
+            r::BASIC_MOTOR_PLACEMENT,
+            r::ADVANCED_MOTOR_PLACEMENT,
+            r::REINFORCED_MOTOR_PLACEMENT,
+        ][kind.tier];
+        let kinetics = *KINETICS.get()?;
+        placement.facing(look, context.sneak, |face| {
+            kinetics.shaft_faces(context.world, relative(context.position, face))
+                & (1 << (face ^ 1))
+                != 0
+        })
     } else if context.sneak {
         context.face ^ 1
     } else {

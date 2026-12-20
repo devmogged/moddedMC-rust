@@ -50,6 +50,35 @@ class Registrations:
         return next(method_groups([self]))
 
 
+def nested_methods(jar, member, owner, *, expected=None):
+    """Read just one named class of an embedded jar from its pinned outer release."""
+    import hashlib
+    import io
+    import zipfile
+    from port_jar import MAX_ENTRIES, MAX_MEMBER
+    if not isinstance(member, str) or not re.fullmatch(r"META-INF/jarjar/[\w+.-]+\.jar", member):
+        raise ValueError("invalid nested library member name")
+    def read(archive, path):
+        entries = archive.infolist()
+        if len(entries) > MAX_ENTRIES:
+            raise ValueError("oversized nested library index")
+        found = [entry for entry in entries if entry.filename == path]
+        if len(found) != 1 or found[0].file_size > MAX_MEMBER:
+            raise ValueError("missing, ambiguous or oversized nested library member")
+        return archive.read(found[0])
+    with zipfile.ZipFile(jar) as archive:
+        if owner + ".class" in archive.NameToInfo:
+            raise ValueError("nested class shadowed in outer release: " + owner)
+        raw = read(archive, member)
+    if expected is not None and hashlib.sha256(raw).hexdigest() != expected:
+        raise ValueError("nested library changed; review its contract")
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        bytecode = read(archive, owner + ".class")
+    reg = Registrations()
+    reg.classes.extend(struct.pack(">I", len(bytecode)) + bytecode)
+    return next(method_groups([reg], "--tables"))
+
+
 def method_groups(registries, *options):
     """One bounded reader per batch. Names are only unique inside a release."""
     if not any(reg.classes for reg in registries):
