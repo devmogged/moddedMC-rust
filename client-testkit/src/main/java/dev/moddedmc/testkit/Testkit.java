@@ -2171,7 +2171,18 @@ public final class Testkit implements FabricClientGameTest {
                     if (bool(a, "control", false)) modifiers |= InputConstants.MOD_CONTROL;
                     var event = new MouseButtonEvent(x, y, new MouseButtonInfo(button, modifiers));
                     boolean accepted = screen.mouseClicked(event, false);
-                    screen.mouseReleased(event);
+                    if (a.has("drag_to")) {
+                        var to = a.getAsJsonArray("drag_to");
+                        if (to == null || to.size() != 2 || mc.gui.screen() != screen)
+                            throw new IllegalArgumentException("Expected drag endpoint on the same screen");
+                        int tx = Math.toIntExact(to.get(0).getAsLong()) + screen.width / 2;
+                        int ty = Math.toIntExact(to.get(1).getAsLong()) + screen.height / 2;
+                        if (tx < 0 || tx >= screen.width || ty < 0 || ty >= screen.height)
+                            throw new IllegalArgumentException("Drag endpoint outside screen");
+                        var end = new MouseButtonEvent(tx, ty, event.buttonInfo());
+                        try { accepted &= screen.mouseDragged(end, tx - x, ty - y); }
+                        finally { screen.mouseReleased(end); }
+                    } else screen.mouseReleased(event);
                     return accepted;
                 });
                 waitTicks(r, 1);

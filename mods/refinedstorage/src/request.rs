@@ -361,8 +361,44 @@ impl Browser {
     }
 }
 
+pub(super) struct BuiltPreview {
+    pub(super) title: String,
+    pub(super) graph: Option<Node>,
+}
+
+fn graph_nodes(root: &Node) -> Option<Vec<moddedmc_api::native_screen::TreeNode>> {
+    let mut nodes = Vec::new();
+    let mut pending = vec![(0, root)];
+    let mut payload = 0usize;
+    while let Some((parent, node)) = pending.pop() {
+        if nodes.len() + pending.len() + node.children.len()
+            >= moddedmc_api::abi::MAX_SCREEN_TREE_NODES
+        {
+            return None;
+        }
+        let index = u16::try_from(nodes.len() + 1).ok()?;
+        let mut lines = vec![format!("Needed: {}", node.needed)];
+        lines.extend(preview_lines(&node.item));
+        let stack = shown(&node.item.resource, 1, &lines, false)?;
+        payload = payload.checked_add(stack.len() + 38)?;
+        if payload > 512 * 1024 {
+            return None;
+        }
+        nodes.push(moddedmc_api::native_screen::TreeNode {
+            parent,
+            stack,
+            needed: node.needed,
+            available: node.item.available,
+            to_craft: node.item.to_craft,
+            missing: node.item.missing,
+        });
+        pending.extend(node.children.iter().rev().map(|child| (index, child)));
+    }
+    Some(nodes)
+}
+
 /// Fills the menu; the title is the screen's.
-pub fn build(
+pub(super) fn build(
     api: Runtime,
     world: World<'_>,
     site: Pos,
@@ -370,7 +406,7 @@ pub fn build(
     browser: &mut Browser,
     slots: &mut [Option<Vec<u8>>],
     controls: &mut Vec<Control>,
-) -> Option<String> {
+) -> Option<BuiltPreview> {
     let (resource, amount) = request;
     let (repository, stored) = network(api, world, site)?;
     let fluid = resource.item().is_none();
@@ -412,7 +448,10 @@ pub fn build(
     if start.is_none() {
         controls.push(start_control());
     }
-    Some(format!("Autocrafting - {}", amount.label(fluid)))
+    Some(BuiltPreview {
+        title: format!("Autocrafting - {}", amount.label(fluid)),
+        graph: tree,
+    })
 }
 
 /// The amount an increment or Max sets; `None` for other tags.
@@ -447,6 +486,7 @@ pub(super) fn present(
     initial: &str,
     controls: &[Control],
     live_start: Option<bool>,
+    graph: Option<&Node>,
 ) {
     use moddedmc_api::native_screen::{self, Layout, Role, Slot, State};
     let Ok(screens) = native_screen::require() else {
@@ -483,6 +523,7 @@ pub(super) fn present(
             ..State::default()
         },
     ) {
+        send_tree(player, view, graph);
         if live_start.is_some()
             && native_screen::live_preview_input::<LiveQuote>(
                 player,
@@ -494,6 +535,17 @@ pub(super) fn present(
             return;
         }
         native_screen::text_input(player, view, initial, super::manager::submit_text);
+    }
+}
+
+fn send_tree(
+    player: &moddedmc_api::Player<'_>,
+    view: moddedmc_api::native_screen::View,
+    graph: Option<&Node>,
+) {
+    if moddedmc_api::native_screen::tree_available(player) {
+        let nodes = graph.and_then(graph_nodes).unwrap_or_default();
+        moddedmc_api::native_screen::tree(player, view, &nodes);
     }
 }
 
@@ -550,7 +602,7 @@ fn quote(
     let mut slots = vec![None; super::MENU_SLOTS];
     let mut controls = Vec::new();
     let mut browser = session.preview_browser;
-    let title = build(
+    let built = build(
         api,
         world,
         session.site,
@@ -581,12 +633,14 @@ fn quote(
             player,
             view,
             State {
-                text: &title,
+                text: &built.title,
                 progress: None,
                 disabled_controls: disabled,
             },
         )
-        .then_some(())
+        .then_some(())?;
+    send_tree(player, view, built.graph.as_ref());
+    Some(())
 }
 
 /// Editing changes only the preview. Start independently validates the actual current network.
