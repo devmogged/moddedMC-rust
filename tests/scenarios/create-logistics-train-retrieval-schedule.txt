@@ -222,7 +222,7 @@ await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:
 # instruction has nothing to fetch: finish quietly without moving either box.
 bot input none
 bot hotbar 0
-await-cmd 8 real_reclaimed_ticket$ && execute if data entity tester SelectedItem{id:"create:schedule",count:1} run say real_reclaimed_ticket
+await-cmd 8 real_reclaimed_ticket$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}] run say real_reclaimed_ticket
 bot use-item main
 await 8 \[bot\] dialog button: Retrieve Package
 bot click-label Retrieve Package
