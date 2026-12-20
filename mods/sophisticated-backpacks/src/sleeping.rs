@@ -14,6 +14,15 @@ const COLOR: &str = "sophisticatedbackpacks:sleeping_bag_color";
 const DEPLOYMENT: &str = "sophisticatedbackpacks:sleeping_bag_deployment";
 
 pub(super) fn finish(finish: &Finish<'_>) -> Option<Finished> {
+    finish_with_dye_component(finish, |raw| {
+        HOST.get()?.stacks.component(raw, "minecraft:dye")
+    })
+}
+
+fn finish_with_dye_component(
+    finish: &Finish<'_>,
+    dye_component: impl Fn(&[u8]) -> Option<Vec<u8>>,
+) -> Option<Finished> {
     if item_id(finish.result)?.as_str() != SLEEPING_UPGRADE.0 {
         return None;
     }
@@ -29,7 +38,14 @@ pub(super) fn finish(finish: &Finish<'_>) -> Option<Finished> {
                     return None;
                 }
             } else {
-                dyes.push(dye::dye_rgb(&id)?);
+                // Only known vanilla DyeItems are admitted; the stack's effective
+                // dye component supplies the color and may explicitly be absent.
+                dye::dye_rgb(&id)?;
+                let component = stack_fields(&dye_component(raw)?)?;
+                let Value::String(color) = component.get("value")? else {
+                    return None;
+                };
+                dyes.push(dye::color_rgb(color)?);
             }
         } else if id != "sophisticatedbackpacks:upgrade_base" {
             wool.push(raw);
@@ -1004,10 +1020,31 @@ mod dye_component_tests {
             grid: vec![&upgrade, &dye],
             result: &plain,
         };
-        let result = super::finish(&finish);
+        let result = finish_with_dye_component(&finish, fixture_effective_dye);
         assert_eq!(stack_count(&upgrade), Some(2));
         assert!(!custom_data(&upgrade).unwrap().contains_key(COLOR));
         result
+    }
+
+    fn fixture_effective_dye(raw: &[u8]) -> Option<Vec<u8>> {
+        let fields = stack_fields(raw)?;
+        let patch = match fields.get("components") {
+            Some(Value::Compound(patch)) => Some(patch),
+            None => None,
+            _ => return None,
+        };
+        if patch.is_some_and(|patch| patch.contains_key("!minecraft:dye")) {
+            return None;
+        }
+        // The test models the pinned red-dye prototype only. Production
+        // always asks the host for the effective value, including defaults.
+        let value = patch
+            .and_then(|patch| patch.get("minecraft:dye").cloned())
+            .or_else(|| {
+                (item_id(raw).as_deref() == Some("minecraft:red_dye"))
+                    .then(|| Value::String("red".into()))
+            })?;
+        fastnbt::to_bytes(&HashMap::from([("value".to_string(), value)])).ok()
     }
 
     fn assert_color(result: Finished, rgb: u32) {
