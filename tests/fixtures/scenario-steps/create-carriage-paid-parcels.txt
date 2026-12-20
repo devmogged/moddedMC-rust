@@ -1,0 +1,39 @@
+cmd setblock 2450 102 2450 minecraft:slime_block
+cmd setblock 2450 102 2451 minecraft:dropper[facing=south,triggered=false]
+cmd setblock 2450 103 2450 minecraft:slime_block
+cmd setblock 2450 104 2450 minecraft:barrel[facing=up,open=false]
+cmd setblock 2450 103 2451 minecraft:dispenser[facing=south,triggered=false]
+cmd item replace block 2450 103 2451 container.6 with minecraft:water_bucket
+cmd item replace block 2450 102 2451 container.4 with minecraft:copper_ingot[minecraft:custom_data={TrainParcel:71}]
+cmd item replace block 2450 104 2450 container.0 with minecraft:copper_ingot[minecraft:custom_data={TrainParcel:71}] 16
+cmd item replace block 2450 104 2450 container.1 with minecraft:copper_ingot[minecraft:custom_data={OtherParcel:84}] 3
+await-cmd 8 \bprivate_sample_loaded$ && execute if data block 2450 102 2451 {Items:[{Slot:4b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainParcel:71}}}]} run say private_sample_loaded
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 6 Replaced a slot on tester with \[Super Glue\]
+bot use 2450 101 2449 south
+wait 0.5
+bot use 2450 102 2449 south
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2450.5,y=101,z=2449.5,distance=..0.25]
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2451 100 2450
+await-cmd 10 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+bot input none
+await-cmd 10 \bparcels_are_aboard$ && execute if block 2450 103 2450 minecraft:air if block 2450 102 2451 minecraft:air run say parcels_are_aboard
+cmd setblock 2440 100 2451 minecraft:stone
+cmd setblock 2451 100 2451 minecraft:stone
+cmd fill 2438 102 2452 2451 102 2452 minecraft:barrel[facing=up,open=false]
+cmd setblock 2447 102 2452 minecraft:crafter
+cmd setblock 2450 103 2452 minecraft:oak_slab[type=bottom,waterlogged=false]
+cmd setblock 2449 103 2452 minecraft:oak_slab[type=bottom,waterlogged=false]
+cmd setblock 2445 102 2452 minecraft:dropper[facing=up,triggered=false]
+cmd item replace block 2445 102 2452 container.0 with minecraft:cobblestone 64
+cmd item replace block 2445 102 2452 container.1 with minecraft:cobblestone 64
+cmd item replace block 2445 102 2452 container.2 with minecraft:cobblestone 64
+cmd item replace block 2445 102 2452 container.3 with minecraft:cobblestone 64
+cmd item replace block 2445 102 2452 container.4 with minecraft:cobblestone 64
+cmd item replace block 2445 102 2452 container.5 with minecraft:cobblestone 64
+cmd item replace block 2445 102 2452 container.6 with minecraft:cobblestone 64
+cmd item replace block 2445 102 2452 container.7 with minecraft:cobblestone 64
+cmd item replace block 2445 102 2452 container.8 with minecraft:cobblestone 64
