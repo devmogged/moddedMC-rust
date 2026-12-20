@@ -54,6 +54,25 @@ client-step 10 use {"ticks":1}
 client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
 client assert_result {"pointer":"/title","equals":"North Grid"}
 client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+cmd data remove block 1 150 0 CustomName
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/title","equals":"Refined Storage - 0 types / 1 pages"}
+client close_screen
+cmd setblock 1 150 0 refinedstorage:crafting_grid
+cmd data merge block 1 150 0 {CustomName:"Workbench"}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/title","equals":"Workbench"}
+client assert_result {"pointer":"/slots/35/item","equals":"minecraft:chest"}
+client close_screen
+cmd setblock 1 150 0 refinedstorage:pattern_grid
+cmd data merge block 1 150 0 {CustomName:{translate:"item.minecraft.emerald",color:"green"}}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/title","equals":"Emerald"}
+client close_screen
 client assert_no_render_errors
 client disconnect
 stop

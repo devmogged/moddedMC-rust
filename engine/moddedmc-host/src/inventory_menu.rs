@@ -380,6 +380,37 @@ fn strip_title_interactions(tag: &mut pumpkin_nbt::tag::NbtTag) {
     }
 }
 
+#[test]
+fn device_title_keeps_visual_children_but_not_layout_or_input_actions() {
+    use pumpkin_nbt::{NbtCompound, tag::NbtTag};
+
+    let mut suffix = NbtCompound::new();
+    suffix.put_string("text", "Hall".to_owned());
+    suffix.put_byte("bold", 1);
+    suffix.put_string(
+        "insertion",
+        "moddedmc:screen/moddedmc:search_status_47".to_owned(),
+    );
+    let mut click = NbtCompound::new();
+    click.put_string("action", "suggest_command".to_owned());
+    click.put_string("command", "/help".to_owned());
+    suffix.put_compound("click_event", click);
+    let mut named = NbtCompound::new();
+    named.put_string("text", "Ore ".to_owned());
+    named.put_string("color", "aqua".to_owned());
+    named.put_list("extra", vec![NbtTag::Compound(suffix)]);
+    let mut root = NbtCompound::new();
+    root.put_compound("title", named);
+    let bytes = Nbt::from(root).write_canonical();
+    let title = display_name(Str::new(&bytes)).expect("valid title");
+    assert!(title.0.style.insertion.is_none());
+    let visual = &title.0.extra[0];
+    assert!(visual.style.color.is_some());
+    assert_eq!(visual.extra[0].style.bold, Some(true));
+    assert!(visual.extra[0].style.insertion.is_none());
+    assert!(visual.extra[0].style.click_event.is_none());
+}
+
 fn is_gamemaster(player: &dyn InventoryPlayer) -> bool {
     player
         .as_any()
