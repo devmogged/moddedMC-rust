@@ -104,6 +104,16 @@ pub(super) struct Schedule {
     // the live section number is only an index for the current graph.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) reserved_signals: Vec<Selection>,
+    // Physical speed belongs to the installed train, never to its returned item.
+    // The selected destination and sign fence recovery to the same funded journey.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    motion: Option<TransitMotion>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+struct TransitMotion {
+    destination: Selection,
+    signed_speed: f64,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -514,6 +524,7 @@ impl Schedule {
             flag: None,
             automatic: false,
             reserved_signals: Vec::new(),
+            motion: None,
         })
     }
 
@@ -591,6 +602,7 @@ impl Schedule {
             flag: None,
             automatic: false,
             reserved_signals: Vec::new(),
+            motion: None,
         })
     }
 
@@ -645,6 +657,7 @@ impl Schedule {
             flag: None,
             automatic: false,
             reserved_signals: Vec::new(),
+            motion: None,
         })
     }
 
@@ -679,6 +692,7 @@ impl Schedule {
     /// Navigation.cancelNavigation interrupts the current journey, not the paid
     /// program. A station chosen by a rule must be resolved from the new rail.
     pub(super) fn interrupt_navigation(&mut self) {
+        self.clear_motion();
         self.clear_reservations();
         self.clear_signal_wait();
         if !self.running() {
@@ -694,12 +708,55 @@ impl Schedule {
         }
     }
 
+    pub(super) fn clear_motion(&mut self) -> bool {
+        self.motion.take().is_some()
+    }
+
+    fn restore_motion(&self, backwards: bool, maximum: f64) -> Option<f64> {
+        let previous = self.motion.as_ref()?;
+        let speed = previous.signed_speed;
+        (self.running()
+            && self.destination() == Some(&previous.destination)
+            && speed.is_finite()
+            && speed != 0.0
+            && speed.abs() <= maximum
+            && speed.is_sign_negative() == backwards)
+            .then(|| speed.abs())
+    }
+
+    fn record_motion(&mut self, signed_speed: f64) -> bool {
+        if !self.running() || !signed_speed.is_finite() || signed_speed == 0.0 {
+            return self.clear_motion();
+        }
+        let Some(destination) = self.destination() else {
+            return self.clear_motion();
+        };
+        if self
+            .motion
+            .as_ref()
+            .is_some_and(|stored| &stored.destination == destination)
+        {
+            let stored = self.motion.as_mut().expect("matched installed movement");
+            if stored.signed_speed == signed_speed {
+                return false;
+            }
+            stored.signed_speed = signed_speed;
+        } else {
+            self.motion = Some(TransitMotion {
+                destination: destination.clone(),
+                signed_speed,
+            });
+        }
+        true
+    }
+
     pub(super) fn running(&self) -> bool {
         self.active() && !self.paused
     }
 
     /// Add the front train's carriage count when adopting a rear schedule.
     pub(super) fn prepend_carriages(&mut self, count: usize) -> Option<()> {
+        self.clear_motion();
         self.holder = self.holder.checked_add(count)?;
         Some(())
     }
@@ -711,6 +768,7 @@ impl Schedule {
             .is_some_and(|schedule| schedule.holder >= split)
         {
             let mut rear = schedule.take()?;
+            rear.clear_motion();
             rear.holder -= split;
             Some(rear)
         } else {
@@ -934,6 +992,7 @@ impl Schedule {
     }
 
     fn arrive(&mut self) {
+        self.clear_motion();
         self.applied = 0;
         self.wait_entry = Some(self.next);
         if self.stop_waits.is_empty() {
@@ -981,6 +1040,44 @@ impl Schedule {
             self.finished = true;
         }
     }
+}
+
+#[test]
+fn cold_momentum_is_bound_to_the_installed_leg_and_direction() {
+    let station = |x| Selection {
+        dimension: "minecraft:overworld".into(),
+        target: [x, 70, 0],
+        front: true,
+        curve: None,
+    };
+    let mut scheduled: Schedule = serde_json::from_value(serde_json::json!({
+        "stops": [station(10), station(20)], "next": 1, "waiting": 0,
+        "cyclic": true, "finished": false
+    }))
+    .unwrap();
+    // An older train has no saved speed. The carried ticket never owns it.
+    assert_eq!(scheduled.restore_motion(false, 1.0), None);
+    let carried = scheduled.item_data().unwrap();
+    assert!(scheduled.record_motion(-0.25));
+    assert!(!scheduled.record_motion(-0.25));
+    let archive = fastnbt::to_bytes(&scheduled).unwrap();
+    let mut restored: Schedule = fastnbt::from_bytes(&archive).unwrap();
+    assert_eq!(restored.item_data().unwrap(), carried);
+    assert_eq!(restored.restore_motion(true, 1.0), Some(0.25));
+    assert_eq!(restored.restore_motion(false, 1.0), None);
+    assert_eq!(restored.restore_motion(true, 0.125), None);
+    restored.paused = true;
+    assert_eq!(restored.restore_motion(true, 1.0), None);
+    restored.paused = false;
+    restored.next = 0;
+    assert_eq!(restored.restore_motion(true, 1.0), None);
+    assert!(restored.record_motion(0.125));
+    assert_eq!(restored.restore_motion(false, 1.0), Some(0.125));
+    restored.interrupt_navigation();
+    assert_eq!(restored.restore_motion(false, 1.0), None);
+    assert!(restored.record_motion(0.125));
+    restored.arrive();
+    assert!(restored.motion.is_none());
 }
 
 #[test]
@@ -1083,6 +1180,7 @@ fn named_destination_keeps_the_selected_station_until_arrival_and_reclaims_the_f
         flag: None,
         automatic: false,
         reserved_signals: Vec::new(),
+        motion: None,
     };
     schedule.paused = true;
     let saved = fastnbt::to_bytes(&schedule).unwrap();
@@ -1885,6 +1983,7 @@ impl Route {
 #[derive(Default)]
 pub(super) struct ScheduleRunner {
     speed: f64,
+    checked_saved_motion: bool,
     route: Option<Route>,
     revision: u64,
     retry_at: u64,
@@ -1944,6 +2043,17 @@ impl ScheduleRunner {
         } else {
             Some(geometric)
         }
+    }
+
+    pub(super) fn checkpoint_motion(&self, train: &mut Train) -> bool {
+        let moving = self.route.is_some()
+            && !train.derailed
+            && train.dock().is_none()
+            && train.portable_definition().is_none();
+        train
+            .schedule
+            .as_mut()
+            .is_some_and(|schedule| schedule.record_motion(if moving { self.speed() } else { 0.0 }))
     }
 
     pub(super) fn speed(&self) -> f64 {
@@ -2287,6 +2397,25 @@ impl ScheduleRunner {
         let Some(wheel) = train.end_wheel(!route.backwards) else {
             return (false, false);
         };
+        // An archive is not authority to move. Reconstruct a live route and validate
+        // the current cab/wheel first; signals, the physical stop and buffer are
+        // computed below using this initial speed on the very first resumed tick.
+        if !self.checked_saved_motion {
+            self.checked_saved_motion = true;
+            if train.dock().is_none() && train.portable_definition().is_none() {
+                let maximum = [false, true]
+                    .map(|powered| super::build_limits::motion_limits(powered).speed(false))
+                    .into_iter()
+                    .fold(0.0, f64::max);
+                if let Some(speed) = train
+                    .schedule
+                    .as_ref()
+                    .and_then(|schedule| schedule.restore_motion(route.backwards, maximum))
+                {
+                    self.speed = speed;
+                }
+            }
+        }
         if self.started_distance == 0.0 && train.dock().is_some() {
             self.started_distance = route.remaining(graph, wheel).unwrap_or(0.0);
         }
