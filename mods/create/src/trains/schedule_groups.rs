@@ -261,6 +261,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn timetable_uses_first_all_timed_column_and_sums_every_delay() {
+        assert_eq!(
+            Waits::parse("powered & delay 10s")
+                .unwrap()
+                .predicted_dwell(),
+            None
+        );
+        assert_eq!(
+            Waits::parse("powered | delay 3s & delay 2s | delay 1s")
+                .unwrap()
+                .predicted_dwell(),
+            Some(100)
+        );
+    }
+
+    #[test]
     fn cargo_group_edit_does_not_change_other_conditions_or_accept_malformed_sample() {
         let mut wait = Waits::parse("powered & item_threshold >10 | delay 5s").unwrap();
         let before = wait.clone();
