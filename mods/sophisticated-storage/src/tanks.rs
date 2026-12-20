@@ -606,8 +606,57 @@ fn view(pos: Pos, saved: &EntitySnapshot, tank: &Tank) -> View {
 }
 
 pub(crate) fn magnet_radius(world: World<'_>, pos: Pos) -> Option<f64> {
-    let (_, tank) = snapshot(world, pos)?;
-    magnets::xp_radius(&tank.data)
+    let cell = world.entity_snapshot(pos)?;
+    if let Some(tank) = read_snapshot(&cell) {
+        return magnets::xp_radius(&tank.data);
+    }
+    let bank = crate::linked_storage::FluidView::load(world, pos, &cell.nbt)?;
+    if !bank.is_primary() {
+        return None;
+    }
+    magnets::xp_radius(&Tank::read(bank.data())?.data)
+}
+
+/// Only the real, loaded primary within the radius of its currently paid magnet
+/// may take this freshly observed orb. Its shell itself never receives any fluid.
+pub(crate) fn linked_magnet_orb(
+    world: World<'_>,
+    pos: Pos,
+    radius: f64,
+    entity: Entity<'_>,
+    orb: abi::ExperienceOrbSnapshot,
+    transfer: moddedmc_api::stacks::JournaledGroundPlaced,
+) -> Option<bool> {
+    let cell = world.entity_snapshot(pos)?;
+    let mut bank = crate::linked_storage::FluidView::load(world, pos, &cell.nbt)?;
+    let mut tank = Tank::read(bank.data())?;
+    if !bank.is_primary()
+        || tier_at(cell.state)?.id != tank.tier.id
+        || packing::is_packed_bytes(&cell.nbt)
+        || magnets::xp_radius(&tank.data) != Some(radius)
+    {
+        return Some(false);
+    }
+    let Some(points) = columns::bank_orb(&mut tank, orb) else {
+        return Some(false);
+    };
+    let after = bank.stage(tank.encode()?)?;
+    let edit = bank.edit(&after);
+    let paid = transfer.compare_experience(
+        world,
+        entity,
+        BlockEntityEdit {
+            position: pos,
+            expected: &cell,
+            replacement: &cell.nbt,
+        },
+        edit.key,
+        orb,
+        points,
+        edit.expected?,
+        edit.replacement,
+    );
+    Some(paid)
 }
 
 pub(crate) fn xp_insertion(
@@ -621,6 +670,12 @@ pub(crate) fn xp_insertion(
 pub(crate) fn refresh_magnet(world: World<'_>, pos: Pos) {
     if let Some(column) = columns::Column::load(world, pos) {
         column.settle_magnet(world);
+    } else if let Some(bank) = world
+        .entity_snapshot(pos)
+        .and_then(|cell| crate::linked_storage::FluidView::load(world, pos, &cell.nbt))
+        && bank.is_primary()
+    {
+        bank.refresh(world);
     }
 }
 
@@ -1011,12 +1066,12 @@ pub(crate) fn is_link_bucket(id: &str) -> bool {
             .is_some_and(|r| bucket_fluid(r, id).is_some())
 }
 
-// Voiding and capacity live in the bank. XP Pump transfers also require a
-// real player-point or equipment decision; ground orbs remain separate.
+// The canonical shelf holds the paid upgrade. Ground entities, player XP and
+// equipment each settle through their own existing host transfer.
 pub(crate) fn linked_upgrade(item: &Compound) -> bool {
-    filters::item_id(item)
-        .is_some_and(|id| voiding::label(id).is_some() || id == crate::xp_pump::ID)
-        || stack_boost(item).is_some()
+    filters::item_id(item).is_some_and(|id| {
+        voiding::label(id).is_some() || magnets::label(id).is_some() || id == crate::xp_pump::ID
+    }) || stack_boost(item).is_some()
 }
 
 fn linked_supported_now(item: &Compound) -> bool {
@@ -1092,6 +1147,7 @@ pub(crate) fn linked_primary_changed(world: World<'_>, pos: Pos, raw: &[u8]) {
     let tank = Tank::read(raw);
     let owned = tank.as_ref().map(|tank| &tank.data);
     crate::xp_pump::linked_changed(world, pos, owned);
+    magnets::linked_changed(world, pos, owned);
     let pending = owned
         .and_then(queue::read)
         .is_some_and(|slots| slots[0].is_some() || slots[1].is_some());
