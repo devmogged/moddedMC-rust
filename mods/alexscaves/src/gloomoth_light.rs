@@ -1,5 +1,6 @@
 //! Physical light acquisition and the 2.0.2 flying orbit.
 
+mod idle;
 mod repellent;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
@@ -20,7 +21,7 @@ const TAG: &str = "alexscaves:gloomoth_light_sources";
 const APPROACH_LIMIT: i64 = 1_200;
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    if repellent::supported() {
+    if repellent::supported() || idle::supported() {
         let missing = |_| RegistrationError::InvalidDefinition;
         mob_ai::require().map_err(missing)?.configure_navigator(
             reg,
@@ -30,7 +31,12 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         mobs::require_behavior()
             .map_err(missing)?
             .configure_move_control(reg, GLOOMOTH, crate::mob_catalog::move_control)?;
+    }
+    if repellent::supported() {
         repellent::register(reg)?;
+    }
+    if idle::supported() {
+        idle::register(reg)?;
     }
     mob_ai::require_stateful_goals()
         .map_err(|_| RegistrationError::InvalidDefinition)?
