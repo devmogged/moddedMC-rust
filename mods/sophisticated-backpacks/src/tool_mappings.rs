@@ -358,3 +358,108 @@ mod namespace_fallback_tests {
         ));
     }
 }
+
+#[cfg(test)]
+mod registered_tool_tests {
+    use super::*;
+
+    fn read_with_items(registry: &mut Registry, rules: &Value, kind: Kind, _items: &[&str]) {
+        registry.read(rules, kind);
+    }
+
+    fn guessed(registry: &Registry, object: &str, item: &str) -> bool {
+        registry.matches((Kind::Block, object), item, 1, |_| false, |_| false, false)
+    }
+
+    #[test]
+    fn missing_tool_ids_do_not_disable_the_native_namespace_fallback() {
+        let mut registry = Registry::default();
+        read_with_items(
+            &mut registry,
+            &serde_json::json!({
+                "block_tools": [{
+                    "warehouse": [
+                        "optional:wrench",
+                        {"type": "nocomponents", "item": "optional:missing_key"}
+                    ]
+                }]
+            }),
+            Kind::Block,
+            &["warehouse:service_key", "unrelated:unlisted_singleton"],
+        );
+        assert!(guessed(
+            &registry,
+            "warehouse:crate",
+            "warehouse:service_key"
+        ));
+        assert!(guessed(
+            &registry,
+            "unrelated:crate",
+            "unrelated:unlisted_singleton"
+        ));
+    }
+
+    #[test]
+    fn missing_exact_item_predicates_leave_a_direct_rule_unclaimed() {
+        let mut registry = Registry::default();
+        read_with_items(
+            &mut registry,
+            &serde_json::json!({
+                "block_tools": [{
+                    "warehouse:crate": [{"type": "nocomponents", "item": "optional:probe"}]
+                }]
+            }),
+            Kind::Block,
+            &["warehouse:service_key"],
+        );
+        assert!(guessed(
+            &registry,
+            "warehouse:crate",
+            "warehouse:service_key"
+        ));
+    }
+
+    #[test]
+    fn registered_items_and_tag_predicates_keep_the_declared_mapping() {
+        let mut registry = Registry::default();
+        read_with_items(
+            &mut registry,
+            &serde_json::json!({
+                "block_tools": [{
+                    "blocks": ["warehouse"],
+                    "tools": [
+                        "optional:wrench",
+                        "shears",
+                        {"type": "tag", "tag": "c:tools/wrench"},
+                        {"type": "nocomponents", "item": "warehouse:probe"}
+                    ]
+                }]
+            }),
+            Kind::Block,
+            &["minecraft:shears", "warehouse:probe", "warehouse:service_key"],
+        );
+        assert!(guessed(&registry, "warehouse:crate", "minecraft:shears"));
+        assert!(!guessed(
+            &registry,
+            "warehouse:crate",
+            "warehouse:service_key"
+        ));
+        assert!(!guessed(&registry, "warehouse:crate", "warehouse:probe"));
+        assert!(registry.matches(
+            (Kind::Block, "warehouse:crate"),
+            "warehouse:probe",
+            1,
+            |_| false,
+            |_| false,
+            true
+        ));
+        assert!(registry.matches(
+            (Kind::Block, "warehouse:crate"),
+            "warehouse:service_key",
+            1,
+            |_| false,
+            |tag| tag == "c:tools/wrench",
+            false
+        ));
+    }
+}
