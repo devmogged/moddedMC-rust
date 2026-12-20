@@ -183,9 +183,18 @@ pub(super) fn intersect([a, b]: [Vec3; 2], [c, d]: [Vec3; 2]) -> Option<Vec3> {
     let (t, u) = if determinant.abs() > 1.0e-8 {
         (q.cross(s).y / determinant, q.cross(r).y / determinant)
     } else {
+        // When the X/Z lines are parallel, Train.findCollidingTrain calls
+        // VecHelper.intersectSphere with the full wheel vector, not its shadow
+        // on the rail bed. A grade joining two levels makes them one graph,
+        // but does not make the parked bogey on the bridge touch the one below.
+        let cross = q.cross(s);
+        let other_length_sq = s.dot(s);
         let horizontal = Vec3 { y: 0.0, ..r };
         let length = horizontal.dot(horizontal);
-        if length <= 1.0e-8 || q.cross(horizontal).y.abs() > COLLINEAR_TOLERANCE * length.sqrt() {
+        if length <= 1.0e-8
+            || other_length_sq <= 1.0e-8
+            || cross.dot(cross) > COLLINEAR_TOLERANCE.powi(2) * other_length_sq
+        {
             return None;
         }
         let first = q.dot(horizontal) / length;
@@ -244,4 +253,33 @@ fn drop_handcars(world: World<'_>, a: &Train, b: &Train, position: Vec3) -> Opti
             None,
         )
         .then_some(removed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Vec3, intersect};
+
+    fn span(y: f64, z: f64, rise: f64, start: f64) -> [Vec3; 2] {
+        [
+            Vec3 { x: start, y, z },
+            Vec3 {
+                x: start + 2.0,
+                y: y + rise,
+                z,
+            },
+        ]
+    }
+
+    #[test]
+    fn parallel_wheels_need_actual_three_dimensional_contact() {
+        let lower = span(0.0, 0.0, 0.0, 0.0);
+        assert!(intersect(lower, span(3.0, 0.0, 0.0, 1.0)).is_none());
+        assert!(intersect(lower, span(0.1, 0.1, 0.0, 1.0)).is_none());
+        assert!(intersect(lower, span(0.0, 0.125, 0.0, 1.0)).is_some());
+        assert!(intersect(lower, span(0.0, 0.0, 0.0, 3.0)).is_none());
+        // Same climbing centerline, not merely equal endpoint heights.
+        let slope = span(0.0, 0.0, 2.0, 0.0);
+        assert!(intersect(slope, span(1.0, 0.0, 2.0, 1.0)).is_some());
+        assert!(intersect(slope, span(1.25, 0.0, 2.0, 1.0)).is_none());
+    }
 }

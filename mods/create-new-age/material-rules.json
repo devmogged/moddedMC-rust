@@ -1,0 +1,10 @@
+{
+  "namespace": "create_new_age",
+  "owner": "org/antarcticgardens/cna/CNABlocks",
+  "blocks": [
+    "copper_wire_block",
+    "overcharged_diamond_wire_block",
+    "overcharged_golden_wire_block",
+    "overcharged_iron_wire_block"
+  ]
+}
