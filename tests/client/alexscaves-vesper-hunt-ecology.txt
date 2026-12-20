@@ -11,11 +11,11 @@ cmd gamerule minecraft:advance_time false
 cmd time set midnight
 cmd fill -8 149 -7 10 149 8 minecraft:smooth_stone
 cmd fill -8 150 -7 10 166 8 minecraft:air
-cmd fill -5 154 -4 5 155 4 minecraft:smooth_stone
-cmd fill -5 150 -4 -5 153 4 minecraft:smooth_stone
-cmd fill 5 150 -4 5 153 4 minecraft:smooth_stone
-cmd fill -5 150 -4 5 153 -4 minecraft:smooth_stone
-cmd fill -5 150 4 5 153 4 minecraft:smooth_stone
+cmd fill -4 154 -3 4 155 3 minecraft:smooth_stone
+cmd fill -4 150 -3 -4 153 3 minecraft:smooth_stone
+cmd fill 4 150 -3 4 153 3 minecraft:smooth_stone
+cmd fill -4 150 -3 4 153 -3 minecraft:smooth_stone
+cmd fill -4 150 3 4 153 3 minecraft:smooth_stone
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd tp TestClient 2.5 150 1.5 105 0
@@ -32,25 +32,23 @@ tick 62
 cmd execute positioned 0.5 150.5 0.5 if entity @e[tag=client_lit_quarry,nbt={NoGravity:1b},distance=..5.5]
 expect ^Test passed\. Count: 1$
 cmd summon alexscaves:vesper -1.5 150 1.5 {PersistenceRequired:1b,Tags:["client_lit_hunter"]}
-tick 75
+# The native companion samples the actual grounded interval; Java waits for the hunt to finish.
+tick 440
 cmd execute unless entity @e[tag=client_lit_quarry] if block 0 150 0 minecraft:campfire[lit=true]
 expect ^Test passed$
 cmd gamemode survival TestClient
-# The longer, genuine melee reacquisition can outlast ordinary health.
 cmd attribute TestClient minecraft:max_health base set 80
 cmd effect give TestClient minecraft:instant_health 1 6 true
+tick 4
 cmd tp TestClient 2.5 150 1.5 105 0
 client wait_position {"pos":[2.5,150,1.5],"tolerance":0.2}
-tick 21
-cmd execute if entity @e[tag=client_lit_hunter] unless entity @e[tag=client_lit_hunter,nbt={NoGravity:1b}]
-expect ^Test passed$
-cmd execute at TestClient run tp TestClient ~ ~ ~ facing entity @e[tag=client_lit_hunter,limit=1] eyes
-client screenshot {"name":"vesper-grounds-after-the-lit-prey"}
-tick 148
+tick 155
 cmd execute if entity @e[tag=client_lit_hunter,nbt={NoGravity:1b}]
 expect ^Test passed\. Count: 1$
+cmd execute at TestClient run tp TestClient ~ ~ ~ facing entity @e[tag=client_lit_hunter,limit=1] eyes
+client screenshot {"name":"vesper-after-the-lit-prey-hunt"}
 cmd kill @e[tag=client_lit_hunter]
-cmd fill -5 154 -4 5 155 4 minecraft:air
+cmd fill -4 154 -3 4 155 3 minecraft:air
 cmd setblock 0 150 0 minecraft:air
 cmd time set noon
 cmd weather clear
