@@ -5228,7 +5228,13 @@ fn open(
         && let Some(index) = processing::recipe_index(page)
             .or_else(|| previous.guest_holder.and_then(|_| tank::index(page)))
             .or_else(|| {
-                previous.guest_holder?;
+                // A paid filter sample stays on the visitor's cursor when a
+                // placed child's automatic station refreshes its ghost slots.
+                if previous.guest_holder.is_none()
+                    && !(previous.placed.is_some() && previous.parent.is_some())
+                {
+                    return None;
+                }
                 let (index, station) = smelting_state.as_ref()?;
                 station.automatic.as_ref().map(|_| *index)
             })
@@ -5245,7 +5251,7 @@ fn open(
                     return false;
                 };
                 if with_cached_store(world, |live| {
-                    live.valid_context(previous)
+                    live.live_context(world, previous)
                         && live
                             .bags
                             .get(&live.canonical(bag_id))

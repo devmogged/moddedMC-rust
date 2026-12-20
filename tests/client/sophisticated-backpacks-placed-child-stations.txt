@@ -146,6 +146,24 @@ client-step 18 slot_click {"slot":45,"button":0}
 client-step 18 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:smelting_upgrade",components:{"minecraft:custom_data":{CampFurnace:4}}}]
 expect ^Test passed$
+# The ghost is a sample, not an additional fuel supply. It stays on the actual
+# visitor's cursor after the automatic station refreshes in the moved camp.
+cmd item replace entity TestClient inventory.16 with sophisticatedbackpacks:auto_smoking_upgrade[minecraft:custom_data={CampSmoker:7}]
+cmd item replace entity TestClient inventory.18 with minecraft:coal[minecraft:custom_data={CampSample:2}] 2
+client-step 18 slot_click {"slot":70,"button":0,"mode":"quick_move"}
+client-step 18 slot_click {"slot":10,"button":0}
+client-step 18 slot_click {"slot":72,"button":0}
+client-step 18 slot_click {"slot":27,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 18 slot_click {"slot":72,"button":0}
+client-step 18 slot_click {"slot":45,"button":0}
+client-step 18 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:auto_smoking_upgrade",components:{"minecraft:custom_data":{CampSmoker:7}}}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{CampSample:2}}}]
+expect ^Test passed$
 client-step 18 slot_click {"slot":45,"button":0}
 client-step 18 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CampChild:3}}}]
