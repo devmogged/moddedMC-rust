@@ -79,3 +79,13 @@ class SmallShipsStaging(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Expected the exact Modrinth"):
             stage.stage(self.release, output, item_art=True)
         self.assertEqual(output.read_bytes(), b"keep prior output")
+
+    def test_same_inputs_have_identical_zip_bytes_across_wall_clock_changes(self):
+        outputs = [self.root / "first.zip", self.root / "second.zip"]
+        moments = [datetime(2021, 3, 2, 8, 13, 22), datetime(2037, 9, 7, 19, 0, 42)]
+        for output, moment in zip(outputs, moments, strict=True):
+            with patch.object(zipfile.time, "localtime", return_value=moment.timetuple()):
+                self.run_stage(output, item_art=True)
+            self.assert_assets(output, {**self.expected, **self.art})
+        self.assertEqual(outputs[0].read_bytes(), outputs[1].read_bytes(),
+                         "identical member paths and bytes must not depend on ZIP wall-clock timestamps")
