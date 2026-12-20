@@ -247,7 +247,22 @@ enum Close {
 
 pub(super) unsafe extern "C" fn open(raw: *const abi::InventoryMenuManagedOpen) -> bool {
     open_impl(
-        raw,
+        (raw, None),
+        ptr::null(),
+        ptr::null(),
+        None,
+        None,
+        false,
+        Close::Keep,
+    )
+}
+
+pub(super) unsafe extern "C" fn open_named(
+    raw: *const abi::InventoryMenuManagedOpen,
+    title: Str,
+) -> bool {
+    open_impl(
+        (raw, super::display_name(title)),
         ptr::null(),
         ptr::null(),
         None,
@@ -264,7 +279,15 @@ pub(super) unsafe extern "C" fn open_limited(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, limits, ptr::null(), None, None, false, Close::Keep)
+    open_impl(
+        (raw, None),
+        limits,
+        ptr::null(),
+        None,
+        None,
+        false,
+        Close::Keep,
+    )
 }
 
 pub(super) unsafe extern "C" fn open_returning(
@@ -276,7 +299,7 @@ pub(super) unsafe extern "C" fn open_returning(
         return false;
     }
     open_impl(
-        raw,
+        (raw, None),
         limits,
         ptr::null(),
         None,
@@ -295,7 +318,7 @@ pub(super) unsafe extern "C" fn open_dropping(
         return false;
     }
     open_impl(
-        raw,
+        (raw, None),
         limits,
         ptr::null(),
         None,
@@ -312,7 +335,15 @@ pub(super) unsafe extern "C" fn open_wide(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, ptr::null(), limits, None, None, false, Close::Keep)
+    open_impl(
+        (raw, None),
+        ptr::null(),
+        limits,
+        None,
+        None,
+        false,
+        Close::Keep,
+    )
 }
 
 pub(super) unsafe extern "C" fn open_capacity(
@@ -324,7 +355,7 @@ pub(super) unsafe extern "C" fn open_capacity(
         return false;
     }
     open_impl(
-        raw,
+        (raw, None),
         ptr::null(),
         limits,
         Some(capacity),
@@ -344,7 +375,7 @@ pub(super) unsafe extern "C" fn open_conversion(
         return false;
     }
     open_impl(
-        raw,
+        (raw, None),
         ptr::null(),
         limits,
         Some(capacity),
@@ -364,7 +395,7 @@ pub(super) unsafe extern "C" fn open_recovery(
         return false;
     }
     open_impl(
-        raw,
+        (raw, None),
         ptr::null(),
         limits,
         capacity,
@@ -376,7 +407,10 @@ pub(super) unsafe extern "C" fn open_recovery(
 
 #[expect(clippy::too_many_lines, reason = "one checked open transaction")]
 fn open_impl(
-    raw: *const abi::InventoryMenuManagedOpen,
+    (raw, title): (
+        *const abi::InventoryMenuManagedOpen,
+        Option<pumpkin_util::text::TextComponent>,
+    ),
     limits: *const u8,
     wide_limits: *const u32,
     capacity: Option<abi::InventoryMenuCapacity>,
@@ -617,7 +651,7 @@ fn open_impl(
     };
     menu.context = context;
     // SAFETY: title is borrowed through the open request.
-    let title = super::menu_title(unsafe { request.title.str() });
+    let title = title.unwrap_or_else(|| super::menu_title(unsafe { request.title.str() }));
     player.open_handled_screen_direct(Arc::new(Mutex::new(menu)), &title);
     true
 }

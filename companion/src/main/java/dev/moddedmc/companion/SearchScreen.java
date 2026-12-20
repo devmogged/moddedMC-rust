@@ -70,7 +70,8 @@ final class SearchScreen extends ContainerScreen {
     }
 
     @Override protected void extractLabels(GuiGraphicsExtractor graphics, int mx, int my) {
-        graphics.text(font, font.plainSubstrByWidth(getTitle().getString(), imageWidth - 16),
+        var clipped = font.substrByWidth(getTitle(), imageWidth - 16);
+        graphics.text(font, net.minecraft.locale.Language.getInstance().getVisualOrder(clipped),
                 inventoryLabelX, inventoryLabelY, 0xff404040, false);
     }
 

@@ -10679,6 +10679,28 @@ const _: () = {
     );
 };
 
+/// Rich display titles for ordinary action and managed menus. This suffix adds
+/// no slot access or action; the same open request and controls are required.
+#[repr(C)]
+pub struct InventoryMenuV1DisplayNames {
+    pub base: InventoryMenuV1RouteFilter,
+    pub open_named_actions: unsafe extern "C" fn(
+        *const InventoryMenuOpen,
+        WorldRef,
+        *const InventoryMenuControl,
+        usize,
+        Str,
+    ) -> bool,
+    pub open_named_managed: unsafe extern "C" fn(*const InventoryMenuManagedOpen, Str) -> bool,
+}
+
+const _: () = {
+    assert!(
+        std::mem::offset_of!(InventoryMenuV1DisplayNames, open_named_actions)
+            == std::mem::size_of::<InventoryMenuV1RouteFilter>()
+    );
+};
+
 pub const INVENTORY_MENU_MANAGED_CATALOGUE: &str = "moddedmc:inventory_menu_managed_catalogue";
 
 /// Read-only catalogue controls alongside real slots on an existing managed view.

@@ -3704,6 +3704,15 @@ containing a `title` text component. Empty or undecodable NBT uses the
 plain request title. A nonzero anchor incarnation enables opener tracking
 through the same entity fence as `open_tracked`.
 
+The display-name suffix adds `open_named_actions` and `open_named_managed`
+after the route filter. For ordinary action and managed menus, pass a fallback
+label and an optional component to `open_with_display_name`. The component has
+the same 4096-byte NBT envelope. It affects display only: saved insertion, hover
+and click events are ignored, and a saved name cannot select a companion
+layout. The menu keeps the registered handlers, validity, access mask, controls
+and cursor behavior of the corresponding ordinary open. Older hosts still open
+that menu with the fallback label; a refused supported open is not retried.
+
 The ghost editor extension appends `open_ghost` at byte 176 (184 bytes total).
 Call `inventory_menu::require_ghost()` during startup and bind a validity and
 click callback with `Ghost::bind`. Open using a registered legacy menu kind,
