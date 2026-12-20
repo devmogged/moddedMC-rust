@@ -1,10 +1,15 @@
 """Controls for loader-extension fields that cannot be inferred from loaded mods."""
 
+import json
+import tempfile
 import unittest
+import zipfile
+from pathlib import Path
 from types import SimpleNamespace
 
 from port_conditions import enabled, predicate
-from port_recipes import resolve_conditions
+from port_jar import Release, plan, reason, target_recipe
+from port_recipes import machine_fluid_resources, machine_recipe_policy, resolve_conditions
 
 
 NEO = "neoforge:conditions"
@@ -49,3 +54,49 @@ class SecondaryConditionTest(unittest.TestCase):
                 self.assertIs(release.data[NAME], original)
                 self.assertEqual(release.issues, {NAME: UNSUPPORTED})
                 self.assertEqual(release.converted, {})
+
+    def test_supported_crafting_type_is_held_at_direct_release_intake(self):
+        plain = {"type": "minecraft:crafting_shapeless", "ingredients": ["carrot"],
+                 "result": {"id": "minecraft:golden_carrot"}}
+        held = dict(plain, **{BOOKSHELF: [BLOCK_EXISTS]})
+        stem = "example/recipe/"
+        normal_name, held_name = stem + "normal.json", stem + "held.json"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sample.jar"
+            original_bytes = json.dumps(held, separators=(",", ":")).encode()
+            with zipfile.ZipFile(path, "w") as out:
+                out.writestr("data/" + normal_name, json.dumps(plain))
+                out.writestr("data/" + held_name, original_bytes)
+            for normalize in (True, False):
+                with self.subTest(normalize=normalize):
+                    release = Release(path, normalize=normalize)
+                    rows = dict((row["path"], row["status"]) for row, _ in plan(
+                        release, None, None, [normal_name, held_name], set()))
+                    self.assertEqual(rows, {normal_name: "add", held_name: UNSUPPORTED})
+                    self.assertEqual(release.data[held_name], (held, original_bytes))
+                    self.assertNotIn(held_name, release.converted)
+            self.assertIsNone(reason(normal_name, plain, set()))
+            self.assertEqual(reason(held_name, held, set()), UNSUPPORTED)
+            self.assertIs(target_recipe(held), held)
+            self.assertEqual(target_recipe(plain)["ingredients"], ["minecraft:carrot"])
+
+    def test_supported_machine_family_rejects_sole_opaque_root(self):
+        name = "example/recipe/mix.json"
+        recipe = {"type": "create:mixing", BOOKSHELF: [BLOCK_EXISTS]}
+        release = SimpleNamespace(data={name: (recipe, b"source")}, issues={})
+        rules = {"codec": "create_processing", "loader": "native", "return_generation": False,
+                 "types": ["create:mixing"], "rust_module": "recipes", "book": "Book"}
+        with self.assertRaisesRegex(ValueError, f"{name}: unsupported machine"):
+            machine_recipe_policy(release, rules)
+
+    def test_fluid_resources_hold_opaque_root_for_either_policy(self):
+        name = "example/recipe/spout.json"
+        recipe = {"type": "create:filling", BOOKSHELF: [BLOCK_EXISTS]}
+        release = SimpleNamespace(data={name: (recipe, b"source")}, issues={})
+        rules = {"fluid_recipes": {"namespace": "example", "serializers": ["create:filling"],
+                                  "conditions": "preserve"}}
+        with self.assertRaisesRegex(ValueError, UNSUPPORTED):
+            machine_fluid_resources(release, rules)
+        rules["fluid_recipes"]["conditions"] = "unconditional"
+        with self.assertRaisesRegex(ValueError, "no example sized-fluid recipes"):
+            machine_fluid_resources(release, rules)

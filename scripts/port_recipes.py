@@ -17,14 +17,15 @@ from pathlib import Path
 from port_basin import BASIN_TYPES, NEO_FLUID_INPUTS
 from port_bottling import TYPES as BOTTLING_TYPES
 from port_cooking import STATIONS
-from port_conditions import bind, condition_fields, evaluate, mod_list, predicate
+from port_conditions import bind, evaluate, mod_list, predicate
 from port_crafting import TYPES, opening, scenario
 from port_depot import TYPES as DEPOT_TYPES
 from port_processing import FAN_TYPES, GRIND_TYPES
 from port_mechanical import TYPE as MECHANICAL
 from port_pot import TYPE as POT
 from port_board import TYPE as BOARD
-from port_jar import CONDITIONS, Release, decode, native_manifest, plan, scaffold, target_recipe, write_files
+from port_jar import (CONDITIONS, Release, condition_fields, decode, native_manifest, plan, scaffold,
+                      target_recipe, write_files)
 from port_trial import build_and_run, new_workspace
 
 FAMILIES = {
@@ -88,7 +89,7 @@ def machine_recipe_policy(release, rules):
         # Per-world tag contents are purposely not evaluated by the offline importer.
         for name, (value, _) in release.data.items():
             if (name.split("/")[1] == "recipe" and isinstance(value, dict)
-                    and value.get("type") in kinds and value.keys() & CONDITIONS):
+                    and value.get("type") in kinds and condition_fields(value)):
                 try:
                     bind(predicate(value, live_tags=True), {})
                 except ValueError as error:
@@ -125,11 +126,15 @@ def machine_fluid_resources(release, rules):
         prefix = policy.get("exclude_prefix")
         if prefix and name.startswith(f"{namespace}/recipe/{prefix}"):
             continue  # Reviewed release resources only, never a native lookup filter.
-        conditions = {k: v for k, v in value.items() if k in CONDITIONS}
-        if conditions and policy["conditions"] == "unconditional":
+        fields = condition_fields(value)
+        if fields and policy["conditions"] == "unconditional":
             continue
-        if conditions:
-            bind(predicate(value, live_tags=True), {})
+        if fields:
+            try:
+                bind(predicate(value, live_tags=True), {})
+            except ValueError as error:
+                raise ValueError(f"{name}: unsupported machine recipe condition: {error}") from error
+        conditions = {k: value[k] for k in fields}
         if name in release.issues:
             raise ValueError(f"{name}: {release.issues[name]}")
         # Ordinary basin recipes without fluids are not part of this rule.
