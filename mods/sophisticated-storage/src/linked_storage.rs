@@ -577,6 +577,14 @@ impl SharedBank {
         self.member == self.id
     }
 
+    /// The original placed primary is the speaker, even when playback was
+    /// requested at a secondary. Its address is not evidence that it is loaded.
+    pub(crate) fn primary_address(&self) -> Option<(&str, Pos)> {
+        let ep = self.bank().endpoints.get(&self.id)?;
+        let [x, y, z] = ep.position;
+        Some((&ep.dimension, Pos { x, y, z }))
+    }
+
     pub(crate) fn profile(&self) -> &'static Storage {
         self.bank().profile
     }
