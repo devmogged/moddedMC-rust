@@ -13,6 +13,8 @@ cmd gamerule minecraft:mob_griefing false
 cmd forceload add 2512 2208 2550 2240
 cmd fill 2521 -34 2220 2540 -27 2237 minecraft:smooth_stone
 cmd fill 2522 -32 2221 2539 -28 2236 minecraft:air
+cmd fill 2525 -28 2223 2532 -28 2223 minecraft:glowstone
+cmd setblock 2530 -28 2228 minecraft:glowstone
 cmd setblock 2527 -32 2224 alexscaves:radrock_uranium_ore
 cmd setblock 2530 -32 2227 minecraft:crafting_table
 cmd setblock 2528 -32 2229 alexscaves:nuclear_siren[powered=false,waterlogged=false]

@@ -24,21 +24,24 @@ cmd summon minecraft:lightning_bolt 10.5 150 0.5
 await-cmd 12 entity data: \[B; 1b, 0b, 0b, 0b, 0b\]$ && data get entity @e[tag=powered_nucleeper,limit=1] data."alexscaves:nucleeper"
 await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:lightning_bolt]
 # Stop the ordinary post-lightning burn before measuring the charged heal.
+cmd fill 8 150 -2 14 153 4 minecraft:air replace minecraft:fire
+cmd tp @e[tag=powered_nucleeper,limit=1] 12.5 150 2.5
 cmd data merge entity @e[tag=powered_nucleeper,limit=1] {Fire:-20s,Health:39f}
 await-cmd 13 entity data: 40(?:\.0)?f$ && data get entity @e[tag=powered_nucleeper,limit=1] Health
 cmd summon minecraft:cow 42.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["charged_middle"]}
 cmd effect give @e[tag=charged_middle,limit=1] minecraft:resistance 90 4 true
 cmd summon minecraft:cow 60.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["charged_outside"]}
 cmd gamemode survival witness
-cmd tp witness 8.5 150 0.5
-await 12 \[bot\] teleported to .*8\.5.*150\.0.*0\.5
+cmd tp witness 10.5 150 2.5
+await 12 \[bot\] teleported to .*10\.5.*150\.0.*2\.5
 cmd item replace entity witness weapon.mainhand with minecraft:flint_and_steel
-bot use-entity minecraft:creeper 10.5 150 0.5 main
+bot use-entity minecraft:creeper 12.5 150 2.5 main
 await 10 \[bot\] entity sound: alexscaves:nucleeper_charge
 cmd gamemode spectator witness
 cmd tp witness 56.5 153 0.5
 await-cmd 22 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:nuclear_explosion]
-await-cmd 8 ^Test passed$ && execute as @e[tag=charged_middle,limit=1] if data entity @s active_effects[{id:"alexscaves:irradiated",amplifier:2}] if block 40 151 -1 minecraft:smooth_stone
+await-cmd 8 following entity data: 2b$ && data get entity @e[tag=charged_middle,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 8 ^Test passed$ && execute if block 40 151 -1 minecraft:smooth_stone
 await-cmd 8 entity data: 10(?:\.0)?f$ && data get entity @e[tag=charged_outside,limit=1] Health
 await-cmd 8 ^Test passed$ && execute as @e[tag=charged_outside,limit=1] unless data entity @s active_effects[{id:"alexscaves:irradiated"}]
 reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
