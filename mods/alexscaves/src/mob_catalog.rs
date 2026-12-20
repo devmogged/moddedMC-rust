@@ -14,7 +14,7 @@ pub(crate) fn logical_entity_id(entity: Entity<'_>) -> &'static str {
 // This SDK slot is module-wide, even though each kind registers it separately.
 pub(crate) fn before_hurt(_: World<'_>, mob: Entity<'_>, source: &str, _: f32) -> bool {
     match logical_entity_id(mob) {
-        crate::ferrouslime::ID => source != "minecraft:fall",
+        crate::ferrouslime::ID | crate::watcher::ID => source != "minecraft:fall",
         crate::forsaken::ID => crate::forsaken::before_hurt(mob, source),
         _ => true,
     }
@@ -55,6 +55,7 @@ pub(crate) fn move_control(
 ) -> bool {
     match logical_entity_id(mob) {
         crate::ferrouslime::ID => crate::ferrouslime::move_control(world, mob, wanted),
+        crate::watcher::ID => crate::watcher::move_control(mob, wanted),
         crate::aquatic_life::RADGILL => crate::aquatic_goals::acid_move(world, mob, wanted),
         crate::aquatic_life::SWEETISH => crate::aquatic_goals::vertical_move(mob, wanted, 0.7, 10.),
         crate::deep_one_mage::ID => crate::deep_one_mage::move_control(mob, wanted),
@@ -122,6 +123,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::deep_one_knight::require(content)?;
     crate::deep_one_mage::require(content)?;
     crate::forsaken::require(content)?;
+    crate::watcher::require(content)?;
     crate::gammaroach::require(content)?;
     crate::gumbeeper::require(content)?;
     crate::candy_spawns::require(content)?;
@@ -142,6 +144,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::grottoceratops::register(registry)?;
     crate::deep_one_mage::register(registry)?;
     crate::forsaken::register(registry)?;
+    crate::watcher::register(registry)?;
     crate::gammaroach::register(registry, natural_spawn)?;
     crate::gumbeeper::register(registry)?;
     crate::candy_spawns::register(registry, natural_spawn)?;
