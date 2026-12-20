@@ -652,6 +652,7 @@ pub(crate) fn display_from_link(
 pub(crate) enum ListLayout<'a> {
     Plain,
     Boiler,
+    Timetable(&'a crate::trains::platform_timetable::Timetable),
     Values(&'a crate::display_value_list::ValueList),
 }
 
@@ -695,7 +696,9 @@ pub(crate) fn display_list_from_link(
             let key = format!("Display{line}");
             let row = (line - start) as usize;
             let text = rows.get(row).map(String::as_str);
-            let value = if let Some(rows) = &value_rows {
+            let value = if let ListLayout::Timetable(timetable) = layout {
+                timetable.line(width, row)
+            } else if let Some(rows) = &value_rows {
                 rows.get(row)
                     .cloned()
                     .unwrap_or_else(|| line_data(width, None))

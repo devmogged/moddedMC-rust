@@ -9,6 +9,7 @@ use std::{
     },
 };
 
+use crate::trains::platform_timetable::{self as timetable, Timetable};
 use crate::{
     CONTENT, DIRECTIONS, StateIds,
     belt_tunnel::{read, shift},
@@ -601,6 +602,12 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
         return Some("create:gauge_status");
     }
     let block_id = desc.split('[').next()?;
+    if block_id == crate::trains::station::ID {
+        return Some(crate::trains::station::ID);
+    }
+    if block_id == crate::trains::observer::ID {
+        return Some(crate::trains::observer::ID);
+    }
     if block_id == crate::trains::signal::ID && crate::signal_displays::enabled() {
         return Some(crate::trains::signal::ID);
     }
@@ -616,6 +623,11 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
 type SourceChoice = (&'static str, i32, &'static str);
 fn source_choices(source: &str) -> Vec<SourceChoice> {
     let static_choices: &[SourceChoice] = match source {
+        crate::trains::station::ID => &[
+            (timetable::SUMMARY, 0, "Train Station Summary"),
+            (timetable::STATUS, 0, "Train Schedule Status"),
+        ],
+        crate::trains::observer::ID => &[("create:observed_train_name", 0, "Detected Train Name")],
         "create:redstone_power" => &[
             ("create:redstone_power", 0, "Redstone Power"),
             ("create:redstone_power", 1, "Redstone Power - Progress Bar"),
@@ -1377,6 +1389,20 @@ fn source_text(
         return None;
     }
     let signal_target = crate::signal_displays::target(world, dest).is_some();
+    if id == timetable::STATUS {
+        let present = kinetics
+            .train_runtime
+            .present_train(pos)
+            .and_then(|train| train.waiting_status);
+        return serde_json::to_string(present.as_deref().unwrap_or("")).ok();
+    }
+    if id == "create:observed_train_name" {
+        let text = kinetics
+            .train_runtime
+            .observed_train_name(pos)
+            .unwrap_or_default();
+        return serde_json::to_string(&text).ok();
+    }
     if primary == crate::trains::signal::ID && crate::signal_displays::source(id) {
         let aspect = kinetics.signal_updates.aspect_at(pos);
         let name = crate::signal_displays::name(aspect);
@@ -1875,6 +1901,10 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             }
             _ => HashMap::from([("Id".into(), Value::String(id.into()))]),
         };
+        if id == timetable::SUMMARY {
+            let station = shift(session.pos, link.facing ^ 1);
+            timetable::populate(&mut source, crate::trains::station::name_at(world, station));
+        }
         if id == "create:kinetic_speed" {
             source.insert("Directional".into(), Value::Int(mode));
         }
@@ -2289,6 +2319,25 @@ impl Active {
                 Some(Value::Int(mode)) => *mode,
                 _ => 0,
             };
+            if id == timetable::SUMMARY
+                && source_id(world, states, source_pos) == Some(crate::trains::station::ID)
+            {
+                if let Some(lines) = crate::display_board::target_lines(world, states, dest)
+                    && (0..lines).contains(&line)
+                {
+                    let departures = Timetable::read(source, (lines - line) as usize);
+                    crate::display_board::display_list_from_link(
+                        world,
+                        states,
+                        dest,
+                        line,
+                        &[],
+                        pos,
+                        crate::display_board::ListLayout::Timetable(&departures),
+                    );
+                }
+                continue;
+            }
             let external = source_id(world, states, source_pos)
                 .and_then(|primary| external_source(primary, &id, mode));
             let external_multi_line = external
