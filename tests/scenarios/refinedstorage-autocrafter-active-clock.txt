@@ -97,16 +97,45 @@ await-cmd 9 ^Test passed$ && execute if data block 1 150 0 refinedstorage_autocr
 cmd tick freeze
 await 8 The game is frozen
 cmd data modify block 0 150 1 right_before set from block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
-await 5 Modified block data
+await 5 ^Modified block data of 0, 150, 1$
 cmd data modify block 0 150 1 left_before set from block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
-await 5 Modified block data
+await 5 ^Modified block data of 0, 150, 1$
 cmd tick step 5t
 wait 1.4
 cmd data modify block 0 150 1 right_before set from block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
 await 3 Nothing changed\. The specified properties already have these values$
 cmd data modify block 0 150 1 left_before set from block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
-await 3 Modified block data
+await 3 ^Modified block data of 0, 150, 1$
+# Both jobs pause without saving a tick counter. Evict the real chunk, not
+# just a menu or player session. On reload both first active ticks are phase 0.
+cmd data merge block 1 150 0 {refinedstorage_autocrafting:{needsSignal:1b}}
+cmd data merge block -1 150 0 {refinedstorage_autocrafting:{needsSignal:1b}}
 cmd tick rate 20
+cmd tick unfreeze
+cmd setworldspawn 2048 150 2048
+cmd tp tester 2048.5 150 2048.5
+cmd forceload remove -5 -5 5 5
+await-cmd 75 ^Test passed$ && execute unless loaded -1 150 0 unless loaded 1 150 0
+cmd forceload add -5 -5 5 5
+await-cmd 40 ^Test passed$ && execute if loaded -1 150 0 if loaded 1 150 0
+cmd tp tester 0.5 150 2.5
+await 8 \[bot\] teleported to Vector3 \{ x: 0\.5
+cmd tick freeze
+await 8 The game is frozen
+cmd data modify block 0 150 1 right_before set from block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+await 4 Nothing changed\. The specified properties already have these values$
+cmd data modify block 0 150 1 left_before set from block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+await 4 Nothing changed\. The specified properties already have these values$
+cmd data merge block 1 150 0 {refinedstorage_autocrafting:{needsSignal:0b}}
+await 4 ^Modified block data of 1, 150, 0$
+cmd data merge block -1 150 0 {refinedstorage_autocrafting:{needsSignal:0b}}
+await 4 ^Modified block data of -1, 150, 0$
+cmd tick step 1t
+wait 0.35
+cmd data modify block 0 150 1 right_before set from block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+await 4 ^Modified block data of 0, 150, 1$
+cmd data modify block 0 150 1 left_before set from block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+await 4 ^Modified block data of 0, 150, 1$
 cmd tick unfreeze
 await-cmd 46 ^Test passed$ && execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data block -1 150 0 refinedstorage_autocrafting.tasks[0] unless data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"}}] if data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:birch_planks"},amount:256L}] if data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_planks"},amount:256L}]
 reject-log (?i)panicked|Autocrafter task progress could not be saved
