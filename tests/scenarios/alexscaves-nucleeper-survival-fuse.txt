@@ -1,0 +1,43 @@
+# A real 300-tick 2.0.2 fuse survives the short vanilla window, alarms the
+# actual loaded Siren, then emits one native no-grief radiation actor.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:mob_griefing false
+cmd time set midnight
+cmd forceload add 0 -8 56 8
+await-cmd 45 ^Test passed$ && execute if loaded 6 150 0 if loaded 24 150 0
+cmd fill 2 149 -6 58 149 6 minecraft:smooth_stone
+cmd fill 2 150 -6 58 157 6 minecraft:air
+cmd setblock 4 150 2 alexscaves:nuclear_siren[powered=false,waterlogged=false]
+cmd setblock 4 150 3 minecraft:comparator[facing=north]
+cmd setblock 4 150 4 minecraft:redstone_wire
+await-cmd 8 ^Test passed$ && execute if block 4 150 4 minecraft:redstone_wire[power=0]
+botstart delver
+await 24 \[bot\] joined as delver
+bot physics manual
+cmd gamemode survival delver
+cmd tp delver 8.5 150 0.5
+await 14 \[bot\] teleported to .*8\.5.*0\.5
+cmd summon alexscaves:nucleeper 13.5 150 0.5 {PersistenceRequired:1b,Tags:["toxic_fuse"]}
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:nucleeper,tag=toxic_fuse]
+await 12 \[bot\] entity sound: alexscaves:nucleeper_charge
+await-cmd 8 ^Test passed$ && execute if block 4 150 2 alexscaves:nuclear_siren[powered=false] if block 4 150 4 minecraft:redstone_wire[power=15]
+wait 3
+await-cmd 3 ^Test passed$ && execute if entity @e[type=alexscaves:nucleeper,tag=toxic_fuse] unless entity @e[type=alexscaves:nuclear_explosion]
+cmd gamemode spectator delver
+cmd tp delver 36.5 152 0.5
+await-cmd 18 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:nuclear_explosion]
+await-cmd 3 ^Test passed$ && execute unless entity @e[type=alexscaves:nucleeper,tag=toxic_fuse]
+# Authored controls are actual native living entities, not marked as radioactive.
+cmd execute at @e[type=alexscaves:nuclear_explosion,limit=1] run summon minecraft:cow ~1 ~ ~ {NoAI:1b,PersistenceRequired:1b,Tags:["flash_exposed"]}
+cmd execute at @e[type=alexscaves:nuclear_explosion,limit=1] run summon minecraft:cow ~32 ~ ~ {NoAI:1b,PersistenceRequired:1b,Tags:["flash_far"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute unless entity @e[tag=flash_exposed] if entity @e[tag=flash_far]
+await-cmd 6 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=flash_far,limit=1] Health
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:nuclear_explosion] if block 8 149 0 minecraft:smooth_stone if block 4 150 2 alexscaves:nuclear_siren[powered=false] if block 4 150 4 minecraft:redstone_wire[power=0]
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

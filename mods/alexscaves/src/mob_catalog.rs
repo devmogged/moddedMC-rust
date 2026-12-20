@@ -32,6 +32,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     match kind {
         Some(crate::ferrouslime::ID) => crate::ferrouslime::tick(world, mob),
         Some(crate::gammaroach::ID) => crate::gammaroach::tick(world, mob),
+        Some(crate::nucleeper::ID) => crate::nucleeper::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
         Some(crate::grottoceratops::ID) => crate::grottoceratops::tick(mob),
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
@@ -122,6 +123,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::tremorsaurus_hunt::require()?;
     crate::grottoceratops::require(content)?;
     crate::release_spawns::require(content)?;
+    crate::nucleeper::require(content)?;
     crate::worldgen::abyssal_ruins::require_guardian_spawns(content)?;
     crate::release_goals::require()?;
     crate::deep_one_combat::require()?;
@@ -154,6 +156,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::deep_one_mage::register(registry)?;
     crate::forsaken::register(registry)?;
     crate::watcher::register(registry)?;
+    crate::nucleeper::register(registry)?;
     crate::corrodent::register(registry)?;
     crate::vesper::register(registry)?;
     crate::brainiac::register(registry)?;
@@ -188,6 +191,7 @@ pub(crate) fn interact(
     ctx: &mut moddedmc_api::interaction::UseMob<'_>,
 ) -> moddedmc_api::interaction::UseResult {
     match ctx.mob.map(logical_entity_id) {
+        Some(crate::nucleeper::ID) => crate::nucleeper::ignite(ctx),
         Some(crate::sea_pig::ID) => crate::sea_pig::feed(ctx),
         Some(crate::gammaroach::ID) => crate::gammaroach::feed(ctx),
         Some(crate::tremorzilla::ID) => crate::tremorzilla::interact(ctx),
@@ -225,6 +229,7 @@ pub(crate) fn accepted_hurt(
             crate::tripodfish_perch::accepted_hit(world, mob, source, raw, health, absorbed)
         }
         crate::gammaroach::ID => crate::gammaroach::accepted_hit(world, mob),
+        crate::nucleeper::ID => crate::nucleeper::accepted_lightning(mob, source),
         _ => {}
     }
 }
