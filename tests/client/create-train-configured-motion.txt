@@ -97,9 +97,11 @@ cmd station 11 151 2
 expect Assembling$
 cmd setblock 11 152 1 minecraft:barrel
 cmd setblock 11 153 1 minecraft:stone
+# The first fuel burns for 50 ticks. The release consumes the lava bucket on the slower final approach.
+cmd item replace block 11 152 1 container.0 with minecraft:bamboo
 cmd item replace block 11 152 1 container.1 with minecraft:lava_bucket
 cmd item replace block 11 152 1 container.2 with minecraft:iron_ingot 5
-cmd execute if data block 11 152 1 Items[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data block 11 152 1 Items[{Slot:2b,id:"minecraft:iron_ingot",count:5}]
+cmd execute if data block 11 152 1 Items[{Slot:0b,id:"minecraft:bamboo",count:1}] if data block 11 152 1 Items[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data block 11 152 1 Items[{Slot:2b,id:"minecraft:iron_ingot",count:5}]
 expect ^Test passed$
 cmd item replace entity TestClient hotbar.0 with create:super_glue
 client camera {"pos":[11.5,151,3.5],"yaw":180,"pitch":10}
@@ -119,6 +121,9 @@ cmd station 11 151 2
 expect Docked Carriages=1 WheelPoints=2$
 cmd execute if block 11 152 1 minecraft:air
 expect ^Test passed$
+cmd tag @e[type=minecraft:block_display,x=10.5,y=152.5,z=1.5,distance=..0.3,sort=nearest,limit=1] add motion_charge
+cmd execute if entity @e[type=minecraft:block_display,tag=motion_charge]
+expect ^Test passed\. Count: 1$
 cmd item replace entity TestClient hotbar.0 with create:schedule
 client camera {"pos":[0.5,151,4.5],"yaw":180,"pitch":35}
 client look_at {"pos":[0.5,151.5,2.5]}
@@ -129,7 +134,14 @@ client look_at {"pos":[11.5,151.5,2.5]}
 client-step 8 use {"ticks":1}
 cmd clear TestClient create:schedule 0
 expect No items were found
-tick 150
+# The paid train is still visibly approaching at this point, rather than docked.
+tick 48
+cmd station 0 151 2
+expect Track Station targets -1 151 1 Connected at [0-9.]+/[0-9.]+$
+cmd data get entity @e[type=minecraft:block_display,tag=motion_charge,limit=1] Pos
+cmd execute if entity @e[type=minecraft:block_display,tag=motion_charge,x=1.0,y=151,z=0.5,dx=2.7,dy=3,dz=2] run say still_carried_above_the_arrival_track
+expect still_carried_above_the_arrival_track$
+tick 130
 cmd station 0 151 2
 expect Docked Carriages=1 WheelPoints=2 Schedule complete$
 client disconnect
