@@ -53,6 +53,19 @@ cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}},so
 await-cmd 12 Found 1 matching item && clear tester minecraft:water_bucket 0
 cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}]
 await Test passed
+# Co-located item and fluid disks have one real Drive before/after image. The existing
+# durable give-or-drop can settle both without turning them into unrelated edits.
+cmd setblock 1 150 0 minecraft:air
+cmd setblock -1 150 0 refinedstorage:disk_drive
+cmd data merge block -1 150 0 {refinedstorage_disks:{v:1,disks:[{tier:"1k",items:[{item:{id:"minecraft:bucket",count:1},amount:2L}]},{tier:"64b",fluids:[{id:"minecraft:water",amount:1250L}]},{},{},{},{},{},{}]}}
+cmd clear tester
+cmd give tester minecraft:cobblestone 2304
+await-cmd 8 Found 2304 matching item && clear tester minecraft:cobblestone 0
+cmd tp tester 0.5 150 -3.5 0 25
+await 8 \[bot\] teleported to
+bot dig start 0 150 -1 north
+bot dig abort
+await-cmd 10 ^Test passed$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}}] if data block -1 150 0 refinedstorage_disks.disks[0].items[{amount:1L}] if data block -1 150 0 refinedstorage_disks.disks[1].fluids[{id:"minecraft:water",amount:250L}]
 bot quit
 stop
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
