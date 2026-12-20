@@ -86,7 +86,15 @@ cmd clear TestClient
 cmd give TestClient minecraft:cobblestone 2304
 cmd item replace entity TestClient weapon.offhand with minecraft:bucket[minecraft:custom_data={MonitorMark:9}] 2
 client-step 10 wait_ticks {"ticks":12}
+cmd clear TestClient minecraft:cobblestone 0
+expect Found 2304 matching item
 client-step 10 attack {"ticks":1}
+# Let the paid one-shot item entity join the loaded world before querying it.
+tick 15
+cmd data get entity TestClient Inventory[{Slot:-106b}].count
+expect following entity data: 1$
+cmd data get block -1 150 0 refinedstorage_storage_block.fluids[0].amount
+expect following block data: 250L$
 cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:250L}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{MonitorMark:9}}}]
 expect ^Test passed$
 client assert_no_render_errors
