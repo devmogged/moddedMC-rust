@@ -94,7 +94,7 @@ static KINDS: LazyLock<RwLock<HashMap<u64, Kind>>> = LazyLock::new(RwLock::defau
 static INVENTORIES: LazyLock<Mutex<HashMap<InventoryId, Weak<OpenInventory>>>> =
     LazyLock::new(Mutex::default);
 
-pub(crate) type ScreenView = Arc<Mutex<dyn ScreenHandler>>;
+pub type ScreenView = Arc<Mutex<dyn ScreenHandler>>;
 
 #[derive(Clone, Copy)]
 struct CatalogueDispatch {
