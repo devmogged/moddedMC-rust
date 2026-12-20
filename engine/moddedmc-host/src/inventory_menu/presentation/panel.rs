@@ -44,21 +44,20 @@ pub(super) struct Binding {
 }
 
 impl Binding {
-    fn admits(&self, input: Selection, cursor: &ItemStack) -> bool {
-        if let Some(rows) = self.insert_rows {
-            matches!(
-                input.button,
-                abi::MENU_CATALOGUE_INSERT_ENTIRE | abi::MENU_CATALOGUE_INSERT_SINGLE
-            ) && input.index < u64::BITS as usize
-                && rows & (1 << input.index) != 0
-                && !cursor.is_empty()
-        } else {
-            matches!(
-                input.button,
+    const fn admits(&self, input: Selection, cursor: &ItemStack) -> bool {
+        match (self.insert_rows, input.button) {
+            (Some(rows), abi::MENU_CATALOGUE_INSERT_ENTIRE | abi::MENU_CATALOGUE_INSERT_SINGLE) => {
+                input.index < u64::BITS as usize
+                    && rows & (1 << input.index) != 0
+                    && !cursor.is_empty()
+            }
+            (
+                None,
                 abi::MENU_CATALOGUE_WHEEL_FROM_INVENTORY
-                    | abi::MENU_CATALOGUE_WHEEL_TO_INVENTORY
-                    | abi::MENU_CATALOGUE_WHEEL_TO_CURSOR
-            )
+                | abi::MENU_CATALOGUE_WHEEL_TO_INVENTORY
+                | abi::MENU_CATALOGUE_WHEEL_TO_CURSOR,
+            ) => true,
+            _ => false,
         }
     }
 }
