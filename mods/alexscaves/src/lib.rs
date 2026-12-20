@@ -34,6 +34,7 @@ mod cave_tubes;
 mod cave_vines;
 mod cave_wood_controls;
 mod cave_wood_doors;
+mod corrodent;
 mod deep_one_barter;
 mod deep_one_combat;
 mod deep_one_knight;
