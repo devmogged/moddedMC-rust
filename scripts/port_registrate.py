@@ -442,12 +442,40 @@ def material_rows(methods, owner, requested, namespace=None):
         rows[name] = blocks.material([donor, sub, *changes], {}, "material_only")
     return rows
 
-def material_specs(jar, policy, expected):
+def release_methods(release, archive):
+    """Bounded access to the pinned registration owner and its actual method dependencies."""
     import hashlib
     import struct
-    import zipfile
     from port_items import Registrations, method_groups
-    from port_jar import MAX_MEMBER, Release
+    from port_jar import MAX_MEMBER
+
+    class Methods(dict):
+        loaded = set()
+
+        def get(self, key, fallback=None):
+            owner = key[0]
+            if owner not in self.loaded:
+                path = owner + ".class"
+                if len(self.loaded) >= 64 or ("class",path) not in release.hashes:
+                    raise ValueError("missing release-local registration class: " + owner)
+                info = archive.getinfo(path)
+                if info.file_size > MAX_MEMBER:
+                    raise ValueError("oversized registration class")
+                raw = archive.read(info)
+                if hashlib.sha256(raw).hexdigest() != release.hashes["class",path]:
+                    raise ValueError("registration class changed")
+                reg = Registrations()
+                reg.classes.extend(struct.pack(">I",len(raw))+raw)
+                self.update(next(method_groups([reg],"--tables")))
+                self.loaded.add(owner)
+            return super().get(key, fallback)
+
+    return Methods()
+
+
+def material_specs(jar, policy, expected):
+    import zipfile
+    from port_jar import Release
 
     if (not isinstance(policy, dict) or policy.keys() != {"namespace","owner","blocks"}
             or not isinstance(policy["namespace"], str) or not re.fullmatch(r"[a-z0-9_]+",policy["namespace"])
@@ -464,28 +492,7 @@ def material_specs(jar, policy, expected):
     ):
         raise ValueError("material namespace or released blockstate is missing")
     with zipfile.ZipFile(jar) as archive:
-        class Methods(dict):
-            loaded = set()
-
-            def get(self, key, fallback=None):
-                owner = key[0]
-                if owner not in self.loaded:
-                    path = owner + ".class"
-                    if len(self.loaded) >= 64 or ("class",path) not in release.hashes:
-                        raise ValueError("missing release-local material class: " + owner)
-                    info = archive.getinfo(path)
-                    if info.file_size > MAX_MEMBER:
-                        raise ValueError("oversized material registration class")
-                    raw = archive.read(info)
-                    if hashlib.sha256(raw).hexdigest() != release.hashes["class",path]:
-                        raise ValueError("material registration class changed")
-                    reg = Registrations()
-                    reg.classes.extend(struct.pack(">I",len(raw))+raw)
-                    self.update(next(method_groups([reg],"--tables")))
-                    self.loaded.add(owner)
-                return super().get(key, fallback)
-
-        return material_rows(Methods(),policy["owner"],policy["blocks"],policy["namespace"])
+        return material_rows(release_methods(release, archive),policy["owner"],policy["blocks"],policy["namespace"])
 
 
 def material_module(jar, policy, expected):
@@ -526,39 +533,21 @@ def constant_burn(name, formulas, fields, signature, pending=()):
 
 def item_burn_times(release, namespace, owners):
     """Resolve ordinary Registrate item factories, and block items that delegate to one of them."""
-    import hashlib
-    import struct
     import zipfile
-    from port_items import Registrations, method_groups
-    from port_jar import MAX_MEMBER
 
     if (not isinstance(owners, dict) or not 1 <= len(owners) <= 128
             or any(not isinstance(name,str) or not re.fullmatch("[a-z][a-z0-9_]*", name)
                    or not isinstance(owner,str) or not re.fullmatch("[A-Za-z0-9_$/]+", owner)
                    for name,owner in owners.items())):
         raise ValueError("expected reviewed registry owners")
-    classes = {}
     props = "Lnet/minecraft/world/item/Item$Properties;"
     block = "Lnet/minecraft/world/level/block/Block;"
     signature = "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/crafting/RecipeType;)I"
     with zipfile.ZipFile(release.source_path) as jar:
-        def methods(owner):
-            if owner not in classes:
-                path = owner+".class"
-                if (len(classes) >= 128 or ("class",path) not in release.hashes
-                        or jar.getinfo(path).file_size > MAX_MEMBER):
-                    raise ValueError("missing or oversized fuel class: "+owner)
-                raw = jar.read(path)
-                if hashlib.sha256(raw).hexdigest() != release.hashes["class",path]:
-                    raise ValueError("fuel class changed during extraction")
-                reg=Registrations()
-                reg.classes.extend(struct.pack(">I",len(raw))+raw)
-                classes[owner] = next(method_groups([reg],"--tables"))
-            return classes[owner]
-
+        methods = release_methods(release, jar)
         fields, formulas = {}, {}
         for name, owner in owners.items():
-            init = methods(owner).get((owner,"<clinit>","()V"),[])
+            init = methods.get((owner,"<clinit>","()V"),[])
             starts = [i for i,v in enumerate(init) if v == ("STRING",name)]
             if len(starts) != 1 or starts[0] < 1:
                 raise ValueError("missing or ambiguous fuel registration: "+name)
@@ -568,7 +557,7 @@ def item_burn_times(release, namespace, owners):
             if (end is None or holder[:1]!=("GETSTATIC",) or holder[-1]!="L"+REGISTRATE+";"
                     or init[end][1]!=owner or init.count(init[end]) != 1):
                 raise ValueError("review fuel registry: "+name)
-            registry = methods(holder[1]).get((holder[1],"<clinit>","()V"),[])
+            registry = methods.get((holder[1],"<clinit>","()V"),[])
             normalized=[("CHECKCAST",) if v[0]=="CHECKCAST" else ("FACTORY",*v[4:]) if v[0]=="LAMBDA" else v
                         for v in registry]
             if registry.count(("PUTSTATIC",*holder[1:]))!=1 or registries([normalized]).get(holder[1:])!=namespace:
@@ -597,6 +586,6 @@ def item_burn_times(release, namespace, owners):
                 raise ValueError("review stored fuel factory: "+name)
             klass=factory[4]
             fields[init[end][1:]]=(name,klass)
-            formulas[name]=methods(klass).get((klass,"getBurnTime",signature),[])
+            formulas[name]=methods.get((klass,"getBurnTime",signature),[])
 
         return {namespace+":"+name:constant_burn(name, formulas, fields, signature) for name in owners}

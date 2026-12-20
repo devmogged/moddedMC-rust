@@ -60,7 +60,7 @@
       "rules": {
         "maps-rules.json": "198aa9e20fd1edeca9e37b11817f6886396ca6369e63f4fa9257c6bbb0c00ef6"
       },
-      "sha256": "387b77d88ba444a752053e7a4044e1d40e6b0147bf952949fef45914bb032cfa"
+      "sha256": "d04b82e8c2f561df2833d3e5f4debab3be8aaca27a710854f576930789cfb276"
     },
     "material": {
       "path": "src/release_materials.rs",

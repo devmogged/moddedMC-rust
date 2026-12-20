@@ -252,10 +252,14 @@ def module(maps, *, standalone=False):
         if not maps[field]:
             continue
         needs.append(f"    items::require_{interface}()?;")
-        body += [f"    let api = items::require_{interface}().map_err(|_| RegistrationError::InvalidDefinition)?;",
-                 "    for (key, value) in ["]
-        body.extend(f'        ("{key}", {value}),' for key, value in maps[field].items())
-        body.append("    ] {")
+        body.append(f"    let api = items::require_{interface}().map_err(|_| RegistrationError::InvalidDefinition)?;")
+        if len(maps[field]) == 1:
+            (key, value), = maps[field].items()
+            body += ["    {", f'        let (key, value) = ("{key}", {value});']
+        else:
+            body.append("    for (key, value) in [")
+            body.extend(f'        ("{key}", {value}),' for key, value in maps[field].items())
+            body.append("    ] {")
         if field == "compost":
             body.append("        api.register(registry, key, value)?;")
         else:

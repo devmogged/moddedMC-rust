@@ -16,9 +16,8 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
 #[rustfmt::skip]
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let api = items::require_block_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
-    for (key, value) in [
-        ("createaddition:biomass_pellet_block", 57600),
-    ] {
+    {
+        let (key, value) = ("createaddition:biomass_pellet_block", 57600);
         let data = fastnbt::nbt!({"id": "minecraft:paper", "count": 1,
             "components": {"minecraft:cooking_fuel": {"burn_time": value}}});
         let bytes = fastnbt::to_bytes(&data).map_err(|_| RegistrationError::InvalidDefinition)?;
