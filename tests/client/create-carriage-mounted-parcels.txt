@@ -139,7 +139,12 @@ client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
 client-step 8 use {"ticks":1}
 cmd execute unless data entity TestClient Inventory[{Slot:0b,id:"create:schedule"}]
 expect ^Test passed$
+# The configured unfuelled train travels at 4 blocks/s and eases over its
+# final ten blocks. Its trackside transaction occurs before the terminal dock.
 tick 260
+cmd execute if block 4 154 3 minecraft:oak_slab[type=bottom,waterlogged=true] if block 3 154 3 minecraft:oak_slab[type=bottom,waterlogged=false]
+expect ^Test passed$
+tick 190
 cmd station -6 151 1
 expect Docked Carriages=1 WheelPoints=2 Schedule complete$
 cmd execute if block 4 154 3 minecraft:oak_slab[type=bottom,waterlogged=true]
