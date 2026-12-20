@@ -34,6 +34,7 @@ mod pattern_station;
 mod player_storage;
 mod portable_grid;
 mod processing;
+mod provider_priority;
 mod regulator;
 mod relay;
 mod release_block_components;
@@ -279,6 +280,7 @@ struct Session {
     request: Option<(autocrafting::Resource, request::Quantity)>,
     preview_browser: request::Browser,
     processing_amount: Option<processing::AmountSlot>,
+    priority_edit: Option<provider_priority::Edit>,
     station: bool,
     processing_row: usize,
     /// Exact displayed inventory stacks for a wireless deposit selection.
@@ -1380,6 +1382,7 @@ enum ViewMode<'a> {
     ExactRequest(autocrafting::Resource, request::Quantity, request::Browser),
     ProcessingAmount(processing::AmountSlot),
     PatternStation,
+    ProviderPriority(provider_priority::Edit),
     Deposit,
     ManagerSearch(&'a str),
     GridSearch(&'a str),
@@ -1409,6 +1412,10 @@ fn show_view(
         ViewMode::ProcessingAmount(slot) => Some(*slot),
         _ => None,
     };
+    let priority_edit = match &view {
+        ViewMode::ProviderPriority(edit) => Some(*edit),
+        _ => None,
+    };
     let station = matches!(view, ViewMode::PatternStation);
     let mut preview_browser = match &view {
         ViewMode::ExactRequest(_, _, state) => *state,
@@ -1420,6 +1427,7 @@ fn show_view(
         | ViewMode::PatternEdit(_, _)
         | ViewMode::PatternWindow(_, _, _)
         | ViewMode::ProcessingAmount(_)
+        | ViewMode::ProviderPriority(_)
         | ViewMode::PatternStation => (None, false, ""),
         ViewMode::Request(key, units) => {
             let Some(amount) = request::Quantity::from_storage(units, key.item().is_none()) else {
@@ -1497,6 +1505,16 @@ fn show_view(
             };
             interface_access = Some(access);
             "Pattern Grid - pattern inventory".into()
+        }
+        Role::Autocrafter if priority_edit.is_some() => {
+            let Some(edit) =
+                priority_edit.filter(|p| opened == Opened::AtBlock && p.current(&snapshot.nbt))
+            else {
+                return false;
+            };
+            edit.render(&mut slots, &mut controls);
+            processing_input = Some(edit.draft.to_string());
+            format!("Autocrafter priority: {}", edit.draft)
         }
         _ if processing_amount.is_some() => {
             let Some((label, initial)) = processing_amount.and_then(|slot| {
@@ -2219,6 +2237,7 @@ fn show_view(
                     "minecraft:barrier",
                 ),
             };
+            provider_priority::side_button(state.priority, &mut slots, &mut controls);
             slots[50] = Stack::of(chain_icon)
                 .and_then(|icon| decorated(&icon, Some(status), &[detail.to_owned()], false));
             slots[51] = Stack::of("minecraft:spyglass").and_then(|icon| {
@@ -2742,6 +2761,7 @@ fn show_view(
         request,
         preview_browser,
         processing_amount,
+        priority_edit,
         station,
         processing_row,
         deposit: shown_deposit,
@@ -4097,6 +4117,10 @@ fn action(ctx: Action<'_>) {
         );
         return;
     }
+    if let Some(edit) = session.priority_edit {
+        edit.action(api, &ctx, &session);
+        return;
+    }
     if let Some(slot) = session.processing_amount {
         slot.action(api, &ctx, &session);
         return;
@@ -4744,6 +4768,10 @@ fn action(ctx: Action<'_>) {
                     }
                     let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
                 }
+            } else if ctx.tag == provider_priority::OPEN {
+                if let Some(edit) = provider_priority::Edit::read(&snapshot.nbt) {
+                    edit.show(&ctx.player, ctx.world, session.site);
+                }
             } else if matches!(ctx.tag, AUTO_POWER | AUTO_LOCK_MODE | AUTO_MANAGER_VISIBLE) {
                 if ctx.tag == AUTO_LOCK_MODE
                     && chaining_root(api, ctx.world, session.site) != Some(session.site)
@@ -5276,20 +5304,22 @@ struct Patterns<'a> {
     world: World<'a>,
     layouts: Vec<task::Layout<autocrafting::Resource>>,
     providers: Vec<Pos>,
+    priorities: Vec<i32>,
     /// Each provider's `getTickRate` and `getSteps`.
     speeds: Vec<(u64, u32)>,
 }
 
 impl task::Repository<autocrafting::Resource> for Patterns<'_> {
     fn by_output(&self, resource: &autocrafting::Resource) -> Vec<usize> {
-        (0..self.layouts.len())
-            .filter(|&index| {
+        provider_priority::ordered(
+            &self.priorities,
+            (0..self.layouts.len()).filter(|&index| {
                 self.layouts[index]
                     .outputs
                     .iter()
                     .any(|(output, _)| output == resource)
-            })
-            .collect()
+            }),
+        )
     }
     fn layout(&self, pattern: usize) -> &task::Layout<autocrafting::Resource> {
         &self.layouts[pattern]
@@ -5857,6 +5887,7 @@ fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -
         world,
         layouts: Vec::new(),
         providers: Vec::new(),
+        priorities: Vec::new(),
         speeds: Vec::new(),
     };
     for site in autocrafters(net) {
@@ -5870,6 +5901,7 @@ fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -
             if let Some(layout) = pattern_layout(api, world, pattern) {
                 repository.layouts.push(layout);
                 repository.providers.push(site);
+                repository.priorities.push(state.priority);
                 repository.speeds.push((state.tick_rate(), state.steps()));
             }
         }

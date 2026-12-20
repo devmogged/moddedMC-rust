@@ -435,6 +435,14 @@ pub(super) fn submit_text(world: World<'_>, context: &[u8], query: &str) {
     let Ok(_guard) = OPERATIONS.try_lock() else {
         return;
     };
+    if let Some(edit) = session.priority_edit {
+        api.entities.with_entity(world, player_id, |entity| {
+            if let (Some(player), Ok(value)) = (entity.as_player(), query.trim().parse::<i32>()) {
+                edit.commit(api, world, &player, &session, value);
+            }
+        });
+        return;
+    }
     if let Some(slot) = session.processing_amount {
         api.entities.with_entity(world, player_id, |entity| {
             if let Some(player) = entity.as_player() {
