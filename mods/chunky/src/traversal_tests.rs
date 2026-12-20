@@ -390,3 +390,46 @@ fn rate_limit_changes_ignore_callbacks_from_older_generations() {
     rate.record(at(300), reenabled);
     assert_eq!(rate.completed, 1);
 }
+
+#[test]
+fn failed_callback_watermark_survives_later_completions_and_checkpoint() {
+    use std::collections::BTreeMap;
+
+    let selection = Selection {
+        center_x: 0.0,
+        center_z: 0.0,
+        radius: 16.0,
+        pattern: Pattern::Loop,
+        ..Selection::default()
+    };
+    let sent = 9;
+    let failed_at = 4;
+    let mut pending = BTreeMap::from([(2, 0), (7, 0)]);
+    assert_eq!(super::completed_prefix(&pending, sent, failed_at), 2);
+    pending.remove(&2);
+    assert_eq!(super::completed_prefix(&pending, sent, failed_at), 4);
+    pending.remove(&7);
+    let done = super::completed_prefix(&pending, sent, failed_at);
+    assert_eq!(done, 4);
+    assert_eq!(super::completed_prefix(&pending, sent, u64::MAX), sent);
+
+    let saved = SavedTask {
+        selection,
+        done,
+        owner: None,
+    };
+    let restored = parse_task(&task_text(saved)).unwrap();
+    assert_eq!(restored.done, 4);
+    assert_eq!(restored.selection.total(), sent);
+    let expected = [
+        ChunkPos(0, 0),
+        ChunkPos(0, 1),
+        ChunkPos(1, -1),
+        ChunkPos(1, 0),
+        ChunkPos(1, 1),
+    ];
+    let suffix = restored
+        .selection
+        .chunks_from(restored.done, restored.selection.total());
+    assert!(suffix.eq(expected));
+}
