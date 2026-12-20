@@ -162,7 +162,9 @@ fn inline_song(fields: &HashMap<String, Value>) -> Option<Song> {
 }
 
 fn effective_playable(raw: &[u8]) -> Option<Vec<u8>> {
-    HOST.get()?.stacks.component(raw, "minecraft:jukebox_playable")
+    HOST.get()?
+        .stacks
+        .component(raw, "minecraft:jukebox_playable")
 }
 
 fn default_inline_song(raw: &[u8], lookup: &impl Fn(&[u8]) -> Option<Vec<u8>>) -> Option<Song> {
