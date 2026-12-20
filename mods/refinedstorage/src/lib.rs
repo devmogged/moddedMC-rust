@@ -822,6 +822,9 @@ impl Mod for RefinedStorage {
         early
             .interaction
             .on_redstone(reg, redstone_signal, redstone_connects)?;
+        if early.content.require_replaced().is_ok() {
+            early.content.on_replaced(reg, pattern_station::replaced)?;
+        }
         early.content.on_tick(reg, tick)?;
         reg.add_command("refinedstorage", "Give a Refined Storage Controller", 0)?;
         RUNTIME
@@ -3726,6 +3729,9 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
         return;
     };
     if role == Role::PatternGrid {
+        if api.content.require_replaced().is_ok() {
+            return;
+        }
         pattern_station::drop_items(api, ctx);
         return;
     }
@@ -6337,6 +6343,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
+    pattern_station::tick(api, world);
     portable_grid::tick(api, world, now, events);
     grid_search::catalogue::tick_placed(api, world, now);
     monitor_visual::tick(api, world, now, events);

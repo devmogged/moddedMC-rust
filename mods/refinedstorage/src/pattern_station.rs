@@ -346,3 +346,72 @@ pub(super) fn drop_items(api: Runtime, ctx: &PlayerWillDestroy<'_>) {
         }
     }
 }
+
+/// Content calls this before removing the original block entity. Only capture its
+/// real stacks here; writing to the level while inside the removal callback can
+/// re-enter native block updates.
+type Released = (String, Pos, Stock);
+static RELEASED: std::sync::Mutex<Vec<Released>> = std::sync::Mutex::new(Vec::new());
+static HAS_RELEASED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(super) fn replaced(world: World<'_>, event: &moddedmc_api::content::ContentEvent) {
+    if event.reason == moddedmc_api::content::MOVED_STATE_CHANGED {
+        return;
+    }
+    let Some(api) = crate::RUNTIME.get().copied() else {
+        return;
+    };
+    let Some((previous, _)) = blocks::kind(api.content, event.previous) else {
+        return;
+    };
+    if previous.role != Role::PatternGrid
+        || blocks::kind(api.content, event.state).is_some_and(|(next, _)| next.id == previous.id)
+    {
+        return;
+    }
+    let Some((dim, stock)) = (|| {
+        let dim = world.dimension_id()?;
+        let root: Compound = fastnbt::from_bytes(&world.block_entity(event.position)?).ok()?;
+        if !matches!(root.get("id"),Some(Value::String(id)) if id==previous.id) {
+            return None;
+        }
+        let stock = Stock::decode(&root)?;
+        (stock.input.is_some() || stock.output.is_some()).then_some((dim, stock))
+    })() else {
+        return;
+    };
+    if let Ok(mut pending) = RELEASED.lock() {
+        pending.push((dim.to_owned(), event.position, stock));
+        HAS_RELEASED.store(true, std::sync::atomic::Ordering::Release);
+    }
+}
+
+pub(super) fn tick(api: Runtime, world: World<'_>) {
+    use std::sync::atomic::Ordering;
+    if !HAS_RELEASED.load(Ordering::Acquire) {
+        return;
+    }
+    let Some(dim) = world.dimension_id() else {
+        return;
+    };
+    let due = if let Ok(mut pending) = RELEASED.lock() {
+        let due: Vec<_> = pending.extract_if(.., |(name, _, _)| name == dim).collect();
+        HAS_RELEASED.store(!pending.is_empty(), Ordering::Release);
+        due
+    } else {
+        return;
+    };
+    for (_, pos, stock) in due {
+        for item in [stock.input, stock.output].into_iter().flatten() {
+            if api
+                .stacks
+                .spawn(world, pos.center(), [0., 0.05, 0.], &item.raw)
+                .is_none()
+            {
+                moddedmc_api::error(
+                    "refinedstorage: native item spawn declined the removed Pattern Grid's contents",
+                );
+            }
+        }
+    }
+}
