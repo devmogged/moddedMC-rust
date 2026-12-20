@@ -17,6 +17,11 @@ final class SearchScreen extends ContainerScreen {
     final NativeScreens.Message open;
     private CatalogueSearch search;
     private final boolean statusTitle;
+    private long insertToken, insertRows;
+    private int insertSequence;
+    private record Press(int index, int button, int revision, net.minecraft.world.item.ItemStack cursor,
+                         net.minecraft.world.item.ItemStack row) {}
+    private Press insertPress;
     private long wheelToken;
     private int wheelSequence;
     private long wheelSamples;
@@ -76,7 +81,43 @@ final class SearchScreen extends ContainerScreen {
         drainWheel();
     }
 
+    void enableInsert(long searchToken, long token, long rows) {
+        if (open.token() == searchToken && token > 0 && rows != 0 && insertToken == 0 && wheelToken == 0) {
+            insertToken = token;
+            insertRows = rows;
+        }
+    }
+
+    private boolean commandDown() {
+        return net.minecraft.util.Util.getPlatform() == net.minecraft.util.Util.OS.OSX
+                ? InputConstants.isKeyDown(InputConstants.KEY_LGUI) || InputConstants.isKeyDown(InputConstants.KEY_RGUI)
+                : minecraft.hasControlDown();
+    }
+
+    private int insertTarget(MouseButtonEvent event) {
+        if (insertToken == 0 || minecraft.player == null || minecraft.player.containerMenu != menu
+                || minecraft.player.isSpectator() || !commandDown()) return -1;
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT && event.button() != InputConstants.MOUSE_BUTTON_RIGHT)
+            return -1;
+        for (var slot : menu.slots) {
+            if (slot.index >= menu.getRowCount() * 9) break;
+            if ((insertRows & (1L << slot.index)) != 0 && slot.hasItem()
+                    && event.x() >= leftPos + slot.x && event.x() < leftPos + slot.x + 16
+                    && event.y() >= topPos + slot.y && event.y() < topPos + slot.y + 16)
+                return slot.index;
+        }
+        return -1;
+    }
+
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        insertPress = null;
+        int target = insertTarget(event);
+        if (target >= 0) {
+            if (search.isFocused()) setFocused(null);
+            insertPress = new Press(target, event.button(), menu.getStateId(),
+                    menu.getCarried().copy(), menu.getSlot(target).getItem().copy());
+            return true; // no ordinary withdrawal should leak through this press, even when nothing can be inserted
+        }
         if (!search.isMouseOver(event.x(), event.y())) {
             if (search.isFocused()) setFocused(null);
         } else if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
@@ -87,8 +128,22 @@ final class SearchScreen extends ContainerScreen {
         return super.mouseClicked(event, doubleClick);
     }
 
+    @Override public boolean mouseReleased(MouseButtonEvent event) {
+        var press = insertPress;
+        if (press == null) return super.mouseReleased(event);
+        insertPress = null;
+        if (press.index() == insertTarget(event) && press.button() == event.button()
+                && press.revision() == menu.getStateId() && !press.cursor().isEmpty()
+                && net.minecraft.world.item.ItemStack.matches(menu.getCarried(), press.cursor())
+                && net.minecraft.world.item.ItemStack.matches(menu.getSlot(press.index()).getItem(), press.row())) {
+            int mode = event.button() == InputConstants.MOUSE_BUTTON_RIGHT ? 7 : 6;
+            NativeScreens.modifiedInput(true, insertToken, ++insertSequence, menu.getStateId(), press.index(), mode);
+        }
+        return true;
+    }
+
     void enableWheel(long searchToken, long token, long samples) {
-        if (open.token() == searchToken && token > 0 && samples != 0 && wheelToken == 0) {
+        if (open.token() == searchToken && token > 0 && samples != 0 && wheelToken == 0 && insertToken == 0) {
             wheelToken = token;
             wheelSamples = samples;
         }
@@ -109,7 +164,7 @@ final class SearchScreen extends ContainerScreen {
             var item = menu.getSlot(next.slot()).getItem();
             if (item.isEmpty() || !net.minecraft.world.item.ItemStack.isSameItemSameComponents(item, next.sample()))
                 continue; // the old row or physical slot now contains a different resource
-            NativeScreens.wheel(wheelToken, ++wheelSequence, revision, next.slot(), next.mode());
+            NativeScreens.modifiedInput(false, wheelToken, ++wheelSequence, revision, next.slot(), next.mode());
             sentRevision = revision;
             waitTicks = 10;
             break;
@@ -121,9 +176,7 @@ final class SearchScreen extends ContainerScreen {
         if (wheelToken != 0 && delta != 0 && minecraft.player != null
                 && minecraft.player.containerMenu == menu && !minecraft.player.isSpectator()) {
             boolean shift = minecraft.hasShiftDown();
-            boolean command = net.minecraft.util.Util.getPlatform() == net.minecraft.util.Util.OS.OSX
-                    ? InputConstants.isKeyDown(InputConstants.KEY_LGUI) || InputConstants.isKeyDown(InputConstants.KEY_RGUI)
-                    : minecraft.hasControlDown();
+            boolean command = commandDown();
             for (var slot : menu.slots) {
                 if (mx < leftPos + slot.x || mx >= leftPos + slot.x + 16
                         || my < topPos + slot.y || my >= topPos + slot.y + 16) continue;

@@ -1128,7 +1128,10 @@ impl Grid {
             return;
         };
         let record = self.records.get(index);
-        if gesture == FluidClick::Right
+        if gesture.deposit_only() && record.is_none() {
+            return;
+        }
+        if (gesture == FluidClick::Right || gesture.deposit_only())
             && let Some(shown) = record
         {
             let Some(live) = crate::graph(api, ctx.world, self.site)
@@ -1148,6 +1151,9 @@ impl Grid {
             let Some(cursor) = api.cursor.get(&ctx.player, api.matrix_kind, ctx.inventory) else {
                 return;
             };
+            if cursor.is_empty() && gesture.deposit_only() {
+                return;
+            }
             if !cursor.is_empty() {
                 if !ctx.quick_move {
                     self.container_click(
@@ -1256,9 +1262,35 @@ pub(crate) struct ContainerMove {
 pub(crate) enum FluidClick {
     Entire,
     Right,
+    InsertEntire,
+    InsertSingle,
 }
 
 impl FluidClick {
+    pub(crate) fn from_catalogue(ctx: &GhostClick<'_>) -> Option<Self> {
+        use moddedmc_api::abi::{MENU_CATALOGUE_INSERT_ENTIRE, MENU_CATALOGUE_INSERT_SINGLE};
+        match ctx.button {
+            0 => Some(Self::Entire),
+            1 => Some(Self::Right),
+            MENU_CATALOGUE_INSERT_ENTIRE | MENU_CATALOGUE_INSERT_SINGLE
+                if ctx.kind == GhostClickKind::Pickup
+                    && ctx.cursor.is_some()
+                    && ctx.player_slot.is_none() =>
+            {
+                Some(if ctx.button == MENU_CATALOGUE_INSERT_ENTIRE {
+                    Self::InsertEntire
+                } else {
+                    Self::InsertSingle
+                })
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn deposit_only(self) -> bool {
+        matches!(self, Self::InsertEntire | Self::InsertSingle)
+    }
+
     pub(crate) fn available(self, stored: u64) -> u32 {
         let amount = if self == Self::Right {
             stored / 2
@@ -1269,7 +1301,7 @@ impl FluidClick {
     }
 
     fn insert_limit(self, offered: u32) -> u32 {
-        if self == Self::Right {
+        if matches!(self, Self::Right | Self::InsertSingle) {
             offered.min(BUCKET as u32)
         } else {
             offered
@@ -1288,6 +1320,11 @@ impl ContainerMove {
             return None;
         }
         let provider = item_fluid::for_item(&item.id);
+        // The original screen bypasses extraction entirely while Command/Control is down.
+        // A failed deposit must not turn into a withdrawal, even on the same fluid row.
+        if gesture.deposit_only() {
+            return Self::drain(item, provider, gesture);
+        }
         if let Some(record) = clicked {
             let fluid = as_provider_fluid(&record.resource)?;
             let offered = gesture.available(record.amount);
@@ -1470,6 +1507,9 @@ impl<'a> ContainerSource<'a> {
         gesture: FluidClick,
     ) -> Option<ContainerMove> {
         if self.bucket_payment.is_some() {
+            if gesture.deposit_only() {
+                return None;
+            }
             let record = record?;
             bucket_item(&record.resource)?;
             if gesture == FluidClick::Right && u64::from(gesture.available(record.amount)) < BUCKET

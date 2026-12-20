@@ -56,6 +56,31 @@ pub(crate) fn is_endpoint(raw: &[u8]) -> bool {
         .is_some()
 }
 
+/// Reuse the validated physical block hit. A recognized linked item never
+/// falls through to the ordinary item-storage codec, even when permission,
+/// bank membership or the provider's current face cannot authorize payment.
+pub(crate) fn queue_carried_provider(
+    ctx: &moddedmc_api::interaction::PreUseRay<'_>,
+    (pos, face): (Pos, u8),
+    expected: &EntitySnapshot,
+    held: &Compound,
+) -> bool {
+    if held_mark(held).is_none() {
+        return false;
+    }
+    if ctx.may_build && ctx.block == Some((pos, face)) {
+        let _ = queue_at(
+            (ctx.world, ctx.player, ctx.main_hand),
+            pos,
+            expected,
+            Gesture::CarriedProvider(face),
+            ctx.stack_nbt.to_owned(),
+            Vec::new(),
+        );
+    }
+    true
+}
+
 pub(crate) fn use_tank(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     if !tanks::is_state(event.state) {
         return None;
@@ -126,9 +151,13 @@ pub(super) fn apply(
     } = click;
     let cell = world.entity_snapshot(position)?;
     let hand = decode_stack(now)?;
-    if cell.state != state
+    let valid_target = match gesture {
+        Gesture::CarriedProvider(_) => !tanks::is_state(state),
+        _ => tanks::is_state(state),
+    };
+    if !valid_target
+        || cell.state != state
         || cell.incarnation != incarnation
-        || !tanks::is_state(state)
         || decode_stack(original)? != hand
         || mobs::require().ok()?.game_mode(actor)? != 0
     {
@@ -140,11 +169,7 @@ pub(super) fn apply(
         Some(raw) => FluidArchive::decode(raw)?,
         None => FluidArchive::default(),
     };
-    let mut shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
-    let existing = mark(&shell);
-    let here = Endpoint::at(world, position)?;
-    let profile = tanks::link_profile(filters::item_id(&shell)?)?;
-    if matches!(gesture, Gesture::CarriedFluid) {
+    if matches!(gesture, Gesture::CarriedFluid | Gesture::CarriedProvider(_)) {
         return transfer_carried(
             world,
             actor,
@@ -155,6 +180,10 @@ pub(super) fn apply(
             prior.as_deref(),
         );
     }
+    let mut shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
+    let existing = mark(&shell);
+    let here = Endpoint::at(world, position)?;
+    let profile = tanks::link_profile(filters::item_id(&shell)?)?;
     let mut effect = None;
     let (bank_mark, payment) = match gesture {
         Gesture::FluidLink => {
@@ -187,6 +216,9 @@ pub(super) fn apply(
                 }
                 _ => return None,
             };
+            if existing.is_none() {
+                tanks::clear_admitted_queue(&mut shell);
+            }
             marker.write_key(&mut shell, FLUID)?;
             (marker, pay(&hand, kind, marker.group, WIRE)?)
         }
@@ -337,22 +369,34 @@ fn transfer_carried(
     if !ep.carried || ep.dimension != world.dimension_id()? {
         return None;
     }
-    let shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
-    let remote = mark(&shell);
-    let target = if let Some(other) = remote {
-        if other.group == marker.group {
-            return None;
-        }
-        let remote_bank = archive.banks.get(&other.group)?;
-        if remote_bank.endpoints.get(&other.member)? != &Endpoint::at(world, click.position)? {
-            return None;
-        }
-        remote_bank.data.clone()
-    } else {
-        tanks::standalone_transfer_data(cell)?
-    };
     let dispense = tanks::held::mode(held) == 2;
-    let next = tanks::move_between(&bank.data, &target, dispense)?;
+    let (remote, next) = if let Gesture::CarriedProvider(face) = click.gesture {
+        (
+            None,
+            tanks::held::bank_provider_quote(
+                world,
+                (click.position, face, cell),
+                &bank.data,
+                dispense,
+            )?,
+        )
+    } else {
+        let shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
+        let remote = mark(&shell);
+        let target = if let Some(other) = remote {
+            if other.group == marker.group {
+                return None;
+            }
+            let remote_bank = archive.banks.get(&other.group)?;
+            if remote_bank.endpoints.get(&other.member)? != &Endpoint::at(world, click.position)? {
+                return None;
+            }
+            remote_bank.data.clone()
+        } else {
+            tanks::standalone_transfer_data(cell)?
+        };
+        (remote, tanks::move_between(&bank.data, &target, dispense)?)
+    };
     archive.banks.get_mut(&marker.group)?.data = next.carried;
     let physical = if let Some(other) = remote {
         archive.banks.get_mut(&other.group)?.data = next.target;
@@ -396,6 +440,8 @@ fn transfer_carried(
     refresh_bank(world, archive, marker.group);
     if let Some(remote) = remote {
         refresh_bank(world, archive, remote.group);
+    } else if matches!(click.gesture, Gesture::CarriedProvider(_)) {
+        world.update_comparator_output(click.position);
     } else {
         tanks::refresh_contents(world, click.position);
     }
@@ -428,6 +474,10 @@ fn refresh_bank(world: World<'_>, archive: &FluidArchive, group: u64) {
                 == Some(Mark { group, member })
             {
                 tanks::refresh_contents(world, pos);
+                if member == group {
+                    tanks::linked_queue_changed(world, pos, &bank.data);
+                }
+                crate::pages::schedule_refresh(world, pos);
             }
         }
     }
@@ -474,6 +524,25 @@ impl FluidView {
             expected: Some(&self.before),
             replacement: after,
         }
+    }
+    pub(crate) fn compare_shell(
+        &self,
+        world: World<'_>,
+        position: Pos,
+        cell: &EntitySnapshot,
+        after: &[u8],
+    ) -> bool {
+        multi_entity_cas::require_archive().is_ok_and(|api| {
+            api.compare_archive(
+                world,
+                &[multi_entity_cas::Participant {
+                    position,
+                    expected: cell,
+                    replacement: &cell.nbt,
+                }],
+                self.edit(after),
+            )
+        })
     }
     pub(crate) fn refresh(&self, world: World<'_>) {
         refresh_bank(world, &self.archive, self.marker.group);

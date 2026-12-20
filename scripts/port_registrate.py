@@ -52,6 +52,24 @@ def registries(initializers):
     return result
 
 
+def registered_namespace(methods, holder):
+    """Resolve one stored CreateRegistrate through its original initializer, including Create aliases."""
+    if len(holder) != 4 or holder[0] != "GETSTATIC" or holder[3] != f"L{REGISTRATE};":
+        return None
+    root = methods.get((holder[1], "<clinit>", "()V"), [])
+    if root.count(("PUTSTATIC", *holder[1:])) != 1:
+        return None
+    bodies = [root]
+    if ("INVOKESTATIC", CREATE, "registrate", f"()L{REGISTRATE};") in root:
+        bodies.append(methods.get((CREATE, "<clinit>", "()V"), []))
+    # The registration recognizer ordinarily receives compact class-file operations.
+    def compact(op):
+        if op[0] == "LAMBDA":
+            return ("FACTORY", *op[4:])
+        return ("CHECKCAST",) if op[0] == "CHECKCAST" else op
+    return registries([[compact(op) for op in body] for body in bodies]).get(holder[1:])
+
+
 def tag_array(code, i):
     """Only accept an array literal of tag fields. Tags themselves come from release data."""
     if i + 1 >= len(code) or code[i][0] != "INT" or code[i + 1] != ("ANEWARRAY", TAG[1:-1]):
@@ -221,16 +239,7 @@ def registered_block_chains(methods, owner, requested, *, namespace=None):
             if holder[:1] != ("GETSTATIC",) or holder[-1] != "L"+REGISTRATE+";":
                 raise ValueError("missing material registry owner: " + name)
             if holder not in registry_ids:
-                initializers = [methods.get((holder[1],"<clinit>","()V"),[])]
-                if initializers[0].count(("PUTSTATIC",*holder[1:])) != 1:
-                    raise ValueError("ambiguous block registry field")
-                alias = ("INVOKESTATIC",CREATE,"registrate",f"()L{REGISTRATE};")
-                if alias in initializers[0]:
-                    initializers.append(methods.get((CREATE,"<clinit>","()V"),[]))
-                # Compact and full JVM readers differ only in operand detail here.
-                normalized = [[("FACTORY", *op[4:]) if op[0] == "LAMBDA" else ("CHECKCAST",)
-                               if op[0] == "CHECKCAST" else op for op in body] for body in initializers]
-                registry_ids[holder] = registries(normalized).get(holder[1:])
+                registry_ids[holder] = registered_namespace(methods, holder)
             if registry_ids[holder] != namespace:
                 raise ValueError("material registry does not own " + namespace + ":" + name)
         factory = class_init[i-1]
@@ -557,10 +566,7 @@ def item_burn_times(release, namespace, owners):
             if (end is None or holder[:1]!=("GETSTATIC",) or holder[-1]!="L"+REGISTRATE+";"
                     or init[end][1]!=owner or init.count(init[end]) != 1):
                 raise ValueError("review fuel registry: "+name)
-            registry = methods.get((holder[1],"<clinit>","()V"),[])
-            normalized=[("CHECKCAST",) if v[0]=="CHECKCAST" else ("FACTORY",*v[4:]) if v[0]=="LAMBDA" else v
-                        for v in registry]
-            if registry.count(("PUTSTATIC",*holder[1:]))!=1 or registries([normalized]).get(holder[1:])!=namespace:
+            if registered_namespace(methods, holder) != namespace:
                 raise ValueError("fuel registry namespace mismatch: "+name)
             chain = init[i+1:end]
             if len(chain)==3 and chain[1:]==[ITEM,REGISTER] and init[end][3]=="L"+ENTRY+";":
@@ -589,3 +595,47 @@ def item_burn_times(release, namespace, owners):
             formulas[name]=methods.get((klass,"getBurnTime",signature),[])
 
         return {namespace+":"+name:constant_burn(name, formulas, fields, signature) for name in owners}
+
+
+def tool_builder(methods, owner, chain):
+    """Read the item's constructor and ordered property transformers; unknown callbacks stay manual."""
+    from port_item_profiles import PROPS, constructor_wear, load, tool_properties
+    desc = f"(L{PROPS};)V"
+    if len(chain) < 3:
+        raise ValueError("missing registered item constructor")
+    ctor = chain[0]
+    if (chain[1] != ITEM or chain[-1] != REGISTER or len(ctor) != 7
+            or ctor[:4] != ("LAMBDA","apply",f"()L{API}/util/nullness/NonNullFunction;","CONSTRUCTOR")
+            or ctor[-2:] != ("<init>",desc)):
+        raise ValueError("review registered item constructor")
+    props = None
+    code = [("ANEWARRAY", *op[1:]) if op[0] == "ARRAY" else op for op in chain[2:-1]]
+    while code:
+        if len(code) >= 2 and code[1] == PROPERTIES:
+            fn = code[0]
+            if (len(fn) != 7 or fn[:4] != ("LAMBDA","apply",f"()L{API}/util/nullness/NonNullUnaryOperator;","STATIC")
+                    or fn[-1] != f"(L{PROPS};)L{PROPS};"):
+                raise ValueError("review item properties transformer")
+            body = methods.get(tuple(fn[-3:]), [])
+            if body[:2] != [("STATIC",),load(0)] or body[-1:] != [("ARETURN",)]:
+                raise ValueError("review returned properties instance")
+            props, code = tool_properties(body[2:-1], props), code[2:]
+        elif (end := tag_array(code, 0)) is not None and code[end:end+1] == [TAGS]:
+            code = code[end+1:]
+        elif (len(code) >= 2 and code[0][0] == "INVOKESTATIC"
+              and code[0][-1] == f"()L{API}/util/nullness/NonNullBiConsumer;"
+              and code[1] == ("INVOKEVIRTUAL",BUILDER,"model",f"(L{API}/util/nullness/NonNullBiConsumer;)L{BUILDER};")):
+            code = code[2:]
+        elif (len(code) >= 3 and code[0][:4] == ("LAMBDA","accept",f"()L{API}/util/nullness/NonNullConsumer;","STATIC")
+              and code[1:3] == [("INVOKEVIRTUAL",BUILDER,"onRegister",f"(L{API}/util/nullness/NonNullConsumer;)L{API}/builders/Builder;"),
+                                ("CHECKCAST",BUILDER)]):
+            body = methods.get(tuple(code[0][-3:]), [])
+            if (len(body) != 5 or body[:2] != [("STATIC",),load(0)]
+                    or body[2][:2] != ("GETSTATIC",owner) or body[2][-1] != f"L{ENTRY};"
+                    or body[3:] != [("INVOKESTATIC","com/simibubi/create/foundation/item/ItemDescription","referKey",
+                                     "(Lnet/minecraft/world/level/ItemLike;Ljava/util/function/Supplier;)V"),("RETURN",)]):
+                raise ValueError("post-registration callback is not a tooltip alias")
+            code = code[3:]
+        else:
+            raise ValueError("review unknown item builder operation")
+    return constructor_wear(methods, ctor[4], props), None
