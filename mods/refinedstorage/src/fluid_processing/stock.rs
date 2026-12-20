@@ -94,20 +94,24 @@ pub(crate) fn physical_contents(
         let Some((slots, shared)) = native_slots(api, world, endpoint) else {
             continue;
         };
+        // A rejected policy must not hide a slot from another cable. Once
+        // accepted, don't simulate another extract through an alias either.
+        let mut credited = shared.map(|right| quoted.entry(right).or_default());
         for slot in 0..slots.size {
+            if credited
+                .as_ref()
+                .is_some_and(|mask| **mask & (1_u64 << slot) != 0)
+            {
+                continue;
+            }
             let Some(Some(sample)) = slots.sample(slot) else {
                 continue;
             };
             if let Some((actual, amount, Change::Slot { .. })) =
                 slots.plan(slot, &policy, &sample, sample.count, false, false)
             {
-                if let Some(first) = shared {
-                    let mask = quoted.entry(first).or_default();
-                    let bit = 1_u64 << slot;
-                    if *mask & bit != 0 {
-                        continue;
-                    }
-                    *mask |= bit;
+                if let Some(mask) = credited.as_deref_mut() {
+                    *mask |= 1_u64 << slot;
                 }
                 list.add(&Resource::Item(actual), u64::from(amount));
             }
