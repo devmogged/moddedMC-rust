@@ -225,7 +225,7 @@ impl Kind {
             Self::Alternator { facing } => Some(Drive::consumer(
                 axis(facing),
                 3 << (facing & !1),
-                crate::release_stress::alternator_impact(cfg),
+                crate::release_stress::impact(ALTERNATOR, cfg),
             )),
             Self::Creative | Self::Pump { .. } | Self::Servo { .. } => None,
         }
@@ -672,7 +672,7 @@ pub(crate) fn power_readout(world: World<'_>, pos: Pos) -> Option<PowerReadout> 
         Kind::Alternator { .. } => {
             let reading = KINETICS.get()?.read(world, pos)?;
             Some(PowerReadout::Alternator {
-                impact: crate::release_stress::alternator_impact(cfg)
+                impact: crate::release_stress::impact(ALTERNATOR, cfg)
                     * reading.theoretical_rpm.abs(),
                 rate: alternator_production(
                     reading.rpm as i32,

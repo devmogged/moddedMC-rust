@@ -15,3 +15,11 @@ pub(crate) fn rolling_mill_impact(settings: &crate::config::Settings) -> f32 {
 pub(crate) fn servo_motor_capacity(settings: &crate::config::Settings) -> f32 {
     settings.max_stress as f32 / 256.0
 }
+
+pub(crate) fn impact(path: &str, settings: &crate::config::Settings) -> f32 {
+    match path.strip_prefix("createaddition:").unwrap_or(path) {
+        "alternator" => alternator_impact(settings),
+        "rolling_mill" => rolling_mill_impact(settings),
+        _ => 0.0,
+    }
+}

@@ -445,54 +445,6 @@ impl Kind {
         )
     }
 
-    /// Per-block impact from the original Registrate provider.
-    pub fn impact(self) -> f32 {
-        use crate::release_stress as released;
-        match self {
-            Self::Shaft(_) => released::SHAFT_IMPACT.value(),
-            Self::Small(_) => released::COGWHEEL_IMPACT.value(),
-            Self::Large(_) => released::LARGE_COGWHEEL_IMPACT.value(),
-            Self::Gearbox(_) => released::GEARBOX_IMPACT.value(),
-            Self::Clutch(..) => released::CLUTCH_IMPACT.value(),
-            Self::Gearshift(..) => released::GEARSHIFT_IMPACT.value(),
-            Self::ChainConveyor => released::CHAIN_CONVEYOR_IMPACT.value(),
-            Self::Fan(_) => released::ENCASED_FAN_IMPACT.value(),
-            Self::Turntable => released::TURNTABLE_IMPACT.value(),
-            Self::Millstone => released::MILLSTONE_IMPACT.value(),
-            Self::Wheel(_) => released::CRUSHING_WHEEL_IMPACT.value(),
-            Self::Press(_) => released::MECHANICAL_PRESS_IMPACT.value(),
-            Self::Mixer => released::MECHANICAL_MIXER_IMPACT.value(),
-            Self::WeightedEjector(_) => released::WEIGHTED_EJECTOR_IMPACT.value(),
-            Self::Pump(_) => released::MECHANICAL_PUMP_IMPACT.value(),
-            Self::HosePulley(_) => released::HOSE_PULLEY_IMPACT.value(),
-            Self::Bearing(_) => released::MECHANICAL_BEARING_IMPACT.value(),
-            Self::Clockwork(_) => released::CLOCKWORK_BEARING_IMPACT.value(),
-            Self::Pulley(_) => released::ROPE_PULLEY_IMPACT.value(),
-            Self::Elevator(_) => released::ELEVATOR_PULLEY_IMPACT.value(),
-            Self::Drill(_) => released::MECHANICAL_DRILL_IMPACT.value(),
-            Self::Saw(_) => released::MECHANICAL_SAW_IMPACT.value(),
-            Self::Deployer { .. } => released::DEPLOYER_IMPACT.value(),
-            Self::Crafter(_) => released::MECHANICAL_CRAFTER_IMPACT.value(),
-            Self::Arm(_) => released::MECHANICAL_ARM_IMPACT.value(),
-            Self::Belt(_) => released::BELT_IMPACT.value(),
-            Self::ChainDrive(drive) if drive.powered.is_some() => released::ADJUSTABLE_CHAIN_GEARSHIFT_IMPACT.value(),
-            Self::ChainDrive(_) => released::ENCASED_CHAIN_DRIVE_IMPACT.value(),
-            Self::Gauge(gauge) => match gauge.kind {
-                crate::kinetic_gauge::GaugeType::Speed => released::SPEEDOMETER_IMPACT.value(),
-                crate::kinetic_gauge::GaugeType::Stress => released::STRESSOMETER_IMPACT.value(),
-            },
-            Self::GantryShaft(_) => released::GANTRY_SHAFT_IMPACT.value(),
-            Self::SequencedGearshift(_) => released::SEQUENCED_GEARSHIFT_IMPACT.value(),
-            Self::Flywheel(_) => released::FLYWHEEL_IMPACT.value(),
-            Self::SpeedController(_) => released::ROTATION_SPEED_CONTROLLER_IMPACT.value(),
-            Self::DisplayBoard(_) => released::DISPLAY_BOARD_IMPACT.value(),
-            // Nonliteral helper registrations retain their previously qualified defaults.
-            Self::Backtank | Self::Piston(_) => 4.0,
-            Self::CuckooClock(..) => 1.0,
-            _ => 0.0,
-        }
-    }
-
     /// Per-block capacity from the original Registrate provider.
     pub fn capacity(self) -> f32 {
         use crate::release_stress as released;
@@ -628,6 +580,9 @@ impl Passenger {
 #[derive(Clone, Debug)]
 pub struct Be {
     pub kind: Kind,
+    // The registry block is more specific than Kind (e.g. the two Backtanks).
+    // Set at load/physical replacement, never serialized or looked up on ticks.
+    registered_impact: f32,
     pub(crate) advancement_owner: Option<Box<crate::advancements::MachineOwner>>,
     pub(crate) addon: Option<crate::addon_kinetics::Node>,
     pub(crate) serial: u64,
@@ -688,6 +643,7 @@ impl Be {
     pub fn new(kind: Kind) -> Self {
         Self {
             kind,
+            registered_impact: 0.0,
             advancement_owner: None,
             addon: None,
             serial: 0,
@@ -796,7 +752,7 @@ impl Be {
             return 0.0;
         }
         self.addon
-            .map_or_else(|| self.kind.impact(), |node| node.drive.impact)
+            .map_or(self.registered_impact, |node| node.drive.impact)
     }
 
     fn calculate_stress_applied(&mut self, pos: Pos) -> f32 {
@@ -1382,6 +1338,36 @@ impl Kinetics {
         }
         self.handle_removed(level, pos, &be);
         Some(be)
+    }
+
+    /// Re-read a coefficient only when a different physical block is placed or loaded.
+    pub(crate) fn set_registered_impact(&mut self, pos: Pos, block: &str) {
+        let Some(be) = self.bes.get_mut(&pos) else {
+            return;
+        };
+        let impact = crate::release_stress::impact(block);
+        if be.registered_impact != impact {
+            be.registered_impact = impact;
+            self.refresh_member_impact(pos);
+        }
+    }
+
+    fn refresh_member_impact(&mut self, pos: Pos) {
+        let Some(be) = self.bes.get_mut(&pos) else {
+            return;
+        };
+        let Some(id) = be.network else { return };
+        // On cold load the saved network id does not imply live membership.
+        // silent_add must reconcile its old bookkeeping before the first charge.
+        if self
+            .networks
+            .get(&id)
+            .and_then(|n| n.members.get(&pos))
+            .is_some_and(|(serial, _)| *serial == be.serial)
+        {
+            let impact = be.calculate_stress_applied(pos);
+            self.update_stress_for(id, pos, impact);
+        }
     }
 
     /// A state change that keeps the block entity (same block, same axis).
@@ -2290,10 +2276,14 @@ impl Kinetics {
                 self.destroy(level, current);
                 return;
             };
+            let was_controller = be.controller == Some(belt);
             be.controller = Some(current);
             be.belt_length = length;
             be.belt_index = index as i32;
             be.dirty = true;
+            if was_controller != (belt == current) {
+                self.refresh_member_impact(belt);
+            }
             self.attach(level, belt);
         }
     }

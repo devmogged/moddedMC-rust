@@ -442,7 +442,9 @@ fn rows(world: World<'_>, context: &Context) -> Option<Vec<Value>> {
         return Some(rows);
     }
     crate::with_world(world, |kinetics| {
-        kinetics.get(context.position).map(|be| kinetic_rows(be, context.position))
+        kinetics
+            .get(context.position)
+            .map(|be| kinetic_rows(be, context.position))
     })
 }
 

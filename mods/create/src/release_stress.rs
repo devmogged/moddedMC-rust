@@ -3,8 +3,26 @@
 pub(crate) static ADJUSTABLE_CHAIN_GEARSHIFT_IMPACT: crate::server_settings::StressValue =
     crate::server_settings::StressValue::new("impact", "adjustable_chain_gearshift", 0.0);
 
+pub(crate) static ANDESITE_ENCASED_COGWHEEL_IMPACT: crate::server_settings::StressValue =
+    crate::server_settings::StressValue::new("impact", "andesite_encased_cogwheel", 0.0);
+
+pub(crate) static ANDESITE_ENCASED_LARGE_COGWHEEL_IMPACT: crate::server_settings::StressValue =
+    crate::server_settings::StressValue::new("impact", "andesite_encased_large_cogwheel", 0.0);
+
+pub(crate) static ANDESITE_ENCASED_SHAFT_IMPACT: crate::server_settings::StressValue =
+    crate::server_settings::StressValue::new("impact", "andesite_encased_shaft", 0.0);
+
 pub(crate) static BELT_IMPACT: crate::server_settings::StressValue =
     crate::server_settings::StressValue::new("impact", "belt", 0.0);
+
+pub(crate) static BRASS_ENCASED_COGWHEEL_IMPACT: crate::server_settings::StressValue =
+    crate::server_settings::StressValue::new("impact", "brass_encased_cogwheel", 0.0);
+
+pub(crate) static BRASS_ENCASED_LARGE_COGWHEEL_IMPACT: crate::server_settings::StressValue =
+    crate::server_settings::StressValue::new("impact", "brass_encased_large_cogwheel", 0.0);
+
+pub(crate) static BRASS_ENCASED_SHAFT_IMPACT: crate::server_settings::StressValue =
+    crate::server_settings::StressValue::new("impact", "brass_encased_shaft", 0.0);
 
 pub(crate) static CHAIN_CONVEYOR_IMPACT: crate::server_settings::StressValue =
     crate::server_settings::StressValue::new("impact", "chain_conveyor", 1.0);
@@ -18,6 +36,9 @@ pub(crate) static CLUTCH_IMPACT: crate::server_settings::StressValue =
 pub(crate) static COGWHEEL_IMPACT: crate::server_settings::StressValue =
     crate::server_settings::StressValue::new("impact", "cogwheel", 0.0);
 
+pub(crate) static COPPER_BACKTANK_IMPACT: crate::server_settings::StressValue =
+    crate::server_settings::StressValue::new("impact", "copper_backtank", 4.0);
+
 pub(crate) static COPPER_VALVE_HANDLE_CAPACITY: crate::server_settings::StressValue =
     crate::server_settings::StressValue::new("capacity", "copper_valve_handle", 8.0);
 
@@ -26,6 +47,9 @@ pub(crate) static CREATIVE_MOTOR_CAPACITY: crate::server_settings::StressValue =
 
 pub(crate) static CRUSHING_WHEEL_IMPACT: crate::server_settings::StressValue =
     crate::server_settings::StressValue::new("impact", "crushing_wheel", 8.0);
+
+pub(crate) static CUCKOO_CLOCK_IMPACT: crate::server_settings::StressValue =
+    crate::server_settings::StressValue::new("impact", "cuckoo_clock", 1.0);
 
 pub(crate) static DEPLOYER_IMPACT: crate::server_settings::StressValue =
     crate::server_settings::StressValue::new("impact", "deployer", 4.0);
@@ -81,6 +105,9 @@ pub(crate) static MECHANICAL_DRILL_IMPACT: crate::server_settings::StressValue =
 pub(crate) static MECHANICAL_MIXER_IMPACT: crate::server_settings::StressValue =
     crate::server_settings::StressValue::new("impact", "mechanical_mixer", 4.0);
 
+pub(crate) static MECHANICAL_PISTON_IMPACT: crate::server_settings::StressValue =
+    crate::server_settings::StressValue::new("impact", "mechanical_piston", 4.0);
+
 pub(crate) static MECHANICAL_PRESS_IMPACT: crate::server_settings::StressValue =
     crate::server_settings::StressValue::new("impact", "mechanical_press", 8.0);
 
@@ -92,6 +119,12 @@ pub(crate) static MECHANICAL_SAW_IMPACT: crate::server_settings::StressValue =
 
 pub(crate) static MILLSTONE_IMPACT: crate::server_settings::StressValue =
     crate::server_settings::StressValue::new("impact", "millstone", 4.0);
+
+pub(crate) static MYSTERIOUS_CUCKOO_CLOCK_IMPACT: crate::server_settings::StressValue =
+    crate::server_settings::StressValue::new("impact", "mysterious_cuckoo_clock", 1.0);
+
+pub(crate) static NETHERITE_BACKTANK_IMPACT: crate::server_settings::StressValue =
+    crate::server_settings::StressValue::new("impact", "netherite_backtank", 4.0);
 
 pub(crate) static ROPE_PULLEY_IMPACT: crate::server_settings::StressValue =
     crate::server_settings::StressValue::new("impact", "rope_pulley", 4.0);
@@ -108,6 +141,9 @@ pub(crate) static SHAFT_IMPACT: crate::server_settings::StressValue =
 pub(crate) static SPEEDOMETER_IMPACT: crate::server_settings::StressValue =
     crate::server_settings::StressValue::new("impact", "speedometer", 0.0);
 
+pub(crate) static STICKY_MECHANICAL_PISTON_IMPACT: crate::server_settings::StressValue =
+    crate::server_settings::StressValue::new("impact", "sticky_mechanical_piston", 4.0);
+
 pub(crate) static STRESSOMETER_IMPACT: crate::server_settings::StressValue =
     crate::server_settings::StressValue::new("impact", "stressometer", 0.0);
 
@@ -122,3 +158,56 @@ pub(crate) static WEIGHTED_EJECTOR_IMPACT: crate::server_settings::StressValue =
 
 pub(crate) static WINDMILL_BEARING_CAPACITY: crate::server_settings::StressValue =
     crate::server_settings::StressValue::new("capacity", "windmill_bearing", 512.0);
+
+pub(crate) fn impact(path: &str) -> f32 {
+    match path.strip_prefix("create:").unwrap_or(path) {
+        "adjustable_chain_gearshift" => ADJUSTABLE_CHAIN_GEARSHIFT_IMPACT.value(),
+        "andesite_encased_cogwheel" => ANDESITE_ENCASED_COGWHEEL_IMPACT.value(),
+        "andesite_encased_large_cogwheel" => ANDESITE_ENCASED_LARGE_COGWHEEL_IMPACT.value(),
+        "andesite_encased_shaft" => ANDESITE_ENCASED_SHAFT_IMPACT.value(),
+        "belt" => BELT_IMPACT.value(),
+        "brass_encased_cogwheel" => BRASS_ENCASED_COGWHEEL_IMPACT.value(),
+        "brass_encased_large_cogwheel" => BRASS_ENCASED_LARGE_COGWHEEL_IMPACT.value(),
+        "brass_encased_shaft" => BRASS_ENCASED_SHAFT_IMPACT.value(),
+        "chain_conveyor" => CHAIN_CONVEYOR_IMPACT.value(),
+        "clockwork_bearing" => CLOCKWORK_BEARING_IMPACT.value(),
+        "clutch" => CLUTCH_IMPACT.value(),
+        "cogwheel" => COGWHEEL_IMPACT.value(),
+        "copper_backtank" => COPPER_BACKTANK_IMPACT.value(),
+        "crushing_wheel" => CRUSHING_WHEEL_IMPACT.value(),
+        "cuckoo_clock" => CUCKOO_CLOCK_IMPACT.value(),
+        "deployer" => DEPLOYER_IMPACT.value(),
+        "display_board" => DISPLAY_BOARD_IMPACT.value(),
+        "elevator_pulley" => ELEVATOR_PULLEY_IMPACT.value(),
+        "encased_chain_drive" => ENCASED_CHAIN_DRIVE_IMPACT.value(),
+        "encased_fan" => ENCASED_FAN_IMPACT.value(),
+        "flywheel" => FLYWHEEL_IMPACT.value(),
+        "gantry_shaft" => GANTRY_SHAFT_IMPACT.value(),
+        "gearbox" => GEARBOX_IMPACT.value(),
+        "gearshift" => GEARSHIFT_IMPACT.value(),
+        "hose_pulley" => HOSE_PULLEY_IMPACT.value(),
+        "large_cogwheel" => LARGE_COGWHEEL_IMPACT.value(),
+        "mechanical_arm" => MECHANICAL_ARM_IMPACT.value(),
+        "mechanical_bearing" => MECHANICAL_BEARING_IMPACT.value(),
+        "mechanical_crafter" => MECHANICAL_CRAFTER_IMPACT.value(),
+        "mechanical_drill" => MECHANICAL_DRILL_IMPACT.value(),
+        "mechanical_mixer" => MECHANICAL_MIXER_IMPACT.value(),
+        "mechanical_piston" => MECHANICAL_PISTON_IMPACT.value(),
+        "mechanical_press" => MECHANICAL_PRESS_IMPACT.value(),
+        "mechanical_pump" => MECHANICAL_PUMP_IMPACT.value(),
+        "mechanical_saw" => MECHANICAL_SAW_IMPACT.value(),
+        "millstone" => MILLSTONE_IMPACT.value(),
+        "mysterious_cuckoo_clock" => MYSTERIOUS_CUCKOO_CLOCK_IMPACT.value(),
+        "netherite_backtank" => NETHERITE_BACKTANK_IMPACT.value(),
+        "rope_pulley" => ROPE_PULLEY_IMPACT.value(),
+        "rotation_speed_controller" => ROTATION_SPEED_CONTROLLER_IMPACT.value(),
+        "sequenced_gearshift" => SEQUENCED_GEARSHIFT_IMPACT.value(),
+        "shaft" => SHAFT_IMPACT.value(),
+        "speedometer" => SPEEDOMETER_IMPACT.value(),
+        "sticky_mechanical_piston" => STICKY_MECHANICAL_PISTON_IMPACT.value(),
+        "stressometer" => STRESSOMETER_IMPACT.value(),
+        "turntable" => TURNTABLE_IMPACT.value(),
+        "weighted_ejector" => WEIGHTED_EJECTOR_IMPACT.value(),
+        _ => 0.0,
+    }
+}
