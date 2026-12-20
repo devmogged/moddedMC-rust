@@ -3,6 +3,8 @@
   "quark.keybind.back": "Back",
   "quark.keybind.autorun": "Walk Automatically",
   "quark.misc.autowalking": "Auto-Walking",
+  "advancements.quark.throw_parrot_egg.title": "Just the Parrots",
+  "advancements.quark.throw_parrot_egg.description": "Feed Beetroot Seeds to a Parrot and toss the egg it lays",
   "advancements.quark.get_bottled_cloud.title": "Cloud Storage",
   "advancements.quark.get_bottled_cloud.description": "Put a Cloud in a Bottle"
 }
