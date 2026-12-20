@@ -43,6 +43,7 @@ mod release_catalog;
 mod release_finishers;
 mod release_layouts;
 mod release_models;
+mod release_saved_fields;
 mod request;
 mod security_card;
 mod security_manager;

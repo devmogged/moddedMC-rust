@@ -1,0 +1,19 @@
+{
+  "owner": "com/mrh0/createaddition/energy/InternalEnergyStorage",
+  "read": [
+    "read",
+    "(Lnet/minecraft/nbt/CompoundTag;)V"
+  ],
+  "write": [
+    "write",
+    "(Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/nbt/CompoundTag;"
+  ],
+  "map": "HashMap",
+  "scalar_codec": "I",
+  "fields": {
+    "measure": {
+      "name": "charge",
+      "missing": "zero"
+    }
+  }
+}
