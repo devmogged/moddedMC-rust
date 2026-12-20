@@ -696,7 +696,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Fluid Grid right-click deposits up to one released bucket measure and withdraws the released half quantity when the selected resource can fill the cursor.
 - [ ] Holding Control (Command on macOS) over a Fluid Grid result lets a compatible carried container deposit fluid instead of filling from the selected resource.
 - [x] A Fluid Grid offers a crafting preview for an autocraftable fluid result when the player holds Control or Command with nothing on the cursor.
-- [ ] In the Fluid Grid crafting preview, players may type fractional bucket amounts down to the release's smallest supported fluid unit.
+- [x] In the Fluid Grid crafting preview, players may type fractional bucket amounts down to the release's smallest supported fluid unit.
+  In [stock Survival](../tests/client/refinedstorage/fluid-grid-crafting-preview.txt), an 81,001-droplet request needs two whole recipe iterations; a one-droplet request stays unpaid until Start and runs one complete recipe. The [item screen](../tests/client/refinedstorage/storage-monitor-attack-crafting.txt) requests five planks from 5.75 and delivers two paid four-plank batches.
 - [ ] Editing the Autocrafting Preview amount recalculates its pending cost without pressing Apply, subject to the released preview rate limit.
 - [ ] With the Fluid Grid cursor empty, an ordinary withdrawal using a plain bucket from player inventory puts the filled bucket on the cursor; Shift puts it in inventory.
 - [ ] Fluid Grid withdrawal can consume an empty bucket supplied by the item storage network, rather than by the player.
