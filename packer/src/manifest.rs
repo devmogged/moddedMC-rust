@@ -400,7 +400,14 @@ mod public_index_tests {
             ("mods", VERSION, "untrusted", Problem::Pin),
         ] {
             assert_eq!(
-                selected(source, request, index.as_bytes(), digest, &bytes, &[WINDOWS]),
+                selected(
+                    source,
+                    request,
+                    index.as_bytes(),
+                    digest,
+                    &bytes,
+                    &[WINDOWS]
+                ),
                 Err(expected),
             );
         }
@@ -413,7 +420,14 @@ mod public_index_tests {
         let trusted = hex(&Sha256::digest(original.as_bytes()));
         let changed = format!("{original}# same valid catalog rows, different bytes\n");
         assert_eq!(
-            selected("mods", VERSION, changed.as_bytes(), &trusted, &bytes, &[WINDOWS]),
+            selected(
+                "mods",
+                VERSION,
+                changed.as_bytes(),
+                &trusted,
+                &bytes,
+                &[WINDOWS]
+            ),
             Err(Problem::Pin),
         );
     }
@@ -426,7 +440,10 @@ mod public_index_tests {
         for (bad, expected) in [
             (format!("{good}\n{good}"), Problem::Duplicate),
             (row(PUBLIC_RELEASE, bytes.len() + 1, &digest), Problem::Size),
-            (row(PUBLIC_RELEASE, bytes.len(), &"0".repeat(64)), Problem::Digest),
+            (
+                row(PUBLIC_RELEASE, bytes.len(), &"0".repeat(64)),
+                Problem::Digest,
+            ),
             (
                 row("https://example.invalid/fixture.mmc", bytes.len(), &digest),
                 Problem::Origin,
@@ -439,7 +456,10 @@ mod public_index_tests {
     #[test]
     fn even_pinned_packages_need_matching_manifest_and_requested_platform_members() {
         for (bytes, expected) in [
-            (archive("wrong-mod", VERSION, &[WINDOWS, LINUX]), Problem::Identity),
+            (
+                archive("wrong-mod", VERSION, &[WINDOWS, LINUX]),
+                Problem::Identity,
+            ),
             (archive(ID, "9.9.9", &[WINDOWS, LINUX]), Problem::Identity),
             (archive(ID, VERSION, &[WINDOWS]), Problem::Platform),
             (
@@ -481,5 +501,4 @@ mod public_index_tests {
             Ok(hex(&Sha256::digest(&bytes))),
         );
     }
-
 }

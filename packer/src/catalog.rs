@@ -326,7 +326,11 @@ mod file_tests {
 
     #[test]
     fn a_staged_regular_input_is_captured_with_its_exact_bytes_and_cap() {
-        use std::{fs, os::unix::fs::symlink, time::{SystemTime, UNIX_EPOCH}};
+        use std::{
+            fs,
+            os::unix::fs::symlink,
+            time::{SystemTime, UNIX_EPOCH},
+        };
 
         let serial = SystemTime::now()
             .duration_since(UNIX_EPOCH)

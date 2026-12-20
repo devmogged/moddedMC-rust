@@ -113,7 +113,11 @@ pub fn build(options: &Options) -> Result<(), String> {
         Vec::new()
     };
     let entries: Vec<_> = required_entries.iter().map(String::as_str).collect();
-    let selected = pack.mods.keys().map(String::as_str).collect::<BTreeSet<_>>();
+    let selected = pack
+        .mods
+        .keys()
+        .map(String::as_str)
+        .collect::<BTreeSet<_>>();
     let public_abi = catalog
         .as_ref()
         .map(|_| read_abi_version(&repo))
@@ -123,35 +127,24 @@ pub fn build(options: &Options) -> Result<(), String> {
         .mods
         .iter()
         .map(|(id, spec)| {
-            if let (
-                Some(catalog),
-                Some(input),
-                Some(abi),
-                ModSpec::Published { source, version },
-            ) = (&catalog, public, public_abi, spec)
+            if let (Some(catalog), Some(input), Some(abi), ModSpec::Published { source, version }) =
+                (&catalog, public, public_abi, spec)
                 && is_public_source(spec)
             {
-                let inspected = catalog
-                    .select(source, id, version)
-                    .and_then(|release| {
-                        let (bytes, hash) = release.capture(
-                            &input.directory,
-                            &entries,
-                            &selected,
-                            abi,
-                            &mut budget,
-                        )?;
-                        Ok(Resolved {
-                            id: id.clone(),
-                            version: version.clone(),
-                            kind: Kind::VerifiedPublished {
-                                bytes,
-                                dependencies: release.dependencies().to_vec(),
-                            },
-                            path: input.directory.join(release.file_name()),
-                            hash,
-                        })
-                    });
+                let inspected = catalog.select(source, id, version).and_then(|release| {
+                    let (bytes, hash) =
+                        release.capture(&input.directory, &entries, &selected, abi, &mut budget)?;
+                    Ok(Resolved {
+                        id: id.clone(),
+                        version: version.clone(),
+                        kind: Kind::VerifiedPublished {
+                            bytes,
+                            dependencies: release.dependencies().to_vec(),
+                        },
+                        path: input.directory.join(release.file_name()),
+                        hash,
+                    })
+                });
                 return inspected.map_err(|p| format!("{id} {version}: {}", p.message()));
             }
             manifest::resolve(&base, id, spec, &declarations)
@@ -612,7 +605,11 @@ mod public_preflight_tests {
         fs::write(output.join("mods/fixture-mod.mmc"), b"existing package").unwrap();
         fs::write(output.join("pack-catalog-fixture"), b"existing server").unwrap();
         fs::write(work.join("engine/Cargo.toml"), b"").unwrap();
-        fs::write(work.join("api/src/abi.rs"), b"pub const ABI_VERSION: u32 = 1;").unwrap();
+        fs::write(
+            work.join("api/src/abi.rs"),
+            b"pub const ABI_VERSION: u32 = 1;",
+        )
+        .unwrap();
         fs::write(work.join("scripts/mod-dependencies.json"), b"{}").unwrap();
         let pack_file = work.join("pack.toml");
         fs::write(
@@ -667,7 +664,10 @@ sha256 = "{}"
             })
             .unwrap_err();
             assert_eq!(error, expected);
-            assert_eq!(fs::read(output.join(".build-key")).unwrap(), b"existing cache key");
+            assert_eq!(
+                fs::read(output.join(".build-key")).unwrap(),
+                b"existing cache key"
+            );
             assert_eq!(
                 fs::read(output.join("mods/fixture-mod.mmc")).unwrap(),
                 b"existing package"
