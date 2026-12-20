@@ -51,13 +51,11 @@ bot expect slot 0 minecraft:iron_ingot 5
 wait 0.5
 expect expect inventory ok slot 0 iron_ingot 5
 bot inventory-click 0 left
-wait 0.5
+# The menu's paid change reaches the physical block on the server thread.
+await-cmd 10 ^Test passed$ && execute unless data block 3002 100 3006 Items[{Slot:0}]
 bot inventory-click 63 left
-wait 0.5
 bot inventory-close
-cmd data get entity tester Inventory[{Slot:0b}].count
-wait 0.5
-expect entity data: 5$
+await-cmd 10 following entity data: 5$ && data get entity tester Inventory[{Slot:0b}].count
 cmd data get block 3002 100 3006 Compartments[0].id
 wait 0.5
 expect block data: "minecraft:iron_ingot"

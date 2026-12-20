@@ -306,12 +306,45 @@ class PhysicalSlots(Table):
         code = [(mapped.get(op[0], op[0]), *op[1:]) for op in body]
         return super().fold(method, code, slots)
 
+    def inherited_banks(self, owner, entry, tile, content):
+        # Follow the backing-holder constructor, not the network constructor.
+        # A field named "playerInventory" is no evidence the player supplied it.
+        base = self.parents[owner]
+        obj, inv = "Ljava/lang/Object;", f"L{INVENTORY};"
+        ctor = self.methods.get((base, "<init>", f"(L{MENU_TYPE};I{inv}{obj})V"), [])
+        start = [("INSTANCE",),("LOAD","0"),("LOAD","1"),("LOAD","2"),
+                 ("INVOKESPECIAL",MENU,"<init>",f"(L{MENU_TYPE};I)V"),("LOAD","0"),("LOAD","3"),("LOAD","4")]
+        require(len(ctor) == 10 and ctor[:8] == start and ctor[-1] == ("RETURN",)
+                and ctor[8][:2] == ("INVOKEVIRTUAL",base) and ctor[8][3] == f"({inv}{obj})V")
+        require((owner,*ctor[8][2:]) not in self.methods)
+        setup = self.methods.get(tuple(ctor[8][1:]), [])
+        require(len(setup) >= 17 and setup[:3] == [("INSTANCE",),("LOAD","0"),("LOAD","1")]
+                and setup[3] == ("GETFIELD",INVENTORY,"player",f"L{PLAYER};")
+                and setup[4][:2] == ("PUTFIELD",base) and setup[4][3] == f"L{PLAYER};"
+                and setup[5:7] == [("LOAD","0"),("LOAD","1")] and setup[7][:2] == ("PUTFIELD",base)
+                and setup[7][3] == inv and setup[8:11] == [("LOAD","0"),("LOAD","2"),("PUTFIELD",base,*content)]
+                and setup[11:14] == [("LOAD","0"),("LOAD","0"),("GETFIELD",base,*content)]
+                and setup[14][:2] == ("INVOKEVIRTUAL",base) and setup[14][3] == f"({obj})V"
+                and setup[15:17] == [("LOAD","0"),("INVOKEVIRTUAL",base,entry,"()V")])
+        # Do not ignore an override which might replace either bank before the
+        # geometry is bound. A javac-generated checked bridge to a no-op is safe.
+        hook = setup[14][2]
+        require(self.methods.get((owner,hook,f"({obj})V")) == [
+            ("INSTANCE",),("LOAD","0"),("LOAD","1"),("CHECKCAST",tile.kind),
+            ("INVOKEVIRTUAL",owner,hook,f"(L{tile.kind};)V"),("RETURN",)]
+                and self.methods.get((owner,hook,f"(L{tile.kind};)V")) == [("INSTANCE",),("RETURN",)])
+        self.menu.fields[tuple(setup[7][1:])] = self.player
+
     def read(self, key, rule):
         owner, name, desc = key
         if name == "<init>":
             types = re.findall(r"L[^;]+;|I", desc[1:desc.index(")")])
-            require(desc == "("+"".join(types)+")V" and types.count(f"L{INVENTORY};") == 1
-                    and {i for i, t in enumerate(types, 1) if t == f"L{CONTAINER};" or self.paging and i == 4 and t == f"L{self.banks[4].kind};"} == self.banks.keys())
+            require(desc == "(" + "".join(types) + ")V" and types.count(f"L{INVENTORY};") == 1)
+            device_args = {i for i,t in enumerate(types, 1) if t == f"L{CONTAINER};"}
+            if self.paging:
+                require(len(types) == 4 and types[3] == f"L{self.banks[4].kind};")
+                device_args.add(4)
+            require(device_args == self.banks.keys())
             args = [self.player if t == f"L{INVENTORY};" else self.banks.get(i, Value(t[1:-1]))
                     for i, t in enumerate(types, 1)]
         else:
@@ -326,7 +359,7 @@ class PhysicalSlots(Table):
             tile = Value(ops[3][1])
             self.menu.fields[tuple(ops[2][1:])] = tile
             tile.fields[tuple(ops[4][1:])] = self.banks[0]
-            self.menu.fields[self.parents[owner], "playerInventory", f"L{INVENTORY};"] = self.player
+            self.inherited_banks(owner, name, tile, ops[2][2:])
             args = []
         self.method(key, [self.menu, *args])
         native = []
@@ -371,6 +404,7 @@ def release_pages(methods, rule):
     # persisted pages. Exercise each legal index instead of assuming a stride.
     methods = intermediary(methods)
     key = tuple(rule["entry"])
+    require(key in methods)
     field, ship = rule["page_data"]
     layout, origins = [], []
     for rows in range(1,7):
@@ -396,13 +430,16 @@ def release_pages(methods, rule):
 
 def physical_rules(raw):
     require(isinstance(raw, dict) and len(raw) <= 32)
-    for rule in raw.values():
+    for name, rule in raw.items():
+        require(isinstance(name, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name))
         if isinstance(rule,dict) and "page_data" in rule:
             require(set(rule) == {"entry","page_data","classes"} and rule["classes"] == []
                     and isinstance(rule["page_data"],list) and len(rule["page_data"]) == 2
-                    and all(isinstance(v,str) and re.fullmatch(r"[\w$/]+",v) for v in rule["page_data"])
+                    and isinstance(rule["page_data"][0],str) and re.fullmatch(r"[\w$]+",rule["page_data"][0])
+                    and isinstance(rule["page_data"][1],str) and re.fullmatch(r"[\w$]+(?:/[\w$]+)+",rule["page_data"][1])
                     and isinstance(rule["entry"],list) and len(rule["entry"]) == 3
-                    and all(isinstance(v,str) for v in rule["entry"]) and rule["entry"][1] == "<init>"
+                    and all(isinstance(v,str) for v in rule["entry"])
+                    and re.fullmatch(r"[\w$]+(?:/[\w$]+)+",rule["entry"][0]) and rule["entry"][1] == "<init>"
                     and rule["entry"][2] == f"(L{MENU_TYPE};IL{INVENTORY};L{rule['page_data'][1]};)V")
             continue
         require(isinstance(rule, dict) and set(rule) == {"entry", "banks", "classes"})
