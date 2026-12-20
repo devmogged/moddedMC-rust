@@ -475,7 +475,7 @@ pub fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
                     ctx.position,
                     0,
                     crate::Opened::AtBlock,
-                    crate::ViewMode::Request(resource, 1),
+                    crate::ViewMode::Request(crate::autocrafting::Resource::Item(resource), 1),
                 );
                 false
             }

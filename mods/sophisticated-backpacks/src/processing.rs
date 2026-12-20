@@ -205,6 +205,25 @@ mod crafting_component_tests {
     }
 
     #[test]
+    fn only_the_anvil_inputs_accept_ordinary_metadata() {
+        let raw = |key: &str| {
+            input(
+                "minecraft:feather",
+                "minecraft:custom_data",
+                Value::Compound(HashMap::from([(key.into(), Value::Int(8))])),
+            )
+        };
+        let marked = raw("camp:note");
+        assert!(anvil_input(0, &marked));
+        assert!(anvil_input(1, &marked));
+        assert!(!anvil_input(2, &marked));
+        assert!(!safe_stack(&marked));
+        for key in ["moddedmc:data", "pumpkin:portable_block_entity"] {
+            assert!(!anvil_input(0, &raw(key)));
+        }
+    }
+
+    #[test]
     fn interactive_crafting_accepts_authored_components_only_on_non_carriers() {
         let named = |id| {
             input(
@@ -380,6 +399,7 @@ impl CraftGrid {
 
 #[derive(Clone, Copy)]
 struct RecipeStorage {
+    anvil: bool,
     base: u32,
     infinity: u8,
     admin: bool,
@@ -447,9 +467,13 @@ impl RecipeOutput<'_> {
         match self.target {
             OutputTarget::Backpack => storage.insert(items, result, matches, &max),
             OutputTarget::Cursor => {
-                insert_result(std::slice::from_mut(self.cursor), result, matches, max)
+                (storage.insert_output(std::slice::from_mut(self.cursor), result, matches, max)?
+                    == 0)
+                    .then_some(())
             }
-            OutputTarget::Inventory => insert_result(self.inventory, result, matches, max),
+            OutputTarget::Inventory => {
+                (storage.insert_output(self.inventory, result, matches, max)? == 0).then_some(())
+            }
             OutputTarget::Shift { storage_first } => split_shift_result(
                 storage,
                 items,
@@ -475,7 +499,7 @@ fn split_shift_result(
     let mut bag = items.to_vec();
     let mut player = inventory.to_vec();
     let mut into_bag = |raw: &[u8]| storage.insert_remaining(&mut bag, raw, &matches, &max);
-    let mut into_player = |raw: &[u8]| insert_matching_remaining(&mut player, raw, &matches, &max);
+    let mut into_player = |raw: &[u8]| storage.insert_output(&mut player, raw, &matches, &max);
     let remaining = if storage_first {
         into_bag(result)?
     } else {
@@ -500,6 +524,7 @@ fn split_shift_result(
 impl From<u32> for RecipeStorage {
     fn from(base: u32) -> Self {
         Self {
+            anvil: false,
             base,
             infinity: 0,
             admin: false,
@@ -510,9 +535,25 @@ impl From<u32> for RecipeStorage {
 impl RecipeStorage {
     fn for_bag(bag: &Bag, admin: bool) -> Self {
         Self {
+            anvil: false,
             base: stack_effects::base_limit(&bag.upgrades),
             infinity: bag.infinity(),
             admin,
+        }
+    }
+
+    fn insert_output(
+        self,
+        slots: &mut [Stack],
+        raw: &[u8],
+        matches: impl Fn(&[u8], &[u8]) -> bool,
+        max: impl Fn(&[u8]) -> Option<u32>,
+    ) -> Option<u32> {
+        if self.anvil {
+            anvil_input(0, raw).then_some(())?;
+            distribute(slots, raw, matches, max)
+        } else {
+            insert_matching_remaining(slots, raw, matches, max)
         }
     }
 
@@ -541,7 +582,7 @@ impl RecipeStorage {
         }
         // Occupied infinity slots are immutable seeds. Only an authorized
         // player taking a recipe result may populate a previously empty slot.
-        insert_matching_remaining(
+        self.insert_output(
             items,
             raw,
             |a, b| self.infinity == 0 && matches(a, b),
@@ -2059,12 +2100,11 @@ impl Anvil {
             }
             _ => return None,
         };
-        (state
-            .slots
-            .iter()
-            .flatten()
-            .all(|raw| safe_stack(raw) && amount(raw).is_some())
-            && state.name.as_deref().is_none_or(valid_anvil_name)
+        (state.slots.iter().enumerate().all(|(slot, stack)| {
+            stack
+                .as_deref()
+                .is_none_or(|raw| anvil_input(slot, raw) && amount(raw).is_some())
+        }) && state.name.as_deref().is_none_or(valid_anvil_name)
             && (state.slots[0].is_some() || state.name.is_none()))
         .then_some(state)
     }
@@ -2087,10 +2127,11 @@ impl Anvil {
                 .iter()
                 .zip(&self.slots)
                 .any(|(a, b)| !same_stack(a, b))
-            || slots
-                .iter()
-                .flatten()
-                .any(|raw| !safe_stack(raw) || amount(raw).is_none())
+            || slots.iter().enumerate().any(|(slot, stack)| {
+                stack
+                    .as_deref()
+                    .is_some_and(|raw| !anvil_input(slot, raw) || amount(raw).is_none())
+            })
         {
             return false;
         }
@@ -2102,12 +2143,23 @@ impl Anvil {
     }
 
     pub fn preview(&self, player: moddedmc_api::Player<'_>) -> Option<crafting::AnvilResult> {
-        crafting::require().ok()?.anvil_result(
+        let base = self.slots[0].as_deref()?;
+        let result = crafting::require().ok()?.anvil_result(
             player,
-            self.slots[0].as_deref()?,
+            base,
             self.slots[1].as_deref().unwrap_or_default(),
             self.name.as_deref(),
-        )
+        )?;
+        // The release uses the actual vanilla AnvilMenu. When its base has
+        // custom data, a paid result must return the same physical item and
+        // verbatim tag values. Never synthesize them on a native result.
+        if let Some(data) = custom_data(base).filter(|data| !data.is_empty())
+            && (item_id(base) != item_id(&result.result)
+                || custom_data(&result.result).as_ref() != Some(&data))
+        {
+            return None;
+        }
+        Some(result)
     }
 
     fn apply_inputs(&self, result: &crafting::AnvilResult) -> Option<Self> {
@@ -2255,6 +2307,17 @@ pub fn icon(id: &str, label: &str) -> Stack {
 /// finishers and container stacks until their complete transaction contracts
 /// are available. Native ordinary vanilla recipes are still datapack driven.
 pub(super) fn safe_stack(raw: &[u8]) -> bool {
+    processing_stack(raw, false)
+}
+
+/// The released slots delegate to the native AnvilMenu. Inert custom data
+/// stays on the base and on any unspent material. Other processing keeps its
+/// stricter recipe policy.
+pub(super) fn anvil_input(slot: usize, raw: &[u8]) -> bool {
+    slot < 2 && processing_stack(raw, true)
+}
+
+fn processing_stack(raw: &[u8], anvil_item: bool) -> bool {
     let Some(fields) = stack_fields(raw) else {
         return false;
     };
@@ -2278,7 +2341,7 @@ pub(super) fn safe_stack(raw: &[u8]) -> bool {
                         | "minecraft:charged_projectiles"
                 )
                 && (key != "minecraft:custom_data"
-                    || matches!(value, Value::Compound(data) if data.is_empty()))
+                    || matches!(value, Value::Compound(data) if data.is_empty() || anvil_item && data.keys().all(|k| !k.starts_with("moddedmc:") && !k.starts_with("pumpkin:"))))
         }),
         _ => false,
     }
@@ -2479,9 +2542,16 @@ fn insert_matching_remaining(
     matches: impl Fn(&[u8], &[u8]) -> bool,
     max: impl Fn(&[u8]) -> Option<u32>,
 ) -> Option<u32> {
-    if !grid_stack(raw) {
-        return None;
-    }
+    grid_stack(raw).then_some(())?;
+    distribute(slots, raw, matches, max)
+}
+
+fn distribute(
+    slots: &mut [Stack],
+    raw: &[u8],
+    matches: impl Fn(&[u8], &[u8]) -> bool,
+    max: impl Fn(&[u8]) -> Option<u32>,
+) -> Option<u32> {
     let limit = max(raw)?;
     if limit == 0 {
         return None;
@@ -3211,7 +3281,10 @@ pub(super) fn execute_anvil(
         .and_then(|next| next.encode(raw))
         .ok_or("Anvil input or rename changed.")?;
     let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
-    let storage = RecipeStorage::for_bag(bag, admin);
+    let storage = RecipeStorage {
+        anvil: true,
+        ..RecipeStorage::for_bag(bag, admin)
+    };
     output
         .insert(storage, &mut bag.items, &result.result, stacks)
         .ok_or("Anvil result does not fit in its destination.")?;

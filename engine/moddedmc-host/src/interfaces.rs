@@ -516,6 +516,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MANAGED_RECIPE_TRANSFER, 1) => {
             ptr::from_ref(&crate::inventory_menu::presentation::transfer::TABLE).cast()
         }
+        (abi::NATIVE_SCREEN_SEARCH, 4) => {
+            ptr::from_ref(&crate::inventory_menu::presentation::PREVIEW_TABLE).cast()
+        }
         (abi::NATIVE_SCREEN_SEARCH, 3) => {
             ptr::from_ref(&crate::inventory_menu::presentation::INSERT_TABLE).cast()
         }

@@ -71,6 +71,23 @@ pub static INSERT_TABLE: abi::NativeScreenSearchV3 = abi::NativeScreenSearchV3 {
     enable_catalogue_insert: panel::enable_insert,
 };
 
+pub static PREVIEW_TABLE: abi::NativeScreenSearchV4 = abi::NativeScreenSearchV4 {
+    v3: abi::NativeScreenSearchV3 {
+        v2: abi::NativeScreenSearchV2 {
+            v1: abi::NativeScreenSearchV1 {
+                size: size_of::<abi::NativeScreenSearchV4>(),
+                attach: attach_search,
+            },
+            register_catalogue_wheel: super::stage_catalogue_wheel,
+            enable_catalogue_wheel: panel::enable_wheel,
+        },
+        register_catalogue_insert: super::stage_catalogue_insert,
+        enable_catalogue_insert: panel::enable_insert,
+    },
+    register_catalogue_preview: super::stage_catalogue_preview,
+    enable_catalogue_preview: panel::enable_preview,
+};
+
 pub static TEXT_TABLE: abi::NativeScreenTextV1 = abi::NativeScreenTextV1 {
     size: size_of::<abi::NativeScreenTextV1>(),
     attach: attach_text,
@@ -739,6 +756,20 @@ async fn dispatch_input(
     }
 }
 
+fn accept_capability(player: &Player, bytes: &[u8]) -> bool {
+    match bytes {
+        [VERSION, 0] => {
+            lock(&CLIENTS).insert(player.entity_id());
+        }
+        [VERSION, panel::HELLO] => panel::join(player),
+        [VERSION, panel::WHEEL_HELLO] => panel::wheel_join(player),
+        [VERSION, panel::INSERT_HELLO] => panel::insert_join(player),
+        [VERSION, panel::PREVIEW_HELLO] => panel::preview_join(player),
+        _ => return false,
+    }
+    true
+}
+
 struct Payload;
 impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
     fn handle<'a>(
@@ -752,25 +783,13 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
             }
             let player = &event.player;
             let bytes = event.data.as_ref();
-            if bytes == [VERSION, 0] {
-                lock(&CLIENTS).insert(player.entity_id());
-                return;
-            }
-            if bytes == [VERSION, panel::HELLO] {
-                panel::join(player);
-                return;
-            }
-            if bytes == [VERSION, panel::WHEEL_HELLO] {
-                panel::wheel_join(player);
-                return;
-            }
-            if bytes == [VERSION, panel::INSERT_HELLO] {
-                panel::insert_join(player);
+            if accept_capability(player, bytes) {
                 return;
             }
             if bytes.starts_with(&[VERSION, panel::CLICK])
                 || bytes.starts_with(&[VERSION, panel::WHEEL_INPUT])
                 || bytes.starts_with(&[VERSION, panel::INSERT_INPUT])
+                || bytes.starts_with(&[VERSION, panel::PREVIEW_INPUT])
             {
                 panel::dispatch(server, player, bytes).await;
                 return;
