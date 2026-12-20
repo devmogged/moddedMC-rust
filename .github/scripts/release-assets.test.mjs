@@ -38,6 +38,8 @@ with zipfile.ZipFile(sys.stdout.buffer, "w", compression=zipfile.ZIP_DEFLATED) a
 }
 
 
+const normalCompanion = companionJar();
+
 function fixture(t, previous, tag = previous ? 'v0.2.0' : 'v0.1.0') {
   const dir = mkdtempSync(join(tmpdir(), 'mmc-release-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -60,7 +62,7 @@ function fixture(t, previous, tag = previous ? 'v0.2.0' : 'v0.1.0') {
     }
     runtime.files.push(file);
   }
-  if (!legacy) contents[companion] = companionJar();
+  if (!legacy) contents[companion] = Buffer.from(normalCompanion);
   const update = { signature: 'signature', url: base + installer };
   const latest = { version, platforms: { 'windows-x86_64': update, 'windows-x86_64-nsis': { ...update } } };
   const metadata = { id: previous ? 2 : 1, tag_name: tag, draft: !!previous, prerelease: false };
@@ -216,3 +218,39 @@ test('decodes a real zstd delta against the previous executable and compares the
     f.save();
     await assert.rejects(f.inspect(), /reconstructed program/);
   });
+
+test('a matching GitHub digest cannot turn arbitrary bytes into the Companion JAR', async t => {
+  const f = await pair(t);
+  f.contents[companion] = 'this is not a JAR';
+  f.save();
+  await assert.rejects(f.inspect(), /moddedmc-companion\.jar: File is not a zip file/);
+});
+
+for (const [name, entries, message] of [
+  ['wrong Fabric mod identity', companionEntries({ ...companionMod, id: 'other-mod' }), /Fabric client manifest/],
+  ['unexpanded build metadata', companionEntries({ ...companionMod, version: '${version}' }), /source template/],
+  ['wrong client declaration', companionEntries({ ...companionMod, entrypoints: { client: [] } }), /client entrypoint in Fabric manifest/],
+  ['missing client class', companionEntries().slice(0, 1), /one regular JAR entry: .*Companion\.class/],
+  ['invalid client class header', [companionEntries()[0], [entrypoint, Buffer.from('not a Java class')]], /entrypoint class header/],
+  ['duplicate Fabric manifest', [...companionEntries(), companionEntries()[0]], /one regular JAR entry: fabric\.mod\.json/],
+  ['oversized Fabric manifest', [['fabric.mod.json', Buffer.alloc(65_537, 32)], ...companionEntries().slice(1)], /invalid JAR entry size: fabric\.mod\.json/],
+]) {
+  test('the Companion rehearsal rejects ' + name, async t => {
+    const f = await pair(t);
+    f.contents[companion] = companionJar(entries);
+    f.save();
+    await assert.rejects(f.inspect(), message);
+  });
+}
+
+test('the legacy baseline still permits an absent Companion, but inspects one if advertised', async t => {
+  const f = fixture(t);
+  f.save();
+  assert.equal((await f.inspect()).files[companion], undefined);
+  f.contents[companion] = companionJar();
+  f.save();
+  assert.equal((await f.inspect()).files[companion].sha256, hash(f.contents[companion]));
+  f.contents[companion] = 'not a JAR';
+  f.save();
+  await assert.rejects(f.inspect(), /moddedmc-companion\.jar: File is not a zip file/);
+});
