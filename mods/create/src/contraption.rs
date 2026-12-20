@@ -1560,7 +1560,7 @@ impl Blocks {
         self.place_structure_with_auxiliary(world, checks, transform, controller, &[])
     }
 
-    fn place_structure_with_auxiliary(
+    pub(crate) fn place_structure_with_auxiliary(
         &self,
         world: World<'_>,
         checks: &BlockMovementChecks,
