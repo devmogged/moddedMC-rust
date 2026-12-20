@@ -8,5 +8,13 @@
     "primitive_club",
     "sea_staff",
     "sugar_staff"
-  ]
+  ],
+  "fire_opt_ins": {
+    "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+    "items": [
+      "extinction_spear",
+      "ominous_catalyst",
+      "tectonic_shard"
+    ]
+  }
 }
