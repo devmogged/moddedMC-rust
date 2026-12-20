@@ -148,15 +148,16 @@ client assert_result {"pointer":"/cursor/count","equals":0}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stick"}
 cmd experience set TestClient 5 levels
 client-step 20 slot_click {"slot":2,"button":0}
-client-step 15 slot_click {"slot":84,"button":0}
-cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_name":"Child Trail","minecraft:custom_data":{ChildTool:19}}}] unless data entity Wearer Inventory[{id:"minecraft:stick"}]
+client-step 15 slot_click {"slot":60,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:15b,id:"minecraft:stick",count:1,components:{"minecraft:custom_name":"Child Trail","minecraft:custom_data":{ChildTool:19}}}] unless data entity Wearer Inventory[{id:"minecraft:stick"}]
 expect ^Test passed$
 cmd experience query TestClient levels
 expect TestClient has 4 experience levels
 cmd experience query Wearer levels
 expect Wearer has 0 experience levels
 client-step 20 slot_click {"slot":45,"button":0}
-client-step 20 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 15 slot_click {"slot":0,"button":0}
+client-step 15 slot_click {"slot":62,"button":0}
 cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:anvil_upgrade",count:1,components:{"minecraft:custom_data":{NestedTool:1}}}]
 expect ^Test passed$
 client-step 20 slot_click {"slot":45,"button":0}
@@ -175,13 +176,14 @@ client-step 15 slot_click {"slot":3,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/2/item","equals":"minecraft:cut_sandstone_slab"}
 client-step 15 slot_click {"slot":2,"button":0}
-client-step 15 slot_click {"slot":84,"button":0}
-cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:cut_sandstone_slab",count:2}] unless data entity Wearer Inventory[{id:"minecraft:cut_sandstone_slab"}]
+client-step 15 slot_click {"slot":63,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:18b,id:"minecraft:cut_sandstone_slab",count:2}] unless data entity Wearer Inventory[{id:"minecraft:cut_sandstone_slab"}]
 expect ^Test passed$
 client-step 15 slot_click {"slot":45,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/10/item","equals":"minecraft:stonecutter"}
-client-step 15 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 15 slot_click {"slot":0,"button":0}
+client-step 15 slot_click {"slot":64,"button":0}
 cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{NestedTool:2}}}]
 expect ^Test passed$
 client-step 15 slot_click {"slot":45,"button":0}
@@ -203,13 +205,14 @@ client-step 15 slot_click {"slot":2,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/4/item","equals":"minecraft:netherite_boots"}
 client-step 15 slot_click {"slot":4,"button":0}
-client-step 15 slot_click {"slot":85,"button":0}
-cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:netherite_boots",count:1,components:{"minecraft:custom_name":"Child trail boots"}}] unless data entity TestClient Inventory[{id:"minecraft:diamond_boots"}] unless data entity TestClient Inventory[{id:"minecraft:netherite_ingot"}] unless data entity TestClient Inventory[{id:"minecraft:netherite_upgrade_smithing_template"}]
+client-step 15 slot_click {"slot":65,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:20b,id:"minecraft:netherite_boots",count:1,components:{"minecraft:custom_name":"Child trail boots"}}] unless data entity TestClient Inventory[{id:"minecraft:diamond_boots"}] unless data entity TestClient Inventory[{id:"minecraft:netherite_ingot"}] unless data entity TestClient Inventory[{id:"minecraft:netherite_upgrade_smithing_template"}]
 expect ^Test passed$
 client-step 15 slot_click {"slot":45,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/10/item","equals":"minecraft:smithing_table"}
-client-step 15 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 15 slot_click {"slot":0,"button":0}
+client-step 15 slot_click {"slot":66,"button":0}
 cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:smithing_upgrade",count:1,components:{"minecraft:custom_data":{NestedTool:3}}}]
 expect ^Test passed$
 client-step 15 slot_click {"slot":45,"button":0}
@@ -225,13 +228,14 @@ client-step 15 slot_click {"slot":0,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/13/item","equals":"minecraft:birch_planks"}
 client-step 15 slot_click {"slot":13,"button":0}
-client-step 15 slot_click {"slot":84,"button":0}
-cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:birch_planks",count:4}] unless data entity Wearer Inventory[{id:"minecraft:birch_planks"}]
+client-step 15 slot_click {"slot":67,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:22b,id:"minecraft:birch_planks",count:4}] unless data entity Wearer Inventory[{id:"minecraft:birch_planks"}]
 expect ^Test passed$
 client-step 15 slot_click {"slot":45,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/10/item","equals":"minecraft:crafting_table"}
-client-step 15 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 15 slot_click {"slot":0,"button":0}
+client-step 15 slot_click {"slot":68,"button":0}
 cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:crafting_upgrade",count:1,components:{"minecraft:custom_data":{NestedTool:4}}}]
 expect ^Test passed$
 client-step 15 slot_click {"slot":45,"button":0}

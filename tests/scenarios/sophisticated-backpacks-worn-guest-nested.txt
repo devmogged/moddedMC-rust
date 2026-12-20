@@ -152,15 +152,23 @@ await-cmd 8 wearer has 0 experience levels && experience query wearer levels
 cmd experience set guest 5 levels
 bot inventory-click 2 left
 bot expect inventory-within 8 cursor minecraft:iron_pickaxe 1
-bot inventory-click 84 left
-await-cmd 8 ^Test passed$ && execute if data entity guest Inventory[{Slot:3b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{NestedPick:44}}}] unless data entity guest Inventory[{id:"minecraft:iron_pickaxe",components:{"minecraft:damage":1}}]
+bot expect inventory-within 8 slot 60 minecraft:air 0
+bot inventory-click 60 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await-cmd 8 ^Test passed$ && execute if data entity guest Inventory[{Slot:15b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{NestedPick:44}}}] unless data entity guest Inventory[{id:"minecraft:iron_pickaxe",components:{"minecraft:damage":1}}]
 await-cmd 8 guest has 4 experience levels && experience query guest levels
 await-cmd 8 wearer has 0 experience levels && experience query wearer levels
-bot inventory-click 1 shift-left
+bot inventory-click 1 left
+bot expect inventory-within 8 cursor minecraft:iron_ingot 1
+bot inventory-click 61 left
+bot expect inventory-within 8 cursor minecraft:air 0
 await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{NestedMaterial:44}}}]
 bot inventory-click 45 left
 bot expect inventory-within 8 slot 10 minecraft:anvil 1
-bot inventory-click 0 shift-left
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:anvil_upgrade 1
+bot inventory-click 62 left
+bot expect inventory-within 8 cursor minecraft:air 0
 await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{id:"sophisticatedbackpacks:anvil_upgrade",count:1,components:{"minecraft:custom_data":{NestedTool:1}}}]
 bot inventory-click 45 left
 bot expect inventory-within 8 slot 0 minecraft:diamond 3
@@ -182,11 +190,16 @@ bot inventory-click 3 left
 bot expect inventory-within 8 slot 2 minecraft:cut_sandstone_slab 2
 bot inventory-click 2 left
 bot expect inventory-within 8 cursor minecraft:cut_sandstone_slab 2
-bot inventory-click 84 left
-await-cmd 8 ^Test passed$ && execute if data entity guest Inventory[{Slot:3b,id:"minecraft:cut_sandstone_slab",count:2}] unless data entity wearer Inventory[{id:"minecraft:cut_sandstone_slab"}]
+bot expect inventory-within 8 slot 63 minecraft:air 0
+bot inventory-click 63 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await-cmd 8 ^Test passed$ && execute if data entity guest Inventory[{Slot:18b,id:"minecraft:cut_sandstone_slab",count:2}] unless data entity wearer Inventory[{id:"minecraft:cut_sandstone_slab"}]
 bot inventory-click 45 left
 bot expect inventory-within 8 slot 10 minecraft:stonecutter 1
-bot inventory-click 0 shift-left
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:stonecutter_upgrade 1
+bot inventory-click 64 left
+bot expect inventory-within 8 cursor minecraft:air 0
 await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{id:"sophisticatedbackpacks:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{NestedTool:2}}}]
 bot inventory-click 45 left
 bot expect inventory-within 8 slot 0 minecraft:diamond 3
@@ -228,11 +241,16 @@ await 10 expect inventory ok slot 2 netherite_ingot 1
 bot expect inventory-within 8 slot 4 minecraft:netherite_boots 1
 bot inventory-click 4 left
 bot expect inventory-within 8 cursor minecraft:netherite_boots 1
-bot inventory-click 85 left
-await-cmd 8 ^Test passed$ && execute if data entity guest Inventory[{Slot:4b,id:"minecraft:netherite_boots",count:1,components:{"minecraft:custom_name":"Child trail boots"}}] unless data entity guest Inventory[{id:"minecraft:diamond_boots"}] unless data entity guest Inventory[{id:"minecraft:netherite_ingot"}] unless data entity guest Inventory[{id:"minecraft:netherite_upgrade_smithing_template"}]
+bot expect inventory-within 8 slot 65 minecraft:air 0
+bot inventory-click 65 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await-cmd 8 ^Test passed$ && execute if data entity guest Inventory[{Slot:20b,id:"minecraft:netherite_boots",count:1,components:{"minecraft:custom_name":"Child trail boots"}}] unless data entity guest Inventory[{id:"minecraft:diamond_boots"}] unless data entity guest Inventory[{id:"minecraft:netherite_ingot"}] unless data entity guest Inventory[{id:"minecraft:netherite_upgrade_smithing_template"}]
 bot inventory-click 45 left
 bot expect inventory-within 8 slot 10 minecraft:smithing_table 1
-bot inventory-click 0 shift-left
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:smithing_upgrade 1
+bot inventory-click 66 left
+bot expect inventory-within 8 cursor minecraft:air 0
 await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{id:"sophisticatedbackpacks:smithing_upgrade",count:1,components:{"minecraft:custom_data":{NestedTool:3}}}]
 bot inventory-click 45 left
 bot expect inventory-within 8 slot 0 minecraft:diamond 3
@@ -250,11 +268,16 @@ bot inventory-click 0 left
 bot expect inventory-within 8 slot 13 minecraft:birch_planks 4
 bot inventory-click 13 left
 bot expect inventory-within 8 cursor minecraft:birch_planks 4
-bot inventory-click 84 left
-await-cmd 8 ^Test passed$ && execute if data entity guest Inventory[{Slot:3b,id:"minecraft:birch_planks",count:4}] unless data entity wearer Inventory[{id:"minecraft:birch_planks"}]
+bot expect inventory-within 8 slot 67 minecraft:air 0
+bot inventory-click 67 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await-cmd 8 ^Test passed$ && execute if data entity guest Inventory[{Slot:22b,id:"minecraft:birch_planks",count:4}] unless data entity wearer Inventory[{id:"minecraft:birch_planks"}]
 bot inventory-click 45 left
 bot expect inventory-within 8 slot 10 minecraft:crafting_table 1
-bot inventory-click 0 shift-left
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:crafting_upgrade 1
+bot inventory-click 68 left
+bot expect inventory-within 8 cursor minecraft:air 0
 await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{id:"sophisticatedbackpacks:crafting_upgrade",count:1,components:{"minecraft:custom_data":{NestedTool:4}}}]
 bot inventory-click 45 left
 bot expect inventory-within 8 slot 0 minecraft:diamond 3
