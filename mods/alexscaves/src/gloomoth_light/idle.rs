@@ -1,6 +1,9 @@
 //! Ordinary (unlit) Gloomoth waypoints from the 2.0.2 flight goal.
+use std::sync::OnceLock;
+
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
+    abi::UNLOADED_STATE,
     content::{World, WorldExtension},
     entities::{self, Entity},
     mob_ai::{self, Goal, StatefulGoal, goal_control},
@@ -42,6 +45,15 @@ struct Destination {
     landing: bool,
 }
 
+impl Destination {
+    fn near_landing(self, at: [f64; 3]) -> bool {
+        let [x, y, z] = self.point;
+        self.landing
+            && (-0.05..=3.).contains(&(at[1] - y))
+            && (at[0] - x).powi(2) + (at[2] - z).powi(2) <= 0.75_f64.powi(2)
+    }
+}
+
 #[derive(Default)]
 struct FlyIdle {
     destination: Option<Destination>,
@@ -62,17 +74,42 @@ fn support_below(world: World<'_>, mut pos: Pos, bottom: i32) -> Option<Pos> {
 }
 
 fn over_fluid_or_void(world: World<'_>, mut pos: Pos, bottom: i32) -> Option<bool> {
+    static AIR: OnceLock<Option<[u32; 3]>> = OnceLock::new();
     let content = crate::CONTENT.get()?;
+    let air = AIR
+        .get_or_init(|| {
+            Some([
+                content.state("minecraft:air")?,
+                content.state("minecraft:cave_air")?,
+                content.state("minecraft:void_air")?,
+            ])
+        })
+        .as_ref()?;
+    // Sample the column in small loaded batches. Empty space does not require
+    // any string lookups, even in a high chamber or in void.
     while pos.y > bottom {
-        let desc = content.describe_state(world.block_state(pos)?)?;
-        let id = desc.split('[').next()?;
-        if !matches!(
-            id,
-            "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
-        ) {
-            return Some(id == "minecraft:vine" || world.fluid_id(pos)? != "minecraft:empty");
+        let len = usize::try_from((pos.y - bottom).min(16)).ok()?;
+        let mut positions = [pos; 16];
+        let mut states = [UNLOADED_STATE; 16];
+        for (offset, p) in positions[..len].iter_mut().enumerate() {
+            p.y -= offset as i32;
         }
-        pos.y -= 1;
+        if !world.read(&positions[..len], &mut states[..len]) {
+            return None;
+        }
+        for (&cell, &state) in positions[..len].iter().zip(&states) {
+            if state == UNLOADED_STATE {
+                return None;
+            }
+            if !air.contains(&state) {
+                let desc = content.describe_state(state)?;
+                return Some(
+                    desc.split('[').next()? == "minecraft:vine"
+                        || world.fluid_id(cell)? != "minecraft:empty",
+                );
+            }
+        }
+        pos.y -= len as i32;
     }
     Some(true)
 }
@@ -190,7 +227,8 @@ impl StatefulGoal for FlyIdle {
                 } else {
                     distance_sq(t.point, view.position) > 3.
                 }
-                && (world.game_time().is_some_and(|now| now < self.path_grace)
+                && (t.near_landing(view.position)
+                    || world.game_time().is_some_and(|now| now < self.path_grace)
                     || mob_ai::require().is_ok_and(|ai| ai.navigating(moth)))
         })
     }
@@ -206,6 +244,7 @@ impl StatefulGoal for FlyIdle {
             && let Ok(mobs) = mobs::require()
         {
             // Let native gravity and collision own the final contact.
+            ai.stop(moth);
             mobs.set_no_gravity(moth, false);
             return;
         }
