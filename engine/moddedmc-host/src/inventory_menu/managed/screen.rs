@@ -731,7 +731,7 @@ impl ManagedScreen {
     }
 
     /// Resolve an opted-in wheel target to the current native slot, never to a client stack.
-    pub(in crate::inventory_menu) fn wheel_target(
+    pub(in crate::inventory_menu) fn modified_target(
         &self,
         index: usize,
         button: i32,
@@ -757,7 +757,11 @@ impl ManagedScreen {
             let physical = slot.get_index();
             if !catalogue.player_quick_move
                 || physical >= 36
-                || button == abi::MENU_CATALOGUE_WHEEL_TO_CURSOR
+                || !matches!(
+                    button,
+                    abi::MENU_CATALOGUE_WHEEL_FROM_INVENTORY
+                        | abi::MENU_CATALOGUE_WHEEL_TO_INVENTORY
+                )
                 || !crate::player_transactions::same(
                     &self.player_inventory.get_stack(physical),
                     &stack,

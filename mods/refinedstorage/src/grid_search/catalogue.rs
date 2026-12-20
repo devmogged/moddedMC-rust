@@ -249,6 +249,13 @@ pub(crate) fn open(
         super::attach(api, player, id, query);
         if portable_items {
             moddedmc_api::native_screen::enable_catalogue_wheel(player, api.matrix_kind, id);
+        } else if typed_fluids {
+            moddedmc_api::native_screen::enable_catalogue_insert(
+                player,
+                api.matrix_kind,
+                id,
+                stock_cells,
+            );
         }
     }
     OPENING.set(previous);
@@ -460,14 +467,9 @@ pub(super) fn catalogue_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
             }
         } else if view.typed_fluids
             && matches!(ctx.kind, GhostClickKind::Pickup | GhostClickKind::QuickMove)
-            && ctx.button <= 1
             && let Some(slot) = ctx.slot.filter(|&s| s < CAPACITY)
+            && let Some(gesture) = fluid_storage::FluidClick::from_catalogue(ctx)
         {
-            let gesture = if ctx.button == 1 {
-                fluid_storage::FluidClick::Right
-            } else {
-                fluid_storage::FluidClick::Entire
-            };
             let action = Action {
                 player: ctx.player,
                 world: ctx.world,
