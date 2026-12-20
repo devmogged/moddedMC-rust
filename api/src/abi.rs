@@ -10691,6 +10691,13 @@ pub struct InventoryMenuV1DisplayNames {
     pub open_named_managed: unsafe extern "C" fn(*const InventoryMenuManagedOpen, Str) -> bool,
 }
 
+const _: () = {
+    assert!(
+        std::mem::offset_of!(InventoryMenuV1DisplayNames, open_named_actions)
+            == std::mem::size_of::<InventoryMenuV1RouteFilter>()
+    );
+};
+
 pub const INVENTORY_MENU_MANAGED_CATALOGUE: &str = "moddedmc:inventory_menu_managed_catalogue";
 
 /// Read-only catalogue controls alongside real slots on an existing managed view.
