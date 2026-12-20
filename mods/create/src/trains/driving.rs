@@ -1711,14 +1711,25 @@ impl TrainRuntime {
             for carriage in &mut train.carriages {
                 dock_changed |= carriage.tick_docks(world);
             }
-            if refresh || moving || dock_changed || mount_changed {
+            let belt_stopped = !moving
+                && self
+                    .shown
+                    .get(&train.id)
+                    .is_some_and(|cars| cars.iter().any(CarriageDisplays::belt_moving));
+            if refresh || moving || dock_changed || mount_changed || belt_stopped {
+                let bogey_graph = train
+                    .carriages
+                    .iter()
+                    .any(|carriage| carriage.wheels.len() == 2)
+                    .then(|| train.graph(&self.network.as_ref()?.1))
+                    .flatten();
                 let shown = self.shown.entry(train.id).or_default();
                 shown.resize_with(train.carriages.len(), CarriageDisplays::default);
                 for (carriage, display) in train.carriages.iter().zip(shown) {
                     let (frame, _) = carriage.transform();
                     if state_at(world, offset(frame.anchor, [0, -1, 0])).is_some() {
                         display.set_carriage(carriage, train.schedule.is_some());
-                        display.show(world, carriage, moving, mount);
+                        display.show(world, carriage, moving, mount, bogey_graph);
                     } else {
                         display.clear(world);
                     }
