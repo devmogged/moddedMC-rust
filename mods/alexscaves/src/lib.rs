@@ -91,6 +91,7 @@ mod release_fluids;
 mod release_goals;
 mod release_item_catalog;
 mod release_item_maps;
+mod release_layouts;
 mod release_saved_fields;
 mod release_settings;
 mod release_sounds;
@@ -273,7 +274,7 @@ impl Mod for AlexsCaves {
         cave_foods::register(registry)?;
         cave_gear::register(registry)?;
         sea_staff::register(registry)?;
-        cave_fluids::register(items, registry)?;
+        cave_fluids::register(registry)?;
         primordial_materials::register(registry)?;
         sweets::register(registry)?;
         content.on_can_survive(registry, can_survive)?;

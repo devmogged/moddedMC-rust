@@ -202,6 +202,56 @@ class LayoutTest(JavaFixture):
         with self.assertRaisesRegex(ValueError, "review changed constructor width"):
             port_layouts.check_update({"constructor_widths": {"SIZE": 8}}, {"constructor_widths": {"SIZE": 9}})
 
+    def test_physical_inventory_field_distinguishes_receiver_delegate_and_empty_value(self):
+        owner = "demo/Device"
+        stack, items = "net/minecraft/world/item/ItemStack", "net/minecraft/core/NonNullList"
+        container, handler = "net/minecraft/world/SimpleContainer", "net/neoforged/neoforge/items/ItemStackHandler"
+        this, literal = ("LOAD", "0"), ("INT", "5")
+        tests = [
+            ("item_handler", handler, [this, ("NEW", handler), ("DUP",), literal,
+                                       ("INVOKESPECIAL", handler, "<init>", "(I)V")]),
+            ("fixed_empty_list", items, [this, literal, ("GETSTATIC", stack, "f_41583_", f"L{stack};"),
+                                         ("INVOKESTATIC", items, "m_122780_", f"(ILjava/lang/Object;)L{items};")]),
+            ("forwarded_container", container, [this, ("NEW", owner+"$Slots"), ("DUP",), this, literal,
+                                                ("INVOKESPECIAL", owner+"$Slots", "<init>", f"(L{owner};I)V")]),
+        ]
+        for kind, storage, wire in tests:
+            with self.subTest(kind=kind):
+                rule = {"field": [owner, "inventory"], "kind": kind}
+                more = {}
+                if kind == "forwarded_container":
+                    rule["delegate"] = owner+"$Slots"
+                    key = (rule["delegate"], "<init>", f"(L{owner};I)V")
+                    more[key] = [("INSTANCE",), this, ("LOAD", "2"),
+                                 ("INVOKESPECIAL", container, "<init>", "(I)V"), ("RETURN",)]
+                port_layouts.width_rules({"WIDTH": rule})
+                store = ("PUTFIELD", owner, "inventory", f"L{storage};")
+                ctor = (owner, "<init>", "()V")
+                def methods(code):
+                    return {**more, ctor: [("INSTANCE",), *code, ("RETURN",)]}
+                self.assertEqual(port_layouts.constructor_width(methods(wire + [store]), rule), 5)
+                mutated = methods(wire + [store])
+                mutated[(owner, "reload", "()V")] = [("INSTANCE",), *wire, store, ("RETURN",)]
+                with self.assertRaisesRegex(ValueError, "reassigned"):
+                    port_layouts.constructor_width(mutated, rule)
+                with self.assertRaisesRegex(ValueError, "duplicate physical"):
+                    port_layouts.width_rules({"WIDTH": rule, "OTHER_WIDTH": rule})
+                wrong = ([("LOAD", "1"), *wire[1:], store], [*wire, store, *wire, store],
+                         [("GOTO", "4"), *wire, store],
+                         [("LOAD", "3") if op == literal else op for op in wire] + [store])
+                for code in wrong:
+                    with self.assertRaises(ValueError):
+                        port_layouts.constructor_width(methods(code), rule)
+                if kind == "fixed_empty_list":
+                    code = [op if op[0] != "GETSTATIC" else (op[0], op[1], "other", op[3]) for op in wire]
+                    with self.assertRaises(ValueError):
+                        port_layouts.constructor_width(methods(code+[store]), rule)
+                if "delegate" in rule:
+                    changed = methods(wire + [store])
+                    changed[key] = [("INT", "5") if op == ("LOAD", "2") else op for op in changed[key]]
+                    with self.assertRaises(ValueError):
+                        port_layouts.constructor_width(changed, rule)
+
     def test_fixed_inventory_slots_and_refused_geometry(self):
         screen = SCREEN.replace("Screen(AbstractContainerMenu", "Screen(Box").replace("176, 220", "176, 166")
         screen = screen.replace("class Screen extends Base {", """class Screen extends Base {

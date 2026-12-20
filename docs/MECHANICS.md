@@ -98,7 +98,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Underzealot ambush and escape: burial, re-emergence, obstacle recovery, light-source breaking, and door interaction.
   The [native ambush case](../tests/scenarios/alexscaves-underzealot-ambush.txt) takes no Survival damage during the wind-up, then the visible target takes the released four-point strike. A separate idle Underzealot plays the original digging cue and emerges on the far side of an impassable wall. The dual [procession case](../tests/scenarios/alexscaves-underzealot-procession.txt) still converts actual prey without crediting a distant witness. The original buried model, long-range follower recovery, released torch and door handling, and idle timer on a cold restore remain unverified.
   The same [stock Java journey](../tests/client/alexscaves-forlorn-survival-encounters.txt) delivers a real mouse strike, hears the attack cue, and verifies player health falls from 20 to 16 after the wind-up. A different Underzealot emerges beyond the solid wall after the released digging cue.
-  The [native light-source case](../tests/scenarios/alexscaves-forlorn-artificial-light.txt) uses an unobstructed, emitting tagged torch, pays exactly one real torch drop after the wind-up, and leaves both a wall-hidden torch and an untagged luminous Sea Lantern untouched. The exact original wooden-door route/animation remains open.
+  The [native light-source case](../tests/scenarios/alexscaves-forlorn-artificial-light.txt) uses an unobstructed, emitting tagged torch, pays exactly one real torch drop after the wind-up, and leaves both a wall-hidden torch and an untagged luminous Sea Lantern untouched.
+  The [door pursuit](../tests/scenarios/alexscaves-underzealot-wooden-door-route.txt) follows an actual
+  Underzealot up to an unopened wooden door, observes both halves open without a player interaction, keeps
+  a separate unpowered iron door shut, and checks the unchanged door states after a cold restart.
+  Passing through a hinge-narrowed opening and the original swing pose are not established.
 - [ ] Watcher hunt and possession: switch between running and shade pursuit, strike visible quarry at the release animation window, and take over a valid target camera with the original release escape and cooldown.
   The [native hunt](../tests/scenarios/alexscaves-watcher-hunt.txt) takes a Survival player from 20 to 16 health without an Enderman gaze, then sees the same Watcher retreat. A separate actor leaves flat ground for a visible player on an unconnected ledge 16 blocks higher, but stays off that pursuit when the player is Creative. Camera takeover, escape input, possession-driven running, original arm/shade presentation, and the exact vanilla retreat sampler remain unimplemented.
   [Stock Java](../tests/client/alexscaves-watcher-hunt.txt) hears two release attack cues, sees 100 to 92 Survival health, and observes the separate native carrier above the floor near its elevated quarry. The game-only Spectator view was taken after real Survival pursuit; the carrier body is not the original Forge model.
@@ -159,6 +163,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 - [ ] Reloading a datapack that moves Pewen or Thornwood doors into or out of the nonflammable wood tag changes whether an ordinary furnace accepts them, without a world restart.
 
+- [x] An unpowered Nuclear Siren plays its original looping alarm and emits sonar beside a Nuclear Furnace at 60% waste, then falls silent when the furnace drops below that threshold.
+  The [stock Survival case](../tests/client/alexscaves-nuclear-furnace.txt) assembles the furnace, collects its output, and observes the local release sound and sonar at 600 waste, then their disappearance at 599.
+- [ ] The Nuclear Furnace screen lays out the five physical slots and shows the original waste, barrel, fission and cooking gauges instead of a generic container row.
+
+
 ## Alex's Mobs
 - [x] Crow, raccoon and mimic octopus
 - [x] Gazelle, roadrunner and rattlesnake: spawning, AI, food, retaliation, loot
@@ -196,6 +205,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Real-client checks
 
 ## Create
+- [x] Survival crafting consumes the Honey or Chocolate Bucket's contents and leaves one empty iron bucket in that ingredient slot.
+  The [stock crafting table](../tests/client/released-fluid-bucket-crafting.txt) returns each bucket in its own slot and preserves the collected buckets across restart. A [vanilla Crafter](../tests/scenarios/released-fluid-bucket-crafting.txt) sends the same paid remainders to its output chest.
 - [x] Super Glue shows 99 uses, charges the actual accepted selection, and leaves a cancelled selection unpaid; a reduced-limit stack breaks on its own last use.
 - [x] Handheld and Deployer polishing respect the held sandpaperâ€™s actual durability and Unbreakable component without consuming extra Rose Quartz.
 - [x] An ordinary furnace takes one Blaze Cake for 6,400 ticks or one sheet of Cardboard for 1,000 ticks, independently of the heated Blaze Burner.
@@ -204,7 +215,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] A configured Create shaft can overload an otherwise working motor-driven line, stop a paid add-on Rolling Mill without consuming its input, and resume the same work when the load is removed. The motor and shaft use their separate per-block settings; the coil and mill use their own release providers.
 - [x] Create per-block stress overrides also reach helper-registered machinery and Belt controllers without charging the other segments of the same belt.
 - [x] Create Powered Shafts and boiler goggles use the configured capacity of the attached Steam Engine, with zero capacity generating no rotation.
-- [ ] A Survival player can mine either placed Cuckoo Clock with an axe or pickaxe, spend normal tool wear, and collect the original clock without using a wrench.
+- [x] A Survival player can mine either placed Cuckoo Clock with an axe or pickaxe, spend normal tool wear, and collect the original clock without using a wrench.
 - [x] The released global Create `disableStress` setting lets an otherwise overloaded network operate and changes its stress gauge and tooltip presentation.
 - [x] Create processing outputs roll each member of a chance stack independently, including Tesla charging and a New Age energiser scaling the rolled count by the paid input stack.
   The [three-machine Survival case](../tests/client/create-processing-unit-rolls.txt) checks the press pickup, paid Tesla and energiser depots, preserved result data and collection.
@@ -535,6 +546,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Real-client processing and collection
 
 ## Create Crafts & Additions
+- [x] Survival crafting consumes the Seed Oil or Bioethanol Bucket's contents and leaves one empty iron bucket in that ingredient slot.
+  The [stock crafting table](../tests/client/released-fluid-bucket-crafting.txt) returns each bucket in its own slot and preserves the collected buckets across restart. A [vanilla Crafter](../tests/scenarios/released-fluid-bucket-crafting.txt) sends the same paid remainders to its output chest.
 - [x] Crushing Wheels offer the released diamond-to-grit recipe only while the diamond dust item tag has members; changing that tag in a datapack changes the next paid crush.
   The [survival client](../tests/client/createaddition-recipe-conditions.txt) retrieves the alternate output and then original grit from the same wheels after the tag reload.
 - [x] Electric motor and alternator
@@ -735,7 +748,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] [Whole-water-bucket Processing Pattern](../tests/client/refinedstorage/autocrafter-fluid-vessel.txt) with one measured fluid input and an item output: ghost samples stay owned, an undersized measure is refused, a blocked job holds its paid water through restart, and the full cauldron produces one bucket that the Importer returns to finish the task.
 - [x] In the Pattern Grid, clicking a populated Processing Pattern input or output with an empty cursor lets the player set its item count or fluid amount independently of the physical sample.
   [Stock Survival](../tests/client/refinedstorage/autocrafter-mixed-processing.txt) programs two powder, 1.25 buckets and two output blocks with single physical samples, then makes and returns both blocks. [Native](../tests/scenarios/refinedstorage-autocrafter-fluid-vessel.txt) covers the limit, Shift-clear and stale saves; [ingredient alternatives](../tests/scenarios/refinedstorage-processing-alternatives.txt) survive confirmation.
-- [ ] The Processing Pattern Grid exposes all 81 released input positions and 81 output positions when authoring larger recipes.
+- [x] The Processing Pattern Grid exposes all 81 released input positions and 81 output positions when authoring larger recipes.
+  A Survival player authored both final positions and retained them after restart; a stock Java player encoded a mixed recipe past position nine and completed it with the real machine.
+- [ ] Putting an already encoded Processing Pattern into the Pattern Grid’s output slot restores its positioned inputs, outputs and allowed ingredient alternatives for editing; the physical pattern remains in that slot until removed.
 - [ ] Processing Patterns accept measured fluid inputs and component-sensitive fluid outputs for machine autocrafting without treating their ghost samples as bucket items.
 - [x] [Two Never-lock external Processing Patterns share a typed fluid intermediate](../tests/client/refinedstorage/typed-processing-chain.txt) even with a full disk. The west machine and pending receipt survive restart; [the player returns exactly one final bucket](../tests/scenarios/refinedstorage-typed-processing-chain.txt) without storing the intermediate.
 - [x] An external Processing Pattern with an item input and both item and fluid outputs credits newly returned amounts of both before unlocking, even when the player requested the item.

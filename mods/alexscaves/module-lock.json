@@ -52,6 +52,13 @@
       },
       "sha256": "2dff3f995191bfa8f85e5a14c9db865d6dea4c6da0240a933064c3400ef45abb"
     },
+    "layouts": {
+      "path": "src/release_layouts.rs",
+      "rules": {
+        "layouts-rules.json": "e8a494872e688fc7680f3d3a73ebada7eee81d5c327acec1cbf9d6b95722f4ec"
+      },
+      "sha256": "633cd031d927b11368b38935ac75c99d6cf353627a72afcb9d2ee9ebf0faf3ab"
+    },
     "maps": {
       "path": "src/release_item_maps.rs",
       "rules": {

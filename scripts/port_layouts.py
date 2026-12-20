@@ -117,9 +117,28 @@ def fixed_handler(methods, owner, parent):
 def width_rules(raw):
     if not isinstance(raw, dict) or len(raw) > 24:
         raise ValueError("expected bounded constructor width rules")
+    destinations = set()
     for name, rule in raw.items():
         if (not isinstance(name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name)
-                or not isinstance(rule, dict) or not {"methods", "constructor"} <= rule.keys()
+                or not isinstance(rule, dict)):
+            raise ValueError("invalid constructor width rule")
+        if "field" in rule:
+            field, kind = rule["field"], rule.get("kind")
+            if (not isinstance(field, list) or len(field) != 2
+                    or not all(isinstance(part, str) for part in field)
+                    or not re.fullmatch(r"[\w$]+(?:/[\w$]+)+", field[0])
+                    or not re.fullmatch(r"[\w$]+", field[1])
+                    or kind not in ("item_handler", "forwarded_container", "fixed_empty_list")
+                    or set(rule) != ({"field", "kind", "delegate"} if kind == "forwarded_container" else {"field", "kind"})):
+                raise ValueError("invalid physical inventory field")
+            if tuple(field) in destinations:
+                raise ValueError("duplicate physical inventory field")
+            destinations.add(tuple(field))
+            if kind == "forwarded_container" and (not isinstance(rule["delegate"], str)
+                    or not re.fullmatch(re.escape(field[0]) + r"\$[\w$]+", rule["delegate"])):
+                raise ValueError("inventory delegate must be nested in the reviewed owner")
+            continue
+        if (not {"methods", "constructor"} <= rule.keys()
                 or rule.keys() - {"methods", "constructor", "store"}):
             raise ValueError("invalid constructor width rule")
         witnesses, constructor = rule["methods"], rule["constructor"]
@@ -140,17 +159,76 @@ def width_rules(raw):
     return raw
 
 
+def width_sources(rule):
+    if "field" in rule:
+        return [rule["field"][0]] + ([rule["delegate"]] if "delegate" in rule else [])
+    return [row[0] for row in rule["methods"]]
+
+
+def straight_constructor(body):
+    return (body and body[0] == ("INSTANCE",) and body[-1] == ("RETURN",)
+            and all(not op[0].startswith(("IF", "GOTO", "JSR", "RET", "ATHROW"))
+                    and not op[0].endswith("SWITCH") for op in body[1:-1]))
+
+
+def assigned_width(methods, rule):
+    """Recognize the physical field's constructor, not an unrelated literal in the same method."""
+    owner, field = rule["field"]
+
+    def init(cls):
+        choices = [(desc, ops) for (cl, name, desc), ops in methods.items() if cl == cls and name == "<init>"]
+        if len(choices) != 1 or not straight_constructor(choices[0][1]):
+            raise ValueError(f"{cls}: expected a single straight-line constructor")
+        return choices[0]
+
+    _, body = init(owner)
+    write = ("PUTFIELD", owner, field)
+    if any(op[:3] == write for (cls, name, _), ops in methods.items()
+           if cls == owner and name != "<init>" for op in ops):
+        raise ValueError(f"{owner}.{field}: inventory is reassigned outside construction")
+    writes = [i for i, op in enumerate(body) if op[:3] == write]
+    if len(writes) != 1:
+        raise ValueError(f"{owner}.{field}: expected one physical inventory assignment")
+    at, = writes
+    prefix = [("LOAD", "0")]
+    if rule["kind"] == "fixed_empty_list":
+        storage = "net/minecraft/core/NonNullList"
+        item = "net/minecraft/world/item/ItemStack"
+        tail = [("GETSTATIC", item, "f_41583_", f"L{item};"),
+                ("INVOKESTATIC", storage, "m_122780_", f"(ILjava/lang/Object;)L{storage};")]
+    else:
+        storage = "net/neoforged/neoforge/items/ItemStackHandler"
+        cls = rule.get("delegate", storage)
+        prefix.extend((("NEW", cls), ("DUP",)))
+        desc = "(I)V"
+        if "delegate" in rule:
+            storage = "net/minecraft/world/SimpleContainer"
+            desc = f"(L{owner};I)V"
+            expected = [("INSTANCE",), ("LOAD", "0"), ("LOAD", "2"),
+                        ("INVOKESPECIAL", storage, "<init>", "(I)V"), ("RETURN",)]
+            if init(cls) != (desc, expected):
+                raise ValueError(f"{cls}: inventory size is not forwarded to SimpleContainer")
+            prefix.append(("LOAD", "0"))
+        tail = [("INVOKESPECIAL", cls, "<init>", desc)]
+    tail.append(("PUTFIELD", owner, field, f"L{storage};"))
+    i = at + 1 - len(tail) - 1
+    if (i < len(prefix) or body[i-len(prefix):i] != prefix or body[i+1:at+1] != tail
+            or len(body[i]) != 2 or body[i][0] != "INT" or not 1 <= int(body[i][1]) <= 127):
+        raise ValueError(f"{owner}.{field}: unproved fixed inventory capacity")
+    return int(body[i][1])
+
+
 def constructor_width(methods, rule):
     """Extract only a terminal int constructor operand with unchanged consumer path."""
+    if "field" in rule:
+        return assigned_width(methods, rule)
     keys = [tuple(witness[:3]) for witness in rule["methods"]]
     for key, witness in zip(keys, rule["methods"], strict=True):
         body = methods.get(key)
         if not body or hashlib.sha256(json.dumps(body, separators=(",", ":")).encode()).hexdigest() != witness[3]:
             raise ValueError(f"{key[0]}.{key[1]}: review changed constructor width evidence")
     body = methods[keys[0]]
-    if (body[0] != ("INSTANCE",) or body[-1] != ("RETURN",)
-            or any(op[0].startswith(("IF", "GOTO")) or op[0].endswith("SWITCH")
-                   or op == ("RETURN",) for op in body[1:-1])):
+    if not straight_constructor(body):
         raise ValueError("constructor width source must be a straight-line instance method")
     owner, desc = rule["constructor"]
     call = ("INVOKESPECIAL", owner, "<init>", desc)
@@ -331,7 +409,7 @@ def select(jar, policy, expected=None):
     names = list(fixed) + list(boards)
     widths = width_rules(policy.get("constructor_widths", {}))
     names.extend(widths)
-    owners.extend(row[0] for rule in widths.values() for row in rule["methods"])
+    owners.extend(cls for rule in widths.values() for cls in width_sources(rule))
     handlers = policy.get("handlers", {})
     if not isinstance(handlers, dict):
         raise ValueError("expected named inventory handlers")
