@@ -161,7 +161,7 @@ impl Column {
                 .checked_add(tank.amount)
                 .filter(|&sum| sum <= MAX_AMOUNT)?;
         }
-        Some((fluid, amount, self.root().2.tier.capacity(self.len())))
+        Some((fluid, amount, self.root().2.capacity(self.len())))
     }
 
     pub(super) fn render_cell(&self, pos: Pos) -> Option<(&str, u32, u32, usize, usize)> {
@@ -222,15 +222,12 @@ impl Column {
         if available == 0 {
             return None;
         }
+        let per_cell = self.root().2.capacity(1);
         if rises(XP) {
             self.0.reverse();
         }
         for (pos, saved, mut tank) in self.0 {
-            let room = tank
-                .tier
-                .capacity(1)
-                .saturating_sub(tank.amount)
-                .min(available);
+            let room = per_cell.saturating_sub(tank.amount).min(available);
             let budget = if room == available {
                 room.div_ceil(MB_PER_POINT)
             } else {
@@ -261,8 +258,9 @@ impl Column {
         if rises(&fluid) {
             partitions.reverse();
         }
+        let per_cell = self.root().2.capacity(1);
         let balanced = partitions.into_iter().all(|(_, _, tank)| {
-            let fill = remaining.min(tank.tier.capacity(1));
+            let fill = remaining.min(per_cell);
             remaining -= fill;
             tank.amount == fill
         });
@@ -280,8 +278,20 @@ impl Column {
         Some(())
     }
 
+    /// Repartition only after every old segment and the new capacity are known.
+    /// A removal is refused, without paying a cursor, while its extra space is occupied.
+    pub(super) fn resized(mut self, root_data: Compound) -> Option<Vec<Change>> {
+        let (fluid, amount, _) = self.total()?;
+        let fluid = fluid.to_owned();
+        self.0.first_mut()?.2.data = root_data;
+        if amount > self.root().2.capacity(self.len()) {
+            return None;
+        }
+        self.distribute(&fluid, amount)
+    }
+
     fn distribute(self, fluid: &str, amount: u32) -> Option<Vec<Change>> {
-        let capacity = self.root().2.tier.capacity(1);
+        let capacity = self.root().2.capacity(1);
         let mut cells = self.0;
         if rises(fluid) {
             cells.reverse();
@@ -354,9 +364,6 @@ fn join(world: World<'_>, mut lower: Column, mut upper: Column) -> Option<()> {
     let (lower_fluid, lower_amount, _) = lower.total()?;
     let (upper_fluid, upper_amount, _) = upper.total()?;
     let amount = lower_amount.checked_add(upper_amount)?;
-    if amount > lower.root().2.tier.capacity(height) {
-        return None;
-    }
     if lower_amount != 0 && upper_amount != 0 && lower_fluid != upper_fluid {
         return None;
     }
@@ -387,6 +394,9 @@ fn join(world: World<'_>, mut lower: Column, mut upper: Column) -> Option<()> {
         lower_root
             .data
             .insert(UPGRADE_SLOTS.into(), Value::Byte(slot_count as i8));
+    }
+    if amount > lower_root.capacity(height) {
+        return None;
     }
     let show_tier = crate::locking::shows_tier(&lower_root.data);
     lower.0.extend(upper.0);
@@ -583,7 +593,7 @@ pub(super) fn upgrade_at(
         limited::remainder(before, held_count - count)?
     };
     let (fluid, mut amount, _) = column.total()?;
-    if amount > target_tier.capacity(column.len())
+    if amount > super::effective_capacity(target_tier, column.len(), &column.root().2.data)
         || column
             .0
             .iter()
@@ -592,6 +602,7 @@ pub(super) fn upgrade_at(
         return Some(Attempt::NotApplied);
     }
     let fluid = fluid.to_owned();
+    let per_cell = super::effective_capacity(target_tier, 1, &column.root().2.data);
     let mut column_cells = column.0;
     if rises(&fluid) {
         column_cells.reverse();
@@ -608,7 +619,7 @@ pub(super) fn upgrade_at(
             );
             tank.tier = tier;
             tank.fluid.clone_from(&fluid);
-            tank.amount = amount.min(tier.capacity(1));
+            tank.amount = amount.min(per_cell);
             amount -= tank.amount;
             Some((pos, saved, state, tank.encode()?))
         })

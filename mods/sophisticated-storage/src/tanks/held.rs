@@ -170,7 +170,7 @@ pub(crate) fn linked_transfer(data: &[u8], held: &Compound) -> Option<super::Lin
     let mut bank = Tank::read(data)?;
     let (one, mut carried) = carried_stack(held)?;
     let dispense = mode(held) == 2;
-    let bank_capacity = bank.tier.capacity(1);
+    let bank_capacity = bank.capacity(1);
     let fluid = if dispense {
         super::move_fluid(&mut carried.tank, &mut bank, bank_capacity)?
     } else {
@@ -297,8 +297,8 @@ fn carried_stack(held: &Compound) -> Option<(Compound, Carried)> {
         return Some((
             one,
             Carried {
+                capacity: root.capacity(cells.len()),
                 tank: root,
-                capacity: tier.capacity(cells.len()),
                 group: Some(cells),
             },
         ));
@@ -316,8 +316,8 @@ fn carried_stack(held: &Compound) -> Option<(Compound, Carried)> {
     (carried.tier.id == tier.id).then_some((
         one,
         Carried {
+            capacity: carried.capacity(1),
             tank: carried,
-            capacity: tier.capacity(1),
             group: None,
         },
     ))
@@ -498,7 +498,7 @@ pub(crate) fn bank_provider_quote(
     dispense: bool,
 ) -> Option<super::TankExchange> {
     let mut bank = Tank::read(saved)?;
-    let capacity = bank.tier.capacity(1);
+    let capacity = bank.capacity(1);
     let (fluid, target) = Provider::read(world, target.0, target.1)?
         .quote(world, target, &mut bank, capacity, dispense)?;
     Some(super::TankExchange {
@@ -705,6 +705,7 @@ fn adjacent(pos: Pos, face: u8) -> Option<Pos> {
 fn encode(mut one: Compound, carried: Carried) -> Option<Vec<u8>> {
     if let Some(mut cells) = carried.group {
         let root = carried.tank;
+        let per_cell = root.capacity(1);
         cells[0] = root.data;
         let amount = root.amount;
         let fluid = root.fluid;
@@ -719,10 +720,9 @@ fn encode(mut one: Compound, carried: Carried) -> Option<Vec<u8>> {
                 Tank::read(&fastnbt::to_bytes(&cells[index]).ok()?).map(|tank| tank.amount)
             })
             .collect::<Option<Vec<_>>>()?;
-        for (index, portion) in
-            order
-                .into_iter()
-                .zip(partitions(amount, root.tier.capacity(1), &previous)?)
+        for (index, portion) in order
+            .into_iter()
+            .zip(partitions(amount, per_cell, &previous)?)
         {
             let segment = Tank {
                 data: std::mem::take(&mut cells[index]),

@@ -470,6 +470,11 @@ pub fn require_component_titles() -> Result<ComponentTitles, InterfaceUnavailabl
     unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(ComponentTitles)
 }
 
+fn display_name_api() -> Result<&'static abi::InventoryMenuV1DisplayNames, InterfaceUnavailable> {
+    // SAFETY: both optional name fields are inside the required size-checked suffix.
+    unsafe { require_interface(abi::INVENTORY_MENU, 1) }
+}
+
 pub fn require_managed() -> Result<Managed, InterfaceUnavailable> {
     content::require()?;
     // SAFETY: this is the named v1 table; the required final field covers the full extension.
@@ -1186,6 +1191,23 @@ impl Managed {
     where
         F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
     {
+        self.open_with_display_name(player, kind, inventory, (title, None), slots, load)
+    }
+
+    /// Open the same managed view with an optional bounded NBT display name.
+    /// On older hosts all controls continue to work under the ordinary title.
+    pub fn open_with_display_name<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: (&str, Option<&[u8]>),
+        slots: ManagedSlots<'_>,
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
         self.open_inner(
             player, kind, inventory, title, slots, None, None, None, load,
         )
@@ -1213,7 +1235,7 @@ impl Managed {
             player,
             kind,
             inventory,
-            title,
+            (title, None),
             slots,
             Some(limits),
             None,
@@ -1289,7 +1311,7 @@ impl Managed {
             player,
             kind,
             inventory,
-            title,
+            (title, None),
             slots,
             Some(limits),
             None,
@@ -1330,7 +1352,7 @@ impl Managed {
             player,
             kind,
             inventory,
-            title,
+            (title, None),
             slots,
             Some(limits),
             Some(&encoded),
@@ -1345,7 +1367,7 @@ impl Managed {
         player: &Player<'_>,
         kind: MenuKind,
         inventory: u64,
-        title: &str,
+        title: (&str, Option<&[u8]>),
         slots: ManagedSlots<'_>,
         limits: Option<&[u8]>,
         encoded: Option<&[u8]>,
@@ -1370,7 +1392,7 @@ impl Managed {
             player,
             kind,
             inventory,
-            title,
+            title.0,
             slots.access,
             load,
             |request| {
@@ -1397,7 +1419,15 @@ impl Managed {
                                 (table.open_dropping)(&request, limits.as_ptr(), mask)
                             }),
                         (Some(limits), None) => ((*api).open_limited)(&request, limits.as_ptr()),
-                        (None, None) => ((*api).open_managed)(&request),
+                        (None, None) => {
+                            if let Some(name) = title.1
+                                && let Ok(named) = display_name_api()
+                            {
+                                (named.open_named_managed)(&request, abi::Str::new(name))
+                            } else {
+                                ((*api).open_managed)(&request)
+                            }
+                        }
                         (None, Some(_)) => false,
                     }
                 }
@@ -1789,16 +1819,44 @@ impl Actions {
     where
         F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
     {
+        self.open_with_display_name(player, kind, inventory, (title, None), slots, load)
+    }
+
+    /// Preserve the same action controls while displaying a native component name
+    /// when supported. No failed new open is replayed via a different action.
+    pub fn open_with_display_name<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: (&str, Option<&[u8]>),
+        slots: ActionSlots<'_>,
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
         open_menu(
             player,
             kind,
             inventory,
-            title,
+            title.0,
             slots.access,
             load,
             |request| {
                 // SAFETY: the open request and the action slots are borrowed for this call.
                 unsafe {
+                    if let Some(name) = title.1
+                        && let Ok(named) = display_name_api()
+                    {
+                        return (named.open_named_actions)(
+                            request,
+                            slots.world.raw(),
+                            slots.controls.as_ptr(),
+                            slots.controls.len(),
+                            abi::Str::new(name),
+                        );
+                    }
                     (self.0.open_with_actions)(
                         request,
                         slots.world.raw(),

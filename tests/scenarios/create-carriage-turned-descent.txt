@@ -57,6 +57,10 @@ await 8 Destination selected
 cmd tp tester 2451.5 101 2451.5 180 35
 await 8 \[bot\] teleported to .*2451\.5.*2451\.5
 bot use 2451 100 2450
+await-cmd 40 The game is frozen && execute if entity @e[type=minecraft:item_display,tag=front_truck_frame,x=2441,y=99,z=2447,dx=1,dy=3,dz=3] run tick freeze
+await-cmd 6 entity data: 0\.[0-6][0-9]*f$ && data get entity @e[type=minecraft:item_display,tag=front_truck_frame,limit=1] transformation.left_rotation[1]
+await-cmd 6 entity data: 0\.70710[0-9]*f$ && data get entity @e[type=minecraft:item_display,tag=trailing_truck_frame,limit=1] transformation.left_rotation[1]
+cmd tick unfreeze
 await-cmd 40 The game is frozen && execute if entity @e[type=minecraft:block_display,x=2434,y=95,z=2421,dx=4,dy=10,dz=2,tag=rear_grade_dropper] run tick freeze
 await-cmd 8 entity data: \[-0\.0*[1-9][0-9]*f, -0\.[0-9]+f, 0\.0*[1-9][0-9]*f, 0\.[0-9]+f\]$ && data get entity @e[type=minecraft:block_display,tag=rear_grade_dropper,limit=1] transformation.left_rotation
 cmd tick unfreeze
