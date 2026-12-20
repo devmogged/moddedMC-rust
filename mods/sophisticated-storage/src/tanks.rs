@@ -404,6 +404,7 @@ fn tier_at(state: u32) -> Option<&'static Tier> {
 }
 
 struct Tank {
+    bank_height: Option<usize>,
     data: Compound,
     fluid: String,
     amount: u32,
@@ -412,7 +413,24 @@ struct Tank {
 
 impl Tank {
     fn read(bytes: &[u8]) -> Option<Self> {
+        Self::decode(bytes, false)
+    }
+
+    fn read_bank(bytes: &[u8]) -> Option<Self> {
+        Self::decode(bytes, true)
+    }
+
+    fn decode(bytes: &[u8], bank: bool) -> Option<Self> {
         let data: Compound = fastnbt::from_bytes(bytes).ok()?;
+        let bank_height = match data.get(BANK_HEIGHT) {
+            None => None,
+            Some(Value::Byte(h))
+                if bank && (2..=MAX_COLUMN_HEIGHT).contains(&usize::try_from(*h).ok()?) =>
+            {
+                Some(usize::try_from(*h).ok()?)
+            }
+            _ => return None,
+        };
         let Some(Value::String(id)) = data.get("id") else {
             return None;
         };
@@ -430,6 +448,7 @@ impl Tank {
             _ => return None,
         };
         Some(Self {
+            bank_height,
             data,
             fluid,
             amount,
@@ -452,13 +471,7 @@ impl Tank {
     }
 
     fn capacity(&self, height: usize) -> u32 {
-        // Physical segments use their caller-provided column height. A bank
-        // already represents the whole released host at its canonical height.
-        let height = match self.data.get(BANK_HEIGHT) {
-            Some(Value::Byte(h)) if *h > 1 && (*h as usize) <= MAX_COLUMN_HEIGHT => *h as usize,
-            _ => height,
-        };
-        effective_capacity(self.tier, height, &self.data)
+        effective_capacity(self.tier, self.bank_height.unwrap_or(height), &self.data)
     }
 
     fn exchange(&mut self, fluid: &str, request: u32, insert: bool) -> u32 {
@@ -621,7 +634,7 @@ pub(crate) fn magnet_radius(world: World<'_>, pos: Pos) -> Option<f64> {
     if !bank.is_primary() {
         return None;
     }
-    magnets::xp_radius(&Tank::read(bank.data())?.data)
+    magnets::xp_radius(&Tank::read_bank(bank.data())?.data)
 }
 
 /// Only the real, loaded primary within the radius of its currently paid magnet
@@ -636,7 +649,7 @@ pub(crate) fn linked_magnet_orb(
 ) -> Option<bool> {
     let cell = world.entity_snapshot(pos)?;
     let mut bank = crate::linked_storage::FluidView::load(world, pos, &cell.nbt)?;
-    let mut tank = Tank::read(bank.data())?;
+    let mut tank = Tank::read_bank(bank.data())?;
     if !bank.is_primary()
         || tier_at(cell.state)?.id != tank.tier.id
         || packing::is_packed_bytes(&cell.nbt)
@@ -792,7 +805,7 @@ pub(crate) fn plan_bank_pump(
     insert: bool,
     granularity: u32,
 ) -> Option<(Vec<u8>, u32)> {
-    let mut tank = Tank::read(raw)?;
+    let mut tank = Tank::read_bank(raw)?;
     let (fluid, amount) = pump_amount(
         &tank,
         (&tank.fluid, tank.amount, tank.capacity(1)),
@@ -985,7 +998,7 @@ pub(crate) fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
         .or_else(|| {
             let cell = world.entity_snapshot(pos)?;
             let bytes = crate::linked_storage::fluid_contents(world, pos, &cell.nbt)?;
-            let tank = Tank::read(&bytes)?;
+            let tank = Tank::read_bank(&bytes)?;
             Some((tank.amount, tank.capacity(1)))
         })
         .map_or(0, |(amount, capacity)| {
@@ -1104,7 +1117,7 @@ fn install_one(tank: &mut Tank, item: &Compound) -> Option<bool> {
 }
 
 pub(crate) fn install_linked(data: &[u8], item: &Compound) -> Option<Vec<u8>> {
-    let mut tank = Tank::read(data)?;
+    let mut tank = Tank::read_bank(data)?;
     if !linked_supported_now(item)
         || !install_one(&mut tank, item)?
         || (stack_boost(item).is_some() && tank.amount > tank.capacity(1))
@@ -1116,6 +1129,10 @@ pub(crate) fn install_linked(data: &[u8], item: &Compound) -> Option<Vec<u8>> {
 
 /// Adopt fluid, supported paid upgrades and queues from the standalone primary. A secondary must be
 /// empty, and neither path strands installed upgrades on a marker-only shell.
+pub(crate) fn valid_bank_height(raw: &[u8], height: u8) -> bool {
+    Tank::read_bank(raw).is_some_and(|t| t.bank_height.unwrap_or(1) == usize::from(height))
+}
+
 pub(crate) struct LinkColumn {
     pub data: Vec<u8>,
     pub cells: Vec<(Pos, EntitySnapshot)>,
@@ -1160,7 +1177,7 @@ pub(crate) fn clear_admitted_contents(shell: &mut Compound) {
 }
 
 pub(crate) fn linked_primary_changed(world: World<'_>, pos: Pos, raw: &[u8]) {
-    let tank = Tank::read(raw);
+    let tank = Tank::read_bank(raw);
     let owned = tank.as_ref().map(|tank| &tank.data);
     crate::xp_pump::linked_changed(world, pos, owned);
     magnets::linked_changed(world, pos, owned);
@@ -1189,9 +1206,14 @@ pub(crate) struct TankExchange {
 /// Two ordinary storage handlers, one fluid identity and at most a bucket.
 /// Grouped block hosts are admitted separately; neither image is modified until
 /// the caller settles both with the triggering physical item.
-pub(crate) fn move_between(carried: &[u8], target: &[u8], dispense: bool) -> Option<TankExchange> {
-    let mut hand = Tank::read(carried)?;
-    let mut block = Tank::read(target)?;
+pub(crate) fn move_between(
+    carried: &[u8],
+    target: &[u8],
+    dispense: bool,
+    target_bank: bool,
+) -> Option<TankExchange> {
+    let mut hand = Tank::read_bank(carried)?;
+    let mut block = Tank::decode(target, target_bank)?;
     let hand_capacity = hand.capacity(1);
     let block_capacity = block.capacity(1);
     let fluid = if dispense {
@@ -1218,7 +1240,7 @@ pub(crate) fn move_bank_column(
     if column.len() < 2 || !column.fully_loaded() {
         return None;
     }
-    let mut bank = Tank::read(data)?;
+    let mut bank = Tank::read_bank(data)?;
     let (column_fluid, in_column, _) = column.total()?;
     let (fluid, requested) = if dispense {
         (bank.fluid.clone(), bank.amount.min(BUCKET))
@@ -1263,7 +1285,7 @@ pub(crate) struct LinkedFluidTransfer {
 }
 
 pub(crate) fn linked_bucket(data: &[u8], hand: &Compound) -> Option<LinkedFluidTransfer> {
-    let mut tank = Tank::read(data)?;
+    let mut tank = Tank::read_bank(data)?;
     let id = crate::filters::item_id(hand)?;
     let reg = fluid_world::require_registration().ok()?;
     let insert = id != EMPTY_BUCKET;
@@ -1544,7 +1566,7 @@ pub(crate) fn linked_tier(
     canonical: &[u8],
     kit: &str,
 ) -> Option<LinkedTier> {
-    let mut tank = Tank::read(canonical)?;
+    let mut tank = Tank::read_bank(canonical)?;
     let mut shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
     let current = tier_at(cell.state)?;
     if current.id != profile
@@ -2191,10 +2213,14 @@ fn refresh(world: World<'_>, pos: Pos) {
     let previous = take_display(world, pos);
     let visible = || {
         let saved = world.entity_snapshot(pos)?;
-        let data = crate::linked_storage::fluid_contents(world, pos, &saved.nbt)?;
-        Some((saved, Tank::read(&data)?))
+        let bank = crate::linked_storage::FluidView::load(world, pos, &saved.nbt)?;
+        let segment = bank.display_segment(pos)?;
+        Some((saved, Tank::read_bank(bank.data())?, segment))
     };
-    let Some((saved, tank)) = snapshot(world, pos).or_else(visible) else {
+    let Some((saved, tank, segment)) = snapshot(world, pos)
+        .map(|(s, t)| (s, t, (1, 0)))
+        .or_else(visible)
+    else {
         if let Some(display) = previous {
             display.remove(world);
         }
@@ -2231,7 +2257,13 @@ fn refresh(world: World<'_>, pos: Pos) {
     let (fluid_id, amount, capacity, height, index) = column
         .as_ref()
         .and_then(|column| column.render_cell(pos))
-        .unwrap_or((&tank.fluid, tank.amount, tank.capacity(1), 1, 0));
+        .unwrap_or((
+            &tank.fluid,
+            tank.amount,
+            tank.capacity(1),
+            segment.0,
+            segment.1,
+        ));
     let (bottom, fill) = fluid_bounds(amount, capacity, height, index, columns::rises(fluid_id));
     let display = || {
         let mut display = if let Some(previous) = previous {

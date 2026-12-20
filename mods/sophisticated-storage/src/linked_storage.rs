@@ -33,9 +33,11 @@ use crate::{
 mod fluid;
 
 pub(crate) use fluid::{
-    FluidView, contents as fluid_contents, is_column_shell as is_fluid_column_shell,
-    is_endpoint as is_fluid_endpoint, queue_carried_provider, remove_player as remove_tank_member,
-    tier_tank, use_tank,
+    FluidView, column_pickup as fluid_column_pickup, contents as fluid_contents,
+    is_column_shell as is_fluid_column_shell, is_endpoint as is_fluid_endpoint,
+    prepare_column_move as prepare_fluid_column_move, queue_carried_provider,
+    remove_player as remove_tank_member, tier_tank, use_tank,
+    valid_column_shells as valid_fluid_column_shells,
 };
 
 const ITEM: &str = "sophisticatedcore:ender_linker";
@@ -351,6 +353,9 @@ trait BankProfile: Copy {
     // Old Tank readers must not interpret the first physical segment as a
     // complete column or allow a remote member to spend from a truncated bank.
     const COLUMN_WIRE: Option<&'static [u8]> = None;
+    fn valid_column(_: &[u8], _: u8) -> bool {
+        false
+    }
     fn resolve(name: &str) -> Option<Self>;
     fn profile_id(self) -> &'static str;
     fn wide(data: &[u8]) -> bool;
@@ -424,6 +429,9 @@ impl<P: BankProfile> Archive<P> {
                 }
             }
             let endpoints = members;
+            if column && !P::valid_column(&data, endpoints.get(&id)?.height) {
+                return None;
+            }
             if column != endpoints.values().any(|endpoint| endpoint.height > 1) {
                 return None;
             }
@@ -446,19 +454,23 @@ impl<P: BankProfile> Archive<P> {
     }
 
     fn encode(&self) -> Option<Vec<u8>> {
-        let banks = self.banks.iter().map(|(&id, bank)| {
+        let mut banks = Vec::with_capacity(self.banks.len());
+        for (&id, bank) in &self.banks {
             let id = i64::try_from(id).ok()?;
             let column = bank.endpoints.values().any(|endpoint| endpoint.height > 1);
             let prefix = if column { P::COLUMN_WIRE? } else { &[] };
-            let data = ByteArray::new(prefix.iter().chain(&bank.data).map(|&byte| byte as i8).collect());
-                let endpoints = bank.endpoints.iter().map(|(&id, endpoint)| {
-                    let mut endpoint = endpoint.encode(P::wide(&bank.data), column);
-                    let Value::Compound(fields) = &mut endpoint else { return None };
-                    fields.insert("Member".into(), Value::Long(i64::try_from(id).ok()?));
-                    Some(endpoint)
-                }).collect::<Option<Vec<_>>>()?;
-            Some(fastnbt::nbt!({"Id": id, "Profile": bank.profile.profile_id(), "Data": data, "Endpoints": endpoints}))
-        }).collect::<Option<Vec<_>>>()?;
+            let data = ByteArray::new(prefix.iter().chain(&bank.data).map(|&b| b as i8).collect());
+            let wide = P::wide(&bank.data);
+            let mut endpoints = Vec::with_capacity(bank.endpoints.len());
+            for (&member, address) in &bank.endpoints {
+                let Value::Compound(mut entry) = address.encode(wide, column) else {
+                    return None;
+                };
+                entry.insert("Member".into(), Value::Long(i64::try_from(member).ok()?));
+                endpoints.push(Value::Compound(entry));
+            }
+            banks.push(fastnbt::nbt!({"Id": id, "Profile": bank.profile.profile_id(), "Data": data, "Endpoints": endpoints}));
+        }
         let next = i64::try_from(self.next).ok()?;
         fastnbt::to_bytes(&fastnbt::nbt!({"Next": next, "Banks": banks})).ok()
     }
@@ -1887,6 +1899,76 @@ fn relocate(world: World<'_>, position: Pos, placement: CarriedPlacement) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_column_banks_hide_their_contents_and_geometry_from_single_tank_readers() {
+        let plain = Endpoint {
+            carried: false,
+            dimension: "minecraft:overworld".into(),
+            position: [2, 80, 7],
+            partner: None,
+            height: 1,
+        };
+        let mut column = plain.clone();
+        column.height = 3;
+        let stored=fastnbt::to_bytes(&fastnbt::nbt!({"id":"sophisticatedstorage:tank","linkedTankBankHeight":3_i8,"tankFluid":{"id":"minecraft:water","amount":17000}})).unwrap();
+        let mut archive = Archive::<&'static str>::default();
+        let marker = archive
+            .add("sophisticatedstorage:tank", stored.clone(), column.clone())
+            .unwrap();
+        let remote = archive.allocate().unwrap();
+        archive
+            .banks
+            .get_mut(&marker.group)
+            .unwrap()
+            .endpoints
+            .insert(remote, plain.clone());
+        let ordinary =
+            fastnbt::to_bytes(&fastnbt::nbt!({"id":"sophisticatedstorage:tank"})).unwrap();
+        let old_bank = archive
+            .add("sophisticatedstorage:tank", ordinary.clone(), plain.clone())
+            .unwrap();
+        let wire = archive.encode().unwrap();
+        let raw: Compound = fastnbt::from_bytes(&wire).unwrap();
+        let Some(Value::List(banks)) = raw.get("Banks") else {
+            panic!("bank list")
+        };
+        let Value::Compound(first) = &banks[0] else {
+            panic!("bank")
+        };
+        let Some(Value::ByteArray(bytes)) = first.get("Data") else {
+            panic!("protected contents")
+        };
+        assert!(
+            fastnbt::from_bytes::<Compound>(&bytes.iter().map(|&x| x as u8).collect::<Vec<_>>())
+                .is_err()
+        );
+        let Some(Value::List(members)) = first.get("Endpoints") else {
+            panic!("members")
+        };
+        for member in members {
+            let old = Endpoint::decode(member, false, false).unwrap();
+            assert_ne!(old.dimension, "minecraft:overworld");
+            let roundtripped = old.encode(false, false);
+            assert!(Endpoint::decode(&roundtripped, true, true).is_some());
+        }
+        let restored = Archive::<&'static str>::decode(&wire).unwrap();
+        let Value::Compound(old) = &banks[1] else {
+            panic!("ordinary bank")
+        };
+        let Some(Value::ByteArray(legacy)) = old.get("Data") else {
+            panic!("unchanged ordinary data")
+        };
+        assert_eq!(
+            legacy.iter().map(|&x| x as u8).collect::<Vec<_>>(),
+            ordinary
+        );
+        assert!(restored.banks[&old_bank.group].endpoints[&old_bank.member] == plain);
+        let bank = &restored.banks[&marker.group];
+        assert_eq!(bank.data, stored);
+        assert!(bank.endpoints[&marker.member] == column);
+        assert!(bank.endpoints[&remote] == plain);
+    }
 
     #[test]
     fn relocation_retries_only_the_same_paid_placement_and_expires() {

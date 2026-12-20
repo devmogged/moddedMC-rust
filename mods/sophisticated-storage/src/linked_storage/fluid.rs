@@ -26,6 +26,9 @@ type FluidArchive = Archive<&'static str>;
 
 impl BankProfile for &'static str {
     const COLUMN_WIRE: Option<&'static [u8]> = Some(b"SSTC1\0");
+    fn valid_column(data: &[u8], height: u8) -> bool {
+        tanks::valid_bank_height(data, height)
+    }
     fn resolve(name: &str) -> Option<Self> {
         tanks::link_profile(name)
     }
@@ -534,6 +537,128 @@ fn enroll_column(
     Some(())
 }
 
+/// Every member shell has the same link and an exact physical index. A payload
+/// carries only the link; the bank remains the sole owner of fluid and items.
+pub(crate) fn valid_column_shells(id: &str, shells: &[Compound]) -> bool {
+    let Some(marker) = shells.first().and_then(mark) else {
+        return false;
+    };
+    let n = shells.len();
+    (2..=tanks::MAX_COLUMN_HEIGHT).contains(&n)
+        && shells.iter().enumerate().all(|(i, shell)| {
+            let joints = i8::from(i != 0) | (i8::from(i + 1 < n) << 1);
+            filters::item_id(shell) == Some(id)
+                && mark(shell) == Some(marker)
+                && filters::compound(shell, FLUID).is_some_and(|f| f.len() == 2)
+                && shell.get("tankJoints") == Some(&Value::Byte(joints))
+                && !shell.contains_key("tankContainerQueue")
+                && body_is_empty(shell)
+        })
+}
+
+pub(crate) fn prepare_column_move(
+    world: World<'_>,
+    root: Pos,
+    shells: &[Compound],
+) -> Option<Option<PairMove>> {
+    if !shells.iter().any(|s| s.get(FLUID).is_some_and(|f| matches!(f, Value::Compound(v) if v.contains_key("Group") || v.contains_key("Member")))) {
+        return Some(None);
+    }
+    let first = shells.first()?;
+    let id = filters::item_id(first)?;
+    if !valid_column_shells(id, shells) {
+        return None;
+    }
+    let marker = mark(first)?;
+    let key = *FLUID_KEY.get()?;
+    let before = SAVED.get()?.read(&world, key)?;
+    let mut archive = FluidArchive::decode(&before)?;
+    let bank = archive.banks.get_mut(&marker.group)?;
+    if marker.group == marker.member && bank.profile != id {
+        return None;
+    }
+    let ep = bank.endpoints.get_mut(&marker.member)?;
+    if !ep.carried
+        || ep.dimension != world.dimension_id()?
+        || usize::from(ep.height) != shells.len()
+    {
+        return None;
+    }
+    ep.position = [root.x, root.y, root.z];
+    ep.carried = false;
+    Some(Some(PairMove {
+        key,
+        before,
+        after: archive.encode()?,
+    }))
+}
+
+pub(crate) struct ColumnPickup {
+    pub cells: Vec<(Pos, EntitySnapshot)>,
+    pub moved: PairMove,
+}
+
+pub(crate) fn column_pickup(
+    world: World<'_>,
+    pos: Pos,
+    clicked: &EntitySnapshot,
+) -> Option<ColumnPickup> {
+    let marker = mark(&fastnbt::from_bytes(&clicked.nbt).ok()?)?;
+    let key = *FLUID_KEY.get()?;
+    let before = SAVED.get()?.read(&world, key)?;
+    let mut archive = FluidArchive::decode(&before)?;
+    let bank = archive.banks.get_mut(&marker.group)?;
+    let ep = bank.endpoints.get_mut(&marker.member)?;
+    if ep.height < 2 || ep.carried || !ep.admits(world, pos) {
+        return None;
+    }
+    let cells = ep
+        .positions()
+        .map(|p| Some((p, world.entity_snapshot(p)?)))
+        .collect::<Option<Vec<_>>>()?;
+    let shells = cells
+        .iter()
+        .map(|(_, s)| fastnbt::from_bytes::<Compound>(&s.nbt).ok())
+        .collect::<Option<Vec<_>>>()?;
+    let id = filters::item_id(shells.first()?)?;
+    if !valid_column_shells(id, &shells)
+        || mark(shells.first()?) != Some(marker)
+        || (marker.group == marker.member && bank.profile != id)
+        || !cells.iter().all(|(_, c)| {
+            tanks::is_state(c.state)
+                && API
+                    .get()
+                    .and_then(|api| api.content.describe_state(c.state))
+                    .is_some_and(|d| d.split('[').next() == Some(id))
+        })
+        || !cells.iter().any(|(p, c)| {
+            *p == pos
+                && c.incarnation == clicked.incarnation
+                && c.state == clicked.state
+                && c.nbt == clicked.nbt
+        })
+    {
+        return None;
+    }
+    // .2257 removes a linked primary whole from any segment. A secondary does
+    // so at the bottom, or with dropPacked; otherwise it needs a survivor edit.
+    if marker.group != marker.member
+        && ep.position != [pos.x, pos.y, pos.z]
+        && !crate::general_config::drop_packed()
+    {
+        return None;
+    }
+    ep.carried = true;
+    Some(ColumnPickup {
+        cells,
+        moved: PairMove {
+            key,
+            before,
+            after: archive.encode()?,
+        },
+    })
+}
+
 pub(crate) fn remove_player(event: &PlayerBreak<'_>, cell: &EntitySnapshot) -> BreakDecision {
     if !event.allowed || cell.state != event.state || is_column_shell(&cell.nbt) {
         // Never issue a one-segment carried authorization for a whole column.
@@ -684,7 +809,10 @@ fn transfer_carried(
         } else {
             tanks::standalone_transfer_data(cell)?
         };
-        (remote, tanks::move_between(&bank.data, &target, dispense)?)
+        (
+            remote,
+            tanks::move_between(&bank.data, &target, dispense, remote.is_some())?,
+        )
     };
     archive.banks.get_mut(&marker.group)?.data = next.carried;
     let physical = if let Some(other) = remote {
@@ -800,6 +928,16 @@ impl FluidView {
             marker,
             at_root,
         })
+    }
+    pub(crate) fn display_segment(&self, pos: Pos) -> Option<(usize, usize)> {
+        let endpoint = self
+            .archive
+            .banks
+            .get(&self.marker.group)?
+            .endpoints
+            .get(&self.marker.member)?;
+        let index = usize::try_from(pos.y.checked_sub(endpoint.position[1])?).ok()?;
+        (index < usize::from(endpoint.height)).then_some((usize::from(endpoint.height), index))
     }
     pub(crate) fn is_primary(&self) -> bool {
         self.at_root && self.marker.group == self.marker.member
