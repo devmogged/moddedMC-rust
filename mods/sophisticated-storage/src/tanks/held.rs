@@ -157,6 +157,52 @@ pub(super) fn transfer(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     Some(attempted.unwrap_or(BlockUseResult::Consume))
 }
 
+/// Collect/Dispense are distinct from native block placement, even on a marked
+/// shell. Never offer an unrelated portable container to the Tank item codec.
+pub(crate) fn transfer_mode(held: &Compound) -> bool {
+    filters::item_id(held).is_some_and(is_id) && mode(held) != 0
+}
+
+/// TankBlockItem.transferFluid moves up to one bucket between two real
+/// handlers, not necessarily an entire bucket. Plan both exact replacements;
+/// the caller settles them together with the paid hand and archive preimage.
+pub(crate) fn linked_transfer(data: &[u8], held: &Compound) -> Option<super::LinkedFluidTransfer> {
+    let mut bank = Tank::read(data)?;
+    let (one, mut carried) = carried_stack(held)?;
+    let dispense = mode(held) == 2;
+    let fluid = if dispense {
+        &carried.fluid
+    } else {
+        &bank.fluid
+    }
+    .clone();
+    let available = if dispense {
+        carried.amount
+    } else {
+        bank.amount
+    }
+    .min(BUCKET);
+    if available == 0 {
+        return None;
+    }
+    let settled = if dispense {
+        let moved = bank.exchange(&fluid, available, true);
+        moved > 0 && carried.exchange(&fluid, moved, false) == moved
+    } else {
+        let moved = carried.exchange(&fluid, available, true);
+        moved > 0 && bank.exchange(&fluid, moved, false) == moved
+    };
+    if !settled {
+        return None;
+    }
+    Some(super::LinkedFluidTransfer {
+        data: bank.encode()?,
+        item: encode(one, carried)?,
+        fluid,
+        insert: dispense,
+    })
+}
+
 fn transfer_endpoint(
     event: &UseBlock<'_>,
     before: &[u8],

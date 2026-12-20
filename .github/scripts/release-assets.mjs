@@ -123,6 +123,14 @@ async function checkRuntime({ text, transfer, files }, dir, tag, legacy, previou
   }
 }
 
+// A prerelease on the same core is older than the verified stable baseline.
+function newerCore(tag, stableTag) {
+  const parts = value => value.slice(1).split('-', 1)[0].split('.').map(part => BigInt(part));
+  const [next, base] = [parts(tag), parts(stableTag)];
+  const firstDifference = next.findIndex((part, index) => part !== base[index]);
+  return firstDifference !== -1 && next[firstDifference] > base[firstDifference];
+}
+
 // A stable input may predate companion and gzip support. Never relax the candidate checks.
 export async function inspectRelease(release, directory, previous) {
   const { id, tag_name: tag, draft, prerelease, assets } = release;
@@ -131,8 +139,9 @@ export async function inspectRelease(release, directory, previous) {
   if (previous) {
     check(draft || prerelease, 'Expected a draft or prerelease candidate');
     check(id !== previous.id && tag !== previous.tag, 'Candidate must differ from the previous release');
+    check(newerCore(tag, previous.tag), 'Candidate must be newer than the previous stable release');
   } else {
-    check(!draft && !prerelease, 'Expected the previous stable release');
+    check(!draft && !prerelease && !tag.includes('-'), 'Expected the previous stable release');
   }
 
   const dir = resolve(directory);

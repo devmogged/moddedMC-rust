@@ -1,0 +1,52 @@
+# The real 2.0.2 Underzealot takes eight animation ticks to strike after
+# starting either ordinary attack. Pull aggro with the actual Survival hit.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1039
+await-cmd 35 ^Test passed$ && execute if loaded 1032 150 1031
+cmd fill 1025 149 1027 1054 149 1036 minecraft:smooth_stone
+cmd fill 1026 150 1028 1053 155 1035 minecraft:air
+botstart delver
+await 30 \[bot\] joined as delver
+bot physics manual
+cmd gamemode survival delver
+cmd tp delver 1032.5 150 1029.75 0 0
+await 12 \[bot\] teleported to .*1032\.5.*1029\.75
+cmd tick freeze
+cmd summon alexscaves:underzealot 1032.5 150 1031.5 {Tags:["ambush_subject"],PersistenceRequired:1b}
+bot expect entity-within 6 minecraft:zombie near 1032.5 150 1031.5 within 0.3 count 1
+await 12 \[bot\] did: expect entity-within 6 minecraft:zombie
+cmd attribute @e[tag=ambush_subject,limit=1] minecraft:knockback_resistance base set 1
+bot attack minecraft:zombie 1032.5 150 1031.5
+await 12 \[bot\] did: attack minecraft:zombie
+await-cmd 8 data: 19(?:\.\d+)?f$ && data get entity @e[tag=ambush_subject,limit=1] Health
+cmd tick step 6
+wait 0.6
+await-cmd 8 data: 20(?:\.0)?f$ && data get entity delver Health
+cmd tick step 14
+wait 0.9
+await-cmd 8 data: (?:1[0-9]|[1-9])(?:\.\d+)?f$ && data get entity delver Health
+# The same released idle mechanic can re-emerge on the opposite side of an
+# impassable overhead-height partition. Only the far shelf and starting
+# pedestal are solid footholds within the release search band.
+cmd kill @e[tag=ambush_subject]
+cmd gamemode spectator delver
+cmd tp delver 1030.5 241 1031.5 0 0
+await 15 \[bot\] teleported to .*1030\.5.*241.*1031\.5
+cmd setblock 1032 239 1031 minecraft:stone
+cmd fill 1034 239 1028 1036 239 1034 minecraft:stone
+cmd fill 1033 230 1024 1033 253 1039 minecraft:stone
+cmd summon alexscaves:underzealot 1032.5 240 1031.5 {Tags:["burrow_subject"],PersistenceRequired:1b}
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1032.5 240 1031.5 if entity @e[tag=burrow_subject,distance=..0.35]
+cmd tick rate 60
+cmd tick unfreeze
+await 65 \[bot\] (?:entity )?sound: alexscaves:underzealot_dig
+await-cmd 65 ^Test passed\. Count: 1$ && execute if entity @e[tag=burrow_subject,x=1034,y=239,z=1028,dx=2,dy=3,dz=6]
+cmd tick rate 20
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

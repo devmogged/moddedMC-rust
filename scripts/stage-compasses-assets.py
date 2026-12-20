@@ -2,11 +2,25 @@
 import argparse
 import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
 def stage(nature: Path, explorer: Path, output: Path) -> None:
+    if output.resolve() in {nature.resolve(), explorer.resolve()}:
+        raise ValueError("Output must differ from the compass input JARs")
     output.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=output.parent, prefix=".compass-stage-", suffix=".tmp",
+                            delete=False) as staged:
+        temporary = Path(staged.name)
+    try:
+        write_pack(nature, explorer, temporary)
+        temporary.replace(output)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def write_pack(nature: Path, explorer: Path, output: Path) -> None:
     with ZipFile(output, "w", ZIP_DEFLATED) as pack:
         for namespace, release in (
             ("naturescompass", nature),

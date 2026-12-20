@@ -41,8 +41,10 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::mine_guardian::ID) => crate::mine_guardian::tick(world, mob),
         Some(crate::licowitch::ID) => crate::licowitch::tick(world, mob),
         Some(crate::candicorn::ID) => crate::candicorn::tick_ridden(world, mob),
-        Some(crate::underzealot::GLOOMOTH | crate::underzealot::VESPER) => {
-            crate::underzealot::tick_prey(world, mob)
+        Some(crate::underzealot::GLOOMOTH) => crate::underzealot::tick_prey(world, mob),
+        Some(crate::underzealot::VESPER) => {
+            crate::underzealot::tick_prey(world, mob);
+            crate::forlorn_spawns::maintain_vesper_roost(world, mob);
         }
         _ => {}
     }
@@ -59,6 +61,7 @@ pub(crate) fn move_control(
         crate::aquatic_life::RADGILL => crate::aquatic_goals::acid_move(world, mob, wanted),
         crate::aquatic_life::SWEETISH => crate::aquatic_goals::vertical_move(mob, wanted, 0.7, 10.),
         crate::deep_one_mage::ID => crate::deep_one_mage::move_control(mob, wanted),
+        crate::underzealot::VESPER => crate::forlorn_spawns::vesper_is_roosting(mob),
         crate::hullbreaker::ID => crate::aquatic_goals::vertical_move(mob, wanted, 0.7, 30.),
         crate::deep_one_combat::ID | crate::deep_one_knight::ID
             if mob.water_contact().is_some_and(|water| water.0) =>
