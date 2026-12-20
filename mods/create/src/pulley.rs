@@ -562,6 +562,7 @@ impl RopePulley {
             }
         }
         let transform = StructureTransform {
+            incline: None,
             anchor: below(pos, length + 1),
             axis: 1,
             angle: 0.0,
@@ -651,6 +652,7 @@ impl RopePulley {
 
     fn show(&mut self, world: World<'_>, pos: Pos) {
         let transform = StructureTransform {
+            incline: None,
             anchor: below(pos, 1),
             axis: 1,
             angle: 0.0,
