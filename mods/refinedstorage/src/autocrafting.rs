@@ -241,7 +241,7 @@ impl Installed {
             Self::Crafting(_) => "crafting",
             Self::Processing(_) => PROCESSING,
             Self::Stonecutter(_) => STONECUTTER,
-            Self::SmithingTable(_) => SMITHING_TABLE,
+            Self::SmithingTable(_) => "smithing_table",
         };
         data.insert(
             "mapping".into(),
