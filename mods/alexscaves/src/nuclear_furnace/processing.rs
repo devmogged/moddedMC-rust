@@ -57,7 +57,7 @@ const ACCESS: [Access; 9] = [
 ];
 
 type Stack = BTreeMap<String, Value>;
-type Slots = [Option<Stack>; 5];
+type Slots = [Option<Stack>; crate::release_layouts::NUCLEAR_FURNACE_SLOTS];
 
 #[derive(Deserialize, Serialize)]
 struct View {

@@ -2,3 +2,5 @@
 use moddedmc_api::services::create_value_settings::ScrollBoard;
 pub(crate) const CREATIVE_MOTOR_SCROLL: ScrollBoard =
     ScrollBoard::new("Speed", 16, false, true, Some(256));
+pub(crate) const MILLSTONE_INPUT_SLOTS: usize = 1;
+pub(crate) const MILLSTONE_OUTPUT_SLOTS: usize = 9;

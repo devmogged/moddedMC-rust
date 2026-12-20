@@ -1,0 +1,11 @@
+{
+  "constructor_widths": {
+    "NUCLEAR_FURNACE_SLOTS": {
+      "field": [
+        "com/github/alexmodguy/alexscaves/server/block/blockentity/NuclearFurnaceBlockEntity",
+        "items"
+      ],
+      "kind": "fixed_empty_list"
+    }
+  }
+}

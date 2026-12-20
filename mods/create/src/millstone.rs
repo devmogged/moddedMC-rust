@@ -17,10 +17,10 @@ use crate::{
     belt_inventory::{count, with_count},
     kinetics::{Kind, Kinetics},
     processing_recipes::{Process, RecipeBook},
+    release_layouts::{MILLSTONE_INPUT_SLOTS, MILLSTONE_OUTPUT_SLOTS},
 };
 
 pub const ID: &str = "create:millstone";
-const OUTPUT_SLOTS: usize = 9;
 const NO_RECIPE_RETRY: i32 = 100;
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -75,7 +75,7 @@ pub fn add_states(content: Content, states: &mut StateIds) {
 pub struct Millstone {
     timer: i32,
     input: Option<Value>,
-    output: [Option<Value>; OUTPUT_SLOTS],
+    output: [Option<Value>; MILLSTONE_OUTPUT_SLOTS],
     pending_output: Vec<Value>,
 }
 
@@ -138,7 +138,7 @@ impl InventoryData {
 
 impl Millstone {
     pub fn load(data: MillstoneData) -> Self {
-        let [input] = data.input_inventory.load();
+        let [input] = data.input_inventory.load::<MILLSTONE_INPUT_SLOTS>();
         Self {
             timer: data.timer,
             input,
