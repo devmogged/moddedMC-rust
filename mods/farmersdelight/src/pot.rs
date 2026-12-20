@@ -1698,14 +1698,19 @@ mod portable_serving_tests {
         fields.insert(DATA_KEY.into(), fastnbt::to_value(payload).unwrap());
         let original = pot.bytes().unwrap();
 
-        assert!(serve_portable(Stack::read(&original).unwrap(), "minecraft:glass_bottle").is_none());
+        assert!(
+            serve_portable(Stack::read(&original).unwrap(), "minecraft:glass_bottle").is_none()
+        );
         let (first, remainder) =
             serve_portable(Stack::read(&original).unwrap(), "minecraft:bowl").unwrap();
         let after_first = Stack::read(&remainder).unwrap();
         let left: PortableMeal =
             fastnbt::from_value(after_first.custom_field(DATA_KEY).unwrap()).unwrap();
         assert_eq!(left.meal.count, 1);
-        assert_eq!(after_first.custom_field("fixture_pot"), Some(&Value::Int(57)));
+        assert_eq!(
+            after_first.custom_field("fixture_pot"),
+            Some(&Value::Int(57))
+        );
 
         let (second, remainder) = serve_portable(after_first, "minecraft:bowl").unwrap();
         for serving in [first, second] {

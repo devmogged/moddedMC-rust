@@ -399,7 +399,10 @@ mod portion_order_tests {
             servings,
         };
         assert_eq!(max_servings(RICE_ROLL_MEDLEY), 8);
-        let order: Vec<_> = (1..=8).rev().map(|left| portion_item(feast(left))).collect();
+        let order: Vec<_> = (1..=8)
+            .rev()
+            .map(|left| portion_item(feast(left)))
+            .collect();
         assert_eq!(
             order,
             [
