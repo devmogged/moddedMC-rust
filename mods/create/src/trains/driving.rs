@@ -1325,6 +1325,17 @@ impl TrainRuntime {
                     }
                     return false;
                 }
+                // The save is available at boot before a distant player's
+                // chunks. No physical step can be tested there yet: keep the
+                // saved momentum, without loading chunks or attaching a rider.
+                if driver.player.is_none()
+                    && train
+                        .carriages
+                        .iter()
+                        .any(|carriage| state_at(world, carriage.transform().0.anchor).is_none())
+                {
+                    return true;
+                }
                 let keys = driver.keys(world).filter(|_| {
                     driver.remote.is_none()
                         || train
