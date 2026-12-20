@@ -33,9 +33,8 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
     // Only an explicitly attached, negotiated live field receives this mode. Names and item data never select it.
     private int liveConfirm = -1, awaiting;
     private String lastSent;
-    private boolean changed, ready = true;
-    private final com.google.common.util.concurrent.RateLimiter draftRate =
-            com.google.common.util.concurrent.RateLimiter.create(1.0);
+    private boolean changed, invalid, ready = true;
+    private com.google.common.util.concurrent.RateLimiter draftRate;
 
     NativeInventoryScreen(ChestMenu menu, Inventory inventory, Component title, NativeScreens.Message open) {
         this(menu, inventory, title, open, 0);
@@ -109,6 +108,7 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
         Integer confirm = update.live_confirm();
         if (confirm != null && confirm >= 0 && confirm < roles.length && (controls & (1L << confirm)) != 0) {
             liveConfirm = confirm;
+            if (draftRate == null) draftRate = com.google.common.util.concurrent.RateLimiter.create(1.0);
         }
         if (initialText == null && update.input() != null) {
             initialText = update.input();
@@ -130,7 +130,8 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
             textInput.setResponder(text -> {
                 changed = true;
                 ready = false;
-                textInput.setTextColor(positive(text) ? 0xffe0e0e0 : 0xffff5555);
+                invalid = !positive(text);
+                textInput.setTextColor(invalid ? 0xffff5555 : 0xffe0e0e0);
             });
             return;
         }
@@ -148,7 +149,7 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
 
     @Override protected void containerTick() {
         super.containerTick();
-        if (liveConfirm >= 0 && changed && awaiting == 0 && textInput != null && positive(textInput.getValue()) && draftRate.tryAcquire()) {
+        if (liveConfirm >= 0 && changed && awaiting == 0 && textInput != null && !invalid && draftRate.tryAcquire()) {
             changed = false;
             lastSent = textInput.getValue();
             awaiting = ++sequence;
@@ -160,7 +161,10 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
         if (current == token && revision == awaiting && liveConfirm >= 0 && textInput != null) {
             awaiting = 0;
             ready = accepted && !changed && textInput.getValue().equals(lastSent);
-            if (!ready && !changed) textInput.setTextColor(0xffff5555);
+            if (!ready && !changed) {
+                invalid = true;
+                textInput.setTextColor(0xffff5555);
+            }
         }
     }
 
@@ -189,6 +193,11 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
             }
         } else {
             extractDefaultBackground(graphics);
+        }
+        if (liveConfirm >= 0 && !ready) {
+            var confirm = menu.getSlot(liveConfirm);
+            int x = leftPos + confirm.x, y = topPos + confirm.y;
+            graphics.fill(x, y, x + 16, y + 16, 0x88737373);
         }
         if (state.progress() >= 0) {
             int x = leftPos + imageWidth - 58;
@@ -223,7 +232,7 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
                     0xff404040, false);
         }
         if (liveConfirm >= 0 && !ready) {
-            String pending = textInput != null && positive(textInput.getValue()) ? "Pending" : "Invalid";
+            String pending = invalid ? "Invalid" : "Pending";
             graphics.text(font, pending, imageWidth - 51, 18, 0xff505050, false);
         }
         if (textInput == null && !state.text().isEmpty()) {
