@@ -62,13 +62,19 @@ cmd execute if block 10 152 1 create:small_bogey[axis=x]
 expect ^Test passed$
 cmd setblock 10 153 1 create:controls[facing=east,open=false,waterlogged=false]
 cmd item replace entity TestClient hotbar.0 with create:super_glue
+client-step 15 wait_ticks {"ticks":10}
 client camera {"pos":[10.5,151,3.5],"yaw":180,"pitch":10}
 client look_at {"pos":[10.5,152.5,1.95]}
 client assert_result {"pointer":"/target/block_pos","equals":[10,152,1]}
 client-step 8 use {"ticks":1}
+tick 3
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client-step 12 wait_ticks {"ticks":7}
 client look_at {"pos":[10.5,153.5,1.95]}
 client assert_result {"pointer":"/target/block_pos","equals":[10,153,1]}
 client-step 8 use {"ticks":1}
+tick 4
 cmd execute if entity @e[type=minecraft:marker,x=10.5,y=152,z=1.5,distance=..0.25]
 expect ^Test passed\. Count: 1$
 cmd item replace entity TestClient hotbar.0 with minecraft:air
@@ -116,13 +122,19 @@ cmd item replace block 11 152 1 container.2 with minecraft:iron_ingot 5
 cmd execute if data block 11 152 1 Items[{Slot:0b,id:"minecraft:bamboo",count:1}] if data block 11 152 1 Items[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data block 11 152 1 Items[{Slot:2b,id:"minecraft:iron_ingot",count:5}]
 expect ^Test passed$
 cmd item replace entity TestClient hotbar.0 with create:super_glue
+client-step 15 wait_ticks {"ticks":10}
 client camera {"pos":[11.5,151,3.5],"yaw":180,"pitch":10}
 client look_at {"pos":[10.5,152.5,1.95]}
 client assert_result {"pointer":"/target/block_pos","equals":[10,152,1]}
 client-step 8 use {"ticks":1}
+tick 3
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client-step 12 wait_ticks {"ticks":7}
 client look_at {"pos":[11.5,153.5,1.95]}
 client assert_result {"pointer":"/target/block_pos","equals":[11,153,1]}
 client-step 8 use {"ticks":1}
+tick 4
 cmd execute if entity @e[type=minecraft:marker,x=11,y=152,z=1.5,distance=..0.25]
 expect ^Test passed\. Count: 1$
 cmd item replace entity TestClient hotbar.0 with minecraft:air
