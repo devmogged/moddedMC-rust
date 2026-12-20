@@ -1,0 +1,48 @@
+# The physical ignition click spends actual hand wear, and only closure
+# progress (not a live trigger or pending burst) survives a cold restart.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 0 -8 40 8
+await-cmd 45 ^Test passed$ && execute if loaded 10 150 0
+cmd fill 3 149 -6 21 149 6 minecraft:smooth_stone
+cmd fill 3 150 -6 21 157 6 minecraft:air
+cmd setblock 6 150 2 alexscaves:nuclear_siren[powered=false,waterlogged=false]
+cmd setblock 6 150 3 minecraft:comparator[facing=north]
+cmd setblock 6 150 4 minecraft:redstone_wire
+botstart witness
+await 24 \[bot\] joined as witness
+bot physics manual
+cmd gamemode survival witness
+cmd tp witness 8.5 150 0.5
+await 12 \[bot\] teleported to .*8\.5.*0\.5
+cmd summon alexscaves:nucleeper 10.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["cold_fuse"]}
+cmd item replace entity witness weapon.mainhand with minecraft:flint_and_steel
+await-cmd 4 ^Test passed$ && execute if data entity witness Inventory[{Slot:0b,id:"minecraft:flint_and_steel"}] if block 6 150 4 minecraft:redstone_wire[power=0]
+await 10 \[bot\] entity dimensions creeper .*0\.9800 3\.9500
+bot use-entity minecraft:creeper 10.5 150 0.5 main
+await 8 \[bot\] entity sound: alexscaves:nucleeper_charge
+await-cmd 8 ^Test passed$ && execute if data entity witness Inventory[{Slot:0b,id:"minecraft:flint_and_steel",components:{"minecraft:damage":1}}] if block 6 150 4 minecraft:redstone_wire[power=15]
+await-cmd 4 entity data: \[B; 0b, -?[1-9][0-9]*b, 0b, 0b, 0b\]$ && data get entity @e[tag=cold_fuse,limit=1] data."alexscaves:nucleeper"
+bot quit
+stop
+start
+await-cmd 40 ^Test passed$ && execute if loaded 10 150 0 if loaded 6 150 4
+botstart witness
+await 24 \[bot\] joined as witness
+bot physics manual
+cmd gamemode spectator witness
+cmd tp witness 9.5 152 0.5
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[tag=cold_fuse]
+await-cmd 8 entity data: \[B; 0b, -?[1-9][0-9]*b, 0b, 0b, 0b\]$ && data get entity @e[tag=cold_fuse,limit=1] data."alexscaves:nucleeper"
+await-cmd 8 ^Test passed$ && execute if block 6 150 4 minecraft:redstone_wire[power=0]
+# The earlier real activation is no longer live through the whole old fuse.
+wait 16
+await-cmd 8 ^Test passed$ && execute if entity @e[tag=cold_fuse] unless entity @e[type=alexscaves:nuclear_explosion] if block 6 150 4 minecraft:redstone_wire[power=0]
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

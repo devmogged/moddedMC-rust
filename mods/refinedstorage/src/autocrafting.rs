@@ -676,6 +676,7 @@ pub struct Autocrafter {
     pub patterns: Vec<MappedCard>,
     pub(crate) pattern_slots: Vec<u8>,
     pub(crate) hidden_from_manager: bool,
+    pub(crate) priority: i32,
     pub tasks: Vec<Task<Resource>>,
     pub redstone: Redstone,
     pub lock_mode: LockMode,
@@ -785,6 +786,7 @@ impl Autocrafter {
                 .iter()
                 .zip(&other.upgrades)
                 .all(|(a, b)| a.same_item(b))
+            && self.priority == other.priority
             && self.hidden_from_manager == other.hidden_from_manager
             && self.pattern_slots == other.pattern_slots
             && self.patterns.len() == other.patterns.len()
@@ -952,6 +954,11 @@ impl Autocrafter {
         let mut state = Self {
             patterns: Vec::new(),
             pattern_slots: Vec::new(),
+            priority: match saved.get("pri") {
+                None => 0,
+                Some(Value::Int(priority)) => *priority,
+                _ => return None,
+            },
             hidden_from_manager: matches!(saved.get("vaum"), Some(Value::Byte(0))),
             tasks,
             redstone,
@@ -1004,6 +1011,7 @@ impl Autocrafter {
             Value::Compound(Compound::from([
                 ("version".into(), Value::Int(VERSION)),
                 ("needsSignal".into(), Value::Byte(self.redstone.id())),
+                ("pri".into(), Value::Int(self.priority)),
                 ("patterns".into(), Value::List(patterns)),
                 (
                     "patternSlots".into(),

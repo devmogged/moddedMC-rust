@@ -1668,6 +1668,17 @@ fn guest_settings_edit(ctx: Context, tag: u64) -> bool {
 
 // These controls edit only the installed filter through its existing exact-stack
 // compare and read the active guest's own cursor; a ghost sample is never a debit.
+fn auto_cooking_control(tag: u64) -> bool {
+    matches!(tag, 527..=533 | 536)
+        || (processing::COOK_INPUT_GHOST..processing::COOK_FUEL_GHOST + 20).contains(&tag)
+}
+
+fn guest_cooking_edit(ctx: Context, tag: u64) -> bool {
+    ctx.parent.is_none()
+        && processing::cooking_page_kind(ctx.page).is_some()
+        && auto_cooking_control(tag)
+}
+
 fn guest_filter_edit(ctx: Context, tag: u64) -> bool {
     guest_filter_page(ctx.page) && (GHOST..FILTER_TARGET + PAGE_SIZE as u64).contains(&tag)
 }
@@ -3884,15 +3895,6 @@ fn open(
     let smelting_state = smelting_page
         .then(|| processing::Smelting::on_page(&bag, page))
         .flatten();
-    // Automatic cooking has additional filter/upgrade controls. Only share
-    // a manual station until those controls have their own actual guest path.
-    if guest_holder.is_some()
-        && smelting_state
-            .as_ref()
-            .is_some_and(|(_, s)| s.automatic.is_some())
-    {
-        return false;
-    }
     let tank_state =
         tank_slot.and_then(|index| tank::Tank::decode(bag.upgrades.get(index)?.as_deref()?));
     let battery_state = battery_slot
@@ -4540,11 +4542,6 @@ fn open(
                         "minecraft:smithing_table",
                     );
                 } else if parent.is_none()
-                    && (guest_holder.is_none()
-                        || raw
-                            .as_deref()
-                            .and_then(processing::basic_cooking_kind)
-                            .is_some())
                     && let Some(kind) = raw.as_deref().and_then(processing::slot_cooking_kind)
                     && raw
                         .as_deref()
@@ -4673,6 +4670,7 @@ fn open(
             if guest_navigation(ctx, control.tag, false).is_none()
                 && !guest_settings_edit(ctx, control.tag)
                 && !guest_filter_edit(ctx, control.tag)
+                && !guest_cooking_edit(ctx, control.tag)
                 && !guest_tank_exchange(ctx, control.tag)
             {
                 stacks[usize::from(control.slot)] = None;
@@ -4682,6 +4680,7 @@ fn open(
             guest_navigation(ctx, control.tag, false).is_some()
                 || guest_settings_edit(ctx, control.tag)
                 || guest_filter_edit(ctx, control.tag)
+                || guest_cooking_edit(ctx, control.tag)
                 || guest_tank_exchange(ctx, control.tag)
         });
     } else if ctx.settings_page().is_some()
@@ -5205,6 +5204,11 @@ fn open(
         && previous.page == page
         && let Some(index) = processing::recipe_index(page)
             .or_else(|| previous.guest_holder.and_then(|_| tank::index(page)))
+            .or_else(|| {
+                previous.guest_holder?;
+                let (index, station) = smelting_state.as_ref()?;
+                station.automatic.as_ref().map(|_| *index)
+            })
     {
         next.context.menu = previous.menu;
         if next.context != previous {
@@ -5472,7 +5476,9 @@ fn action(event: Action<'_>) {
                     .is_some_and(|p| p.name() == event.player.name())
                 && authorized_context(event.world, e, ctx)
                 && ctx.guest_holder.is_none_or(|holder| {
-                    !(guest_filter_edit(ctx, event.tag) || guest_settings_edit(ctx, event.tag))
+                    !(guest_filter_edit(ctx, event.tag)
+                        || guest_cooking_edit(ctx, event.tag)
+                        || guest_settings_edit(ctx, event.tag))
                         || guest_write_allowed(event.world, e, ctx, holder)
                 })
         })
@@ -5523,6 +5529,10 @@ fn action(event: Action<'_>) {
                     },
                 );
             }
+        } else if let Some(kind) = processing::cooking_page_kind(ctx.page)
+            && guest_cooking_edit(ctx, event.tag)
+        {
+            edit_auto_cooking(&event, ctx, kind);
         } else if let Some(slot) = ctx.filter_slot()
             && guest_filter_edit(ctx, event.tag)
         {
@@ -5840,9 +5850,7 @@ fn action(event: Action<'_>) {
         return;
     }
     if let Some(kind) = processing::cooking_page_kind(ctx.page)
-        && ((527..=536).contains(&event.tag)
-            || (processing::COOK_INPUT_GHOST..processing::COOK_FUEL_GHOST + 20)
-                .contains(&event.tag))
+        && auto_cooking_control(event.tag)
     {
         edit_auto_cooking(&event, ctx, kind);
         return;
@@ -6126,6 +6134,19 @@ fn edit_auto_cooking(event: &Action<'_>, ctx: Context, kind: crafting::CookingKi
     let Some((index, mut state)) = processing::Smelting::on_page(bag, ctx.page) else {
         return;
     };
+    // Only edit the installed station shown in this guest's live menu. Passive
+    // work refreshes the view's bag snapshot alongside the physical station.
+    if ctx.guest_holder.is_some()
+        && !ACTIVE.lock().ok().is_some_and(|views| {
+            views
+                .get(&ctx.root().0)
+                .filter(|v| v.context == ctx)
+                .and_then(|v| v.bag.as_ref()?.upgrades.get(index))
+                .is_some_and(|raw| same_stack(raw, &bag.upgrades[index]))
+        })
+    {
+        return;
+    }
     let Some(auto) = state.automatic.as_mut() else {
         return;
     };
@@ -6511,7 +6532,7 @@ fn queue(world: World<'_>, owner: Owner, request: OpenRequest) {
     }
 }
 /// Passive work is driven by the carrier, not by the player looking at the
-/// menu. Only an actual manual cooking screen projects this foreign result.
+/// menu. An admitted guest receives updates for the actual worn cooking screen.
 fn cooking_view_of(ctx: Context, carrier: Owner) -> bool {
     match ctx.guest_holder {
         Some(wearer) => wearer == carrier && processing::cooking_page_kind(ctx.page).is_some(),
