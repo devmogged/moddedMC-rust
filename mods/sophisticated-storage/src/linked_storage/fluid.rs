@@ -194,17 +194,47 @@ pub(crate) fn tier_tank(
         return Some(tiers::Attempt::NotApplied);
     }
     let mut view = FluidView::load(event.world, pos, &cell.nbt)?;
-    if !view.is_primary() {
+    // A hit anywhere on the primary column buys the entire member. A remote
+    // endpoint of the same bank never buys a cheaper local tier.
+    if view.marker.group != view.marker.member {
         return Some(tiers::Attempt::NotApplied);
     }
     let bank = view.archive.banks.get_mut(&view.marker.group)?;
-    let upgraded = tanks::linked_tier(cell, bank.profile, &bank.data, kit)?;
+    let ep = bank.endpoints.get(&view.marker.member)?;
+    let cells = if ep.height == 1 {
+        vec![(pos, cell.clone())]
+    } else {
+        placed_column_cells(event.world, pos, cell, view.marker, bank.profile, ep)?
+    };
+    let target_state = tanks::upgraded_tank_state(kit, cell.state)?;
+    let cost = i32::from(ep.height);
+    let offered = match held.get("count") {
+        None => 1,
+        Some(Value::Int(n)) if *n > 0 => *n,
+        _ => return None,
+    };
+    if offered < cost {
+        return Some(tiers::insufficient(held, cost));
+    }
     let slot = if event.main_hand {
         actor.player_selected_slot()?
     } else {
         40
     };
-    let next_hand = tiers::paid_hand(raw, held.clone(), 1, event.creative)?;
+    let next_hand = tiers::paid_hand(raw, held.clone(), cost, event.creative)?;
+    let upgraded = tanks::linked_tier(&cells, bank.profile, &bank.data, target_state, kit)?;
+    let edits = cells
+        .iter()
+        .zip(&upgraded.cells)
+        .map(|((p, saved), (state, shell))| block_output::CellEdit {
+            position: *p,
+            state: saved.state,
+            incarnation: saved.incarnation,
+            expected: Some(&saved.nbt),
+            replacement_state: *state,
+            replacement: Some(shell),
+        })
+        .collect::<Vec<_>>();
     bank.profile = upgraded.id;
     bank.data = upgraded.data;
     let after = view.archive.encode()?;
@@ -218,14 +248,7 @@ pub(crate) fn tier_tank(
                 expected: raw,
                 replacement: &next_hand,
             }],
-            &[block_output::CellEdit {
-                position: pos,
-                state: cell.state,
-                incarnation: cell.incarnation,
-                expected: Some(&cell.nbt),
-                replacement_state: upgraded.state,
-                replacement: Some(&upgraded.shell),
-            }],
+            &edits,
             Some(view.edit(&after)),
         );
     if !committed {
