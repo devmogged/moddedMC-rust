@@ -1332,7 +1332,8 @@ mod archive_bucket_receipt_tests {
         };
         let cell = Edit {
             target: Target::BucketCell {
-                dimension: "minecraft:overworld".into(),
+                // Journal keys are relative save folders; the Overworld is the root.
+                dimension: String::new(),
                 pos,
             },
             before: image(BlockStateId::AIR),
@@ -1340,6 +1341,28 @@ mod archive_bucket_receipt_tests {
         };
         let id = uuid::Uuid::new_v4();
         let receipt = |edits| super::super::Transfer { id, edits };
+        let wrong_folder = Edit {
+            target: Target::BucketCell {
+                dimension: "minecraft:overworld".into(),
+                pos,
+            },
+            ..cell.clone()
+        };
+        assert!(
+            receipt(vec![funds.clone(), wrong_folder])
+                .encode()
+                .is_none()
+        );
+        let empty = Edit {
+            before: Some(Vec::new()),
+            ..funds.clone()
+        };
+        assert!(receipt(vec![empty, cell.clone()]).encode().is_none());
+        let no_debit = Edit {
+            after: funds.before.clone(),
+            ..funds.clone()
+        };
+        assert!(receipt(vec![no_debit, cell.clone()]).encode().is_none());
         let data = receipt(vec![funds.clone(), cell.clone()])
             .encode()
             .ok_or("valid paired bucket receipt")?;
