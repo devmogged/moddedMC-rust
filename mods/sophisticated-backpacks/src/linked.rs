@@ -532,7 +532,10 @@ mod clear_stack_regression {
         fields.insert(
             "components".into(),
             Value::Compound(HashMap::from([
-                ("minecraft:custom_name".into(), Value::String("Survey".into())),
+                (
+                    "minecraft:custom_name".into(),
+                    Value::String("Survey".into()),
+                ),
                 (
                     "minecraft:lore".into(),
                     Value::List(vec![Value::String("Keep this line".into())]),
@@ -576,6 +579,9 @@ mod clear_stack_regression {
         );
         let placed_storage = from_fields(fields);
         assert_eq!(linker(&placed_storage), Some(Linker::PlacedStorage));
-        assert_eq!(custom_data(&clear_one(&placed_storage)), Some(HashMap::new()));
+        assert_eq!(
+            custom_data(&clear_one(&placed_storage)),
+            Some(HashMap::new())
+        );
     }
 }
