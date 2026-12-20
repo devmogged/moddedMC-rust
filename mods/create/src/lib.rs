@@ -123,6 +123,7 @@ mod release_machine_recipes;
 mod release_saved_fields;
 mod release_settings;
 mod release_stress;
+mod release_tool_properties;
 mod sequenced_gearshift;
 mod server_settings;
 mod signal_displays;
@@ -291,38 +292,6 @@ const RELAYS: [(&str, &str, Relay); 3] = [
 
 /// `axis=` blockstate rotations Create's `axisBlock` generator writes: x, y, z.
 const AXIS_ROTATIONS: [(i16, i16); 3] = [(90, 90), (0, 0), (90, 180)];
-
-fn stack_after_damage(
-    stack: &moddedmc_api::interaction::Stack<'_>,
-    durability: i32,
-) -> Option<Vec<u8>> {
-    use fastnbt::Value;
-    let mut data = fastnbt::from_bytes::<HashMap<String, Value>>(&stack.read()?).ok()?;
-    if !wear_stack(&mut data, durability)? {
-        return Some(Vec::new());
-    }
-    fastnbt::to_bytes(&data).ok()
-}
-
-fn wear_stack(data: &mut HashMap<String, fastnbt::Value>, durability: i32) -> Option<bool> {
-    use fastnbt::Value;
-    let Value::Compound(components) = data
-        .entry("components".into())
-        .or_insert_with(|| Value::Compound(HashMap::new()))
-    else {
-        return None;
-    };
-    let damage = match components.get("minecraft:damage") {
-        Some(Value::Int(damage)) => damage.saturating_add(1),
-        _ => 1,
-    };
-    if damage >= durability {
-        return Some(false);
-    }
-    components.insert("minecraft:max_damage".into(), Value::Int(durability));
-    components.insert("minecraft:damage".into(), Value::Int(damage));
-    Some(true)
-}
 
 struct Create;
 

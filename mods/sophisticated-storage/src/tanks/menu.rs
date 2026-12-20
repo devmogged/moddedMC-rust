@@ -16,11 +16,13 @@ const SETTINGS_SLOT: usize = 17;
 pub(crate) const GAUGE_TAG: u64 = 1 << 63;
 
 fn access(view: View) -> [Access; SLOTS] {
-    let mut slots = [Access {
-        take: false,
-        insert: false,
-    }; SLOTS];
+    let mut slots = queue_access();
     slots[view.upgrade_range()].fill(STORAGE_ACCESS);
+    slots
+}
+
+fn queue_access() -> [Access; SLOTS] {
+    let mut slots = READ_ONLY;
     for (lane, slot) in slots[queue::SLOTS].iter_mut().enumerate() {
         *slot = Access {
             take: true,
@@ -84,6 +86,14 @@ pub(crate) fn visible_view(world: World<'_>, pos: Pos) -> Option<View> {
 
 fn linked_slots(tank: &Tank) -> Option<Vec<Option<Vec<u8>>>> {
     let mut stacks = vec![None; SLOTS];
+    for (slot, item) in stacks[queue::SLOTS]
+        .iter_mut()
+        .zip(queue::read(&tank.data)?)
+    {
+        if let Some(item) = item {
+            *slot = Some(fastnbt::to_bytes(&item).ok()?);
+        }
+    }
     stacks[FLUID_SLOT] = Some(gauge_stack(
         &tank.fluid,
         tank.amount,
@@ -107,7 +117,7 @@ pub(crate) fn open_linked(world: World<'_>, player: &Player<'_>, pos: Pos) -> Op
             tank.tier.name,
             ManagedSlots {
                 world,
-                access: &READ_ONLY,
+                access: &queue_access(),
                 controls: &[Control {
                     slot: FLUID_SLOT as u8,
                     tag: pages::pack_position(pos) ^ GAUGE_TAG,
@@ -300,13 +310,16 @@ pub(crate) fn refresh(world: World<'_>, position: Pos) {
         let Some(stacks) = linked_slots(&tank) else {
             return;
         };
-        if !api.menus.mutate(world, menu, id, &READ_ONLY, &stacks, || {
-            world.entity_snapshot(position).is_some_and(|now| {
-                now.state == cell.state
-                    && now.incarnation == cell.incarnation
-                    && now.nbt == cell.nbt
-            }) && bank.current(world)
-        }) {
+        if !api
+            .menus
+            .mutate(world, menu, id, &queue_access(), &stacks, || {
+                world.entity_snapshot(position).is_some_and(|now| {
+                    now.state == cell.state
+                        && now.incarnation == cell.incarnation
+                        && now.nbt == cell.nbt
+                }) && bank.current(world)
+            })
+        {
             pages::schedule_refresh(world, position);
         }
         return;
@@ -338,9 +351,85 @@ pub(crate) fn refresh(world: World<'_>, position: Pos) {
     }
 }
 
+fn queue_change<'a>(
+    queued: &mut queue::Queue,
+    contents: (&str, u32),
+    edits: impl Iterator<Item = (Option<&'a [u8]>, Option<&'a [u8]>)>,
+) -> Option<()> {
+    let stack = |raw: Option<&[u8]>| match raw {
+        None => Some(None),
+        Some(raw) => decode_stack(raw).map(Some),
+    };
+    for (lane, (old, new)) in edits.enumerate() {
+        let old = stack(old)?;
+        let new = stack(new)?;
+        if queued.get(lane)? != &old
+            || !queue::valid_change(contents, lane, old.as_ref(), new.as_ref())
+        {
+            return None;
+        }
+        queued[lane] = new;
+    }
+    Some(())
+}
+
+fn change_linked(
+    event: &mut ManagedChange<'_>,
+    view: View,
+    cell: &EntitySnapshot,
+    mut bank: FluidView,
+    mut tank: Tank,
+) -> Option<()> {
+    let world = event.change.world;
+    let allowed = moddedmc_api::entities::require().ok()?.with_entity_uuid(
+        world,
+        event.change.player_uuid,
+        |here, actor| {
+            here.id() == world.id()
+                && actor.may_build()
+                && actor.as_player().is_some_and(|p| view.reachable(&p))
+                && mobs::require().ok().and_then(|m| m.game_mode(actor)) == Some(0)
+        },
+    )?;
+    if !allowed {
+        return None;
+    }
+    // Only the four queue slots are editable; upgrades, gauge and controls are not.
+    if event
+        .change
+        .before_slots()?
+        .zip(event.change.slots())
+        .enumerate()
+        .any(|(slot, (a, b))| !queue::SLOTS.contains(&slot) && a != b)
+    {
+        return None;
+    }
+    let mut queued = queue::read(&tank.data)?;
+    let edits = event
+        .change
+        .before_slots()?
+        .zip(event.change.slots())
+        .skip(queue::SLOTS.start)
+        .take(queue::SLOTS.len());
+    queue_change(&mut queued, (&tank.fluid, tank.amount), edits)?;
+    queue::write(&mut tank.data, queued);
+    let after = bank.stage(tank.encode()?)?;
+    if !event.commit_external(|| bank.compare_shell(world, view.position, cell, &after)) {
+        return None;
+    }
+    bank.refresh(world);
+    Some(())
+}
+
 pub(crate) fn change(mut event: ManagedChange<'_>, view: View) {
     let world = event.change.world;
     if event.change.inventory != view.menu_id() || event.change.slots().len() != SLOTS {
+        return;
+    }
+    if let Some((cell, bank, tank, current)) = linked_display(world, view.position) {
+        if current == view {
+            let _ = change_linked(&mut event, view, &cell, bank, tank);
+        }
         return;
     }
     let Some((current, saved, mut data)) = upgrade_view(world, view.position) else {
@@ -383,25 +472,11 @@ pub(crate) fn change(mut event: ManagedChange<'_>, view: View) {
         .skip(queue::SLOTS.start - count)
         .zip(event.change.slots().skip(queue::SLOTS.start))
         .take(4);
-    for (lane, (old, next)) in edits.enumerate() {
-        let old = match old {
-            Some(raw) => match decode_stack(raw) {
-                Some(item) => Some(item),
-                None => return,
-            },
-            None => None,
-        };
-        let next = match next {
-            Some(raw) => match decode_stack(raw) {
-                Some(item) => Some(item),
-                None => return,
-            },
-            None => None,
-        };
-        if queued[lane] != old || !queue::valid_change(&column, lane, old.as_ref(), next.as_ref()) {
-            return;
-        }
-        queued[lane] = next;
+    let Some((fluid, amount, _)) = column.total() else {
+        return;
+    };
+    if queue_change(&mut queued, (fluid, amount), edits).is_none() {
+        return;
     }
     queue::write(&mut data, queued);
     stack_upgrades::write_slots(&mut data, after);
