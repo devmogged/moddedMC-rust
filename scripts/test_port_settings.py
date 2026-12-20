@@ -75,6 +75,36 @@ class StressRegistrationsTest(unittest.TestCase):
             with self.subTest(body=body), self.assertRaises(ValueError):
                 read(body)
 
+    def test_nested_helper_binds_only_its_real_returned_builder(self):
+        import port_registrate as r
+        head, helper = "fixture/Registry", "fixture/Shared"
+        bb = f"L{r.BLOCK_BUILDER};"
+        operator = f"L{r.API}/util/nullness/NonNullUnaryOperator;"
+        function = f"L{r.API}/util/nullness/NonNullFunction;"
+        ctor = ("LAMBDA","apply","()"+function,"CONSTRUCTOR","fixture/Press","<init>","()V")
+        factory = (helper,"modelled","()"+operator)
+        callback = (helper,"apply",f"({bb}){bb}")
+        nested = (helper,"shared",f"({bb}){bb}")
+        room = { (head,"<clinit>","()V"): [
+            ("STATIC",),("STRING","press"),ctor,("INVOKEVIRTUAL",r.REGISTRATE,"block",
+             f"(Ljava/lang/String;{function}){bb}"),("INVOKESTATIC",*factory),r.BLOCK_TRANSFORM,
+            ("CHECKCAST",r.BLOCK_BUILDER),r.BLOCK_REGISTER,("PUTSTATIC",head,"PRESS",r.BLOCK_ENTRY),("RETURN",)],
+            factory:[("STATIC",),("LAMBDA","apply","()"+operator,"STATIC",*callback),("ARETURN",)],
+            callback:[("STATIC",),("LOAD","0"),("INVOKESTATIC",*nested),("ARETURN",)]}
+        rule = {"owner":head,"source":"create_settings","helpers":{helper:["modelled"]},"blocks":["press"]}
+        zero = ("INVOKESTATIC",r.STRESS_SETTINGS,"setNoImpact","()"+operator)
+        def read(body):
+            room[nested]=[("STATIC",),*body,("ARETURN",)]
+            return r.stress_rows(room,rule)
+        ok = [("LOAD","0"),zero,r.BLOCK_TRANSFORM,("CHECKCAST",r.BLOCK_BUILDER)]
+        self.assertEqual(read(ok),{"press":("impact",0.0)})
+        for ops in [[("GOTO","20"),*ok], [*ok,("LOAD","0")],
+                    [("LOAD","0"),("POP",),("GETSTATIC",head,"OTHER",bb),*ok[1:]],
+                    [("LOAD","0"),("INVOKESTATIC",*nested)],
+                    [("LOAD","0"),("INVOKESTATIC",helper,"replace",f"({bb}){bb}"),*ok[1:]]]:
+            with self.subTest(ops=ops), self.assertRaises(ValueError):
+                read(ops)
+
     def test_supplier_preserves_own_field_and_float_divisor(self):
         import port_registrate as r
         owner, machine = "fixtures/Blocks", "fixtures/Mill"

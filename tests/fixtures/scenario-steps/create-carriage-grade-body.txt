@@ -26,3 +26,7 @@ bot input none
 cmd tag @e[type=minecraft:block_display,x=2450.5,y=101.5,z=2449.5,distance=..0.13,nbt={transformation:{translation:[4.5f,0.5f,1.5f]}}] add rear_grade_dropper
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:block_display,tag=rear_grade_dropper]
 await-cmd 8 entity data: -?0(?:\.0+)?f$ && data get entity @e[type=minecraft:block_display,tag=rear_grade_dropper,limit=1] transformation.left_rotation[2]
+cmd tag @e[type=minecraft:item_display,x=2450.5,y=100,z=2449.5,distance=..0.25,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] add front_truck_frame
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,tag=front_truck_frame]
+cmd tag @e[type=minecraft:item_display,x=2454.5,y=100,z=2449.5,distance=..0.25,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] add trailing_truck_frame
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,tag=trailing_truck_frame]

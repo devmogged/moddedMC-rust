@@ -201,6 +201,7 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     set_flight_control,
     move_control_has_wanted,
     set_climbing,
+    random_ground_away,
 };
 
 unsafe extern "C" fn request_jump(raw: EntityRef) -> bool {
@@ -3417,6 +3418,40 @@ unsafe extern "C" fn random_ground_position(
     });
     let Some(target) = target else { return false };
     *out = Vec3([target.x, target.y, target.z]);
+    true
+}
+
+unsafe extern "C" fn random_ground_away(
+    raw: EntityRef,
+    horizontal: i32,
+    vertical: i32,
+    avoid: Vec3,
+    out: *mut Vec3,
+) -> bool {
+    if !(0..=64).contains(&horizontal)
+        || !(0..=64).contains(&vertical)
+        || !avoid
+            .0
+            .into_iter()
+            .all(|n| n.is_finite() && n.abs() <= 30_000_000.)
+    {
+        return false;
+    }
+    // SAFETY: the caller borrows the mob and output for this call.
+    let (Some(mob), Some(out)) = (unsafe { mob(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let [x, y, z] = avoid.0;
+    let Some(pos) =
+        default_random_pos::get_pos_away(mob, horizontal, vertical, Vector3::new(x, y, z))
+    else {
+        return false;
+    };
+    let world = mob.get_entity().world.load();
+    if !world.is_loaded(&BlockPos::floored_v(pos)) {
+        return false;
+    }
+    *out = Vec3([pos.x, pos.y, pos.z]);
     true
 }
 

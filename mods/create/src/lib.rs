@@ -1442,6 +1442,22 @@ impl StateIds {
         self.by_id.get(&state)?.kind
     }
 
+    fn refresh_impact(&self, kinetics: &mut Kinetics, event: &content::ContentEvent) {
+        if matches!(event.reason, content::UNLOADED | content::NEIGHBOR_CHANGED) {
+            return;
+        }
+        if let Some(new) = self.by_id.get(&event.state)
+            && new.kind.is_some()
+            && (event.reason == content::LOADED
+                || self
+                    .by_id
+                    .get(&event.previous)
+                    .is_none_or(|old| old.block != new.block))
+        {
+            kinetics.set_registered_impact(event.position, new.block);
+        }
+    }
+
     /// A content or recorded vanilla state by exact selector.
     fn lookup(&self, selector: &str) -> Option<u32> {
         self.by_selector
@@ -2918,6 +2934,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                     }
                 },
             }
+            states.refresh_impact(kinetics, event);
         }
         for (pos, uuid) in std::mem::take(&mut kinetics.machine_placers) {
             if let Some(be) = kinetics.get_mut(pos) {

@@ -236,6 +236,10 @@ def registered_block_chains(methods, owner, requested, *, namespace=None):
         name = class_init[i-2][1]
         if namespace is not None:
             holder = class_init[i-3] if i >= 3 else ()
+            if (i >= 5 and holder == ("INVOKEVIRTUAL",REGISTRATE,"setTooltipModifierFactory",
+                                      f"(Ljava/util/function/Function;)L{REGISTRATE};")
+                    and class_init[i-4][:3] == ("LAMBDA","apply","()Ljava/util/function/Function;")):
+                holder = class_init[i-5]
             if holder[:1] != ("GETSTATIC",) or holder[-1] != "L"+REGISTRATE+";":
                 raise ValueError("missing material registry owner: " + name)
             if holder not in registry_ids:
@@ -250,6 +254,26 @@ def registered_block_chains(methods, owner, requested, *, namespace=None):
                 or class_init[end][3] != BLOCK_ENTRY or name in rows):
             raise ValueError("ambiguous block registration: " + name)
         segments = class_init[i+1:end]
+        presentation = {
+            ("INVOKEVIRTUAL", BLOCK_BUILDER, "lang", f"(Ljava/lang/String;)L{BLOCK_BUILDER};"),
+            ("INVOKEVIRTUAL", BLOCK_BUILDER, "clientExtension", f"(L{API}/util/nullness/NonNullSupplier;)L{BLOCK_BUILDER};"),
+            ("INVOKEVIRTUAL", BUILDER, "model", f"(L{API}/util/nullness/NonNullBiConsumer;)L{BUILDER};"),
+        }
+        presentation.add(("INVOKEVIRTUAL", BLOCK_BUILDER, "onRegisterAfter",
+                          f"(Lnet/minecraft/resources/ResourceKey;L{API}/util/nullness/NonNullConsumer;)L{API}/builders/Builder;"))
+        # javac emits this canonical null-check before a bound supplier; it
+        # consumes only the duplicated capture, never the underlying builder.
+        null_check = [("DUP",),("INVOKESTATIC","java/util/Objects","requireNonNull",
+                               "(Ljava/lang/Object;)Ljava/lang/Object;"),("POP",)]
+        capture_checks = {i for j in range(1,len(segments)-3) if segments[j:j+3] == null_check
+                          and segments[j-1][0] == "GETSTATIC" and segments[j+3][:2] == ("LAMBDA","get")
+                          for i in range(j,j+3)}
+        segments = [t for j,t in enumerate(segments) if j not in capture_checks]
+        lang = ("INVOKEVIRTUAL", BLOCK_BUILDER, "lang", f"(Ljava/lang/String;)L{BLOCK_BUILDER};")
+        # The compact class reader hides arbitrary localized text. It is not a
+        # literal block ID or a stress argument; admit it only as the lang argument.
+        segments = [("STRING", "") if t == ("TEXT",) and segments[j+1:j+2] == [lang] else t
+                    for j,t in enumerate(segments)]
         if any(t == block or t[0] not in {"INVOKEVIRTUAL", "INVOKESTATIC", "CHECKCAST", "LAMBDA", "INT", "DOUBLE",
                                             "DUP", "GETSTATIC", "ARRAY", "GETFIELD", "AASTORE", "NEW", "INVOKESPECIAL",
                                             "STRING", "ACONST_NULL"} for t in segments):
@@ -262,6 +286,7 @@ def registered_block_chains(methods, owner, requested, *, namespace=None):
             if (t[0] == "NEW" and "L" + t[1] + ";" in builder_types
                     or len(t) == 4 and t[0] in ("GETFIELD", "GETSTATIC") and t[3] in builder_types
                     or len(t) == 4 and t[0].startswith("INVOKE") and t[3].partition(")")[2] in builder_types
+                    and t not in presentation
                     and not (t[0] == "INVOKEVIRTUAL" and t[1] in (BLOCK_BUILDER, BUILDER)
                              and t[2] in ("transform","item","addLayer","blockstate","initialProperties",
                                           "onRegister","properties","simpleItem","tag"))):
@@ -272,6 +297,78 @@ def registered_block_chains(methods, owner, requested, *, namespace=None):
     return rows
 
 
+def helper_chain(methods, key, helpers, seen=()):
+    """Follow a returned typed builder operator, preserving its one incoming BlockBuilder.
+
+    The builder is neither duplicated, replaced nor conditionally applied. Constructor
+    state/model decoration can vary before it is loaded; no jump can skip its use.
+    """
+    block = f"L{BLOCK_BUILDER};"
+    code = methods.get(key, [])
+    if (key in seen or len(seen) >= 6 or not code or code[0] != ("STATIC",)
+            or code[-1] != ("ARETURN",)):
+        raise ValueError("review kinetic helper return: " + key[1])
+    if key[2].endswith(f")L{API}/util/nullness/NonNullUnaryOperator;"):
+        callback = code[-2]
+        if (not all(t[0] == "LOAD" for t in code[1:-2])
+                or callback[:2] != ("LAMBDA", "apply") or callback[3:5] != ("STATIC", key[0])
+                or not callback[-1].endswith(f"{block}){block}")):
+            raise ValueError("review returned kinetic operator: " + key[1])
+        return helper_chain(methods, callback[4:], helpers, seen + (key,))
+
+    # These reviewed block-builder helpers take references and single-slot primitive
+    # captures only. Do not mistake the second JVM local of a wide value for a builder.
+    args, _, returned = key[2][1:].partition(")")
+    args = re.findall(r"\[*L[^;]+;|\[*[BCDFIJSZ]", args)
+    if returned != block or args.count(block) != 1 or "D" in args or "J" in args:
+        raise ValueError("review projected kinetic receiver: " + key[1])
+    receiver = ("LOAD", str(args.index(block)))
+    if code.count(receiver) != 1:
+        raise ValueError("review aliased kinetic receiver: " + key[1])
+    seed = code.index(receiver)
+    # Java instruction offsets in this compact stream omit the STATIC marker.
+    for i,t in enumerate(code[1:seed],1):
+        if ((t[0] in ("IFEQ", "GOTO") and i <= int(t[1])+1 <= seed)
+                or t[0] in ("LOAD","STORE","STRING","TEXT","CONCAT")
+                or t == ("INVOKEVIRTUAL","java/lang/String","equals","(Ljava/lang/Object;)Z")):
+            continue
+        raise ValueError("review conditional kinetic receiver: " + key[1])
+
+    chain, data = [], f"{CREATE.rsplit('/',1)[0]}/foundation/data/"
+    for i,t in enumerate(code[seed+1:-1],seed+1):
+        if t[0] in ("LOAD","LAMBDA","INT","STRING","DOUBLE","CONCAT","AASTORE","ARRAY"):
+            chain.append(t)
+            continue
+        if t[0] == "DUP" and i and code[i-1][0] in ("ARRAY","AASTORE","NEW"):
+            continue
+        if t[0] == "NEW" and t[1].endswith("Generator") and t[1].startswith("com/simibubi/create/"):
+            continue
+        if t[0] == "INVOKESPECIAL" and t[2] == "<init>" and t[1].endswith("Generator"):
+            continue
+        if t == ("CHECKCAST", BLOCK_BUILDER) and code[i-1][:2] in (
+                ("INVOKEVIRTUAL",BLOCK_BUILDER), ("INVOKEVIRTUAL",BUILDER)):
+            continue
+        if t[0] == "INVOKEVIRTUAL" and (
+                t[1] == BLOCK_BUILDER and t[2] in ("initialProperties","properties","blockstate","loot",
+                                                     "addLayer","transform","onRegister","item")
+                or t[1] == BUILDER and t[2] in ("transform","model","build")
+                or t[2:] == ("getSerializedName","()Ljava/lang/String;")):
+            chain.append(t)
+            continue
+        if t[0] == "INVOKESTATIC":
+            if t[1] in helpers and t[3].startswith("("+block) and t[3].endswith(")"+block):
+                chain.extend(helper_chain(methods,t[1:],helpers,seen+(key,)))
+                continue
+            if (t[1] == STRESS_SETTINGS or (t[1],t[2]) in {
+                    (data+"TagGen","pickaxeOnly"),(data+"ModelGen","customItemModel"),
+                    (data+"AssetLookup","customBlockItemModel"),(REGISTRATE,"connectedTextures"),
+                    (REGISTRATE,"casingConnectivity")}):
+                chain.append(t)
+                continue
+        raise ValueError("review non-fluent kinetic helper: " + key[1])
+    return chain
+
+
 def stress_rows(methods, policy):
     """Read direct Registrate block builders, not constants elsewhere in a registry class."""
     owner, dialect = policy["owner"], policy["source"]
@@ -279,9 +376,18 @@ def stress_rows(methods, policy):
         raise ValueError("unknown kinetic provider")
     hook = ("INVOKEVIRTUAL", BLOCK_BUILDER, "onRegister", f"(L{API}/util/nullness/NonNullConsumer;)L{API}/builders/Builder;")
     rows = {}
-    for name, (factory, segments) in registered_block_chains(methods, owner, policy["blocks"]).items():
+    for name, (factory, segments) in registered_block_chains(methods, owner, policy["blocks"], namespace=policy.get("namespace")).items():
         found = []
         literal_owner = STRESS_SETTINGS if dialect == "create_settings" else owner
+        helpers = policy.get("helpers",{})
+        if helpers:
+            projected = []
+            for i,t in enumerate(segments):
+                if t[:1] == ("INVOKESTATIC",) and t[2] in helpers.get(t[1],()) and segments[i+1:i+2] == [BLOCK_TRANSFORM]:
+                    projected.extend(helper_chain(methods,t[1:],helpers))
+                else:
+                    projected.append(t)
+            segments = projected
         for k, t in enumerate(segments):
             if dialect == "registered_settings":
                 if k and t == hook and factory[3] == "CONSTRUCTOR":
@@ -307,22 +413,47 @@ def stress_rows(methods, policy):
     return rows
 
 
+def stress_index(out, rows, dialect, namespace):
+    """The port selects its own namespace. Match the placed local registry path,
+    not its shared block-entity class, presentation carrier, or geometry.
+    """
+    settings = dialect == "registered_settings"
+    out.extend(["", "pub(crate) fn impact(path: &str" +
+                (", settings: &crate::config::Settings" if settings else "") + ") -> f32 {",
+                f'    match path.strip_prefix("{namespace}:").unwrap_or(path) {{'])
+    for name, (role, _) in sorted(rows.items()):
+        if role != "impact":
+            continue
+        symbol = name + "_impact"
+        term = symbol + "(settings)" if settings else symbol.upper()
+        if dialect == "create_settings":
+            term += ".value()"
+        out.append(f'        "{name}" => {term},')
+    out.extend(["        _ => 0.0,", "    }", "}"])
+
+
 def stress_module(jar, policy, expected):
-    from port_items import Registrations, method_groups
+    import zipfile
     from port_jar import Release
-    if (not isinstance(policy, dict) or set(policy) not in ({"owner","source","blocks"},{"owner","source","blocks","fields"})
-            or not isinstance(policy.get("owner"),str) or not re.fullmatch(r"[A-Za-z0-9_$/]+",policy["owner"])):
+    if (not isinstance(policy, dict) or set(policy)-{"helpers","fields"} != {"owner","source","blocks","namespace"}
+            or not isinstance(policy["namespace"],str) or not re.fullmatch(r"[a-z0-9_]+",policy["namespace"])
+            or not isinstance(policy["owner"],str) or not re.fullmatch(r"[A-Za-z0-9_$/]+",policy["owner"])):
         raise ValueError("invalid reviewed kinetic registration policy")
-    owner = policy["owner"]
-    only = Registrations()
-    owners = {owner} | ({STRESS_SETTINGS} if policy["source"] == "create_settings" else set())
-    paths = {entry + ".class" for entry in owners}
-    only.markers = tuple(entry.encode() for entry in owners)
-    release = Release(jar, normalize=False, visit=lambda kind, name, raw:
-                      only(kind, name, raw) if kind == "class" and name in paths else None)
+    helpers = policy.get("helpers",{})
+    if (not isinstance(helpers,dict) or len(helpers)>16
+            or any(not re.fullmatch(r"[A-Za-z0-9_$/]+",h) or not isinstance(names,list)
+                   or not 1 <= len(names) <= 32 or any(not isinstance(n,str) or not n.isidentifier() for n in names)
+                   or len(names)!=len(set(names)) for h,names in helpers.items())):
+        raise ValueError("invalid kinetic helper owners")
+    release = Release(jar,normalize=False)
     if release.sha256 != expected:
         raise ValueError("release changed while reading kinetic block registrations")
-    methods = next(method_groups([only], "--tables"))
+    with zipfile.ZipFile(jar) as archive:
+        return stress_projection(release_methods(release,archive),policy)
+
+
+def stress_projection(methods,policy):
+    owner = policy["owner"]
     if policy["source"] in ("create_settings", "registered_constants"):
         setting = policy["source"] == "create_settings"
         source_owner = STRESS_SETTINGS if setting else owner
@@ -356,6 +487,7 @@ def stress_module(jar, policy, expected):
                         f'    crate::server_settings::StressValue::new("{role}", "{name}", {source});'])
         else:
             out.append(f"pub(crate) const {symbol}: f32 = {source};")
+    stress_index(out, rows, policy["source"], policy["namespace"])
     return ("\n".join(out)+"\n").encode()
 
 def material_rows(methods, owner, requested, namespace=None):
