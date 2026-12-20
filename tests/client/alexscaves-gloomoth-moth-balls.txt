@@ -37,7 +37,7 @@ client-step 12 use {"ticks":1}
 client-step 12 use {"ticks":1}
 client-step 12 use {"ticks":1}
 client-step 12 use {"ticks":1}
-cmd execute if block -1 150 0 alexscaves:moth_ball[balls=5,waterlogged=false] unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:moth_ball"}]
+cmd execute if block -1 150 0 alexscaves:moth_ball[balls=5,waterlogged=false] unless data entity TestClient Inventory[{id:"alexscaves:moth_ball"}]
 expect ^Test passed$
 client screenshot {"name":"paid-five-moth-balls"}
 cmd item replace entity TestClient hotbar.0 with minecraft:iron_shovel

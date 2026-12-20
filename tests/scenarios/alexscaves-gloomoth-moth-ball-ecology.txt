@@ -31,7 +31,7 @@ bot use 1039 219 1031 up main 0.5 0.15 0.5
 bot use 1039 219 1031 up main 0.5 0.15 0.5
 bot use 1039 219 1031 up main 0.5 0.15 0.5
 bot use 1039 219 1031 up main 0.5 0.15 0.5
-await-cmd 4 ^Test passed$ && execute if block 1039 219 1031 alexscaves:moth_ball[balls=5,waterlogged=false] if block 1040 219 1031 minecraft:campfire[lit=true] unless data entity observer Inventory[{Slot:0b,id:"alexscaves:moth_ball"}]
+await-cmd 4 ^Test passed$ && execute if block 1039 219 1031 alexscaves:moth_ball[balls=5,waterlogged=false] if block 1040 219 1031 minecraft:campfire[lit=true] unless data entity observer Inventory[{id:"alexscaves:moth_ball"}]
 wait 0.5
 bot expect slot 36 minecraft:air 0
 # Extinguish this actual rival for the first strong test. A transient orbit
