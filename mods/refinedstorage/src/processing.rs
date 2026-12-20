@@ -1,6 +1,9 @@
 //! Processing patterns in the Refined Storage v3.2.1 `ProcessingPatternState`
-//! shape: nine ingredients, each an input with its allowed alternative tag ids,
+//! shape. The currently exposed page has nine inputs with alternative tag ids
 //! and nine outputs. Fabric fluid amounts are stored in droplets.
+
+mod amount;
+pub(super) use amount::AmountSlot;
 
 use crate::{Runtime, decorated, fluid_storage, stack::Stack};
 use fastnbt::{ByteArray, Value};

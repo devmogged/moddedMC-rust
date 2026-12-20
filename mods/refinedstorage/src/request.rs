@@ -16,7 +16,7 @@ const START_SLOT: usize = 49;
 
 /// Quantity in the released item's whole units or Fabric's 81,000 droplets per bucket.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Quantity(u64);
+pub(crate) struct Quantity(pub(super) u64);
 
 impl Quantity {
     const MAX: u64 = i64::MAX as u64;
@@ -45,7 +45,7 @@ impl Quantity {
     }
 
     // The pinned ResourceType casts display * bucketAmount to a positive Java long.
-    fn parse(text: &str, fluid: bool) -> Option<Self> {
+    pub(super) fn parse(text: &str, fluid: bool) -> Option<Self> {
         let display = text.trim().parse::<f64>().ok()?;
         let scaled = display * Self::display_unit(fluid) as f64;
         (1.0..9_223_372_036_854_775_808.0)
@@ -100,7 +100,7 @@ impl Quantity {
         )
     }
 
-    fn step(self, step: i64, fluid: bool) -> Self {
+    pub(super) fn step(self, step: i64, fluid: bool) -> Self {
         let value = i128::from(self.0) + i128::from(step) * i128::from(Self::display_unit(fluid));
         Self(value.clamp(1, i128::from(Self::MAX)) as u64)
     }

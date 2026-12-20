@@ -48,6 +48,22 @@ bot inventory-click 83 left
 wait 0.3
 bot expect slot 0 minecraft:water_bucket 1
 bot expect slot 9 minecraft:water_bucket 1
+# An empty-cursor normal click edits, rather than deleting, this actual input.
+# Step drafts are local to the menu until Set amount; the ghost never spends the sample.
+bot inventory-click 0 left
+wait 0.4
+bot expect slot 4 minecraft:water_bucket 1
+bot inventory-click 6 left
+wait 0.4
+await-cmd 8 following block data: 81000L$ && data get block 2160 100 2153 refinedstorage_processing_editor.inputs[0].amount
+bot inventory-click 49 left
+await-cmd 8 following block data: 162000L$ && data get block 2160 100 2153 refinedstorage_processing_editor.inputs[0].amount
+bot inventory-click 0 left
+wait 0.4
+bot inventory-click 2 left
+wait 0.4
+bot inventory-click 49 left
+await-cmd 8 following block data: 81000L$ && data get block 2160 100 2153 refinedstorage_processing_editor.inputs[0].amount
 bot inventory-close
 await-cmd 8 following block data: 81000L$ && data get block 2160 100 2153 refinedstorage_processing_editor.inputs[0].amount
 await-cmd 8 following block data: "refinedstorage:fluid"$ && data get block 2160 100 2153 refinedstorage_processing_editor.inputs[0].resource.type
