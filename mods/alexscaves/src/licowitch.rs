@@ -152,9 +152,39 @@ struct SpellClock {
     mint_wait: u8,
     hex_wait: u8,
     phase: Option<Phase>,
+    deferred: Option<Spell>,
 }
 
 impl SpellClock {
+    fn tick_cooldowns(&mut self) {
+        self.mint_wait = self.mint_wait.saturating_sub(1);
+        self.hex_wait = self.hex_wait.saturating_sub(1);
+    }
+
+    fn advance_casting(&mut self, step: u8, pay: bool) -> Option<Spell> {
+        let Some(Phase::Casting { spell, tick }) = self.phase else {
+            return None;
+        };
+        let next = tick.saturating_add(step);
+        let release = tick < spell.fire_tick() && next >= spell.fire_tick();
+        if release && !pay {
+            // The animation still advances during teleport, but the original
+            // never emits then and still owns the unspent queued spell.
+            self.deferred = Some(spell);
+        }
+        self.phase = if next < spell.duration() {
+            Some(Phase::Casting { spell, tick: next })
+        } else {
+            self.deferred.take().map(Phase::Approaching)
+        };
+        (release && pay).then_some(spell)
+    }
+
+    fn advance_without_release(&mut self, animation_step: u8) {
+        self.tick_cooldowns();
+        self.advance_casting(animation_step, false);
+    }
+
     fn advance(
         &mut self,
         visible: bool,
@@ -162,15 +192,9 @@ impl SpellClock {
         animation_step: u8,
         mut coin: impl FnMut() -> bool,
     ) -> Option<Spell> {
-        self.mint_wait = self.mint_wait.saturating_sub(1);
-        self.hex_wait = self.hex_wait.saturating_sub(1);
+        self.tick_cooldowns();
         match self.phase {
-            Some(Phase::Casting { spell, tick }) => {
-                let next = tick.saturating_add(animation_step);
-                self.phase =
-                    (next < spell.duration()).then_some(Phase::Casting { spell, tick: next });
-                (tick < spell.fire_tick() && next >= spell.fire_tick()).then_some(spell)
-            }
+            Some(Phase::Casting { .. }) => self.advance_casting(animation_step, true),
             Some(Phase::Approaching(spell)) => {
                 if distance < spell.range() {
                     self.phase = Some(Phase::Casting { spell, tick: 0 });
@@ -203,17 +227,18 @@ impl SpellClock {
             _ => None,
         };
         *self = Self {
-            phase: pending,
+            phase: pending.or(self.deferred.map(Phase::Approaching)),
             ..Self::default()
         };
     }
 
     fn before_release(&self) -> bool {
-        match self.phase {
-            Some(Phase::Approaching(_)) => true,
-            Some(Phase::Casting { spell, tick }) => tick < spell.fire_tick(),
-            None => false,
-        }
+        self.deferred.is_some()
+            || match self.phase {
+                Some(Phase::Approaching(_)) => true,
+                Some(Phase::Casting { spell, tick }) => tick < spell.fire_tick(),
+                None => false,
+            }
     }
 }
 
@@ -329,9 +354,17 @@ impl StatefulGoal for Attack {
     }
 
     fn tick(&mut self, world: World<'_>, witch: Entity<'_>) {
+        // The selector owns cooldowns; the body animation advances every
+        // game tick, including while a combat relocation masks its release.
+        let animation_step = witch.age().map_or(1, |now| {
+            self.previous_tick.replace(now).map_or(1, |then| {
+                now.saturating_sub(then).clamp(1, i32::from(u8::MAX)) as u8
+            })
+        });
         if let Ok(ai) = mob_ai::require()
             && self.relocation.tick_jump(world, witch, ai)
         {
+            self.clock.advance_without_release(animation_step);
             return;
         }
         let (Ok(ai), Some(victim), Some(view), Some(width)) = (
@@ -343,6 +376,7 @@ impl StatefulGoal for Attack {
             return;
         };
         if self.relocation.pursue(world, witch, ai, victim.at) {
+            self.clock.advance_without_release(animation_step);
             return;
         }
         let offset: [f64; 3] = std::array::from_fn(|i| victim.at[i] - view.position[i]);
@@ -365,13 +399,6 @@ impl StatefulGoal for Attack {
         } else if distance > comfort || !victim.visible {
             ai.walk_to(witch, victim.at, 1.);
         }
-        // Forge's goal uses reduced selector ticks, but Citadel advances the
-        // animation on game ticks. Preserve the separate timebases.
-        let animation_step = witch.age().map_or(1, |now| {
-            self.previous_tick.replace(now).map_or(1, |then| {
-                now.saturating_sub(then).clamp(1, i32::from(u8::MAX)) as u8
-            })
-        });
         match self
             .clock
             .advance(victim.visible, distance, animation_step, || {
@@ -644,6 +671,32 @@ mod tests {
         }
         assert_eq!(c.advance(false, 6., 1, || false), Some(Spell::Hex));
         assert!(c.hex_wait > 100);
+    }
+
+    #[test]
+    fn relocation_never_pays_a_missed_cast_on_landing() {
+        let mut clock = SpellClock {
+            mint_wait: 20,
+            phase: Some(Phase::Casting {
+                spell: Spell::Mints,
+                tick: Spell::Mints.fire_tick() - 1,
+            }),
+            ..Default::default()
+        };
+        clock.advance_without_release(2);
+        assert_eq!(clock.mint_wait, 19);
+        assert_eq!(clock.deferred, Some(Spell::Mints));
+        assert!(clock.advance(true, 2., 2, || false).is_none());
+        clock.advance_without_release(40);
+        assert_eq!(clock.phase, Some(Phase::Approaching(Spell::Mints)));
+        assert!(clock.advance(true, 2., 1, || false).is_none());
+        assert_eq!(
+            clock.phase,
+            Some(Phase::Casting {
+                spell: Spell::Mints,
+                tick: 0
+            })
+        );
     }
 
     #[test]
