@@ -10892,7 +10892,9 @@ pub struct WorldPointsV1LoadedBlocks {
 const _: () = {
     use std::mem::{offset_of, size_of};
     assert!(offset_of!(WorldPointsV1LoadedBlocks, base) == 0);
-    assert!(offset_of!(WorldPointsV1LoadedBlocks, match_loaded_blocks) == size_of::<WorldPointsV1>());
+    assert!(
+        offset_of!(WorldPointsV1LoadedBlocks, match_loaded_blocks) == size_of::<WorldPointsV1>()
+    );
     assert!(size_of::<LoadedBlockMatch>() == 16);
 };
 

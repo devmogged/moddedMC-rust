@@ -3430,7 +3430,10 @@ unsafe extern "C" fn random_ground_away(
 ) -> bool {
     if !(0..=64).contains(&horizontal)
         || !(0..=64).contains(&vertical)
-        || !avoid.0.into_iter().all(|n| n.is_finite() && n.abs() <= 30_000_000.)
+        || !avoid
+            .0
+            .into_iter()
+            .all(|n| n.is_finite() && n.abs() <= 30_000_000.)
     {
         return false;
     }
@@ -3439,7 +3442,8 @@ unsafe extern "C" fn random_ground_away(
         return false;
     };
     let [x, y, z] = avoid.0;
-    let Some(pos) = default_random_pos::get_pos_away(mob, horizontal, vertical, Vector3::new(x, y, z))
+    let Some(pos) =
+        default_random_pos::get_pos_away(mob, horizontal, vertical, Vector3::new(x, y, z))
     else {
         return false;
     };
