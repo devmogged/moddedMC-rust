@@ -64,10 +64,13 @@ impl StatefulGoal for BreakLight {
             self.search = None;
             return false;
         }
+        let Some(from) = forlorn_light::eye_position(mob, view.position) else {
+            return false;
+        };
         let scan = self
             .search
             .get_or_insert_with(|| Search::new(view.position))
-            .next(world, view.position, TAG);
+            .next(world, from, TAG);
         if matches!(scan, Scan::Pending) {
             return false;
         }
@@ -102,7 +105,8 @@ impl StatefulGoal for BreakLight {
         };
         let point = active.pos.center();
         if super::d2(view.position, point) > REACH_SQUARED
-            || !forlorn_light::visible(world, view.position, active.pos)
+            || !forlorn_light::eye_position(mob, view.position)
+                .is_some_and(|from| forlorn_light::visible(world, from, active.pos))
         {
             active.swing = None;
             if !ai.navigating(mob) || now % 40 == 0 {

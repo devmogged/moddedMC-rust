@@ -82,10 +82,13 @@ impl StatefulGoal for OrbitLight {
             self.search = None;
             return false;
         }
+        let Some(from) = forlorn_light::eye_position(moth, view.position) else {
+            return false;
+        };
         let scan = self
             .search
             .get_or_insert_with(|| Search::new(view.position))
-            .next(world, view.position, TAG);
+            .next(world, from, TAG);
         if matches!(scan, Scan::Pending) {
             return false;
         }
@@ -143,7 +146,9 @@ impl StatefulGoal for OrbitLight {
                 flight.waypoint = orbit_position(world, center, view.position);
             }
             flight.waypoint
-        } else if forlorn_light::visible(world, view.position, flight.light) {
+        } else if forlorn_light::eye_position(moth, view.position)
+            .is_some_and(|from| forlorn_light::visible(world, from, flight.light))
+        {
             Some(center)
         } else {
             self.active = None;

@@ -1,6 +1,6 @@
 use std::{collections::HashMap, sync::OnceLock};
 
-use moddedmc_api::{Pos, abi::UNLOADED_STATE, content::World, tags};
+use moddedmc_api::{Pos, abi::UNLOADED_STATE, content::World, entities::Entity, tags};
 
 use crate::CONTENT;
 
@@ -43,6 +43,11 @@ pub(super) fn eligible(state: u32, tag: &str) -> bool {
             let id = state.split('[').next().unwrap_or(&state);
             tags::require().is_ok_and(|tags| tags.contains("block", tag, id))
         })
+}
+
+pub(super) fn eye_position(mob: Entity<'_>, mut from: [f64; 3]) -> Option<[f64; 3]> {
+    from[1] += mob.eye_height()?;
+    Some(from)
 }
 
 pub(super) fn visible(world: World<'_>, from: [f64; 3], light: Pos) -> bool {
