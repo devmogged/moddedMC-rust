@@ -115,19 +115,10 @@ client wait_chunks
 cmd gamemode survival TestClient
 client hotbar_select {"slot":0}
 cmd item replace entity TestClient hotbar.0 with create:wrench
-client camera {"pos":[-7.5,151,3.5],"yaw":180,"pitch":35}
-client look_at {"pos":[-7.5,151.5,2.5]}
-client-step 8 use {"ticks":1}
-client read_screen
-client assert_result {"pointer":"/title","equals":"Door Control"}
-client-step 8 screen_click {"label":"Rename station"}
-client read_screen
-client assert_result {"pointer":"/title","equals":"Train Name"}
-client type_text {"text":"Fork Near"}
-client screen_key {"key":"enter"}
-tick 8
+# The parked train stays at its original station; do not use its Wrench menu to
+# rename the train. Only the unoccupied branch platform is named.
 cmd station -8 151 2
-expect ^Fork Near targets
+expect Track Station targets -9 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
 client camera {"pos":[-8.5,151,-9.5],"yaw":90,"pitch":35}
 client look_at {"pos":[-9.5,151.5,-9.5]}
 client-step 8 use {"ticks":1}
@@ -161,14 +152,18 @@ tick 50
 cmd station -10 151 -10
 expect ^Fork Far targets .*Connected at [0-9.]+/[0-9.]+$
 cmd station -8 151 2
-expect ^Fork Near targets .* Docked Carriages=1 WheelPoints=2$
+expect Track Station targets -9 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
 client key_press {"mapping":"key.jump","phase":"hold"}
-client-step 230 wait_ticks {"ticks":220}
+client-step 50 wait_ticks {"ticks":44}
+client-step 50 wait_ticks {"ticks":44}
+client-step 50 wait_ticks {"ticks":44}
+client-step 50 wait_ticks {"ticks":44}
+client-step 50 wait_ticks {"ticks":44}
 client key_press {"mapping":"key.jump","phase":"release"}
 cmd station -10 151 -10
 expect ^Fork Far targets .* Docked Carriages=1 WheelPoints=2$
 cmd station -8 151 2
-expect ^Fork Near targets .* Docked Carriages=1 WheelPoints=2$
+expect Track Station targets -9 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
 cmd station 3 151 2
 expect Track Station targets 1 151 1 Connected at [0-9.]+/[0-9.]+$
 cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display] run say same_seated_driver_arrived

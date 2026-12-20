@@ -174,3 +174,60 @@ fn announce(world: World<'_>, rider: Option<i32>, station: Option<&String>) {
         chat.send_component(player, &component.to_string(), true);
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::trains::{graph::TrackNodeLocation, math::Vec3};
+
+    #[test]
+    fn approach_uses_actual_wheel_distance_including_both_braking_window_edges() {
+        let mut graph = TrackGraph::default();
+        let [a, b] = [0., 20.].map(|x| {
+            TrackNodeLocation::from_world("minecraft:overworld", Vec3 { x, y: 64., z: 0. }, 0)
+        });
+        for node in [&a, &b] {
+            graph.create_node_if_absent(
+                node.clone(),
+                Vec3 {
+                    x: 0.,
+                    y: 1.,
+                    z: 0.,
+                },
+            );
+        }
+        assert!(graph.connect_nodes_with_curve(&a, &b, "create:track", None));
+        let edge = graph.edge(&a, &b).unwrap();
+        let search = |points: &[(&_, f64)]| {
+            schedule_route::nearest_within(
+                &graph,
+                (edge, 2.),
+                points,
+                |_| true,
+                0,
+                &|_, _, _, _| 0.,
+                3.0..=12.0,
+            )
+            .map(|r| (r.dest, r.cost))
+        };
+        assert_eq!(
+            search(&[(edge, 2.99), (edge, 5.), (edge, 14.)]),
+            Some((1, 3.))
+        );
+        assert_eq!(
+            search(&[(edge, 4.99), (edge, 14.), (edge, 14.01)]),
+            Some((1, 12.))
+        );
+        assert_eq!(search(&[(edge, 4.99), (edge, 14.01)]), None);
+    }
+
+    #[test]
+    fn reverse_approach_requires_a_double_ended_body_and_uses_the_cab_at_rest() {
+        let cab = DriverApproach::default();
+        assert!(cab.direction(false, -1., -0.2, false));
+        assert!(!cab.direction(true, -1., 0.2, true));
+        assert!(!cab.direction(true, 0., -0.2, true));
+        assert!(!cab.direction(true, 0., 0., false));
+        assert!(cab.direction(true, 1., -0.2, false));
+    }
+}
