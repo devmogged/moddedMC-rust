@@ -599,6 +599,71 @@ impl CatalogueTransfer {
     }
 }
 
+/// A native empty bucket, measured storage debit and the current result click are one payment.
+#[derive(Clone, Copy)]
+pub struct CatalogueBucketTransfer(&'static abi::NativeInventoryTransferV4);
+
+pub fn require_catalogue_bucket() -> Result<CatalogueBucketTransfer, InterfaceUnavailable> {
+    // SAFETY: the appended bucket operation is negotiated only on complete v4 hosts.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 4) }
+        .map(CatalogueBucketTransfer)
+}
+
+pub struct CatalogueBucket<'a> {
+    pub source: LinkedItemEnd<'a>,
+    pub cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub fluid: &'a str,
+    pub quick: bool,
+    pub device: Option<crate::player_transactions::SlotEdit<'a>>,
+}
+
+impl CatalogueBucketTransfer {
+    /// One unchanged owned bridge beside the sided source and one or more changed
+    /// owned storage cells. The normal result click determines where the filled bucket goes.
+    pub fn fill(
+        self,
+        world: World<'_>,
+        view: CatalogueView<'_>,
+        payment: CatalogueBucket<'_>,
+    ) -> bool {
+        let CatalogueBucket {
+            source,
+            cells,
+            fluid,
+            quick,
+            device,
+        } = payment;
+        let (Some(native), None) = source.raw() else {
+            return false;
+        };
+        if !view.cursor.is_empty()
+            || !(2..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len())
+        {
+            return false;
+        }
+        let cells = cells
+            .iter()
+            .map(crate::multi_entity_cas::Participant::raw)
+            .collect::<Vec<_>>();
+        let device = device.map(|edit| edit.raw());
+        // SAFETY: descriptors and bytes remain borrowed and valid until return.
+        unsafe {
+            (self.0.fill_catalogue_bucket)(
+                world.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                &raw const native,
+                cells.as_ptr(),
+                cells.len(),
+                abi::Str::from(fluid),
+                quick,
+                device.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+}
+
 /// An exact carried-source deposit into a loaded same-save storage endpoint.
 #[derive(Clone, Copy)]
 pub struct CarriedInventoryTransfer(&'static abi::NativeInventoryTransferV3);

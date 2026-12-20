@@ -4476,6 +4476,19 @@ fn settle_inventory<const REMOTE: bool>(
         return false;
     };
     let view = menu.and_then(|(menu, cursor)| {
+        if let crate::containers::MenuTarget::Bucket(_, cells) = &target {
+            return crate::inventory_menu::bucket_result_view(
+                player,
+                menu,
+                matches!(player_end, crate::containers::PlayerEnd::ExactInventory),
+                |owner| {
+                    cells.iter().all(|cell| {
+                        crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
+                    })
+                },
+            )
+            .map(|view| (view, cursor));
+        }
         let result = matches!(player_end, crate::containers::PlayerEnd::Result { .. });
         crate::inventory_menu::withdrawal_view(player, menu, result).map(|view| (view, cursor))
     });
@@ -4510,6 +4523,19 @@ fn settle_inventory<const REMOTE: bool>(
             {
                 return None;
             }
+            if matches!(&target, crate::containers::MenuTarget::Bucket(_, _))
+                && image.slots[..PlayerInventory::MAIN_SIZE]
+                    .iter()
+                    .any(|stack| {
+                        !stack.is_empty()
+                            && stack.are_items_and_components_equal(&ItemStack::new(
+                                1,
+                                &pumpkin_data::item::Item::BUCKET,
+                            ))
+                    })
+            {
+                return None;
+            }
             let (mut slots, publications, cursor) =
                 plan_menu_transfer(&destination, player, &image, moved, player_end)?;
             let prepared = prepare_transfer_slots(player, &image, &mut slots, device, &staged)?;
@@ -4539,8 +4565,10 @@ fn settle_inventory<const REMOTE: bool>(
                 &gate,
                 target,
                 storage,
-                |cell, storage| {
-                    let transfer = block_give_transfer(id, before, after, cell, publications);
+                |cells, storage| {
+                    let mut transfer = player_block_transfer(id, before, after, None);
+                    transfer.edits.extend(cells);
+                    transfer.edits.extend(publications);
                     match commit_with_publications(&path, &transfer, world, &server, storage) {
                         TransferOutcome::Rejected(_) => false,
                         TransferOutcome::Applied => true,

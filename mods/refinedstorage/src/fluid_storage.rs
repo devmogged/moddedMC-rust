@@ -366,6 +366,16 @@ pub(crate) struct BucketCell {
     pub replacement: Vec<u8>,
 }
 
+enum NetworkBucketPayment {
+    Digital,
+    Native {
+        endpoint: Endpoint,
+        state: u32,
+        slot: u32,
+        expected: Vec<u8>,
+    },
+}
+
 pub(crate) struct BucketTargets {
     digital: Vec<storage_policy::Target>,
     external: Vec<(Endpoint, External)>,
@@ -420,12 +430,69 @@ impl BucketTargets {
     /// edit when both debit sources share one on-block inventory.
     fn pay_empty_bucket(
         &self,
+        api: Runtime,
         world: World<'_>,
         item: &Stack,
         actor: &str,
         cells: &mut Vec<BucketCell>,
-    ) -> Option<()> {
-        for target in &self.digital {
+        native: bool,
+    ) -> Option<NetworkBucketPayment> {
+        for provider in transfer::providers(&self.external, &self.digital, false) {
+            let target = match provider {
+                transfer::Provider::Digital(target) => target,
+                transfer::Provider::Physical(endpoint, policy) => {
+                    if !native {
+                        continue;
+                    }
+                    let Some(slots) =
+                        crate::item_exchange::ExternalSlots::open(api, world, endpoint)
+                    else {
+                        continue;
+                    };
+                    let Some(crate::item_exchange::Change::Slot {
+                        state,
+                        slot,
+                        expected,
+                        ..
+                    }) = (0..slots.size).find_map(|i| {
+                        slots
+                            .plan(i, policy, item, 1, false, false)
+                            .map(|(_, _, edit)| edit)
+                    })
+                    else {
+                        continue;
+                    };
+                    let bridge = crate::network::neighbor(endpoint.pos, endpoint.face)?;
+                    let before = world.entity_snapshot(bridge)?;
+                    let wiring = blocks::node(api.content, before.state)?;
+                    let current = External::decode(&fastnbt::from_bytes(&before.nbt).ok()?)?;
+                    if wiring.role != Role::External
+                        || wiring.face != (endpoint.face ^ 1)
+                        || !current.can_extract
+                        || !current.enabled(world.has_neighbor_signal(bridge))
+                        || !current.allows(item)
+                        || current.priority != policy.priority
+                    {
+                        return None;
+                    }
+                    if cells.len() >= moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+                        || cells.iter().any(|c| c.site == bridge)
+                    {
+                        return None;
+                    }
+                    cells.push(BucketCell {
+                        site: bridge,
+                        replacement: before.nbt.clone(),
+                        before,
+                    });
+                    return Some(NetworkBucketPayment::Native {
+                        endpoint,
+                        state,
+                        slot,
+                        expected,
+                    });
+                }
+            };
             if let Some(cell) = cells.iter_mut().find(|cell| cell.site == target.site) {
                 if let Some(replacement) = target.extract_one_from_staged(
                     world,
@@ -435,7 +502,7 @@ impl BucketTargets {
                     actor,
                 ) {
                     cell.replacement = replacement;
-                    return Some(());
+                    return Some(NetworkBucketPayment::Digital);
                 }
                 continue;
             }
@@ -454,7 +521,7 @@ impl BucketTargets {
                 before,
                 replacement,
             });
-            return Some(());
+            return Some(NetworkBucketPayment::Digital);
         }
         None
     }
@@ -1054,7 +1121,15 @@ impl Grid {
                 let targets = BucketTargets::network(api, world, &net, false)?;
                 let actor = ctx.player.name();
                 let mut cells = targets.prepare(world, resource, false, Some(actor))?;
-                targets.pay_empty_bucket(world, &empty, actor, &mut cells)?;
+                let native = moddedmc_api::containers::require_catalogue_bucket().ok();
+                let payment = targets.pay_empty_bucket(
+                    api,
+                    world,
+                    &empty,
+                    actor,
+                    &mut cells,
+                    native.is_some() && !catalogue::typed_fluids(ctx.inventory),
+                )?;
                 let participants = cells
                     .iter()
                     .map(|cell| Participant {
@@ -1063,6 +1138,46 @@ impl Grid {
                         replacement: &cell.replacement,
                     })
                     .collect::<Vec<_>>();
+                if let NetworkBucketPayment::Native {
+                    endpoint,
+                    state,
+                    slot,
+                    expected,
+                } = payment
+                {
+                    let shown = self
+                        .records
+                        .get(usize::try_from(ctx.tag.checked_sub(EXTRACT)?).ok()?)?;
+                    if !aggregate_network(api, world, &net)?
+                        .iter()
+                        .any(|entry| entry == shown)
+                    {
+                        return None;
+                    }
+                    return native?
+                        .fill(
+                            world,
+                            moddedmc_api::containers::CatalogueView {
+                                player: &ctx.player,
+                                menu: (api.matrix_kind, ctx.inventory),
+                                cursor: &snapshot.cursor,
+                            },
+                            moddedmc_api::containers::CatalogueBucket {
+                                source: moddedmc_api::containers::LinkedItemEnd::Native {
+                                    position: endpoint.pos,
+                                    state,
+                                    slot,
+                                    face: endpoint.face,
+                                    expected: &expected,
+                                },
+                                cells: &participants,
+                                fluid: &resource.id,
+                                quick: ctx.quick_move,
+                                device: charge.map(crate::player_storage::device),
+                            },
+                        )
+                        .then_some(());
+                }
                 settle_container_menu(
                     api,
                     ctx,

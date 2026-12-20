@@ -674,6 +674,10 @@ impl ManagedScreen {
         true
     }
 
+    pub(in crate::inventory_menu) const fn result_at(&self, slot: usize) -> bool {
+        slot < u64::BITS as usize && self.result_actions & (1 << slot) != 0
+    }
+
     pub(super) const fn has_result_actions(&self) -> bool {
         self.result_actions != 0
     }

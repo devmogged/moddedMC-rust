@@ -259,13 +259,20 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::NATIVE_INVENTORY_TRANSFER, 1) => ptr::from_ref(
             &crate::containers::mixed::NATIVE_INVENTORY_TRANSFER
                 .base
+                .base
                 .base,
         )
         .cast(),
-        (abi::NATIVE_INVENTORY_TRANSFER, 2) => {
+        (abi::NATIVE_INVENTORY_TRANSFER, 2) => ptr::from_ref(
+            &crate::containers::mixed::NATIVE_INVENTORY_TRANSFER
+                .base
+                .base,
+        )
+        .cast(),
+        (abi::NATIVE_INVENTORY_TRANSFER, 3) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER.base).cast()
         }
-        (abi::NATIVE_INVENTORY_TRANSFER, 3) => {
+        (abi::NATIVE_INVENTORY_TRANSFER, 4) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER).cast()
         }
         (abi::NATIVE_CONTAINER_DEPOSIT, 1) => {

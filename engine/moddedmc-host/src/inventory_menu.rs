@@ -108,6 +108,75 @@ struct CatalogueDispatch {
 thread_local! {
     static IN_CALLBACK: Cell<bool> = const { Cell::new(false) };
     static CATALOGUE_DISPATCH: Cell<Option<CatalogueDispatch>> = const { Cell::new(None) };
+    static BUCKET_RESULT: Cell<Option<(CatalogueDispatch, bool)>> = const { Cell::new(None) };
+}
+
+// Keep normal result callbacks separate from the typed catalogue's V7/V8 token.
+struct BucketResultGuard(Option<(CatalogueDispatch, bool)>);
+
+impl BucketResultGuard {
+    fn enter(player: &Player, id: InventoryId, owner: usize, slot: usize, quick: bool) -> Self {
+        let previous = BUCKET_RESULT.take();
+        if previous.is_none()
+            && let Ok(current) = player.current_screen_handler.try_lock()
+            && let Ok(handler) = current.try_lock()
+            && let Some(screen) = handler
+                .as_any()
+                .downcast_ref::<managed::screen::ManagedScreen>()
+            && screen.result_at(slot)
+            && managed::is_open_view(&*handler, id)
+        {
+            BUCKET_RESULT.set(Some((
+                CatalogueDispatch {
+                    id,
+                    registered_owner: owner,
+                    player: player.gameprofile.id,
+                    screen: Arc::as_ptr(&current),
+                    used: false,
+                },
+                quick,
+            )));
+        }
+        Self(previous)
+    }
+}
+
+impl Drop for BucketResultGuard {
+    fn drop(&mut self) {
+        BUCKET_RESULT.set(self.0);
+    }
+}
+
+/// Consume only this actual managed result click; no panel, ghost or legacy fallback.
+pub fn bucket_result_view(
+    player: &Player,
+    menu: (u64, u64),
+    quick: bool,
+    owns: impl FnOnce(&str) -> bool,
+) -> Option<ScreenView> {
+    let (mut scope, physical_quick) = BUCKET_RESULT.get()?;
+    if scope.used
+        || physical_quick != quick
+        || scope.player != player.gameprofile.id
+        || scope.id != (player.world().uuid, menu.0, menu.1)
+    {
+        return None;
+    }
+    scope.used = true;
+    BUCKET_RESULT.set(Some((scope, quick)));
+    let registered = KINDS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&menu.0)
+        .copied()?;
+    if registered.mod_idx != scope.registered_owner
+        || registered.managed.is_none()
+        || !owns(registered.owner)
+    {
+        return None;
+    }
+    let screen = withdrawal_view(player, menu, true)?;
+    ptr::eq(scope.screen, Arc::as_ptr(&screen)).then_some(screen)
 }
 
 struct CatalogueDispatchGuard;
@@ -821,6 +890,7 @@ fn menu_actions(
                     },
                     quick_move,
                 };
+                let _scope = BucketResultGuard::enter(player, id, kind.mod_idx, index, quick_move);
                 // SAFETY: player, world and action context live through this synchronous callback.
                 unsafe { callback(&raw const action.base) };
             });
