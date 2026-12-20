@@ -18,6 +18,13 @@ cmd give tester refinedstorage:autocrafter
 await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:autocrafting=false}]
 cmd give tester refinedstorage:pattern
 await-cmd 10 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:autocrafting=true}]
+# Unlike a one-predicate criterion, a three-predicate criterion deliberately
+# scans the whole live inventory on an unrelated physical pickup.
+cmd advancement revoke tester only refinedstorage:autocrafting
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:autocrafting=false}]
+cmd execute at tester run summon minecraft:item ~ ~ ~ {Item:{id:"minecraft:feather",count:1},PickupDelay:0s}
+await-cmd 10 Found 1 matching item && clear tester minecraft:feather 0
+await-cmd 10 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:autocrafting=true}]
 cmd give tester create:cardboard
 cmd give tester create:track
 cmd give tester alexscaves:nuclear_furnace_component 7
