@@ -157,6 +157,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 - [ ] Reloading a datapack that moves Pewen or Thornwood doors into or out of the nonflammable wood tag changes whether an ordinary furnace accepts them, without a world restart.
 
+- [x] An unpowered Nuclear Siren plays its original looping alarm and emits sonar beside a Nuclear Furnace at 60% waste, then falls silent when the furnace drops below that threshold.
+  The [stock Survival case](../tests/client/alexscaves-nuclear-furnace.txt) assembles the furnace, collects its output, and observes the local release sound and sonar at 600 waste, then their disappearance at 599.
+- [ ] The Nuclear Furnace screen lays out the five physical slots and shows the original waste, barrel, fission and cooking gauges instead of a generic container row.
+
+
 ## Alex's Mobs
 - [x] Crow, raccoon and mimic octopus
 - [x] Gazelle, roadrunner and rattlesnake: spawning, AI, food, retaliation, loot
