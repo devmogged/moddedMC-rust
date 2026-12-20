@@ -273,7 +273,7 @@ struct Session {
     /// Mod block NBT at open time; see `same_view`.
     snapshot: Vec<u8>,
     /// The autocrafting request screen's resource and amount, over this site.
-    request: Option<(autocrafting::Resource, u64)>,
+    request: Option<(autocrafting::Resource, request::Quantity)>,
     /// Exact displayed inventory stacks for a wireless deposit selection.
     deposit: Option<Vec<Option<Stack>>>,
     /// The Autocrafting Monitor's tasks, in the order it listed them.
@@ -283,7 +283,7 @@ struct Session {
     matrix: Option<matrix::Matrix>,
     manager: Option<manager::Page>,
     manager_search: String,
-    manager_player: Option<i32>,
+    text_player: Option<i32>,
     shown: Vec<Option<Vec<u8>>>,
 }
 
@@ -1367,6 +1367,7 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, opened: O
 enum ViewMode<'a> {
     Overview,
     Request(autocrafting::Resource, u64),
+    ExactRequest(autocrafting::Resource, request::Quantity),
     Deposit,
     ManagerSearch(&'a str),
     GridSearch(&'a str),
@@ -1390,7 +1391,13 @@ fn show_view(
         ViewMode::Overview | ViewMode::GridSearch(_) | ViewMode::PatternEdit(_, _) => {
             (None, false, "")
         }
-        ViewMode::Request(stack, amount) => (Some((stack, amount)), false, ""),
+        ViewMode::Request(key, units) => {
+            let Some(amount) = request::Quantity::from_storage(units, key.item().is_none()) else {
+                return false;
+            };
+            (Some((key, amount)), false, "")
+        }
+        ViewMode::ExactRequest(key, amount) => (Some((key, amount)), false, ""),
         ViewMode::Deposit => (None, true, ""),
         ViewMode::ManagerSearch(query) => (None, false, query),
     };
@@ -2603,7 +2610,10 @@ fn show_view(
     let is_monitor = role == Role::Monitor;
     let is_manager = role == Role::AutocrafterManager;
     let manager_access = is_manager.then(|| manager::access(shown_manager.as_ref()));
-    let manager_player = if is_manager {
+    let edit_amount = request
+        .as_ref()
+        .map(|(key, amount)| amount.input(key.item().is_none()));
+    let text_player = if is_manager || edit_amount.is_some() {
         player.with_entity_context(|_, entity| entity.id())
     } else {
         None
@@ -2643,7 +2653,7 @@ fn show_view(
         matrix: shown_matrix,
         manager: shown_manager,
         manager_search: manager_search.into(),
-        manager_player,
+        text_player,
     };
     // Changing a sample must leave the carried stack available for the next
     // cell. Only the pattern editor with unchanged controls reuses the view.
@@ -2665,7 +2675,12 @@ fn show_view(
         Ordering::Release,
     );
     drop(sessions);
-    let opened = if searchable || is_monitor || is_manager || role == Role::Interface {
+    let opened = if searchable
+        || is_monitor
+        || is_manager
+        || role == Role::Interface
+        || edit_amount.is_some()
+    {
         let access = if is_matrix {
             matrix_menu::access()
         } else if let Some(access) = interface_access {
@@ -2730,6 +2745,9 @@ fn show_view(
             api.recipe_transfers
                 .attach(player, api.matrix_kind, id, grid_transfer::submit);
         }
+    }
+    if let Some(initial) = edit_amount {
+        request::present(player, api.matrix_kind, id, &initial, &controls);
     }
     if let Some(access) = manager_access {
         manager::present(
@@ -4051,7 +4069,13 @@ fn action(ctx: Action<'_>) {
             return;
         }
         if ctx.tag == request::START {
-            match request::start_resource(api, ctx.world, session.site, resource.clone(), *amount) {
+            match request::start_resource(
+                api,
+                ctx.world,
+                session.site,
+                resource.clone(),
+                amount.planning_units(resource.item().is_none()),
+            ) {
                 Ok(()) => {
                     ctx.player.action_bar("Autocrafting task started");
                     if session.role != Role::StorageMonitor
@@ -4079,7 +4103,7 @@ fn action(ctx: Action<'_>) {
                 session.site,
                 session.page,
                 session.opened,
-                ViewMode::Request(resource.clone(), amount),
+                ViewMode::ExactRequest(resource.clone(), amount),
             );
         }
         return;

@@ -14,6 +14,98 @@ const PREVIEW_SLOTS: std::ops::Range<usize> = 9..45;
 const MAX_SLOT: usize = 45;
 const START_SLOT: usize = 49;
 
+/// Quantity in the released item's whole units or Fabric's 81,000 droplets per bucket.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Quantity(u64);
+
+impl Quantity {
+    const MAX: u64 = i64::MAX as u64;
+
+    fn units_per_mb(fluid: bool) -> u64 {
+        if fluid {
+            super::processing::DROPLETS_PER_MB
+        } else {
+            1
+        }
+    }
+
+    fn display_unit(fluid: bool) -> u64 {
+        if fluid {
+            super::processing::DROPLETS_PER_MB * super::fluid_storage::BUCKET
+        } else {
+            1
+        }
+    }
+
+    pub(crate) fn from_storage(value: u64, fluid: bool) -> Option<Self> {
+        value
+            .checked_mul(Self::units_per_mb(fluid))
+            .filter(|n| (1..=Self::MAX).contains(n))
+            .map(Self)
+    }
+
+    // The pinned ResourceType casts display * bucketAmount to a positive Java long.
+    fn parse(text: &str, fluid: bool) -> Option<Self> {
+        let display = text.trim().parse::<f64>().ok()?;
+        let scaled = display * Self::display_unit(fluid) as f64;
+        (1.0..9_223_372_036_854_775_808.0)
+            .contains(&scaled)
+            .then_some(Self(scaled as u64))
+    }
+
+    /// All admitted physical patterns output whole mB. Their whole iteration count is
+    /// ceil(droplets / (81 * output_mB)), exactly ceil(ceil(droplets / 81) / output_mB).
+    /// The scheduler records full pattern outputs, not this UI demand or part of a bucket.
+    pub(crate) fn planning_units(self, fluid: bool) -> u64 {
+        self.0.div_ceil(Self::units_per_mb(fluid))
+    }
+
+    pub(crate) fn input(self, fluid: bool) -> String {
+        if !fluid {
+            return self.0.to_string();
+        }
+        // Nine decimal places are finer than 0.0001 of one Fabric droplet.
+        // Round towards this droplet, not into the previous one, while keeping a
+        // minimum request legible in the field (0.000012346, not a clipped float).
+        let scale = 1_000_000_000_u128;
+        let fixed = (u128::from(self.0) * scale).div_ceil(u128::from(Self::display_unit(true)));
+        let decimal = |n: u128| {
+            let fraction = n % scale;
+            if fraction == 0 {
+                return (n / scale).to_string();
+            }
+            format!("{}.{fraction:09}", n / scale)
+                .trim_end_matches('0')
+                .to_owned()
+        };
+        let text = decimal(fixed);
+        if Self::parse(&text, true).is_some_and(|actual| actual.0 >= self.0) {
+            text
+        } else {
+            decimal(fixed + 1)
+        }
+    }
+
+    fn label(self, fluid: bool) -> String {
+        if !fluid {
+            return self.0.to_string();
+        }
+        if self.0.is_multiple_of(Self::units_per_mb(true)) {
+            return format!("{} mB", self.planning_units(true));
+        }
+        format!(
+            "{} {}",
+            self.0,
+            if self.0 == 1 { "droplet" } else { "droplets" }
+        )
+    }
+
+    fn step(self, step: i64, fluid: bool) -> Self {
+        let value = i128::from(self.0) + i128::from(step) * i128::from(Self::display_unit(fluid));
+        Self(value.clamp(1, i128::from(Self::MAX)) as u64)
+    }
+}
+
 /// The network's view of a request: its patterns and what it stores.
 fn network<'w>(
     api: Runtime,
@@ -53,12 +145,14 @@ pub fn build(
     world: World<'_>,
     site: Pos,
     resource: &autocrafting::Resource,
-    amount: u64,
+    amount: Quantity,
     slots: &mut [Option<Vec<u8>>],
     controls: &mut Vec<Control>,
 ) -> Option<String> {
     let (repository, stored) = network(api, world, site)?;
-    let preview = task::calculate_preview(&repository, &stored, resource, amount);
+    let fluid = resource.item().is_none();
+    let preview =
+        task::calculate_preview(&repository, &stored, resource, amount.planning_units(fluid));
     for (n, (slot, step)) in INCREMENTS.iter().enumerate() {
         let (pane, name) = if *step < 0 {
             ("minecraft:red_stained_glass_pane", step.to_string())
@@ -71,7 +165,7 @@ pub fn build(
             tag: AMOUNT + n as u64,
         });
     }
-    slots[RESOURCE_SLOT] = shown(resource, amount, &[], false);
+    slots[RESOURCE_SLOT] = shown(resource, amount.planning_units(fluid), &[], false);
     let listed: Vec<_> = match preview.kind {
         task::PreviewType::CycleDetected => preview
             .outputs_of_pattern_with_cycle
@@ -127,11 +221,7 @@ pub fn build(
             tag: START,
         });
     }
-    Some(if resource.item().is_some() {
-        format!("Autocrafting - {amount}")
-    } else {
-        format!("Autocrafting - {amount} mB")
-    })
+    Some(format!("Autocrafting - {}", amount.label(fluid)))
 }
 
 /// The amount an increment or Max sets; `None` for other tags.
@@ -140,18 +230,96 @@ pub fn amount(
     world: World<'_>,
     site: Pos,
     resource: &autocrafting::Resource,
-    amount: u64,
+    amount: Quantity,
     tag: u64,
-) -> Option<u64> {
+) -> Option<Quantity> {
     if tag == MAX {
         let (repository, stored) = network(api, world, site)?;
         let max = task::max_amount(&repository, &stored, resource);
-        return Some(max.max(1));
+        return if max == 0 {
+            Some(Quantity(1))
+        } else {
+            Quantity::from_storage(max, resource.item().is_none())
+        };
     }
     let (_, step) = INCREMENTS.get(usize::try_from(tag.checked_sub(AMOUNT)?).ok()?)?;
     // Buttons count whole displayed units: items or buckets, never single droplets.
-    let scale = if resource.item().is_some() { 1 } else { 1000 };
-    Some(amount.saturating_add_signed(*step * scale).max(1))
+    Some(amount.step(*step, resource.item().is_none()))
+}
+
+/// Reuse the existing managed controls and numeric entry attachment. A client that does
+/// not negotiate native presentation still sees the same chest with increments, Max and Start.
+pub(super) fn present(
+    player: &moddedmc_api::Player<'_>,
+    kind: moddedmc_api::inventory_menu::MenuKind,
+    id: u64,
+    initial: &str,
+    controls: &[Control],
+) {
+    use moddedmc_api::native_screen::{self, Layout, Role, Slot, State};
+    let Ok(screens) = native_screen::require() else {
+        return;
+    };
+    let slots: Vec<_> = (0..54u8)
+        .map(|index| Slot {
+            index,
+            role: if controls.iter().any(|c| c.slot == index) {
+                Role::Control
+            } else {
+                Role::Display
+            },
+            x: 8 + u16::from(index % 9) * 18,
+            y: 38 + u16::from(index / 9) * 18,
+        })
+        .collect();
+    if let Some(view) = screens.show_view(
+        player,
+        kind,
+        id,
+        Layout {
+            width: 176,
+            height: 236,
+            inventory: [8, 151, 209],
+            slots: &slots,
+        },
+        State::default(),
+    ) {
+        native_screen::text_input(player, view, initial, super::manager::submit_text);
+    }
+}
+
+/// Editing changes only the preview. Start independently validates the actual current network.
+pub(super) fn submit_amount(
+    api: Runtime,
+    world: World<'_>,
+    player: &moddedmc_api::Player<'_>,
+    session: &super::Session,
+    input: &str,
+) {
+    let Some((key, original)) = &session.request else {
+        return;
+    };
+    if super::grid_search::current(api, world, player, session).is_none()
+        || (session.role == super::Role::StorageMonitor
+            && !super::storage_monitor::request_enabled(world, session.site, key))
+    {
+        return;
+    }
+    let fluid = key.item().is_none();
+    if input == original.input(fluid) {
+        return;
+    }
+    let Some(amount) = Quantity::parse(input, fluid) else {
+        return;
+    };
+    super::show_view(
+        player,
+        world,
+        session.site,
+        session.page,
+        session.opened,
+        super::ViewMode::ExactRequest(key.clone(), amount),
+    );
 }
 
 pub(crate) fn start_resource(
@@ -262,5 +430,39 @@ pub(crate) fn ensure_resource(
         EnsureResult::Active
     } else {
         EnsureResult::MissingResources
+    }
+}
+
+#[cfg(test)]
+mod quantity_tests {
+    use super::Quantity;
+
+    #[test]
+    fn exact_fabric_demand_preserves_recipe_boundaries() {
+        assert_eq!(Quantity::parse("0.00001235", true), Some(Quantity(1)));
+        assert_eq!(Quantity::parse("0.000012", true), None);
+        assert_eq!(Quantity::parse("1.00001235", true), Some(Quantity(81001)));
+        assert_eq!(Quantity(1).step(1, true), Quantity(81001));
+        assert_eq!(Quantity(81001).step(-1, true), Quantity(1));
+        assert_eq!(Quantity::parse("4.75", false), Some(Quantity(4)));
+        for text in ["", "0", "-1", "NaN", "inf", "1e99"] {
+            assert_eq!(Quantity::parse(text, true), None);
+        }
+        assert_eq!(Quantity(1).input(true), "0.000012346");
+        assert_eq!(Quantity(81000).input(true), "1");
+        for n in 1..=81001 {
+            assert_eq!(
+                Quantity::parse(&Quantity(n).input(true), true),
+                Some(Quantity(n))
+            );
+        }
+        for units in [1, 80, 81, 82, 80999, 81000, 81001, 970003] {
+            for output_mb in [1, 125, 250, 1000] {
+                assert_eq!(
+                    Quantity(units).planning_units(true).div_ceil(output_mb),
+                    units.div_ceil(81 * output_mb)
+                );
+            }
+        }
     }
 }
