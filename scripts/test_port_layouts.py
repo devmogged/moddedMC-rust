@@ -65,6 +65,34 @@ class Box extends AbstractContainerMenu {
 
 
 class LayoutTest(JavaFixture):
+    def test_unsided_capability_rejects_a_side_gate_or_rebound_inventory(self):
+        # The provider is static and returns the current block's published field;
+        # a callback that inspects Direction cannot inherit an all-face result.
+        o, h, reg = "demo/Machine", "demo/Handler", "demo/Entries"
+        cap = port_layouts.NF_CAP
+        c, p, e = (cap+n for n in ("BlockCapability","ICapabilityProvider","RegisterCapabilitiesEvent"))
+        entity = "net/minecraft/world/level/block/entity/BlockEntityType"
+        entry = "com/tterrag/registrate/util/entry/BlockEntityEntry"
+        ih = port_layouts.ITEM_HANDLER
+        desc = f"(L{o};{port_layouts.DIRECTION}){ih}"
+        ctor = ("INVOKESPECIAL",h,"<init>",f"(L{o};)V")
+        body = [("STATIC",),("LOAD","0"),("GETSTATIC",cap+"Capabilities$ItemHandler","BLOCK",f"L{c};"),
+                ("GETSTATIC",reg,"TEST",f"L{entry};"),("INVOKEVIRTUAL",entry,"get","()Ljava/lang/Object;"),
+                ("CHECKCAST",entity),("LAMBDA","getCapability",f"()L{p};","STATIC",o,"callback",desc),
+                ("INVOKEVIRTUAL",e,"registerBlockEntity",f"(L{c};L{entity};L{p};)V"),("RETURN",)]
+        getter = [("STATIC",),("LOAD","0"),("GETFIELD",o,"inventory",ih),("ARETURN",)]
+        init = [("INSTANCE",),("LOAD","0"),("NEW",h),("DUP",),("LOAD","0"),ctor,("PUTFIELD",o,"inventory",ih),("RETURN",)]
+        methods = {(o,"registerCapabilities",""):body, (o,"callback",desc):getter, (o,"<init>",""):init}
+        rule = dict(registration=[o,reg,"TEST"],wrapper=h)
+        self.assertEqual(port_layouts.unsided_wrapper(methods, rule), h)
+        methods[o,"callback",desc] = getter[:1] + [("LOAD","1"),("IFNONNULL","3")] + getter[1:]
+        with self.assertRaisesRegex(ValueError, "capability"):
+            port_layouts.unsided_wrapper(methods, rule)
+        methods[o,"callback",desc] = getter
+        methods[o,"change","()V"] = [("INSTANCE",),("PUTFIELD",o,"inventory",ih),("RETURN",)]
+        with self.assertRaisesRegex(ValueError, "capability"):
+            port_layouts.unsided_wrapper(methods, rule)
+
     def jar(self, name, grid=GRID, screen=SCREEN):
         self.compile_fixture({"demo/Grid": grid, "demo/Screen": screen,
                               "net/minecraft/world/inventory/AbstractContainerMenu": "public class AbstractContainerMenu {}",

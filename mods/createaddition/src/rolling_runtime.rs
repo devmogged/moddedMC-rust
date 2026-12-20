@@ -191,7 +191,12 @@ pub fn register(registry: &mut Registry<'_>, place: Place) -> Result<(), Registr
             return Err(RegistrationError::InvalidDefinition);
         }
     }
-    input.register_output(registry, ID, OUTPUT_SLOTS as u32, take)
+    input.register_output(
+        registry,
+        ID,
+        crate::release_layouts::ROLLING_OUTPUT.end as u32,
+        take,
+    )
 }
 
 fn count(item: &Value) -> i32 {
@@ -613,7 +618,10 @@ fn take(args: Take<'_>) -> Option<Vec<u8>> {
     if snapshot.state != args.state {
         return None;
     }
-    let stack = mill.take(args.slot as usize, expected.as_ref())?;
+    let stack = mill.take(
+        item_input::output_bank_slot(crate::release_layouts::ROLLING_OUTPUT, args.slot)?,
+        expected.as_ref(),
+    )?;
     let bytes = fastnbt::to_bytes(&stack).ok()?;
     if expected.is_none() || commit(args.world, args.position, &snapshot, data, &mill) {
         Some(bytes)

@@ -8,6 +8,7 @@ use moddedmc_api::{
     content::{Block, Content, EntitySnapshot, ShapeBox, State, World},
     entities::{ENTITY_ALIVE, ENTITY_IS_PLAYER, ENTITY_ITEM},
     interaction::{BlockUseResult, UseBlock},
+    item_input::{HopperTransfer, Offer, Take},
     items::Item,
 };
 use serde::{Deserialize, Serialize};
@@ -17,7 +18,7 @@ use crate::{
     belt_inventory::{count, with_count},
     kinetics::{Kind, Kinetics},
     processing_recipes::{Process, RecipeBook},
-    release_layouts::{MILLSTONE_INPUT_SLOTS, MILLSTONE_OUTPUT_SLOTS},
+    release_layouts::{MILLSTONE_INPUT_SLOTS, MILLSTONE_OUTPUT, MILLSTONE_OUTPUT_SLOTS},
 };
 
 pub const ID: &str = "create:millstone";
@@ -137,6 +138,17 @@ impl InventoryData {
 }
 
 impl Millstone {
+    fn replacement(&self, before: &EntitySnapshot) -> Option<Vec<u8>> {
+        let mut data = fastnbt::from_bytes::<HashMap<String, Value>>(&before.nbt).ok()?;
+        let Value::Compound(mill_data) = fastnbt::to_value(self.save()).ok()? else {
+            return None;
+        };
+        // The mill's flattened fields share this record with kinetic state.
+        data.remove("PendingOutput");
+        data.extend(mill_data);
+        fastnbt::to_bytes(&data).ok()
+    }
+
     pub fn load(data: MillstoneData) -> Self {
         let [input] = data.input_inventory.load::<MILLSTONE_INPUT_SLOTS>();
         Self {
@@ -298,6 +310,129 @@ impl Millstone {
     }
 }
 
+/// Older hosts retain the existing hand, Belt and Chute paths. Do not publish
+/// an ordinary Hopper endpoint unless both halves of its payment can settle.
+pub fn automation(io: &moddedmc_api::item_input::ItemInput) -> Option<&'static str> {
+    io.require_hopper_transfer().ok()?;
+    let cas = moddedmc_api::containers::require_ticking_mixed_item_transfer().ok()?;
+    let _ = HOPPER_CAS.set(cas);
+    Some(ID)
+}
+
+static HOPPER_CAS: std::sync::OnceLock<moddedmc_api::containers::MixedItemTransfer> =
+    std::sync::OnceLock::new();
+
+pub(crate) fn is_millstone(state: u32) -> bool {
+    crate::states().is_some_and(|states| states.kind(state) == Some(Kind::Millstone))
+}
+
+fn finish(
+    world: World<'_>,
+    pos: Pos,
+    old: &EntitySnapshot,
+    after: &[u8],
+    transfer: Option<&HopperTransfer<'_>>,
+) -> bool {
+    let Some(req) = transfer else {
+        return world.compare_entity(pos, old, after);
+    };
+    HOPPER_CAS.get().is_some_and(|cas| {
+        cas.compare_at(
+            world,
+            req.hopper,
+            moddedmc_api::containers::NO_FACE,
+            req.hopper_slot,
+            req.hopper_state,
+            req.expected,
+            req.item,
+            req.output_slot.is_some(),
+            &[moddedmc_api::multi_entity_cas::Participant {
+                position: pos,
+                expected: old,
+                replacement: after,
+            }],
+        )
+    })
+}
+
+pub(crate) fn offer(offer: Offer<'_>, transfer: Option<&HopperTransfer<'_>>) -> u32 {
+    let Ok(item) = fastnbt::from_bytes::<Value>(offer.stack) else {
+        return 0;
+    };
+    if count(&item) != 1 || !is_millstone(offer.state) {
+        return 0;
+    }
+    crate::with_world(offer.world, |kinetics| {
+        let mill = kinetics.get_mut(offer.position)?.millstone.as_deref_mut()?;
+        // A stopped line may be probed every hopper tick. Do not snapshot or
+        // serialize its whole entity when the recipe/bank refuses the stack.
+        if mill.insert(&item, crate::processing_recipes::current()?.as_ref(), true) != 1 {
+            return None;
+        }
+        if offer.simulate {
+            return Some(1);
+        }
+        let before = offer.world.entity_snapshot(offer.position)?;
+        if before.state != offer.state {
+            return None;
+        }
+        let (accepted, after, next) = prepare_basin_arrival(mill, &before, &item)?;
+        if accepted != 1 {
+            return None;
+        }
+        if !finish(offer.world, offer.position, &before, &after, transfer) {
+            return None;
+        }
+        *mill = next;
+        Some(1)
+    })
+    .unwrap_or(0)
+}
+
+// A recipe can omit the empty component patch; the host canonically writes
+// it on the moved stack. No other field or component is discarded.
+fn transfer_unit(item: &Value) -> Option<Value> {
+    let mut one = with_count(item, 1);
+    let Value::Compound(data) = &mut one else {
+        return None;
+    };
+    data.entry("components".to_owned())
+        .or_insert_with(|| Value::Compound(HashMap::new()));
+    Some(one)
+}
+
+pub(crate) fn take(take: Take<'_>, transfer: Option<&HopperTransfer<'_>>) -> Option<Vec<u8>> {
+    if !is_millstone(take.state) {
+        return None;
+    }
+    let i = moddedmc_api::item_input::output_bank_slot(MILLSTONE_OUTPUT, take.slot)?;
+    crate::with_world(take.world, |kinetics| {
+        let mill = kinetics.get_mut(take.position)?.millstone.as_deref_mut()?;
+        let item = mill.output.get(i)?.as_ref()?;
+        let one = transfer_unit(item)?;
+        let bytes = fastnbt::to_bytes(&one).ok()?;
+        if let Some(wanted) = take.expected {
+            let expected: Value = fastnbt::from_bytes(wanted).ok()?;
+            if count(&expected) != 1 || transfer_unit(&expected)? != one {
+                return None;
+            }
+            let before = take.world.entity_snapshot(take.position)?;
+            if before.state != take.state {
+                return None;
+            }
+            let mut next = mill.clone();
+            let n = count(item).checked_sub(1)?;
+            next.output[i] = (n > 0).then(|| with_count(item, n));
+            let after = next.replacement(&before)?;
+            if !finish(take.world, take.position, &before, &after, transfer) {
+                return None;
+            }
+            *mill = next;
+        }
+        Some(bytes)
+    })
+}
+
 pub fn max_count(item: &Value) -> i32 {
     fastnbt::to_bytes(item)
         .ok()
@@ -339,14 +474,8 @@ pub(crate) fn prepare_basin_arrival(
     if accepted <= 0 {
         return None;
     }
-    let mut data = fastnbt::from_bytes::<HashMap<String, Value>>(&before.nbt).ok()?;
-    let Value::Compound(mill_data) = fastnbt::to_value(next.save()).ok()? else {
-        return None;
-    };
-    // The mill's flattened fields share this record with kinetic state.
-    data.remove("PendingOutput");
-    data.extend(mill_data);
-    Some((accepted, fastnbt::to_bytes(&data).ok()?, next))
+    let after = next.replacement(before)?;
+    Some((accepted, after, next))
 }
 
 pub fn extract(
@@ -499,4 +628,20 @@ fn millstone_persists_rolled_overflow_without_reprocessing() {
     assert_eq!(restored.output[1].as_ref().map(count), Some(2));
     assert_eq!(restored.output[2].as_ref(), Some(&bucket));
     assert!(!restored.flush_pending(|_| 64));
+}
+
+#[test]
+fn published_output_never_selects_input_or_discards_marked_components() {
+    use moddedmc_api::item_input::output_bank_slot;
+    assert_eq!(output_bank_slot(MILLSTONE_OUTPUT, 0), None);
+    assert_eq!(output_bank_slot(MILLSTONE_OUTPUT, 1), Some(0));
+    assert_eq!(output_bank_slot(MILLSTONE_OUTPUT, 9), Some(8));
+    assert_eq!(output_bank_slot(MILLSTONE_OUTPUT, 10), None);
+    let plain = fastnbt::nbt!({"id":"minecraft:clay_ball","count":8i32});
+    let normalized = fastnbt::nbt!({"id":"minecraft:clay_ball","count":1i32,"components":{}});
+    assert_eq!(transfer_unit(&plain), Some(normalized.clone()));
+    let marked = fastnbt::nbt!({"id":"minecraft:clay_ball","count":1i32,
+        "components":{"minecraft:custom_data":{"lot":4i32}}});
+    assert_eq!(transfer_unit(&marked), Some(marked.clone()));
+    assert_ne!(transfer_unit(&marked), Some(normalized));
 }

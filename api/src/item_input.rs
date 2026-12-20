@@ -159,6 +159,13 @@ unsafe extern "C" fn hopper_entity_output(
 
 type Receive = fn(Offer<'_>) -> u32;
 static RECEIVE: OnceLock<Receive> = OnceLock::new();
+/// Translate an exposed handler-slot index into its physical output bank. A
+/// combined inventory may expose input indices but explicitly refuse their extraction.
+pub fn output_bank_slot(bank: std::ops::Range<usize>, slot: u32) -> Option<usize> {
+    let slot = usize::try_from(slot).ok()?;
+    bank.contains(&slot).then(|| slot - bank.start)
+}
+
 pub struct Take<'a> {
     pub world: World<'a>,
     pub position: Pos,

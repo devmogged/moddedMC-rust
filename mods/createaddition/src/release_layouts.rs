@@ -4,5 +4,7 @@ pub(crate) const ELECTRIC_MOTOR_SCROLL: ScrollBoard =
     ScrollBoard::new("Speed", 32, false, true, Some(256));
 pub(crate) const ELECTRIC_PUMP_SCROLL: ScrollBoard =
     ScrollBoard::new("Settings", 32, false, false, None);
+pub(crate) const ROLLING_OUTPUT: std::ops::Range<usize> =
+    ROLLING_INPUT_SLOTS..ROLLING_INPUT_SLOTS + ROLLING_OUTPUT_SLOTS;
 pub(crate) const ROLLING_INPUT_SLOTS: usize = 1;
 pub(crate) const ROLLING_OUTPUT_SLOTS: usize = 9;

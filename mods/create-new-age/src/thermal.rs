@@ -1,6 +1,6 @@
 //! Default-rate heat transport and thermal machines from the published 1.2.0 release.
 use crate::machines::{FACES, face_axis, look_face, orientation, preferred, relative};
-use crate::release_layouts::FUEL_SLOTS;
+use crate::release_layouts::{FUEL_ITEM_TAG, FUEL_OUTPUT, FUEL_SLOTS};
 use crate::release_models::Blaze;
 use crate::stirling_visual::Flywheel;
 use crate::thermal_model::{self, PumpState};
@@ -544,7 +544,7 @@ pub fn register(
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
     automation.register(registry, &[FUEL], offer_fuel)?;
-    automation.register_output(registry, FUEL, FUEL_SLOTS as u32, take_fuel)?;
+    automation.register_output(registry, FUEL, FUEL_OUTPUT.end as u32, take_fuel)?;
     crate::release_models::register_local_multipart(content, registry)?;
     Ok(())
 }
@@ -869,7 +869,7 @@ fn fuel_insert_slot(slots: &FuelSlots, one: &Tag, max: i32) -> Option<usize> {
 fn accepted_fuel(stack: &Tag) -> bool {
     item_id(stack).is_some_and(|id| {
         TAGS.get()
-            .is_some_and(|t| t.contains("item", "create_new_age:nuclear/fuel", id))
+            .is_some_and(|t| t.contains("item", FUEL_ITEM_TAG, id))
     })
 }
 fn offer_fuel(offer: Offer<'_>) -> u32 {
@@ -912,7 +912,10 @@ fn take_fuel(take: Take<'_>) -> Option<Vec<u8>> {
     let me = Saved::get(content, take.world, take.position)
         .filter(|s| matches!(s.kind, Kind::Fuel(_)) && s.snapshot.state == take.state)?;
     let mut slots = fuel_slots(&me.tag)?;
-    let slot = slots.get_mut(usize::try_from(take.slot).ok()?)?;
+    let slot = slots.get_mut(moddedmc_api::item_input::output_bank_slot(
+        FUEL_OUTPUT,
+        take.slot,
+    )?)?;
     let stack = slot.as_ref()?;
     let one = with_count(stack.clone(), 1);
     let bytes = fastnbt::to_bytes(&one).ok()?;

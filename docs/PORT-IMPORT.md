@@ -946,6 +946,16 @@ For a new binding use `port_layouts.py --write` to create the file, review its c
 
 `device_slots` in `layouts-rules.json` extracts physical device and player slot coordinates from the reviewed Java menu constructor or setup method. The Rust port retains authority over clicks, costs, filtering and saved stacks. A real Slot subclass must forward its backing and coordinates to the vanilla or Forge constructor, even when it also carries permission flags. Off-screen compartments stay in the backing inventory; only their visual fronts are emitted. For the Fabric 1.20.1 paged constructor the reader exercises every supported row count and page index, requiring the same visible grid and a distinct physical bank offset on every page. An unresolved coordinate, changed backing, malformed page or overlapping player slot refuses generation. See the floor Toolbox, Nuclear Furnace and Small Ships hold callers; this does not generate live gauges or infer authorization from screen geometry.
 
+For native Hopper and Dropper integration, `machine_ports` follows a NeoForge
+block-entity item capability from its registry entry through the actual provider
+and constructor to its backing inventory. A recipe-filtered `CombinedInvWrapper`
+may admit only its input bank and allow extraction only from its output bank;
+a single tagged `InvWrapper` may expose the same physical slots in both directions.
+The generated ranges retain original logical indices, even when slot zero is not
+extractable. A provider that reads direction, an extra wrapper override, a changed
+predicate, or ambiguous backing is not an all-face contract. Generation supplies
+neither recipes nor transaction authority; each mod uses its live data and stock.
+
 ## Generate block models from release states
 
 Inspect the release for a block or a family first. The command reports the exact

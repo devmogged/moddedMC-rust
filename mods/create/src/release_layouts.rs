@@ -13,5 +13,7 @@ pub(crate) const TOOLBOX_SLOTS: [(u8, u16, u16); 8] = [
     (24, 79, 103),
     (28, 73, 70),
 ];
+pub(crate) const MILLSTONE_OUTPUT: std::ops::Range<usize> =
+    MILLSTONE_INPUT_SLOTS..MILLSTONE_INPUT_SLOTS + MILLSTONE_OUTPUT_SLOTS;
 pub(crate) const MILLSTONE_INPUT_SLOTS: usize = 1;
 pub(crate) const MILLSTONE_OUTPUT_SLOTS: usize = 9;
