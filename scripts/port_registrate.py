@@ -369,6 +369,32 @@ def helper_chain(methods, key, helpers, seen=()):
     return chain
 
 
+def verified_helpers(policy):
+    helpers = policy.get("helpers",{})
+    if (not isinstance(helpers,dict) or len(helpers)>16
+            or any(not isinstance(h,str) or not re.fullmatch(r"[A-Za-z0-9_$/]+",h) or not isinstance(names,list)
+                   or not 1 <= len(names) <= 32 or any(not isinstance(n,str) or not n.isidentifier() for n in names)
+                   or len(names)!=len(set(names)) for h,names in helpers.items())):
+        raise ValueError("invalid builder helper owners")
+    return helpers
+
+
+def expand_builder_helpers(methods, steps, helpers):
+    """Inline the operator and its single application, not an extra outer transform."""
+    if not helpers:
+        return steps
+    out, i = [], 0
+    while i < len(steps):
+        t = steps[i]
+        if t[:1] == ("INVOKESTATIC",) and t[2] in helpers.get(t[1], ()) and steps[i+1:i+2] == [BLOCK_TRANSFORM]:
+            out.extend(helper_chain(methods, t[1:], helpers))
+            i += 2
+        else:
+            out.append(t)
+            i += 1
+    return out
+
+
 def stress_rows(methods, policy):
     """Read direct Registrate block builders, not constants elsewhere in a registry class."""
     owner, dialect = policy["owner"], policy["source"]
@@ -379,15 +405,7 @@ def stress_rows(methods, policy):
     for name, (factory, segments) in registered_block_chains(methods, owner, policy["blocks"], namespace=policy.get("namespace")).items():
         found = []
         literal_owner = STRESS_SETTINGS if dialect == "create_settings" else owner
-        helpers = policy.get("helpers",{})
-        if helpers:
-            projected = []
-            for i,t in enumerate(segments):
-                if t[:1] == ("INVOKESTATIC",) and t[2] in helpers.get(t[1],()) and segments[i+1:i+2] == [BLOCK_TRANSFORM]:
-                    projected.extend(helper_chain(methods,t[1:],helpers))
-                else:
-                    projected.append(t)
-            segments = projected
+        segments = expand_builder_helpers(methods, segments, policy.get("helpers",{}))
         for k, t in enumerate(segments):
             if dialect == "registered_settings":
                 if k and t == hook and factory[3] == "CONSTRUCTOR":
@@ -439,12 +457,7 @@ def stress_module(jar, policy, expected):
             or not isinstance(policy["namespace"],str) or not re.fullmatch(r"[a-z0-9_]+",policy["namespace"])
             or not isinstance(policy["owner"],str) or not re.fullmatch(r"[A-Za-z0-9_$/]+",policy["owner"])):
         raise ValueError("invalid reviewed kinetic registration policy")
-    helpers = policy.get("helpers",{})
-    if (not isinstance(helpers,dict) or len(helpers)>16
-            or any(not re.fullmatch(r"[A-Za-z0-9_$/]+",h) or not isinstance(names,list)
-                   or not 1 <= len(names) <= 32 or any(not isinstance(n,str) or not n.isidentifier() for n in names)
-                   or len(names)!=len(set(names)) for h,names in helpers.items())):
-        raise ValueError("invalid kinetic helper owners")
+    verified_helpers(policy)
     release = Release(jar,normalize=False)
     if release.sha256 != expected:
         raise ValueError("release changed while reading kinetic block registrations")
@@ -490,7 +503,47 @@ def stress_projection(methods,policy):
     stress_index(out, rows, policy["source"], policy["namespace"])
     return ("\n".join(out)+"\n").encode()
 
-def material_rows(methods, owner, requested, namespace=None):
+
+def presentation_association(methods, factory):
+    """A builder transform whose only effect is registering a typed display source by block."""
+    owner = CREATE.rsplit("/",1)[0] + "/api/behaviour/display/DisplaySource"
+    entry = f"L{API}/util/entry/RegistryEntry;"
+    op = f"L{API}/util/nullness/NonNullUnaryOperator;"
+    after = ("INVOKEVIRTUAL", BLOCK_BUILDER, "onRegisterAfter",
+             f"(Lnet/minecraft/resources/ResourceKey;L{API}/util/nullness/NonNullConsumer;)L{API}/builders/Builder;")
+    if factory != ("INVOKESTATIC", owner, "displaySource", f"({entry}){op}"):
+        return False
+    make = methods.get(factory[1:], [])
+    if (len(make)!=4 or make[:2]!=[("STATIC",),("LOAD","0")] or make[-1]!=("ARETURN",)
+            or make[2][:5]!=("LAMBDA","apply",f"({entry}){op}","STATIC",owner)):
+        return False
+    apply = methods.get(make[2][4:], [])
+    reg = CREATE.rsplit("/",1)[0]+"/api/registry/"
+    if (len(apply)!=8 or apply[:4]!=[("STATIC",),("LOAD","1"),("GETSTATIC",reg+"CreateRegistries","DISPLAY_SOURCE","Lnet/minecraft/resources/ResourceKey;"),("LOAD","0")]
+            or apply[4][:5]!=("LAMBDA","accept",f"({entry})L{API}/util/nullness/NonNullConsumer;","STATIC",owner)
+            or apply[5:]!=[after,("CHECKCAST",BLOCK_BUILDER),("ARETURN",)]):
+        return False
+    return methods.get(apply[4][4:],[]) == [
+        ("STATIC",),("GETSTATIC",owner,"BY_BLOCK",f"L{reg}SimpleRegistry$Multi;"),("LOAD","1"),("LOAD","0"),
+        ("INVOKEVIRTUAL",f"{API}/util/entry/RegistryEntry","get","()Ljava/lang/Object;"),("CHECKCAST",owner),
+        ("INVOKEINTERFACE",reg+"SimpleRegistry$Multi","add","(Ljava/lang/Object;Ljava/lang/Object;)V"),("RETURN",)]
+
+
+def description_callback(methods, steps, i):
+    """A terminal item-localization callback; do not ignore arbitrary post-registration mutations."""
+    callback = steps[i-1] if i else ()
+    if (i < 2 or steps[i-2] != ("GETSTATIC","net/minecraft/core/registries/Registries","ITEM","Lnet/minecraft/resources/ResourceKey;")
+            or callback[:4] != ("LAMBDA","accept",f"()L{API}/util/nullness/NonNullConsumer;","STATIC")):
+        return False
+    body = methods.get(callback[4:], [])
+    return (len(body)==5 and body[:2]==[("STATIC",),("LOAD","0")]
+            and body[2][:1]==("GETSTATIC",) and body[2][-1]==BLOCK_ENTRY
+            and body[3]==("INVOKESTATIC",CREATE.rsplit("/",1)[0]+"/foundation/item/ItemDescription","referKey",
+                         "(Lnet/minecraft/world/level/ItemLike;Ljava/util/function/Supplier;)V")
+            and body[-1]==("RETURN",))
+
+
+def material_rows(methods, owner, requested, namespace=None, helpers=None):
     """Project a proved Registrate donor + ordered modifiers, never its collision or mining tags."""
     import port_blocks as blocks
     settings, block = blocks.SETTINGS, blocks.BLOCK
@@ -502,19 +555,47 @@ def material_rows(methods, owner, requested, namespace=None):
     sub = ("INVOKESTATIC", settings, "ofFullCopy", f"(L{blocks.BEHAVIOUR};){props}")
 
     def forwarded(factory):
-        if factory[3] != "CONSTRUCTOR" or factory[-2:] != ("<init>", ctor):
+        supplied = 1
+        if factory[3] == "CONSTRUCTOR" and factory[-2:] == ("<init>", ctor):
+            key = factory[4:]
+        elif factory[3] == "STATIC":
+            # Factory flags may select a variant, but the material itself must reach
+            # the new object's constructor unmodified and occur at exactly one argument.
+            code = methods.get(factory[4:], [])
+            if (len(code) < 6 or code[0] != ("STATIC",) or code[1][0] != "NEW"
+                    or code[2] != ("DUP",) or code[-1] != ("ARETURN",)
+                    or code[-2][:3] != ("INVOKESPECIAL", code[1][1], "<init>")
+                    or factory[-1] != f"({props})L{code[1][1]};"):
+                raise ValueError("review material factory result")
+            args = re.fullmatch(r"\(([^()]*)\)V", code[-2][3])
+            types = re.findall(r"L[^;]+;|[IZBCS]", args[1]) if args else []
+            inputs = code[3:-2]
+            bounds = {"Z": (0, 1), "B": (-128, 127), "C": (0, 65535),
+                      "S": (-32768, 32767), "I": (-2147483648, 2147483647)}
+            def admitted(arg, operand):
+                if arg == props:
+                    return operand == ("LOAD","0")
+                return (arg in bounds and len(operand) == 2 and operand[0] == "INT"
+                        and re.fullmatch(r"-?[0-9]{1,10}", operand[1]) is not None
+                        and bounds[arg][0] <= int(operand[1]) <= bounds[arg][1])
+            if (not args or "".join(types) != args[1] or types.count(props) != 1 or len(inputs) != len(types)
+                    or not all(admitted(arg, operand) for arg, operand in zip(types,inputs))):
+                raise ValueError("review material factory operand")
+            supplied = types.index(props) + 1
+            key = code[-2][1:]
+        else:
             raise ValueError("review non-forwarded material factory")
-        key, seen = factory[4:], set()
+        seen = set()
         while key[0] not in {block, blocks.BASE + "RotatedPillarBlock"}:
             if key in seen or len(seen) >= 16:
                 raise ValueError("review material constructor ancestry")
             seen.add(key)
             code = methods.get(key, [])
-            if (len(code) < 5 or code[:3] != [("INSTANCE",), ("LOAD","0"), ("LOAD","1")]
+            if (len(code) < 5 or code[:3] != [("INSTANCE",), ("LOAD","0"), ("LOAD",str(supplied))]
                     or code[3][0] != "INVOKESPECIAL" or code[3][2:] != ("<init>",ctor)
-                    or any(x == ("LOAD","1") for x in code[4:])):
+                    or any(x == ("LOAD",str(supplied)) for x in code[4:])):
                 raise ValueError("review material-changing constructor: " + key[0])
-            key = code[3][1:]
+            key, supplied = code[3][1:], 1
 
     def tags_only(transform):
         body = methods.get(transform[1:], [])
@@ -537,13 +618,14 @@ def material_rows(methods, owner, requested, namespace=None):
     rows = {}
     for name, (factory, steps) in registered_block_chains(methods, owner, requested, namespace=namespace).items():
         forwarded(factory)
+        steps = expand_builder_helpers(methods, steps, helpers)
         donor, changes = None, []
         for i, inst in enumerate(steps):
             if inst[:2] != ("INVOKEVIRTUAL", BLOCK_BUILDER):
                 continue
             prev = steps[i-1] if i else ()
             if inst == ("INVOKEVIRTUAL",BLOCK_BUILDER,"initialProperties",f"({supplier}){builder}"):
-                if donor is not None or changes or prev[:4] != ("LAMBDA","get","()"+supplier,"STATIC"):
+                if donor is not None or prev[:4] != ("LAMBDA","get","()"+supplier,"STATIC"):
                     raise ValueError("ambiguous material donor: " + name)
                 body = methods.get(prev[4:], [])
                 if (len(body) != 3 or body[0] != ("STATIC",) or body[-1] != ("ARETURN",)
@@ -568,10 +650,14 @@ def material_rows(methods, owner, requested, namespace=None):
                     if prev[2] == "setNoImpact" and methods.get(prev[1:]) != [
                             ("STATIC",),("DOUBLE","0.0"),("INVOKESTATIC",STRESS_SETTINGS,"setImpact",f"(D){operator}"),("ARETURN",)]:
                         raise ValueError("review zero stress material transform")
-                elif prev[:1] != ("INVOKESTATIC",) or not tags_only(prev):
+                elif prev[:1] != ("INVOKESTATIC",) or not (presentation_association(methods,prev) or tags_only(prev)):
                     raise ValueError("review block-changing transform: " + name)
+            elif (inst == ("INVOKEVIRTUAL", BLOCK_BUILDER, "onRegisterAfter",
+                          f"(Lnet/minecraft/resources/ResourceKey;L{API}/util/nullness/NonNullConsumer;)L{API}/builders/Builder;")
+                  and description_callback(methods, steps, i)):
+                continue
             elif (inst[2] in ("initialProperties","properties","transform") or inst[2] not in
-                  {"tag","simpleItem","blockstate","item","addLayer","onRegister","register"}):
+                  {"tag","simpleItem","blockstate","item","addLayer","onRegister","register","lang"}):
                 raise ValueError("review block builder operation: " + str(inst[2]))
             elif inst[2] == "onRegister" and not (
                 prev[:2] == ("INVOKESTATIC",REGISTRATE) and prev[2] in {"blockModel","connectedTextures","casingConnectivity"}
@@ -614,11 +700,49 @@ def release_methods(release, archive):
     return Methods()
 
 
+def material_sources(local, methods, dependency, inherited, classes):
+    """Import only the reviewed class owners; never shadow a class bundled in the port."""
+    if (not isinstance(classes, list) or not 1 <= len(classes) <= 24
+            or any(not isinstance(c, str) or not re.fullmatch(r"(?:[A-Za-z_$][\w$]*/)+[A-Za-z_$][\w$]*", c, re.ASCII)
+                   for c in classes) or len(set(classes)) != len(classes)):
+        raise ValueError("invalid material dependency classes")
+    allowed = frozenset(classes)
+    for owner in allowed:
+        key = ("class", owner + ".class")
+        if key in local.hashes or key not in dependency.hashes:
+            raise ValueError("shadowed or missing material dependency class: " + owner)
+
+    class Methods:
+        def get(self, key, default=None):
+            return (inherited if key[0] in allowed else methods).get(key, default)
+
+    return Methods()
+
+
+def material_dependency(jar, rule):
+    """A reviewed sibling input, not a classpath search or an ambient mod installation."""
+    import os
+    from pathlib import Path
+    from port_jar import Release, safe_path
+
+    if (not isinstance(rule, dict) or set(rule) != {"jar", "sha256", "classes"}
+            or not isinstance(rule["jar"], str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+()-]*\.jar", rule["jar"])
+            or not isinstance(rule["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", rule["sha256"])):
+        raise ValueError("invalid material dependency pin")
+    path = safe_path(Path(os.path.abspath(Path(jar).parent)) / rule["jar"])
+    if not path.is_file() or path == Path(jar).resolve():
+        raise ValueError("missing separate pinned material dependency " + rule["jar"])
+    release = Release(path, normalize=False)
+    if release.sha256 != rule["sha256"]:
+        raise ValueError("material dependency release changed: " + rule["jar"])
+    return path, release
+
+
 def material_specs(jar, policy, expected):
     import zipfile
     from port_jar import Release
 
-    if (not isinstance(policy, dict) or policy.keys() != {"namespace","owner","blocks"}
+    if (not isinstance(policy, dict) or set(policy) - {"dependency","helpers"} != {"namespace","owner","blocks"}
             or not isinstance(policy["namespace"], str) or not re.fullmatch(r"[a-z0-9_]+",policy["namespace"])
             or not isinstance(policy["owner"], str) or not re.fullmatch(r"[A-Za-z0-9_$/]+",policy["owner"])):
         raise ValueError("invalid block material policy")
@@ -633,7 +757,15 @@ def material_specs(jar, policy, expected):
     ):
         raise ValueError("material namespace or released blockstate is missing")
     with zipfile.ZipFile(jar) as archive:
-        return material_rows(release_methods(release, archive),policy["owner"],policy["blocks"],policy["namespace"])
+        methods = release_methods(release, archive)
+        helpers = verified_helpers(policy)
+        if "dependency" not in policy:
+            return material_rows(methods, policy["owner"], policy["blocks"], policy["namespace"], helpers)
+        rule = policy["dependency"]
+        path, dependency = material_dependency(jar, rule)
+        with zipfile.ZipFile(path) as peer:
+            methods = material_sources(release, methods, dependency, release_methods(dependency, peer), rule["classes"])
+            return material_rows(methods, policy["owner"], policy["blocks"], policy["namespace"], helpers)
 
 
 def material_module(jar, policy, expected):
