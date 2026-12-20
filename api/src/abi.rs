@@ -9595,6 +9595,8 @@ pub struct MobAiV1 {
     pub set_climbing: unsafe extern "C" fn(EntityRef, bool) -> bool,
     /// Native DefaultRandomPos.getPosAway using the real mob and supplied threat center.
     pub random_ground_away: unsafe extern "C" fn(EntityRef, i32, i32, Vec3, *mut Vec3) -> bool,
+    /// Already-loaded closed wooden door selected by this actor's existing ground route.
+    pub active_wooden_door: unsafe extern "C" fn(EntityRef, *mut Pos) -> bool,
 }
 
 #[repr(u8)]
@@ -9611,6 +9613,8 @@ pub enum MobNavigator {
     RegisteredFluidSwimmer,
     /// Swimming waypoints and amphibious paths. A destination needs non-air below it.
     AmphibiousSwimmer,
+    /// Ground pathfinding that may plan through closed wooden doors; opening remains a separate action.
+    GroundWoodenDoors,
 }
 
 /// Constraints for a native path preview or follow request.
