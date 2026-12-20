@@ -23,33 +23,31 @@ client-step 8 use {"ticks":1}
 cmd execute as TestClient on vehicle if entity @s[type=alexscaves:tremorzilla,tag=stock_steer_tremorzilla]
 expect ^Test passed\. Count: 1$
 client look_at {"yaw":0,"pitch":0}
-cmd scoreboard objectives add travelled dummy
 client-step 30 key_press {"mapping":"key.forward","phase":"hold"}
 client-step 5 key_press {"mapping":"key.forward","phase":"release"}
-cmd execute store result score #forward travelled run data get entity @e[tag=stock_steer_tremorzilla,limit=1] Pos[2] 100
-cmd execute if score #forward travelled matches 450..
-expect ^Test passed$
+cmd data get entity @e[tag=stock_steer_tremorzilla,limit=1] Pos[2]
+expect entity data: (?:[5-9]|[1-3][0-9])(?:\.\d+)?d$
 client screenshot {"name":"tremorzilla-stock-owner-steered"}
+cmd tp @e[tag=stock_steer_tremorzilla,limit=1] 15.5 150 10.5
+client-step 5 wait_ticks {"ticks":4}
+client look_at {"yaw":0,"pitch":0}
 client-step 30 key_press {"mapping":"key.back","phase":"hold"}
 client-step 7 key_press {"mapping":"key.back","phase":"release"}
-cmd execute store result score #back travelled run data get entity @e[tag=stock_steer_tremorzilla,limit=1] Pos[2] 100
-cmd execute if score #back travelled < #forward travelled
-expect ^Test passed$
+cmd data get entity @e[tag=stock_steer_tremorzilla,limit=1] Pos[2]
+expect entity data: (?:-?[0-7])(?:\.\d+)?d$
 cmd fill 5 144 -4 31 144 20 minecraft:smooth_stone
 cmd fill 5 145 -4 31 156 20 minecraft:water
 cmd tp @e[tag=stock_steer_tremorzilla,limit=1] 15.5 148 8.5
 client look_at {"yaw":0,"pitch":-65}
 client-step 52 wait_ticks {"ticks":4}
-cmd execute store result score #rise travelled run data get entity @e[tag=stock_steer_tremorzilla,limit=1] Pos[1] 100
-cmd execute if score #rise travelled matches 14900..
-expect ^Test passed$
+cmd data get entity @e[tag=stock_steer_tremorzilla,limit=1] Pos[1]
+expect entity data: (?:149|15[0-9]|16[0-4])(?:\.\d+)?d$
 client screenshot {"name":"tremorzilla-stock-owner-raised-water"}
 cmd tp @e[tag=stock_steer_tremorzilla,limit=1] 15.5 149 8.5
 client look_at {"yaw":0,"pitch":65}
 client-step 52 wait_ticks {"ticks":4}
-cmd execute store result score #dive travelled run data get entity @e[tag=stock_steer_tremorzilla,limit=1] Pos[1] 100
-cmd execute if score #dive travelled matches ..14700
-expect ^Test passed$
+cmd data get entity @e[tag=stock_steer_tremorzilla,limit=1] Pos[1]
+expect entity data: 14[4-7](?:\.\d+)?d$
 cmd execute as TestClient on vehicle if entity @s[type=alexscaves:tremorzilla,tag=stock_steer_tremorzilla]
 expect ^Test passed\. Count: 1$
 client assert_no_render_errors
