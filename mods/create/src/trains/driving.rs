@@ -1558,16 +1558,20 @@ impl TrainRuntime {
         let mut mounted_contacts = HashSet::new();
         for train in trains.iter_mut() {
             let mut changed = false;
+            let mut cargo_changed = false;
             for (index, carriage) in train.carriages.iter_mut().enumerate() {
                 let owner = crate::mounted_contacts::Owner::TrainCarriage(train.id, index);
-                let (owns_contact, actor_changed) =
-                    carriage.tick_mounted_world_actors(world, owner, train.derailed);
-                if owns_contact {
+                let effects = carriage.tick_mounted_world_actors(world, owner, train.derailed);
+                if effects.owns_contact {
                     mounted_contacts.insert(owner);
                 }
-                changed |= actor_changed;
+                changed |= effects.actor_state;
+                cargo_changed |= effects.block_cargo;
             }
-            if changed {
+            if cargo_changed {
+                changed_blocks.push(train.id);
+            }
+            if changed || cargo_changed {
                 dirty.push(train.id);
             }
         }

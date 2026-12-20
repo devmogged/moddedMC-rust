@@ -87,16 +87,16 @@ impl Actor {
         body: &mut Blocks,
         before: Frame,
         after: Frame,
-    ) {
+    ) -> bool {
         let index = self.index as usize;
         let Some(block) = body.block_list.get(index) else {
-            return;
+            return false;
         };
         let Some(entry) = body.palette.get(block.palette_index()) else {
-            return;
+            return false;
         };
         if !is_dispensing_storage(&entry.name) || body.disabled_actors.disables(&entry.name) {
-            return;
+            return false;
         }
         let dropper = entry.name == "minecraft:dropper";
         let Some(face) = entry.properties.get("facing").and_then(|name| {
@@ -104,7 +104,7 @@ impl Actor {
                 .iter()
                 .position(|direction| name.as_str() == *direction)
         }) else {
-            return;
+            return false;
         };
         let local = block.local_pos().map(|n| f64::from(n) + 0.5);
         let old = before.to_world(local);
@@ -114,13 +114,20 @@ impl Actor {
         if old.map(|n| n.floor() as i32) == at
             && !(self.first_movement && motion.iter().any(|n| n.abs() > 1.0e-9))
         {
-            return;
+            return false;
         }
+        let mut changed = self.first_movement;
         self.first_movement = false;
         let [x, y, z] = at;
         let origin = Pos { x, y, z };
         let normal = after.to_world_direction(FACES[face].map(f64::from));
-        let _ = visit(world, body, index, dropper, origin, normal, motion);
+        let outlet = Outlet {
+            origin,
+            normal,
+            motion,
+        };
+        let _ = visit(world, body, index, dropper, outlet, &mut changed);
+        changed
     }
 }
 
@@ -457,10 +464,14 @@ fn visit(
     body: &mut Blocks,
     index: usize,
     dropper: bool,
-    origin: Pos,
-    normal: [f64; 3],
-    motion: [f64; 3],
+    outlet: Outlet,
+    changed: &mut bool,
 ) -> Option<()> {
+    let Outlet {
+        origin,
+        normal,
+        motion,
+    } = outlet;
     let stacks = STACKS.get()?;
     let mut private: Vec<(usize, Value)> = private_items(body, index)
         .into_iter()
@@ -494,6 +505,7 @@ fn visit(
             ) else {
                 continue;
             };
+            *changed = true;
             raw = with_count(&raw, 1 + count(&refill));
             let items = private_items_mut(body, index)?;
             let item = items.iter_mut().find(|item| slot(item) == Some(slot_id))?;
@@ -508,11 +520,6 @@ fn visit(
         }
         1 => candidates.pop()?,
         n => candidates.swap_remove(usize::try_from(world.random_int(n as i32)?).ok()?),
-    };
-    let outlet = Outlet {
-        origin,
-        normal,
-        motion,
     };
     let paid = stack_without_slot(&raw, 1);
     match action {
@@ -545,6 +552,7 @@ fn visit(
                     .iter_mut()
                     .find(|item| slot(item) == Some(slot_id))?;
                 *selected = with_slot(plain_stack("minecraft:bucket"), slot_id);
+                *changed = true;
                 dispense_cue(world, origin, normal);
                 return Some(());
             }
@@ -555,6 +563,7 @@ fn visit(
     let i = private
         .iter()
         .position(|item| slot(item) == Some(slot_id))?;
+    *changed = true;
     let remaining = count(&raw) - 1;
     if remaining == 0 {
         private.remove(i);
