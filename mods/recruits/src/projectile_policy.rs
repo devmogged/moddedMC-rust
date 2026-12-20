@@ -43,7 +43,9 @@ mod tests {
     #[test]
     fn illager_friendly_fire_rule_requires_a_living_allied_target() {
         assert!(blocks_allied_illager_hit("minecraft:pillager", 0, || true));
-        assert!(!blocks_allied_illager_hit("minecraft:pillager", 0, || false));
+        assert!(!blocks_allied_illager_hit("minecraft:pillager", 0, || {
+            false
+        }));
         assert!(!blocks_allied_illager_hit("minecraft:skeleton", 0, || true));
         assert!(!blocks_allied_illager_hit(
             "minecraft:pillager",
