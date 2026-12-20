@@ -147,7 +147,7 @@ fn linker(raw: &[u8]) -> Option<Linker> {
 }
 
 fn set_target(raw: &[u8], target: Option<u64>) -> Option<Vec<u8>> {
-    linker(raw)?;
+    let previous = linker(raw)?;
     let mut fields = stack_fields(raw)?;
     let Value::Compound(components) = fields
         .entry("components".into())
@@ -171,6 +171,11 @@ fn set_target(raw: &[u8], target: Option<u64>) -> Option<Vec<u8>> {
         );
     } else {
         data.remove("moddedmc:data");
+        // A plain cleared Backpack linker must have the same component patch
+        // as a fresh blank. Preserve authored data and the Storage format.
+        if matches!(previous, Linker::Target(_)) && data.is_empty() {
+            components.remove("minecraft:custom_data");
+        }
     }
     fastnbt::to_bytes(&fields).ok()
 }
