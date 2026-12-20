@@ -954,6 +954,10 @@ pub struct Task<K> {
     pub internal: List<K>,
     pub state: TaskState,
     pub cancelled: bool,
+    /// This job combines ordinary recipes with measured external work. Retain
+    /// the same settlement mode for its final item payout and surplus refund,
+    /// even after the last external step has been retired from the saved plan.
+    pub measured_chain: bool,
     /// The source's `TaskId`.
     pub id: u64,
     /// Unix milliseconds, as `startTime`.
@@ -1064,6 +1068,7 @@ impl<K: Clone + PartialEq> Task<K> {
             internal: List::default(),
             state: TaskState::Ready,
             cancelled: false,
+            measured_chain: false,
             id: 0,
             started: 0,
             completed_weight: 0,

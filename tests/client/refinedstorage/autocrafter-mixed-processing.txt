@@ -20,7 +20,11 @@ cmd setblock 0 150 0 refinedstorage:creative_controller
 cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
 cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1250L}]}}
 cmd setblock 0 150 -1 refinedstorage:1k_storage_block
-cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:white_concrete_powder",count:1},amount:2L}]}}
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:sand",count:1},amount:4L},{item:{id:"minecraft:gravel",count:1},amount:4L},{item:{id:"minecraft:white_dye",count:1},amount:1L}]}}
+cmd setblock -1 150 1 refinedstorage:pattern_grid
+cmd data merge block -1 150 1 {refinedstorage_grid:{cursor:9,slots:[{id:"minecraft:sand",count:1},{id:"minecraft:sand",count:1},{id:"minecraft:sand",count:1},{id:"minecraft:sand",count:1},{id:"minecraft:gravel",count:1},{id:"minecraft:gravel",count:1},{id:"minecraft:gravel",count:1},{id:"minecraft:gravel",count:1},{id:"minecraft:white_dye",count:1}]}}
+cmd setblock -2 150 1 refinedstorage:pattern_grid
+cmd data merge block -2 150 1 {refinedstorage_pattern_editor:{type:2b,stonecutterInput:{id:"minecraft:white_concrete",count:1},stonecutterOutput:{id:"minecraft:white_concrete_slab",count:2}}}
 cmd setblock 0 150 1 refinedstorage:pattern_grid
 cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
 cmd setblock 2 150 0 refinedstorage:interface
@@ -170,11 +174,29 @@ expect Test passed
 client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":23}
 client look_at {"pos":[1.5,150.5,0.5]}
 client-step 10 use {"ticks":1}
+# Real shapeless precursor and stonecutting finisher. The start button is on
+# the stonecutting result, not the intermediary Processing result.
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client camera {"pos":[-0.5,150,3.5],"yaw":180,"pitch":23}
+client look_at {"pos":[-0.5,150.5,1.5]}
 client-step 10 use {"ticks":1}
-client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":23}
+client look_at {"pos":[1.5,150.5,0.5]}
+client-step 10 use {"ticks":1}
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client camera {"pos":[-1.5,150,3.5],"yaw":180,"pitch":23}
+client look_at {"pos":[-1.5,150.5,1.5]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":23}
+client look_at {"pos":[1.5,150.5,0.5]}
+client-step 10 use {"ticks":1}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:white_concrete_slab"}
+client-step 10 slot_click {"slot":2,"button":0,"mode":"pickup"}
 client-step 10 close_screen
 tick 50
-cmd execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:2L,item:{id:"minecraft:white_concrete_powder"}}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1250L,item:{fluid:"minecraft:water"}}] unless data block 2 150 0 refinedstorage_interface.stock."0" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 -1 refinedstorage_storage_block.items[0]
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:8L,item:{id:"minecraft:white_concrete_powder"}}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1250L,item:{fluid:"minecraft:water"}}] unless data block 2 150 0 refinedstorage_interface.stock."0" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 -1 refinedstorage_storage_block.items[0]
 expect Test passed
 client disconnect
 restart
@@ -203,7 +225,7 @@ client assert_result {"pointer":"/slots/27/count","equals":2}
 client assert_result {"pointer":"/slots/28/item","equals":"minecraft:water_bucket"}
 client assert_result {"pointer":"/slots/85/count","equals":64}
 client screenshot {"name":"mixed-processing-both-paid-inputs"}
-cmd execute if data block 2 150 0 refinedstorage_interface.stock."0".id if data block 2 150 0 refinedstorage_interface.stock."1"[{id:"minecraft:water",amount:1250L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[0]
+cmd execute if data block 2 150 0 refinedstorage_interface.stock."0".id if data block 2 150 0 refinedstorage_interface.stock."1"[{id:"minecraft:water",amount:1250L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:6L,item:{id:"minecraft:white_concrete_powder"}}]
 expect Test passed
 client-step 10 slot_click {"slot":27,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
@@ -267,7 +289,7 @@ client-step 10 close_screen
 tick 45
 cmd data get block 1 150 0 refinedstorage_autocrafting.tasks
 expect following block data: \[\]$
-cmd execute if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:white_concrete"},amount:2L}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:white_concrete_powder"}}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data entity TestClient Inventory[{id:"minecraft:white_concrete"}]
+cmd execute if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:white_concrete_slab"},amount:2L}] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:white_concrete"},amount:1L}] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:white_concrete_powder"},amount:6L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data entity TestClient Inventory[{id:"minecraft:white_concrete"}]
 expect Test passed
 client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":23}
 client look_at {"pos":[1.5,150.5,0.5]}

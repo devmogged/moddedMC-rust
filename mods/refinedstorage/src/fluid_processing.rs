@@ -16,7 +16,8 @@ use moddedmc_api::{
 use std::cell::{Cell as Flag, RefCell};
 
 pub(crate) fn uses_fluid(task: &Task<Resource>) -> bool {
-    matches!(task.resource, Resource::Fluid(_))
+    task.measured_chain
+        || matches!(task.resource, Resource::Fluid(_))
         || task
             .initial_requirements
             .entries()
@@ -38,16 +39,25 @@ pub(crate) fn supports(task: &Task<Resource>) -> bool {
         return true;
     }
     let supported = |pattern: &crate::task::TaskPattern<Resource>| {
-        // Once a task contains fluid, its external providers may also have an
-        // item-only input (e.g. a returned marked catalyst). The physical sink
-        // still has to simulate and admit all inputs in one staged operation.
-        pattern.layout.external
-            && !pattern.layout.ingredients.is_empty()
-            && pattern
-                .layout
-                .ingredients
-                .iter()
-                .all(|ingredient| !ingredient.inputs.is_empty())
+        let layout = &pattern.layout;
+        // Ordinary installed recipes already resolve their actual result and remainders
+        // against live crafting/stonecutting/smithing. Keep all measured inputs and
+        // outputs on the real external machine, never the in-memory recipe executor.
+        !layout.ingredients.is_empty()
+            && layout.ingredients.iter().all(|ingredient| {
+                !ingredient.inputs.is_empty()
+                    && (layout.external
+                        || ingredient
+                            .inputs
+                            .iter()
+                            .all(|key| matches!(key, Resource::Item(_))))
+            })
+            && (layout.external
+                || layout
+                    .outputs
+                    .iter()
+                    .chain(&layout.byproducts)
+                    .all(|(key, _)| matches!(key, Resource::Item(_))))
     };
     let patterns = &task.patterns;
     let mut roots = patterns
