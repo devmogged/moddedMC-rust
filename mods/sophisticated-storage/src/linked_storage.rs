@@ -34,7 +34,7 @@ mod fluid;
 
 pub(crate) use fluid::{
     FluidView, contents as fluid_contents, is_endpoint as is_fluid_endpoint,
-    queue_carried_provider, remove_player as remove_tank_member, use_tank,
+    queue_carried_provider, remove_player as remove_tank_member, tier_tank, use_tank,
 };
 
 const ITEM: &str = "sophisticatedcore:ender_linker";
