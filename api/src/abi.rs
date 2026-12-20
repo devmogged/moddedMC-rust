@@ -6476,6 +6476,36 @@ const _: () = {
         std::mem::offset_of!(MixedItemTransferV4, adjacent) == size_of::<MixedItemTransferV3>()
     );
 };
+/// Credit several real slots of a single passive inventory from its contacting face.
+pub const MIXED_ITEM_BATCH: &str = "moddedmc:mixed_item_batch";
+
+/// A positive, exact item stack to credit to one previously observed logical slot.
+#[repr(C)]
+pub struct MixedItemCredit {
+    pub slot: u32,
+    pub expected: Str,
+    pub offered: Str,
+}
+
+/// Credits-only full input batch paired with a real neighboring content transaction.
+#[repr(C)]
+pub struct MixedItemBatchV1 {
+    pub size: usize,
+    /// In the serial world tick, add every slot credit and compare the connected content
+    /// participants in one decision. No extraction, replacement, compound or deferred receiver.
+    pub compare: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u8,
+        u32,
+        bool,
+        *const MixedItemCredit,
+        usize,
+        *const ContentEntityEdit,
+        usize,
+    ) -> bool,
+}
+
 pub const GUARDED_ARCHIVE_TRANSFER: &str = "moddedmc:guarded_archive_transfer";
 
 /// Settle one native inventory slot and a saved archive under a loaded carrier guard.

@@ -918,6 +918,66 @@ impl NativeContainerDeliveries {
     }
 }
 
+/// One exact input into a previously observed native slot. No extraction or arbitrary after-image.
+pub struct BatchCredit<'a> {
+    pub slot: u32,
+    pub expected: &'a [u8],
+    pub offered: &'a [u8],
+}
+
+#[derive(Clone, Copy)]
+pub struct MixedItemBatch(&'static abi::MixedItemBatchV1);
+
+pub fn require_mixed_item_batch() -> Result<MixedItemBatch, InterfaceUnavailable> {
+    // SAFETY: this is the published complete credits-only version 1 table.
+    unsafe { crate::require_interface::<abi::MixedItemBatchV1>(abi::MIXED_ITEM_BATCH, 1) }
+        .map(MixedItemBatch)
+}
+
+impl MixedItemBatch {
+    /// Only one loaded ordinary Barrel or single Chest/Trapped Chest, through its real face.
+    /// At least one exact content participant must touch that face. The existing single-slot
+    /// API is unchanged, including when this optional interface is unavailable.
+    #[allow(clippy::too_many_arguments)]
+    pub fn credit(
+        self,
+        world: World<'_>,
+        position: Pos,
+        face: u8,
+        state: u32,
+        require_empty: bool,
+        credits: &[BatchCredit<'_>],
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        let offered: Vec<_> = credits
+            .iter()
+            .map(|credit| abi::MixedItemCredit {
+                slot: credit.slot,
+                expected: abi::Str::new(credit.expected),
+                offered: abi::Str::new(credit.offered),
+            })
+            .collect();
+        let cells: Vec<_> = participants
+            .iter()
+            .map(crate::multi_entity_cas::Participant::raw)
+            .collect();
+        // SAFETY: both arrays and every referenced byte slice remain borrowed for this call.
+        unsafe {
+            (self.0.compare)(
+                world.raw(),
+                position,
+                face,
+                state,
+                require_empty,
+                offered.as_ptr(),
+                offered.len(),
+                cells.as_ptr(),
+                cells.len(),
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct MixedItemTransfer(abi::MixedItemCompare);
 
