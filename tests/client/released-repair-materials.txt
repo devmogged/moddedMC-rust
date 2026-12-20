@@ -194,25 +194,6 @@ expect ^Test passed
 cmd experience query TestClient levels
 expect TestClient has 6 experience levels
 
-cmd clear TestClient
-cmd setblock 0 150 0 minecraft:cobblestone
-cmd setblock 0 150 0 minecraft:anvil[facing=north]
-cmd item replace entity TestClient hotbar.0 with create:cardboard_helmet[minecraft:custom_name="Keepsake"]
-client look_at {"pos":[0.5,150.52,0.5]}
-client-step 10 use {"ticks":1}
-client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
-client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
-client-step 5 screen_click {"dx":12,"dy":-53}
-client assert_result {"pointer":"/handled","equals":true}
-client-step 2 screen_key {"key":"key.keyboard.end"}
-client-step 10 type_text {"text":" Repair"}
-client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
-client-step 5 close_screen
-cmd data get entity TestClient Inventory[{id:"create:cardboard_helmet"}].components."minecraft:custom_name"
-expect Keepsake Repair
-cmd experience query TestClient levels
-expect TestClient has 5 experience levels
-
 # Unnamed stock carrier: merely opening the anvil is NOT a rename.
 # create:cardboard_helmet: a stick is never the right material.
 cmd setblock 0 150 0 minecraft:cobblestone
@@ -245,6 +226,25 @@ cmd execute if data entity TestClient Inventory[{id:"create:cardboard_helmet",co
 expect ^Test passed
 cmd execute unless data entity TestClient Inventory[{id:"create:cardboard_helmet"}].components."minecraft:custom_name"
 expect ^Test passed
+cmd experience query TestClient levels
+expect TestClient has 5 experience levels
+
+cmd clear TestClient
+cmd setblock 0 150 0 minecraft:cobblestone
+cmd setblock 0 150 0 minecraft:anvil[facing=north]
+cmd item replace entity TestClient hotbar.0 with create:cardboard_helmet[minecraft:custom_name="Keepsake"]
+client look_at {"pos":[0.5,150.52,0.5]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 screen_click {"dx":12,"dy":-53}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 2 screen_key {"key":"select_all"}
+client-step 10 type_text {"text":"Keepsake Repair"}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client-step 5 close_screen
+cmd data get entity TestClient Inventory[{id:"create:cardboard_helmet"}].components."minecraft:custom_name"
+expect Keepsake Repair
 cmd experience query TestClient levels
 expect TestClient has 4 experience levels
 
