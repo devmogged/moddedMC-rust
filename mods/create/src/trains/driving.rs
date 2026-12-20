@@ -92,6 +92,9 @@ pub(crate) struct TrainRuntime {
     shown: HashMap<i32, Vec<CarriageDisplays>>,
     drivers: HashMap<i32, Driver>,
     schedules: HashMap<i32, ScheduleRunner>,
+    // TrainStatus lives for this train in the server session, not for one
+    // deserialized snapshot, route or connected player.
+    driver_status: HashMap<i32, super::schedule_driver::DriverStatus>,
     network: Option<(u64, RailwayData)>,
     observers: ObserverRuntime,
     dock_cargo_pending: HashSet<i32>,
@@ -668,6 +671,8 @@ impl TrainRuntime {
         }
         self.trains = None;
         if let Some(data) = station::read(world) {
+            self.driver_status
+                .retain(|id, _| data.trains.iter().any(|train| train.id == *id));
             self.schedules.retain(|id, _| {
                 data.trains
                     .iter()
@@ -1200,7 +1205,9 @@ impl TrainRuntime {
         for train in &mut *trains {
             // TrainStatus belongs to the train, not its active route: the owner
             // can log back in after the schedule has already finished.
-            train.driver_status.deliver(world, train.owner, &train.name);
+            if let Some(status) = self.driver_status.get_mut(&train.id) {
+                status.deliver(world, train.owner, &train.name);
+            }
             for carriage in &mut train.carriages {
                 carriage.prepare_mounted_world_actors();
             }
@@ -1482,8 +1489,10 @@ impl TrainRuntime {
                         .and_then(|dock| self.stations.get(dock))
                         .copied();
                     let impact_step = super::impact::Step::capture(train, None, None);
+                    let status = self.driver_status.entry(train.id).or_default();
                     let (mut changed, travelled) = runner.tick(
-                        world, content, time, network, signals, train, available, station, &traffic,
+                        world, content, time, network, signals, train, status, available, station,
+                        &traffic,
                     );
                     changed |= runner.checkpoint_motion(train);
                     // Apply a due cross-signal instruction on this tick rather

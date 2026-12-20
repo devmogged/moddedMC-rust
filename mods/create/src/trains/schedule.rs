@@ -2234,8 +2234,9 @@ impl ScheduleRunner {
         train: &mut Train,
         time: u64,
         opposite: bool,
+        status: &mut super::schedule_driver::DriverStatus,
     ) -> (bool, bool) {
-        train.driver_status.observe(true, opposite);
+        status.observe(true, opposite);
         self.route = None;
         self.speed = 0.0;
         self.retry_at = time.saturating_add(RETRY_TICKS);
@@ -2256,6 +2257,7 @@ impl ScheduleRunner {
         network: &'g RailwayData,
         signals: &SignalPlan<'g>,
         train: &mut Train,
+        status: &mut super::schedule_driver::DriverStatus,
         available: bool,
         station: Option<Pos>,
         parked: &RouteTrafficCosts,
@@ -2331,7 +2333,7 @@ impl ScheduleRunner {
         let crew = train.staffed_cabs(world);
         let require_driver = crew.has_station && train.portable_definition().is_none();
         if require_driver && crew.occupied == [false; 2] {
-            return self.stop_without_driver(train, time, false);
+            return self.stop_without_driver(train, time, false, status);
         }
         if self.route.is_none() {
             if !available {
@@ -2411,9 +2413,9 @@ impl ScheduleRunner {
         };
         if (require_driver || backwards) && !crew.occupied[usize::from(backwards)] {
             let opposite = backwards && crew.occupied[0];
-            return self.stop_without_driver(train, time, opposite);
+            return self.stop_without_driver(train, time, opposite, status);
         }
-        train.driver_status.observe(false, false);
+        status.observe(false, false);
         let Some(route) = self.route.as_mut() else {
             return (false, false);
         };

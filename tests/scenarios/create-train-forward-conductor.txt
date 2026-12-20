@@ -93,6 +93,11 @@ cmd summon minecraft:pig 2445.5 101 2451.5 {NoAI:1b,PersistenceRequired:1b,Tags:
 cmd ride @e[tag=ReliefConductor,limit=1] mount @e[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}},limit=1]
 await-cmd 30 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
 reject create\.train\.status\.found_driver
+# Remove the departed station, forcing the live station/train registry to refresh.
+# The surviving train still owes the offline owner its latest transition.
+cmd setblock 2451 100 2450 minecraft:air
+await-cmd 8 previous_station_removed$ && execute if block 2451 100 2450 minecraft:air run say previous_station_removed
+wait 0.3
 botstart tester
 await-all 20 \[bot\] joined as tester && create\.train\.status\.found_driver && create\.train\.unnamed
 cmd tp tester 2440.5 101 2451.5 180 35
