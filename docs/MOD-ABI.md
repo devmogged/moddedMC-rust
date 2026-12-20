@@ -277,7 +277,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4 | `fill_catalogue_bucket`, `can_inspect_native` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
-| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells` |
+| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
 | [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4 | `register_catalogue_preview`, `enable_catalogue_preview` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
@@ -4143,6 +4143,18 @@ It does not handle administrative discard or transfer the cart itself. If the
 cargo can no longer be verified or no safe loaded exit fits, keep this owned
 cart. A stale marker is not cargo; after successful release it is safe to drop
 the ordinary cart according to the engine's usual rules.
+
+The optional portable suffix binds an owner's Wrench and carried-item planner to
+its existing cargo archive. The Host checks the actual wielded tool, selected
+hand, ordinary riderless marked rideable cart and cargo preimage. A committed
+pickup publishes one physical item, to inventory or overflow, and retires the
+original carrier. Placement must originate from that item's actual use on a
+loaded native rail. A different, fresh rideable UUID is published; caller
+bytes cannot set its entity tag, motion or passengers. The planner gets both
+the stored load and the actual player's cardinal facing. Ordinary Survival
+placement spends one and Creative placement retains the stack. A valid
+already-occupied rail is not by itself a refusal. This is not an arbitrary
+entity transport or a Java contraption-NBT import format.
 
 ## Native actor identity (`moddedmc:native_actor_identity` v1)
 

@@ -5,6 +5,58 @@ use crate::{InterfacePrefix, InterfaceUnavailable, Pos, abi, content::World};
 
 pub use abi::{FurnaceHeat, NO_FACE};
 
+/// Two loaded ordinary or trapped chest halves, in vanilla logical slot order (right, left).
+/// Uses only block-state metadata, never opens an inventory or generates its loot.
+/// This is a read-side identity, not authorization to edit either half.
+pub fn chest_pair(
+    content: crate::content::Content,
+    world: World<'_>,
+    pos: Pos,
+    description: &str,
+) -> Option<[Pos; 2]> {
+    fn property<'a>(properties: &'a str, name: &str) -> Option<&'a str> {
+        properties
+            .strip_suffix(']')?
+            .split(',')
+            .filter_map(|p| p.split_once('='))
+            .find_map(|(key, value)| (key == name).then_some(value))
+    }
+    let (kind, properties) = description.split_once('[')?;
+    if !matches!(kind, "minecraft:chest" | "minecraft:trapped_chest") {
+        return None;
+    }
+    let facing = property(properties, "facing")?;
+    let left = match property(properties, "type")? {
+        "left" => true,
+        "right" => false,
+        _ => return None,
+    };
+    let sign = if left { 1 } else { -1 };
+    let (dx, dz) = match facing {
+        "north" => (sign, 0),
+        "east" => (0, sign),
+        "south" => (-sign, 0),
+        "west" => (0, -sign),
+        _ => return None,
+    };
+    let other = Pos {
+        x: pos.x.checked_add(dx)?,
+        y: pos.y,
+        z: pos.z.checked_add(dz)?,
+    };
+    let mut state = [crate::content::UNLOADED_STATE];
+    if !world.read(&[other], &mut state) || state[0] == crate::content::UNLOADED_STATE {
+        return None;
+    }
+    let description = content.describe_state(state[0])?;
+    let (other_kind, properties) = description.split_once('[')?;
+    let opposite = if left { "right" } else { "left" };
+    (other_kind == kind
+        && property(properties, "facing") == Some(facing)
+        && property(properties, "type") == Some(opposite))
+    .then_some(if left { [other, pos] } else { [pos, other] })
+}
+
 #[derive(Clone, Copy)]
 pub struct ActorHopper(
     &'static abi::ActorHopperV1,

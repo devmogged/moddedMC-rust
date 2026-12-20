@@ -3289,8 +3289,30 @@ pub struct NativeMinecartsV1 {
         usize,
         *const OutputArchiveEdit,
     ) -> bool,
+    /// Install the pre-ride pickup planner for an existing cargo archive owner.
+    pub register_portable: unsafe extern "C" fn(Reg, Str, Str, NativeCartPortableFn) -> i32,
+    /// Use only from the portable item's genuine on-block interaction on a loaded rail.
+    pub place_portable: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
+/// A byte-only proposal: the host owns the player, both entities, the item and the registered key.
+#[repr(C)]
+pub struct NativePortableCart {
+    pub placing: bool,
+    pub creative: bool,
+    /// Authoritative cardinal placement yaw, vanilla quarter turns (0 south, 1 west, 2 north, 3 east).
+    pub facing: u8,
+    pub cart: [u8; 16],
+    pub dimension: Str,
+    pub position: Pos,
+    pub archive_present: bool,
+    pub archive: Str,
+    /// Empty at pickup; the physical portable item's registered data at placement.
+    pub payload: Str,
+}
+
+/// Result 0 refuses; result 1 supplies the new archive (field 0) and, on pickup, the payload (1).
+pub type NativeCartPortableFn = unsafe extern "C" fn(*const NativePortableCart, Sink) -> bool;
 /// The marked owner's final decision before accepted ordinary native minecart removal.
 pub type NativeCartPreDestroyFn = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
 

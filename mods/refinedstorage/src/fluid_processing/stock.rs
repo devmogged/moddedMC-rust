@@ -35,30 +35,42 @@ fn native_slots(
     api: Runtime,
     world: World<'_>,
     endpoint: transfer::Endpoint,
-) -> Option<ExternalSlots<'_>> {
+) -> Option<(ExternalSlots<'_>, Option<Pos>)> {
     containers::require_ticking_mixed_item_transfer().ok()?;
-    if single_inventory(world, endpoint.pos).is_none() {
-        // A single ordinary/trapped chest is one physical inventory. Exclude
-        // doubles until the two halves are deduplicated across distinct cables.
-        let mut state = [moddedmc_api::content::UNLOADED_STATE];
-        if !world.read(&[endpoint.pos], &mut state) {
-            return None;
-        }
-        let description = api.content.describe_state(state[0])?;
-        let (name, properties) = description.split_once('[')?;
-        if !matches!(name, "minecraft:chest" | "minecraft:trapped_chest")
-            || !properties
-                .trim_end_matches(']')
-                .split(',')
-                .any(|field| field == "type=single")
-            || !containers::require_archive_slot_transfer()
-                .ok()?
-                .checkpointable_at(world, endpoint.pos, endpoint.face, 0)
-        {
-            return None;
-        }
+    if single_inventory(world, endpoint.pos).is_some() {
+        return Some((ExternalSlots::open_readonly(api, world, endpoint)?, None));
     }
-    ExternalSlots::open_readonly(api, world, endpoint)
+    let mut state = [moddedmc_api::content::UNLOADED_STATE];
+    if !world.read(&[endpoint.pos], &mut state) {
+        return None;
+    }
+    let description = api.content.describe_state(state[0])?;
+    let (kind, properties) = description.split_once('[')?;
+    if !matches!(kind, "minecraft:chest" | "minecraft:trapped_chest") {
+        return None;
+    }
+    let single = properties
+        .trim_end_matches(']')
+        .split(',')
+        .any(|field| field == "type=single");
+    let pair = if single {
+        None
+    } else {
+        Some(containers::chest_pair(
+            api.content,
+            world,
+            endpoint.pos,
+            &description,
+        )?)
+    };
+    let check = containers::require_archive_slot_transfer().ok()?;
+    if !check.checkpointable_at(world, endpoint.pos, endpoint.face, 0)
+        || (pair.is_some() && !check.checkpointable_at(world, endpoint.pos, endpoint.face, 27))
+    {
+        return None;
+    }
+    let slots = ExternalSlots::open_readonly(api, world, endpoint)?;
+    (slots.size == if single { 27 } else { 54 }).then_some((slots, pair.map(|halves| halves[0])))
 }
 
 /// Slot visibility alone is not extraction: simulate that face, including
@@ -69,6 +81,9 @@ pub(crate) fn physical_contents(
     net: &network::Network,
     list: &mut crate::task::List<Resource>,
 ) {
+    // Two different cables can see all 54 slots. Count a slot once only after
+    // its cable actually admits this component-bearing resource.
+    let mut quoted = std::collections::HashMap::<Pos, u64>::new();
     for (endpoint, policy) in transfer::external_connections(world, net) {
         if !policy.can_extract {
             continue;
@@ -76,16 +91,28 @@ pub(crate) fn physical_contents(
         if let Some(tank) = crate::mixed_fluid::Sided::open(api, world, endpoint) {
             tank.task_contents(&policy, list);
         }
-        let Some(slots) = native_slots(api, world, endpoint) else {
+        let Some((slots, shared)) = native_slots(api, world, endpoint) else {
             continue;
         };
+        // A rejected policy must not hide a slot from another cable. Once
+        // accepted, don't simulate another extract through an alias either.
+        let mut credited = shared.map(|right| quoted.entry(right).or_default());
         for slot in 0..slots.size {
+            if credited
+                .as_ref()
+                .is_some_and(|mask| **mask & (1_u64 << slot) != 0)
+            {
+                continue;
+            }
             let Some(Some(sample)) = slots.sample(slot) else {
                 continue;
             };
             if let Some((actual, amount, Change::Slot { .. })) =
                 slots.plan(slot, &policy, &sample, sample.count, false, false)
             {
+                if let Some(mask) = credited.as_deref_mut() {
+                    *mask |= 1_u64 << slot;
+                }
                 list.add(&Resource::Item(actual), u64::from(amount));
             }
         }
@@ -144,7 +171,7 @@ fn physical(
         }
     };
     let count = count.min(99);
-    let slots = native_slots(api, world, endpoint)?;
+    let (slots, _) = native_slots(api, world, endpoint)?;
     for empty in [false, true] {
         if empty && !insert {
             break;
