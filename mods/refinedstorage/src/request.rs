@@ -139,6 +139,32 @@ fn shown(
     decorated(&item, None, lore, glint)
 }
 
+/// Both original amount screens use the same six controls in displayed resource units.
+pub(super) fn increment_controls(
+    slots: &mut [Option<Vec<u8>>],
+    controls: &mut Vec<Control>,
+    base: u64,
+) {
+    for (n, (slot, step)) in INCREMENTS.iter().enumerate() {
+        let (pane, name) = if *step < 0 {
+            ("minecraft:red_stained_glass_pane", step.to_string())
+        } else {
+            ("minecraft:lime_stained_glass_pane", format!("+{step}"))
+        };
+        slots[*slot] = Stack::of(pane).and_then(|pane| decorated(&pane, Some(&name), &[], false));
+        controls.push(Control {
+            slot: *slot as u8,
+            tag: base + n as u64,
+        });
+    }
+}
+
+pub(super) fn increment(tag: u64, base: u64) -> Option<i64> {
+    INCREMENTS
+        .get(usize::try_from(tag.checked_sub(base)?).ok()?)
+        .map(|(_, step)| *step)
+}
+
 /// Fills the menu; the title is the screen's.
 pub fn build(
     api: Runtime,
@@ -153,18 +179,7 @@ pub fn build(
     let fluid = resource.item().is_none();
     let preview =
         task::calculate_preview(&repository, &stored, resource, amount.planning_units(fluid));
-    for (n, (slot, step)) in INCREMENTS.iter().enumerate() {
-        let (pane, name) = if *step < 0 {
-            ("minecraft:red_stained_glass_pane", step.to_string())
-        } else {
-            ("minecraft:lime_stained_glass_pane", format!("+{step}"))
-        };
-        slots[*slot] = Stack::of(pane).and_then(|pane| decorated(&pane, Some(&name), &[], false));
-        controls.push(Control {
-            slot: *slot as u8,
-            tag: AMOUNT + n as u64,
-        });
-    }
+    increment_controls(slots, controls, AMOUNT);
     slots[RESOURCE_SLOT] = shown(resource, amount.planning_units(fluid), &[], false);
     let listed: Vec<_> = match preview.kind {
         task::PreviewType::CycleDetected => preview
@@ -242,9 +257,9 @@ pub fn amount(
             Quantity::from_storage(max, resource.item().is_none())
         };
     }
-    let (_, step) = INCREMENTS.get(usize::try_from(tag.checked_sub(AMOUNT)?).ok()?)?;
+    let step = increment(tag, AMOUNT)?;
     // Buttons count whole displayed units: items or buckets, never single droplets.
-    Some(amount.step(*step, resource.item().is_none()))
+    Some(amount.step(step, resource.item().is_none()))
 }
 
 /// Reuse the existing managed controls and numeric entry attachment. A client that does

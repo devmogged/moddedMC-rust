@@ -10,7 +10,6 @@ use moddedmc_api::{
     inventory_menu::{Action, Control},
 };
 
-const STEPS: [(u8, i64); 6] = [(0, -64), (1, -10), (2, -1), (6, 1), (7, 10), (8, 64)];
 const STEP: u64 = 1372;
 const APPLY: u64 = 1371;
 const BACK: u64 = 1370;
@@ -81,19 +80,7 @@ impl AmountSlot {
             return None;
         }
         slots[4] = Some(sample.icon(api)?.raw);
-        for (n, (slot, step)) in STEPS.iter().enumerate() {
-            let id = if *step < 0 {
-                "minecraft:red_stained_glass_pane"
-            } else {
-                "minecraft:lime_stained_glass_pane"
-            };
-            slots[usize::from(*slot)] =
-                decorated(&Stack::of(id)?, Some(&format!("{step:+}")), &[], false);
-            controls.push(Control {
-                slot: *slot,
-                tag: STEP + n as u64,
-            });
-        }
+        crate::request::increment_controls(slots, controls, STEP);
         for (slot, tag, id, label) in [
             (45, BACK, "minecraft:arrow", "Back"),
             (49, APPLY, "minecraft:lime_dye", "Set amount"),
@@ -143,28 +130,33 @@ impl AmountSlot {
         };
         let amount = typed.0.min(limit);
         if amount != initial.0 {
-            let new = match sample {
-                Sample::Item(item) => Sample::Item(Stack::parse(
-                    &item.with_count(u32::try_from(amount).ok()?)?,
-                )?),
-                Sample::Fluid { resource, .. } => Sample::Fluid {
-                    resource: resource.clone(),
-                    droplets: amount,
-                },
-            };
-            if self.output {
-                editor.pattern.outputs[self.index] = Some(new);
-            } else {
-                // The release calls ProcessingMatrixInputResourceContainer.setSilently here.
-                editor.pattern.inputs[self.index] = Some(new);
-                editor.pattern.alternatives[self.index].clear();
-            }
+            self.resize(&mut editor, amount)?;
             editor.encode(&mut root)?;
             if !world.compare_entity(session.site, &before, &fastnbt::to_bytes(&root).ok()?) {
                 return None;
             }
         }
         crate::show(player, world, session.site, session.page, Opened::AtBlock);
+        Some(())
+    }
+
+    fn resize(self, editor: &mut Editor, amount: u64) -> Option<()> {
+        let new = match self.sample(editor)? {
+            Sample::Item(item) => Sample::Item(Stack::parse(
+                &item.with_count(u32::try_from(amount).ok()?)?,
+            )?),
+            Sample::Fluid { resource, .. } => Sample::Fluid {
+                resource: resource.clone(),
+                droplets: amount,
+            },
+        };
+        if self.output {
+            editor.pattern.outputs[self.index] = Some(new);
+        } else {
+            // AlternativesScreen.confirm submits the amount, then restores every checked
+            // alternative. A quantity-only edit must not discard the player's choices.
+            editor.pattern.inputs[self.index] = Some(new);
+        }
         Some(())
     }
 
@@ -183,12 +175,7 @@ impl AmountSlot {
             );
             return;
         }
-        let Some((_, step)) = ctx
-            .tag
-            .checked_sub(STEP)
-            .and_then(|n| usize::try_from(n).ok())
-            .and_then(|n| STEPS.get(n))
-        else {
+        let Some(step) = crate::request::increment(ctx.tag, STEP) else {
             return;
         };
         let Some((initial, limit, fluid)) = self
@@ -197,13 +184,7 @@ impl AmountSlot {
         else {
             return;
         };
-        let draft = Quantity(
-            self.draft
-                .unwrap_or(initial)
-                .step(*step, fluid)
-                .0
-                .min(limit),
-        );
+        let draft = Quantity(self.draft.unwrap_or(initial).step(step, fluid).0.min(limit));
         crate::show_view(
             &ctx.player,
             ctx.world,
@@ -215,5 +196,71 @@ impl AmountSlot {
                 ..self
             }),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fluid_storage;
+    use fastnbt::Value;
+
+    #[test]
+    fn edit_only_the_chosen_ghost_amount_preserving_resource_and_alternatives()
+    -> Result<(), &'static str> {
+        let mut editor = Editor {
+            enabled: true,
+            ..Editor::default()
+        };
+        let item = Stack::of("minecraft:birch_log").ok_or("item")?;
+        let mut marked = item.key;
+        marked.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(Compound::from([("mark".into(), Value::Int(11))])),
+            )])),
+        );
+        marked.insert("count".into(), Value::Int(1));
+        let item =
+            Stack::parse(&fastnbt::to_bytes(&marked).map_err(|_| "encoding")?).ok_or("marked")?;
+        editor.pattern.inputs[2] = Some(Sample::Item(item.clone()));
+        editor.pattern.alternatives[2] = vec!["minecraft:logs".into()];
+        let fluid = fluid_storage::Resource {
+            id: "create:potion".into(),
+            components: Compound::from([(
+                "minecraft:potion_contents".into(),
+                Value::Compound(Compound::from([(
+                    "potion".into(),
+                    Value::String("minecraft:healing".into()),
+                )])),
+            )]),
+        };
+        editor.pattern.outputs[4] = Some(Sample::Fluid {
+            resource: fluid.clone(),
+            droplets: 81_000,
+        });
+        AmountSlot::new(false, 2)
+            .resize(&mut editor, 3)
+            .ok_or("resize item")?;
+        AmountSlot::new(true, 4)
+            .resize(&mut editor, 1)
+            .ok_or("resize fluid")?;
+        assert_eq!(editor.pattern.alternatives[2], ["minecraft:logs"]);
+        let edited = editor.pattern.inputs[2]
+            .as_ref()
+            .and_then(Sample::item)
+            .ok_or("edited")?;
+        assert!(edited.same_item(&item));
+        assert_eq!(edited.count, 3);
+        assert_eq!(
+            editor.pattern.outputs[4],
+            Some(Sample::Fluid {
+                resource: fluid,
+                droplets: 1
+            })
+        );
+        assert!(AmountSlot::new(false, 4).resize(&mut editor, 8).is_none());
+        Ok(())
     }
 }
