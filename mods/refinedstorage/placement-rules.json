@@ -7,7 +7,8 @@
         "getDirection",
         "(Lnet/minecraft/core/Direction;Lnet/minecraft/core/Direction;F)Lcom/refinedmods/refinedstorage/common/support/direction/OrientedDirection;"
       ],
-      "oriented_enum": "com/refinedmods/refinedstorage/common/support/direction/OrientedDirection"
+      "oriented_enum": "com/refinedmods/refinedstorage/common/support/direction/OrientedDirection",
+      "declared_by": "com/refinedmods/refinedstorage/common/autocrafting/autocraftermanager/AutocrafterManagerBlock"
     }
   }
 }

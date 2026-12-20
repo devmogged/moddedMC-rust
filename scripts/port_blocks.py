@@ -1172,8 +1172,22 @@ def placement_module(jar, policy, expected):
             if set(rule) in ({"method","property"},{"method","property","through"},{"method","property","vertical"}):
                 value = placement_write(methods, method, ops, rule)
                 lines.append(f"pub(crate) const {key.upper()}: LookRule = LookRule::{value};")
-            elif set(rule) == {"method","oriented_enum"}:
-                limit, targets = placement_oriented(methods, method, ops, rule["oriented_enum"])
+            elif set(rule) == {"method","oriented_enum","declared_by"}:
+                enum = rule["oriented_enum"]
+                if not isinstance(enum, str) or not isinstance(rule["declared_by"], str):
+                    raise ValueError("invalid oriented block binding")
+                desc = "L"+method[0].rsplit("/",1)[0]+"/DirectionType;"
+                field = (method[0],"INSTANCE",desc)
+                selection = methods.get((rule["declared_by"],"getDirectionType",f"(){desc}"), [])
+                init = methods.get((method[0],"<clinit>","()V"), [])
+                if (selection != [("INSTANCE",),("GETSTATIC",*field),("ARETURN",)] or
+                    init[:5]!=[("STATIC",),("NEW",method[0]),("DUP",),
+                        ("INVOKESPECIAL",method[0],"<init>","()V"),("PUTSTATIC",*field)] or
+                    init.count(("PUTSTATIC",*field))!=1 or
+                    methods.get((method[0],"rotate",f"(L{enum};)L{enum};")) != [("INSTANCE",),("LOAD","1"),
+                        ("INVOKEVIRTUAL",enum,"rotate",f"()L{enum};"),("ARETURN",)]):
+                    raise ValueError("block does not select this orientation and rotation")
+                limit, targets = placement_oriented(methods, method, ops, enum)
                 lines += [f"pub(crate) const {key.upper()}: LookRule = LookRule::Oriented {{",
                           f"    down: {limit[0]},", f"    up: {limit[1]},", "};", "",
                           f"pub(crate) fn {key}_next(state: &str) -> Option<&'static str> {{",
@@ -1241,6 +1255,25 @@ def placement_write(methods, method, ops, rule):
         if ops[-1]!=("ARETURN",) or sum(t==("ARETURN",) for t in ops)!=1:
             raise ValueError("ambiguous placement state result")
         i = prop(ops)+1
+        # A discarded setter followed by a different return is not a placement.
+        # Permit only fluent casts and other typed properties chained off the result.
+        def returning_state(sink):
+            tail=ops[sink+1:]
+            while tail[:1]==[("CHECKCAST",STATE)]:
+                tail=tail[1:]
+                if tail==[("ARETURN",)]: return
+                if (not tail or len(tail[0])!=4 or tail[0][0]!="GETSTATIC"
+                        or not tail[0][3].startswith("L"+_PPROP) or not tail[0][3].endswith("Property;")): break
+                tail=tail[1:]
+                if not tail or tail[0][0] not in ("LOAD","GETSTATIC","INT"):break
+                tail=tail[1:]
+                # Each helper consumes exactly the previously loaded value, not the state.
+                unary=r"\((?:L[^;]+;|[ZBSCIJFD])\)(?:L[^;]+;|[ZBSCIJFD])"
+                while tail and len(tail[0])==4 and tail[0][0]=="INVOKESTATIC" and re.fullmatch(unary,tail[0][3]):
+                    tail=tail[1:]
+                if tail[:1]!=[_PSET]:break
+                tail=tail[1:]
+            raise ValueError("placement does not return its selected state write")
         adapt = rule.get("vertical")
         if adapt is not None:
             if not isinstance(adapt,str) or not adapt: raise ValueError("invalid vertical adapter")
@@ -1254,10 +1287,13 @@ def placement_write(methods, method, ops, rule):
                         ("ARETURN",),enum_field("DOWN"),("ARETURN",)]
             if methods.get(conv) != expected or ops[i+1:i+3]!=[("INVOKESTATIC",*conv), _PSET]:
                 raise ValueError("unrecognized vertical enum projection")
+            returning_state(i+2)
             ops = ops[:i+1] + ops[i+2:]
         if ops[i+3:i+4] == [_PSET]:
+            returning_state(i+3)
             return producer(ops, i+3)
         if i+1 < len(ops) and ops[i][:1] == ("LOAD",) and ops[i+1] == _PSET:
+            if adapt is None: returning_state(i+1)
             k=unique((k for k,x in enumerate(ops) if x==("STORE",ops[i][1])), "ambiguous direction local")
             if k>=i: raise ValueError("direction not initialized at property")
             return producer(ops,k)

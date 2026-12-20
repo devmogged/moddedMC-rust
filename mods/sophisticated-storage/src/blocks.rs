@@ -636,7 +636,10 @@ pub(crate) fn place(p: Placement<'_>) -> Option<u32> {
     let horizontal = HORIZONTAL[horizontal_facing(p.yaw)].0;
     let properties = match storage.family {
         Family::Barrel if storage.is_limited() => {
-            let vertical = match crate::release_placement::LIMITED_VERTICAL.project(p.yaw, p.pitch)?.face() {
+            let vertical = match crate::release_placement::LIMITED_VERTICAL
+                .project(p.yaw, p.pitch)?
+                .face()
+            {
                 1 => "up",
                 0 => "down",
                 _ => "no",

@@ -21,6 +21,37 @@ from port_jar import Release
 from port_test_fixture import JavaFixture
 
 
+class ReleasedPlacement(unittest.TestCase):
+    def test_property_receives_actual_direction_from_the_only_returning_path(self):
+        b=port_blocks; side=("port/Barrel","FACING")
+        m=(*side[:1],"place",f"(L{b._PCTX};)L{b.STATE};")
+        prop=("GETSTATIC",*side,f"L{b._PPROP}EnumProperty;")
+        get=("INVOKEVIRTUAL",b._PCTX,"getNearestLookingDirection",f"()L{b._PDIR};")
+        direct=[("INSTANCE",),("LOAD","0"),("INVOKEVIRTUAL",side[0],"defaultBlockState",f"()L{b.STATE};"),
+                prop,("LOAD","1"),get,b._OPPOSITE,b._PSET,("CHECKCAST",b.STATE),("ARETURN",)]
+        policy={"property":side}
+        self.assertEqual(b.placement_write({},m,direct,policy),"NearestOpposite")
+        for divergent in (direct[:1]+[("GOTO","6")]+direct[1:],direct[:3]+[prop]+direct[3:],
+                          direct[:4]+[("LOAD","2")]+direct[5:],direct[:6]+direct[7:],
+                          direct[:-1]+[("POP",),("LOAD","0"),("ARETURN",)],
+                          direct[:5]+[("INVOKEVIRTUAL","port/Other",*get[2:])]+direct[6:]):
+            with self.assertRaises(ValueError): b.placement_write({},m,divergent,policy)
+        with self.assertRaises(ValueError): b.placement_write({},(*m[:2],"()V"),direct,policy)
+
+    def test_compiler_switch_rejects_unguarded_or_redirected_missing_field_writes(self):
+        b=port_blocks; owner="port/Mode$1"; cls="port/Mode"
+        ops=[("STATIC",),("INVOKESTATIC",cls,"values",f"()[L{cls};"),("ARRAYLENGTH",),("INT_ARRAY",),
+             ("PUTSTATIC",owner,"cases","[I"),("GETSTATIC",owner,"cases","[I"),("GETSTATIC",cls,"WEST",f"L{cls};"),
+             ("INVOKEVIRTUAL",cls,"ordinal","()I"),("INT","3"),("IASTORE",),("GOTO","11"),("STORE","0"),("RETURN",)]
+        code=(owner,"<enum-switch-init>","()V"); guards=(owner,"<enum-switch-guards>","()V")
+        methods={code:ops,guards:[("MISSING","4","9","10")]}
+        self.assertEqual(b.enum_switch_assignments(methods,owner),{"cases":{"3":"WEST"}})
+        for rest in ([],[("MISSING","3","9","10")],[("MISSING","4","9","11")]):
+            with self.assertRaises(ValueError): b.enum_switch_assignments({**methods,guards:rest},owner)
+        with self.assertRaises(ValueError):
+            b.enum_switch_assignments({**methods,code:ops[:9]+[("POP",)]+ops[10:]},owner)
+
+
 class ReleasedFuels(unittest.TestCase):
     def test_registered_delegate_preserves_actual_item_stack_and_furnace_recipe(self):
         from port_registrate import ENTRY, constant_burn
