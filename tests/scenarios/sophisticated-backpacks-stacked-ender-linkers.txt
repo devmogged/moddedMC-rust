@@ -8,10 +8,11 @@ await 30 \[bot\] joined as linker
 cmd gamemode survival linker
 cmd tp linker 1025.5 100 1028.5 180 30
 await 10 teleported to .*1025\.5.*1028\.5
-cmd forceload add 1024 1024 1039 1039
-await-cmd 15 ^Test passed$ && execute if loaded 1025 99 1026
+cmd forceload add 1020 1020 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1020 99 1020 if loaded 1031 99 1020 if loaded 1020 99 1032 if loaded 1031 99 1032
 cmd fill 1020 99 1020 1031 99 1032 minecraft:stone
 cmd fill 1020 100 1020 1031 103 1032 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 1025 99 1026 minecraft:stone if block 1025 100 1026 minecraft:air
 cmd item replace entity linker hotbar.0 with sophisticatedbackpacks:netherite_backpack
 cmd item replace entity linker hotbar.1 with sophisticatedbackpacks:netherite_backpack
 cmd item replace entity linker hotbar.3 with sophisticatedbackpacks:netherite_backpack
@@ -34,11 +35,27 @@ cmd scoreboard objectives add ender_split dummy
 cmd scoreboard players set first_bound ender_split 1
 cmd item replace entity linker hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_data={StackMarker:42}] 3
 bot hotbar 2
+bot particles-clear
 bot use 1025 100 1026 south
+await 10 ^\[bot\] sound: (?:minecraft:)?entity\.enderman\.teleport$
+bot expect particle minecraft:witch near 1025.5 100.5 1026.5 within 0.01 count 8 packets 1
+await 10 expect particle ok minecraft:witch near 1025\.5 100\.5 1026\.5 within 0\.01 count 8 packets 1 \(1 packets\)
 await-cmd 12 ^first_bound has 1 ender_split$ && execute if data entity linker Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:2,components:{"minecraft:custom_data":{StackMarker:42}}}] unless data entity linker Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StackMarker:42}}}].components."minecraft:custom_data"."moddedmc:data" run scoreboard players get first_bound ender_split
+
+# A bound linker cannot re-enroll its own already linked endpoint. Refusal
+# leaves the marked bound and blank stacks untouched and emits no success cloud.
+cmd scoreboard players set relink_denied ender_split 7
+bot hotbar 0
+bot particles-clear
+bot use 1025 100 1026 south
+await 10 ^\[bot\] sound: (?:minecraft:)?block\.note_block\.bass$
+await-cmd 12 ^relink_denied has 7 ender_split$ && execute if data entity linker Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:2,components:{"minecraft:custom_data":{StackMarker:42}}}] unless data entity linker Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StackMarker:42}}}].components."minecraft:custom_data"."moddedmc:data" run scoreboard players get relink_denied ender_split
+bot expect particle minecraft:witch near 1025.5 100.5 1026.5 within 0.01 count 8 packets 0
+await 10 expect particle ok minecraft:witch near 1025\.5 100\.5 1026\.5 within 0\.01 count 8 packets 0 \(0 packets\)
 
 # A second blank binds to the same group and coalesces with its exact sibling.
 cmd scoreboard players set bound_stacked ender_split 2
+bot hotbar 2
 bot use 1025 100 1026 south
 await-cmd 12 ^bound_stacked has 2 ender_split$ && execute if data entity linker Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StackMarker:42}}}] unless data entity linker Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:2,components:{"minecraft:custom_data":{StackMarker:42}}}].components."minecraft:custom_data"."moddedmc:data" run scoreboard players get bound_stacked ender_split
 cmd item replace entity linker hotbar.5 with minecraft:diamond[minecraft:custom_data={InventoryGroup:130}] 3
@@ -91,9 +108,15 @@ cmd item replace entity linker inventory.24 with minecraft:stick
 cmd item replace entity linker inventory.25 with minecraft:stick
 cmd item replace entity linker inventory.26 with minecraft:stick
 
+cmd scoreboard players set ground_ready ender_split 8
+await-cmd 12 ^ground_ready has 8 ender_split$ && execute if data entity linker Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:3,components:{"minecraft:custom_data":{StackMarker:73}}}] run scoreboard players get ground_ready ender_split
 cmd scoreboard players set ground_settled ender_split 4
 bot hotbar 2
+bot particles-clear
 bot use 1025 100 1027 south
+await 10 ^\[bot\] sound: (?:minecraft:)?entity\.enderman\.teleport$
+bot expect particle minecraft:witch near 1025.5 100.5 1027.5 within 0.01 count 8 packets 1
+await 10 expect particle ok minecraft:witch near 1025\.5 100\.5 1027\.5 within 0\.01 count 8 packets 1 \(1 packets\)
 await-cmd 15 ^ground_settled has 4 ender_split$ && execute positioned 1025.5 100 1028.5 if data entity @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StackMarker:73}}}}] Item.components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:2,components:{"minecraft:custom_data":{StackMarker:73}}}] unless data entity linker Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" run scoreboard players get ground_settled ender_split
 cmd scoreboard players set ground_count ender_split 0
 cmd execute positioned 1025.5 100 1028.5 as @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedcore:ender_linker"}}] run scoreboard players add ground_count ender_split 1
