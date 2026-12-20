@@ -202,7 +202,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:entity_container_mob_extract` | v1 | `slots`, `stack`, `extract` |
 | [moddedmc:entity_loot](#entity-loot-moddedmcentity_loot-v1) | v1 | `roll_at`, `roll_gift` |
 | [moddedmc:equine_swimming](#equine-swimming-moddedmcequine_swimming-v1) | v1 | `set_lift` |
-| [moddedmc:equipment](#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn`, `living_use_details`, `on_blocking_hit`, `attack_strength`, `damage_after_absorb`, `on_blocking_hurt`, `on_causing_weapon_hurt`, `blocking_use_duration`, `player_attack_aimed`, `player_stack_cooldown`, `damage_active_shield`, `on_death_drop`, `regional_difficulty`, `on_blocking_hit_with_damage`, `on_equipment_drop`, `on_equipment_conversion`, `inherit_max_health`, `disable_active_shield`, `record_held_item_use`, `powder_snow_boot_marker`, `on_player_equipment_admission` |
+| [moddedmc:equipment](#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn`, `living_use_details`, `on_blocking_hit`, `attack_strength`, `damage_after_absorb`, `on_blocking_hurt`, `on_causing_weapon_hurt`, `blocking_use_duration`, `player_attack_aimed`, `player_stack_cooldown`, `damage_active_shield`, `on_death_drop`, `regional_difficulty`, `on_blocking_hit_with_damage`, `on_equipment_drop`, `on_equipment_conversion`, `inherit_max_health`, `disable_active_shield`, `record_held_item_use`, `powder_snow_boot_marker`, `on_player_equipment_admission`, `living_slot_stack`, `wear_armor_slot` |
 | `moddedmc:equipped_archive_transaction` | v1 | `compare`, `compare_item_use` |
 | [moddedmc:fish_buckets](#fish-buckets-moddedmcfish_buckets-v1) | v1, v2 | `bind_native`, `air_supply` |
 | `moddedmc:fluid_world` | v1 | `inspect`, `schedule_tick`, `would_regenerate_source`, `water_evaporates` |
@@ -2769,6 +2769,14 @@ and the handler receives the item id. Require the table with
   entity is living, alive and can be hit (excludes spectators and marker armor
   stands). Damage immunity is checked by
   the damage operation itself. Require `EntitiesExtension::Attackable`.
+
+The optional equipped-slot suffix reads the actual canonical stack, including its
+components. An empty/unsupported slot returns no stack; the saddle is read from
+native equipment, not from a saved flag. Negotiate both methods with
+`Equipment::require_living_slot_wear`. `wear_armor_slot` attempts one native
+durability roll (1–1024 points) on the same head, chest, leg or foot stack. A
+changed slot, Creative/Spectator player, unbreakable item, cancelled damage or
+Unbreaking can return false: do not reroll or substitute a raw damage write.
 
 ## Fish buckets (`moddedmc:fish_buckets` v1)
 
