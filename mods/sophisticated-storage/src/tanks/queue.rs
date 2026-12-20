@@ -393,7 +393,7 @@ fn exchange_linked(world: World<'_>, pos: Pos, lane: usize) -> Option<()> {
     if !bank.is_primary() {
         return None;
     }
-    let mut tank = Tank::read(bank.data())?;
+    let mut tank = Tank::read_bank(bank.data())?;
     let mut slots = read(&tank.data)?;
     let (fluid, amount) = next_queue(&mut slots, lane, &tank.fluid, tank.amount, tank.capacity(1))?;
     if tank.exchange(&fluid, amount, lane == 0) != amount {
@@ -449,7 +449,7 @@ fn active_root(world: World<'_>, pos: Pos) -> Option<Pos> {
     if !bank.is_primary() {
         return None;
     }
-    let slots = read(&Tank::read(bank.data())?.data)?;
+    let slots = read(&Tank::read_bank(bank.data())?.data)?;
     (slots[0].is_some() || slots[1].is_some()).then_some(pos)
 }
 
