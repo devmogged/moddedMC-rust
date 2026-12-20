@@ -188,6 +188,53 @@ pub struct Preview<K> {
     pub outputs_of_pattern_with_cycle: Vec<(K, u64)>,
 }
 
+/// One released TreePreviewNode: the same component-bearing resource can have a
+/// different requirement in each of its parent recipes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PreviewNode<K> {
+    pub item: PreviewItem<K>,
+    pub needed: u64,
+    pub children: Vec<Self>,
+}
+
+impl<K: Clone + PartialEq> PreviewNode<K> {
+    fn new(resource: &K, needed: u64, to_craft: u64) -> Self {
+        Self {
+            item: PreviewItem {
+                resource: resource.clone(),
+                available: 0,
+                missing: 0,
+                to_craft,
+            },
+            needed,
+            children: Vec::new(),
+        }
+    }
+
+    fn child(&mut self, resource: &K) -> &mut Self {
+        let index = self
+            .children
+            .iter()
+            .position(|node| &node.item.resource == resource)
+            .unwrap_or_else(|| {
+                self.children.push(Self::new(resource, 0, 0));
+                self.children.len() - 1
+            });
+        &mut self.children[index]
+    }
+
+    fn merge(&mut self, node: Self) {
+        let child = self.child(&node.item.resource);
+        child.needed = child.needed.saturating_add(node.needed);
+        child.item.to_craft = child.item.to_craft.saturating_add(node.item.to_craft);
+        child.item.available = child.item.available.saturating_add(node.item.available);
+        child.item.missing = child.item.missing.saturating_add(node.item.missing);
+        for grandchild in node.children {
+            child.merge(grandchild);
+        }
+    }
+}
+
 /// `MutableTaskPlan` and `PreviewBuilder` in one: the calculation copies and
 /// adopts both at the same points, so one builder carries both listeners' data.
 #[derive(Clone)]
@@ -197,6 +244,7 @@ struct PlanBuilder<K> {
     initial: List<K>,
     missing: bool,
     preview: Vec<PreviewItem<K>>,
+    tree: Option<PreviewNode<K>>,
 }
 
 impl<K: Clone + PartialEq> PlanBuilder<K> {
@@ -220,7 +268,19 @@ impl<K: Clone + PartialEq> PlanBuilder<K> {
         &mut self.preview[index]
     }
     fn child(&self, pattern: usize, resource: &K, total: u64, iterations: u64) -> Self {
-        let mut copy = self.clone();
+        // Each attempted child has its own listener. Failed alternative recipes
+        // must not leak their inputs into the parent, even when the key matches.
+        let mut copy = Self {
+            root: self.root.clone(),
+            patterns: self.patterns.clone(),
+            initial: self.initial.clone(),
+            missing: self.missing,
+            preview: self.preview.clone(),
+            tree: self
+                .tree
+                .as_ref()
+                .map(|_| PreviewNode::new(resource, 0, total)),
+        };
         let item = copy.item(resource);
         item.to_craft = item.to_craft.saturating_add(total);
         copy.root
@@ -243,6 +303,10 @@ impl<K: Clone + PartialEq> PlanBuilder<K> {
         copy
     }
     fn used(&mut self, pattern: usize, index: usize, resource: &K, amount: u64) {
+        if let Some(node) = &mut self.tree {
+            let child = node.child(resource);
+            child.needed = child.needed.saturating_add(amount);
+        }
         if let Some((_, plan)) = self.patterns.iter_mut().find(|(id, _)| *id == pattern) {
             plan.ingredients
                 .entry(index)
@@ -250,6 +314,14 @@ impl<K: Clone + PartialEq> PlanBuilder<K> {
                 .add(resource, amount);
         }
     }
+    fn adopt(&mut self, mut chosen: Self) {
+        if let (Some(mut parent), Some(child)) = (self.tree.take(), chosen.tree.take()) {
+            parent.merge(child);
+            chosen.tree = Some(parent);
+        }
+        *self = chosen;
+    }
+
     fn finish(self) -> Option<Plan<K>> {
         let (root_pattern, resource, amount) = self.root.filter(|_| !self.missing)?;
         Some(Plan {
@@ -333,6 +405,10 @@ impl<K: Clone + PartialEq, R: Repository<K>> Calculation<'_, K, R> {
                 let take = remaining.min(current.in_storage);
                 state.storage.remove(&current.resource, take);
                 plan.initial.add(&current.resource, take);
+                if let Some(node) = &mut plan.tree {
+                    let child = node.child(&current.resource);
+                    child.item.available = child.item.available.saturating_add(take);
+                }
                 let item = plan.item(&current.resource);
                 item.available = item.available.saturating_add(take);
                 plan.used(pattern, index, &current.resource, take);
@@ -380,6 +456,10 @@ impl<K: Clone + PartialEq, R: Repository<K>> Calculation<'_, K, R> {
             if next.is_none() {
                 // `ingredientsExhausted`.
                 plan.missing = true;
+                if let Some(node) = &mut plan.tree {
+                    let child = node.child(resource);
+                    child.item.missing = child.item.missing.saturating_add(remaining);
+                }
                 let item = plan.item(resource);
                 item.missing = item.missing.saturating_add(remaining);
             }
@@ -396,7 +476,7 @@ impl<K: Clone + PartialEq, R: Repository<K>> Calculation<'_, K, R> {
             let mut child_plan = plan.child(child, resource, total, amount.iterations);
             if self.tree(child, amount, &mut child_state, &mut child_plan)? {
                 *state = child_state;
-                *plan = child_plan;
+                plan.adopt(child_plan);
                 return Ok(Some(state.resource(resource)));
             }
             last = Some((child_state, child_plan));
@@ -406,7 +486,7 @@ impl<K: Clone + PartialEq, R: Repository<K>> Calculation<'_, K, R> {
             && let Some((child_state, child_plan)) = last
         {
             *state = child_state;
-            *plan = child_plan;
+            plan.adopt(child_plan);
         }
         Ok(next)
     }
@@ -419,6 +499,7 @@ fn calculate<K: Clone + PartialEq, R: Repository<K>>(
     storage: &List<K>,
     resource: &K,
     amount: u64,
+    record_tree: bool,
 ) -> Result<Option<PlanBuilder<K>>, Abort> {
     let mut calculation = Calculation {
         repository,
@@ -437,8 +518,12 @@ fn calculate<K: Clone + PartialEq, R: Repository<K>>(
             initial: List::default(),
             missing: false,
             preview: Vec::new(),
+            tree: None,
         }
         .child(pattern, resource, total, pattern_amount.iterations);
+        if record_tree {
+            plan.tree = Some(PreviewNode::new(resource, total, total));
+        }
         let mut state = CraftingState {
             storage: storage.clone(),
             internal: List::default(),
@@ -458,7 +543,7 @@ pub fn calculate_plan<K: Clone + PartialEq, R: Repository<K>>(
     resource: &K,
     amount: u64,
 ) -> Option<Plan<K>> {
-    calculate(repository, storage, resource, amount)
+    calculate(repository, storage, resource, amount, false)
         .ok()
         .flatten()?
         .finish()
@@ -471,27 +556,45 @@ pub fn calculate_preview<K: Clone + PartialEq, R: Repository<K>>(
     resource: &K,
     amount: u64,
 ) -> Preview<K> {
+    preview_with_tree(repository, storage, resource, amount, false).0
+}
+
+/// A tree is allocated only for an explicit tree preview, never for a task,
+/// Max search or the ordinary flat list.
+pub fn preview_with_tree<K: Clone + PartialEq, R: Repository<K>>(
+    repository: &R,
+    storage: &List<K>,
+    resource: &K,
+    amount: u64,
+    record_tree: bool,
+) -> (Preview<K>, Option<PreviewNode<K>>) {
     let empty = |kind| Preview {
         kind,
         items: Vec::new(),
         outputs_of_pattern_with_cycle: Vec::new(),
     };
-    match calculate(repository, storage, resource, amount) {
-        Err(Abort::Cycle(pattern)) => Preview {
-            outputs_of_pattern_with_cycle: repository.layout(pattern).outputs.clone(),
-            ..empty(PreviewType::CycleDetected)
-        },
-        Err(Abort::Overflow) => empty(PreviewType::Overflow),
-        Ok(None) => empty(PreviewType::NotAvailable),
-        Ok(Some(plan)) => Preview {
-            kind: if plan.missing {
-                PreviewType::MissingResources
-            } else {
-                PreviewType::Success
+    match calculate(repository, storage, resource, amount, record_tree) {
+        Err(Abort::Cycle(pattern)) => (
+            Preview {
+                outputs_of_pattern_with_cycle: repository.layout(pattern).outputs.clone(),
+                ..empty(PreviewType::CycleDetected)
             },
-            items: plan.preview,
-            outputs_of_pattern_with_cycle: Vec::new(),
-        },
+            None,
+        ),
+        Err(Abort::Overflow) => (empty(PreviewType::Overflow), None),
+        Ok(None) => (empty(PreviewType::NotAvailable), None),
+        Ok(Some(plan)) => (
+            Preview {
+                kind: if plan.missing {
+                    PreviewType::MissingResources
+                } else {
+                    PreviewType::Success
+                },
+                items: plan.preview,
+                outputs_of_pattern_with_cycle: Vec::new(),
+            },
+            plan.tree,
+        ),
     }
 }
 
@@ -502,7 +605,7 @@ pub fn max_amount<K: Clone + PartialEq, R: Repository<K>>(
     storage: &List<K>,
     resource: &K,
 ) -> u64 {
-    let craftable = |amount| match calculate(repository, storage, resource, amount) {
+    let craftable = |amount| match calculate(repository, storage, resource, amount, false) {
         Ok(plan) => Some(plan.is_some_and(|plan| !plan.missing)),
         Err(_) => None,
     };
@@ -1201,5 +1304,98 @@ impl<K: Clone + PartialEq> Task<K> {
             }
         }
         reserved
+    }
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::*;
+
+    struct Graph(Vec<Layout<&'static str>>);
+    impl Repository<&'static str> for Graph {
+        fn layout(&self, index: usize) -> &Layout<&'static str> {
+            &self.0[index]
+        }
+        fn by_output(&self, key: &&'static str) -> Vec<usize> {
+            self.0
+                .iter()
+                .enumerate()
+                .filter_map(|(index, layout)| {
+                    (layout.output_per_iteration(key) > 0).then_some(index)
+                })
+                .collect()
+        }
+    }
+
+    fn recipe(
+        out: &'static str,
+        count: u64,
+        inputs: &[(&'static str, u64)],
+    ) -> Layout<&'static str> {
+        Layout {
+            ingredients: inputs
+                .iter()
+                .map(|(key, n)| Ingredient {
+                    amount: *n,
+                    inputs: vec![*key],
+                })
+                .collect(),
+            outputs: vec![(out, count)],
+            byproducts: vec![],
+            external: false,
+        }
+    }
+
+    #[test]
+    fn chosen_tree_keeps_branch_amounts_separate_without_leaking_the_rejected_recipe()
+    -> Result<(), &'static str> {
+        let graph = Graph(vec![
+            recipe("table", 1, &[("beam", 3), ("panel", 1)]),
+            recipe("beam", 2, &[("absent", 3)]),
+            recipe("beam", 2, &[("wood", 1)]),
+            recipe("panel", 1, &[("wood", 2)]),
+        ]);
+        let mut stock = List::default();
+        stock.add(&"wood", 4);
+        let (preview, tree) = preview_with_tree(&graph, &stock, &"table", 1, true);
+        assert_eq!(preview.kind, PreviewType::Success);
+        let tree = tree.ok_or("missing root")?;
+        assert_eq!(tree.needed, 1);
+        let [beam, panel] = tree.children.as_slice() else {
+            return Err("expected two recipe branches");
+        };
+        assert_eq!(
+            (beam.item.resource, beam.needed, beam.item.to_craft),
+            ("beam", 3, 4)
+        );
+        assert_eq!((panel.item.resource, panel.needed), ("panel", 1));
+        for row in [beam, panel] {
+            let [wood] = row.children.as_slice() else {
+                return Err("unselected alternative escaped");
+            };
+            assert_eq!(
+                (wood.item.resource, wood.needed, wood.item.available),
+                ("wood", 2, 2)
+            );
+        }
+        stock.remove(&"wood", 1);
+        let (missing, tree) = preview_with_tree(&graph, &stock, &"table", 1, true);
+        assert_eq!(missing.kind, PreviewType::MissingResources);
+        let tree = tree.ok_or("missing partial tree")?;
+        let leaf = tree
+            .children
+            .get(1)
+            .and_then(|node| node.children.first())
+            .ok_or("missing wood")?;
+        assert_eq!(
+            (leaf.needed, leaf.item.available, leaf.item.missing),
+            (2, 1, 1)
+        );
+        assert!(
+            preview_with_tree(&graph, &stock, &"table", 1, false)
+                .1
+                .is_none()
+        );
+        Ok(())
     }
 }
