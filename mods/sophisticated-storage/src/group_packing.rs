@@ -109,7 +109,10 @@ impl Payload {
                             .is_some()
                 });
         }
-        self.wood.is_none() && tanks::validate_group_data(&self.id, &self.data)
+        self.wood.is_none()
+            && (tanks::validate_group_data(&self.id, &self.data)
+                || (tanks::is_id(&self.id)
+                    && crate::linked_storage::valid_fluid_column_shells(&self.id, &self.data)))
     }
 
     fn from_cells(cells: &[(Pos, EntitySnapshot)]) -> Option<Self> {
@@ -154,7 +157,10 @@ impl Payload {
             .data
             .first()
             .is_some_and(crate::linked_storage::is_pair_primary);
-        let item = if linked {
+        let item = if linked
+            || (tanks::is_id(&self.id)
+                && crate::linked_storage::valid_fluid_column_shells(&self.id, &self.data))
+        {
             item
         } else {
             packing::wrap_item(&item)?
@@ -295,11 +301,15 @@ pub(crate) fn finish_upgrade(
     )
 }
 
+pub(crate) fn has_group(custom: &Compound) -> bool {
+    custom.contains_key(GROUP)
+}
+
 pub(crate) fn has_payload(bytes: &[u8]) -> bool {
     decode_stack(bytes).is_some_and(|stack| {
         filters::compound(&stack, "components")
             .and_then(|data| filters::compound(data, "minecraft:custom_data"))
-            .is_some_and(|data| data.contains_key(GROUP))
+            .is_some_and(has_group)
     })
 }
 
@@ -392,6 +402,17 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
         return BreakDecision::Denied;
     }
     if tanks::is_state(clicked.state) && crate::linked_storage::is_fluid_endpoint(&clicked.nbt) {
+        if crate::linked_storage::is_fluid_column_shell(&clicked.nbt) {
+            return if event.allowed
+                && event.state == clicked.state
+                && event.drop_block
+                && creative(&event) == Some(false)
+            {
+                linked_tank_column_break(event.world, event.position, &clicked)
+            } else {
+                BreakDecision::Denied
+            };
+        }
         return crate::linked_storage::remove_tank_member(&event, &clicked);
     }
     if crate::decoration::is_state(event.state) {
@@ -553,6 +574,14 @@ fn non_player_break(event: NonPlayerBreak<'_>) -> BreakDecision {
     if crate::compression::floor::blocks_break(event.world, event.position, &clicked) {
         return BreakDecision::Denied;
     }
+    if tanks::is_state(clicked.state) && crate::linked_storage::is_fluid_column_shell(&clicked.nbt)
+    {
+        return if event.drop_items {
+            linked_tank_column_break(event.world, event.position, &clicked)
+        } else {
+            BreakDecision::Denied
+        };
+    }
     if crate::decoration::is_state(event.state) {
         let Some(mut drops) = crate::decoration::break_contents(&clicked) else {
             return BreakDecision::Denied;
@@ -626,6 +655,26 @@ fn non_player_break(event: NonPlayerBreak<'_>) -> BreakDecision {
         Some(Some(drops)) => settle_native_removal(&event, &clicked, &cells, &drops),
         Some(None) => BreakDecision::Pass,
         None => BreakDecision::Denied,
+    }
+}
+
+/// Break the eligible physical column and authorize exactly one carried group,
+/// in the same native output decision as the actual clicked drop.
+fn linked_tank_column_break(world: World<'_>, pos: Pos, clicked: &EntitySnapshot) -> BreakDecision {
+    let settle = || {
+        let plan = crate::linked_storage::fluid_column_pickup(world, pos, clicked)?;
+        let drop = Payload::from_cells(&plan.cells)?.encode(&plan.cells.first()?.1)?;
+        let edits = removal_edits(&plan.cells)?;
+        let hit = plan.cells.iter().position(|(p, _)| *p == pos)?;
+        block_output::require()
+            .ok()?
+            .break_cells(world, &edits, hit, &[&drop], Some(plan.moved.edit()))
+            .then_some(())
+    };
+    if settle().is_some() {
+        BreakDecision::Committed
+    } else {
+        BreakDecision::Denied
     }
 }
 
@@ -827,7 +876,11 @@ pub(crate) fn place(ctx: &PreUseRay<'_>) -> bool {
                 &payload.data,
             )?
         } else {
-            None
+            crate::linked_storage::prepare_fluid_column_move(
+                ctx.world,
+                positions[0],
+                &payload.data,
+            )?
         };
         let height = positions.len();
         let prepared = positions

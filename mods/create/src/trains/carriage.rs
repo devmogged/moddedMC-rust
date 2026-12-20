@@ -85,6 +85,62 @@ pub(super) struct Carriage {
     previous_actor_frame: Option<crate::collider::Frame>,
     #[serde(skip)]
     mounted_world_actors: Option<MountedWorldActors>,
+    #[serde(skip)]
+    conductor_sites: std::sync::OnceLock<ConductorSites>,
+}
+
+/// Static release control geometry is compiled once for a carriage (and
+/// rebuilt on cold load). Only the actual passengers of eligible seats need
+/// a live query; irrelevant carriage cargo is never rescanned per tick.
+#[derive(Default)]
+struct ConductorSites {
+    burners: [bool; 2],
+    seats: std::collections::HashMap<[i32; 3], [bool; 2]>,
+}
+
+impl ConductorSites {
+    fn collect(carriage: &Carriage) -> Self {
+        let mut sites = Self::default();
+        let Some(axis) = carriage.assembly_direction.filter(|d| (2..=5).contains(d)) else {
+            return sites;
+        };
+        let blocks: std::collections::HashMap<_, _> = carriage
+            .blocks
+            .block_list
+            .iter()
+            .filter_map(|b| {
+                Some((
+                    b.local_pos(),
+                    carriage.blocks.palette.get(b.palette_index())?,
+                ))
+            })
+            .collect();
+        for (&local, &entry) in &blocks {
+            let is_seat = crate::seat::is_seat(&entry.name);
+            let burner = entry.name == crate::blaze_burner::ID
+                && entry.properties.get("blaze").is_some_and(|heat| {
+                    matches!(
+                        heat.as_str(),
+                        "smouldering" | "fading" | "kindled" | "seething"
+                    )
+                });
+            if !is_seat && !burner {
+                continue;
+            }
+            let sides = cab_sides(local, axis, |at| blocks.get(&at).copied());
+            if sides == [false; 2] {
+                continue;
+            }
+            if is_seat {
+                sites.seats.insert(local, sides);
+            } else {
+                for (side, present) in sites.burners.iter_mut().zip(sides) {
+                    *side |= present;
+                }
+            }
+        }
+        sites
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -337,6 +393,7 @@ impl Train {
                 previous_dock_frame: None,
                 previous_actor_frame: None,
                 mounted_world_actors: None,
+                conductor_sites: Default::default(),
             });
             index = next;
         }
@@ -386,6 +443,39 @@ impl Train {
         for carriage in &mut self.carriages {
             carriage.blocks.detach_glue(world);
         }
+    }
+
+    /// Original conductor seats are directional, as are nonempty Blaze
+    /// Burners next to controls. A nearby mob or a bare second cab is not
+    /// authority to drive an itinerary backwards.
+    pub(super) fn staffed_cabs(&self, world: World<'_>) -> [bool; 2] {
+        let mut sides = [false; 2];
+        for carriage in &self.carriages {
+            let sites = carriage
+                .conductor_sites
+                .get_or_init(|| ConductorSites::collect(carriage));
+            for (side, present) in sides.iter_mut().zip(sites.burners) {
+                *side |= present;
+            }
+            if sides == [true; 2] {
+                break;
+            }
+            for seat in &carriage.seats {
+                let Some(cabs) = sites.seats.get(&seat.local) else {
+                    continue;
+                };
+                if (0..2).any(|i| cabs[i] && !sides[i])
+                    && seat
+                        .carrier_id(world)
+                        .is_some_and(|id| crate::seat::has_train_conductor(world, id))
+                {
+                    for (side, &present) in sides.iter_mut().zip(cabs) {
+                        *side |= present;
+                    }
+                }
+            }
+        }
+        sides
     }
 
     pub(super) fn cab(&self) -> Option<usize> {
@@ -443,6 +533,7 @@ impl Train {
                 previous_dock_frame: None,
                 previous_actor_frame: None,
                 mounted_world_actors: None,
+                conductor_sites: Default::default(),
             }],
             wheel_gaps: vec![spacing],
             schedule: None,
@@ -1394,6 +1485,17 @@ impl Carriage {
 /// CarriageContraption.inControl: the controls must face the seat and lie on
 /// the assembly axis. The first flag denotes the forward cab.
 fn control_cabs(blocks: &Blocks, seat: [i32; 3], direction: u8) -> Option<[bool; 2]> {
+    let block = blocks
+        .block_list
+        .iter()
+        .find(|block| block.local_pos() == seat)?;
+    if !crate::seat::is_seat(&blocks.palette.get(block.palette_index())?.name) {
+        return None;
+    }
+    adjacent_controls(blocks, seat, direction)
+}
+
+fn adjacent_controls(blocks: &Blocks, seat: [i32; 3], direction: u8) -> Option<[bool; 2]> {
     if !(2..=5).contains(&direction) {
         return None;
     }
@@ -1404,15 +1506,20 @@ fn control_cabs(blocks: &Blocks, seat: [i32; 3], direction: u8) -> Option<[bool;
                 .flatten()
         })
     };
-    if !at(seat).is_some_and(|entry| crate::seat::is_seat(&entry.name)) {
-        return None;
-    }
-    let sides = [direction ^ 1, direction].map(|side| {
+    let sides = cab_sides(seat, direction, at);
+    (sides[0] || sides[1]).then_some(sides)
+}
+
+fn cab_sides<'a>(
+    seat: [i32; 3],
+    direction: u8,
+    at: impl Fn([i32; 3]) -> Option<&'a crate::contraption::PaletteEntry>,
+) -> [bool; 2] {
+    [direction ^ 1, direction].map(|side| {
         let adjacent = std::array::from_fn(|i| seat[i] + FACES[usize::from(side)][i]);
         at(adjacent)
             .is_some_and(|entry| entry.name == controls::ID && entry.facing() == Some(side ^ 1))
-    });
-    (sides[0] || sides[1]).then_some(sides)
+    })
 }
 
 #[derive(Default)]

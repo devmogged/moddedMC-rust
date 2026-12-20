@@ -353,7 +353,20 @@ impl ProcessingPattern {
         if data.is_empty() || data.len() > MAX_PATTERN_BYTES {
             return None;
         }
-        let fields: Compound = fastnbt::from_bytes(data).ok()?;
+        let mut fields: Compound = fastnbt::from_bytes(data).ok()?;
+        // The mapping identifies the paid card, not a fifth recipe field.
+        // Keep legacy and current recipe payload validation equally strict.
+        if let Some(mapping) = fields.remove("mapping") {
+            let Value::Compound(mapping) = mapping else {
+                return None;
+            };
+            if mapping.len() != 2
+                || !matches!(mapping.get("type"), Some(Value::String(kind)) if kind == "processing")
+                || !matches!(mapping.get("id"), Some(Value::IntArray(id)) if id.len() == 4)
+            {
+                return None;
+            }
+        }
         if fields.get("Processing") != Some(&Value::Byte(1)) {
             return None;
         }
@@ -794,5 +807,14 @@ mod tests {
         let pattern = ProcessingPattern::from_item_data(&encoded).expect("released fluid pattern");
         let roundtrip: Compound = fastnbt::from_bytes(&pattern.item_data().unwrap()).unwrap();
         assert_eq!(roundtrip, original);
+
+        let expected = pattern.outputs.clone();
+        let card = crate::autocrafting::Installed::Processing(pattern);
+        let mapped = card.fresh_item_data().expect("mapping on a paid card");
+        let restored = ProcessingPattern::from_item_data(&mapped).expect("mapped fluid recipe");
+        assert_eq!(restored.outputs, expected);
+        let mut unknown: Compound = fastnbt::from_bytes(&mapped).unwrap();
+        unknown.insert("unknown".into(), Value::Byte(1));
+        assert!(ProcessingPattern::from_item_data(&fastnbt::to_bytes(&unknown).unwrap()).is_none());
     }
 }

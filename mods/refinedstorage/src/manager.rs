@@ -12,7 +12,7 @@ use moddedmc_api::{
 use crate::{
     MENU_SLOTS, OPERATIONS, Opened, RUNTIME, Runtime, SESSION_TTL, SESSIONS, Session, Stack,
     ViewMode, autocrafter_name,
-    autocrafting::{self, Autocrafter, Installed, MAX_PATTERNS},
+    autocrafting::{self, Autocrafter, Installed, MAX_PATTERNS, MappedCard},
     blocks, decorated, graph, indicator, loaded_node,
     network::{self, Role},
     pattern_layout, release_catalog, security_manager,
@@ -145,11 +145,11 @@ impl View {
 pub(crate) struct Page {
     site: Pos,
     incarnation: u64,
-    slots: [Option<Installed>; MAX_PATTERNS],
+    slots: [Option<MappedCard>; MAX_PATTERNS],
     visible: [bool; MAX_PATTERNS],
 }
 
-fn pattern_slots(state: &Autocrafter) -> [Option<Installed>; MAX_PATTERNS] {
+fn pattern_slots(state: &Autocrafter) -> [Option<MappedCard>; MAX_PATTERNS] {
     let mut slots = std::array::from_fn(|_| None);
     for (&index, pattern) in state.pattern_slots.iter().zip(&state.patterns) {
         slots[usize::from(index)] = Some(pattern.clone());
@@ -157,7 +157,7 @@ fn pattern_slots(state: &Autocrafter) -> [Option<Installed>; MAX_PATTERNS] {
     slots
 }
 
-fn equal_slot(a: Option<&Installed>, b: Option<&Installed>) -> bool {
+fn equal_slot(a: Option<&MappedCard>, b: Option<&MappedCard>) -> bool {
     match (a, b) {
         (None, None) => true,
         (Some(a), Some(b)) => a.same(b),
@@ -291,7 +291,9 @@ pub(crate) fn render(
     };
     for (index, slot) in slots.iter_mut().take(MAX_PATTERNS).enumerate() {
         if target.visible[index] {
-            *slot = target.slots[index].as_ref().and_then(Installed::item_stack);
+            *slot = target.slots[index]
+                .as_ref()
+                .map(|card| card.bytes().to_vec());
         }
     }
     if page > 0 {
@@ -476,26 +478,7 @@ pub(super) fn submit_text(world: World<'_>, context: &[u8], query: &str) {
 }
 
 pub(crate) fn read_pattern(bytes: &[u8]) -> Option<Installed> {
-    let stack = Stack::parse(bytes)?;
-    if stack.id != "refinedstorage:pattern" || stack.count != 1 {
-        return None;
-    }
-    let Value::Compound(components) = stack.key.get("components")? else {
-        return None;
-    };
-    let Value::Compound(data) = components.get("minecraft:custom_data")? else {
-        return None;
-    };
-    let Value::ByteArray(data) = data.get("moddedmc:data")? else {
-        return None;
-    };
-    Installed::from_item_data(
-        &data
-            .iter()
-            .copied()
-            .map(i8::cast_unsigned)
-            .collect::<Vec<_>>(),
-    )
+    Some(MappedCard::parse(bytes)?.recipe)
 }
 
 pub(crate) fn accepts(slot: u8, bytes: &[u8]) -> bool {
@@ -554,7 +537,7 @@ pub(crate) fn changed(
         }
         proposed[index] = None;
         if let Some(bytes) = new {
-            let pattern = read_pattern(bytes)?;
+            let pattern = MappedCard::parse(bytes)?;
             if !equal_slot(Some(&pattern), page.slots[index].as_ref()) {
                 pattern_layout(api, world, &pattern)?;
             }
@@ -570,7 +553,8 @@ pub(crate) fn changed(
         {
             return None;
         }
-        state.replace_patterns(proposed.clone())
+        state.replace_patterns(proposed.clone());
+        Some(())
     })?;
     if before.incarnation != page.incarnation
         || !blocks::kind(api.content, before.state)

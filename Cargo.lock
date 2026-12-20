@@ -1462,6 +1462,7 @@ dependencies = [
  "fastnbt",
  "moddedmc-api",
  "moddedmc-block-components",
+ "rand 0.9.5",
  "toml",
 ]
 

@@ -4,19 +4,38 @@ use super::*;
 use crate::tanks;
 use moddedmc_api::block_output::{self, BreakDecision, PlayerBreak};
 
-fn held_mark(hand: &Compound) -> Option<Mark> {
+fn held_member(hand: &Compound) -> Option<(Mark, u8)> {
     if count(hand)? != 1 || !filters::item_id(hand).is_some_and(tanks::is_id) {
         return None;
     }
     let components = filters::compound(hand, "components")?;
     let custom = filters::compound(components, "minecraft:custom_data")?;
+    if crate::group_packing::has_group(custom) {
+        let cells = crate::group_packing::tank_cells(hand)?;
+        let id = filters::item_id(hand)?;
+        if custom.contains_key(PORTABLE) || !valid_column_shells(id, &cells) {
+            return None;
+        }
+        return Some((mark(cells.first()?)?, u8::try_from(cells.len()).ok()?));
+    }
     let native = filters::compound(custom, PORTABLE)?;
     if filters::item_id(native)? != filters::item_id(hand)?
         || filters::compound(native, FLUID)?.len() != 2
     {
         return None;
     }
-    mark(native)
+    Some((mark(native)?, 1))
+}
+
+fn authorized_carrier(world: World<'_>, archive: &FluidArchive, hand: &Compound) -> Option<Mark> {
+    let (marker, height) = held_member(hand)?;
+    let bank = archive.banks.get(&marker.group)?;
+    let ep = bank.endpoints.get(&marker.member)?;
+    (ep.carried
+        && ep.height == height
+        && ep.dimension == world.dimension_id()?
+        && (marker.group != marker.member || filters::item_id(hand)? == bank.profile))
+        .then_some(marker)
 }
 
 const WIRE: &[u8; 4] = b"SST1";
@@ -25,6 +44,10 @@ static FLUID_KEY: OnceLock<Key> = OnceLock::new();
 type FluidArchive = Archive<&'static str>;
 
 impl BankProfile for &'static str {
+    const COLUMN_WIRE: Option<&'static [u8]> = Some(b"SSTC1\0");
+    fn valid_column(data: &[u8], height: u8) -> bool {
+        tanks::valid_bank_height(data, height)
+    }
     fn resolve(name: &str) -> Option<Self> {
         tanks::link_profile(name)
     }
@@ -49,6 +72,12 @@ pub(super) fn mark(data: &Compound) -> Option<Mark> {
     Mark::read_key(data, FLUID)
 }
 
+pub(crate) fn is_column_shell(raw: &[u8]) -> bool {
+    fastnbt::from_bytes::<Compound>(raw).is_ok_and(|nbt| {
+        mark(&nbt).is_some() && matches!(nbt.get("tankJoints"), Some(Value::Byte(1..=3)))
+    })
+}
+
 pub(crate) fn is_endpoint(raw: &[u8]) -> bool {
     fastnbt::from_bytes::<Compound>(raw)
         .ok()
@@ -65,7 +94,7 @@ pub(crate) fn queue_carried_provider(
     expected: &EntitySnapshot,
     held: &Compound,
 ) -> bool {
-    if held_mark(held).is_none() {
+    if held_member(held).is_none() {
         return false;
     }
     if ctx.may_build && ctx.block == Some((pos, face)) {
@@ -111,7 +140,7 @@ pub(crate) fn use_tank(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         Gesture::FluidLink
     } else if item
         .as_ref()
-        .is_some_and(|hand| tanks::held::transfer_mode(hand) && held_mark(hand).is_some())
+        .is_some_and(|hand| tanks::held::transfer_mode(hand) && held_member(hand).is_some())
     {
         Gesture::CarriedFluid
     } else if !marked {
@@ -125,7 +154,9 @@ pub(crate) fn use_tank(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     } else {
         return Some(BlockUseResult::Consume);
     };
-    if matches!(gesture, Gesture::CarriedFluid) && tanks::is_group_data(&cell.nbt) {
+    if matches!(gesture, Gesture::CarriedFluid)
+        && (is_column_shell(&cell.nbt) || tanks::is_group_data(&cell.nbt))
+    {
         // A transfer-mode member never becomes a placement when the receiving
         // column is full, the bank is empty or the exact payment is refused.
         if let Some(hand) = raw.as_deref() {
@@ -220,6 +251,7 @@ pub(super) fn apply(
     original: &[u8],
     now: &[u8],
     click: FluidClick,
+    column: &[(Pos, u64)],
 ) -> Option<()> {
     let FluidClick {
         gesture,
@@ -260,9 +292,36 @@ pub(super) fn apply(
             prior.as_deref(),
         );
     }
+    if !column.is_empty() {
+        if !matches!(gesture, Gesture::FluidLink) {
+            return None;
+        }
+        return enroll_column(
+            world,
+            actor,
+            click,
+            (&hand, now),
+            column,
+            &mut archive,
+            prior.as_deref(),
+        );
+    }
     let mut shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
     let existing = mark(&shell);
-    let here = Endpoint::at(world, position)?;
+    let here = match existing {
+        Some(marker) => {
+            let address = archive
+                .banks
+                .get(&marker.group)?
+                .endpoints
+                .get(&marker.member)?;
+            if address.carried || !address.admits(world, position) {
+                return None;
+            }
+            address.clone()
+        }
+        None => Endpoint::at(world, position)?,
+    };
     let profile = tanks::link_profile(filters::item_id(&shell)?)?;
     let mut effect = None;
     let (bank_mark, payment) = match gesture {
@@ -400,8 +459,244 @@ pub(super) fn apply(
     Some(())
 }
 
+/// A column is physically partitioned before enrollment. The observed loaded
+/// cells, original linker and optional delivery slot settle with the bank once.
+fn enroll_column(
+    world: World<'_>,
+    actor: Entity<'_>,
+    click: FluidClick,
+    (hand, raw): (&Compound, &[u8]),
+    observed: &[(Pos, u64)],
+    archive: &mut FluidArchive,
+    prior: Option<&[u8]>,
+) -> Option<()> {
+    let kind = linker_for(hand, WIRE)?;
+    let plan = tanks::link_column(world, click.position, matches!(kind, Linker::Bank(_)))?;
+    if !plan
+        .cells
+        .iter()
+        .map(|(p, c)| (*p, c.incarnation))
+        .eq(observed.iter().copied())
+    {
+        return None;
+    }
+    let (root, image) = plan.cells.first()?;
+    let profile = tanks::link_profile(filters::item_id(&fastnbt::from_bytes(&image.nbt).ok()?)?)?;
+    let mut address = Endpoint::at(world, *root)?;
+    address.height = u8::try_from(plan.cells.len()).ok()?;
+    let marker = match kind {
+        Linker::Blank => archive.add(profile, plan.data, address)?,
+        Linker::Bank(group) => {
+            let member = archive.allocate()?;
+            let bank = archive.banks.get_mut(&group)?;
+            if bank.endpoints.values().any(|old| {
+                old.dimension != address.dimension
+                    || (!old.carried && old.positions().any(|p| address.admits(world, p)))
+            }) {
+                return None;
+            }
+            bank.endpoints.insert(member, address);
+            Mark { group, member }
+        }
+    };
+    let payment = pay(hand, kind, marker.group, WIRE)?;
+    let extra = match &payment.additional {
+        Some(item) => Some(destination(actor, click.selected, click.slot, item)?),
+        None => None,
+    };
+    let mut slots = vec![SlotEdit {
+        slot: u32::from(click.slot),
+        expected: raw,
+        replacement: &payment.hand,
+    }];
+    if let Some((i, before, after)) = &extra {
+        slots.push(SlotEdit {
+            slot: u32::from(*i),
+            expected: before,
+            replacement: after,
+        });
+    }
+    let outputs = plan
+        .cells
+        .iter()
+        .map(|(_, old)| {
+            let mut shell = fastnbt::from_bytes(&old.nbt).ok()?;
+            if mark(&shell).is_some() {
+                return None;
+            }
+            tanks::clear_admitted_contents(&mut shell);
+            marker.write_key(&mut shell, FLUID)?;
+            fastnbt::to_bytes(&shell).ok()
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let participants = plan
+        .cells
+        .iter()
+        .zip(&outputs)
+        .map(|((p, c), out)| multi_entity_cas::Participant {
+            position: *p,
+            expected: c,
+            replacement: out,
+        })
+        .collect::<Vec<_>>();
+    let after = archive.encode()?;
+    multi_entity_cas::require_player()
+        .ok()?
+        .compare_player(
+            world,
+            actor,
+            &slots,
+            &participants,
+            Some(OutputArchive {
+                key: *FLUID_KEY.get()?,
+                expected: prior,
+                replacement: &after,
+            }),
+        )
+        .then_some(())?;
+    refresh_bank(world, archive, marker.group);
+    Some(())
+}
+
+/// Every member shell has the same link and an exact physical index. A payload
+/// carries only the link; the bank remains the sole owner of fluid and items.
+pub(crate) fn valid_column_shells(id: &str, shells: &[Compound]) -> bool {
+    let Some(marker) = shells.first().and_then(mark) else {
+        return false;
+    };
+    let n = shells.len();
+    (2..=tanks::MAX_COLUMN_HEIGHT).contains(&n)
+        && shells.iter().enumerate().all(|(i, shell)| {
+            let joints = i8::from(i != 0) | (i8::from(i + 1 < n) << 1);
+            filters::item_id(shell) == Some(id)
+                && mark(shell) == Some(marker)
+                && filters::compound(shell, FLUID).is_some_and(|f| f.len() == 2)
+                && shell.get("tankJoints") == Some(&Value::Byte(joints))
+                && !shell.contains_key("tankContainerQueue")
+                && body_is_empty(shell)
+        })
+}
+
+pub(crate) fn prepare_column_move(
+    world: World<'_>,
+    root: Pos,
+    shells: &[Compound],
+) -> Option<Option<PairMove>> {
+    if !shells.iter().any(|s| s.get(FLUID).is_some_and(|f| matches!(f, Value::Compound(v) if v.contains_key("Group") || v.contains_key("Member")))) {
+        return Some(None);
+    }
+    let first = shells.first()?;
+    let id = filters::item_id(first)?;
+    if !valid_column_shells(id, shells) {
+        return None;
+    }
+    let marker = mark(first)?;
+    let key = *FLUID_KEY.get()?;
+    let before = SAVED.get()?.read(&world, key)?;
+    let mut archive = FluidArchive::decode(&before)?;
+    let bank = archive.banks.get_mut(&marker.group)?;
+    if marker.group == marker.member && bank.profile != id {
+        return None;
+    }
+    let ep = bank.endpoints.get_mut(&marker.member)?;
+    if !ep.carried
+        || ep.dimension != world.dimension_id()?
+        || usize::from(ep.height) != shells.len()
+    {
+        return None;
+    }
+    ep.position = [root.x, root.y, root.z];
+    ep.carried = false;
+    Some(Some(PairMove {
+        key,
+        before,
+        after: archive.encode()?,
+    }))
+}
+
+pub(crate) struct ColumnPickup {
+    pub cells: Vec<(Pos, EntitySnapshot)>,
+    pub moved: PairMove,
+}
+
+/// Read every physical participant from its saved address; neither a clicked
+/// segment alone nor a currently matching tier grants access to a fluid bank.
+fn placed_column_cells(
+    world: World<'_>,
+    pos: Pos,
+    clicked: &EntitySnapshot,
+    marker: Mark,
+    profile: &str,
+    ep: &Endpoint,
+) -> Option<Vec<(Pos, EntitySnapshot)>> {
+    if ep.height < 2 || ep.carried || !ep.admits(world, pos) {
+        return None;
+    }
+    let cells = ep
+        .positions()
+        .map(|p| Some((p, world.entity_snapshot(p)?)))
+        .collect::<Option<Vec<_>>>()?;
+    let shells = cells
+        .iter()
+        .map(|(_, s)| fastnbt::from_bytes::<Compound>(&s.nbt).ok())
+        .collect::<Option<Vec<_>>>()?;
+    let id = filters::item_id(shells.first()?)?;
+    if !valid_column_shells(id, &shells)
+        || mark(shells.first()?) != Some(marker)
+        || (marker.group == marker.member && profile != id)
+        || !cells.iter().all(|(_, c)| {
+            tanks::is_state(c.state)
+                && API
+                    .get()
+                    .and_then(|api| api.content.describe_state(c.state))
+                    .is_some_and(|d| d.split('[').next() == Some(id))
+        })
+        || !cells.iter().any(|(p, c)| {
+            *p == pos
+                && c.incarnation == clicked.incarnation
+                && c.state == clicked.state
+                && c.nbt == clicked.nbt
+        })
+    {
+        return None;
+    }
+    Some(cells)
+}
+
+pub(crate) fn column_pickup(
+    world: World<'_>,
+    pos: Pos,
+    clicked: &EntitySnapshot,
+) -> Option<ColumnPickup> {
+    let marker = mark(&fastnbt::from_bytes(&clicked.nbt).ok()?)?;
+    let key = *FLUID_KEY.get()?;
+    let before = SAVED.get()?.read(&world, key)?;
+    let mut archive = FluidArchive::decode(&before)?;
+    let bank = archive.banks.get_mut(&marker.group)?;
+    let ep = bank.endpoints.get_mut(&marker.member)?;
+    let cells = placed_column_cells(world, pos, clicked, marker, bank.profile, ep)?;
+    // .2257 removes a linked primary whole from any segment. A secondary does
+    // so at the bottom, or with dropPacked; otherwise it needs a survivor edit.
+    if marker.group != marker.member
+        && ep.position != [pos.x, pos.y, pos.z]
+        && !crate::general_config::drop_packed()
+    {
+        return None;
+    }
+    ep.carried = true;
+    Some(ColumnPickup {
+        cells,
+        moved: PairMove {
+            key,
+            before,
+            after: archive.encode()?,
+        },
+    })
+}
+
 pub(crate) fn remove_player(event: &PlayerBreak<'_>, cell: &EntitySnapshot) -> BreakDecision {
-    if !event.allowed || cell.state != event.state {
+    if !event.allowed || cell.state != event.state || is_column_shell(&cell.nbt) {
+        // Never issue a one-segment carried authorization for a whole column.
         return BreakDecision::Denied;
     }
     // Wrong-tool/creative behavior is still the native outcome. It never
@@ -463,15 +758,10 @@ fn transfer_column(event: &UseBlock<'_>, cell: &EntitySnapshot, raw: &[u8]) -> O
         return None;
     }
     let hand = decode_stack(raw)?;
-    let marker = held_mark(&hand)?;
     let key = *FLUID_KEY.get()?;
     let prior = SAVED.get()?.read(&world, key)?;
     let mut archive = FluidArchive::decode(&prior)?;
-    let bank = archive.banks.get_mut(&marker.group)?;
-    let ep = bank.endpoints.get(&marker.member)?;
-    if !ep.carried || ep.dimension != world.dimension_id()? {
-        return None;
-    }
+    let marker = authorized_carrier(world, &archive, &hand)?;
     let slot = if event.main_hand {
         let selected = actor.player_selected_slot()?;
         if selected >= 9 {
@@ -482,6 +772,67 @@ fn transfer_column(event: &UseBlock<'_>, cell: &EntitySnapshot, raw: &[u8]) -> O
         40
     };
     let dispense = tanks::held::mode(&hand) == 2;
+    let shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
+    if let Some(other) = mark(&shell) {
+        if other.group == marker.group {
+            return None;
+        }
+        let target = archive.banks.get(&other.group)?;
+        let physical = placed_column_cells(
+            world,
+            event.position,
+            cell,
+            other,
+            target.profile,
+            target.endpoints.get(&other.member)?,
+        )?;
+        let next = tanks::move_between(
+            &archive.banks.get(&marker.group)?.data,
+            &target.data,
+            dispense,
+            true,
+        )?;
+        archive.banks.get_mut(&marker.group)?.data = next.carried;
+        archive.banks.get_mut(&other.group)?.data = next.target;
+        let after = archive.encode()?;
+        let cells = physical
+            .iter()
+            .map(|(p, s)| multi_entity_cas::Participant {
+                position: *p,
+                expected: s,
+                replacement: &s.nbt,
+            })
+            .collect::<Vec<_>>();
+        multi_entity_cas::require_player()
+            .ok()?
+            .compare_player(
+                world,
+                actor,
+                &[SlotEdit {
+                    slot,
+                    expected: raw,
+                    replacement: raw,
+                }],
+                &cells,
+                Some(OutputArchive {
+                    key,
+                    expected: Some(&prior),
+                    replacement: &after,
+                }),
+            )
+            .then_some(())?;
+        refresh_bank(world, &archive, other.group);
+        refresh_bank(world, &archive, marker.group);
+        tanks::fluid_effects(
+            world,
+            event.position,
+            Some(actor.id()),
+            &next.fluid,
+            dispense,
+        );
+        return Some(());
+    }
+    let bank = archive.banks.get_mut(&marker.group)?;
     let (changed, cells, fluid) =
         tanks::move_bank_column(world, event.position, cell, &bank.data, dispense)?;
     bank.data = changed;
@@ -517,12 +868,8 @@ fn transfer_carried(
     archive: &mut FluidArchive,
     before: Option<&[u8]>,
 ) -> Option<()> {
-    let marker = held_mark(held)?;
+    let marker = authorized_carrier(world, archive, held)?;
     let bank = archive.banks.get(&marker.group)?;
-    let ep = bank.endpoints.get(&marker.member)?;
-    if !ep.carried || ep.dimension != world.dimension_id()? {
-        return None;
-    }
     let dispense = tanks::held::mode(held) == 2;
     let (remote, next) = if let Gesture::CarriedProvider(face) = click.gesture {
         (
@@ -549,7 +896,10 @@ fn transfer_carried(
         } else {
             tanks::standalone_transfer_data(cell)?
         };
-        (remote, tanks::move_between(&bank.data, &target, dispense)?)
+        (
+            remote,
+            tanks::move_between(&bank.data, &target, dispense, remote.is_some())?,
+        )
     };
     archive.banks.get_mut(&marker.group)?.data = next.carried;
     let physical = if let Some(other) = remote {
@@ -628,7 +978,7 @@ fn refresh_bank(world: World<'_>, archive: &FluidArchive, group: u64) {
                 == Some(Mark { group, member })
             {
                 tanks::refresh_contents(world, pos);
-                if member == group {
+                if member == group && [pos.x, pos.y, pos.z] == ep.position {
                     tanks::linked_primary_changed(world, pos, &bank.data);
                 }
                 crate::pages::schedule_refresh(world, pos);
@@ -642,6 +992,7 @@ pub(crate) struct FluidView {
     before: Vec<u8>,
     archive: FluidArchive,
     marker: Mark,
+    at_root: bool,
 }
 
 impl FluidView {
@@ -652,18 +1003,31 @@ impl FluidView {
         let before = SAVED.get()?.read(&world, key)?;
         let archive = FluidArchive::decode(&before)?;
         let bank = archive.banks.get(&marker.group)?;
-        if bank.endpoints.get(&marker.member)? != &Endpoint::at(world, pos)? {
+        let endpoint = bank.endpoints.get(&marker.member)?;
+        if endpoint.carried || !endpoint.admits(world, pos) {
             return None;
         }
+        let at_root = endpoint.position == [pos.x, pos.y, pos.z];
         Some(Self {
             key,
             before,
             archive,
             marker,
+            at_root,
         })
     }
+    pub(crate) fn display_segment(&self, pos: Pos) -> Option<(usize, usize)> {
+        let endpoint = self
+            .archive
+            .banks
+            .get(&self.marker.group)?
+            .endpoints
+            .get(&self.marker.member)?;
+        let index = usize::try_from(pos.y.checked_sub(endpoint.position[1])?).ok()?;
+        (index < usize::from(endpoint.height)).then_some((usize::from(endpoint.height), index))
+    }
     pub(crate) fn is_primary(&self) -> bool {
-        self.marker.group == self.marker.member
+        self.at_root && self.marker.group == self.marker.member
     }
     pub(crate) fn data(&self) -> &[u8] {
         &self.archive.banks[&self.marker.group].data

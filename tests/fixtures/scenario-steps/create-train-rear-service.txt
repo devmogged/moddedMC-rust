@@ -1,0 +1,44 @@
+# Assemble the paid two-cab carriage and send the real named one-shot ticket to its opposite station.
+cmd setblock 2452 102 2449 create:controls[facing=west,open=false,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:super_glue
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2452 101 2449 south
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b,id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2450 102 2449 south
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2451.5,y=101,z=2449.5,distance=..0.3]
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.4
+bot use 2451 100 2450
+await-cmd 10 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+await-cmd 8 ^Test passed$ && execute if block 2451 102 2449 minecraft:air if block 2452 102 2449 minecraft:air
+bot input none
+cmd item replace entity tester weapon.mainhand with create:track_station
+cmd tp tester 2453.5 101 2447.5 -90 35
+await 8 \[bot\] teleported to .*2453\.5.*2447\.5
+bot use 2454 100 2449 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b,id:"create:track_station"}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2453 99 2450
+await-cmd 8 Track Station targets 2454 100 2449 Connected && station 2453 100 2450
+cmd item replace entity tester weapon.mainhand with create:wrench
+bot use 2453 100 2450
+await 8 Rename station -> create:train_name/[0-9]+/open_station$
+bot click-label Rename station
+await 8 Save station name -> create:train_name/[0-9]+/set_station$
+bot click create:train_name/1/set_station/Back Bay
+await 8 Station name saved
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd item replace entity tester weapon.mainhand with create:schedule[minecraft:custom_data={RearService:1}]
+bot use-item main
+await 8 Destination name -> create:mail_schedule/1/station_filter$
+bot click create:mail_schedule/1/station_filter/Back Bay
+await 8 Destination name saved
+bot use-item main
+await 8 Run itinerary once -> create:mail_schedule/[1-9][0-9]*/one_shot$
+bot click-label Run itinerary once
+await 8 Schedule will run once
+bot use 2451 100 2450
+await 8 Named destination schedule
+await-cmd 8 No items were found && clear tester create:schedule 0

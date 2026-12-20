@@ -59,6 +59,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::melted_caramel::actor_event(&event) {
             return false;
         }
+        if crate::brainiac::barrel_projectile::actor_event(&event) {
+            return false;
+        }
         if crate::gumbeeper::actor_event(&event) {
             return false;
         }
@@ -89,6 +92,15 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         }
         if definition.id == crate::abyssal_waves::ID {
             crate::abyssal_waves::register(registry, definition.width, definition.height)?;
+            continue;
+        }
+        if definition.id == crate::brainiac::barrel_projectile::ID
+            && crate::brainiac::barrel_projectile::configure(
+                registry,
+                definition.width,
+                definition.height,
+            )?
+        {
             continue;
         }
         if definition.id == crate::gumbeeper::BALL {

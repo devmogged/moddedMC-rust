@@ -28,7 +28,7 @@ wait 0.5
 bot inventory-click 82 left
 wait 0.5
 bot inventory-close
-cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern[minecraft:custom_name="Oak reserve",minecraft:custom_data={PrintMark:33}]
 bot use 1026 100 1025 north
 await 10 Pattern encoded with actual recipe identity and output
 bot hotbar 2
@@ -79,7 +79,7 @@ bot inventory-click 3 shift-left
 wait 1
 bot expect slot 3 minecraft:air 0
 bot inventory-close
-await-cmd 5 ^Test passed$ && execute if data entity tester Inventory[{id:"refinedstorage:pattern"}]
+await-cmd 5 ^Test passed$ && execute if data entity tester Inventory[{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_name":"Oak reserve","minecraft:custom_data":{PrintMark:33}}}]
 reject \[bot\] error:|panicked
 bot quit
 stop

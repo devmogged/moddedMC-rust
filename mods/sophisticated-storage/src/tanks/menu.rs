@@ -81,7 +81,7 @@ const READ_ONLY: [Access; SLOTS] = [Access {
 fn linked_display(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, FluidView, Tank, View)> {
     let cell = world.entity_snapshot(pos)?;
     let bank = FluidView::load(world, pos, &cell.nbt)?;
-    let tank = Tank::read(bank.data())?;
+    let tank = Tank::read_bank(bank.data())?;
     let view = view(pos, &cell, &tank);
     Some((cell, bank, tank, view))
 }
