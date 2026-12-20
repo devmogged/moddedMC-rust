@@ -4,19 +4,38 @@ use super::*;
 use crate::tanks;
 use moddedmc_api::block_output::{self, BreakDecision, PlayerBreak};
 
-fn held_mark(hand: &Compound) -> Option<Mark> {
+fn held_member(hand: &Compound) -> Option<(Mark, u8)> {
     if count(hand)? != 1 || !filters::item_id(hand).is_some_and(tanks::is_id) {
         return None;
     }
     let components = filters::compound(hand, "components")?;
     let custom = filters::compound(components, "minecraft:custom_data")?;
+    if crate::group_packing::has_group(custom) {
+        let cells = crate::group_packing::tank_cells(hand)?;
+        let id = filters::item_id(hand)?;
+        if custom.contains_key(PORTABLE) || !valid_column_shells(id, &cells) {
+            return None;
+        }
+        return Some((mark(cells.first()?)?, u8::try_from(cells.len()).ok()?));
+    }
     let native = filters::compound(custom, PORTABLE)?;
     if filters::item_id(native)? != filters::item_id(hand)?
         || filters::compound(native, FLUID)?.len() != 2
     {
         return None;
     }
-    mark(native)
+    Some((mark(native)?, 1))
+}
+
+fn authorized_carrier(world: World<'_>, archive: &FluidArchive, hand: &Compound) -> Option<Mark> {
+    let (marker, height) = held_member(hand)?;
+    let bank = archive.banks.get(&marker.group)?;
+    let ep = bank.endpoints.get(&marker.member)?;
+    (ep.carried
+        && ep.height == height
+        && ep.dimension == world.dimension_id()?
+        && (marker.group != marker.member || filters::item_id(hand)? == bank.profile))
+        .then_some(marker)
 }
 
 const WIRE: &[u8; 4] = b"SST1";
@@ -75,7 +94,7 @@ pub(crate) fn queue_carried_provider(
     expected: &EntitySnapshot,
     held: &Compound,
 ) -> bool {
-    if held_mark(held).is_none() {
+    if held_member(held).is_none() {
         return false;
     }
     if ctx.may_build && ctx.block == Some((pos, face)) {
@@ -121,7 +140,7 @@ pub(crate) fn use_tank(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         Gesture::FluidLink
     } else if item
         .as_ref()
-        .is_some_and(|hand| tanks::held::transfer_mode(hand) && held_mark(hand).is_some())
+        .is_some_and(|hand| tanks::held::transfer_mode(hand) && held_member(hand).is_some())
     {
         Gesture::CarriedFluid
     } else if !marked {
@@ -135,7 +154,9 @@ pub(crate) fn use_tank(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     } else {
         return Some(BlockUseResult::Consume);
     };
-    if matches!(gesture, Gesture::CarriedFluid) && tanks::is_group_data(&cell.nbt) {
+    if matches!(gesture, Gesture::CarriedFluid)
+        && (is_column_shell(&cell.nbt) || tanks::is_group_data(&cell.nbt))
+    {
         // A transfer-mode member never becomes a placement when the receiving
         // column is full, the bank is empty or the exact payment is refused.
         if let Some(hand) = raw.as_deref() {
@@ -598,17 +619,16 @@ pub(crate) struct ColumnPickup {
     pub moved: PairMove,
 }
 
-pub(crate) fn column_pickup(
+/// Read every physical participant from its saved address; neither a clicked
+/// segment alone nor a currently matching tier grants access to a fluid bank.
+fn placed_column_cells(
     world: World<'_>,
     pos: Pos,
     clicked: &EntitySnapshot,
-) -> Option<ColumnPickup> {
-    let marker = mark(&fastnbt::from_bytes(&clicked.nbt).ok()?)?;
-    let key = *FLUID_KEY.get()?;
-    let before = SAVED.get()?.read(&world, key)?;
-    let mut archive = FluidArchive::decode(&before)?;
-    let bank = archive.banks.get_mut(&marker.group)?;
-    let ep = bank.endpoints.get_mut(&marker.member)?;
+    marker: Mark,
+    profile: &str,
+    ep: &Endpoint,
+) -> Option<Vec<(Pos, EntitySnapshot)>> {
     if ep.height < 2 || ep.carried || !ep.admits(world, pos) {
         return None;
     }
@@ -623,7 +643,7 @@ pub(crate) fn column_pickup(
     let id = filters::item_id(shells.first()?)?;
     if !valid_column_shells(id, &shells)
         || mark(shells.first()?) != Some(marker)
-        || (marker.group == marker.member && bank.profile != id)
+        || (marker.group == marker.member && profile != id)
         || !cells.iter().all(|(_, c)| {
             tanks::is_state(c.state)
                 && API
@@ -640,6 +660,21 @@ pub(crate) fn column_pickup(
     {
         return None;
     }
+    Some(cells)
+}
+
+pub(crate) fn column_pickup(
+    world: World<'_>,
+    pos: Pos,
+    clicked: &EntitySnapshot,
+) -> Option<ColumnPickup> {
+    let marker = mark(&fastnbt::from_bytes(&clicked.nbt).ok()?)?;
+    let key = *FLUID_KEY.get()?;
+    let before = SAVED.get()?.read(&world, key)?;
+    let mut archive = FluidArchive::decode(&before)?;
+    let bank = archive.banks.get_mut(&marker.group)?;
+    let ep = bank.endpoints.get_mut(&marker.member)?;
+    let cells = placed_column_cells(world, pos, clicked, marker, bank.profile, ep)?;
     // .2257 removes a linked primary whole from any segment. A secondary does
     // so at the bottom, or with dropPacked; otherwise it needs a survivor edit.
     if marker.group != marker.member
@@ -723,15 +758,10 @@ fn transfer_column(event: &UseBlock<'_>, cell: &EntitySnapshot, raw: &[u8]) -> O
         return None;
     }
     let hand = decode_stack(raw)?;
-    let marker = held_mark(&hand)?;
     let key = *FLUID_KEY.get()?;
     let prior = SAVED.get()?.read(&world, key)?;
     let mut archive = FluidArchive::decode(&prior)?;
-    let bank = archive.banks.get_mut(&marker.group)?;
-    let ep = bank.endpoints.get(&marker.member)?;
-    if !ep.carried || ep.dimension != world.dimension_id()? {
-        return None;
-    }
+    let marker = authorized_carrier(world, &archive, &hand)?;
     let slot = if event.main_hand {
         let selected = actor.player_selected_slot()?;
         if selected >= 9 {
@@ -742,6 +772,67 @@ fn transfer_column(event: &UseBlock<'_>, cell: &EntitySnapshot, raw: &[u8]) -> O
         40
     };
     let dispense = tanks::held::mode(&hand) == 2;
+    let shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
+    if let Some(other) = mark(&shell) {
+        if other.group == marker.group {
+            return None;
+        }
+        let target = archive.banks.get(&other.group)?;
+        let physical = placed_column_cells(
+            world,
+            event.position,
+            cell,
+            other,
+            target.profile,
+            target.endpoints.get(&other.member)?,
+        )?;
+        let next = tanks::move_between(
+            &archive.banks.get(&marker.group)?.data,
+            &target.data,
+            dispense,
+            true,
+        )?;
+        archive.banks.get_mut(&marker.group)?.data = next.carried;
+        archive.banks.get_mut(&other.group)?.data = next.target;
+        let after = archive.encode()?;
+        let cells = physical
+            .iter()
+            .map(|(p, s)| multi_entity_cas::Participant {
+                position: *p,
+                expected: s,
+                replacement: &s.nbt,
+            })
+            .collect::<Vec<_>>();
+        multi_entity_cas::require_player()
+            .ok()?
+            .compare_player(
+                world,
+                actor,
+                &[SlotEdit {
+                    slot,
+                    expected: raw,
+                    replacement: raw,
+                }],
+                &cells,
+                Some(OutputArchive {
+                    key,
+                    expected: Some(&prior),
+                    replacement: &after,
+                }),
+            )
+            .then_some(())?;
+        refresh_bank(world, &archive, other.group);
+        refresh_bank(world, &archive, marker.group);
+        tanks::fluid_effects(
+            world,
+            event.position,
+            Some(actor.id()),
+            &next.fluid,
+            dispense,
+        );
+        return Some(());
+    }
+    let bank = archive.banks.get_mut(&marker.group)?;
     let (changed, cells, fluid) =
         tanks::move_bank_column(world, event.position, cell, &bank.data, dispense)?;
     bank.data = changed;
@@ -777,12 +868,8 @@ fn transfer_carried(
     archive: &mut FluidArchive,
     before: Option<&[u8]>,
 ) -> Option<()> {
-    let marker = held_mark(held)?;
+    let marker = authorized_carrier(world, archive, held)?;
     let bank = archive.banks.get(&marker.group)?;
-    let ep = bank.endpoints.get(&marker.member)?;
-    if !ep.carried || ep.dimension != world.dimension_id()? {
-        return None;
-    }
     let dispense = tanks::held::mode(held) == 2;
     let (remote, next) = if let Gesture::CarriedProvider(face) = click.gesture {
         (

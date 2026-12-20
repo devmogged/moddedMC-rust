@@ -189,6 +189,7 @@ impl BlockMovementChecks {
             || tank_runtime::is_tank_id(&entry.name)
             || entry.name == crate::fluids::cei_lantern::ID
             || entry.name == crate::contraption_controls::ID
+            || entry.name == crate::blaze_burner::ID
             || entry.name == crate::depot::ID
             || seat::is_seat(&entry.name)
             || bogey::is_bogey(&entry.name)
@@ -1314,6 +1315,8 @@ impl Blocks {
                 block.nbt = Some(fastnbt::from_bytes(&fastnbt::to_bytes(&data).ok()?).ok()?);
             } else if tank_runtime::is_tank_id(&entry.name) {
                 block.nbt = Some(mounted_tank::capture(world, position, anchor)?);
+            } else if entry.name == crate::blaze_burner::ID {
+                block.nbt = Some(crate::blaze_burner::capture_mounted(world, position)?);
             } else if entry.name == crate::steam_whistle::ID {
                 block.nbt =
                     Some(crate::advancements::block_data(world, position).unwrap_or_default());
@@ -1818,7 +1821,7 @@ impl Blocks {
                     crate::item_vault::ID => world.set_entity(update.position, &saved),
                     crate::redstone_link::ID => world.set_entity(update.position, &saved),
                     crate::creative_crate::ID => world.set_entity(update.position, &saved),
-                    crate::depot::ID | crate::fluids::cei_lantern::ID => {
+                    crate::blaze_burner::ID | crate::depot::ID | crate::fluids::cei_lantern::ID => {
                         world.set_entity(update.position, &saved)
                     }
                     crate::sequenced_gearshift::ID => world.set_entity(update.position, &saved),

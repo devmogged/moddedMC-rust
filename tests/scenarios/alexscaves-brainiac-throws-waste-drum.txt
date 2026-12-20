@@ -1,0 +1,45 @@
+# Native 2.0.2 Brainiac spends a real carried drum, not an authored projectile.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 0 -8 31 8
+await-cmd 45 ^Test passed$ && execute if loaded 4 150 0 if loaded 19 150 0
+cmd fill 1 146 -6 27 160 6 minecraft:air
+cmd fill 2 149 -3 8 149 3 minecraft:smooth_stone
+cmd fill 15 149 -4 24 149 4 minecraft:smooth_stone
+cmd setblock 5 150 0 alexscaves:waste_drum
+botstart witness
+await 25 \[bot\] joined as witness
+bot physics manual
+cmd gamemode spectator witness
+cmd tp witness 7.5 151 0.5
+await 16 \[bot\] teleported to .*7\.5.*0\.5
+cmd summon alexscaves:brainiac 7.5 150 0.5 {PersistenceRequired:1b,Tags:["live_thrower"]}
+await-cmd 22 ^Test passed$ && execute if entity @e[type=alexscaves:brainiac,tag=live_thrower] if block 5 150 0 minecraft:air
+await-cmd 6 entity data: \[B; 1b\]$ && data get entity @e[tag=live_thrower,limit=1] data."alexscaves:brainiac_barrel"
+# Throw eligible, drink ineligible. Exact release target distance is below 20.
+cmd data merge entity @e[tag=live_thrower,limit=1] {Health:24f}
+cmd attribute witness minecraft:max_health base set 80
+cmd effect give witness minecraft:instant_health 1 6 true
+cmd gamemode survival witness
+cmd tp witness 16.5 150 0.5
+await 16 \[bot\] teleported to .*16\.5.*150\.0.*0\.5
+await 35 \[bot\] entity sound: alexscaves:brainiac_throw
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:thrown_waste_drum]
+await-cmd 5 ^Test passed$ && execute as @e[tag=live_thrower,limit=1] unless data entity @s data."alexscaves:brainiac_barrel"
+# One physical projectile must cross the actual gap to the downrange half.
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:thrown_waste_drum,x=13,y=149,z=-3,dx=12,dy=11,dz=7]
+await-cmd 8 ^Test passed$ && execute at @e[type=alexscaves:thrown_waste_drum,limit=1] if block ~ ~ ~ alexscaves:acid
+# The inert marker remembers the actual installed source, with no effect on actors or blocks.
+cmd execute at @e[type=alexscaves:thrown_waste_drum,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["drum_landed"]}
+await-cmd 2 ^Test passed$ && execute at @e[tag=drum_landed,limit=1] if block ~ ~ ~ alexscaves:acid
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=alexscaves:thrown_waste_drum]
+await-cmd 7 ^Test passed$ && execute at @e[tag=drum_landed,limit=1] if block ~ ~ ~ minecraft:air
+await-cmd 7 ^Test passed$ && execute if block 5 150 0 minecraft:air if block 8 149 0 minecraft:smooth_stone if block 15 149 0 minecraft:smooth_stone
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

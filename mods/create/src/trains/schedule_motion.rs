@@ -3,7 +3,14 @@ use super::{carriage::Train, fuel};
 
 /// A single forward schedule step. The caller still owns the exact physical
 /// stop (including red signals, unavailable stations and buffer clearance).
-pub(super) fn advance(train: &mut Train, speed: f64, stop: f64, turn: f64, braking: f64) -> f64 {
+pub(super) fn advance(
+    train: &mut Train,
+    speed: f64,
+    stop: f64,
+    turn: f64,
+    braking: f64,
+    backwards: bool,
+) -> f64 {
     if stop <= 0.0 {
         return 0.0;
     }
@@ -17,7 +24,7 @@ pub(super) fn advance(train: &mut Train, speed: f64, stop: f64, turn: f64, braki
     }
     // Navigation burns fuel before choosing a target, also while slowing
     // down. The current paid item decides the powered limits for this tick.
-    fuel::burn(train, false);
+    fuel::burn(train, backwards);
     let top = fuel::speed_limit(train, false);
     if let Some(next) = eased(distance, speed, top) {
         return next;
