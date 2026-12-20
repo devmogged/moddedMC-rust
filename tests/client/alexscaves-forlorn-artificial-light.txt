@@ -35,6 +35,10 @@ cmd execute if block 3 150 -1 minecraft:torch unless data entity TestClient Inve
 expect ^Test passed$
 # There is more than one body radius of separation from the new glass.
 cmd fill -6 150 1 5 153 1 minecraft:glass
+cmd fill 1 150 2 1 153 4 minecraft:glass
+cmd fill 5 150 2 5 153 4 minecraft:glass
+cmd fill 1 150 4 5 153 4 minecraft:glass
+cmd fill 1 154 1 5 154 4 minecraft:glass
 cmd execute at TestClient if block ~ ~ ~ minecraft:air if block ~ ~1 ~ minecraft:air
 expect ^Test passed$
 cmd summon alexscaves:underzealot 0.5 150 -0.5 {PersistenceRequired:1b,Tags:["stock_light_breaker"]}
@@ -49,6 +53,7 @@ cmd data get entity TestClient Health
 expect data: 20(?:\.0)?f$
 client screenshot {"name":"underzealot-broke-the-paid-torch"}
 cmd kill @e[tag=stock_light_breaker]
+cmd fill 1 150 2 5 154 4 minecraft:air
 # Remove the earlier control emitters before the lower-plane moth cohort.
 cmd setblock 8 150 -1 minecraft:air
 cmd setblock -1 149 -2 minecraft:smooth_stone
