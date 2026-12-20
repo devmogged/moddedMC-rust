@@ -1553,8 +1553,7 @@ fn show_view(
                 api,
                 world,
                 site,
-                resource,
-                *amount,
+                (resource, *amount),
                 &mut preview_browser,
                 &mut slots,
                 &mut controls,
@@ -4223,6 +4222,12 @@ fn action(ctx: Action<'_>) {
         {
             return;
         }
+        let mut browser = session.preview_browser;
+        if ctx.tag == request::MAX && !browser.admit_max(std::time::Instant::now()) {
+            ctx.player
+                .action_bar("Max is available once every five seconds");
+            return;
+        }
         if ctx.tag == request::START {
             match request::start_resource(
                 api,
@@ -4267,7 +4272,7 @@ fn action(ctx: Action<'_>) {
                 session.site,
                 session.page,
                 session.opened,
-                ViewMode::ExactRequest(resource.clone(), amount, session.preview_browser),
+                ViewMode::ExactRequest(resource.clone(), amount, browser),
             );
         }
         return;

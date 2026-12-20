@@ -58,6 +58,17 @@ client assert_result {"pointer":"/slots/4/item","equals":"minecraft:water_bucket
 client assert_result {"pointer":"/slots/4/count","equals":1}
 client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
 client screenshot {"name":"refined-grid-paid-water-crafting-preview"}
+# The dependency tree separates the requested water (root) from its paid lava
+# input on the next row, not another independent fluid entry in a flat list.
+client-step 10 slot_click {"slot":46,"button":0,"mode":"pickup"}
+client read_screen {"tooltip_slot":19}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:light_gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:lava_bucket"}
+client screenshot {"name":"refined-water-depends-on-lava"}
+client-step 10 slot_click {"slot":46,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:lava_bucket"}
 cmd execute if block 2 150 0 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1250L}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}]
 expect ^Test passed$
 # The player can leave a read-only preview without committing. An installed Pattern

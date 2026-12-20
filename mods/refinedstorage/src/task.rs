@@ -1306,3 +1306,96 @@ impl<K: Clone + PartialEq> Task<K> {
         reserved
     }
 }
+
+#[cfg(test)]
+mod preview_tests {
+    use super::*;
+
+    struct Graph(Vec<Layout<&'static str>>);
+    impl Repository<&'static str> for Graph {
+        fn layout(&self, index: usize) -> &Layout<&'static str> {
+            &self.0[index]
+        }
+        fn by_output(&self, key: &&'static str) -> Vec<usize> {
+            self.0
+                .iter()
+                .enumerate()
+                .filter_map(|(index, layout)| {
+                    (layout.output_per_iteration(key) > 0).then_some(index)
+                })
+                .collect()
+        }
+    }
+
+    fn recipe(
+        out: &'static str,
+        count: u64,
+        inputs: &[(&'static str, u64)],
+    ) -> Layout<&'static str> {
+        Layout {
+            ingredients: inputs
+                .iter()
+                .map(|(key, n)| Ingredient {
+                    amount: *n,
+                    inputs: vec![*key],
+                })
+                .collect(),
+            outputs: vec![(out, count)],
+            byproducts: vec![],
+            external: false,
+        }
+    }
+
+    #[test]
+    fn chosen_tree_keeps_branch_amounts_separate_without_leaking_the_rejected_recipe()
+    -> Result<(), &'static str> {
+        let graph = Graph(vec![
+            recipe("table", 1, &[("beam", 3), ("panel", 1)]),
+            recipe("beam", 2, &[("absent", 3)]),
+            recipe("beam", 2, &[("wood", 1)]),
+            recipe("panel", 1, &[("wood", 2)]),
+        ]);
+        let mut stock = List::default();
+        stock.add(&"wood", 4);
+        let (preview, tree) = preview_with_tree(&graph, &stock, &"table", 1, true);
+        assert_eq!(preview.kind, PreviewType::Success);
+        let tree = tree.ok_or("missing root")?;
+        assert_eq!(tree.needed, 1);
+        let [beam, panel] = tree.children.as_slice() else {
+            return Err("expected two recipe branches");
+        };
+        assert_eq!(
+            (beam.item.resource, beam.needed, beam.item.to_craft),
+            ("beam", 3, 4)
+        );
+        assert_eq!((panel.item.resource, panel.needed), ("panel", 1));
+        for row in [beam, panel] {
+            let [wood] = row.children.as_slice() else {
+                return Err("unselected alternative escaped");
+            };
+            assert_eq!(
+                (wood.item.resource, wood.needed, wood.item.available),
+                ("wood", 2, 2)
+            );
+        }
+        stock.remove(&"wood", 1);
+        let (missing, tree) = preview_with_tree(&graph, &stock, &"table", 1, true);
+        assert_eq!(missing.kind, PreviewType::MissingResources);
+        let tree = tree.ok_or("missing partial tree")?;
+        let leaf = tree
+            .children
+            .get(1)
+            .and_then(|node| node.children.first())
+            .ok_or("missing wood")?;
+        assert_eq!(
+            (leaf.needed, leaf.item.available, leaf.item.missing),
+            (2, 1, 1)
+        );
+        assert!(
+            preview_with_tree(&graph, &stock, &"table", 1, false)
+                .1
+                .is_none()
+        );
+        Ok(())
+    }
+}

@@ -111,6 +111,15 @@ bot expect slot 9 minecraft:crafting_table 1
 bot expect slot 10 minecraft:oak_planks 4
 bot expect slot 11 minecraft:oak_log 1
 bot expect slot 49 minecraft:lime_dye 1
+# The same payable table now has two actual parent/child edges.
+bot expect slot 46 minecraft:oak_sapling 1
+bot inventory-click 46 left
+bot expect inventory-within 7 slot 46 minecraft:paper 1
+bot expect slot 9 minecraft:crafting_table 1
+bot expect slot 19 minecraft:oak_planks 4
+bot expect slot 29 minecraft:oak_log 1
+bot inventory-click 46 left
+bot expect inventory-within 7 slot 46 minecraft:oak_sapling 1
 bot inventory-click 6 left
 wait 0.5
 bot expect slot 10 minecraft:oak_planks 8
@@ -124,6 +133,17 @@ bot inventory-click 45 left
 wait 0.5
 bot expect slot 4 minecraft:crafting_table 2
 bot expect slot 49 minecraft:lime_dye 1
+# Ordinary edits stay live; repeat Max on the same open request cannot overwrite
+# the edit before the 5 s cooldown. It works again once the interval passes.
+bot inventory-click 6 left
+bot expect inventory-within 7 slot 4 minecraft:crafting_table 3
+bot inventory-click 45 left
+wait 0.3
+expect Max is available once every five seconds
+bot expect slot 4 minecraft:crafting_table 3
+wait 5
+bot inventory-click 45 left
+bot expect inventory-within 7 slot 4 minecraft:crafting_table 2
 bot inventory-click 49 left
 wait 0.5
 expect Autocrafting task started

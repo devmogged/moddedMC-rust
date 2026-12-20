@@ -178,6 +178,7 @@ pub(super) struct Browser {
     pub tree: bool,
     page: usize,
     pages: usize,
+    max_at: Option<std::time::Instant>,
 }
 
 const TOGGLE: u64 = 1112;
@@ -185,6 +186,19 @@ const PREV: u64 = 1113;
 const NEXT: u64 = 1114;
 
 impl Browser {
+    /// Per open request, just like the 0.2/s limiter on the released preview screen.
+    /// Switching list/tree, paging or editing the quoted amount keeps the same limiter.
+    pub(super) fn admit_max(&mut self, now: std::time::Instant) -> bool {
+        if self
+            .max_at
+            .is_some_and(|last| now.duration_since(last) < std::time::Duration::from_secs(5))
+        {
+            return false;
+        }
+        self.max_at = Some(now);
+        true
+    }
+
     pub(super) fn navigate(mut self, tag: u64) -> Option<Self> {
         match tag {
             TOGGLE => {
@@ -211,48 +225,92 @@ fn preview_lines(item: &task::PreviewItem<autocrafting::Resource>) -> Vec<String
     .collect()
 }
 
-fn tree_rows(
-    node: &task::PreviewNode<autocrafting::Resource>,
-    path: &mut Vec<String>,
-    rows: &mut Vec<Vec<u8>>,
+type Node = task::PreviewNode<autocrafting::Resource>;
+
+fn tree_rows<'a>(
+    node: &'a Node,
+    parent: Option<&'a Node>,
+    depth: usize,
+    rows: &mut Vec<(&'a Node, Option<&'a Node>, usize)>,
 ) {
-    let mut lines = vec![
-        if path.is_empty() {
-            "Requested resource".into()
-        } else {
-            format!("For: {}", path.join(" > "))
-        },
-        format!("Needed: {}", node.needed),
-    ];
-    lines.extend(preview_lines(&node.item));
-    if let Some(icon) = shown(
-        &node.item.resource,
-        node.needed,
-        &lines,
-        node.item.missing > 0,
-    ) {
-        rows.push(icon);
-    }
-    path.push(node.item.resource.label());
+    rows.push((node, parent, depth));
     for child in &node.children {
-        tree_rows(child, path, rows);
+        tree_rows(child, Some(node), depth + 1, rows);
     }
-    path.pop();
 }
 
 impl Browser {
-    fn fill(
-        &mut self,
-        items: Vec<Vec<u8>>,
-        slots: &mut [Option<Vec<u8>>],
-        controls: &mut Vec<Control>,
-    ) {
-        let size = PREVIEW_SLOTS.len();
-        self.pages = items.len().div_ceil(size).max(1);
+    fn window(&mut self, count: usize, size: usize) -> std::ops::Range<usize> {
+        self.pages = count.div_ceil(size).max(1);
         self.page = self.page.min(self.pages - 1);
-        for (slot, item) in PREVIEW_SLOTS.zip(items.into_iter().skip(self.page * size)) {
-            slots[slot] = Some(item);
+        let first = self.page * size;
+        first..first.saturating_add(size).min(count)
+    }
+
+    fn draw(
+        &mut self,
+        preview: &task::Preview<autocrafting::Resource>,
+        tree: Option<&Node>,
+        slots: &mut [Option<Vec<u8>>],
+    ) {
+        if let Some(root) = tree {
+            let mut rows = Vec::new();
+            tree_rows(root, None, 0, &mut rows);
+            for (row, index) in self.window(rows.len(), PREVIEW_SLOTS.len() / 9).enumerate() {
+                let (node, parent, depth) = rows[index];
+                let column = depth.min(8);
+                let first = PREVIEW_SLOTS.start + 9 * row;
+                let mut lines = vec![
+                    parent.map_or_else(
+                        || "Requested resource".into(),
+                        |node| format!("For: {}", node.item.resource.label()),
+                    ),
+                    format!("Needed: {}", node.needed),
+                ];
+                lines.extend(preview_lines(&node.item));
+                slots[first + column] = shown(
+                    &node.item.resource,
+                    node.needed,
+                    &lines,
+                    node.item.missing > 0,
+                );
+                if let Some(parent) = parent {
+                    slots[first + column - 1] =
+                        Stack::of("minecraft:light_gray_stained_glass_pane").and_then(|pane| {
+                            decorated(
+                                &pane,
+                                Some(&format!("From {}", parent.item.resource.label())),
+                                &[],
+                                false,
+                            )
+                        });
+                }
+            }
+        } else if preview.kind == task::PreviewType::CycleDetected {
+            for (slot, index) in PREVIEW_SLOTS.zip(self.window(
+                preview.outputs_of_pattern_with_cycle.len(),
+                PREVIEW_SLOTS.len(),
+            )) {
+                let (key, count) = &preview.outputs_of_pattern_with_cycle[index];
+                slots[slot] = shown(key, *count, &[], false);
+            }
+        } else {
+            for (slot, index) in
+                PREVIEW_SLOTS.zip(self.window(preview.items.len(), PREVIEW_SLOTS.len()))
+            {
+                let item = &preview.items[index];
+                let count = item.to_craft.max(item.available).max(item.missing);
+                slots[slot] = shown(
+                    &item.resource,
+                    count,
+                    &preview_lines(item),
+                    item.missing > 0,
+                );
+            }
         }
+    }
+
+    fn controls(self, slots: &mut [Option<Vec<u8>>], controls: &mut Vec<Control>) {
         for (slot, tag, name, icon, visible) in [
             (
                 46,
@@ -308,12 +366,12 @@ pub fn build(
     api: Runtime,
     world: World<'_>,
     site: Pos,
-    resource: &autocrafting::Resource,
-    amount: Quantity,
+    request: (&autocrafting::Resource, Quantity),
     browser: &mut Browser,
     slots: &mut [Option<Vec<u8>>],
     controls: &mut Vec<Control>,
 ) -> Option<String> {
+    let (resource, amount) = request;
     let (repository, stored) = network(api, world, site)?;
     let fluid = resource.item().is_none();
     let units = amount.planning_units(fluid);
@@ -327,30 +385,8 @@ pub fn build(
     };
     increment_controls(slots, controls, AMOUNT);
     slots[RESOURCE_SLOT] = shown(resource, amount.planning_units(fluid), &[], false);
-    let listed: Vec<_> = match preview.kind {
-        _ if tree.is_some() => {
-            let mut rows = Vec::new();
-            if let Some(root) = tree {
-                tree_rows(&root, &mut Vec::new(), &mut rows);
-            }
-            rows
-        }
-        task::PreviewType::CycleDetected => preview
-            .outputs_of_pattern_with_cycle
-            .iter()
-            .filter_map(|(item, count)| shown(item, *count, &[], false))
-            .collect(),
-        _ => preview
-            .items
-            .iter()
-            .filter_map(|item| {
-                let lines = preview_lines(item);
-                let count = item.to_craft.max(item.available).max(item.missing);
-                shown(&item.resource, count, &lines, item.missing > 0)
-            })
-            .collect(),
-    };
-    browser.fill(listed, slots, controls);
+    browser.draw(&preview, tree.as_ref(), slots);
+    browser.controls(slots, controls);
     slots[MAX_SLOT] =
         Stack::of("minecraft:hopper").and_then(|max| decorated(&max, Some("Max"), &[], false));
     controls.push(Control {
@@ -518,8 +554,7 @@ fn quote(
         api,
         world,
         session.site,
-        key,
-        amount,
+        (key, amount),
         &mut browser,
         &mut slots,
         &mut controls,
@@ -702,6 +737,24 @@ pub(crate) fn ensure_resource(
 #[cfg(test)]
 mod quantity_tests {
     use super::Quantity;
+
+    #[test]
+    fn published_pages_and_max_are_independent_of_amount_edits() -> Result<(), &'static str> {
+        use super::{Browser, NEXT, TOGGLE};
+        use std::time::{Duration, Instant};
+        let now = Instant::now();
+        let mut list = Browser::default();
+        assert_eq!(list.window(40, 36), 0..36);
+        assert!(list.admit_max(now));
+        let mut second = list.navigate(NEXT).ok_or("lost second page")?;
+        assert_eq!(second.window(40, 36), 36..40);
+        let mut tree = second.navigate(TOGGLE).ok_or("lost tree")?;
+        assert!(tree.tree);
+        assert_eq!(tree.window(5, 4), 0..4);
+        assert!(!tree.admit_max(now + Duration::from_millis(4999)));
+        assert!(tree.admit_max(now + Duration::from_secs(5)));
+        Ok(())
+    }
 
     #[test]
     fn exact_fabric_demand_preserves_recipe_boundaries() {
