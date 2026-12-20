@@ -71,7 +71,7 @@ client-step 12 screen_click {"dx":-54,"dy":-84,"button":0,"control":true}
 client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Fluid storage - page 1 / 1"}
-cmd execute if block 2 150 0 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1250L}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}]
+cmd execute if block 2 150 0 minecraft:cauldron if block 1 150 0 minecraft:stone if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1250L}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}]
 expect ^Test passed$
 client-step 10 close_screen
 cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
