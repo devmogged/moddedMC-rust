@@ -274,7 +274,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_deposit](#native-container-deposit-moddedmcnative_container_deposit-v1) | v1 | `deposit` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3 | `deposit_carried` |
+| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4 | `fill_catalogue_bucket`, `can_inspect_native` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
@@ -3179,6 +3179,12 @@ comparison as part of the menu checkpoint, including the owner check and
 player inventory update. A mismatch leaves both the record and the trial
 click uncommitted. Read fresh state before retrying. A mod must also check
 the open menu's `before_slots()` against its backing inventory.
+
+The optional 32-byte table appends `flush_funded(world, key, expected)` at byte 24.
+It syncs a nonempty present preimage only if the registered record still matches
+and no other checkpoint owns it. It never takes a replacement or pays anything.
+Both the comparison and the save use the normal flush fence. A later ground-drop
+transaction must still compare its own preimage. Older hosts refuse this operation.
 
 ## Player damage (`moddedmc:player_damage` v1)
 

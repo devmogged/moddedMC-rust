@@ -347,6 +347,44 @@ pub(super) fn save_running_trains<'a>(
     write(world, &data)
 }
 
+pub(super) fn settle_parcel(
+    world: World<'_>,
+    id: i32,
+    index: usize,
+    live: &mut crate::contraption::Blocks,
+    visit: crate::mounted_dispensing::Visit,
+) -> Option<()> {
+    let (save, key) = schedule_save()?;
+    let before = save.read(&world, key)?;
+    let mut record: Stations = fastnbt::from_bytes(&before).ok()?;
+    let train = record
+        .trains
+        .iter()
+        .position(|train| train.id == id && !train.derailed)?;
+    let body = &mut record.trains[train].carriages.get_mut(index)?.blocks;
+    let (effect, cue) = visit.prepare(world, body)?;
+    let after = fastnbt::to_bytes(&record).ok()?;
+    if !effect.commit(
+        world,
+        moddedmc_api::block_output::ArchiveEdit {
+            key,
+            expected: Some(&before),
+            replacement: &after,
+        },
+    ) {
+        return None;
+    }
+    let body = &mut record.trains[train].carriages[index].blocks;
+    std::mem::swap(&mut live.dispensing_actors, &mut body.dispensing_actors);
+    // Only the private/carried block inventories and first movement flags were
+    // changed. Keep other in-flight actor state and collision caches on the train.
+    std::mem::swap(&mut live.block_list, &mut body.block_list);
+    if cue {
+        visit.cue(world);
+    }
+    Some(())
+}
+
 /// Exchange mail while a train is actually docked, not merely on a nearby
 /// track. Save the revised mounted inventories before moving on to another port.
 pub(super) fn transfer_mail(world: World<'_>, train: &mut Train, position: Pos) {

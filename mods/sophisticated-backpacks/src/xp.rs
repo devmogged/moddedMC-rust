@@ -482,8 +482,7 @@ fn exchange_at(
     if let Some((ctx, holder)) = guest {
         if !tag.is_some_and(manual_action)
             || !guest_resources(ctx)
-            || ctx.root() != (id, tier)
-            || root != id
+            || (ctx.bag, ctx.carrier_tier()) != (id, tier)
             || !guest_write_allowed(world, entity, ctx, holder)
         {
             return None;
@@ -507,7 +506,10 @@ fn exchange_at(
     }
 
     let snapshot = host.transfers.snapshot(entity)?;
-    let duplicate = |raw: &[u8]| stack_bag(raw).is_some_and(|(other, _)| other == id);
+    let duplicate = |raw: &[u8]| match guest {
+        Some((ctx, _)) => guest_resource_carrier(ctx, raw),
+        None => stack_bag(raw).is_some_and(|(other, _)| other == id),
+    };
     if duplicate(&snapshot.cursor) {
         return None;
     }
@@ -537,7 +539,9 @@ fn exchange_at(
         }
         None
     };
-    // Consent covers this worn root, never a nested tank or another bag in the guest's pockets.
+    // Only the displayed wrapper pays this manual request. For a nested view
+    // that is the selected child; for a linked endpoint it is the canonical
+    // bank. Never walk into sibling bags or any bag the guest is carrying.
     let mut members = if guest.is_some() {
         vec![root]
     } else if cell.is_some() {

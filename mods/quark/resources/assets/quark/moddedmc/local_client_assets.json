@@ -169,6 +169,8 @@
     "quark.jei.hint.ancient_tome",
     "quark.misc.ancient_tome_tooltip",
     "quark.misc.ancient_tome_tooltip_any",
+    "advancements.quark.throw_parrot_egg.title",
+    "advancements.quark.throw_parrot_egg.description",
     "advancements.quark.overlevel_enchant.title",
     "advancements.quark.overlevel_enchant.description",
     "block.quark.tiny_potato.angry",

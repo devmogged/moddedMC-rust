@@ -1526,10 +1526,20 @@ fn resource_page(page: u8) -> bool {
     tank::index(page).is_some() || battery::index(page).is_some() || xp::index(page).is_some()
 }
 
-// A guest's resource tools currently belong to an ordinary worn wrapper.
-// Nested and Ender-linked adapters must qualify their own physical paths.
+// AnotherPlayer and AnotherPlayerSubBackpack expose the selected physical wrapper.
+// It is either the wearer's root (possibly an Ender member) or one real child,
+// never a placed session or a linked child. Store::live_context checks the
+// original group generation or exact parent slot before a resource is spent.
 fn guest_resources(ctx: Context) -> bool {
-    ctx.parent.is_none() && ctx.link.is_none() && ctx.placed.is_none()
+    ctx.guest_holder.is_some()
+        && ctx.placed.is_none()
+        && (ctx.parent.is_none() || ctx.link.is_none())
+}
+
+// Compare physical identities only: carrying a different real Ender member
+// is not carrying either the exposed wrapper or the consenting wearer's bag.
+fn guest_resource_carrier(ctx: Context, raw: &[u8]) -> bool {
+    stack_bag(raw).is_some_and(|(id, _)| id == ctx.bag || id == ctx.root().0)
 }
 
 fn resource_navigation(ctx: Context, tag: u64) -> Option<Destination> {

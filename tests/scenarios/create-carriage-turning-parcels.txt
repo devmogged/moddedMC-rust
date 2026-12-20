@@ -1,0 +1,98 @@
+# A paid carriage turns through a real quarter-circle. Its two nozzles now face
+# west instead of south; only the trackside receiver and wet top slab on
+# the new side may supply or receive an item.
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-mounted-actors/server.toml create/server.toml
+start
+steps create-track-and-bogey
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 2441.5 101 2442.5 90 35
+await-cmd 20 ^Test passed$ && execute if loaded 2432 99 2434 if loaded 2449 99 2443
+cmd fill 2432 100 2434 2442 106 2442 minecraft:air
+cmd fill 2432 99 2434 2442 99 2442 minecraft:stone
+cmd fill 2436 100 2435 2436 100 2441 create:track[shape=zo,turn=false,waterlogged=false]
+await-cmd 10 Create railway: Graphs=2 && railway 2444 100 2449
+cmd item replace entity tester weapon.mainhand with create:track 16
+cmd tp tester 2444.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2444\.5.*2447\.5
+bot use 2444 100 2449 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2436.5 101 2443.5 180 35
+await 8 \[bot\] teleported to .*2436\.5.*2443\.5
+bot use 2436 100 2441 up
+await-cmd 10 Create railway: Graphs=1 .* Curves=1$ && railway 2444 100 2449
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:track_station
+cmd tp tester 2438.5 101 2439.5 180 35
+await 8 \[bot\] teleported to .*2438\.5.*2439\.5
+bot use 2436 100 2438
+wait 0.5
+bot use 2438 99 2438
+await-cmd 8 Track Station targets 2436 100 2438 Connected && station 2438 100 2438
+cmd setblock 2450 102 2450 minecraft:slime_block
+cmd setblock 2450 103 2450 minecraft:slime_block
+cmd setblock 2450 102 2451 minecraft:dropper[facing=south,triggered=false]
+cmd setblock 2450 103 2451 minecraft:dispenser[facing=south,triggered=false]
+cmd item replace block 2450 102 2451 container.2 with minecraft:iron_ingot[minecraft:custom_data={BentDelivery:49}] 32
+cmd item replace block 2450 103 2451 container.4 with minecraft:glass_bottle 2
+cmd item replace entity tester weapon.mainhand with create:super_glue
+cmd tp tester 2451.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2451\.5.*2447\.5
+bot use 2450 101 2449 south
+wait 0.5
+bot use 2450 102 2449 south
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2450.5,y=101,z=2449.5,distance=..0.25]
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2451 100 2450
+await-cmd 10 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+bot input none
+cmd fill 2433 102 2438 2433 102 2441 minecraft:barrel[facing=up,open=false]
+cmd fill 2439 102 2438 2439 102 2441 minecraft:barrel[facing=up,open=false]
+cmd setblock 2433 103 2440 minecraft:oak_slab[type=top,waterlogged=true]
+cmd setblock 2439 103 2440 minecraft:oak_slab[type=top,waterlogged=true]
+cmd setblock 2438 100 2440 minecraft:stone
+cmd setblock 2451 100 2451 minecraft:stone
+cmd item replace entity tester hotbar.0 with create:schedule
+cmd tp tester 2438.5 101 2440.5 180 35
+await 8 \[bot\] teleported to .*2438\.5.*2440\.5
+bot hotbar 0
+bot use 2438 100 2438
+await 8 Destination selected
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await-cmd 30 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2438
+await-cmd 8 \bcurve_facing_paid_the_new_side$ && execute if data block 2433 102 2440 {Items:[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{BentDelivery:49}}}]} unless data block 2439 102 2440 Items[0] if block 2433 103 2440 minecraft:oak_slab[waterlogged=true] run say curve_facing_paid_the_new_side
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2438.5 101 2440.5 180 35
+await 8 \[bot\] teleported to .*2438\.5.*2440\.5
+bot hotbar 8
+bot input sneak
+wait 0.5
+bot use 2438 100 2438
+await 8 Reclaimed the Train Schedule
+bot hotbar 7
+wait 0.5
+bot use 2438 100 2438
+await-cmd 10 Track Station targets 2436 100 2438 Connected at [0-9.]+/[0-9.]+$ && station 2438 100 2438
+bot input none
+# The early straight has no inventories. Marked output must have become a real
+# item on that stretch, not a silent debit of the train archive.
+await-cmd 8 \bpaid_loose_freight_survived$ && execute if entity @e[type=minecraft:item,x=2447,y=102,z=2452,distance=..8,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{BentDelivery:49}}}}] run say paid_loose_freight_survived
+# Collect the already-existing cold items for a real inventory count; no item is created.
+cmd execute as @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{BentDelivery:49}}}}] run tp @s tester
+wait 1
+await-cmd 8 Found 24 matching item && clear tester minecraft:iron_ingot[minecraft:custom_data={BentDelivery:49}] 0
+await-cmd 8 \bthree_delivered_five_aboard$ && execute if data block 2434 102 2439 {Items:[{Slot:2b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{BentDelivery:49}}}]} unless data block 2433 102 2438 Items[0] if data block 2433 102 2439 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{BentDelivery:49}}}]} if data block 2433 102 2440 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{BentDelivery:49}}}]} if data block 2433 102 2441 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{BentDelivery:49}}}]} run say three_delivered_five_aboard
+await-cmd 8 \ball_cold_freight_collected$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{BentDelivery:49}}}}] run say all_cold_freight_collected
+await-cmd 8 \bturned_dispenser_bottled_water$ && execute if block 2434 103 2439 minecraft:dispenser[facing=west] if data block 2434 103 2439 {Items:[{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}},{id:"minecraft:glass_bottle",count:1}]} run say turned_dispenser_bottled_water
+bot quit
+stop
+reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error:

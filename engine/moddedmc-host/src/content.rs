@@ -6469,6 +6469,19 @@ pub unsafe extern "C" fn native_fluid_definition_v2(
     true
 }
 
+pub fn filled_source_bucket(fluid: &str) -> Option<&'static Item> {
+    match fluid {
+        "minecraft:water" => Some(&Item::WATER_BUCKET),
+        "minecraft:lava" => Some(&Item::LAVA_BUCKET),
+        _ => {
+            let pair = fluid_identity_by(fluid, false)?;
+            (pair.source == fluid && !pair.bucket.is_empty())
+                .then(|| Item::from_registry_key(&pair.bucket))
+                .flatten()
+        }
+    }
+}
+
 fn fluid_identity_by(id: &str, by_bucket: bool) -> Option<&'static FluidIdentity> {
     FLUID_IDENTITIES
         .get()?

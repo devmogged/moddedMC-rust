@@ -1,0 +1,45 @@
+# A rotating Dropper must aim at the changing world side, not its assembly-facing east.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2791.5 281 2794.5 180 0
+await-cmd 20 ^Test passed$ && execute if loaded 2787 279 2786 if loaded 2795 286 2795
+cmd fill 2787 280 2786 2795 286 2795 minecraft:air
+cmd fill 2787 280 2786 2795 280 2795 minecraft:stone
+cmd setblock 2790 279 2790 create:creative_motor[facing=up]
+await-cmd 8 Speed=16\b && kinetics 2790 279 2790
+cmd kinetics 2790 279 2790 0
+await-cmd 8 Speed=0\b && kinetics 2790 279 2790
+cmd setblock 2790 280 2790 create:mechanical_bearing[facing=up]
+cmd setblock 2790 281 2790 minecraft:slime_block
+cmd setblock 2791 281 2790 minecraft:dropper[facing=east,triggered=false]
+cmd setblock 2790 282 2790 minecraft:slime_block
+cmd setblock 2791 282 2790 minecraft:dispenser[facing=east,triggered=false]
+cmd item replace block 2791 282 2790 container.4 with minecraft:bucket 8
+cmd item replace block 2791 281 2790 container.4 with minecraft:copper_ingot[minecraft:custom_data={RotatedParcel:52}] 12
+# Outside the rotating body: east first, then north after the quarter turn.
+cmd setblock 2792 281 2790 minecraft:barrel[facing=up,open=false]
+cmd setblock 2790 281 2788 minecraft:barrel[facing=up,open=false]
+cmd setblock 2792 281 2788 minecraft:barrel[facing=up,open=false]
+cmd setblock 2790 282 2788 minecraft:oak_slab[type=top,waterlogged=true]
+cmd setblock 2792 282 2788 minecraft:oak_slab[type=top,waterlogged=true]
+cmd kinetics 2790 279 2790 1
+await-cmd 12 ^Test passed$ && execute if block 2791 281 2790 minecraft:air
+await-cmd 25 \brotation_reaches_north$ && execute if data block 2790 281 2788 {Items:[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{RotatedParcel:52}}}]} if data block 2792 281 2790 {Items:[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{RotatedParcel:52}}}]} unless data block 2792 281 2788 Items[0] run say rotation_reaches_north
+await-cmd 5 ^Test passed$ && execute if block 2790 282 2788 minecraft:oak_slab[waterlogged=false] if block 2792 282 2788 minecraft:oak_slab[waterlogged=true]
+cmd kinetics 2790 279 2790 0
+await-cmd 8 \bturned_dispenser_kept_its_water$ && execute if block 2790 282 2789 minecraft:dispenser[facing=north] if data block 2790 282 2789 Items[{id:"minecraft:water_bucket",count:1}] run say turned_dispenser_kept_its_water
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2790.5 281 2793.5
+await 8 \[bot\] teleported
+await-cmd 12 \brotation_cold_deliveries$ && execute if data block 2790 281 2788 {Items:[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{RotatedParcel:52}}}]} if data block 2792 281 2790 {Items:[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{RotatedParcel:52}}}]} unless data block 2792 281 2788 Items[0] if block 2790 282 2788 minecraft:oak_slab[waterlogged=false] if block 2792 282 2788 minecraft:oak_slab[waterlogged=true] if data block 2790 282 2789 Items[{id:"minecraft:water_bucket",count:1}] run say rotation_cold_deliveries
+bot quit
+stop
+reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error:

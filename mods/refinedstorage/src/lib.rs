@@ -1308,21 +1308,15 @@ fn stored(
         if !policy.can_extract {
             continue;
         }
-        let Some(container) = api.containers.at(world, external.pos, external.face) else {
+        let Some(slots) = item_exchange::ExternalSlots::open_readonly(api, world, external) else {
             continue;
         };
-        let Some(slots) = container.slots() else {
-            continue;
-        };
-        if slots > 256 {
-            return None;
-        }
-        for slot in 0..slots {
-            if let Some(raw) = container.stack(slot) {
-                let item = Stack::parse(&raw)?;
-                if policy.allows(&item) && !visit(&item, u64::from(item.count)) {
-                    return Some(());
-                }
+        for slot in 0..slots.size {
+            if let Some(item) = slots.sample(slot)?
+                && policy.allows(&item)
+                && !visit(&item, u64::from(item.count))
+            {
+                return Some(());
             }
         }
     }
