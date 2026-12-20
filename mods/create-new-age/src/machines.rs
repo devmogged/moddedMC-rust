@@ -48,14 +48,18 @@ enum Kind {
 }
 
 impl Kind {
-    fn axis(self) -> u8 {
+    fn shaft(self) -> (u8, u8) {
         match self {
-            Self::Coil(axis) => axis,
-            Self::Brush(face) => face_axis(face),
+            Self::Coil(axis) => crate::release_stress::GENERATOR_COIL_SHAFT[usize::from(axis)],
+            Self::Brush(face) => crate::release_stress::CARBON_BRUSHES_SHAFT[usize::from(face)],
         }
     }
+    fn axis(self) -> u8 {
+        self.shaft().0
+    }
     fn drive(self, stress: f32) -> Drive {
-        Drive::consumer(self.axis(), shaft_mask(self.axis()), stress)
+        let (axis, mask) = self.shaft();
+        Drive::consumer(axis, mask, stress)
     }
 }
 
@@ -64,14 +68,6 @@ pub(crate) fn face_axis(face: u8) -> u8 {
         0 | 1 => 1,
         2 | 3 => 2,
         _ => 0,
-    }
-}
-
-fn shaft_mask(axis: u8) -> u8 {
-    match axis {
-        0 => 0b110000,
-        1 => 0b000011,
-        _ => 0b001100,
     }
 }
 

@@ -20,6 +20,24 @@ pub fn stress_enabled() -> Result<bool, InterfaceUnavailable> {
     unsafe { services::require::<StressRules>(STRESS_RULES, VERSION) }.map(|rules| rules.enabled)
 }
 
+/// Original HorizontalKineticBlock placement: only opposed shafts on one
+/// horizontal axis may nominate a side. Catnip enumerates vanilla 2D data
+/// values (south, west, north, east), retaining the last eligible direction.
+/// A block at that neighbor must expose a shaft *toward* the new block.
+pub fn preferred_horizontal_shaft(mut connects: impl FnMut(u8) -> bool) -> Option<u8> {
+    let mut result: Option<u8> = None;
+    for face in [3, 4, 2, 5] {
+        if !connects(face) {
+            continue;
+        }
+        if result.is_some_and(|old| old / 2 != face / 2) {
+            return None;
+        }
+        result = Some(face);
+    }
+    result
+}
+
 /// A shaft connection on a block. Axes are X=0, Y=1, Z=2; face bits are
 /// down, up, north, south, west, east (bits 0 through 5).
 #[repr(C)]

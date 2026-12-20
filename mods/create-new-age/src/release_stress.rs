@@ -14,3 +14,37 @@ pub(crate) fn impact(path: &str) -> f32 {
         _ => 0.0,
     }
 }
+
+/// Released HORIZONTAL_FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const ADVANCED_ENERGISER_SHAFT: [(u8, u8); 6] =
+    [(1, 0), (1, 0), (2, 12), (2, 12), (0, 48), (0, 48)];
+
+/// Released FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const ADVANCED_MOTOR_SHAFT: [(u8, u8); 6] =
+    [(1, 1), (1, 2), (2, 4), (2, 8), (0, 16), (0, 32)];
+
+/// Released HORIZONTAL_FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const BASIC_ENERGISER_SHAFT: [(u8, u8); 6] =
+    [(1, 0), (1, 0), (2, 12), (2, 12), (0, 48), (0, 48)];
+
+/// Released FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const BASIC_MOTOR_SHAFT: [(u8, u8); 6] =
+    [(1, 1), (1, 2), (2, 4), (2, 8), (0, 16), (0, 32)];
+
+/// Released FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const CARBON_BRUSHES_SHAFT: [(u8, u8); 6] =
+    [(1, 3), (1, 3), (2, 12), (2, 12), (0, 48), (0, 48)];
+
+/// Released AXIS state -> (rotation axis, stationary shaft face bits).
+pub(crate) const GENERATOR_COIL_SHAFT: [(u8, u8); 3] = [(0, 48), (1, 3), (2, 12)];
+
+/// Released HORIZONTAL_FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const REINFORCED_ENERGISER_SHAFT: [(u8, u8); 6] =
+    [(1, 0), (1, 0), (2, 12), (2, 12), (0, 48), (0, 48)];
+
+/// Released FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const REINFORCED_MOTOR_SHAFT: [(u8, u8); 6] =
+    [(1, 1), (1, 2), (2, 4), (2, 8), (0, 16), (0, 32)];
+
+/// Released AXIS state -> (rotation axis, stationary shaft face bits).
+pub(crate) const STIRLING_ENGINE_SHAFT: [(u8, u8); 3] = [(0, 48), (1, 3), (2, 12)];

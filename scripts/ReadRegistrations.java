@@ -803,10 +803,16 @@ class ReadRegistrations {
         }
         emitGoal(info);
         var fields = new StringBuilder(owner).append("\t<fields>\t-");
+        var mutableProps = new StringBuilder();
         boolean stringLists = false;
         for (var field : model.fields()) {
             boolean isStatic = field.flags().has(java.lang.reflect.AccessFlag.STATIC);
             boolean isFinal = field.flags().has(java.lang.reflect.AccessFlag.FINAL);
+            if (!isFinal && field.fieldType().stringValue().startsWith("Lnet/minecraft/world/level/block/state/properties/")) {
+                mutableProps.append("\tMUTABLE ").append(symbol(field.fieldName().stringValue())).append(' ')
+                        .append(symbol(field.fieldType().stringValue()));
+                if (mutableProps.length() > 4 * 1024 * 1024) throw new IOException("Oversized state property table");
+            }
             if (!isFinal && (!settings || isStatic)) continue;
             fields.append(isStatic ? "\tSTATIC " : isFinal ? "\tINSTANCE " : "\tMUTABLE ")
                     .append(symbol(field.fieldName().stringValue())).append(' ')
@@ -819,6 +825,7 @@ class ReadRegistrations {
             if (fields.length() > 4 * 1024 * 1024) throw new IOException("Oversized registry field table");
         }
         emitGoal(fields);
+        if (!mutableProps.isEmpty()) emitGoal(new StringBuilder(owner).append("\t<mutable-properties>\t-").append(mutableProps));
         if (settings) settingWrites(model, owner, false);
         for (var method : model.methods()) {
             String name = symbol(method.methodName().stringValue());

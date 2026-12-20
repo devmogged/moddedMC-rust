@@ -210,23 +210,29 @@ impl Kind {
     fn drive(self, active: bool, rpm: i32) -> Option<Drive> {
         let cfg = crate::config::get();
         match self {
-            Self::Motor { facing, .. } => Some(Drive::generator(
-                axis(facing),
-                1 << facing,
-                if !active {
-                    0.0
-                } else if facing % 2 == 1 {
-                    rpm as f32
-                } else {
-                    -(rpm as f32)
-                },
-                crate::release_stress::electric_motor_capacity(cfg),
-            )),
-            Self::Alternator { facing } => Some(Drive::consumer(
-                axis(facing),
-                3 << (facing & !1),
-                crate::release_stress::impact(ALTERNATOR, cfg),
-            )),
+            Self::Motor { facing, .. } => {
+                let (axis, mask) = crate::release_stress::ELECTRIC_MOTOR_SHAFT[usize::from(facing)];
+                Some(Drive::generator(
+                    axis,
+                    mask,
+                    if !active {
+                        0.0
+                    } else if facing % 2 == 1 {
+                        rpm as f32
+                    } else {
+                        -(rpm as f32)
+                    },
+                    crate::release_stress::electric_motor_capacity(cfg),
+                ))
+            }
+            Self::Alternator { facing } => {
+                let (axis, mask) = crate::release_stress::ALTERNATOR_SHAFT[usize::from(facing)];
+                Some(Drive::consumer(
+                    axis,
+                    mask,
+                    crate::release_stress::impact(ALTERNATOR, cfg),
+                ))
+            }
             Self::Creative | Self::Pump { .. } | Self::Servo { .. } => None,
         }
     }
