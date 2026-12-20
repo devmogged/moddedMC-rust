@@ -118,6 +118,7 @@ struct Driver {
     remote: Option<RemoteDriver>,
     horn: Option<Horn>,
     platform: super::manual_station::DriverApproach,
+    double_ended: bool,
 }
 
 struct Horn {
@@ -240,6 +241,7 @@ impl Driver {
             remote: None,
             horn: None,
             platform: Default::default(),
+            double_ended: false,
         })
     }
 
@@ -788,6 +790,7 @@ impl TrainRuntime {
             }),
             horn: None,
             platform: Default::default(),
+            double_ended: false,
         };
         if let Some(mut old) = self.drivers.remove(&train) {
             old.stop_driving(world);
@@ -994,6 +997,7 @@ impl TrainRuntime {
             remote: None,
             horn: None,
             platform: Default::default(),
+            double_ended: train.rear_controls(),
         };
         if let Some(mut old) = self.drivers.remove(&train.id) {
             old.stop_driving(world);
@@ -2035,6 +2039,13 @@ fn tick_driver(
         && driver.remote.is_none()
         && driver.seat != 0
         && train.portable_definition().is_none();
+    let approach_forward = if physical_cab {
+        driver
+            .platform
+            .direction(driver.double_ended, throttle, driver.speed, cab_sign > 0.0)
+    } else {
+        forward
+    };
     let stop = if physical_cab && train.dock().is_none() {
         driver.platform.update(
             world,
@@ -2044,7 +2055,7 @@ fn tick_driver(
             train,
             platforms,
             signals,
-            forward,
+            approach_forward,
             braking_distance,
             driver.player,
             jump,
@@ -2101,7 +2112,7 @@ fn tick_driver(
         .map(|(_, distance)| (distance - SIGNAL_CLEARANCE).max(0.0))
     };
     let red = red_ahead(forward);
-    let opposite_red = red_ahead(!forward);
+
     let buffers = super::buffer::points(world, network, graph);
     let buffer_ahead = |forward| {
         let room = train.buffer_room(forward);
@@ -2129,12 +2140,16 @@ fn tick_driver(
     let reverse_buffer = buffer_ahead(!forward);
     let mut target = if red.is_some_and(|distance| distance <= braking_distance) {
         0.0
-    } else if jump {
+    } else if jump && (stop.is_some() || !physical_cab) {
         if stop
             .as_ref()
             .is_some_and(|(_, distance)| *distance > braking_distance)
         {
-            if forward { top_speed } else { -top_speed }
+            if approach_forward {
+                top_speed
+            } else {
+                -top_speed
+            }
         } else {
             0.0
         }
@@ -2158,13 +2173,22 @@ fn tick_driver(
             target = 0.0;
         }
     }
+    // Only a step through zero can need the opposite signal snapshot.
+    let opposite_red = (target != 0.0 && (target > 0.0) != forward)
+        .then(|| red_ahead(!forward))
+        .flatten();
     driver.accelerate(train, target);
     let mut distance = driver.speed;
     if let Some((_, to_stop)) = &stop
+        && (distance == 0.0 || (distance > 0.0) == approach_forward)
         && (distance.abs() >= *to_stop
             || (distance == 0.0 && *to_stop <= fuel::acceleration(train, false)))
     {
-        distance = if forward { *to_stop } else { -*to_stop };
+        distance = if approach_forward {
+            *to_stop
+        } else {
+            -*to_stop
+        };
     }
     let intended_forward = if distance == 0.0 {
         forward
@@ -2217,6 +2241,7 @@ fn tick_driver(
     }
     if let Some((station, to_stop)) = stop
         && !occupied
+        && (moved > 0.0) == approach_forward
         && (moved.abs() - to_stop).abs() < ARRIVAL_EPSILON
     {
         train.stopped_at = Some(station);

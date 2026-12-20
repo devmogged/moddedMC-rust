@@ -35,6 +35,29 @@ pub(super) struct DriverApproach {
     next_offer: u64,
 }
 impl DriverApproach {
+    /// One-ended trains approach forward even when reversing; a double-ended
+    /// cab uses input, then its actual motion, then the controlling cab's facing.
+    pub fn direction(
+        &self,
+        double_ended: bool,
+        throttle: f64,
+        speed: f64,
+        cab_forward: bool,
+    ) -> bool {
+        self.held.as_ref().map_or_else(
+            || {
+                !double_ended
+                    || if throttle != 0.0 {
+                        throttle > 0.0
+                    } else if speed != 0.0 {
+                        speed > 0.0
+                    } else {
+                        cab_forward
+                    }
+            },
+            |s| s.forward,
+        )
+    }
     pub fn cancel(&mut self) {
         if self.held.take().is_some() {
             self.next_offer = 0;
@@ -81,12 +104,25 @@ impl DriverApproach {
         }
         self.next_offer = now.saturating_add(5);
         let origin = wheel.directed(graph, !forward)?;
-        let free: Vec<_> = platforms
+        let max = (1.5 * braking).max(32.0);
+        let center = wheel.location(graph)?;
+        let mut free: Vec<_> = platforms
             .names
             .keys()
             .filter(|s| !platforms.docked.contains_key(*s))
+            .filter(|s| {
+                // For a straight target its rail point is centered in this X/Z
+                // block to within locate's 1/64 tolerance. Chords never exceed
+                // travelled length. Curved stations are resolved from their segment.
+                s.curve.is_some()
+                    || (f64::from(s.target[0]) + 0.5 - center.x).abs() <= max + 1.0 / 64.0
+                        && (f64::from(s.target[2]) + 0.5 - center.z).abs() <= max + 1.0 / 64.0
+            })
             .filter_map(|s| Some((s, directed_edge(network, world, content, s)?)))
             .collect();
+        free.sort_unstable_by_key(|(s, _)| {
+            (s.target, s.front, s.curve.map(|c| (c.end, c.segment)))
+        });
         let candidates: Vec<_> = free.iter().map(|(_, point)| *point).collect();
         let gauges = train.pathfinding_gauges();
         let bounds = signals.navigation_boundaries();
@@ -103,7 +139,7 @@ impl DriverApproach {
                     f64::INFINITY
                 }
             },
-            (0.75 * braking)..=(1.5 * braking).max(32.0),
+            (0.75 * braking)..=max,
         );
         let chosen = result.as_ref().map(|r| free[r.dest].0);
         if self.offered.as_ref() != chosen || (!held && now.is_multiple_of(40) && chosen.is_some())
