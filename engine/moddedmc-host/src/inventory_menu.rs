@@ -389,7 +389,8 @@ fn strip_title_interactions(tag: &mut pumpkin_nbt::tag::NbtTag) {
 }
 
 #[test]
-fn device_title_keeps_visual_children_but_not_layout_or_input_actions() -> Result<(), &'static str> {
+fn device_title_keeps_visual_children_but_not_layout_or_input_actions() -> Result<(), &'static str>
+{
     use pumpkin_nbt::{NbtCompound, tag::NbtTag};
 
     let mut suffix = NbtCompound::new();
