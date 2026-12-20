@@ -13,6 +13,12 @@ cmd setblock 1035 216 1031 minecraft:torch
 cmd setblock 1031 215 1030 minecraft:sea_lantern
 cmd fill 1038 216 1025 1038 220 1038 minecraft:smooth_stone
 cmd setblock 1040 216 1031 minecraft:torch
+botstart observer
+await 25 \[bot\] joined as observer
+bot physics manual
+cmd gamemode survival observer
+cmd tp observer 1049.5 216 1036.5
+await 16 \[bot\] teleported to .*1049\.5.*1036\.5
 cmd summon alexscaves:underzealot 1032.5 216 1031.5 {NoAI:1b,PersistenceRequired:1b,Tags:["light_breaker"]}
 cmd data merge entity @e[tag=light_breaker,limit=1] {NoAI:0b}
 # An unobstructed tagged emitter is approached and gives real native block loot.
@@ -27,8 +33,10 @@ cmd setblock 1047 219 1035 minecraft:campfire[lit=false]
 cmd summon alexscaves:gloomoth 1046.5 219 1031.5 {NoAI:1b,PersistenceRequired:1b,Tags:["light_moth"]}
 cmd data merge entity @e[tag=light_moth,limit=1] {NoAI:0b}
 await-cmd 22 ^Test passed\. Count: 1$ && execute positioned 1041.5 219.5 1031.5 if entity @e[tag=light_moth,nbt={NoGravity:1b},distance=..2.6]
+await-cmd 18 ^Test passed\. Count: 1$ && execute positioned 1041.5 219.5 1031.5 if entity @e[tag=light_moth,nbt={NoGravity:1b},distance=3.4..5.8]
 # Do not mistake the nearby dark campfire receiving light from the bright one for an emitter.
 cmd setblock 1041 219 1031 minecraft:campfire[lit=false]
 await-cmd 8 ^Test passed$ && execute if entity @e[tag=light_moth] unless entity @e[tag=light_moth,nbt={NoGravity:1b}] if block 1047 219 1035 minecraft:campfire[lit=false]
-reject-log (?i)panicked|failed to register|unknown entity
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
 stop
