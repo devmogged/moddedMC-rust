@@ -42,6 +42,9 @@ cmd execute if data entity TestClient Inventory[{Slot:2b,count:3}] if data entit
 expect ^Test passed$
 # Shift-up over a result moves one matching diamond into real inventory, not the cursor.
 client sneak {"phase":"hold","ticks":1}
+# The selected device is a real player slot but is never an insertable resource.
+client scroll {"slot":81,"amount":-1}
+client-step 12 wait_ticks {"ticks":5}
 # A full exact physical destination and mixed result modifiers are both no-pay.
 client scroll {"slot":84,"amount":1}
 client-step 12 wait_ticks {"ticks":5}
