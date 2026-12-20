@@ -1488,6 +1488,7 @@ fn show_view(
     let mut slots = vec![None; MENU_SLOTS];
     let mut controls = Vec::<Control>::new();
     let mut live_start = None;
+    let mut preview_graph = None;
     let mut grid = None;
     let mut tasks = Vec::new();
     let mut monitor_selected = None;
@@ -1567,7 +1568,7 @@ fn show_view(
             let Some((resource, amount)) = &request else {
                 return false;
             };
-            let Some(title) = request::build(
+            let Some(built) = request::build(
                 api,
                 world,
                 site,
@@ -1585,7 +1586,8 @@ fn show_view(
                 }
                 live_start = Some(can_start);
             }
-            title
+            preview_graph = built.graph;
+            built.title
         }
         Role::SecurityManager => {
             let Some(title) = security_manager::render(world, site, &mut slots, &mut controls)
@@ -2887,7 +2889,15 @@ fn show_view(
         }
     }
     if let Some(initial) = edit_amount {
-        request::present(player, api.matrix_kind, id, &initial, &controls, live_start);
+        request::present(
+            player,
+            api.matrix_kind,
+            id,
+            &initial,
+            &controls,
+            live_start,
+            preview_graph.as_ref(),
+        );
     }
     if let Some(access) = manager_access {
         manager::present(
