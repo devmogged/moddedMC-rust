@@ -6467,6 +6467,7 @@ pub struct MixedItemCredit {
     pub offered: Str,
 }
 
+/// Credits-only full input batch paired with a real neighboring content transaction.
 #[repr(C)]
 pub struct MixedItemBatchV1 {
     pub size: usize,
