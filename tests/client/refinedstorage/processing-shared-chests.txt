@@ -45,9 +45,8 @@ tick 65
 cmd execute if data block 1 150 -2 Items[{Slot:7b,id:"minecraft:oak_log",count:1}] if data block 0 150 -2 Items[{Slot:13b,id:"minecraft:oak_planks",count:64}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0]
 expect ^Test passed$
 client disconnect
-stop
-start
-client join
+restart
+client reconnect {"timeout_ms":60000}
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":25}
