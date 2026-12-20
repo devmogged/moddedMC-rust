@@ -2895,9 +2895,6 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     }
     if let Some(index) = processing::anvil_index(ctx.page) {
-        if ctx.parent.is_some() && ctx.placed.is_some() {
-            return;
-        }
         let Some(raw) = store.recipe_upgrade_mut(ctx, index) else {
             return;
         };
@@ -3671,7 +3668,6 @@ fn open(
                 }
                 Destination::AnvilTake(target) => {
                     let index = processing::anvil_index(context.page)
-                        .filter(|_| context.parent.is_none() || context.placed.is_none())
                         .ok_or("Anvil menu is no longer active.")?;
                     let (expected, preview) = ACTIVE
                         .lock()
@@ -3858,13 +3854,7 @@ fn open(
         player.action_bar("Install a supported processing upgrade first.");
         return false;
     }
-    if anvil_slot.is_some() && parent.is_some() && placed.is_some() {
-        return false;
-    }
-    if smelting_page
-        && ((parent.is_some() && placed.is_some())
-            || processing::Smelting::on_page(bag, page).is_none())
-    {
+    if smelting_page && processing::Smelting::on_page(bag, page).is_none() {
         return false;
     }
     if selector && (parent.is_some() || !bag.has_inception()) {
@@ -4541,9 +4531,7 @@ fn open(
                         pump::OPEN + slot as u64,
                         "minecraft:bucket",
                     );
-                } else if (parent.is_none() || placed.is_none())
-                    && raw.as_deref().and_then(processing::Anvil::decode).is_some()
-                {
+                } else if raw.as_deref().and_then(processing::Anvil::decode).is_some() {
                     control(
                         MAX_UPGRADES + slot as u8,
                         processing::ANVIL_OPEN + slot as u64,
@@ -4579,8 +4567,7 @@ fn open(
                         processing::SMITH_OPEN + slot as u64,
                         "minecraft:smithing_table",
                     );
-                } else if (parent.is_none() || placed.is_none())
-                    && let Some(kind) = raw.as_deref().and_then(processing::slot_cooking_kind)
+                } else if let Some(kind) = raw.as_deref().and_then(processing::slot_cooking_kind)
                     && raw
                         .as_deref()
                         .and_then(processing::Smelting::decode)
@@ -5241,7 +5228,13 @@ fn open(
         && let Some(index) = processing::recipe_index(page)
             .or_else(|| previous.guest_holder.and_then(|_| tank::index(page)))
             .or_else(|| {
-                previous.guest_holder?;
+                // A paid filter sample stays on the visitor's cursor when a
+                // placed child's automatic station refreshes its ghost slots.
+                if previous.guest_holder.is_none()
+                    && !(previous.placed.is_some() && previous.parent.is_some())
+                {
+                    return None;
+                }
                 let (index, station) = smelting_state.as_ref()?;
                 station.automatic.as_ref().map(|_| *index)
             })
@@ -5258,7 +5251,7 @@ fn open(
                     return false;
                 };
                 if with_cached_store(world, |live| {
-                    live.valid_context(previous)
+                    live.live_context(world, previous)
                         && live
                             .bags
                             .get(&live.canonical(bag_id))
