@@ -7,9 +7,9 @@
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "56e7854409769f04791d4641e34d8ed478bcb4cf73a2da40464efb68f9b9a264"
+        "layouts-rules.json": "4ab0f7e48f3be6d94c4d64c228574667e48b941312e3b36ddb032b0b53a9d424"
       },
-      "sha256": "d4c30e81538b823e8cd64323c0dc8b745cc0296cb1bb8f8c596ccdcd20c61520"
+      "sha256": "68f17dae0310d27a32c88aeb1b6362c597248e6f62cfce09b8d3c0983c7bf01e"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",

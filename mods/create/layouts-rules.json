@@ -1,4 +1,19 @@
 {
+  "machine_ports": {
+    "MILLSTONE": {
+      "registration": [
+        "com/simibubi/create/content/kinetics/millstone/MillstoneBlockEntity",
+        "com/simibubi/create/AllBlockEntityTypes",
+        "MILLSTONE"
+      ],
+      "wrapper": "com/simibubi/create/content/kinetics/millstone/MillstoneBlockEntity$MillstoneInventoryHandler",
+      "banks": [
+        "MILLSTONE_INPUT_SLOTS",
+        "MILLSTONE_OUTPUT_SLOTS"
+      ],
+      "recipe": "canProcess"
+    }
+  },
   "scroll_boards": {
     "CREATIVE_MOTOR_SCROLL": {
       "owner": "com/simibubi/create/content/kinetics/motor/CreativeMotorBlockEntity",
