@@ -15,6 +15,8 @@ cmd fill 2521 -34 2220 2540 -27 2237 minecraft:smooth_stone
 cmd fill 2522 -32 2221 2539 -28 2236 minecraft:air
 cmd fill 2525 -28 2223 2532 -28 2223 minecraft:glowstone
 cmd setblock 2530 -28 2228 minecraft:glowstone
+cmd setblock 2531 -31 2223 minecraft:glowstone
+cmd setblock 2531 -31 2226 minecraft:glowstone
 cmd setblock 2527 -32 2224 alexscaves:radrock_uranium_ore
 cmd setblock 2530 -32 2227 minecraft:crafting_table
 cmd setblock 2528 -32 2229 alexscaves:nuclear_siren[powered=false,waterlogged=false]
@@ -48,8 +50,10 @@ cmd summon alexscaves:nucleeper 2529.5 -32 2224.5 {Health:3f,NoAI:1b,Persistence
 client hotbar_select {"slot":4}
 tick 6
 client look_at {"pos":[2529.5,-30.6,2224.5]}
-client-step 8 use {"ticks":1}
-client assert_sound {"id":"alexscaves:nucleeper_charge","since_tick":0}
+live 15000
+client use {"ticks":1}
+client assert_sound {"id":"alexscaves:nucleeper_charge","since_tick":0,"timeout_ms":8000}
+freeze
 cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",components:{"minecraft:damage":1}}]
 expect ^Test passed$
 client-step 44 assert_sound {"id":"alexscaves:nuclear_siren","timeout_ms":12000}
@@ -58,7 +62,10 @@ expect ^Test passed$
 client screenshot {"name":"toxic-nucleeper-ignited-the-live-siren"}
 client hotbar_select {"slot":5}
 client look_at {"pos":[2529.5,-30.6,2224.5]}
-client-step 12 attack {"ticks":1}
+live 12000
+client attack {"ticks":1}
+client wait_ticks {"ticks":4}
+freeze
 cmd execute unless entity @e[tag=stock_nucleeper] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/defeat_nucleeper=true,alexscaves:alexscaves/uranium_rod=false}]
 expect ^Test passed\. Count: 1$
 client-step 16 assert_sound {"id":"alexscaves:nuclear_siren","stopped":true,"timeout_ms":12000}
@@ -103,7 +110,10 @@ cmd summon alexscaves:brainiac 2532.5 -32 2225.5 {Health:3f,NoAI:1b,PersistenceR
 client hotbar_select {"slot":5}
 tick 7
 client look_at {"pos":[2532.5,-30.7,2225.5]}
-client-step 12 attack {"ticks":1}
+live 12000
+client attack {"ticks":1}
+client wait_ticks {"ticks":4}
+freeze
 cmd execute unless entity @e[tag=stock_toxic_brainiac] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/discover_toxic_caves=true,alexscaves:alexscaves/uranium=true,alexscaves:alexscaves/defeat_nucleeper=true,alexscaves:alexscaves/uranium_rod=true,alexscaves:alexscaves/defeat_brainiac=true}]
 expect ^Test passed\. Count: 1$
 client disconnect
