@@ -408,11 +408,18 @@ def released_tool_module(jar, rules):
                     or any(not isinstance(n,str) or not re.fullmatch(r"[a-z][a-z0-9_]*",n) for n in group["items"])
                     or len(group["items"]) != len(set(group["items"]))):
                 raise ValueError("expected reviewed fire-resistant item registrations")
-            output += ["", "/// Items whose original registered factory opts its own settings into fire resistance.",
-                       "pub(crate) const FIRE_RESISTANT: &[&str] = &["]
+            if output[-1]:
+                output.append("")
+            output.append("/// Items whose original registered factory opts its own settings into fire resistance.")
+            declaration = "pub(crate) const FIRE_RESISTANT: &[&str] = &["
+            literals = []
             for n in sorted(group["items"]):
                 if not registered_fire_opt_in(methods, group["owner"], rules["namespace"], n):
                     raise ValueError("factory does not set released fire resistance: " + n)
-                output.append(f'    "{rules["namespace"]}:{n}",')
-            output.append("];")
+                literals.append(f'"{rules["namespace"]}:{n}"')
+            inline = declaration + ", ".join(literals) + "];"
+            if len(literals) == 1 and len(inline) <= 100:
+                output.append(inline)
+            else:
+                output.extend([declaration, *(f"    {v}," for v in literals), "];"])
     return ("\n".join(output) + "\n").encode()
