@@ -230,6 +230,42 @@ impl Installed {
             }
         }
     }
+    /// The original creates a new PatternState on every successful encode, even
+    /// when replacing the output with a second mapping of the same recipe.
+    pub fn fresh_item_data(&self) -> Option<Vec<u8>> {
+        let mut data: Compound = fastnbt::from_bytes(&self.item_data()?).ok()?;
+        let mut uuid = rand::random::<[u8; 16]>();
+        uuid[6] = (uuid[6] & 0x0f) | 0x40;
+        uuid[8] = (uuid[8] & 0x3f) | 0x80;
+        let kind = match self {
+            Self::Crafting(_) => "crafting",
+            Self::Processing(_) => PROCESSING,
+            Self::Stonecutter(_) => STONECUTTER,
+            Self::SmithingTable(_) => "smithing_table",
+        };
+        data.insert(
+            "mapping".into(),
+            Value::Compound(Compound::from([
+                (
+                    "id".into(),
+                    Value::IntArray(fastnbt::IntArray::new(
+                        uuid.as_chunks::<4>()
+                            .0
+                            .iter()
+                            .map(|v| i32::from_be_bytes(*v))
+                            .collect(),
+                    )),
+                ),
+                ("type".into(), Value::String(kind.into())),
+            ])),
+        );
+        let encoded = fastnbt::to_bytes(&data).ok()?;
+        (encoded.len() <= moddedmc_api::interaction::MAX_STACK_DATA).then_some(encoded)
+    }
+
+    pub fn fresh_item_stack(&self) -> Option<Stack> {
+        Stack::parse(&pattern_item(&self.fresh_item_data()?)?)
+    }
     /// The output shown and requested for this pattern: a processing
     /// pattern's first output.
     pub fn result(&self) -> Option<&Stack> {
@@ -306,6 +342,93 @@ impl Installed {
             .map(Self::Processing),
             Some(_) => None,
             None => RecipePattern::decode(fields).map(Self::Crafting),
+        }
+    }
+}
+
+/// A real installed item. Its recipe drives planning; the unmodified paid
+/// stack drives all inventory, ejection and break paths. Old saves stored
+/// recipe fields only, so they keep that representation until physically moved.
+#[derive(Clone, Debug)]
+pub(crate) struct MappedCard {
+    pub recipe: Installed,
+    stack: Stack,
+    legacy: bool,
+}
+
+impl std::ops::Deref for MappedCard {
+    type Target = Installed;
+
+    fn deref(&self) -> &Self::Target {
+        &self.recipe
+    }
+}
+
+impl MappedCard {
+    pub(crate) fn parse(bytes: &[u8]) -> Option<Self> {
+        let stack = Stack::parse(bytes)?;
+        if stack.id != "refinedstorage:pattern" || stack.count != 1 {
+            return None;
+        }
+        let Value::Compound(components) = stack.key.get("components")? else {
+            return None;
+        };
+        let Value::Compound(custom) = components.get("minecraft:custom_data")? else {
+            return None;
+        };
+        let Value::ByteArray(bytes) = custom.get("moddedmc:data")? else {
+            return None;
+        };
+        let recipe = Installed::from_item_data(
+            &bytes
+                .iter()
+                .copied()
+                .map(i8::cast_unsigned)
+                .collect::<Vec<_>>(),
+        )?;
+        Some(Self {
+            recipe,
+            stack,
+            legacy: false,
+        })
+    }
+
+    fn from_legacy(recipe: Installed) -> Option<Self> {
+        let stack = Stack::parse(&recipe.item_stack()?)?;
+        Some(Self {
+            recipe,
+            stack,
+            legacy: true,
+        })
+    }
+
+    pub(crate) fn bytes(&self) -> &[u8] {
+        &self.stack.raw
+    }
+
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        if self.legacy && other.legacy {
+            self.recipe.same(&other.recipe)
+        } else {
+            self.stack.same_item(&other.stack)
+        }
+    }
+
+    fn fields(&self) -> Option<Compound> {
+        if self.legacy {
+            return self.recipe.fields();
+        }
+        Some(Compound::from([(
+            "card".into(),
+            fastnbt::from_bytes(self.bytes()).ok()?,
+        )]))
+    }
+
+    fn decode(fields: &Compound) -> Option<Self> {
+        match fields.get("card") {
+            None => Self::from_legacy(Installed::decode(fields)?),
+            Some(value @ Value::Compound(_)) => Self::parse(&fastnbt::to_bytes(value).ok()?),
+            Some(_) => None,
         }
     }
 }
@@ -410,6 +533,51 @@ mod resource_tests {
     }
 
     #[test]
+    fn separately_encoded_cards_keep_distinct_v4_mapping_ids_and_paid_slots() {
+        let check = || -> Option<()> {
+            let recipe = super::Installed::Stonecutter(super::StonecutterPattern {
+                input: Stack::of("minecraft:stone")?,
+                output: Stack::of("minecraft:stone_slab")?,
+            });
+            let mapping = |bytes: &[u8]| {
+                let root: Compound = fastnbt::from_bytes(bytes).ok()?;
+                let Value::Compound(state) = root.get("mapping")? else {
+                    return None;
+                };
+                assert_eq!(
+                    state.get("type"),
+                    Some(&Value::String("stonecutter".into()))
+                );
+                let Value::IntArray(id) = state.get("id")? else {
+                    return None;
+                };
+                let bytes: Vec<_> = id.iter().flat_map(|x| x.to_be_bytes()).collect();
+                assert_eq!(bytes.len(), 16);
+                assert_eq!(bytes[6] >> 4, 4);
+                assert_eq!(bytes[8] >> 6, 2);
+                Some(bytes)
+            };
+            let a = recipe.fresh_item_data()?;
+            let b = recipe.fresh_item_data()?;
+            assert_ne!(mapping(&a)?, mapping(&b)?);
+            let a = super::MappedCard::parse(&super::pattern_item(&a)?)?;
+            let b = super::MappedCard::parse(&super::pattern_item(&b)?)?;
+            assert!(a.recipe.same(&b.recipe));
+            assert!(!a.same(&b));
+            let mut state = super::Autocrafter::default();
+            assert!(state.install(a.clone()));
+            assert!(state.install(b.clone()));
+            let mut root = Compound::new();
+            state.encode(&mut root)?;
+            let mut reloaded = super::Autocrafter::decode(&root)?;
+            assert!(reloaded.eject(1)?.same(&b));
+            assert!(reloaded.eject(0)?.same(&a));
+            Some(())
+        };
+        assert!(check().is_some());
+    }
+
+    #[test]
     fn same_fluid_id_with_different_components_stays_a_distinct_task_key() {
         let key = |potion: &str| {
             Resource::Fluid(crate::fluid_storage::Resource {
@@ -505,7 +673,7 @@ pub fn from_nbt(nbt: &[u8]) -> Option<Autocrafter> {
 /// like the source's `tasks` tag.
 #[derive(Clone, Debug, Default)]
 pub struct Autocrafter {
-    pub patterns: Vec<Installed>,
+    pub patterns: Vec<MappedCard>,
     pub(crate) pattern_slots: Vec<u8>,
     pub(crate) hidden_from_manager: bool,
     pub tasks: Vec<Task<Resource>>,
@@ -626,10 +794,8 @@ impl Autocrafter {
                 .zip(&other.patterns)
                 .all(|(a, b)| a.same(b))
     }
-    pub fn install(&mut self, pattern: Installed) -> bool {
-        if self.patterns.len() >= MAX_PATTERNS
-            || self.patterns.iter().any(|saved| saved.same(&pattern))
-        {
+    pub fn install(&mut self, pattern: MappedCard) -> bool {
+        if self.patterns.len() >= MAX_PATTERNS {
             return false;
         }
         let Some(slot) = (0..MAX_PATTERNS as u8).find(|slot| !self.pattern_slots.contains(slot))
@@ -643,7 +809,7 @@ impl Autocrafter {
     }
     /// Running tasks keep their own copy of each layout, so a pattern can
     /// always be taken out.
-    pub fn eject(&mut self, index: usize) -> Option<Installed> {
+    pub fn eject(&mut self, index: usize) -> Option<MappedCard> {
         if index >= self.patterns.len() {
             return None;
         }
@@ -651,25 +817,18 @@ impl Autocrafter {
         Some(self.patterns.remove(index))
     }
 
-    pub(crate) fn replace_patterns(
-        &mut self,
-        slots: [Option<Installed>; MAX_PATTERNS],
-    ) -> Option<()> {
-        let mut found: Vec<Installed> = Vec::new();
+    pub(crate) fn replace_patterns(&mut self, slots: [Option<MappedCard>; MAX_PATTERNS]) {
+        let mut found = Vec::new();
         let mut indexes = Vec::new();
         for (slot, pattern) in slots.into_iter().enumerate() {
             let Some(pattern) = pattern else {
                 continue;
             };
-            if found.iter().any(|other| other.same(&pattern)) {
-                return None;
-            }
             found.push(pattern);
             indexes.push(slot as u8);
         }
         self.patterns = found;
         self.pattern_slots = indexes;
-        Some(())
     }
 
     pub fn add_task(&mut self, task: Task<Resource>) -> bool {
@@ -724,7 +883,9 @@ impl Autocrafter {
                     let Some(Value::Compound(pattern)) = fields.get("pattern") else {
                         return None;
                     };
-                    patterns.push(Installed::Crafting(RecipePattern::decode(pattern)?));
+                    patterns.push(MappedCard::from_legacy(Installed::Crafting(
+                        RecipePattern::decode(pattern)?,
+                    ))?);
                 }
                 (patterns, Vec::new())
             }
@@ -734,7 +895,7 @@ impl Autocrafter {
                     let Value::Compound(pattern) = entry else {
                         return None;
                     };
-                    patterns.push(Installed::decode(pattern)?);
+                    patterns.push(MappedCard::decode(pattern)?);
                 }
                 let Some(Value::List(saved_tasks)) = saved.get("tasks") else {
                     return None;
