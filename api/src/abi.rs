@@ -7052,6 +7052,26 @@ pub type NonPlayerBreakOutputFn = unsafe extern "C" fn(*const NonPlayerBreakCont
 
 pub const BLOCK_BREAK_OUTPUT: &str = "moddedmc:block_break_output";
 
+pub const NON_PLAYER_BREAK_SPLIT: &str = "moddedmc:non_player_break_split";
+
+/// A single actual non-player destruction callback may remove its clicked cell
+/// while keeping face-connected, same-block siblings. Loot is rolled by the host.
+#[repr(C)]
+pub struct NonPlayerBreakSplitV1 {
+    pub size: usize,
+    pub split: unsafe extern "C" fn(
+        *const NonPlayerBreakContext,
+        *const OutputCellEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NonPlayerBreakSplitV1, split) == size_of::<usize>());
+    assert!(size_of::<NonPlayerBreakSplitV1>() == 2 * size_of::<usize>());
+};
+
 /// Durable removal of a group of exact custom cells with a single output batch.
 #[repr(C)]
 pub struct BlockBreakOutputV1 {

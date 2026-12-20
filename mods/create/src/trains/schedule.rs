@@ -219,8 +219,11 @@ impl Schedule {
         names: &HashMap<Selection, String>,
     ) -> Vec<super::display_data::Prediction> {
         use super::display_data::Prediction;
-        if !self.active() || train.graph(network).is_none() {
+        if !self.running() || train.derailed || train.graph(network).is_none() {
             return Vec::new();
+        }
+        if let Some(named) = &self.named {
+            return self.named_departures(named, train, runner, network, names);
         }
         let name = super::train_names::display_name(&train.name);
         let mut result = Vec::new();
@@ -272,11 +275,6 @@ impl Schedule {
         } else {
             remaining.saturating_add(i32::from(self.waiting))
         };
-        // Future named stops do not have a physical identity until their leg begins.
-        if self.named.is_some() {
-            add(destination, ticks, &self.title);
-            return result;
-        }
         let mut index = self.next;
         let mut arrival = ticks;
         let mut stop = destination;
@@ -308,6 +306,107 @@ impl Schedule {
             };
         }
         result
+    }
+
+    /// A future filter is a timetable label, not a physical route reservation.
+    /// Only the currently selected station may substitute its resolved name.
+    fn named_departures(
+        &self,
+        named: &NamedDestination,
+        train: &Train,
+        runner: Option<&ScheduleRunner>,
+        network: &RailwayData,
+        names: &HashMap<Selection, String>,
+    ) -> Vec<super::display_data::Prediction> {
+        let filters: Vec<_> = std::iter::once(named.filter.as_str())
+            .chain(named.following_filters.iter().map(String::as_str))
+            .collect();
+        let mut rows = Vec::new();
+        let train_name = super::train_names::display_name(&train.name);
+        let mut title = self.title.as_str();
+        let mut add = |entry: usize, station: &str, ticks: i32, title: &str| {
+            let title = if title.trim().is_empty() && filters.len() > 1 {
+                filters[(entry + 1) % filters.len()]
+                    .replace('*', "")
+                    .trim()
+                    .to_owned()
+            } else {
+                title.to_owned()
+            };
+            rows.push(super::display_data::Prediction {
+                train_id: train.id,
+                train_name: train_name.clone(),
+                ticks,
+                schedule_title: title,
+                destination: station.to_owned(),
+            });
+        };
+        let current = self.next;
+        if current >= filters.len() {
+            return rows;
+        }
+        // A timetable reports a present train only after that schedule's current
+        // destination has actually arrived, not because it was installed at a dock.
+        if named.arrived
+            && let Some(station) = train.dock().and_then(|stop| names.get(stop))
+        {
+            add(current, station, 0, title);
+        }
+        let learned = |i| {
+            self.transit_times
+                .get(i)
+                .copied()
+                .filter(|value| *value >= 0)
+        };
+        let mut elapsed = Some(if named.arrived {
+            0
+        } else {
+            i32::from(self.waiting)
+        });
+        for n in 0..filters.len() {
+            let raw = current + n;
+            if raw >= filters.len() && !self.cyclic {
+                break;
+            }
+            let i = raw % filters.len();
+            if n != 0 {
+                title = Instruction::upcoming_title(&self.instructions, i + 1, title);
+            }
+            if n > 0 || !named.arrived {
+                let known = if n == 0 {
+                    runner
+                        .and_then(|runner| {
+                            runner.estimated_ticks(train, network, learned(i).unwrap_or(-1))
+                        })
+                        .or_else(|| learned(i))
+                } else {
+                    learned(i)
+                };
+                elapsed = elapsed.zip(known).map(|(at, leg)| at.saturating_add(leg));
+                let dest = (n == 0)
+                    .then(|| named.destination.as_ref().and_then(|stop| names.get(stop)))
+                    .flatten()
+                    .map_or(filters[i], String::as_str);
+                add(i, dest, elapsed.unwrap_or(-1), title);
+            }
+            let Some(wait) = self.predicted_dwell(i + 1) else {
+                break;
+            };
+            elapsed = elapsed.map(|at| at.saturating_add(wait));
+        }
+        rows
+    }
+
+    fn predicted_dwell(&self, stop: usize) -> Option<i32> {
+        if let Some(group) = self.settings_at(stop) {
+            group.predicted_dwell()
+        } else if self.stop_waits.is_empty()
+            && let Some(group) = &self.condition
+        {
+            group.settings().predicted_dwell()
+        } else {
+            Some(i32::from(DEFAULT_WAIT))
+        }
     }
 
     fn occupied_price(&self, now: Option<i64>) -> u16 {

@@ -1019,7 +1019,12 @@ impl Train {
         Some(travelled)
     }
 
-    pub(super) fn disassemble(&self, world: World<'_>, checks: &BlockMovementChecks) -> bool {
+    pub(super) fn disassemble(
+        &self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        docked_flag: &[BlockUpdate],
+    ) -> bool {
         let Some(first) = self.carriages.first() else {
             return false;
         };
@@ -1063,7 +1068,7 @@ impl Train {
             blocks.append_at(transform.anchor, anchor, &carriage.blocks);
         }
         // Place every carriage in one batch, so an obstruction leaves the whole train docked.
-        blocks.place_structure(world, checks, transform, None)
+        blocks.place_structure_with_auxiliary(world, checks, transform, None, docked_flag)
     }
 }
 

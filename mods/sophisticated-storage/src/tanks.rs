@@ -1170,6 +1170,48 @@ pub(crate) fn linkable(
     tank.encode()
 }
 
+/// Compute the complete successor of an existing paid segment without writing
+/// another block. Preserve the facing and tier presentation of this shell.
+pub(crate) fn split_segment_form(
+    state: u32,
+    shell: &mut Compound,
+    index: usize,
+    height: usize,
+) -> Option<u32> {
+    if index >= height {
+        return None;
+    }
+    let joints = i8::from(index > 0) | (i8::from(index + 1 < height) << 1);
+    if joints == 0 {
+        columns::forget(shell);
+    } else {
+        shell.insert("tankJoints".into(), Value::Byte(joints));
+    }
+    let api = API.get()?;
+    let current = api.content.describe_state(state)?;
+    let facing = current
+        .split(['[', ']', ','])
+        .find_map(|p| p.strip_prefix("facing="))?;
+    let hidden = if current
+        .split(['[', ']', ','])
+        .any(|p| p == "show_tier=false")
+    {
+        ",show_tier=false"
+    } else {
+        ""
+    };
+    let form = match (index, height) {
+        (_, 1) => "",
+        (0, _) => ",form=bottom",
+        (i, h) if i + 1 == h => ",form=top",
+        _ => ",form=middle",
+    };
+    api.content.state(&format!(
+        "{}[facing={facing}{form}{hidden}]",
+        tier_at(state)?.id
+    ))
+}
+
 /// The admitted primary's items have moved to the bank in the same decision.
 pub(crate) fn clear_admitted_contents(shell: &mut Compound) {
     shell.remove(queue::KEY);

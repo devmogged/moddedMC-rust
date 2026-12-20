@@ -799,6 +799,39 @@ pub fn decode_break_output_removal(edit: &abi::OutputCellEdit) -> Option<CellSet
     decode_custom_removal(edit, true)
 }
 
+/// Only a registered sibling of the same exact block kind may survive a split.
+pub fn decode_break_survivor(
+    edit: &abi::OutputCellEdit,
+    clicked: BlockStateId,
+) -> Option<CellSettlement> {
+    let before = BlockStateId::from_runtime_id(edit.state)?;
+    let after = BlockStateId::from_runtime_id(edit.replacement_state)?;
+    if before.is_vanilla()
+        || before.to_block().id != clicked.to_block().id
+        || after.to_block().id != clicked.to_block().id
+        || edit.incarnation == 0
+        || edit.expected.len == 0
+        || edit.replacement.len == 0
+    {
+        return None;
+    }
+    decode_cell(edit, before, after)
+}
+
+/// Fast check before using the destruction context for a loot roll. The final
+/// settlement repeats the comparison for every participant under one fence.
+pub fn break_preimages_match(world: &World, cells: &[CellSettlement]) -> bool {
+    cells.iter().all(|cell| {
+        world
+            .content_entity_snapshot(&cell.position)
+            .is_some_and(|(state, id, data)| {
+                state == cell.expected.state
+                    && id == cell.expected.incarnation
+                    && cell.expected.entity.as_ref() == Some(&data)
+            })
+    })
+}
+
 fn decode_custom_removal(
     edit: &abi::OutputCellEdit,
     allow_protected: bool,
@@ -900,6 +933,9 @@ pub fn settle_break_output(
         edits.push(crate::player_transactions::publication(plan).ok_or(ReplayError::Stale)?);
     }
     append_cell_edits(&dimension, cells, &mut edits)?;
+    // Unchanged siblings are live read guards, not durable writes. All cells
+    // are still pinned and their exact images/incarnations checked together.
+    edits.retain(|edit| edit.before != edit.after);
     let changes = settle_cells(
         world,
         &dimension,
