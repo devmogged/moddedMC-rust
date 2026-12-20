@@ -17,7 +17,7 @@ export async function addModFiles(device: string, server: string, paths: string[
   for (const path of paths) {
     const file = path.split(/[\\/]/).pop();
     if (/\.jar$/i.test(path)) {
-      toast(`${file} is a Java mod. It needs converting to .mmc first, which Jar → Rust will do.`, "error");
+      toast(`${file} is a Java JAR and can't be imported here. Add a compatible .mmc instead.`, "error");
       continue;
     }
     if (!/\.mmc$/i.test(path)) {
