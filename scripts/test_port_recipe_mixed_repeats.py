@@ -29,14 +29,14 @@ def data(values):
     return json.dumps(values).encode()
 
 
-def rows(tags, *, mix=False):
+def rows(tags, *, mix=False, recipe=RECIPE, union_options=()):
     source = SimpleNamespace(data={path: (value, data(value)) for path, value in tags.items()}, issues={})
-    options = {"live_tags": True}
+    options = {"live_tags": True, "union_options": union_options}
     # Run the actual old matcher on the test-first commit, so a failed comparison
     # shows the missing mixed row, not merely an unknown keyword.
     if mix and "mixed_repeats" in inspect.signature(probe.witnesses).parameters:
         options["mixed_repeats"] = True
-    return list(probe.witnesses(probe.query(PATH, RECIPE), source, PATH, [], **options))
+    return list(probe.witnesses(probe.query(PATH, recipe), source, PATH, [], **options))
 
 
 class MixedRepeatedRecipeTest(unittest.TestCase):
@@ -67,6 +67,12 @@ class MixedRepeatedRecipeTest(unittest.TestCase):
         ):
             with self.subTest(values=values):
                 self.assertEqual(rows({TAG: values, **extras}, mix=True), rows({TAG: values, **extras}))
+
+    def test_lowered_union_can_not_promote_its_optional_tag_branch(self):
+        recipe = dict(RECIPE, key=dict(RECIPE["key"], A=[INGREDIENT, "demo:plain"]))
+        union = (frozenset((INGREDIENT, "demo:plain")),)
+        self.assertEqual(rows({TAG: VALUES}, mix=True, recipe=recipe, union_options=union),
+                         rows({TAG: VALUES}, recipe=recipe, union_options=union))
 
     def test_project_routes_mixed_option_without_running_the_server(self):
         fields = probe.query(PATH, RECIPE)
