@@ -3093,7 +3093,9 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                             ctx.action_bar("Processing Pattern needs an input");
                             return BlockUseResult::Success;
                         }
-                        let Some(data) = editor.pattern.item_data() else {
+                        let Some(data) =
+                            autocrafting::Installed::Processing(editor.pattern).fresh_item_data()
+                        else {
                             ctx.action_bar("Pattern needs a valid output");
                             return BlockUseResult::Success;
                         };
@@ -3117,7 +3119,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                         let pattern = special_pattern(api, ctx.world, &editor);
                         let Some(data) = pattern
                             .as_ref()
-                            .and_then(autocrafting::Installed::item_data)
+                            .and_then(autocrafting::Installed::fresh_item_data)
                         else {
                             ctx.action_bar(
                                 if pattern_type == Some(special::PatternType::Stonecutter) {
@@ -3150,7 +3152,8 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     let Some(record) = autocrafting::RecipePattern::from_live(grid, &recipe) else {
                         return BlockUseResult::Fail;
                     };
-                    let Some(data) = record.item_data() else {
+                    let Some(data) = autocrafting::Installed::Crafting(record).fresh_item_data()
+                    else {
                         return BlockUseResult::Fail;
                     };
                     if ctx.stack.set_data(&data) {
@@ -3238,15 +3241,15 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     ctx.action_bar("Install one encoded Pattern at a time");
                     return BlockUseResult::Success;
                 }
-                let Some(data) = ctx.stack.data() else {
+                if ctx.stack.data().is_none() {
                     ctx.action_bar("This Pattern is blank; encode it at a Pattern Grid");
                     return BlockUseResult::Success;
                 };
-                let Some(pattern) = autocrafting::Installed::from_item_data(&data) else {
+                let Some(pattern) = autocrafting::MappedCard::parse(&item.raw) else {
                     ctx.action_bar("Invalid saved Pattern recipe");
                     return BlockUseResult::Success;
                 };
-                let resolves = match &pattern {
+                let resolves = match &pattern.recipe {
                     autocrafting::Installed::Crafting(recipe) => {
                         unique_recipe(api.crafting, ctx.world, recipe)
                     }
@@ -3279,7 +3282,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                             "Pattern installation unavailable; Autocrafter unchanged"
                         }
                     }
-                    None => "Autocrafter is full or already has this Pattern",
+                    None => "Autocrafter is full",
                 });
                 return BlockUseResult::Success;
             }
@@ -3864,6 +3867,7 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
             if state.patterns.is_empty() && state.upgrades.is_empty() {
                 return None;
             }
+            state.pattern_slots.clear();
             Some((
                 std::mem::take(&mut state.patterns),
                 std::mem::take(&mut state.upgrades),
@@ -3887,12 +3891,7 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
             }
         }
         for pattern in patterns {
-            let Some(bytes) = pattern.item_stack() else {
-                moddedmc_api::error(
-                    "refinedstorage: could not encode Pattern during Autocrafter break",
-                );
-                continue;
-            };
+            let bytes = pattern.bytes();
             if api
                 .stacks
                 .spawn(
@@ -3903,7 +3902,7 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
                         f64::from(ctx.position.z) + 0.5,
                     ],
                     [0.0, 0.05, 0.0],
-                    &bytes,
+                    bytes,
                 )
                 .is_none()
             {
@@ -4794,11 +4793,7 @@ fn action(ctx: Action<'_>) {
                 else {
                     return;
                 };
-                let Some(saved_item) = pattern.item_stack() else {
-                    ctx.player
-                        .action_bar("Pattern item data exceeds the host limit");
-                    return;
-                };
+                let saved_item = pattern.bytes();
                 let removed = autocrafting::prepare_update(ctx.world, session.site, |state| {
                     if !state.patterns.get(index)?.same(&pattern) {
                         return None;
@@ -4815,7 +4810,7 @@ fn action(ctx: Action<'_>) {
                     session.site,
                     &snapshot,
                     &replacement,
-                    &saved_item,
+                    saved_item,
                 ) {
                     ctx.player
                         .action_bar("Pattern delivery unavailable; Autocrafter unchanged");
@@ -5848,7 +5843,7 @@ fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -
             continue;
         };
         for pattern in &state.patterns {
-            if !crafting && !matches!(pattern, autocrafting::Installed::Processing(_)) {
+            if !crafting && !matches!(&pattern.recipe, autocrafting::Installed::Processing(_)) {
                 continue;
             }
             if let Some(layout) = pattern_layout(api, world, pattern) {

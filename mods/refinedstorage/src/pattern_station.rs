@@ -202,7 +202,7 @@ pub(super) fn action(api: Runtime, ctx: &Action<'_>, session: &Session, before: 
         }
         // createPatternStack constructs a fresh stack; if the output already
         // exists no additional physical blank is removed.
-        bank.output = Some(Stack::parse(&mapped(api, ctx.world, &root)?.item_stack()?)?);
+        bank.output = Some(mapped(api, ctx.world, &root)?.fresh_item_stack()?);
         bank.encode(&mut root)?;
         ctx.world
             .compare_entity(session.site, before, &fastnbt::to_bytes(&root).ok()?)
