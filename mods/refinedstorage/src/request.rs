@@ -463,7 +463,7 @@ pub(crate) fn start_resource(
     let mut created = task::Task::new(&repository, plan);
     if !crate::fluid_processing::supports(&created) {
         return Err(
-            "This fluid request needs one external pattern or a linear chain of exact item or fluid intermediates",
+            "This fluid request needs a connected set of exact, unambiguous pattern intermediates",
         );
     }
     created.id = autocrafting::new_task_id();

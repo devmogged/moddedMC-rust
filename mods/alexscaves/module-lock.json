@@ -55,9 +55,9 @@
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "e8a494872e688fc7680f3d3a73ebada7eee81d5c327acec1cbf9d6b95722f4ec"
+        "layouts-rules.json": "130f95c216467ed6f7cd11bbf67b877be59f42e96d05a45d68053f63e2408544"
       },
-      "sha256": "633cd031d927b11368b38935ac75c99d6cf353627a72afcb9d2ee9ebf0faf3ab"
+      "sha256": "5d70f2eda25d1159922f1407321669acb39e8b4431db4ecdc3f8f835c5d451d2"
     },
     "maps": {
       "path": "src/release_item_maps.rs",

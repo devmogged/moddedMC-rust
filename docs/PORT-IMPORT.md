@@ -942,6 +942,8 @@ For a new binding use `port_layouts.py --write` to create the file, review its c
 
 `--screens` includes the backgrounds and atlases in `moddedmc/screens.json` and GUI textures listed in `moddedmc/local_client_assets.json`. For a tiled background, [screen-art.json](../mods/storagenetwork/screen-art.json) can declare a new target, canvas size and ordered layers. Each layer copies a rectangle from its source's top left to `at`, optionally repeating it vertically for `rows`. Only composition needs Pillow. The source sprites remain local unless separately selected. The served check verifies that the declared PNG files reached the client pack. Check rendering and interaction separately, including the fallback with no local ZIP.
 
+`device_slots` in `layouts-rules.json` extracts physical device and player slot coordinates from the reviewed Java menu constructor or setup method. The Rust port retains authority over clicks, costs, filtering and saved stacks. A real Slot subclass must forward its backing and coordinates to the vanilla or Forge constructor, even when it also carries permission flags. Off-screen compartments stay in the backing inventory; only their visual fronts are emitted. For the Fabric 1.20.1 paged constructor the reader exercises every supported row count and page index, requiring the same visible grid and a distinct physical bank offset on every page. An unresolved coordinate, changed backing, malformed page or overlapping player slot refuses generation. See the floor Toolbox, Nuclear Furnace and Small Ships hold callers; this does not generate live gauges or infer authorization from screen geometry.
+
 ## Generate block models from release states
 
 Inspect the release for a block or a family first. The command reports the exact

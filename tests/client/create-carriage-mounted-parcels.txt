@@ -139,10 +139,19 @@ client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
 client-step 8 use {"ticks":1}
 cmd execute unless data entity TestClient Inventory[{Slot:0b,id:"create:schedule"}]
 expect ^Test passed$
+# The configured unfuelled train travels at 4 blocks/s and eases over its
+# final ten blocks. Its trackside transaction occurs before the terminal dock.
 tick 260
+cmd execute if block 4 154 3 minecraft:oak_slab[type=bottom,waterlogged=true] if block 3 154 3 minecraft:oak_slab[type=bottom,waterlogged=false]
+expect ^Test passed$
+tick 190
 cmd station -6 151 1
 expect Docked Carriages=1 WheelPoints=2 Schedule complete$
-cmd execute if block 4 154 3 minecraft:oak_slab[waterlogged=false] if block 3 154 3 minecraft:oak_slab[waterlogged=false] if data block 2 153 3 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}]} if data block -2 153 3 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}]} unless data block 0 153 3 Items[{id:"minecraft:copper_ingot"}]
+cmd execute if block 4 154 3 minecraft:oak_slab[type=bottom,waterlogged=true]
+expect ^Test passed$
+cmd execute if block 3 154 3 minecraft:oak_slab[type=bottom,waterlogged=false]
+expect ^Test passed$
+cmd execute if data block 2 153 3 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}]} if data block -2 153 3 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}]} unless data block 0 153 3 Items[{id:"minecraft:copper_ingot"}]
 expect ^Test passed$
 client disconnect
 restart
@@ -151,6 +160,8 @@ client wait_resource_pack
 client wait_chunks
 cmd station -6 151 1
 expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd execute if block 4 154 3 minecraft:oak_slab[type=bottom,waterlogged=true] if block 3 154 3 minecraft:oak_slab[type=bottom,waterlogged=false]
+expect ^Test passed$
 cmd execute if block 1 153 3 minecraft:chest[type=left] unless data block 1 153 3 Items[0] if data block 1 153 4 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:617L}
 expect ^Test passed$
 cmd execute if entity @e[type=minecraft:item,x=-4,y=151,z=4,distance=..7,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}}]
@@ -161,9 +172,12 @@ cmd clear TestClient minecraft:copper_ingot[minecraft:custom_data={StockParcel:7
 expect Found 1 matching item
 cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{StockParcel:71}}}}]
 expect ^Test passed$
-cmd tp TestClient 2.5 151 5.5 180 -20
-client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":-20}
-client look_at {"pos":[2.5,153.45,3.5]}
+# Observe the delivered Barrel from dry footing above runoff of the actual wet slab.
+cmd setblock 2 154 5 minecraft:smooth_stone
+cmd tp TestClient 2.5 155 5.5 180 55
+tick 5
+client camera {"pos":[2.5,155,5.5],"yaw":180,"pitch":55}
+client look_at {"pos":[2.5,153.95,3.65]}
 client assert_result {"pointer":"/target/block_pos","equals":[2,153,3]}
 client-step 8 use {"ticks":1}
 client read_screen

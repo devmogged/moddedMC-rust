@@ -28,5 +28,25 @@
       ],
       "kind": "item_handler"
     }
+  },
+  "device_slots": {
+    "TOOLBOX": {
+      "entry": [
+        "com/simibubi/create/content/equipment/toolbox/ToolboxMenu",
+        "addSlots",
+        "()V"
+      ],
+      "banks": [
+        [
+          0,
+          0,
+          32
+        ]
+      ],
+      "classes": [
+        "com/simibubi/create/content/equipment/toolbox/ToolboxSlot",
+        "com/simibubi/create/foundation/gui/menu/MenuBase"
+      ]
+    }
   }
 }

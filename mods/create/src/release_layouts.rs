@@ -2,5 +2,16 @@
 use moddedmc_api::services::create_value_settings::ScrollBoard;
 pub(crate) const CREATIVE_MOTOR_SCROLL: ScrollBoard =
     ScrollBoard::new("Speed", 16, false, true, Some(256));
+pub(crate) const TOOLBOX_PLAYER: [u16; 3] = [8, 165, 223];
+pub(crate) const TOOLBOX_SLOTS: [(u8, u16, u16); 8] = [
+    (0, 79, 37),
+    (4, 112, 31),
+    (8, 145, 37),
+    (12, 151, 70),
+    (16, 145, 103),
+    (20, 112, 109),
+    (24, 79, 103),
+    (28, 73, 70),
+];
 pub(crate) const MILLSTONE_INPUT_SLOTS: usize = 1;
 pub(crate) const MILLSTONE_OUTPUT_SLOTS: usize = 9;

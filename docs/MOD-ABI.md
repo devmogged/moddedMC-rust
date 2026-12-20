@@ -140,6 +140,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:admitted_cell_placement](#explicit-admitted-cell-placement-moddedmcadmitted_cell_placement) | v1, v2 | `remove_archived` |
 | [moddedmc:anvil_recipes](#anvil-recipes-moddedmcanvil_recipes-v1) | v1 | `register` |
 | [moddedmc:anvil_rules](#anvil-rules-moddedmcanvil_rules) | v1 | `repair_material`, `prevent_wear` |
+| [moddedmc:archive_bucket](#funded-vanilla-bucket-cells-moddedmcarchive_bucket-v1) | v1 | `compare` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2, v3 | `spawn_with_held` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_levels`, `compare_points` |
 | [moddedmc:archived_cell_transition](#archived-cell-transitions-moddedmcarchived_cell_transition-v1-and-v2) | v1, v2 | `compare_states` |
@@ -9799,6 +9800,24 @@ recovery. A lit candle is extinguished; its cue is emitted only on a live
 successful fill. Machine placement does not perform ordinary bucket-use
 vaporization. V4 callers retain V4 behavior. Never retry a refused V5 placement
 through the old route.
+
+### Funded vanilla bucket cells (`moddedmc:archive_bucket` v1)
+
+`fluid_world::require_archive_bucket` is optional and separate from the digital
+machine-fluid tables. The caller supplies its registered existing archive with
+exact nonempty before/after images, the loaded destination position and state,
+and one bucket action. The Host chooses the block postimage. Emptying water or
+lava into native air or scooping their full source is supported; water may
+also fill or drain a single native vanilla slab, preserving its other state.
+Double slabs, other solids, flowing pickups, dimension evaporation, tagged
+or stateful targets and unchanged cells are not handled by this operation.
+
+A refused compare changes neither participant. There is no overflow, callback,
+arbitrary block edit or additional publication. Any necessary flush of staged
+motion must persist only the already-funded preimage before this compare.
+The existing world journal owns both participants; native fluid ticks are
+seeded with the state transition before a successful receipt retires.
+An incompatible prior host must not be run against an outstanding receipt.
 
 ### Localized stack text (`moddedmc:stack_text` v1)
 

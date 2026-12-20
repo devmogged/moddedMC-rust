@@ -7,6 +7,46 @@ pub use abi::{
     NativeFluidPropertiesV2,
 };
 
+/// An ordinary vanilla bucket action paid by an existing archive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ArchiveBucketAction {
+    EmptyWater = 0,
+    EmptyLava = 1,
+    FillWater = 2,
+    FillLava = 3,
+}
+
+#[derive(Clone, Copy)]
+pub struct ArchiveBucket(&'static abi::ArchiveBucketV1);
+
+/// Optional. Older hosts do not enlist the archive or change the fluid cell.
+pub fn require_archive_bucket() -> Result<ArchiveBucket, InterfaceUnavailable> {
+    // SAFETY: the versioned table has the complete v1 signature.
+    unsafe { require_interface(abi::ARCHIVE_BUCKET, 1) }.map(ArchiveBucket)
+}
+
+impl ArchiveBucket {
+    /// Settle the archive and one exact loaded native cell together. The owner
+    /// encodes a single bucket and remainder in its archive; the host selects
+    /// the allowed state transition. Do not retry a refusal as a separate
+    /// world action or archive debit.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        target: (Pos, u32),
+        action: ArchiveBucketAction,
+        edit: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        if edit.expected.is_none() {
+            return false;
+        }
+        let raw = crate::block_output::raw_archive(edit);
+        // SAFETY: the world and bounded archive slices are borrowed for this call.
+        unsafe { (self.0.compare)(world.raw(), target.0, target.1, action as u8, &raw) }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct MixedFluidTransfer(&'static abi::MixedFluidTransferV1);
 

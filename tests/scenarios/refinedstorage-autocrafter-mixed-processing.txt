@@ -13,7 +13,11 @@ cmd setblock 2160 100 2152 refinedstorage:creative_controller
 cmd setblock 2159 100 2152 refinedstorage:64b_fluid_storage_block
 cmd setblock 2160 100 2151 refinedstorage:1k_storage_block
 cmd data merge block 2159 100 2152 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1000L}]}}
-cmd data merge block 2160 100 2151 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:white_concrete_powder",count:1},amount:1L}]}}
+cmd data merge block 2160 100 2151 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:sand",count:1},amount:4L},{item:{id:"minecraft:gravel",count:1},amount:4L},{item:{id:"minecraft:white_dye",count:1},amount:1L}]}}
+cmd setblock 2159 100 2153 refinedstorage:pattern_grid
+cmd data merge block 2159 100 2153 {refinedstorage_grid:{cursor:9,slots:[{id:"minecraft:sand",count:1},{id:"minecraft:sand",count:1},{id:"minecraft:sand",count:1},{id:"minecraft:sand",count:1},{id:"minecraft:gravel",count:1},{id:"minecraft:gravel",count:1},{id:"minecraft:gravel",count:1},{id:"minecraft:gravel",count:1},{id:"minecraft:white_dye",count:1}]}}
+cmd setblock 2161 100 2153 refinedstorage:pattern_grid
+cmd data merge block 2161 100 2153 {refinedstorage_pattern_editor:{type:2b,stonecutterInput:{id:"minecraft:white_concrete",count:1},stonecutterOutput:{id:"minecraft:white_concrete_slab",count:2}}}
 cmd setblock 2160 100 2153 refinedstorage:pattern_grid
 cmd setblock 2161 100 2152 refinedstorage:autocrafter[facing=east]
 cmd setblock 2162 100 2152 refinedstorage:interface
@@ -25,7 +29,7 @@ await 30 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 2160.5 100 2155.5 180 0
 await 10 \[bot\] teleported to .*2160\.5.*2155\.5
-cmd item replace entity tester hotbar.1 with minecraft:white_concrete_powder
+cmd item replace entity tester hotbar.1 with minecraft:orange_concrete_powder
 cmd item replace entity tester hotbar.2 with minecraft:water_bucket
 cmd item replace entity tester hotbar.3 with minecraft:white_concrete
 bot hotbar 0
@@ -53,11 +57,15 @@ bot inventory-click 1 left
 wait 0.3
 bot inventory-click 83 left
 wait 0.3
-bot expect slot 0 minecraft:white_concrete_powder 1
+bot expect slot 0 minecraft:orange_concrete_powder 1
 bot expect slot 1 minecraft:water_bucket 1
 bot expect slot 9 minecraft:white_concrete 1
 bot inventory-close
-await-cmd 8 ^Test passed$ && execute if data block 2160 100 2153 refinedstorage_processing_editor.inputs[{id:"minecraft:white_concrete_powder"}] if data block 2160 100 2153 refinedstorage_processing_editor.inputs[{amount:81000L,resource:{type:"refinedstorage:fluid"}}] if data block 2160 100 2153 refinedstorage_processing_editor.outputs[{id:"minecraft:white_concrete"}] if data entity tester Inventory[{Slot:1b,id:"minecraft:white_concrete_powder",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:white_concrete",count:1}]
+await-cmd 8 ^Test passed$ && execute if data block 2160 100 2153 refinedstorage_processing_editor.inputs[{id:"minecraft:orange_concrete_powder"}] if data block 2160 100 2153 refinedstorage_processing_editor.inputs[{amount:81000L,resource:{type:"refinedstorage:fluid"}}] if data block 2160 100 2153 refinedstorage_processing_editor.outputs[{id:"minecraft:white_concrete"}] if data entity tester Inventory[{Slot:1b,id:"minecraft:orange_concrete_powder",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:white_concrete",count:1}]
+# The ghost is orange, but the saved allowed alternative accepts any concrete
+# powder. The ordinary provider can produce only white; no orange is in storage.
+cmd data modify block 2160 100 2153 refinedstorage_processing_editor.alternatives[0] set value ["minecraft:concrete_powders"]
+await-cmd 8 minecraft:concrete_powders && data get block 2160 100 2153 refinedstorage_processing_editor.alternatives[0]
 # The three physical samples may not pay the job or fake its output.
 cmd item replace entity tester hotbar.1 with minecraft:air
 cmd item replace entity tester hotbar.2 with minecraft:air
@@ -68,14 +76,28 @@ bot use 2160 100 2153
 await 8 Refined Storage processing Pattern encoded
 bot use 2161 100 2152
 await 8 Autocrafter Pattern installed
+# No powder is available. An installed normal crafting Pattern must pay
+# four sand, four gravel and one white dye for eight actual powder.
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot use 2159 100 2153 south
+await 8 Pattern encoded with actual recipe identity and output
+bot use 2161 100 2152
+await 8 Autocrafter Pattern installed
+# The released ordinary stonecutting recipe is the root; it may not run until the
+# Survival player returns an actually hardened concrete block via the Importer.
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot use 2161 100 2153 south
+await 8 Refined Storage Pattern encoded
+bot use 2161 100 2152
+await 8 Autocrafter Pattern installed
 bot use 2161 100 2152
 wait 0.5
-bot expect slot 0 minecraft:white_concrete 1
-bot inventory-click 0 left
+bot expect slot 2 minecraft:white_concrete_slab 2
+bot inventory-click 2 left
 await 8 Autocrafting task started
 bot inventory-close
-await-cmd 12 ^Test passed$ && execute if data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:white_concrete_powder"}}] if data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[{amount:1000L,item:{fluid:"minecraft:water"}}] unless data block 2162 100 2152 refinedstorage_interface.stock."0" unless data block 2160 100 2151 refinedstorage_storage_block.items[0] unless data block 2159 100 2152 refinedstorage_storage_block.fluids[0]
-await-cmd 8 following block data: 1b$ && data get block 2161 100 2152 refinedstorage_autocrafting.tasks[0].patterns[0].progress.lastSinkResult
+await-cmd 12 ^Test passed$ && execute if data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[{amount:8L,item:{id:"minecraft:white_concrete_powder"}}] if data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[{amount:1000L,item:{fluid:"minecraft:water"}}] unless data block 2162 100 2152 refinedstorage_interface.stock."0" unless data block 2160 100 2151 refinedstorage_storage_block.items[0] unless data block 2159 100 2152 refinedstorage_storage_block.fluids[0]
+await-cmd 8 ^Test passed$ && execute if data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].patterns[{progress:{lastSinkResult:1b}}]
 bot quit
 stop
 
@@ -91,7 +113,7 @@ wait 0.5
 bot inventory-click 28 shift-left
 wait 0.5
 bot inventory-close
-await-cmd 12 ^Test passed$ && execute if data block 2162 100 2152 refinedstorage_interface.stock."0".id if data block 2162 100 2152 refinedstorage_interface.stock."1"[{id:"minecraft:water",amount:1000L}] unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[0]
+await-cmd 12 ^Test passed$ && execute if data block 2162 100 2152 refinedstorage_interface.stock."0".id if data block 2162 100 2152 refinedstorage_interface.stock."1"[{id:"minecraft:water",amount:1000L}] if data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[{amount:7L,item:{id:"minecraft:white_concrete_powder"}}]
 
 await-cmd 8 following block data: "minecraft:white_concrete_powder"$ && data get block 2162 100 2152 refinedstorage_interface.stock."0".id
 bot hotbar 8
@@ -131,6 +153,9 @@ bot dig finish
 cmd tp tester 2165.5 100 2152.5
 await 10 \[bot\] teleported to .*2165\.5.*2152\.5
 await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:white_concrete",count:1}]
+# An ordinary lookalike return must go to stock, not retire the exact white output.
+cmd item replace block 2162 100 2151 container.0 with minecraft:orange_concrete
+await-cmd 15 ^Test passed$ && execute if data block 2160 100 2151 refinedstorage_storage_block.items[{item:{id:"minecraft:orange_concrete"},amount:1L}] if data block 2161 100 2152 refinedstorage_autocrafting.tasks[0] unless data block 2160 100 2151 refinedstorage_storage_block.items[{item:{id:"minecraft:white_concrete_slab"}}]
 cmd tp tester 2162.5 100 2149.5
 await 10 \[bot\] teleported to .*2162\.5.*2149\.5
 bot hotbar 8
@@ -142,7 +167,7 @@ bot inventory-click 0 left
 wait 0.4
 bot inventory-close
 await-cmd 15 following block data: \[\]$ && data get block 2161 100 2152 refinedstorage_autocrafting.tasks
-await-cmd 10 ^Test passed$ && execute if data block 2160 100 2151 refinedstorage_storage_block.items[{item:{id:"minecraft:white_concrete"},amount:1L}] unless data block 2160 100 2151 refinedstorage_storage_block.items[{item:{id:"minecraft:white_concrete_powder"}}] unless data block 2159 100 2152 refinedstorage_storage_block.fluids[0] unless data entity tester Inventory[{id:"minecraft:white_concrete"}]
+await-cmd 10 ^Test passed$ && execute if data block 2160 100 2151 refinedstorage_storage_block.items[{item:{id:"minecraft:white_concrete_slab"},amount:2L}] unless data block 2160 100 2151 refinedstorage_storage_block.items[{item:{id:"minecraft:white_concrete"}}] if data block 2160 100 2151 refinedstorage_storage_block.items[{item:{id:"minecraft:white_concrete_powder"},amount:7L}] unless data block 2159 100 2152 refinedstorage_storage_block.fluids[0] unless data entity tester Inventory[{id:"minecraft:white_concrete"}]
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop
