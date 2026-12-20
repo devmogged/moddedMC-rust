@@ -139,8 +139,11 @@ client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScre
 client screen_click {"dx":-45,"dy":-90}
 client type_text {"text":"Child Trail"}
 client-step 15 screen_click {"dx":58,"dy":-90}
-client read_screen
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Nested Anvil"}
 client assert_result {"pointer":"/slots/2/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/slots/2/properties/name","equals":"Child Trail"}
+client assert_result {"pointer":"/slots/6/properties/name","equals":"Cost: 1 level"}
 client screenshot {"name":"nested-anvil-name-and-result"}
 client-step 15 slot_click {"slot":2,"button":0}
 client read_screen

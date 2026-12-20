@@ -4930,7 +4930,10 @@ fn open(
             "minecraft:experience_bottle",
             &anvil_preview.as_ref().map_or_else(
                 || "No valid result".into(),
-                |preview| format!("Cost: {} levels", preview.levels),
+                |preview| match preview.levels {
+                    1 => "Cost: 1 level".into(),
+                    levels => format!("Cost: {levels} levels"),
+                },
             ),
         );
     }
@@ -5109,13 +5112,9 @@ fn open(
     } else if craft_slot.is_some() {
         format!("{prefix}Crafting - take result to backpack")
     } else if anvil_slot.is_some() {
-        format!(
-            "{prefix}Anvil - {}",
-            anvil_preview.as_ref().map_or_else(
-                || "No result".into(),
-                |preview| format!("{} levels", preview.levels)
-            )
-        )
+        // The menu title is sent on open. Cost and validity change with the
+        // real inputs and are refreshed in the level control (slot 6).
+        format!("{prefix}Anvil")
     } else if let Some(screen) = &template_screen {
         screen.title()
     } else if ctx.display_page() {
