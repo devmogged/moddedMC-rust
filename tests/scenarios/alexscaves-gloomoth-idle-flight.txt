@@ -10,6 +10,10 @@ await-cmd 45 ^Test passed$ && execute if loaded 1040 219 1040
 cmd fill 1028 214 1028 1051 214 1051 minecraft:smooth_stone
 cmd fill 1028 215 1028 1051 227 1051 minecraft:air
 cmd fill 1028 225 1028 1051 225 1051 minecraft:smooth_stone
+cmd fill 1028 215 1028 1028 224 1051 minecraft:smooth_stone
+cmd fill 1051 215 1028 1051 224 1051 minecraft:smooth_stone
+cmd fill 1028 215 1028 1051 224 1028 minecraft:smooth_stone
+cmd fill 1028 215 1051 1051 224 1051 minecraft:smooth_stone
 botstart observer
 await 25 \[bot\] joined as observer
 bot physics manual
@@ -17,9 +21,10 @@ cmd gamemode survival observer
 cmd tp observer 1046.5 215 1039.5 90 0
 await 16 \[bot\] teleported to .*1046\.5.*1039\.5
 cmd summon alexscaves:gloomoth 1039.5 215 1039.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
-await-cmd 18 ^Test passed\. Count: 1$ && execute positioned 1029 217 1029 if entity @e[tag=idle_dry_moth,nbt={NoGravity:1b},dx=20,dy=6,dz=20]
+await-cmd 18 ^Test passed\. Count: 1$ && execute positioned 1029 216.5 1029 if entity @e[tag=idle_dry_moth,nbt={NoGravity:1b},dx=20,dy=6,dz=20]
+cmd data get entity @e[tag=idle_dry_moth,limit=1] Pos
 # Observe the same creature making physical ground contact after the measured flight.
-await-cmd 38 ^Test passed\. Count: 1$ && execute positioned 1028 215 1028 if entity @e[tag=idle_dry_moth,nbt={OnGround:1b,NoGravity:0b},dx=23,dy=1,dz=23]
+await-cmd 38 ^Test passed$ && execute positioned 1028 215 1028 if entity @e[tag=idle_dry_moth,nbt={OnGround:1b},dx=23,dy=1,dz=23] unless entity @e[tag=idle_dry_moth,nbt={NoGravity:1b}]
 cmd kill @e[tag=idle_dry_moth]
 # Actual fluid below the selected moth: rise above its original spawn layer,
 # while no tagged environmental stimulus exists anywhere in the same room.
