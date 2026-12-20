@@ -45,7 +45,7 @@ client look_at {"pos":[0.5,150.87,0.5]}
 client screenshot {"name":"underzealot-route-before-the-closed-wood-door"}
 tick 98
 cmd execute if block 0 150 0 minecraft:oak_door[half=lower,open=true] if block 0 151 0 minecraft:oak_door[half=upper,open=true] if entity @e[tag=stock_door_hunter]
-expect ^Test passed$
+expect ^Test passed\. Count: 1$
 client assert_sound {"id":"minecraft:block.wooden_door.open","since_tick":0}
 client screenshot {"name":"same-wooden-door-open-after-native-pursuit"}
 cmd kill @e[tag=stock_door_hunter]
