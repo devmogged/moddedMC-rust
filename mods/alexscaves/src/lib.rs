@@ -63,6 +63,7 @@ mod hullbreaker;
 mod lanternfish_school;
 mod licoroot_growth;
 mod licowitch;
+mod luxtructosaurus;
 mod magic_conch;
 mod magnet;
 mod magnetic_light;
