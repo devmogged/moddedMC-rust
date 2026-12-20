@@ -69,7 +69,7 @@ wait 0.5
 bot inventory-click 49 left
 wait 0.5
 # Amount confirmation in the released AlternativesScreen sends checked tags again.
-# Exactly two tipped-in birch wood, not the absent birch-log sample, must feed this recipe.
+# Exactly two stored birch wood, not the absent birch-log sample, must feed this recipe.
 bot inventory-click 0 left
 wait 0.4
 bot expect slot 4 minecraft:birch_log 1

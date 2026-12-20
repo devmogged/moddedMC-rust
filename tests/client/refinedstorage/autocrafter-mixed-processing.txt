@@ -10,6 +10,9 @@ cmd difficulty peaceful
 cmd time set noon
 cmd fill -7 149 -7 7 149 7 minecraft:stone
 cmd fill -7 150 -7 7 155 7 minecraft:air
+# A two-by-two stone-lined work basin keeps water and the paid drops on the platform.
+cmd fill 4 150 1 7 150 4 minecraft:glass
+cmd fill 5 150 2 6 150 3 minecraft:air
 cmd setworldspawn 0 150 3
 cmd setblock 0 150 0 refinedstorage:creative_controller
 cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
@@ -136,7 +139,7 @@ client-step 10 close_screen
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:white_concrete_powder",count:2}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data block 2 150 0 refinedstorage_interface.stock."0" if data block 2 150 0 refinedstorage_interface.stock."1"[{id:"minecraft:water",amount:250L}]
 expect Test passed
 # Only the paid powder and paid water can make the requested block.
-client camera {"pos":[5.5,150,4.5],"yaw":180,"pitch":60}
+client camera {"pos":[5.5,151,4.5],"yaw":180,"pitch":60}
 client look_at {"pos":[5.5,149.98,2.5]}
 client hotbar_select {"slot":0}
 client-step 10 use {"ticks":1}
@@ -151,6 +154,12 @@ client hotbar_select {"slot":1}
 client-step 10 use {"ticks":1}
 tick 35
 cmd execute if block 5 150 2 minecraft:white_concrete if block 6 150 3 minecraft:white_concrete
+expect Test passed
+# Recover the paid source before breaking either cube; neither a camera nor drops ride the current.
+client look_at {"pos":[6.5,150.5,2.5]}
+client-step 10 use {"ticks":1}
+tick 50
+cmd execute unless block 6 150 2 minecraft:water if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}]
 expect Test passed
 cmd item replace entity TestClient hotbar.2 with minecraft:diamond_pickaxe
 client hotbar_select {"slot":2}
