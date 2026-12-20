@@ -1456,7 +1456,11 @@ mod tests {
 
         assert!(reloaded.merge(owner, "vanguard", "vanguard").is_none());
         assert!(reloaded.merge(owner, "scouts", "vanguard").is_none());
-        assert!(reloaded.merge(foreign_owner, "scouts", "vanguard").is_none());
+        assert!(
+            reloaded
+                .merge(foreign_owner, "scouts", "vanguard")
+                .is_none()
+        );
         assert_eq!(serde_json::to_vec(&reloaded).unwrap(), bytes);
     }
 }
