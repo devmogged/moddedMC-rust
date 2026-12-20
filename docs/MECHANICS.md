@@ -157,6 +157,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Toxic Caves encounter advancements: carry Uranium, defeat a Nucleeper, carry an Uranium Rod, then defeat the registered Brainiac under the original parent chain.
 - [ ] Boundroid and Winch: link the original paired actors, latch and move beneath the ceiling, reel the head and slam a visible quarry, and route eligible Winch damage to the head. The current native Shulker carrier resets velocity and attachment independently of its replaced goals; an unchanged carrier cannot demonstrate this movement.
 - [ ] Tremorzilla and the other boss creatures
+- [ ] Wild Tremorzilla takes one paid Waste Drum per 35-tick chew, resolves taming at frame 34, first rolls one in three on the fourth completed attempt, and saves attempts and the successful owner.
+- [ ] A tamed adult Tremorzilla accepts its owner's ordinary mount at the top of its body without a saddle; sneaking issues the normal stay/follow/wander commands instead. Unrelated players and young Tremorzillas cannot use this mount path.
+- [ ] Tremorzilla Egg never advances from ordinary incubation. The actual nuclear blast triggers the hatch and credits players in the released 200-block expanded egg box.
+- [ ] Tremorzilla's original chew debris and body, multipart combat, mounted steering and beam controls. A stock Ravager carrier is not the released body or its animation.
 - [ ] Client parity: models, animations, sounds, particles. The [dynamic sign trial](PORT-IMPORT.md#check-dynamic-signs) checks both woods and all four mounts. The 26.3 client exercised both Pewen editors.
 - [ ] Drivable Submarine: underwater steering and floodlight, with Diving Helmet reserve refreshing for submerged passengers.
 - [ ] Hullbreaker: examines submerged glowing prey before hunting, with timed bite and bash. The [native light checkpoint](../tests/scenarios/alexscaves-hullbreaker-light-combat.txt) uses an unlit control and a real newly glowing Survival diver; illuminators on Submarines, original terrain breaking, delayed death, the linked body and rendering, and natural spawning remain open.
