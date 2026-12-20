@@ -222,9 +222,11 @@ class RepairSelectors(unittest.TestCase):
         search=("INVOKEVIRTUAL","net/minecraft/class_1661","method_43256","(Ljava/util/function/Predicate;)Z")
         get=("INVOKEVIRTUAL","net/minecraft/class_1657","method_6047",f"()L{FABRIC_STACK};")
         callback=("LAMBDA","test","()Ljava/util/function/Predicate;","STATIC",owner,fn,f"(L{FABRIC_STACK};)Z")
-        body=[("INSTANCE",),("LOAD","1"),get,fields["minecraft:iron_nugget"],FABRIC_TEST[False],("IFEQ","17"),
-              ("LOAD","1"),callback,search,("IFEQ","17"),load,fields["#minecraft:planks"],FABRIC_TEST[True],
-              ("IFEQ","17"),load,("INT","1"),("INVOKEVIRTUAL",FABRIC_STACK,"method_7934","(I)V"),("IRETURN",)]
+        shrink = ("INVOKEVIRTUAL", FABRIC_STACK, "method_7934", "(I)V")
+        body=[("INSTANCE",),("LOAD","1"),get,fields["minecraft:iron_nugget"],FABRIC_TEST[False],("IFEQ","22"),
+              ("LOAD","1"),callback,search,("IFEQ","22"),("LOAD","1"),get,("INT","1"),shrink,
+              load,fields["#minecraft:planks"],FABRIC_TEST[True],("IFEQ","20"),
+              load,("INT","1"),shrink,("INT","1"),("IRETURN",),("INT","0"),("IRETURN",)]
         method=(owner,"repair",desc); key=callback[4:]
         methods={method:body,key:[("STATIC",),("LOAD","0"),fields["#minecraft:planks"],FABRIC_TEST[True],("IRETURN",)]}
         self.assertEqual(released_held_pair(methods,*method),("minecraft:iron_nugget","#minecraft:planks"))

@@ -159,9 +159,14 @@ def released_held_pair(methods, owner, method, descriptor):
     code = methods.get((owner, method, descriptor), [])
     keys = []
     for i, op in enumerate(code):
-        if op[0] == "GETSTATIC" and (key := material_field(op[1:], [], {})):
-            if i + 1 < len(code) and code[i+1] == FABRIC_TEST[key.startswith("#")]:
-                keys.append((i, key))
+        if op not in FABRIC_TEST.values():
+            continue
+        if not i or code[i-1][0] != "GETSTATIC":
+            raise ValueError("unknown stack selector in original repair method")
+        key = material_field(code[i-1][1:], [], {})
+        if not key or op != FABRIC_TEST[key.startswith("#")]:
+            raise ValueError("unresolved literal item or live tag")
+        keys.append((i-1, key))
     lambdas = [(i, op) for i, op in enumerate(code) if len(op) == 7 and op[:4] == (
         "LAMBDA", "test", "()Ljava/util/function/Predicate;", "STATIC")]
     if len(keys) != 2 or len(lambdas) != 1:
@@ -178,10 +183,24 @@ def released_held_pair(methods, owner, method, descriptor):
     if (not 1 <= a < i < b or not held_get or code[a+2][0] not in ("IFEQ", "IFNE")
             or callback[4] != owner or callback[6] != f"(L{FABRIC_STACK};)Z"
             or code[i+1] != ("INVOKEVIRTUAL", "net/minecraft/class_1661", "method_43256", "(Ljava/util/function/Predicate;)Z")
-            or code[i+2][0] not in ("IFEQ", "IFNE") or code[b+2][0] != "IFEQ"
+            or code[i+2][0] not in ("IFEQ", "IFNE") or b+5 >= len(code) or code[b+2][0] != "IFEQ"
             or code[b-1][0] != "LOAD" or code[b+3:b+6] != [
                 code[b-1], ("INT", "1"), ("INVOKEVIRTUAL", FABRIC_STACK, "method_7934", "(I)V")]):
         raise ValueError("review original hand, inventory and consumption branches")
+
+    def rejects_false(jump):
+        branch, target = code[jump]
+        target = int(target) + 1
+        reject = [("INT", "0"), ("IRETURN",)]
+        return (branch == "IFEQ" and code[target:target+2] == reject
+                or branch == "IFNE" and target == jump+3 and code[jump+1:target] == reject)
+
+    shrink = ("INVOKEVIRTUAL", FABRIC_STACK, "method_7934", "(I)V")
+    first = code[a-2:a] if code[a-1] in hand_gets else [code[a-1]]
+    charge = [*first, ("INT", "1"), shrink]
+    if (not rejects_false(a+2) or not rejects_false(i+2) or code.count(shrink) != 2
+            or not any(code[j:j+len(charge)] == charge for j in range(i+3, b-len(charge)+1))):
+        raise ValueError("review both actual payment branches")
     if methods.get(callback[4:], []) != [("STATIC",), ("LOAD", "0"), code[b], code[b+1], ("IRETURN",)]:
         raise ValueError("secondary item/tag for selection differs from consumed candidate")
     return held, consumed
@@ -236,11 +255,8 @@ def material_supplier(methods, symbols, owner, field):
     if resource[3] != f"L{ENTRY};":
         raise ValueError("unknown ItemLike in released ingredient")
     original = symbols.get((resource[1], "<clinit>", "()V"), [])
-    symbols.get(("com/simibubi/create/Create", "<clinit>", "()V"))
     from port_items import initializers
     import port_registrate
-    roots = list(initializers(symbols))
-    registries = port_registrate.registries(roots)
     positions = [i for i,v in enumerate(original) if v == ("PUTSTATIC", *resource[1:])]
     if len(positions) != 1 or positions[0] < 5 or original[positions[0]-1] != REGISTER:
         raise ValueError("ambiguous ItemLike holder")
@@ -249,7 +265,8 @@ def material_supplier(methods, symbols, owner, field):
     part = original[start:end]
     if len(part)<5 or part[0][0]!="GETSTATIC" or part[1][0]!="STRING" or part[3]!=REGISTER_ITEM:
         raise ValueError("unknown registered ItemLike")
-    ns = registries.get(part[0][1:])
+    ns = port_registrate.registered_namespace(symbols, part[0])
+    roots = list(initializers(symbols))
     if (not ns or not any(n==ns and p==part[1][1] for n,p,_,_ in port_registrate.declarations(symbols, roots))):
         raise ValueError("unresolved registered ItemLike")
     return material_field(resource[1:], [], {resource[1:]: f"{ns}:{part[1][1]}"}, item_like=True)
@@ -259,30 +276,36 @@ def registered_item_repair(methods, goals, owner, path):
     from port_item_profiles import conditional_registration
     from port_tempt import aliases
 
-    c=methods.get((owner,"<clinit>","()V"),[])
-    ix=[i for i,op in enumerate(c) if op==("STRING",path)]
-    if len(ix) != 1 or len(c) - ix[0] < 4 or conditional_registration(c, ix[0], ix[0]+3):
-        raise ValueError("ambiguous or conditional item declaration")
-    i=ix[0]; cb,reg,store=c[i+1:i+4]
-    goals.get((owner,"<clinit>","()V"))
-    if (len(cb)!=7 or cb[:4]!=("LAMBDA","get","()Ljava/util/function/Supplier;","STATIC") or cb[4]!=owner
-            or reg[:3]!=("INVOKEVIRTUAL","net/minecraftforge/registries/DeferredRegister","register") or store[0]!="PUTSTATIC"
-            or aliases(goals).get(store[1:],"").partition(":")[2]!=path):
+    init = methods.get((owner, "<clinit>", "()V"), [])
+    starts = [i for i, op in enumerate(init) if op == ("STRING", path)]
+    if len(starts) != 1:
+        raise ValueError("missing or ambiguous item declaration")
+    i = starts[0]
+    if len(init) - i < 4 or conditional_registration(init, i, i + 3):
+        raise ValueError("incomplete or conditional item declaration")
+    supplier, register, holder = init[i + 1:i + 4]
+    goals.get((owner, "<clinit>", "()V"))  # populate the lazy registry/alias view
+    if (len(supplier) != 7 or supplier[:4] != ("LAMBDA", "get", "()Ljava/util/function/Supplier;", "STATIC")
+            or supplier[4] != owner or holder[0] != "PUTSTATIC"
+            or register[:3] != ("INVOKEVIRTUAL", "net/minecraftforge/registries/DeferredRegister", "register")
+            or aliases(goals).get(holder[1:], "").partition(":")[2] != path):
         raise ValueError("unresolved item binding")
-    factory=methods.get(cb[4:],[])
-    if (len(factory)<5 or factory[:1]!=[("STATIC",)] or factory[1][0]!="NEW" or factory[2]!=("DUP",)
-            or factory[-2][:3]!=("INVOKESPECIAL",factory[1][1],"<init>") or factory[-1]!=("ARETURN",)
-            or any(op[0].startswith(("IF","GOTO")) or op[0] in ("ATHROW","TABLESWITCH","LOOKUPSWITCH") for op in factory)):
+    factory = methods.get(supplier[4:], [])
+    if (len(factory) < 5 or factory[:1] != [("STATIC",)] or factory[1][0] != "NEW" or factory[2] != ("DUP",)
+            or factory[-2][:3] != ("INVOKESPECIAL", factory[1][1], "<init>") or factory[-1] != ("ARETURN",)
+            or any(op[0].startswith(("IF", "GOTO")) or op[0] in ("ATHROW", "TABLESWITCH", "LOOKUPSWITCH")
+                   for op in factory)):
         raise ValueError("ambiguous registered tool class")
-    impl=factory[1][1]
-    methods.get((impl, "<clinit>", "()V"))
-    names = [(key, code) for key, code in methods.items()
-             if key[0] == impl and key[1] in REPAIR_NAMES and key[2] == REPAIR_SIGNATURE]
-    if len(names)!=1: raise ValueError("unknown released item repair")
-    k, code = names[0]
+    impl = factory[1][1]
+    methods.get((impl, "<clinit>", "()V"))  # load the actual constructed type
+    matches = [(key, code) for key, code in methods.items()
+               if key[0] == impl and key[1] in REPAIR_NAMES and key[2] == REPAIR_SIGNATURE]
+    if len(matches) != 1:
+        raise ValueError("unknown released item repair")
+    k, code = matches[0]
     for op in code:
-        if op[0]=="GETSTATIC" and op[3]=="Lnet/minecraftforge/registries/RegistryObject;":
-            goals.get((op[1],"<clinit>","()V"))
+        if op[0] == "GETSTATIC" and op[3] == "Lnet/minecraftforge/registries/RegistryObject;":
+            goals.get((op[1], "<clinit>", "()V"))
     return item_repair_operand(code, k[1], aliases(goals))
 
 
@@ -292,34 +315,38 @@ def release_repair_module(jar, policy):
     import zipfile
     from port_jar import Release
     from port_registrate import release_methods
-    if not isinstance(policy,dict) or policy.keys()!={"sha256","sources"} or not isinstance(policy["sources"],list) or not 0<len(policy["sources"])<=64:
+    if (not isinstance(policy, dict) or policy.keys() != {"sha256", "sources"}
+            or not isinstance(policy["sources"], list) or not 0 < len(policy["sources"]) <= 64):
         raise ValueError("expected reviewed material source list")
     release = Release(jar, normalize=False)
     if release.sha256 != policy["sha256"]:
         raise ValueError("material selection requires the exact gameplay release")
     out = {}
+    common = {"kind", "symbol", "owner"}
     with zipfile.ZipFile(jar) as archive:
-        methods=release_methods(release,archive)
-        goals=release_methods(release,archive,"--goals")
-        symbols=release_methods(release,archive,None)
+        methods = release_methods(release, archive)
+        goals = release_methods(release, archive, "--goals")
+        symbols = release_methods(release, archive, None)
         for source in policy["sources"]:
-            if not isinstance(source,dict) or "kind" not in source or "symbol" not in source or "owner" not in source:
+            if (not isinstance(source, dict) or not common <= source.keys()
+                    or not all(isinstance(v, str) and v for v in source.values())):
                 raise ValueError("invalid material source")
-            kind, name, owner = (source[k] for k in ("kind","symbol","owner"))
-            if not isinstance(name,str) or not re.fullmatch("[A-Z][A-Z_0-9]*",name) or not isinstance(owner,str) or not re.fullmatch(r"[A-Za-z0-9_$/]+",owner):
+            kind, name, owner = (source[k] for k in ("kind", "symbol", "owner"))
+            if not re.fullmatch("[A-Z][A-Z_0-9]*", name) or not re.fullmatch("[A-Za-z0-9_$/]+", owner):
                 raise ValueError("invalid binding")
-            if kind=="item" and source.keys()=={"kind","symbol","owner","item"}:
+            if kind == "item" and source.keys() == common | {"item"}:
                 rows = [(name, registered_item_repair(methods, goals, owner, source["item"]))]
-            elif kind == "armor" and source.keys()=={"kind","symbol","owner","field"}:
-                rows=[(name,material_supplier(methods,symbols,owner,source["field"]))]
-            elif kind == "held_pair" and source.keys()=={"kind","symbol","owner","method","descriptor"}:
-                one,two=released_held_pair(methods,owner,source["method"],source["descriptor"])
-                rows=[(name+"_HAND",one),(name+"_SUPPLY",two)]
+            elif kind == "armor" and source.keys() == common | {"field"}:
+                rows = [(name, material_supplier(methods, symbols, owner, source["field"]))]
+            elif kind == "held_pair" and source.keys() == common | {"method", "descriptor"}:
+                hand, supply = released_held_pair(methods, owner, source["method"], source["descriptor"])
+                rows = [(name + "_HAND", hand), (name + "_SUPPLY", supply)]
             else:
                 raise ValueError("unknown material source")
-            for symbol,value in rows:
-                if symbol in out or not isinstance(value,str) or not re.fullmatch(r"#?[a-z0-9_.-]+:[a-z0-9_./-]+",value):
-                    raise ValueError("unresolved released material: "+symbol)
-                out[symbol]=value
+            for symbol, value in rows:
+                if (symbol in out or not isinstance(value, str)
+                        or not re.fullmatch(r"#?[a-z0-9_.-]+:[a-z0-9_./-]+", value)):
+                    raise ValueError("unresolved released material: " + symbol)
+                out[symbol] = value
     return ("// Generated from the original repair item and tag selectors.\n\n" +
             "".join(f'pub(crate) const {k}: &str = "{v}";\n' for k,v in sorted(out.items()))).encode()
