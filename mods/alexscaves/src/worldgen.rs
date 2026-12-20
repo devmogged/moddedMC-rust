@@ -16,6 +16,7 @@ mod primordial_features;
 mod soda_bottle;
 mod templates;
 pub(crate) mod tesla_bulbs;
+mod volcano;
 
 use std::{cell::RefCell, sync::OnceLock};
 
