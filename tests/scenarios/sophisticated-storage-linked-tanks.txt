@@ -226,8 +226,9 @@ await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:2b,
 bot hotbar 8
 bot use 1028 100 1028 north
 bot expect inventory-within 10 slot 0 sophisticatedstorage:advanced_void_upgrade 1
-bot inventory-click 0 shift-left
-await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{LinkedTankUpgrade:711,"sophisticatedstorage:filter_settings":{enabled:1b}}}}]
+await-cmd 10 ^Test passed$ && execute unless data entity plumber Inventory[{Slot:1b}] unless data entity plumber Inventory[{Slot:8b}]
+bot inventory-click 0 swap-1
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{LinkedTankUpgrade:711,"sophisticatedstorage:filter_settings":{enabled:1b}}}}]
 bot inventory-close
 # Hand insertion spends exactly one of a real stack; no permission or no free
 # slot cannot debit the second. The other linked side returns the one paid copy.
@@ -247,10 +248,14 @@ bot use 1028 100 1028 north
 wait 0.5
 await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:5b,id:"sophisticatedstorage:void_upgrade",count:1}] unless data block 1028 100 1028 UpgradeItems[]
 bot hotbar 8
+await-cmd 10 ^Test passed$ && execute if data entity plumber {SelectedItemSlot:8} unless data entity plumber Inventory[{Slot:8b}]
 bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 17 minecraft:comparator 1
 bot expect inventory-within 10 slot 0 sophisticatedstorage:void_upgrade 1
 await 12 expect inventory ok slot 0 .*void_upgrade 1
-bot inventory-click 0 shift-left
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor sophisticatedstorage:void_upgrade 1
+bot inventory-click 50 left
 await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:5b,id:"sophisticatedstorage:void_upgrade",count:2,components:{"minecraft:custom_data":{LinkedTankUpgrade:713}}}]
 bot inventory-close
 bot quit
