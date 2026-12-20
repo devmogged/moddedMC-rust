@@ -36,8 +36,8 @@ pub(crate) use fluid::{
     FluidView, column_pickup as fluid_column_pickup, contents as fluid_contents,
     is_column_shell as is_fluid_column_shell, is_endpoint as is_fluid_endpoint,
     prepare_column_move as prepare_fluid_column_move, queue_carried_provider,
-    remove_player as remove_tank_member, tier_tank, use_tank,
-    valid_column_shells as valid_fluid_column_shells,
+    remove_player as remove_tank_member, secondary_segment as is_secondary_tank_segment,
+    split_secondary_column, tier_tank, use_tank, valid_column_shells as valid_fluid_column_shells,
 };
 
 const ITEM: &str = "sophisticatedcore:ender_linker";
@@ -519,6 +519,21 @@ pub(crate) fn is_pair_primary(data: &Compound) -> bool {
 
 pub(crate) fn belongs_to_pair(data: &Compound) -> bool {
     data.contains_key(SIDE)
+}
+
+/// Only the clicked half's ordinary rolled shell survives a secondary split.
+pub(crate) fn secondary_pair_shell(raw: &[u8]) -> bool {
+    let Some(data) = fastnbt::from_bytes::<Compound>(raw).ok() else {
+        return false;
+    };
+    let marker = if data.get(PAIRED) == Some(&Value::Byte(1)) && !belongs_to_pair(&data) {
+        Mark::read(&data)
+    } else if !is_marked(&data) && !is_pair_primary(&data) {
+        Mark::read_key(&data, SIDE)
+    } else {
+        None
+    };
+    marker.is_some_and(|m| m.member != m.group) && body_is_empty(&data)
 }
 
 pub(crate) fn same_pair(main: &Compound, side: &Compound) -> Option<()> {
