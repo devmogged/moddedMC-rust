@@ -4,16 +4,17 @@ use moddedmc_api::{content::World, entities::Entity};
 // Ship.java:2302-2320. Entity tags let drop-in mods register other aquatic
 // mobs for the same boarding exclusion and flee behavior.
 pub(crate) fn water_animal(kind: &str) -> bool {
+    // The host's carrier type name may be bare; registered mod IDs are qualified.
     matches!(
-        kind,
-        "minecraft:cod"
-            | "minecraft:salmon"
-            | "minecraft:tropical_fish"
-            | "minecraft:pufferfish"
-            | "minecraft:tadpole"
-            | "minecraft:squid"
-            | "minecraft:glow_squid"
-            | "minecraft:dolphin"
+        kind.strip_prefix("minecraft:").unwrap_or(kind),
+        "cod"
+            | "salmon"
+            | "tropical_fish"
+            | "pufferfish"
+            | "tadpole"
+            | "squid"
+            | "glow_squid"
+            | "dolphin"
     ) || crate::API.get().is_some_and(|api| {
         api.tags
             .contains("entity_type", "smallships:water_animals", kind)
