@@ -965,3 +965,105 @@ pub(super) fn reconcile(world: World<'_>) {
         }
     }
 }
+
+#[cfg(test)]
+mod dye_component_tests {
+    use super::*;
+
+    fn saved(id: &str, count: i32, components: HashMap<String, Value>) -> Vec<u8> {
+        let mut data = HashMap::from([
+            ("id".to_string(), Value::String(id.to_owned())),
+            ("count".to_string(), Value::Int(count)),
+        ]);
+        if !components.is_empty() {
+            data.insert("components".to_string(), Value::Compound(components));
+        }
+        fastnbt::to_bytes(&data).unwrap()
+    }
+
+    fn dye_result(id: &str, patch: Option<(&str, Value)>) -> Option<Finished> {
+        let dye = saved(
+            id,
+            1,
+            patch
+                .into_iter()
+                .map(|(key, component)| (key.to_string(), component))
+                .collect(),
+        );
+        let upgrade = saved(
+            SLEEPING_UPGRADE.0,
+            2,
+            HashMap::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(HashMap::from([("kept_marker".into(), Value::Int(17))])),
+            )]),
+        );
+        let plain = saved(SLEEPING_UPGRADE.0, 1, HashMap::new());
+        let finish = Finish {
+            recipe: RECIPES[1],
+            grid: vec![&upgrade, &dye],
+            result: &plain,
+        };
+        let result = super::finish(&finish);
+        assert_eq!(stack_count(&upgrade), Some(2));
+        assert!(!custom_data(&upgrade).unwrap().contains_key(COLOR));
+        result
+    }
+
+    fn assert_color(result: Finished, rgb: u32) {
+        assert_eq!(stack_count(&result.result), Some(1));
+        assert!(result.remainders.is_empty());
+        let data = custom_data(&result.result).unwrap();
+        assert_eq!(data.get(COLOR), Some(&Value::Int(rgb as i32)));
+        assert_eq!(data.get("kept_marker"), Some(&Value::Int(17)));
+    }
+
+    #[test]
+    fn sleeping_recipe_uses_effective_color_instead_of_vanilla_dye_id() {
+        let result = dye_result(
+            "minecraft:red_dye",
+            Some(("minecraft:dye", Value::String("blue".into()))),
+        )
+        .unwrap();
+        assert_color(result, dye::color_rgb("blue").unwrap());
+    }
+
+    #[test]
+    fn removed_dye_component_refuses_sleeping_recipe() {
+        assert!(
+            dye_result(
+                "minecraft:red_dye",
+                Some(("!minecraft:dye", Value::Compound(HashMap::new()))),
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn invalid_effective_dye_color_refuses_sleeping_recipe() {
+        assert!(
+            dye_result(
+                "minecraft:red_dye",
+                Some(("minecraft:dye", Value::String("invalid".into()))),
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn ordinary_dye_keeps_default_color_and_one_marked_output() {
+        let result = dye_result("minecraft:red_dye", None).unwrap();
+        assert_color(result, dye::color_rgb("red").unwrap());
+    }
+
+    #[test]
+    fn unrelated_item_with_dye_data_is_not_a_vanilla_dye_item() {
+        assert!(
+            dye_result(
+                "minecraft:paper",
+                Some(("minecraft:dye", Value::String("blue".into()))),
+            )
+            .is_none()
+        );
+    }
+}
