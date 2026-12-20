@@ -84,6 +84,10 @@ await-cmd 12 following block data: .*Ore West && data get block 2448 101 2453 Di
 await-cmd 12 following block data: .*~ && data get block 2448 101 2453 Display1.Sections[1].Text
 await-cmd 12 following block data: .*Depot \? && data get block 2448 101 2453 Display1.Sections[4].Text
 await-cmd 12 following block data: .*redstone && data get block 2443 100 2452 front_text.messages[0]
+# Both departures have an arrival flap, train, title and platform; empty numeric slots spawn nothing.
+wait 0.8
+bot expect entity minecraft:text_display near 2448.5 101.5 2453.5 within 0.8 count 8
+await 7 \[bot\] expect entity ok minecraft:text_display .*[(]8 visible[)]
 bot quit
 stop
 start
@@ -93,6 +97,9 @@ cmd tp tester 2445.5 101 2451.5 180 35
 await 8 \[bot\] teleported to .*2445\.5.*2451\.5
 await-cmd 20 following block data: .*now && data get block 2448 101 2453 Display0.Sections[1].Text
 await-cmd 20 following block data: .*redstone && data get block 2443 100 2452 back_text.messages[0]
+wait 0.8
+bot expect entity minecraft:text_display near 2448.5 101.5 2453.5 within 0.8 count 8
+await 7 \[bot\] expect entity ok minecraft:text_display .*[(]8 visible[)]
 cmd setblock 2445 99 2450 minecraft:redstone_block
 await-cmd 30 ^Depot North targets .* Docked Carriages=1 WheelPoints=2 && station 2440 100 2450
 await-cmd 15 following block data: .*Depot North && data get block 2448 101 2453 Display0.Sections[4].Text
@@ -106,6 +113,10 @@ bot use 2440 100 2450
 await 8 Reclaimed the Train Schedule
 bot input none
 await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+cmd fill 2442 101 2453 2448 101 2453 minecraft:air
+wait 0.8
+bot expect entity minecraft:text_display near 2448.5 101.5 2453.5 within 0.8 count 0
+await 7 \[bot\] expect entity ok minecraft:text_display .*[(]0 visible[)]
 bot quit
 stop
 reject-log (?i)panicked|trapped|could not save|\[bot\] error

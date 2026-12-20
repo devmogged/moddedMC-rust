@@ -24,9 +24,13 @@ pub(crate) enum Field<'a> {
 }
 impl<'a> Field<'a> {
     pub(crate) fn parse(input: &'a str) -> Option<Self> {
-        let (key, value) = input.split_once('/')?;
+        let (key, value) = input.split_once('/').unwrap_or((input, ""));
         match key {
-            "filter" if super::schedule_mail::valid_station_filter(value) => {
+            // StationSummaryDisplaySource uses a normal EditBox, not the
+            // DestinationInstruction's separate three-asterisk validation.
+            "filter"
+                if value.encode_utf16().count() <= 32 && !value.chars().any(char::is_control) =>
+            {
                 Some(Self::Filter(value))
             }
             "name" => value

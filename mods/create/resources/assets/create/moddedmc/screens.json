@@ -260,7 +260,7 @@
     ],
     "layers": [],
     "controls": [],
-    "input": {"x": 18, "y": 68, "width": 190, "height": 16, "maxLength": 128}
+    "input": {"x": 18, "y": 68, "width": 190, "height": 16, "maxLength": 32}
   },
   "display_label": {
     "version": 2,

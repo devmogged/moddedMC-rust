@@ -335,8 +335,11 @@ impl Schedule {
         if current >= filters.len() {
             return rows;
         }
-        let dock = train.dock().and_then(|stop| names.get(stop));
-        if let Some(station) = dock {
+        // A timetable reports a present train only after that schedule's current
+        // destination has actually arrived, not because it was installed at a dock.
+        if named.arrived
+            && let Some(station) = train.dock().and_then(|stop| names.get(stop))
+        {
             add(current, station, 0, title);
         }
         let learned = |i| {

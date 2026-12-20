@@ -1398,10 +1398,11 @@ fn source_text(
         return serde_json::to_string(present.as_deref().unwrap_or("")).ok();
     }
     if id == "create:observed_train_name" {
-        let text = kinetics
-            .train_runtime
-            .observed_train_name(pos)
-            .unwrap_or_default();
+        let Some(text) = kinetics.train_runtime.observed_train_name(pos) else {
+            // The release's EMPTY_LINE suppresses a configured label on a sign
+            // when the filtered observer has no real train.
+            return Some(serde_json::Value::String(String::new()).to_string());
+        };
         return prepend_label(serde_json::to_string(&text).ok()?, label(source));
     }
     if primary == crate::trains::signal::ID && crate::signal_displays::source(id) {
