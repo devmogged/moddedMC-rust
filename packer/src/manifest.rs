@@ -50,6 +50,11 @@ pub enum Kind {
     },
     /// A `.mmc` someone else built.
     Prebuilt,
+    /// Caller-pinned public catalog input. Bytes were held and verified before the build.
+    VerifiedPublished {
+        bytes: Vec<u8>,
+        dependencies: Vec<String>,
+    },
 }
 
 pub struct Resolved {
@@ -98,7 +103,7 @@ pub fn load(path: &Path) -> Result<Pack, String> {
 
 // Use a portable subset of filename characters and reject Windows device names,
 // which remain reserved even when an extension is appended.
-fn safe_output_key(key: &str) -> bool {
+pub(crate) fn safe_output_key(key: &str) -> bool {
     if key.is_empty()
         || key.starts_with('.')
         || key.ends_with('.')
@@ -286,6 +291,7 @@ pub fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod public_index_tests {
     use super::*;
+    use crate::catalog::Problem;
     use std::io::{Cursor, Write};
 
     const ID: &str = "fixture-mod";
@@ -296,13 +302,29 @@ mod public_index_tests {
     );
     const WINDOWS: &str = "windows-x86_64.dll";
     const LINUX: &str = "linux-x86_64.so";
+    const ABI: u32 = 1;
 
     fn archive(id: &str, version: &str, platforms: &[&str]) -> Vec<u8> {
+        archive_with_dependencies(id, version, ABI, &[], platforms)
+    }
+
+    fn archive_with_dependencies(
+        id: &str,
+        version: &str,
+        abi: u32,
+        dependencies: &[&str],
+        platforms: &[&str],
+    ) -> Vec<u8> {
         let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
         let stored = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Stored);
         zip.start_file("mod.json", stored).unwrap();
-        let manifest = serde_json::json!({"id": id, "version": version, "abi": 1});
+        let manifest = serde_json::json!({
+            "id": id,
+            "version": version,
+            "abi": abi,
+            "dependencies": dependencies,
+        });
         zip.write_all(manifest.to_string().as_bytes()).unwrap();
         for platform in platforms {
             zip.start_file(*platform, stored).unwrap();
@@ -325,25 +347,27 @@ mod public_index_tests {
     fn selected(
         source: &str,
         version: &str,
-        _index: &[u8],
-        _trusted_index_sha256: &str,
-        _artifact: &[u8],
-        _platforms: &[&str],
-    ) -> Result<(String, String), String> {
-        // Baseline: the current builder rejects Published before reading trusted
-        // input. Later resolution must consume all four sealed test inputs.
-        let spec = ModSpec::Published {
-            version: version.into(),
-            source: source.into(),
-        };
-        resolve(Path::new(""), ID, &spec, &BTreeMap::new()).map(|entry| (entry.version, entry.hash))
+        index: &[u8],
+        trusted_index_sha256: &str,
+        artifact: &[u8],
+        platforms: &[&str],
+    ) -> Result<(String, String), crate::catalog::Problem> {
+        let catalog = crate::catalog::Catalog::pinned(index, trusted_index_sha256)?;
+        let release = catalog.select(source, ID, version)?;
+        let hash = release.verify(
+            artifact,
+            platforms,
+            &std::collections::BTreeSet::from([ID]),
+            ABI,
+        )?;
+        Ok((version.to_string(), hash))
     }
 
     fn selected_public(
         index: &str,
         artifact: &[u8],
         platforms: &[&str],
-    ) -> Result<(String, String), String> {
+    ) -> Result<(String, String), crate::catalog::Problem> {
         let index = index.as_bytes();
         selected(
             "mods",
@@ -369,22 +393,15 @@ mod public_index_tests {
         let bytes = archive(ID, VERSION, &[WINDOWS]);
         let index = catalog(&bytes);
         let trusted = hex(&Sha256::digest(index.as_bytes()));
-        for (source, request, digest) in [
-            ("private", VERSION, trusted.as_str()),
-            ("external", VERSION, trusted.as_str()),
-            ("mods", "1.2", trusted.as_str()),
-            ("mods", VERSION, "untrusted"),
+        for (source, request, digest, expected) in [
+            ("private", VERSION, trusted.as_str(), Problem::Source),
+            ("external", VERSION, trusted.as_str(), Problem::Source),
+            ("mods", "1.2", trusted.as_str(), Problem::NotListed),
+            ("mods", VERSION, "untrusted", Problem::Pin),
         ] {
-            assert!(
-                selected(
-                    source,
-                    request,
-                    index.as_bytes(),
-                    digest,
-                    &bytes,
-                    &[WINDOWS]
-                )
-                .is_err()
+            assert_eq!(
+                selected(source, request, index.as_bytes(), digest, &bytes, &[WINDOWS]),
+                Err(expected),
             );
         }
     }
@@ -395,16 +412,9 @@ mod public_index_tests {
         let original = catalog(&bytes);
         let trusted = hex(&Sha256::digest(original.as_bytes()));
         let changed = format!("{original}# same valid catalog rows, different bytes\n");
-        assert!(
-            selected(
-                "mods",
-                VERSION,
-                changed.as_bytes(),
-                &trusted,
-                &bytes,
-                &[WINDOWS],
-            )
-            .is_err()
+        assert_eq!(
+            selected("mods", VERSION, changed.as_bytes(), &trusted, &bytes, &[WINDOWS]),
+            Err(Problem::Pin),
         );
     }
 
@@ -413,24 +423,63 @@ mod public_index_tests {
         let bytes = archive(ID, VERSION, &[WINDOWS]);
         let good = catalog(&bytes);
         let digest = hex(&Sha256::digest(&bytes));
-        for bad in [
-            format!("{good}\n{good}"),
-            row(PUBLIC_RELEASE, bytes.len() + 1, &digest),
-            row(PUBLIC_RELEASE, bytes.len(), &"0".repeat(64)),
-            row("https://example.invalid/fixture.mmc", bytes.len(), &digest),
+        for (bad, expected) in [
+            (format!("{good}\n{good}"), Problem::Duplicate),
+            (row(PUBLIC_RELEASE, bytes.len() + 1, &digest), Problem::Size),
+            (row(PUBLIC_RELEASE, bytes.len(), &"0".repeat(64)), Problem::Digest),
+            (
+                row("https://example.invalid/fixture.mmc", bytes.len(), &digest),
+                Problem::Origin,
+            ),
         ] {
-            assert!(selected_public(&bad, &bytes, &[WINDOWS]).is_err());
+            assert_eq!(selected_public(&bad, &bytes, &[WINDOWS]), Err(expected));
         }
     }
 
     #[test]
     fn even_pinned_packages_need_matching_manifest_and_requested_platform_members() {
-        for bytes in [
-            archive("wrong-mod", VERSION, &[WINDOWS, LINUX]),
-            archive(ID, "9.9.9", &[WINDOWS, LINUX]),
-            archive(ID, VERSION, &[WINDOWS]),
+        for (bytes, expected) in [
+            (archive("wrong-mod", VERSION, &[WINDOWS, LINUX]), Problem::Identity),
+            (archive(ID, "9.9.9", &[WINDOWS, LINUX]), Problem::Identity),
+            (archive(ID, VERSION, &[WINDOWS]), Problem::Platform),
+            (
+                archive_with_dependencies(ID, VERSION, ABI + 1, &[], &[WINDOWS, LINUX]),
+                Problem::Abi,
+            ),
+            (b"not a zip file".to_vec(), Problem::Archive),
         ] {
-            assert!(selected_public(&catalog(&bytes), &bytes, &[WINDOWS, LINUX]).is_err());
+            assert_eq!(
+                selected_public(&catalog(&bytes), &bytes, &[WINDOWS, LINUX]),
+                Err(expected),
+            );
         }
     }
+
+    #[test]
+    fn public_catalog_dependencies_are_bound_to_the_same_package_and_selected_pack() {
+        let bytes = archive_with_dependencies(ID, VERSION, ABI, &["helper-mod"], &[WINDOWS]);
+        let no_dependency_row = catalog(&bytes);
+        assert_eq!(
+            selected_public(&no_dependency_row, &bytes, &[WINDOWS]),
+            Err(Problem::Dependencies),
+        );
+        let index = format!("{no_dependency_row}dependencies = [\"helper-mod\"]\n");
+        let trusted = hex(&Sha256::digest(index.as_bytes()));
+        let catalog = crate::catalog::Catalog::pinned(index.as_bytes(), &trusted).unwrap();
+        let release = catalog.select("mods", ID, VERSION).unwrap();
+        assert_eq!(
+            selected_public(&index, &bytes, &[WINDOWS]),
+            Err(Problem::Dependencies),
+        );
+        assert_eq!(
+            release.verify(
+                &bytes,
+                &[WINDOWS],
+                &std::collections::BTreeSet::from([ID, "helper-mod"]),
+                ABI,
+            ),
+            Ok(hex(&Sha256::digest(&bytes))),
+        );
+    }
+
 }

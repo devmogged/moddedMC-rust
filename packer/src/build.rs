@@ -1,6 +1,7 @@
 //! Building a pack for its targets: the stock server, `.mmc` files and a `pack.lock`.
 
 use std::{
+    collections::BTreeSet,
     fmt::Write as _,
     fs,
     io::Write as _,
@@ -11,13 +12,22 @@ use std::{
 
 use sha2::{Digest, Sha256};
 
-use crate::manifest::{self, Kind, Resolved, hex};
+use crate::{
+    catalog::{self, Catalog},
+    manifest::{self, Kind, ModSpec, Resolved, hex},
+};
 
 pub struct Options {
     pub pack_file: PathBuf,
     pub targets: Vec<String>,
     pub profile: String,
     pub force: bool,
+    pub public_index: Option<PublicIndex>,
+}
+
+pub struct PublicIndex {
+    pub directory: PathBuf,
+    pub trusted_sha256: String,
 }
 
 const BUILDER_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -75,17 +85,79 @@ pub fn build(options: &Options) -> Result<(), String> {
     let repo = find_repo(&base)?;
     let pack = manifest::load(&pack_file)?;
     let declarations = manifest::load_dependencies(&repo)?;
-    let mods = pack
-        .mods
-        .iter()
-        .map(|(id, spec)| manifest::resolve(&base, id, spec, &declarations))
-        .collect::<Result<Vec<_>, _>>()?;
-
     let names: Vec<String> = if options.targets.is_empty() {
         pack.targets.keys().cloned().collect()
     } else {
         options.targets.clone()
     };
+    let public = options
+        .public_index
+        .as_ref()
+        .filter(|_| pack.mods.values().any(is_public_source));
+    let catalog = public
+        .map(|source| Catalog::from_directory(&source.directory, &source.trusted_sha256))
+        .transpose()
+        .map_err(|p| format!("public index: {}", p.message()))?;
+    let required_entries = if catalog.is_some() {
+        names
+            .iter()
+            .map(|name| {
+                let triple = pack
+                    .targets
+                    .get(name)
+                    .ok_or_else(|| format!("the pack has no target {name}"))?;
+                Ok(Platform::new(triple)?.mmc_entry())
+            })
+            .collect::<Result<Vec<_>, String>>()?
+    } else {
+        Vec::new()
+    };
+    let entries: Vec<_> = required_entries.iter().map(String::as_str).collect();
+    let selected = pack.mods.keys().map(String::as_str).collect::<BTreeSet<_>>();
+    let public_abi = catalog
+        .as_ref()
+        .map(|_| read_abi_version(&repo))
+        .transpose()?;
+    let mut budget = catalog::MAX_HELD_BYTES;
+    let mods = pack
+        .mods
+        .iter()
+        .map(|(id, spec)| {
+            if let (
+                Some(catalog),
+                Some(input),
+                Some(abi),
+                ModSpec::Published { source, version },
+            ) = (&catalog, public, public_abi, spec)
+                && is_public_source(spec)
+            {
+                let inspected = catalog
+                    .select(source, id, version)
+                    .and_then(|release| {
+                        let (bytes, hash) = release.capture(
+                            &input.directory,
+                            &entries,
+                            &selected,
+                            abi,
+                            &mut budget,
+                        )?;
+                        Ok(Resolved {
+                            id: id.clone(),
+                            version: version.clone(),
+                            kind: Kind::VerifiedPublished {
+                                bytes,
+                                dependencies: release.dependencies().to_vec(),
+                            },
+                            path: input.directory.join(release.file_name()),
+                            hash,
+                        })
+                    });
+                return inspected.map_err(|p| format!("{id} {version}: {}", p.message()));
+            }
+            manifest::resolve(&base, id, spec, &declarations)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
     let host = host_triple(&repo)?;
     let lock = lock_text(&pack, &mods, &repo, &options.profile);
     // `.gitmodules` ignores changes inside the Pumpkin submodule, so ask it directly. Every mod
@@ -119,9 +191,13 @@ pub fn build(options: &Options) -> Result<(), String> {
         if !options.force
             && !inputs_dirty
             && binary.exists()
-            && mods
-                .iter()
-                .all(|m| out.join("mods").join(format!("{}.mmc", m.id)).is_file())
+            && mods.iter().all(|m| {
+                let path = out.join("mods").join(format!("{}.mmc", m.id));
+                match &m.kind {
+                    Kind::VerifiedPublished { bytes, .. } => catalog::cache_matches(&path, bytes),
+                    _ => path.is_file(),
+                }
+            })
             && fs::read_to_string(&key_file).is_ok_and(|k| k == key)
         {
             println!("{name}: up to date ({})", out.display());
@@ -144,7 +220,10 @@ pub fn build(options: &Options) -> Result<(), String> {
         fs::create_dir_all(&mods_dir)
             .map_err(|e| format!("can't create {}: {e}", mods_dir.display()))?;
 
-        let abi = read_abi_version(&repo)?;
+        let abi = match public_abi {
+            Some(abi) => abi,
+            None => read_abi_version(&repo)?,
+        };
         for m in &mods {
             match &m.kind {
                 Kind::DropIn {
@@ -162,6 +241,11 @@ pub fn build(options: &Options) -> Result<(), String> {
                         &library,
                         dependencies,
                     )?;
+                }
+                Kind::VerifiedPublished { bytes, .. } => {
+                    let path = mods_dir.join(format!("{}.mmc", m.id));
+                    fs::write(&path, bytes)
+                        .map_err(|e| format!("{}: can't write {}: {e}", m.id, path.display()))?;
                 }
                 Kind::Prebuilt => {
                     // The server can't load a mod without a library for its platform.
@@ -206,6 +290,10 @@ pub fn build(options: &Options) -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+fn is_public_source(spec: &ModSpec) -> bool {
+    matches!(spec, ModSpec::Published { source, .. } if source == "mods")
 }
 
 /// The moddedMC-rust checkout: the nearest folder above the pack with `engine/Cargo.toml`.
@@ -278,7 +366,8 @@ fn lock_text(pack: &manifest::Pack, mods: &[Resolved], repo: &Path, profile: &st
         let _ = writeln!(text, "version = {:?}", m.version);
         let _ = writeln!(text, "kind = {:?}", "drop-in");
         let _ = writeln!(text, "sha256 = {:?}", m.hash);
-        if let Kind::DropIn { dependencies, .. } = &m.kind
+        if let Kind::DropIn { dependencies, .. } | Kind::VerifiedPublished { dependencies, .. } =
+            &m.kind
             && !dependencies.is_empty()
         {
             let _ = writeln!(text, "dependencies = {dependencies:?}");
@@ -487,5 +576,106 @@ fn build_server(
             "pack-dev built, but {} is missing",
             binary.display()
         ))
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod public_preflight_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct Scratch(PathBuf);
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn failed_public_preflight_leaves_existing_package_outputs_unchanged() {
+        let serial = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let work = std::env::temp_dir().join(format!(
+            "moddedmc-catalog-build-{}-{serial}",
+            std::process::id()
+        ));
+        fs::create_dir(&work).unwrap();
+        let _scratch = Scratch(work.clone());
+        for dir in ["api/src", "engine", "scripts", "staged"] {
+            fs::create_dir_all(work.join(dir)).unwrap();
+        }
+        let output = work.join("target/packs/catalog-fixture/linux");
+        fs::create_dir_all(output.join("mods")).unwrap();
+        fs::write(output.join(".build-key"), b"existing cache key").unwrap();
+        fs::write(output.join("mods/fixture-mod.mmc"), b"existing package").unwrap();
+        fs::write(output.join("pack-catalog-fixture"), b"existing server").unwrap();
+        fs::write(work.join("engine/Cargo.toml"), b"").unwrap();
+        fs::write(work.join("api/src/abi.rs"), b"pub const ABI_VERSION: u32 = 1;").unwrap();
+        fs::write(work.join("scripts/mod-dependencies.json"), b"{}").unwrap();
+        let pack_file = work.join("pack.toml");
+        fs::write(
+            &pack_file,
+            br#"
+[pack]
+id = "catalog-fixture"
+name = "Catalog fixture"
+version = "1"
+[mods]
+fixture-mod = { version = "1.2.3", source = "mods" }
+[targets]
+linux = "x86_64-unknown-linux-gnu"
+"#,
+        )
+        .unwrap();
+        let staged = work.join("staged");
+        let bytes = b"non-executable staged fixture";
+        let index = format!(
+            r#"[[mods]]
+id = "fixture-mod"
+version = "1.2.3"
+kind = "drop-in"
+download = "https://github.com/devmogged/mods/releases/download/fixture-mod-v1.2.3/fixture-mod-1.2.3.mmc"
+size = {}
+sha256 = "{}"
+"#,
+            bytes.len(),
+            "0".repeat(64),
+        );
+        fs::write(staged.join("index.toml"), index.as_bytes()).unwrap();
+        fs::write(staged.join("fixture-mod-1.2.3.mmc"), bytes).unwrap();
+        for (pin, expected) in [
+            (
+                "0".repeat(64),
+                "public index: public index does not match the caller-held SHA-256",
+            ),
+            (
+                hex(&Sha256::digest(index.as_bytes())),
+                "fixture-mod 1.2.3: package SHA-256 does not match the catalog",
+            ),
+        ] {
+            let error = build(&Options {
+                pack_file: pack_file.clone(),
+                targets: Vec::new(),
+                profile: "pack".into(),
+                force: false,
+                public_index: Some(PublicIndex {
+                    directory: staged.clone(),
+                    trusted_sha256: pin,
+                }),
+            })
+            .unwrap_err();
+            assert_eq!(error, expected);
+            assert_eq!(fs::read(output.join(".build-key")).unwrap(), b"existing cache key");
+            assert_eq!(
+                fs::read(output.join("mods/fixture-mod.mmc")).unwrap(),
+                b"existing package"
+            );
+            assert_eq!(
+                fs::read(output.join("pack-catalog-fixture")).unwrap(),
+                b"existing server"
+            );
+        }
     }
 }

@@ -11,10 +11,8 @@ name = "Buja"
 version = "3"                     # bump on any change; worlds record which pack version wrote them
 
 [mods]
-# id = version requirement and source. Sources: "mods" (devmogged/mods), "private"
-# (devmogged/mods-private), { git = "...", rev = "..." }, or { path = "..." } for local work.
-create = { version = "0.1", source = "mods" }
-saints-dragons = { version = "0.1", source = "private" }
+# id = exact version and source, or a path for local work.
+saints-dragons = { version = "0.1.0", source = "mods" }
 wayshrine = { path = "../../mods/wayshrine" }
 
 [targets]
@@ -39,7 +37,31 @@ an ignored local directory. Pass the resulting directory to the
 cargo run -p moddedmc-pack -- build packs/example/pack.toml [--target pi] [--profile release]
 ```
 
-Working today: `path` mods (Rust `cdylib` crates) and prebuilt files (`{ mmc = "file.mmc" }`). The `mods`, `private` and `git` sources fail with a clear error until the mod index has entries. Targets other than the build machine go through `cargo zigbuild`, which needs `zig` on PATH and the target installed (`rustup target add aarch64-unknown-linux-gnu`). Every target gets `pack-<id>[.exe]`, even a pack that only uses the stock server, so agents always run the same name.
+The builder accepts `path` mods (Rust `cdylib` crates) and prebuilt files
+(`{ mmc = "file.mmc" }`). By default it does not consult an index; the `private`
+and `git` sources remain unsupported. Targets other than the build machine go
+through `cargo zigbuild`, which needs `zig` on PATH and the target installed
+(`rustup target add aarch64-unknown-linux-gnu`). Every target gets
+`pack-<id>[.exe]`, even a pack that only uses the stock server.
+
+An explicit staged public index supports exact `{ version = "0.1.0", source = "mods" }`
+entries when running the builder on Linux. It can still validate and build
+other requested target platforms using the existing cross-build tools. Put the
+approved devmogged/mods `index.toml` and its listed
+`<id>-<version>.mmc` files in a local directory. Supply the index SHA-256 from
+an independently trusted receipt; hashing a newly obtained, unverified index
+does not establish trust.
+
+```powershell
+cargo run -p moddedmc-pack -- build path/to/pack.toml --public-index-dir path/to/staged-release --public-index-sha256 <trusted-sha256>
+```
+
+These options do nothing if the pack has no public-index entries. They do not
+download anything. Before changing outputs this route checks the
+pinned index, canonical public release URL, each package's size and SHA-256,
+manifest identity and ABI, and library membership for all requested targets.
+List each dependency in the same pack. The builder does not fetch dependencies
+or infer an exact version from a range.
 
 1. Builds each local Rust mod and packages it as a `.mmc`, or copies the requested prebuilt file.
 2. Builds the stock server for the target and profile. Use `pack` for local testing and `release` for deploys.
