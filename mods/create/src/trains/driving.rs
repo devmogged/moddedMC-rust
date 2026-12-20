@@ -105,7 +105,7 @@ pub(crate) struct TrainRuntime {
 }
 
 struct Driver {
-    player: i32,
+    player: Option<i32>,
     seat: i32,
     carriage: usize,
     cab: Option<MountedCab>,
@@ -201,6 +201,43 @@ impl RemoteInput {
 }
 
 impl Driver {
+    /// Restore only physical motion. Neither player authority nor a control
+    /// seat, steering, throttle, horn or remote input survives a restart.
+    fn coasting(train: &Train) -> Option<Self> {
+        let speed = train.manual_speed;
+        let maximum = [false, true]
+            .into_iter()
+            .map(super::build_limits::motion_limits)
+            .map(|limits| limits.speed(false).max(limits.speed(true)))
+            .fold(0.0, f64::max)
+            * super::build_limits::manual_speed_modifier().max(1.0);
+        if !speed.is_finite()
+            || speed == 0.0
+            || speed.abs() > maximum
+            || train.derailed
+            || train.wheel_count() == 0
+            || train.dock().is_some()
+            || train.portable_definition().is_some()
+            || train
+                .schedule
+                .as_ref()
+                .is_some_and(|schedule| schedule.running())
+        {
+            return None;
+        }
+        Some(Self {
+            player: None,
+            seat: 0,
+            carriage: 0,
+            cab: None,
+            speed,
+            forward: speed > 0.0,
+            reversing: false,
+            remote: None,
+            horn: None,
+        })
+    }
+
     fn update_horn(&mut self, world: World<'_>, train: &Train) {
         let Some((low, semitones)) = self
             .remote
@@ -277,7 +314,9 @@ impl Driver {
     /// Ordinary passengers qualify; the controlling player only qualifies for
     /// Blind Spot when driving backwards without countering forward movement.
     fn crash_awards(&self, world: World<'_>) -> Vec<(i32, &'static str)> {
-        let Some(entities) = ENTITIES.get().filter(|_| self.seat != 0) else {
+        let (Some(entities), Some(actor)) =
+            (ENTITIES.get().filter(|_| self.seat != 0), self.player)
+        else {
             return Vec::new();
         };
         let players = entities.players(world);
@@ -285,34 +324,35 @@ impl Driver {
             .with_entity(world, self.seat, |seat| {
                 players
                     .into_iter()
-                    .filter(|&player| player != self.player && seat.has_indirect_passenger(player))
+                    .filter(|&player| player != actor && seat.has_indirect_passenger(player))
                     .map(|player| (player, "create:train_crash"))
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
         if self.reversing && self.remote.is_none() {
-            awards.push((self.player, "create:train_crash_backwards"));
+            awards.push((actor, "create:train_crash_backwards"));
         }
         awards
     }
 
     fn keys(&self, world: World<'_>) -> Option<i32> {
+        let actor = self.player?;
         if self.seat == 0 {
             return None;
         }
         if let Some(remote) = self.remote {
             if world.game_time()? > remote.expires
-                || INPUT.get()?.by_uuid(world, &remote.rider)? != self.player
+                || INPUT.get()?.by_uuid(world, &remote.rider)? != actor
             {
                 return None;
             }
-            return ENTITIES.get()?.with_entity(world, self.player, |rider| {
+            return ENTITIES.get()?.with_entity(world, actor, |rider| {
                 (live_nonplayer(rider) && rider.vehicle() == Some(self.seat))
                     .then_some(remote.input.keys)
             })?;
         }
         let input = *INPUT.get()?;
-        ENTITIES.get()?.with_entity(world, self.player, |player| {
+        ENTITIES.get()?.with_entity(world, actor, |player| {
             (player.vehicle() == Some(self.seat) && input.game_mode(player) != Some(3))
                 .then(|| input.player_input(player))
                 .flatten()
@@ -328,6 +368,7 @@ impl Driver {
 
     fn stop_driving(&mut self, world: World<'_>) {
         self.stop_horn(world);
+        let actor = self.player.take();
         if self.seat == 0 {
             return;
         }
@@ -336,8 +377,8 @@ impl Driver {
             self.seat = 0;
             return;
         }
-        if let Some(entities) = ENTITIES.get() {
-            entities.with_entity(world, self.player, |player| {
+        if let (Some(entities), Some(actor)) = (ENTITIES.get(), actor) {
+            entities.with_entity(world, actor, |player| {
                 if player.vehicle() == Some(self.seat) {
                     player.stop_riding();
                 }
@@ -708,7 +749,7 @@ impl TrainRuntime {
                 return Some(());
             }
             if same {
-                driver.player = id;
+                driver.player = Some(id);
                 driver.seat = carrier;
                 driver.carriage = carriage;
                 driver.remote = Some(RemoteDriver {
@@ -725,7 +766,7 @@ impl TrainRuntime {
             return Some(());
         }
         let mut driver = Driver {
-            player: id,
+            player: Some(id),
             seat: carrier,
             carriage,
             cab: None,
@@ -840,7 +881,9 @@ impl TrainRuntime {
 
     pub(super) fn board(&mut self, world: World<'_>, train: &Train, player: Entity<'_>) -> bool {
         if self.drivers.get(&train.id).is_some_and(|driver| {
-            driver.remote.is_none() && (driver.speed != 0.0 || driver.keys(world).is_some())
+            driver.player.is_some()
+                && driver.remote.is_none()
+                && (driver.speed != 0.0 || driver.keys(world).is_some())
         }) {
             return false;
         }
@@ -855,7 +898,7 @@ impl TrainRuntime {
         }
         if let Some(driver) = self.drivers.get_mut(&train.id)
             && driver.seat != 0
-            && driver.player == player.id()
+            && driver.player == Some(player.id())
             && player.vehicle() == Some(driver.seat)
         {
             driver.stop_driving(world);
@@ -932,7 +975,7 @@ impl TrainRuntime {
             self.refresh(world);
         }
         let mut driver = Driver {
-            player: player.id(),
+            player: Some(player.id()),
             seat: seat_id,
             carriage,
             cab,
@@ -997,12 +1040,13 @@ impl TrainRuntime {
             return;
         };
         if let Some(driver) = self.drivers.get_mut(&train.id)
+            && driver.player.is_some()
             && driver.remote.is_none()
             && (driver.speed != 0.0 || driver.keys(world).is_some())
         {
             if driver.carriage == carriage
                 && driver.cab == Some(cab)
-                && driver.player == player.id()
+                && driver.player == Some(player.id())
                 && player.vehicle() == Some(driver.seat)
             {
                 driver.stop_driving(world);
@@ -1159,6 +1203,20 @@ impl TrainRuntime {
         let mut moved = Vec::new();
         let mut impact_steps = Vec::new();
         let mut dirty = Vec::new();
+        if reload {
+            for train in trains.iter_mut().filter(|train| train.manual_speed != 0.0) {
+                if let std::collections::hash_map::Entry::Vacant(entry) =
+                    self.drivers.entry(train.id)
+                {
+                    if let Some(coast) = Driver::coasting(train) {
+                        entry.insert(coast);
+                    } else {
+                        train.manual_speed = 0.0;
+                        dirty.push(train.id);
+                    }
+                }
+            }
+        }
         let mut occupancy_changed = reload;
         let mut changed_blocks = Vec::new();
         let mut crash_effects = Vec::new();
@@ -1256,13 +1314,15 @@ impl TrainRuntime {
                     driver.stop_driving(world);
                     return false;
                 };
-                if driver.remote.is_some()
-                    && train
-                        .schedule
-                        .as_ref()
-                        .is_some_and(|schedule| schedule.active())
-                {
+                if train.schedule.as_ref().is_some_and(|schedule| {
+                    (driver.remote.is_some() && schedule.active())
+                        || (driver.player.is_none() && schedule.running())
+                }) {
                     driver.stop_driving(world);
+                    if train.manual_speed != 0.0 {
+                        train.manual_speed = 0.0;
+                        dirty.push(*id);
+                    }
                     return false;
                 }
                 let keys = driver.keys(world).filter(|_| {
@@ -1295,7 +1355,7 @@ impl TrainRuntime {
                     }) {
                     let controlled =
                         (keys.is_some() && driver.remote.is_none()).then_some(driver.carriage);
-                    super::impact::Step::capture(train, Some(driver.player), controlled)
+                    super::impact::Step::capture(train, driver.player, controlled)
                 } else {
                     None
                 };
@@ -1324,6 +1384,12 @@ impl TrainRuntime {
                 if train.fuel_ticks > fuel_before {
                     changed_blocks.push(*id);
                 }
+                if train.portable_definition().is_none() && train.manual_speed != driver.speed {
+                    train.manual_speed = driver.speed;
+                    if dirty.last() != Some(id) {
+                        dirty.push(*id);
+                    }
+                }
                 driver.seat != 0 || driver.speed != 0.0
             });
             if scheduled && let (Some((_, network)), Some(signals)) = (&self.network, &mut signals)
@@ -1331,7 +1397,7 @@ impl TrainRuntime {
                 let traffic = super::schedule::RouteTrafficCosts::snapshot(
                     network,
                     trains,
-                    |id| self.drivers.contains_key(&id),
+                    |id| self.drivers.get(&id).is_some_and(|driver| driver.seat != 0),
                     &self.schedules,
                     world.game_time(),
                 );
@@ -1503,8 +1569,10 @@ impl TrainRuntime {
                 for train in trains.iter_mut().filter(|train| ids.contains(&train.id)) {
                     award_crash(world, train, self.drivers.get(&train.id));
                     if let Some(mut driver) = self.drivers.remove(&train.id) {
-                        if driver.remote.is_none() {
-                            crash_players.push(driver.player);
+                        if driver.remote.is_none()
+                            && let Some(player) = driver.player
+                        {
+                            crash_players.push(player);
                         }
                         driver.stop_driving(world);
                     }
@@ -1811,7 +1879,7 @@ fn award_crash(world: World<'_>, train: &Train, driver: Option<&Driver>) {
         .player_passenger_ids(world)
         .unwrap_or_default()
         .into_iter()
-        .filter(|id| direct.is_none_or(|driver| driver.player != *id))
+        .filter(|id| direct.is_none_or(|driver| driver.player != Some(*id)))
         .map(|id| (id, "create:train_crash"))
         .collect::<HashSet<_>>();
     if let Some(driver) = direct {
@@ -1890,9 +1958,9 @@ fn tick_driver(
         && driver.remote.is_none()
         && driver.seat != 0
         && driver.speed != 0.0
-        && let Some(entities) = ENTITIES.get()
+        && let (Some(entities), Some(actor)) = (ENTITIES.get(), driver.player)
     {
-        entities.with_entity(world, driver.player, |player| {
+        entities.with_entity(world, actor, |player| {
             vehicle.exhaust_driver(player, driver.speed);
         });
     }
@@ -2052,9 +2120,10 @@ fn tick_driver(
         train.stopped_at = Some(station);
         driver.speed = 0.0;
         if driver.remote.is_none()
-            && let (Some(entities), Some(&input)) = (ENTITIES.get(), INPUT.get())
+            && let (Some(entities), Some(&input), Some(actor)) =
+                (ENTITIES.get(), INPUT.get(), driver.player)
         {
-            entities.with_entity(world, driver.player, |player| {
+            entities.with_entity(world, actor, |player| {
                 input.message(player, "Train arrived at the station", true)
             });
         }

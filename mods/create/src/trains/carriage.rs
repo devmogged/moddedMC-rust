@@ -48,6 +48,10 @@ pub(super) struct Train {
     pub(super) derailed: bool,
     #[serde(rename = "Fuel", default, skip_serializing_if = "fuel_empty")]
     pub(super) fuel_ticks: u32,
+    /// Signed velocity from manual controls, never an input lease or player ID.
+    /// Automatic service owns its separately destination-bound speed.
+    #[serde(rename = "ManualSpeed", default, skip_serializing_if = "stopped")]
+    pub(super) manual_speed: f64,
     #[serde(rename = "Throttle", default = "full_throttle")]
     pub(super) throttle: f64,
     pub(super) carriages: Vec<Carriage>,
@@ -203,6 +207,10 @@ fn level_pitch(pitch: &f32) -> bool {
 
 fn full_throttle() -> f64 {
     1.0
+}
+
+fn stopped(speed: &f64) -> bool {
+    *speed == 0.0
 }
 
 fn fuel_empty(ticks: &u32) -> bool {
@@ -409,6 +417,7 @@ impl Train {
             stopped_at: None,
             derailed: false,
             fuel_ticks: 0,
+            manual_speed: 0.0,
             throttle: full_throttle(),
             carriages,
             wheel_gaps: Vec::new(),
@@ -514,6 +523,7 @@ impl Train {
             stopped_at: None,
             derailed: false,
             fuel_ticks: 0,
+            manual_speed: 0.0,
             throttle: full_throttle(),
             carriages: vec![Carriage {
                 anchor: center.map(|coordinate| coordinate.floor() as i32),
@@ -628,6 +638,7 @@ impl Train {
         self.derailed = source.derailed;
         self.schedule.clone_from(&source.schedule);
         self.fuel_ticks = source.fuel_ticks;
+        self.manual_speed = source.manual_speed;
         self.throttle = source.throttle;
         self.wheel_gaps.clone_from(&source.wheel_gaps);
         for (carriage, moved) in self.carriages.iter_mut().zip(&source.carriages) {
@@ -646,6 +657,7 @@ impl Train {
     /// Relocation is the only recovery path for an explicit collision.
     pub(super) fn derail(&mut self) {
         self.derailed = true;
+        self.manual_speed = 0.0;
         self.stopped_at = None;
         if let Some(schedule) = self.schedule.as_mut() {
             schedule.interrupt_navigation();
