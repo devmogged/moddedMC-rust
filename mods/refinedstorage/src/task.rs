@@ -29,10 +29,16 @@ impl<K: PartialEq> Layout<K> {
     }
 }
 
+/// A physical PatternState UUID; old, recipe-only cards have no recorded ID.
+pub type MappingId = [i32; 4];
+
 /// `PatternRepository`: patterns by output, highest priority first.
 pub trait Repository<K> {
     fn by_output(&self, resource: &K) -> Vec<usize>;
     fn layout(&self, pattern: usize) -> &Layout<K>;
+    fn mapping(&self, _: usize) -> Option<MappingId> {
+        None
+    }
 }
 
 /// Order-preserving `MutableResourceList`.
@@ -708,13 +714,14 @@ pub enum Progress<K> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TaskPattern<K> {
     pub layout: Layout<K>,
+    pub mapping: Option<MappingId>,
     pub root: bool,
     pub ingredients: BTreeMap<usize, List<K>>,
     pub progress: Progress<K>,
 }
 
 impl<K: Clone + PartialEq> TaskPattern<K> {
-    fn new(layout: Layout<K>, plan: PatternPlan<K>) -> Self {
+    fn new(layout: Layout<K>, mapping: Option<MappingId>, plan: PatternPlan<K>) -> Self {
         let progress = if layout.external {
             let mut expected_outputs = List::default();
             for (output, per) in &layout.outputs {
@@ -741,6 +748,7 @@ impl<K: Clone + PartialEq> TaskPattern<K> {
         };
         let mut pattern = Self {
             layout,
+            mapping,
             root: plan.root,
             ingredients: plan.ingredients,
             progress,
@@ -1164,7 +1172,11 @@ impl<K: Clone + PartialEq> Task<K> {
                 .patterns
                 .into_iter()
                 .map(|(pattern, pattern_plan)| {
-                    TaskPattern::new(repository.layout(pattern).clone(), pattern_plan)
+                    TaskPattern::new(
+                        repository.layout(pattern).clone(),
+                        repository.mapping(pattern),
+                        pattern_plan,
+                    )
                 })
                 .collect(),
             initial_requirements: plan.initial_requirements,
@@ -1184,7 +1196,7 @@ impl<K: Clone + PartialEq> Task<K> {
         &mut self,
         storage: &mut dyn Storage<K>,
         sinks: &mut dyn Sinks<K>,
-        steps: &mut dyn FnMut(&Layout<K>) -> u32,
+        steps: &mut dyn FnMut(&TaskPattern<K>) -> u32,
     ) -> bool {
         match self.state {
             TaskState::Ready => {
@@ -1225,12 +1237,12 @@ impl<K: Clone + PartialEq> Task<K> {
         &mut self,
         storage: &mut dyn Storage<K>,
         sinks: &mut dyn Sinks<K>,
-        steps: &mut dyn FnMut(&Layout<K>) -> u32,
+        steps: &mut dyn FnMut(&TaskPattern<K>) -> u32,
     ) -> bool {
         let mut changed = false;
         let mut index = 0;
         while index < self.patterns.len() {
-            let count = steps(&self.patterns[index].layout);
+            let count = steps(&self.patterns[index]);
             let mut result = Step::Idle;
             for _ in 0..count {
                 match self.patterns[index].step(&mut self.internal, storage, sinks) {

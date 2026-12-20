@@ -367,11 +367,15 @@ impl ProcessingPattern {
                 return None;
             }
         }
+        Self::from_item_fields(&fields)
+    }
+
+    pub(crate) fn from_item_fields(fields: &Compound) -> Option<Self> {
         if fields.get("Processing") != Some(&Value::Byte(1)) {
             return None;
         }
         let pattern = match fields.get("Version") {
-            Some(Value::Int(1)) => Self::from_named_slots(&fields)?,
+            Some(Value::Int(1)) => Self::from_named_slots(fields)?,
             Some(Value::Int(VERSION)) => {
                 if fields.len() != 4 {
                     return None;
