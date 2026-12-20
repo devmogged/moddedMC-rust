@@ -6,6 +6,8 @@ use moddedmc_api::{
     content::{Content, World},
 };
 
+mod standard;
+
 pub(super) enum CurveDisplay {
     Block(i32),
     Item(i32),
@@ -41,6 +43,9 @@ pub(super) fn show(
             continue;
         };
         let segments = geometry.segment_count();
+        let partials = (material == runtime::BASE)
+            .then(|| partial_transforms(origin, curve))
+            .filter(|parts| parts.len() == 3 * segments);
         for i in (0..segments).step_by(2) {
             let (Some(a), Some(b)) = (
                 geometry.segment_t(i),
@@ -52,7 +57,12 @@ pub(super) fn show(
             let Some(display) = chord_display(origin, a, b) else {
                 continue;
             };
-            if let Some(id) = displays.spawn(world, track, &display) {
+            if let Some(parts) = &partials
+                && let Some(id) =
+                    standard::span(world, display, &parts[3 * i..3 * (i + 2).min(segments)])
+            {
+                ids.push(CurveDisplay::Item(id));
+            } else if let Some(id) = displays.spawn(world, track, &display) {
                 ids.push(CurveDisplay::Block(id));
             }
         }

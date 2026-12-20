@@ -14,6 +14,7 @@ cmd execute if loaded -16 150 -14 if loaded 11 150 -14 if loaded -16 150 7 if lo
 expect \bcross_signal_room_loaded$
 cmd fill -16 151 -14 11 157 7 minecraft:air
 cmd fill -16 150 -14 11 150 7 minecraft:stone
+cmd setblock -11 150 -4 minecraft:glowstone
 cmd fill -4 151 1 8 151 1 create:track[shape=xo,turn=false,waterlogged=false]
 cmd fill -12 151 -13 -12 151 -7 create:track[shape=zo,turn=false,waterlogged=false]
 tick 20
@@ -70,6 +71,16 @@ bot Builder await-teleport
 client join
 client wait_resource_pack
 client wait_chunks
+# The sixteen-block approach and the turn are separate. All 23 original
+# half-intervals on this bend share 12 ordinary carriers, rather than 69 entities.
+cmd gamemode spectator TestClient
+client camera {"pos":[-3.5,157,-8.5],"yaw":45,"pitch":40}
+client look_at {"pos":[-8.5,151,-2.5]}
+client-step 12 wait_ticks {"ticks":8}
+client assert_display_mesh {"pos":[-4,151,1],"model":"create:moddedmc/parts/standard_curve/tie","carrier_model":"create:moddedmc/parts/standard_curve/span","count":12,"varying_light":true,"layers":[{"texture":"create:textures/block/standard_track.png","quads":6,"full_bright":false},{"texture":"create:textures/block/standard_track_mip.png","quads":4,"full_bright":false}]}
+client assert_display_mesh {"pos":[-4,151,1],"model":"create:moddedmc/parts/standard_curve/left","carrier_model":"create:moddedmc/parts/standard_curve/span","count":12,"layers":[{"texture":"create:textures/block/standard_track.png","quads":8,"full_bright":false}]}
+client assert_display_mesh {"pos":[-4,151,1],"model":"create:moddedmc/parts/standard_curve/right","carrier_model":"create:moddedmc/parts/standard_curve/span","count":12,"layers":[{"texture":"create:textures/block/standard_track.png","quads":8,"full_bright":false}]}
+client screenshot {"name":"standard-swept-rails-through-the-quarter-turn","hide_hud":true}
 cmd gamemode survival TestClient
 client hotbar_select {"slot":0}
 client camera {"pos":[3.5,151,4.5],"yaw":180,"pitch":35}
