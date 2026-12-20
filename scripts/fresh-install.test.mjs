@@ -98,3 +98,20 @@ test('fresh install smoke still fails when a zero-exit uninstall leaves the app'
   assert.equal(report.checks[0].result, 'FAIL');
   assert.match(report.checks[0].detail, /waiting for files to go/);
 });
+
+test('fresh install smoke reports a missing uninstaller instead of silently skipping it', t => {
+  const report = run(t, 'missing');
+  assert.equal(report.attempted, 0);
+  assert.equal(report.checks.length, 1, 'missing uninstaller must produce a check result');
+  assert.equal(report.checks[0].result, 'FAIL');
+  assert.match(report.checks[0].detail, /uninstall\.exe not installed/);
+});
+
+test('fresh install smoke fails a nonzero uninstall even if the app disappeared', t => {
+  const report = run(t, 'nonzero');
+  assert.equal(report.attempted, 1);
+  assert.equal(report.appExists, false);
+  assert.equal(report.checks.length, 1);
+  assert.equal(report.checks[0].result, 'FAIL', 'removing the app cannot excuse a nonzero exit');
+  assert.match(report.checks[0].detail, /exit code 7/);
+});
