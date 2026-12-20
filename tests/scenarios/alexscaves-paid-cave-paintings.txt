@@ -67,4 +67,3 @@ await-cmd 8 ^Test passed$ && execute if data entity carver Inventory[{Slot:0b,id
 reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop
-
