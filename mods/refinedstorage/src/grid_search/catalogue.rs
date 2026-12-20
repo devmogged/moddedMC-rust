@@ -121,6 +121,13 @@ fn get(id: u64) -> Option<Arc<View>> {
 }
 
 impl View {
+    fn preview_rows(&self) -> u64 {
+        match &self.target {
+            Target::Fluid(grid) if self.typed_fluids => grid.preview_rows,
+            _ => 0,
+        }
+    }
+
     fn valid(&self, api: Runtime, world: World<'_>, player: &Player<'_>, opening: bool) -> bool {
         world.dimension_id() == Some(&self.dimension)
             && moddedmc_api::tick_count() <= self.expires
@@ -191,6 +198,7 @@ pub(crate) fn open(
         target,
     };
     let layout = view.draw(api, world, player)?;
+    let preview = view.preview_rows();
     let searchable = view.searchable();
     let fluids = match &view.target {
         Target::Fluid(_) => true,
@@ -256,6 +264,14 @@ pub(crate) fn open(
                 id,
                 stock_cells,
             );
+            if preview != 0 {
+                moddedmc_api::native_screen::enable_catalogue_preview(
+                    player,
+                    api.matrix_kind,
+                    id,
+                    preview,
+                );
+            }
         }
     }
     OPENING.set(previous);
@@ -353,12 +369,23 @@ fn redraw(
     ) {
         return None;
     }
-    let mut views = VIEWS.lock().ok()?;
-    let current = views.get_mut(&inventory)?;
-    if !Arc::ptr_eq(current, &view) {
-        return None;
+    let preview = edited.preview_rows();
+    {
+        let mut views = VIEWS.lock().ok()?;
+        let current = views.get_mut(&inventory)?;
+        if !Arc::ptr_eq(current, &view) {
+            return None;
+        }
+        *current = Arc::new(edited);
     }
-    *current = Arc::new(edited);
+    if preview != view.preview_rows() {
+        moddedmc_api::native_screen::enable_catalogue_preview(
+            player,
+            api.matrix_kind,
+            inventory,
+            preview,
+        );
+    }
     Some(())
 }
 
@@ -464,6 +491,21 @@ pub(super) fn catalogue_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
             match &view.target {
                 Target::Fluid(grid) => grid.shift_container(api, ctx),
                 Target::Portable(grid) => grid.shift_container(api, ctx),
+            }
+        } else if ctx.button == moddedmc_api::abi::MENU_CATALOGUE_PREVIEW {
+            if view.typed_fluids
+                && ctx.kind == GhostClickKind::Pickup
+                && ctx.cursor.is_none()
+                && let (Target::Fluid(grid), Some(slot)) = (&view.target, ctx.slot)
+            {
+                let action = Action {
+                    player: ctx.player,
+                    world: ctx.world,
+                    inventory: ctx.inventory,
+                    tag: 0,
+                    quick_move: false,
+                };
+                grid.preview_row(api, &action, slot);
             }
         } else if view.typed_fluids
             && matches!(ctx.kind, GhostClickKind::Pickup | GhostClickKind::QuickMove)

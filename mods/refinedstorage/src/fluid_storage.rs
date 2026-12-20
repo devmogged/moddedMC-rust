@@ -829,6 +829,7 @@ pub(crate) struct Grid {
     state: u32,
     opened: crate::Opened,
     records: Vec<Record>,
+    pub(super) preview_rows: u64,
 }
 
 /// Actual installed processing outputs; buckets stay distinct item outputs.
@@ -1030,6 +1031,7 @@ pub fn show(api: Runtime, ctx: &Action<'_>, site: Pos, opened: crate::Opened, qu
         state: snapshot.state,
         opened,
         records: Vec::new(),
+        preview_rows: 0,
     };
     let _ = catalogue::open(api, ctx.world, &ctx.player, Target::Fluid(grid), 0, query);
 }
@@ -1064,6 +1066,7 @@ impl Grid {
         if self.depleted(player, world.dimension_id()?) {
             let (empty, mut layout) = page.select(Vec::new(), EXTRACT);
             self.records = empty;
+            self.preview_rows = 0;
             layout.title = self.opened.label().to_owned();
             return Some(layout);
         }
@@ -1094,6 +1097,13 @@ impl Grid {
             &craftable,
         );
         let (shown, mut layout) = page.select(records, EXTRACT);
+        self.preview_rows = shown.iter().enumerate().fold(0, |mask, (n, record)| {
+            if craftable.contains(&record.resource) {
+                mask | (1 << n)
+            } else {
+                mask
+            }
+        });
         self.records = shown;
         for (i, record) in self.records.iter().enumerate() {
             layout.slots[i] = record.icon();
@@ -1246,6 +1256,15 @@ impl Grid {
             ..*ctx
         };
         self.action_with(api, &action, page, dimension, mode);
+    }
+
+    pub(super) fn preview_row(&self, api: Runtime, ctx: &Action<'_>, slot: usize) {
+        if slot < catalogue::CAPACITY
+            && self.preview_rows & (1 << slot) != 0
+            && let Some(record) = self.records.get(slot)
+        {
+            self.preview_fluid(api, ctx, record);
+        }
     }
 
     fn preview_fluid(&self, api: Runtime, ctx: &Action<'_>, shown: &Record) {

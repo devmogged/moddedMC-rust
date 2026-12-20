@@ -10538,6 +10538,8 @@ pub const MENU_CATALOGUE_WHEEL_TO_CURSOR: i32 = 5;
 /// Left deposits the whole offered resource; right requests the single-resource mode.
 pub const MENU_CATALOGUE_INSERT_ENTIRE: i32 = 6;
 pub const MENU_CATALOGUE_INSERT_SINGLE: i32 = 7;
+/// Empty-cursor request to preview the selected displayed craftable resource, never to start a task.
+pub const MENU_CATALOGUE_PREVIEW: i32 = 8;
 pub const MENU_GHOST_DRAG: u8 = 2;
 
 #[repr(C)]
@@ -12377,6 +12379,14 @@ pub struct NativeScreenSearchV3 {
     pub v2: NativeScreenSearchV2,
     pub register_catalogue_insert: unsafe extern "C" fn(Reg, u64) -> i32,
     pub enable_catalogue_insert: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+}
+
+/// V4 enrolls a subset of the existing physical result rows for a read-only crafting preview.
+#[repr(C)]
+pub struct NativeScreenSearchV4 {
+    pub v3: NativeScreenSearchV3,
+    pub register_catalogue_preview: unsafe extern "C" fn(Reg, u64) -> i32,
+    pub enable_catalogue_preview: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
 }
 
 pub const NATIVE_SCREEN_TEXT: &str = "moddedmc:native_screen_text";

@@ -798,6 +798,7 @@ impl Mod for RefinedStorage {
         let registered_wheel =
             moddedmc_api::native_screen::register_catalogue_wheel(reg, matrix_kind)?;
         moddedmc_api::native_screen::register_catalogue_insert(reg, matrix_kind)?;
+        moddedmc_api::native_screen::register_catalogue_preview(reg, matrix_kind)?;
         early.interaction.on_use_block(reg, used)?;
         early
             .interaction
