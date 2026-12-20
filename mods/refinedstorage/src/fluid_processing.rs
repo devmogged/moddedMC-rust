@@ -331,6 +331,20 @@ impl Machines<'_, '_> {
             let after = interface::Interface::plan_processing_batch(&before.nbt, inputs)?;
             return Some(Staged::Interface(Cell { pos, before, after }));
         }
+        // A registered, single-cell sided storage can receive more than one
+        // item kind in a single transaction; never publish a successful prefix.
+        if inputs.iter().all(|(resource, _)| resource.item().is_some())
+            && let Some(before) = world.entity_snapshot(pos)
+        {
+            let endpoint = crate::transfer::Endpoint { pos, face: side };
+            let slots = crate::item_exchange::ExternalSlots::open_readonly(api, world, endpoint)?;
+            let empty_lock = lock == autocrafting::LockMode::UntilConnectedMachineIsEmpty;
+            if empty_lock && crate::machine_empty(api, world, root) != Some(true) {
+                return None;
+            }
+            let after = slots.machine_batch(api, &before, inputs, empty_lock)?;
+            return Some(Staged::Storage(Cell { pos, before, after }));
+        }
         // An item-only step is still part of a measured task when another
         // recipe supplies its ingredient. Do not route that paid return to a
         // disk or pay it in part if an ordinary native machine cannot accept it.

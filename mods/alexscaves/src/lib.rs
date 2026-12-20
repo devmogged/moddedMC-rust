@@ -377,6 +377,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     discovery::tick(world);
     diving_helmet::tick(world);
     submarine_assembly::on_changes(world, events);
+    licowitch::crucible::tick(world, events);
 }
 
 fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
