@@ -203,6 +203,34 @@ mod tests {
     }
 
     #[test]
+    fn near_excursion_pauses_a_partly_spent_home_return() {
+        let home = [-3.5, 164.0, -3.5];
+        let near = outside_home_range([10.5, 164.0, -3.5], home);
+        let far = outside_home_range([12.5, 164.0, -3.5], home);
+        assert!(!near);
+        assert!(far);
+
+        let mut timer = HomeReturn::default();
+        for _ in 0..260 {
+            assert!(!timer.tick(false, near));
+        }
+        for _ in 0..30 {
+            assert!(!timer.tick(false, far));
+        }
+        assert_eq!(timer.remaining, 70);
+        for _ in 0..25 {
+            assert!(!timer.tick(false, near));
+        }
+        assert_eq!(timer.remaining, 70);
+        for _ in 0..69 {
+            assert!(!timer.tick(false, far));
+        }
+        assert_eq!(timer.remaining, 1);
+        assert!(timer.tick(false, far));
+        assert_eq!(timer.remaining, 100);
+    }
+
+    #[test]
     fn recorded_block_keeps_signed_coordinates_and_exact_distance_boundary() {
         let block = [-16, 164, 31];
         let encoded = fastnbt::to_bytes(&HashMap::from([("pos", block)])).unwrap();
