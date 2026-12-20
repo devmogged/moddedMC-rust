@@ -211,7 +211,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void`, `on_tick_below`, `on_item_tick` |
 | [moddedmc:ground_item_cells](#ground-item-pickup-across-cells-moddedmcground_item_cells-v1) | v1, v2 | `compare_contact` |
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
-| [moddedmc:guarded_archive_transfer](#guarded-native-archive-transfers-moddedmcguarded_archive_transfer-v1) | v1 | `compare` |
+| [moddedmc:guarded_archive_transfer](#guarded-native-archive-transfers-moddedmcguarded_archive_transfer-v1--v2) | v1, v2 | `compare_pair` |
 | [moddedmc:guarded_item_debit](#guarded-native-item-consumption-moddedmcguarded_item_debit-v1) | v1 | `compare` |
 | [moddedmc:hotbar_placement](#hotbar-placement-moddedmchotbar_placement) | v1 | `is_block_item`, `place` |
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks`, `on_entity_block_placement`, `on_player_mined_loot`, `capture_mob`, `exchange_at_use_ray`, `capture_target_mob`, `restore_held_mob`, `block_use_hand_side`, `block_use_allowed`, `entity_use_hit` |
@@ -1600,11 +1600,13 @@ Commit one exact ground item debit, an initialized archive change and 1 to 8 dis
 
 Version 2 adds `compare_contact` with the same arguments. Use `stacks::require_ground_item_contact()` only after checking physical contact with the collecting block. This path admits the never-pickup delay and preserves it on any remainder. Remote collection still uses the v1 operation, which rejects that delay.
 
-### Guarded native archive transfers (`moddedmc:guarded_archive_transfer` v1)
+### Guarded native archive transfers (`moddedmc:guarded_archive_transfer` v1 / v2)
 
 Use `containers::require_guarded_archive_transfer()` for a placed inventory whose contents live in saved data. `compare_at` journals one exact native slot change and one changed archive together. The loaded carrier must match its state, incarnation and complete NBT and stays unchanged. The caller accounts for the moved stack in the archive and supplies the complete slot preimage (empty bytes for an empty slot). Set `insert` to credit the native slot, or clear it to debit the slot. Native inventory and side rules match mixed item transfer v3.
 
 Use the journaled hopper callback for hopper and dropper requests. A successful call settles both ends. Stale, unavailable or duplicate participants, invalid stacks, unchanged archives and nested external checkpoints reject before either end changes. Recovery replays the slot and archive together.
+
+The optional v2 `compare_carrier_at` additionally accepts a reciprocal right/left pair of the same registered content block. Supply its canonical right half first and the physical left second, including each full before-image and incarnation. Both cells must still be loaded, have the same profile and facing, and belong to the module holding the existing archive key. Their waterlogged properties may differ. The native inventory still accounts for one ordinary stack delta, the archive changes once, and neither guard is written. A v1 Host refuses the two-guard case; it remains valid for ordinary one-cell transfers. This is not a generic write to two blocks or an item-destruction operation.
 
 ### Guarded native item consumption (`moddedmc:guarded_item_debit` v1)
 
