@@ -442,12 +442,40 @@ def material_rows(methods, owner, requested, namespace=None):
         rows[name] = blocks.material([donor, sub, *changes], {}, "material_only")
     return rows
 
-def material_specs(jar, policy, expected):
+def release_methods(release, archive):
+    """Bounded access to the pinned registration owner and its actual method dependencies."""
     import hashlib
     import struct
-    import zipfile
     from port_items import Registrations, method_groups
-    from port_jar import MAX_MEMBER, Release
+    from port_jar import MAX_MEMBER
+
+    class Methods(dict):
+        loaded = set()
+
+        def get(self, key, fallback=None):
+            owner = key[0]
+            if owner not in self.loaded:
+                path = owner + ".class"
+                if len(self.loaded) >= 64 or ("class",path) not in release.hashes:
+                    raise ValueError("missing release-local registration class: " + owner)
+                info = archive.getinfo(path)
+                if info.file_size > MAX_MEMBER:
+                    raise ValueError("oversized registration class")
+                raw = archive.read(info)
+                if hashlib.sha256(raw).hexdigest() != release.hashes["class",path]:
+                    raise ValueError("registration class changed")
+                reg = Registrations()
+                reg.classes.extend(struct.pack(">I",len(raw))+raw)
+                self.update(next(method_groups([reg],"--tables")))
+                self.loaded.add(owner)
+            return super().get(key, fallback)
+
+    return Methods()
+
+
+def material_specs(jar, policy, expected):
+    import zipfile
+    from port_jar import Release
 
     if (not isinstance(policy, dict) or policy.keys() != {"namespace","owner","blocks"}
             or not isinstance(policy["namespace"], str) or not re.fullmatch(r"[a-z0-9_]+",policy["namespace"])
@@ -464,28 +492,7 @@ def material_specs(jar, policy, expected):
     ):
         raise ValueError("material namespace or released blockstate is missing")
     with zipfile.ZipFile(jar) as archive:
-        class Methods(dict):
-            loaded = set()
-
-            def get(self, key, fallback=None):
-                owner = key[0]
-                if owner not in self.loaded:
-                    path = owner + ".class"
-                    if len(self.loaded) >= 64 or ("class",path) not in release.hashes:
-                        raise ValueError("missing release-local material class: " + owner)
-                    info = archive.getinfo(path)
-                    if info.file_size > MAX_MEMBER:
-                        raise ValueError("oversized material registration class")
-                    raw = archive.read(info)
-                    if hashlib.sha256(raw).hexdigest() != release.hashes["class",path]:
-                        raise ValueError("material registration class changed")
-                    reg = Registrations()
-                    reg.classes.extend(struct.pack(">I",len(raw))+raw)
-                    self.update(next(method_groups([reg],"--tables")))
-                    self.loaded.add(owner)
-                return super().get(key, fallback)
-
-        return material_rows(Methods(),policy["owner"],policy["blocks"],policy["namespace"])
+        return material_rows(release_methods(release, archive),policy["owner"],policy["blocks"],policy["namespace"])
 
 
 def material_module(jar, policy, expected):
@@ -501,3 +508,84 @@ def material_module(jar, policy, expected):
                   repr(float(row["resistance"])),str(row["tool"]).lower(),q(row["sound"]))
         lines.append("    MaterialProfile::new("+", ".join(fields)+"),")
     return ("\n".join([*lines, "];", ""])).encode()
+
+
+def constant_burn(name, formulas, fields, signature, pending=()):
+    if name in pending or len(pending)>16:
+        raise ValueError("cyclic or overly nested fuel")
+    ops=formulas[name]
+    if len(ops)==3 and ops[:1]==[("INSTANCE",)] and ops[1][0]=="INT" and ops[-1]==("IRETURN",):
+        value=int(ops[1][1])
+    elif (len(ops)==10 and ops[0]==("INSTANCE",) and ops[1][0]=="GETSTATIC"
+          and ops[1][1:] in fields and ops[1][-1]=="L"+ENTRY+";" and ops[7][0]=="INT"):
+        child,klass=fields[ops[1][1:]]
+        if (ops[2:7]!=[("INVOKEVIRTUAL",ENTRY,"get","()Ljava/lang/Object;"),("CHECKCAST",klass),
+                       ("LOAD","1"),("LOAD","2"),("INVOKEVIRTUAL",klass,"getBurnTime",signature)]
+                or ops[-2:]!=[("IMUL",),("IRETURN",)]):
+            raise ValueError("review delegated fuel arguments: "+name)
+        value=constant_burn(child, formulas, fields, signature, (*pending, name)) * int(ops[7][1])
+    else:
+        raise ValueError("non-constant or recipe-dependent furnace fuel: "+name)
+    if not 1 <= value <= 2**31-1:
+        raise ValueError("invalid or overflowing furnace fuel")
+    return value
+
+
+def item_burn_times(release, namespace, owners):
+    """Resolve ordinary Registrate item factories, and block items that delegate to one of them."""
+    import zipfile
+
+    if (not isinstance(owners, dict) or not 1 <= len(owners) <= 128
+            or any(not isinstance(name,str) or not re.fullmatch("[a-z][a-z0-9_]*", name)
+                   or not isinstance(owner,str) or not re.fullmatch("[A-Za-z0-9_$/]+", owner)
+                   for name,owner in owners.items())):
+        raise ValueError("expected reviewed registry owners")
+    props = "Lnet/minecraft/world/item/Item$Properties;"
+    block = "Lnet/minecraft/world/level/block/Block;"
+    signature = "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/crafting/RecipeType;)I"
+    with zipfile.ZipFile(release.source_path) as jar:
+        methods = release_methods(release, jar)
+        fields, formulas = {}, {}
+        for name, owner in owners.items():
+            init = methods.get((owner,"<clinit>","()V"),[])
+            starts = [i for i,v in enumerate(init) if v == ("STRING",name)]
+            if len(starts) != 1 or starts[0] < 1:
+                raise ValueError("missing or ambiguous fuel registration: "+name)
+            i = starts[0]
+            end = next((k for k in range(i+1,min(i+128,len(init))) if init[k][0]=="PUTSTATIC"),None)
+            holder = init[i-1]
+            if (end is None or holder[:1]!=("GETSTATIC",) or holder[-1]!="L"+REGISTRATE+";"
+                    or init[end][1]!=owner or init.count(init[end]) != 1):
+                raise ValueError("review fuel registry: "+name)
+            registry = methods.get((holder[1],"<clinit>","()V"),[])
+            normalized=[("CHECKCAST",) if v[0]=="CHECKCAST" else ("FACTORY",*v[4:]) if v[0]=="LAMBDA" else v
+                        for v in registry]
+            if registry.count(("PUTSTATIC",*holder[1:]))!=1 or registries([normalized]).get(holder[1:])!=namespace:
+                raise ValueError("fuel registry namespace mismatch: "+name)
+            chain = init[i+1:end]
+            if len(chain)==3 and chain[1:]==[ITEM,REGISTER] and init[end][3]=="L"+ENTRY+";":
+                factory = chain[0]
+                expected=("()L"+API+"/util/nullness/NonNullFunction;", "("+props+")V")
+            else:
+                creator = ("INVOKEVIRTUAL",REGISTRATE,"block",f"(Ljava/lang/String;L{API}/util/nullness/NonNullFunction;)L{BLOCK_BUILDER};")
+                apply_item = ("INVOKEVIRTUAL",BLOCK_BUILDER,"item",f"(L{API}/util/nullness/NonNullBiFunction;)L{BUILDER};")
+                tail = [apply_item,("INVOKESTATIC","com/simibubi/create/foundation/data/ModelGen","customItemModel",
+                                    f"()L{API}/util/nullness/NonNullFunction;"),
+                        ("INVOKEVIRTUAL",BUILDER,"transform",f"(L{API}/util/nullness/NonNullFunction;)L{API}/builders/Builder;"),
+                        ("CHECKCAST",BLOCK_BUILDER),BLOCK_REGISTER]
+                if (len(chain)<8 or chain[1]!=creator or chain[-5:]!=tail or init[end][3]!=BLOCK_ENTRY
+                        or chain.count(apply_item)!=1 or any(v[0] not in {"LAMBDA","INVOKEVIRTUAL","INVOKESTATIC"}
+                            or v[0]=="INVOKEVIRTUAL" and (v[1]!=BLOCK_BUILDER or v[2] not in {"initialProperties","properties","blockstate"})
+                            or v[0]=="INVOKESTATIC" and not v[-1].endswith("/NonNullBiConsumer;")
+                            for v in chain[2:-6])):
+                    raise ValueError("review registered block item fuel: "+name)
+                factory = chain[-6]
+                expected=("()L"+API+"/util/nullness/NonNullBiFunction;", "("+block+props+")V")
+            if (len(factory)!=7 or factory[:4]!=("LAMBDA","apply",expected[0],"CONSTRUCTOR")
+                    or factory[-2:]!=("<init>",expected[1])):
+                raise ValueError("review stored fuel factory: "+name)
+            klass=factory[4]
+            fields[init[end][1:]]=(name,klass)
+            formulas[name]=methods.get((klass,"getBurnTime",signature),[])
+
+        return {namespace+":"+name:constant_burn(name, formulas, fields, signature) for name in owners}
