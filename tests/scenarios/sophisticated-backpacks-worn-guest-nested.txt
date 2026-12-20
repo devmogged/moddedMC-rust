@@ -201,12 +201,30 @@ cmd item replace entity guest hotbar.3 with minecraft:netherite_upgrade_smithing
 cmd item replace entity guest hotbar.4 with minecraft:diamond_boots[minecraft:custom_name="Child trail boots"]
 cmd item replace entity guest hotbar.5 with minecraft:netherite_ingot
 bot expect inventory-within 8 slot 9 minecraft:paper 1
+bot expect inventory-within 8 slot 84 minecraft:netherite_upgrade_smithing_template 1
+await 10 expect inventory ok slot 84 netherite_upgrade_smithing_template 1
 bot inventory-click 84 left
+bot expect inventory-within 8 cursor minecraft:netherite_upgrade_smithing_template 1
+await 10 expect inventory ok cursor netherite_upgrade_smithing_template 1
 bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 minecraft:netherite_upgrade_smithing_template 1
+await 10 expect inventory ok slot 0 netherite_upgrade_smithing_template 1
+bot expect inventory-within 8 slot 85 minecraft:diamond_boots 1
+await 10 expect inventory ok slot 85 diamond_boots 1
 bot inventory-click 85 left
+bot expect inventory-within 8 cursor minecraft:diamond_boots 1
+await 10 expect inventory ok cursor diamond_boots 1
 bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 minecraft:diamond_boots 1
+await 10 expect inventory ok slot 1 diamond_boots 1
+bot expect inventory-within 8 slot 86 minecraft:netherite_ingot 1
+await 10 expect inventory ok slot 86 netherite_ingot 1
 bot inventory-click 86 left
+bot expect inventory-within 8 cursor minecraft:netherite_ingot 1
+await 10 expect inventory ok cursor netherite_ingot 1
 bot inventory-click 2 left
+bot expect inventory-within 8 slot 2 minecraft:netherite_ingot 1
+await 10 expect inventory ok slot 2 netherite_ingot 1
 bot expect inventory-within 8 slot 4 minecraft:netherite_boots 1
 bot inventory-click 4 left
 bot expect inventory-within 8 cursor minecraft:netherite_boots 1
@@ -271,8 +289,12 @@ bot inventory-click 86 left
 await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:1}] unless data entity guest Inventory[{id:"minecraft:raw_gold"}] unless data entity guest Inventory[{id:"minecraft:coal"}]
 await-cmd 12 guest has 1 experience points && experience query guest points
 await-cmd 8 wearer has 0 experience points && experience query wearer points
+wait 0.5
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
+await 10 expect inventory ok slot 45 arrow 1
 bot inventory-click 45 left
 bot expect inventory-within 8 slot 10 minecraft:furnace 1
+await 10 expect inventory ok slot 10 furnace 1
 bot inventory-click 0 shift-left
 await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{NestedCook:1}}}]
 bot inventory-click 45 left
