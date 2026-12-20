@@ -145,6 +145,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Idle Licowitch use of a Conversion Crucible: find and remember a suitable crucible, enter witch mode, and toss and process actual ingredients.
 - [ ] Magnetic Caves creatures and their AI
 - [ ] Grounded natural spawns in Magnetic and Toxic Caves
+- [ ] Brainiac Toxic Caves combat: visible-quarry tongue extension, retraction and pull; ground pursuit and released bite/smash timing, damage, knockback and Irradiated.
+- [ ] Brainiac barrel lifecycle: find and carry a real waste drum, drink it at low health, throw it at eligible quarry, and drop the original carried-barrel result where appropriate.
+- [ ] Toxic Caves encounter advancements: carry Uranium, defeat a Nucleeper, carry an Uranium Rod, then defeat the registered Brainiac under the original parent chain.
+- [ ] Boundroid and Winch: link the original paired actors, latch and move beneath the ceiling, reel the head and slam a visible quarry, and route eligible Winch damage to the head. The current native Shulker carrier resets velocity and attachment independently of its replaced goals; an unchanged carrier cannot demonstrate this movement.
 - [ ] Tremorzilla and the other boss creatures
 - [ ] Client parity: models, animations, sounds, particles. The [dynamic sign trial](PORT-IMPORT.md#check-dynamic-signs) checks both woods and all four mounts. The 26.3 client exercised both Pewen editors.
 - [ ] Drivable Submarine: underwater steering and floodlight, with Diving Helmet reserve refreshing for submerged passengers.
