@@ -736,6 +736,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] The Processing Pattern Grid exposes all 81 released input positions and 81 output positions when authoring larger recipes.
   A Survival player authored both final positions and retained them after restart; a stock Java player encoded a mixed recipe past position nine and completed it with the real machine.
 - [ ] Putting an already encoded Processing Pattern into the Pattern Grid’s output slot restores its positioned inputs, outputs and allowed ingredient alternatives for editing; the physical pattern remains in that slot until removed.
+- [ ] Newly encoded Pattern items receive distinct original mapping identities, including when the same recipe is encoded twice.
 - [ ] Processing Patterns accept measured fluid inputs and component-sensitive fluid outputs for machine autocrafting without treating their ghost samples as bucket items.
 - [x] [Two Never-lock external Processing Patterns share a typed fluid intermediate](../tests/client/refinedstorage/typed-processing-chain.txt) even with a full disk. The west machine and pending receipt survive restart; [the player returns exactly one final bucket](../tests/scenarios/refinedstorage-typed-processing-chain.txt) without storing the intermediate.
 - [x] An external Processing Pattern with an item input and both item and fluid outputs credits newly returned amounts of both before unlocking, even when the player requested the item.
