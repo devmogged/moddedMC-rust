@@ -107,6 +107,7 @@ mod tremorsaurus_hunt;
 mod tripodfish_perch;
 mod underzealot;
 mod vessels;
+mod vesper;
 mod watcher;
 mod wood_fixtures;
 mod workstations;
