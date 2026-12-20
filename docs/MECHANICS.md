@@ -382,6 +382,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [native two-bogey case](../tests/scenarios/ws3-train-assembly.txt) keeps both sizes through restart and removes the mounted wheels when the train is disassembled. The [stock Java case](../tests/client/create-standard-bogey-running-gear.txt) pays for both bogeys, sees the exact wheel meshes and large drive linkage on the rails, then drives past the station. The small axle changes its phase and the large wheel visibly interpolates between client ticks.
 - [ ] Each standard bogey pivots and pitches independently as its own wheel points follow curves and grades.
 - [ ] The large standard bogey drive belt scrolls with the wheels.
+- [ ] Standard Andesite railway curves show the original ties and continuous left and right rail segments following the bend or grade.
+  Create 6.0.10 supplies separate tie and rail meshes. The native base material still stretches straight track carriers; a stock side view of the four-block grade shows gaps between the ties.
 - [x] A Cart Assembler installs onto a supported straight rail, retaining the rail's type and axis and copying a Controller Rail's direction. Slopes and bare blocks refuse the item without charging it.
   The [cold native case](../tests/scenarios/create-cart-assembler-installation.txt) installs a paid Detector Rail shell, rejects stone and an ascending rail, and retains a restored Controller Rail's orientation after restart.
 - [x] A stationary Cart Assembler can exchange its rail, change orientation with a Wrench, follow neighboring redstone, and return its shell while leaving the installed rail in place on sneak-wrench.
