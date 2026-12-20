@@ -10,6 +10,9 @@ use std::{
     collections::{BinaryHeap, HashMap, HashSet},
 };
 
+use super::carriage::Train;
+use moddedmc_api::content::{Content, World};
+
 type Edge<'a> = (&'a TrackNodeLocation, &'a TrackNodeLocation);
 type Price<'a> = dyn Fn(&TrackEdge, f64, f64, &mut u16) -> f64 + 'a;
 type Queue<'a> = BinaryHeap<Reverse<(u64, Edge<'a>)>>;
@@ -17,7 +20,6 @@ type Queue<'a> = BinaryHeap<Reverse<(u64, Edge<'a>)>>;
 pub(super) struct Arrival {
     pub dest: usize,
     pub path: Vec<(TrackNodeLocation, TrackNodeLocation)>,
-    #[cfg(test)]
     pub cost: f64,
 }
 
@@ -108,7 +110,6 @@ impl<'g> Frontier<'g> {
         path.reverse();
         Some(Arrival {
             dest: choice.dest,
-            #[cfg(test)]
             cost: choice.cost,
             path: path
                 .into_iter()
@@ -118,9 +119,64 @@ impl<'g> Frontier<'g> {
     }
 }
 
+/// A rearward service may only start from the true trailing wheel when an
+/// original directional conductor is present. Existing forward-only tickets
+/// retain their established admission when no directional crew is modeled.
+pub(super) fn for_train<'g>(
+    world: World<'_>,
+    content: Content,
+    train: &Train,
+    graph: &'g TrackGraph,
+    targets: &[(&'g TrackEdge, f64)],
+    remaining: u16,
+    price: &Price<'_>,
+) -> Option<(Arrival, bool)> {
+    let [front, rear] = train.staffed_cabs(world);
+    let gauges = train.pathfinding_gauges();
+    let search = |backwards: bool| {
+        let start = train.end_wheel(!backwards)?.directed(graph, backwards)?;
+        nearest_from(
+            graph,
+            start,
+            targets,
+            |edge| super::runtime::permits_pathfinding(content, &edge.material, gauges),
+            remaining,
+            price,
+        )
+    };
+    let forward = (front || !rear).then(|| search(false)).flatten();
+    let reverse = rear.then(|| search(true)).flatten();
+    match (forward, reverse) {
+        (Some(f), Some(r)) if f.cost < r.cost => Some((f, false)),
+        (_, Some(r)) => Some((r, true)),
+        (Some(f), None) => Some((f, false)),
+        (None, None) => None,
+    }
+}
+
 pub(super) fn nearest<'g>(
     graph: &'g TrackGraph,
     start: &TravellingPoint,
+    candidates: &[(&'g TrackEdge, f64)],
+    permitted: impl Fn(&&TrackEdge) -> bool + Copy,
+    remaining: u16,
+    price: &Price<'_>,
+) -> Option<Arrival> {
+    nearest_from(
+        graph,
+        start.directed(graph, false)?,
+        candidates,
+        permitted,
+        remaining,
+        price,
+    )
+}
+
+/// Search in the orientation of the actual leading (or reversed trailing)
+/// wheel. Signal boxes and turn costs see this same directed edge.
+pub(super) fn nearest_from<'g>(
+    graph: &'g TrackGraph,
+    (edge, offset): (&'g TrackEdge, f64),
     candidates: &[(&'g TrackEdge, f64)],
     permitted: impl Fn(&&TrackEdge) -> bool + Copy,
     remaining: u16,
@@ -146,9 +202,8 @@ pub(super) fn nearest<'g>(
         queue: BinaryHeap::new(),
         reached: HashMap::new(),
     };
-    let edge = start.edge(graph)?;
     let initial = (&edge.from, &edge.to);
-    let paid = frontier.traverse(edge, start.offset(), 0.0, None, price);
+    let paid = frontier.traverse(edge, offset, 0.0, None, price);
     frontier.expand(graph, edge, paid, None, permitted, price);
     while let Some(Reverse((cost, key))) = frontier.queue.pop() {
         let cost = f64::from_bits(cost);
