@@ -27,6 +27,19 @@ await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1035.5 216.5 1031.5 
 cmd kill @e[tag=light_breaker]
 cmd setblock 1040 216 1031 minecraft:air
 cmd fill 1038 216 1025 1038 220 1038 minecraft:air
+# The earlier eligible target is fully occluded. The released goal rejects
+# that whole attempt rather than choosing a different visible farther lamp.
+cmd fill 1032 216 1030 1034 218 1032 minecraft:smooth_stone
+cmd setblock 1033 216 1031 minecraft:torch
+cmd setblock 1030 216 1036 minecraft:torch
+cmd summon alexscaves:underzealot 1030.5 216 1031.5 {NoAI:1b,PersistenceRequired:1b,Tags:["first_blocked_light"]}
+cmd data merge entity @e[tag=first_blocked_light,limit=1] {NoAI:0b}
+wait 4
+await-cmd 5 ^Test passed$ && execute if entity @e[tag=first_blocked_light] if block 1033 216 1031 minecraft:torch
+await-cmd 5 ^Test passed$ && execute if block 1030 216 1036 minecraft:torch
+cmd kill @e[tag=first_blocked_light]
+cmd setblock 1030 216 1036 minecraft:air
+cmd fill 1032 216 1030 1034 218 1032 minecraft:air
 cmd fill 1026 218 1027 1052 218 1037 minecraft:smooth_stone
 cmd setblock 1041 219 1031 minecraft:campfire[lit=true]
 cmd setblock 1047 219 1035 minecraft:campfire[lit=false]
