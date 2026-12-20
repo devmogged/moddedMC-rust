@@ -830,7 +830,7 @@ fn service_quote(
             if install {
                 Some((
                     vec![(item.into(), prices[index])],
-                    upgrade_times(config.ship_upgrade_time_modifier)[index].max(20),
+                    upgrade_times(config.ship_upgrade_time_modifier)[index],
                     None,
                 ))
             } else {
@@ -2121,10 +2121,10 @@ fn upgrade_costs(kind: usize, modifier: f64) -> Option<[u32; 3]> {
     .map(|costs| costs.map(|base| ((f64::from(base) * (modifier / 100.)).round() as u32).max(1)))
 }
 
-// ShipUpgrade.java:23,35,47,106-118: installation times in ticks, rounded
-// after applying the configured percentage. Zero-time installation is valid.
+// ShipUpgrade.java:23,35,47,106-118 supplies the scaled base times.
+// The paid dockyard queue applies a 20-tick floor; quote that same duration.
 fn upgrade_times(modifier: f64) -> [u32; 3] {
-    [900, 600, 600].map(|ticks| (f64::from(ticks) * (modifier / 100.)).round() as u32)
+    [900, 600, 600].map(|ticks| ((f64::from(ticks) * (modifier / 100.)).round() as u32).max(20))
 }
 
 // ShipUpgrade.java:115-118,148-151: removal scales one third of the
