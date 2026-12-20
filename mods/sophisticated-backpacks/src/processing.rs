@@ -205,7 +205,7 @@ mod crafting_component_tests {
     }
 
     #[test]
-    fn only_the_anvil_base_accepts_ordinary_metadata() {
+    fn only_the_anvil_inputs_accept_ordinary_metadata() {
         let raw = |key: &str| {
             input(
                 "minecraft:feather",
@@ -215,7 +215,8 @@ mod crafting_component_tests {
         };
         let marked = raw("camp:note");
         assert!(anvil_input(0, &marked));
-        assert!(!anvil_input(1, &marked));
+        assert!(anvil_input(1, &marked));
+        assert!(!anvil_input(2, &marked));
         assert!(!safe_stack(&marked));
         for key in ["moddedmc:data", "pumpkin:portable_block_entity"] {
             assert!(!anvil_input(0, &raw(key)));
@@ -2309,13 +2310,14 @@ pub(super) fn safe_stack(raw: &[u8]) -> bool {
     processing_stack(raw, false)
 }
 
-/// Only the Anvil's base slot admits a native item's inert user data. The
-/// addition is a consumable and all other processing retains its old policy.
+/// The released slots delegate to the native AnvilMenu. Inert custom data
+/// stays on the base and on any unspent material. Other processing keeps its
+/// stricter recipe policy.
 pub(super) fn anvil_input(slot: usize, raw: &[u8]) -> bool {
-    slot < 2 && processing_stack(raw, slot == 0)
+    slot < 2 && processing_stack(raw, true)
 }
 
-fn processing_stack(raw: &[u8], anvil_base: bool) -> bool {
+fn processing_stack(raw: &[u8], anvil_item: bool) -> bool {
     let Some(fields) = stack_fields(raw) else {
         return false;
     };
@@ -2339,7 +2341,7 @@ fn processing_stack(raw: &[u8], anvil_base: bool) -> bool {
                         | "minecraft:charged_projectiles"
                 )
                 && (key != "minecraft:custom_data"
-                    || matches!(value, Value::Compound(data) if data.is_empty() || anvil_base && data.keys().all(|k| !k.starts_with("moddedmc:") && !k.starts_with("pumpkin:"))))
+                    || matches!(value, Value::Compound(data) if data.is_empty() || anvil_item && data.keys().all(|k| !k.starts_with("moddedmc:") && !k.starts_with("pumpkin:"))))
         }),
         _ => false,
     }
