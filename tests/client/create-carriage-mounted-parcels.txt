@@ -122,12 +122,23 @@ cmd item replace block 0 153 3 container.6 with minecraft:cobblestone 64
 cmd item replace block 0 153 3 container.7 with minecraft:cobblestone 64
 cmd item replace block 0 153 3 container.8 with minecraft:cobblestone 64
 cmd item replace entity TestClient hotbar.0 with create:schedule
+client hotbar_select {"slot":0}
+cmd tp TestClient -5.5 151 3.5 180 35
+tick 10
 client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
 client look_at {"pos":[-5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,1]}
 client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
+cmd tp TestClient 5.5 151 3.5 180 35
+tick 10
 client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
 client look_at {"pos":[5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
 client-step 8 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b,id:"create:schedule"}]
+expect ^Test passed$
 tick 260
 cmd station -6 151 1
 expect Docked Carriages=1 WheelPoints=2 Schedule complete$
