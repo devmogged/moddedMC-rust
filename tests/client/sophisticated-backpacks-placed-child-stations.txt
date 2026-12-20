@@ -118,7 +118,7 @@ tick 15
 bot Builder input none
 cmd execute if block 7 150 6 sophisticatedbackpacks:iron_backpack_block unless data entity Builder Inventory[{id:"sophisticatedbackpacks:iron_backpack"}]
 expect ^Test passed$
-client join
+client reconnect {"timeout_ms":60000}
 client wait_resource_pack
 client wait_chunks
 cmd tp TestClient 7.5 150 8.5 180 25

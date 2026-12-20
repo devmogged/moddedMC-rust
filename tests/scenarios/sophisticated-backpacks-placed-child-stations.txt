@@ -96,12 +96,12 @@ await 10 expect inventory ok slot 2 iron_axe 1
 bot inventory-click 2 left
 bot expect inventory-within 8 cursor minecraft:iron_axe 1
 bot inventory-click 71 left
-await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:26b,id:"minecraft:iron_axe",count:1,components:{"minecraft:custom_data":{CampAxe:2}}}] unless data entity tester Inventory[{id:"minecraft:iron_axe",components:{"minecraft:damage":1}}]
+await-cmd 10 \bCAMP_REPAIRED_AXE$ && execute if data entity tester Inventory[{Slot:26b,id:"minecraft:iron_axe",count:1,components:{"minecraft:custom_data":{CampAxe:2}}}] unless data entity tester Inventory[{id:"minecraft:iron_axe",components:{"minecraft:damage":1}}] run say CAMP_REPAIRED_AXE
 await-cmd 10 tester has 2 experience levels && experience query tester levels
 bot inventory-click 45 left
 bot expect inventory-within 10 slot 10 minecraft:anvil 1
 bot inventory-click 0 shift-left
-await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{id:"sophisticatedbackpacks:anvil_upgrade",count:1,components:{"minecraft:custom_data":{CampStation:1}}}]
+await-cmd 10 \bCAMP_ANVIL_RETURNED$ && execute if data entity tester Inventory[{id:"sophisticatedbackpacks:anvil_upgrade",count:1,components:{"minecraft:custom_data":{CampStation:1}}}] run say CAMP_ANVIL_RETURNED
 # Load a new station into the child, not the ground parent's own upgrade slot.
 cmd item replace entity tester inventory.20 with sophisticatedbackpacks:smelting_upgrade[minecraft:custom_data={CampFurnace:4}]
 cmd item replace entity tester inventory.21 with minecraft:raw_gold
@@ -139,9 +139,11 @@ bot input sneak
 await 10 did: input sneak
 wait 0.7
 bot use 1024 101 1024 south
-await-cmd 12 ^Test passed$ && execute if block 1024 101 1024 minecraft:air if data entity tester Inventory[{Slot:7b,id:"sophisticatedbackpacks:iron_backpack"}]
+await-cmd 12 \bCAMP_PICKED_UP$ && execute if block 1024 101 1024 minecraft:air if data entity tester Inventory[{Slot:7b,id:"sophisticatedbackpacks:iron_backpack"}] run say CAMP_PICKED_UP
+# The original pickup gives this same item a five-tick use cooldown.
+wait 0.8
 bot place 1025 100 1024 up
-await-cmd 12 ^Test passed$ && execute if block 1025 101 1024 sophisticatedbackpacks:iron_backpack_block unless data entity tester Inventory[{id:"sophisticatedbackpacks:iron_backpack"}]
+await-cmd 12 \bCAMP_REPLACED$ && execute if block 1025 101 1024 sophisticatedbackpacks:iron_backpack_block unless data entity tester Inventory[{id:"sophisticatedbackpacks:iron_backpack"}] run say CAMP_REPLACED
 bot input none
 await 10 did: input none
 cmd tp tester 1025.5 101 1026.5 180 25
@@ -161,12 +163,16 @@ bot expect inventory-within 10 slot 2 minecraft:gold_ingot 1
 bot inventory-click 2 left
 bot expect inventory-within 10 cursor minecraft:gold_ingot 1
 bot inventory-click 75 left
-await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:30b,id:"minecraft:gold_ingot",count:1}] unless data entity tester Inventory[{id:"minecraft:raw_gold"}] unless data entity tester Inventory[{id:"minecraft:coal"}]
+await-cmd 10 \bCAMP_GOLD_WITHDRAWN$ && execute if data entity tester Inventory[{Slot:30b,id:"minecraft:gold_ingot",count:1}] unless data entity tester Inventory[{id:"minecraft:raw_gold"}] unless data entity tester Inventory[{id:"minecraft:coal"}] run say CAMP_GOLD_WITHDRAWN
 bot expect inventory-within 10 slot 2 minecraft:air 0
+bot expect inventory-within 8 slot 75 minecraft:gold_ingot 1
+await 10 expect inventory ok slot 75 gold_ingot 1
 bot inventory-click 45 left
 bot expect inventory-within 10 slot 10 minecraft:furnace 1
+bot expect inventory-within 8 slot 0 minecraft:paper 1
+await 10 expect inventory ok slot 0 paper 1
 bot inventory-click 0 shift-left
-await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CampFurnace:4}}}]
+await-cmd 10 \bCAMP_FURNACE_RETURNED$ && execute if data entity tester Inventory[{id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CampFurnace:4}}}] run say CAMP_FURNACE_RETURNED
 # The new campsite also admits the released automatic station and its two independent filter samples.
 cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:auto_smoking_upgrade[minecraft:custom_data={CampSmoker:7}]
 cmd item replace entity tester hotbar.3 with minecraft:beef[minecraft:custom_data={CampSample:1}] 3
@@ -210,15 +216,15 @@ bot inventory-click 45 left
 bot expect inventory-within 8 slot 1 minecraft:cooked_beef 1
 await 10 expect inventory ok slot 1 cooked_beef 1
 bot inventory-click 1 shift-left
-await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:cooked_beef",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:beef",count:3,components:{"minecraft:custom_data":{CampSample:1}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{CampSample:2}}}]
+await-cmd 8 \bCAMP_SAMPLES_AND_STEAK$ && execute if data entity tester Inventory[{id:"minecraft:cooked_beef",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:beef",count:3,components:{"minecraft:custom_data":{CampSample:1}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{CampSample:2}}}] run say CAMP_SAMPLES_AND_STEAK
 bot inventory-click 49 left
 bot expect inventory-within 8 slot 10 minecraft:smoker 1
 bot inventory-click 0 shift-left
-await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"sophisticatedbackpacks:auto_smoking_upgrade",count:1,components:{"minecraft:custom_data":{CampSmoker:7}}}]
+await-cmd 8 \bCAMP_SMOKER_RETURNED$ && execute if data entity tester Inventory[{id:"sophisticatedbackpacks:auto_smoking_upgrade",count:1,components:{"minecraft:custom_data":{CampSmoker:7}}}] run say CAMP_SMOKER_RETURNED
 bot inventory-click 45 left
 bot expect inventory-within 10 slot 0 minecraft:diamond 3
 bot inventory-click 0 shift-left
-await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CampChild:3}}}]
+await-cmd 10 \bCAMP_CONTENTS_RETURNED$ && execute if data entity tester Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CampChild:3}}}] run say CAMP_CONTENTS_RETURNED
 bot inventory-close
 bot quit
 stop
