@@ -948,7 +948,37 @@ pub(crate) fn is_link_bucket(id: &str) -> bool {
             .is_some_and(|r| bucket_fluid(r, id).is_some())
 }
 
-/// Adopt fluid and paid queues from the standalone primary. A secondary must be
+// These upgrades operate entirely on the canonical fluid image. Orb magnets
+// and XP Pumps require separate, real entity/point settlement at the live host.
+pub(crate) fn linked_upgrade(item: &Compound) -> bool {
+    filters::item_id(item).is_some_and(|id| voiding::label(id).is_some())
+}
+
+fn install_one(tank: &mut Tank, item: &Compound) -> Option<bool> {
+    let mut upgrades =
+        stack_upgrades::read_slots(&tank.data, usize::from(tank.tier.slots(&tank.data)))?;
+    if crate::upgrade_limits::remaining("tank", item, &upgrades) == 0 {
+        return Some(false);
+    }
+    let Some(slot) = upgrades.iter_mut().find(|slot| slot.is_none()) else {
+        return Some(false);
+    };
+    let mut paid = item.clone();
+    paid.insert("count".into(), Value::Int(1));
+    *slot = Some(paid);
+    stack_upgrades::write_slots(&mut tank.data, upgrades);
+    Some(true)
+}
+
+pub(crate) fn install_linked(data: &[u8], item: &Compound) -> Option<Vec<u8>> {
+    let mut tank = Tank::read(data)?;
+    if !linked_upgrade(item) || !install_one(&mut tank, item)? {
+        return None;
+    }
+    tank.encode()
+}
+
+/// Adopt fluid, supported paid upgrades and queues from the standalone primary. A secondary must be
 /// empty, and neither path strands installed upgrades on a marker-only shell.
 pub(crate) fn linkable(
     world: World<'_>,
@@ -958,8 +988,13 @@ pub(crate) fn linkable(
 ) -> Option<Vec<u8>> {
     let tank = read_snapshot(cell)?;
     let queue = queue::read(&tank.data)?;
+    let upgrades =
+        stack_upgrades::movable_slots(&tank.data, usize::from(tank.tier.slots(&tank.data)))?;
     if columns::grouped(&tank.data)
-        || stack_upgrades::has_installed(&tank.data)
+        || upgrades
+            .iter()
+            .flatten()
+            .any(|item| secondary || !linked_upgrade(item))
         || (secondary && (tank.amount != 0 || queue.iter().any(Option::is_some)))
         || crate::MENU.get().is_some_and(|menu| {
             API.get().is_some_and(|api| {
@@ -973,9 +1008,10 @@ pub(crate) fn linkable(
     tank.encode()
 }
 
-/// The admitted primary's four real slots have already moved to the bank.
-pub(crate) fn clear_admitted_queue(shell: &mut Compound) {
+/// The admitted primary's items have moved to the bank in the same decision.
+pub(crate) fn clear_admitted_contents(shell: &mut Compound) {
     shell.remove(queue::KEY);
+    stack_upgrades::clear_installed(shell);
 }
 
 pub(crate) fn linked_queue_changed(world: World<'_>, pos: Pos, raw: &[u8]) {
@@ -1140,14 +1176,9 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     if accepts_upgrade(&held) {
         let (position, old, mut tank) =
             columns::Column::load(event.world, event.position)?.into_root();
-        let mut upgrades =
-            stack_upgrades::read_slots(&tank.data, usize::from(tank.tier.slots(&tank.data)))?;
-        if crate::upgrade_limits::remaining("tank", &held, &upgrades) == 0 {
+        if !install_one(&mut tank, &held)? {
             return Some(default_action(event));
         }
-        let Some(slot) = upgrades.iter_mut().find(|slot| slot.is_none()) else {
-            return Some(default_action(event));
-        };
         let Value::Int(count) = held.get("count")? else {
             return None;
         };
@@ -1159,10 +1190,6 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         } else {
             crate::limited::remainder(&before, count - 1)?
         };
-        let mut upgrade = held;
-        upgrade.insert("count".into(), Value::Int(1));
-        *slot = Some(upgrade);
-        stack_upgrades::write_slots(&mut tank.data, upgrades);
         let data = tank.encode()?;
         let applied = if event.creative {
             event.world.compare_entity(position, &old, &data)

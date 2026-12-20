@@ -33,8 +33,16 @@ fn queue_access() -> [Access; SLOTS] {
 }
 
 fn stacks(column: &Column, view: View) -> Option<Vec<Option<Vec<u8>>>> {
-    let mut stacks = vec![None; SLOTS];
     let (_, _, tank) = column.root();
+    display_slots(tank, view, column.total()?)
+}
+
+fn display_slots(
+    tank: &Tank,
+    view: View,
+    fluid_total: (&str, u32, u32),
+) -> Option<Vec<Option<Vec<u8>>>> {
+    let mut stacks = vec![None; SLOTS];
     stack_upgrades::menu_stacks(&tank.data, stacks.get_mut(view.upgrade_range())?)?;
     for (slot, item) in stacks[queue::SLOTS]
         .iter_mut()
@@ -44,7 +52,7 @@ fn stacks(column: &Column, view: View) -> Option<Vec<Option<Vec<u8>>>> {
             *slot = Some(fastnbt::to_bytes(&item).ok()?);
         }
     }
-    let (fluid, amount, capacity) = column.total()?;
+    let (fluid, amount, capacity) = fluid_total;
     stacks[FLUID_SLOT] = Some(gauge_stack(fluid, amount, capacity)?);
     if stack_upgrades::has_installed(&tank.data) {
         stacks[SETTINGS_SLOT] = Some(pages::control_stack(
@@ -78,28 +86,27 @@ fn linked_display(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, FluidVi
     Some((cell, bank, tank, view))
 }
 
+/// A linked filter editor must never write its upgrade into the physical shell.
+pub(crate) fn linked_upgrades(
+    world: World<'_>,
+    pos: Pos,
+) -> Option<(View, EntitySnapshot, FluidView, Compound)> {
+    let (cell, bank, tank, view) = linked_display(world, pos)?;
+    Some((view, cell, bank, tank.data))
+}
+
 pub(crate) fn visible_view(world: World<'_>, pos: Pos) -> Option<View> {
     upgrade_view(world, pos)
         .map(|(v, ..)| v)
         .or_else(|| linked_display(world, pos).map(|(.., v)| v))
 }
 
-fn linked_slots(tank: &Tank) -> Option<Vec<Option<Vec<u8>>>> {
-    let mut stacks = vec![None; SLOTS];
-    for (slot, item) in stacks[queue::SLOTS]
-        .iter_mut()
-        .zip(queue::read(&tank.data)?)
-    {
-        if let Some(item) = item {
-            *slot = Some(fastnbt::to_bytes(&item).ok()?);
-        }
-    }
-    stacks[FLUID_SLOT] = Some(gauge_stack(
-        &tank.fluid,
-        tank.amount,
-        tank.tier.capacity(1),
-    )?);
-    Some(stacks)
+fn linked_slots(tank: &Tank, view: View) -> Option<Vec<Option<Vec<u8>>>> {
+    display_slots(
+        tank,
+        view,
+        (&tank.fluid, tank.amount, tank.tier.capacity(1)),
+    )
 }
 
 pub(crate) fn open_linked(world: World<'_>, player: &Player<'_>, pos: Pos) -> Option<()> {
@@ -117,15 +124,21 @@ pub(crate) fn open_linked(world: World<'_>, player: &Player<'_>, pos: Pos) -> Op
             tank.tier.name,
             ManagedSlots {
                 world,
-                access: &queue_access(),
-                controls: &[Control {
-                    slot: FLUID_SLOT as u8,
-                    tag: pages::pack_position(pos) ^ GAUGE_TAG,
-                }],
+                access: &access(v),
+                controls: &[
+                    Control {
+                        slot: SETTINGS_SLOT as u8,
+                        tag: pages::pack_position(pos),
+                    },
+                    Control {
+                        slot: FLUID_SLOT as u8,
+                        tag: pages::pack_position(pos) ^ GAUGE_TAG,
+                    },
+                ],
                 context: &v.encode(),
             },
             &limits(),
-            || linked_slots(&tank),
+            || linked_slots(&tank, v),
         )
         .then_some(())?;
     inventory_menu::require_result_actions().ok()?.allow(
@@ -307,19 +320,16 @@ pub(crate) fn refresh(world: World<'_>, position: Pos) {
         if !api.menus.is_open(world, menu, id) {
             return;
         }
-        let Some(stacks) = linked_slots(&tank) else {
+        let Some(stacks) = linked_slots(&tank, v) else {
             return;
         };
-        if !api
-            .menus
-            .mutate(world, menu, id, &queue_access(), &stacks, || {
-                world.entity_snapshot(position).is_some_and(|now| {
-                    now.state == cell.state
-                        && now.incarnation == cell.incarnation
-                        && now.nbt == cell.nbt
-                }) && bank.current(world)
-            })
-        {
+        if !api.menus.mutate(world, menu, id, &access(v), &stacks, || {
+            world.entity_snapshot(position).is_some_and(|now| {
+                now.state == cell.state
+                    && now.incarnation == cell.incarnation
+                    && now.nbt == cell.nbt
+            }) && bank.current(world)
+        }) {
             pages::schedule_refresh(world, position);
         }
         return;
@@ -394,13 +404,22 @@ fn change_linked(
     if !allowed {
         return None;
     }
-    // Only the four queue slots are editable; upgrades, gauge and controls are not.
+    // Validate the real installed array before applying either a player slot or cursor change.
+    let count = usize::from(view.upgrade_slots);
+    let installed = stack_upgrades::read_slots(&tank.data, count)?;
+    let upgrades = stack_upgrades::checked_slots(
+        "tank",
+        &installed,
+        event.change.before_slots()?.take(count),
+        event.change.slots().take(count),
+        linked_upgrade,
+    )?;
     if event
         .change
         .before_slots()?
         .zip(event.change.slots())
         .enumerate()
-        .any(|(slot, (a, b))| !queue::SLOTS.contains(&slot) && a != b)
+        .any(|(slot, (a, b))| slot >= count && !queue::SLOTS.contains(&slot) && a != b)
     {
         return None;
     }
@@ -413,6 +432,9 @@ fn change_linked(
         .take(queue::SLOTS.len());
     queue_change(&mut queued, (&tank.fluid, tank.amount), edits)?;
     queue::write(&mut tank.data, queued);
+    if upgrades != installed {
+        stack_upgrades::write_slots(&mut tank.data, upgrades);
+    }
     let after = bank.stage(tank.encode()?)?;
     if !event.commit_external(|| bank.compare_shell(world, view.position, cell, &after)) {
         return None;

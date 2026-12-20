@@ -107,6 +107,8 @@ pub(crate) fn use_tank(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         Gesture::CarriedFluid
     } else if !marked {
         return None;
+    } else if item.as_ref().is_some_and(tanks::linked_upgrade) {
+        Gesture::FluidUpgrade
     } else if id.is_some_and(tanks::is_link_bucket)
         || item.as_ref().is_some_and(tanks::held::transfer_mode)
     {
@@ -217,10 +219,26 @@ pub(super) fn apply(
                 _ => return None,
             };
             if existing.is_none() {
-                tanks::clear_admitted_queue(&mut shell);
+                tanks::clear_admitted_contents(&mut shell);
             }
             marker.write_key(&mut shell, FLUID)?;
             (marker, pay(&hand, kind, marker.group, WIRE)?)
+        }
+        Gesture::FluidUpgrade => {
+            let marker = existing?;
+            let bank = archive.banks.get_mut(&marker.group)?;
+            if bank.endpoints.get(&marker.member)? != &here {
+                return None;
+            }
+            let amount = count(&hand)?.checked_sub(1)?;
+            bank.data = tanks::install_linked(&bank.data, &hand)?;
+            (
+                marker,
+                HeldPayment {
+                    hand: counted(&hand, amount)?,
+                    additional: None,
+                },
+            )
         }
         Gesture::FluidContainer => {
             let marker = existing?;
