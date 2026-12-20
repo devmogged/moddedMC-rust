@@ -10863,6 +10863,7 @@ const _: () = {
     assert!(size_of::<BeaconBeamSection>() == 8);
 };
 
+/// A currently loaded position and its exact registered logical block state.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LoadedBlockMatch {
