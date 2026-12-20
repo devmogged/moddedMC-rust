@@ -804,6 +804,7 @@ impl Grid {
                     preferences,
                     &disk.fluid_tracked,
                     &page.query,
+                    &[],
                 );
                 disk.fluids.into_iter().map(Entry::Fluid).collect()
             } else {

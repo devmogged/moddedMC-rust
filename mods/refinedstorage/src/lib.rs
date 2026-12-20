@@ -273,7 +273,7 @@ struct Session {
     /// Mod block NBT at open time; see `same_view`.
     snapshot: Vec<u8>,
     /// The autocrafting request screen's resource and amount, over this site.
-    request: Option<(Stack, u64)>,
+    request: Option<(autocrafting::Resource, u64)>,
     /// Exact displayed inventory stacks for a wireless deposit selection.
     deposit: Option<Vec<Option<Stack>>>,
     /// The Autocrafting Monitor's tasks, in the order it listed them.
@@ -1365,7 +1365,7 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, opened: O
 
 enum ViewMode<'a> {
     Overview,
-    Request(Stack, u64),
+    Request(autocrafting::Resource, u64),
     Deposit,
     ManagerSearch(&'a str),
     GridSearch(&'a str),
@@ -4036,21 +4036,27 @@ fn action(ctx: Action<'_>) {
     }
     if let Some((resource, amount)) = &session.request {
         if session.role == Role::StorageMonitor
-            && !storage_monitor::request_enabled(ctx.world, session.site, resource)
+            && !resource
+                .item()
+                .is_some_and(|item| storage_monitor::request_enabled(ctx.world, session.site, item))
         {
             return;
         }
         if ctx.tag == request::START {
-            match request::start(api, ctx.world, session.site, resource, *amount) {
+            match request::start_resource(api, ctx.world, session.site, resource.clone(), *amount) {
                 Ok(()) => {
                     ctx.player.action_bar("Autocrafting task started");
-                    let _ = show(
-                        &ctx.player,
-                        ctx.world,
-                        session.site,
-                        session.page,
-                        session.opened,
-                    );
+                    if matches!(resource, autocrafting::Resource::Fluid(_)) {
+                        fluid_storage::show(api, &ctx, session.site, session.opened, "");
+                    } else {
+                        let _ = show(
+                            &ctx.player,
+                            ctx.world,
+                            session.site,
+                            session.page,
+                            session.opened,
+                        );
+                    }
                 }
                 Err(reason) => ctx.player.action_bar(reason),
             }
@@ -4667,7 +4673,7 @@ fn action(ctx: Action<'_>) {
                                 session.site,
                                 0,
                                 session.opened,
-                                ViewMode::Request(resource, 1),
+                                ViewMode::Request(autocrafting::Resource::Item(resource), 1),
                             );
                             return;
                         }
