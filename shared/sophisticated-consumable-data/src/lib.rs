@@ -11,6 +11,52 @@ pub enum ConsumeEffect {
     WorldAction,
 }
 
+/// Resolve the actual current registry holders, not just effects that happen
+/// to be on one player. None includes Hosts without mob-effect tag enumeration.
+pub fn removal_tag_values(tag: &str) -> Option<Vec<String>> {
+    moddedmc_api::tags::require()
+        .ok()?
+        .values("mob_effect", tag)
+}
+
+/// Both portable and placed Alchemy use exactly the same remove-effects
+/// selector. A valid empty tag or empty list is not a reason to consume food.
+pub fn removal_applies(
+    rule: &ConsumeEffect,
+    entity: moddedmc_api::entities::Entity<'_>,
+    all: bool,
+) -> Option<bool> {
+    let host = moddedmc_api::effects::require().ok()?;
+    let active = host.active_effects(entity)?;
+    let matches = |ids: &[String]| {
+        let has = |id: &String| active.iter().any(|(_, held)| held == id);
+        !ids.is_empty()
+            && if all {
+                ids.iter().all(has)
+            } else {
+                ids.iter().any(has)
+            }
+    };
+    match rule {
+        ConsumeEffect::Remove(ids) => Some(matches(ids)),
+        ConsumeEffect::RemoveTag(tag) => {
+            if let Some(values) = removal_tag_values(tag) {
+                Some(matches(&values))
+            } else if !all {
+                // On older Hosts membership can still prove "any" exactly.
+                Some(
+                    active
+                        .iter()
+                        .any(|(_, id)| host.status_effect_in_tag(entity, id, tag) == Some(true)),
+                )
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
 /// The component comes from the host's effective stack inspection, including
 /// vanilla defaults and explicit item overrides, not handwritten item IDs.
 pub fn first_effect(bytes: &[u8], admit_world_action: bool) -> Option<ConsumeEffect> {

@@ -31,16 +31,16 @@
     "models": {
       "path": "src/release_models.rs",
       "rules": {
-        "models-rules.json": "42c621c099ae52c1132f818a3c6355510f6315df7411240021c62ba4fe25cabe"
+        "models-rules.json": "c8a9610d5e9c7aa9010985c52c4703a1af9d72d860ec61c05048173a1ab998dc"
       },
-      "sha256": "b5156fa4d85c955450d393378dcb76949ffe341ad6d94ab8eeb69ab0fdd85571"
+      "sha256": "d9527f8a502a5b5b1933d7a1325796d25ffddc0ac48944ba8dfd01c3655283dc"
     },
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {
-        "persisted-rules.json": "84de736aebf33df1b31c99066e4558ec3231e5bf575df0e5af20dd84c7eebb44"
+        "persisted-rules.json": "8153a3286d6acc2b14cde1343cc94e4b994c00cca42f3482da6fd6db3695a432"
       },
-      "sha256": "81a470ff5806711bccc52cde80efcdec81471e5a8992c8a4b0fc2d48b4d70a23"
+      "sha256": "28b5e03c56e459306024d75dc30d1c2f13ac342849311e87a5f6477c4b516cd4"
     },
     "settings": {
       "path": "src/release_settings.rs",
@@ -52,9 +52,9 @@
     "stress": {
       "path": "src/release_stress.rs",
       "rules": {
-        "stress-rules.json": "88af0cb74c279b4e34d9a872cff1da3a8ed99712e11ac243ceedc7ce6841858b"
+        "stress-rules.json": "f309a101f2f9c64594e1396b67d9b4cde5e98d05559cee4d8752bf3b30acf6f5"
       },
-      "sha256": "3f9d9b5415ac383f264daf7779e30f8b9a6bb97a6512949d2e4f19c0a9bc016c"
+      "sha256": "b439be1e92cca10f4bff81527d90248cac28220f28108dcb2ffde323d7803c0c"
     }
   },
   "package": "create-new-age",

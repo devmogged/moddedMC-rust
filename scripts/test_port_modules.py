@@ -21,6 +21,37 @@ from port_jar import Release
 from port_test_fixture import JavaFixture
 
 
+class ReleasedPlacement(unittest.TestCase):
+    def test_property_receives_actual_direction_from_the_only_returning_path(self):
+        b=port_blocks; side=("port/Barrel","FACING")
+        m=(*side[:1],"place",f"(L{b._PCTX};)L{b.STATE};")
+        prop=("GETSTATIC",*side,f"L{b._PPROP}EnumProperty;")
+        get=("INVOKEVIRTUAL",b._PCTX,"getNearestLookingDirection",f"()L{b._PDIR};")
+        direct=[("INSTANCE",),("LOAD","0"),("INVOKEVIRTUAL",side[0],"defaultBlockState",f"()L{b.STATE};"),
+                prop,("LOAD","1"),get,b._OPPOSITE,b._PSET,("CHECKCAST",b.STATE),("ARETURN",)]
+        policy={"property":side}
+        self.assertEqual(b.placement_write({},m,direct,policy),"NearestOpposite")
+        for divergent in (direct[:1]+[("GOTO","6")]+direct[1:],direct[:3]+[prop]+direct[3:],
+                          direct[:4]+[("LOAD","2")]+direct[5:],direct[:6]+direct[7:],
+                          direct[:-1]+[("POP",),("LOAD","0"),("ARETURN",)],
+                          direct[:5]+[("INVOKEVIRTUAL","port/Other",*get[2:])]+direct[6:]):
+            with self.assertRaises(ValueError): b.placement_write({},m,divergent,policy)
+        with self.assertRaises(ValueError): b.placement_write({},(*m[:2],"()V"),direct,policy)
+
+    def test_compiler_switch_rejects_unguarded_or_redirected_missing_field_writes(self):
+        b=port_blocks; owner="port/Mode$1"; cls="port/Mode"
+        ops=[("STATIC",),("INVOKESTATIC",cls,"values",f"()[L{cls};"),("ARRAYLENGTH",),("INT_ARRAY",),
+             ("PUTSTATIC",owner,"cases","[I"),("GETSTATIC",owner,"cases","[I"),("GETSTATIC",cls,"WEST",f"L{cls};"),
+             ("INVOKEVIRTUAL",cls,"ordinal","()I"),("INT","3"),("IASTORE",),("GOTO","11"),("STORE","0"),("RETURN",)]
+        code=(owner,"<enum-switch-init>","()V"); guards=(owner,"<enum-switch-guards>","()V")
+        methods={code:ops,guards:[("MISSING","4","9","10")]}
+        self.assertEqual(b.enum_switch_assignments(methods,owner),{"cases":{"3":"WEST"}})
+        for rest in ([],[("MISSING","3","9","10")],[("MISSING","4","9","11")]):
+            with self.assertRaises(ValueError): b.enum_switch_assignments({**methods,guards:rest},owner)
+        with self.assertRaises(ValueError):
+            b.enum_switch_assignments({**methods,code:ops[:9]+[("POP",)]+ops[10:]},owner)
+
+
 class ReleasedFuels(unittest.TestCase):
     def test_registered_delegate_preserves_actual_item_stack_and_furnace_recipe(self):
         from port_registrate import ENTRY, constant_burn
@@ -386,6 +417,10 @@ class PersistedModules(JavaFixture):
 
     def fixture_jar(self, label, key="Height"):
         self.compile_fixture({
+            "net/minecraft/world/level/storage/ValueInput": """
+                public interface ValueInput { java.util.Optional<Long> getLong(String key); }""",
+            "net/minecraft/world/level/storage/ValueOutput": """
+                public interface ValueOutput { void putLong(String key, long value); }""",
             "net/minecraft/nbt/CompoundTag": """
                 public class CompoundTag {
                     public boolean getBoolean(String key) { throw new AssertionError(); }
@@ -404,6 +439,32 @@ class PersistedModules(JavaFixture):
                     CompoundTag other;
                     boolean controller() { return window; }
                     boolean secondary() { return height > 0; }
+                    void receive(long value) { seed = value; }
+                    static void optional(Machine cell, net.minecraft.world.level.storage.ValueInput tag) {
+                        tag.getLong("Stored").ifPresent(value -> cell.receive(value));
+                    }
+                    static void adjusted(Machine cell, net.minecraft.world.level.storage.ValueInput tag) {
+                        tag.getLong("Stored").ifPresent(value -> cell.receive(value + 1));
+                    }
+                    static void store(net.minecraft.world.level.storage.ValueOutput tag, long value) {
+                        tag.putLong("Stored", value);
+                    }
+                    enum Mode { EXECUTE, SIMULATE }
+                    void offer(long value, Mode mode) { if (mode == Mode.EXECUTE) seed = value; }
+                    static void probe(Machine cell, net.minecraft.world.level.storage.ValueInput tag) {
+                        tag.getLong("Stored").ifPresent(value -> cell.offer(value, Mode.SIMULATE));
+                    }
+                    void clobberScalar(CompoundTag tag) { setHeight(tag.getInt("Measure")); setHeight(0); }
+                    void overwriteScalar(CompoundTag tag) { tag.putInt("Measure", height); tag.putLong("Other", seed); }
+                    void setHeight(int value) { height = value; }
+                    void readScalar(CompoundTag tag) { setHeight(tag.getInt("Measure")); }
+                    void wrongScalarTag(CompoundTag tag) { setHeight(other.getInt("Measure")); }
+                    void discardScalar(CompoundTag tag) { tag.getInt("Measure"); }
+                    void writeScalar(CompoundTag tag) { tag.putInt("Measure", height); }
+                    void changedScalar(CompoundTag tag) { tag.putInt("Stored", height); }
+                    void branchScalar(CompoundTag tag) { if (window) tag.putInt("Measure", height); }
+                    void computedScalar(CompoundTag tag) { tag.putInt("Measure", height + 1); }
+                    void duplicateScalar(CompoundTag tag) { tag.putInt("Measure", height); tag.putInt("Other", height); }
                     void load(CompoundTag nbt) {
                         if (controller()) {
                             window = nbt.getBoolean("Window");
@@ -469,6 +530,38 @@ class PersistedModules(JavaFixture):
     @staticmethod
     def sha(path):
         return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def test_paired_scalar_load_and_save_use_one_typed_original_tag(self):
+        jar = self.fixture_jar("scalar")
+        profile = dict(owner=self.owner, read=["readScalar", self.signature], write=["writeScalar", self.signature],
+                       scalar_codec="I", map="HashMap", fields={"measure": {"name": "charge", "missing": "zero"}})
+        def source(rule):
+            chosen = port_blocks.select_saved_fields(jar, rule, expected=self.sha(jar))
+            return port_blocks.saved_module(chosen, rule)
+        module = source(profile)
+        self.assertIn(b'nbt.get("Measure")', module)
+        self.assertIn(b'nbt.insert("Measure".into(), Value::Int(self.charge))', module)
+        for side, name in (("read", "wrongScalarTag"), ("read", "discardScalar"), ("write", "changedScalar"),
+                           ("write", "branchScalar"), ("write", "computedScalar"), ("write", "duplicateScalar"),
+                           ("write", "overwriteScalar"), ("read", "clobberScalar")):
+            with self.subTest(side=side, name=name), self.assertRaises(ValueError):
+                source(dict(profile, **{side: [name, self.signature]}))
+        with self.assertRaises(ValueError):
+            source(dict(profile, scalar_codec="J"))
+
+    def test_optional_input_requires_an_unmodified_boxed_value(self):
+        jar = self.fixture_jar("optional")
+        read = "(Ltrial/Machine;Lnet/minecraft/world/level/storage/ValueInput;)V"
+        write = "(Lnet/minecraft/world/level/storage/ValueOutput;J)V"
+        rule = dict(owner=self.owner, read=["optional", read], write=["store", write], scalar_codec="J", map="HashMap",
+                    fields={"measure": {"name": "charge", "missing": "required"}})
+        selected = port_blocks.select_saved_fields(jar, rule, expected=self.sha(jar))
+        self.assertEqual((selected["charge"]["key"], selected["charge"]["kind"]), ("Stored", "J"))
+        with self.assertRaisesRegex(ValueError, "callback"):
+            port_blocks.select_saved_fields(jar, dict(rule, read=["adjusted", read]), expected=self.sha(jar))
+        with self.assertRaisesRegex(ValueError, "execution action"):
+            port_blocks.select_saved_fields(jar, dict(rule, read=["probe", read],
+                scalar_action=["trial/Machine$Mode", "EXECUTE"]), expected=self.sha(jar))
 
     def test_named_profiles_preserve_base_codec_and_reject_nested_policy(self):
         jar = self.fixture_jar("profile")

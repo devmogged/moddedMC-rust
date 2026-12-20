@@ -224,6 +224,32 @@ mod crafting_component_tests {
     }
 
     #[test]
+    fn alchemy_uses_annotated_vanilla_doses_without_accepting_portable_cargo() {
+        let marked = |id, key: &str| {
+            input(
+                id,
+                "minecraft:custom_data",
+                Value::Compound(HashMap::from([(key.into(), Value::Int(41))])),
+            )
+        };
+        assert!(alchemy_stack(&marked("minecraft:honey_bottle", "Med")));
+        assert!(!safe_stack(&marked("minecraft:honey_bottle", "Med")));
+        for id in [
+            "othermod:dose",
+            "minecraft:bundle",
+            "minecraft:red_shulker_box",
+        ] {
+            assert!(!alchemy_stack(&marked(id, "Med")));
+        }
+        assert!(!alchemy_stack(&marked("minecraft:potion", "camp:portable")));
+        assert!(!alchemy_stack(&input(
+            "minecraft:potion",
+            "minecraft:container",
+            Value::List(vec![])
+        )));
+    }
+
+    #[test]
     fn a_stored_equipment_input_can_leave_without_its_providing_mod() {
         let boots = input("othermod:boots", "minecraft:damage", Value::Int(12));
         let wrapper = fastnbt::to_bytes(&fastnbt::nbt!({"id": ANVIL_ID, "count": 1i32})).unwrap();
@@ -2154,7 +2180,7 @@ impl Anvil {
         (state.slots.iter().all(|stack| {
             stack
                 .as_deref()
-                .is_none_or(|raw| processing_stack(raw, true) && amount(raw).is_some())
+                .is_none_or(|raw| processing_stack(raw, true, true) && amount(raw).is_some())
         }) && state.name.as_deref().is_none_or(valid_anvil_name)
             && (state.slots[0].is_some() || state.name.is_none()))
         .then_some(state)
@@ -2371,14 +2397,14 @@ pub fn icon(id: &str, label: &str) -> Stack {
 /// finishers and container stacks until their complete transaction contracts
 /// are available. Native ordinary vanilla recipes are still datapack driven.
 pub(super) fn safe_stack(raw: &[u8]) -> bool {
-    processing_stack(raw, false)
+    processing_stack(raw, false, false)
 }
 
 /// The released slots delegate to the native AnvilMenu. Inert custom data
 /// stays on the base and on any unspent material. Other processing keeps its
 /// stricter recipe policy.
 pub(super) fn anvil_input(slot: usize, raw: &[u8]) -> bool {
-    if slot >= 2 || !processing_stack(raw, true) {
+    if slot >= 2 || !processing_stack(raw, true, true) {
         return false;
     }
     let Some(id) = item_id(raw) else {
@@ -2449,14 +2475,19 @@ fn same_anvil_equipment(base: &[u8], result: &[u8], rename: bool) -> bool {
     stable(base).is_some_and(|a| stable(result).is_some_and(|b| a == b))
 }
 
-fn processing_stack(raw: &[u8], anvil_item: bool) -> bool {
+/// A vanilla dose can carry inert owner labels without becoming a container.
+pub(super) fn alchemy_stack(raw: &[u8]) -> bool {
+    processing_stack(raw, false, true)
+}
+
+fn processing_stack(raw: &[u8], registered_equipment: bool, annotations: bool) -> bool {
     let Some(fields) = stack_fields(raw) else {
         return false;
     };
     let Some(Value::String(id)) = fields.get("id") else {
         return false;
     };
-    if (!anvil_item && !id.starts_with("minecraft:"))
+    if (!registered_equipment && !id.starts_with("minecraft:"))
         || id.ends_with("shulker_box")
         || id.ends_with("bundle")
     {
@@ -2476,7 +2507,7 @@ fn processing_stack(raw: &[u8], anvil_item: bool) -> bool {
                         | "minecraft:charged_projectiles"
                 )
                 && (key != "minecraft:custom_data"
-                    || matches!(value, Value::Compound(data) if data.is_empty() || anvil_item && data.keys().all(|k| !k.starts_with("moddedmc:") && !k.starts_with("pumpkin:") && (id.starts_with("minecraft:") || !k.contains(':')))))
+                    || matches!(value, Value::Compound(data) if data.is_empty() || annotations && data.keys().all(|k| !k.starts_with("moddedmc:") && !k.starts_with("pumpkin:") && (registered_equipment && id.starts_with("minecraft:") || !k.contains(':')))))
         }),
         _ => false,
     }

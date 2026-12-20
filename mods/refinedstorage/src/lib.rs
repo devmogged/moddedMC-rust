@@ -34,6 +34,7 @@ mod pattern_station;
 mod player_storage;
 mod portable_grid;
 mod processing;
+mod provider_clock;
 mod provider_priority;
 mod regulator;
 mod relay;
@@ -42,6 +43,8 @@ mod release_catalog;
 mod release_finishers;
 mod release_layouts;
 mod release_models;
+mod release_placement;
+mod release_saved_fields;
 mod request;
 mod security_card;
 mod security_manager;
@@ -206,6 +209,7 @@ struct Runtime {
     /// The Crafting Grid's menus, whose matrix slots hold real items.
     matrix_kind: MenuKind,
     registered_wheel: bool,
+    local_provider_ticks: bool,
 }
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 // Menu-action callbacks currently fan out to every registered mod. Allocate a
@@ -828,6 +832,14 @@ impl Mod for RefinedStorage {
         if early.content.require_replaced().is_ok() {
             early.content.on_replaced(reg, pattern_station::replaced)?;
         }
+        let local_provider_ticks = early.content.require_active_entity_tick_end().is_ok();
+        if local_provider_ticks {
+            early.content.on_active_entity_tick_end(
+                reg,
+                &["refinedstorage:autocrafter"],
+                provider_clock::tick,
+            )?;
+        }
         early.content.on_tick(reg, tick)?;
         reg.add_command("refinedstorage", "Give a Refined Storage Controller", 0)?;
         RUNTIME
@@ -864,6 +876,7 @@ impl Mod for RefinedStorage {
                 effects: early.effects,
                 matrix_kind,
                 registered_wheel,
+                local_provider_ticks,
             })
             .map_err(|_| RegistrationError::DuplicateId)?;
         Ok(())
@@ -1485,9 +1498,24 @@ fn show_view(
     if opened.discharged(player, dim, site) {
         return show_inactive_wireless(api, player, world, opened);
     }
+    if request.is_none()
+        && matches!(
+            role,
+            Role::Autocrafter
+                | Role::AutocrafterManager
+                | Role::Grid
+                | Role::CraftingGrid
+                | Role::StorageMonitor
+                | Role::Controller
+        )
+        && let Ok(net) = graph(api, world, site)
+    {
+        fluid_processing::warm(api, world, &net);
+    }
     let mut slots = vec![None; MENU_SLOTS];
     let mut controls = Vec::<Control>::new();
     let mut live_start = None;
+    let mut preview_graph = None;
     let mut grid = None;
     let mut tasks = Vec::new();
     let mut monitor_selected = None;
@@ -1567,7 +1595,7 @@ fn show_view(
             let Some((resource, amount)) = &request else {
                 return false;
             };
-            let Some(title) = request::build(
+            let Some(built) = request::build(
                 api,
                 world,
                 site,
@@ -1585,7 +1613,8 @@ fn show_view(
                 }
                 live_start = Some(can_start);
             }
-            title
+            preview_graph = built.graph;
+            built.title
         }
         Role::SecurityManager => {
             let Some(title) = security_manager::render(world, site, &mut slots, &mut controls)
@@ -2887,7 +2916,15 @@ fn show_view(
         }
     }
     if let Some(initial) = edit_amount {
-        request::present(player, api.matrix_kind, id, &initial, &controls, live_start);
+        request::present(
+            player,
+            api.matrix_kind,
+            id,
+            &initial,
+            &controls,
+            live_start,
+            preview_graph.as_ref(),
+        );
     }
     if let Some(access) = manager_access {
         manager::present(
@@ -5254,6 +5291,7 @@ impl Digital<'_> {
                 }
             }
         }
+        fluid_processing::physical_contents(self.api, self.world, self.net, &mut list);
         Some(list)
     }
 }
@@ -5306,8 +5344,8 @@ struct Patterns<'a> {
     providers: Vec<Pos>,
     mappings: Vec<Option<task::MappingId>>,
     priorities: Vec<i32>,
-    /// Each provider's `getTickRate` and `getSteps`.
-    speeds: Vec<(u64, u32)>,
+    /// Admitted steps at the exact provider's current phase.
+    speeds: Vec<u32>,
 }
 
 impl task::Repository<autocrafting::Resource> for Patterns<'_> {
@@ -5331,10 +5369,8 @@ impl task::Repository<autocrafting::Resource> for Patterns<'_> {
 }
 
 impl Patterns<'_> {
-    /// `AutocrafterBlockEntity.canStep` and `getSteps` for the pattern's
-    /// provider: it steps every `getTickRate` ticks. The source counts each
-    /// provider's own unsaved ticks; the server tick stands in for that count.
-    fn steps(&self, pattern: &task::TaskPattern<autocrafting::Resource>, tick: u64) -> u32 {
+    /// An installed card uses the exact provider's own phase and upgrades.
+    fn steps(&self, pattern: &task::TaskPattern<autocrafting::Resource>) -> u32 {
         self.layouts
             .iter()
             .enumerate()
@@ -5344,8 +5380,7 @@ impl Patterns<'_> {
                 {
                     return None;
                 }
-                let (rate, steps) = self.speeds[index];
-                Some(if tick.is_multiple_of(rate) { steps } else { 0 })
+                Some(self.speeds[index])
             })
             .unwrap_or(0)
     }
@@ -5386,6 +5421,9 @@ impl task::Sinks<autocrafting::Resource> for Patterns<'_> {
         else {
             return task::SinkResult::Skipped;
         };
+        if fluid_processing::guard_ordinary(self.api, self.world, site, resources.len()) {
+            return task::SinkResult::Skipped;
+        }
         let Some(container) = sink_container(self.api, self.world, site) else {
             return task::SinkResult::Skipped;
         };
@@ -5571,6 +5609,7 @@ fn sink_container<'w>(
     }
     let target =
         blocks::kind(api.content, state[0]).and_then(|(_, face)| transfer::endpoint(site, face))?;
+    item_exchange::ExternalSlots::readable(api, world, target)?;
     api.containers.at(world, target.pos, target.face)
 }
 
@@ -5588,6 +5627,7 @@ fn machine_empty(api: Runtime, world: World<'_>, site: Pos) -> Option<bool> {
         return settings::load::<interface::Interface>(world, target.pos)
             .map(|interface| interface.stock.iter().all(Option::is_none));
     }
+    item_exchange::ExternalSlots::readable(api, world, target)?;
     let item_empty = api
         .containers
         .at(world, target.pos, target.face)
@@ -5899,7 +5939,10 @@ fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -
         speeds: Vec::new(),
     };
     for site in autocrafters(net) {
-        let Some(state) = autocrafting::load(world, site) else {
+        let Some(snapshot) = world.entity_snapshot(site) else {
+            continue;
+        };
+        let Some(state) = autocrafting::from_nbt(&snapshot.nbt) else {
             continue;
         };
         if state.patterns.is_empty()
@@ -5908,6 +5951,16 @@ fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -
         {
             continue;
         }
+        let phase = if api.local_provider_ticks {
+            provider_clock::phase(world, site, snapshot.incarnation)
+        } else {
+            moddedmc_api::tick_count()
+        };
+        let steps = if phase.is_multiple_of(state.tick_rate()) {
+            state.steps()
+        } else {
+            0
+        };
         for pattern in &state.patterns {
             if !crafting && !matches!(&pattern.recipe, autocrafting::Installed::Processing(_)) {
                 continue;
@@ -5917,7 +5970,7 @@ fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -
                 repository.providers.push(site);
                 repository.mappings.push(pattern.mapping);
                 repository.priorities.push(state.priority);
-                repository.speeds.push((state.tick_rate(), state.steps()));
+                repository.speeds.push(steps);
             }
         }
     }
@@ -6305,10 +6358,13 @@ fn request_autocraft(
 }
 
 /// `PatternProviderNetworkNode.doWork`: step this Autocrafter's tasks once.
-fn run_autocrafter(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
-    let Some(mut state) = autocrafting::load(world, site) else {
-        return;
-    };
+fn run_autocrafter(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    net: &Network,
+    mut state: autocrafting::Autocrafter,
+) {
     let powered = world.has_neighbor_signal(site);
     if state.update_locked(powered, || machine_empty(api, world, site)) {
         save_lock(world, site, &state);
@@ -6318,11 +6374,15 @@ fn run_autocrafter(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
     }
     let mut storage = Digital { api, world, net };
     let mut tasks = state.tasks;
-    let has_fluid = tasks.iter().any(fluid_processing::uses_fluid);
+    let native = fluid_processing::guarded_orders(api, world, net, &tasks);
+    let guarded = |task: &task::Task<autocrafting::Resource>| {
+        native.contains(&task.id) || fluid_processing::guarded(task, !net.external.is_empty())
+    };
+    let has_guarded = tasks.iter().any(guarded);
     // Sinks are needed to send an iteration or to report a received one.
     let sends = tasks
         .iter()
-        .filter(|task| !fluid_processing::uses_fluid(task))
+        .filter(|task| !guarded(task))
         .flat_map(|task| &task.patterns)
         .any(|pattern| {
             matches!(&pattern.progress, task::Progress::External(external)
@@ -6337,17 +6397,17 @@ fn run_autocrafter(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
     let tick = moddedmc_api::tick_count();
     let mut providers = None;
     let mut steps = |pattern: &task::TaskPattern<autocrafting::Resource>| {
-        // Every `getTickRate` is even, so odd ticks never step.
-        if !tick.is_multiple_of(2) {
+        // Only the old fallback schedules every provider on the same even tick.
+        if !api.local_provider_ticks && !tick.is_multiple_of(2) {
             return 0;
         }
         providers
             .get_or_insert_with(|| patterns(api, world, net, true))
-            .steps(pattern, tick)
+            .steps(pattern)
     };
     let mut changed = false;
     for task in &mut tasks {
-        if !fluid_processing::uses_fluid(task) {
+        if !guarded(task) {
             changed |= task.step(&mut storage, sinks, &mut steps);
         }
     }
@@ -6363,8 +6423,8 @@ fn run_autocrafter(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
         moddedmc_api::error("refinedstorage: Autocrafter task progress could not be saved");
         return;
     }
-    if has_fluid {
-        fluid_processing::tick(api, world, site, net, &mut steps);
+    if has_guarded {
+        fluid_processing::tick(api, world, site, net, &native, &mut steps);
     }
 }
 
@@ -6414,6 +6474,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
+    fluid_processing::observe_requested(api, world, events);
     pattern_station::tick(api, world);
     portable_grid::tick(api, world, now, events);
     grid_search::catalogue::tick_placed(api, world, now);
@@ -6431,6 +6492,9 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         return;
     };
     if !events.is_empty() {
+        if api.local_provider_ticks {
+            provider_clock::observe(api, dim, events);
+        }
         bridge::index(api, dim, events);
         constructor::observe_events(api, dim, events);
     }
@@ -6458,20 +6522,24 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             if event.reason != content::UNLOADED
                 && event.reason != content::MOVED_STATE_CHANGED
                 && blocks::node(api.content, event.state).is_some_and(|node| {
-                    matches!(
-                        node.role,
-                        Role::Importer
-                            | Role::Exporter
-                            | Role::Autocrafter
-                            | Role::AutocrafterManager
-                            | Role::Relay
-                            | Role::Destructor
-                            | Role::Constructor
-                            | Role::Detector
-                            | Role::DiskInterface
-                            | Role::Interface
-                            | Role::NetworkTransmitter
-                    )
+                    (!api.local_provider_ticks || node.role != Role::Autocrafter)
+                        && matches!(
+                            node.role,
+                            Role::Importer
+                                | Role::Exporter
+                                | Role::Autocrafter
+                                | Role::AutocrafterManager
+                                | Role::Grid
+                                | Role::CraftingGrid
+                                | Role::PatternGrid
+                                | Role::Relay
+                                | Role::Destructor
+                                | Role::Constructor
+                                | Role::Detector
+                                | Role::DiskInterface
+                                | Role::Interface
+                                | Role::NetworkTransmitter
+                        )
                 })
             {
                 current.insert(event.position, now);
@@ -6519,6 +6587,9 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 | Role::Exporter
                 | Role::Autocrafter
                 | Role::AutocrafterManager
+                | Role::Grid
+                | Role::CraftingGrid
+                | Role::PatternGrid
                 | Role::Relay
                 | Role::Destructor
                 | Role::Detector
@@ -6576,7 +6647,10 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         };
         let policy = if matches!(
             definition.role,
-            Role::Autocrafter
+            Role::Grid
+                | Role::CraftingGrid
+                | Role::PatternGrid
+                | Role::Autocrafter
                 | Role::Destructor
                 | Role::Detector
                 | Role::DiskInterface
@@ -6610,6 +6684,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 *next = now.saturating_add(match &breaker {
                     Some(config) => config.work_tick_rate(),
                     None if matches!(definition.role, Role::Autocrafter | Role::Detector) => 1,
+                    None if blocks::oriented_grid(definition.role) => 10,
                     None if definition.role == Role::NetworkTransmitter => 20,
                     None => constructor.as_ref().map_or_else(
                         || {
@@ -6626,6 +6701,22 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             }
         };
         if !due {
+            continue;
+        }
+        if blocks::oriented_grid(definition.role) {
+            // Use the same paid/reachable network authority as opening the Grid. Reuse the
+            // budgeted result for neighboring Grids/Detectors in this existing bounded cohort.
+            let active = networks.iter().any(|net| net.nodes.contains_key(&site))
+                || graph(api, world, site).is_ok_and(|net| {
+                    networks.push(net);
+                    true
+                });
+            if let Some(next) =
+                blocks::grid_display_state(api.content, &definition, state[0], active, false)
+                && next != state[0]
+            {
+                world.compare_state(site, state[0], next);
+            }
             continue;
         }
         if definition.role == Role::NetworkTransmitter {
@@ -6672,7 +6763,9 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         };
         let net = &networks[index];
         if definition.role == Role::Autocrafter {
-            run_autocrafter(api, world, site, net);
+            if let Some(state) = autocrafting::load(world, site) {
+                run_autocrafter(api, world, site, net, state);
+            }
             continue;
         }
         if let Some(config) = constructor {

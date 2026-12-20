@@ -1,0 +1,132 @@
+# Fabric 3.2.1: four physical Speed Upgrades permit five measured iterations on an eligible provider tick.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add -7 -7 7 7
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock 2 150 0 minecraft:stone
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:6000L}]}}
+cmd setblock -1 150 1 refinedstorage:grid
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:lava",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],outputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 3.5 180 25
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 0 150 1 south
+await 8 Refined Storage processing Pattern encoded
+bot use 1 150 0 south
+await 8 Autocrafter Pattern installed
+cmd item replace entity tester hotbar.1 with refinedstorage:speed_upgrade 4
+await Replaced a slot on tester
+bot hotbar 1
+bot use 1 150 0 south
+wait 0.16
+bot use 1 150 0 south
+wait 0.16
+bot use 1 150 0 south
+wait 0.16
+bot use 1 150 0 south
+wait 0.2
+await-cmd 8 ^Test passed$ && execute if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:speed_upgrade"}]
+bot hotbar 0
+bot use -1 150 1 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+bot expect inventory-within 8 slot 1 minecraft:lava_bucket 1
+await 10 \[bot\] expect inventory ok slot 1 lava_bucket 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 4 minecraft:water_bucket 1
+bot expect inventory-within 8 slot 49 minecraft:lime_dye 1
+await 8 \[bot\] expect inventory ok slot 49 lime_dye 1
+bot inventory-click 49 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 12 ^Test passed$ && execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:lava"},amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:5000L}]
+# This independently confirmed job uses Max on the actual remaining 5 buckets.
+bot use -1 150 1 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+bot expect inventory-within 8 slot 1 minecraft:lava_bucket 1
+await 10 \[bot\] expect inventory ok slot 1 lava_bucket 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 4 minecraft:water_bucket 1
+bot expect inventory-within 8 slot 49 minecraft:lime_dye 1
+await 8 \[bot\] expect inventory ok slot 49 lime_dye 1
+bot inventory-click 45 left
+wait 0.65
+bot expect inventory-within 8 slot 49 minecraft:lime_dye 1
+bot inventory-click 49 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 12 ^Test passed$ && execute if data block 1 150 0 refinedstorage_autocrafting.tasks[1].internal[{item:{fluid:"minecraft:lava"},amount:5000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}]
+# Four upgrades give a two-tick frequency, five iterations each. It cannot be
+# delayed by the engine tick or its digital movements in the next simulation.
+cmd tick freeze
+await 5 The game is frozen
+cmd setblock 2 150 0 refinedstorage:interface
+await 5 Changed the block at 2, 150, 0
+cmd data merge block 2 150 0 {refinedstorage_interface:{redstone:1b,stock:{"0":[{id:"minecraft:lava",amount:15500L}],"1":{id:"minecraft:cobblestone",count:64},"2":{id:"minecraft:cobblestone",count:64},"3":{id:"minecraft:cobblestone",count:64},"4":{id:"minecraft:cobblestone",count:64},"5":{id:"minecraft:cobblestone",count:64},"6":{id:"minecraft:cobblestone",count:64},"7":{id:"minecraft:cobblestone",count:64},"8":{id:"minecraft:cobblestone",count:64}}}}
+await 5 Modified block data of 2, 150, 0
+# The real Interface has 500 mB free, less than one whole recipe. Neither
+# task may spend any of its paid buffer, even if its fast provider retries.
+cmd tick step 2t
+wait 0.5
+cmd execute if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:15500L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:1L} if data block 1 150 0 refinedstorage_autocrafting.tasks[1].patterns[0].progress{toSend:5L} if data block 1 150 0 refinedstorage_autocrafting.tasks[1].internal[{item:{fluid:"minecraft:lava"},amount:5000L}]
+await 4 ^Test passed$
+cmd data remove block 2 150 0 refinedstorage_interface.stock."0"
+await 5 Modified block data of 2, 150, 0
+cmd tick step 2t
+wait 0.5
+cmd execute if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:6000L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{original:1L,toSend:0L} if data block 1 150 0 refinedstorage_autocrafting.tasks[1].patterns[0].progress{original:5L,toSend:0L} unless data block 1 150 0 refinedstorage_autocrafting.tasks[].internal[0]
+await 4 ^Test passed$
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:6000L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[1].patterns[0].progress{toSend:0L} unless data block -1 150 0 refinedstorage_storage_block.fluids[0]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester -1.5 150 3.5 180 25
+await 8 \[bot\] teleported to
+cmd setblock -2 150 1 minecraft:cauldron
+cmd setblock -2 150 0 refinedstorage:importer[facing=south]
+# Six real paid returns from the sided cauldron, not six synthesized task receipts.
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot hotbar 0
+bot use -2 150 1 south
+await-cmd 18 has the following block data: 1000L$ && execute if block -2 150 1 minecraft:cauldron if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] run data get block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}].amount
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket
+bot hotbar 1
+bot use -2 150 1 south
+await-cmd 18 has the following block data: 2000L$ && execute if block -2 150 1 minecraft:cauldron if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] run data get block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}].amount
+cmd item replace entity tester hotbar.2 with minecraft:water_bucket
+bot hotbar 2
+bot use -2 150 1 south
+await-cmd 18 has the following block data: 3000L$ && execute if block -2 150 1 minecraft:cauldron if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] run data get block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}].amount
+cmd item replace entity tester hotbar.3 with minecraft:water_bucket
+bot hotbar 3
+bot use -2 150 1 south
+await-cmd 18 has the following block data: 4000L$ && execute if block -2 150 1 minecraft:cauldron if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] run data get block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}].amount
+cmd item replace entity tester hotbar.4 with minecraft:water_bucket
+bot hotbar 4
+bot use -2 150 1 south
+await-cmd 18 has the following block data: 5000L$ && execute if block -2 150 1 minecraft:cauldron if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] run data get block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:5000L}].amount
+cmd item replace entity tester hotbar.5 with minecraft:water_bucket
+bot hotbar 5
+bot use -2 150 1 south
+await-cmd 18 has the following block data: 6000L$ && execute if block -2 150 1 minecraft:cauldron if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] run data get block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:6000L}].amount
+await-cmd 12 ^Test passed$ && execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:6000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}]
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error

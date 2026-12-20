@@ -765,24 +765,16 @@ fn placement(args: Placement<'_>) -> Option<u32> {
         );
     }
     let kinetics = KINETICS.get()?;
-    let mut preferred = None;
-    for face in 0..6 {
-        let shaft = kinetics.shaft_faces(args.world, offset(args.position, face));
-        if shaft & (1 << (face ^ 1)) == 0 {
-            continue;
-        }
-        if preferred.is_some_and(|p| axis(p) != axis(face)) {
-            preferred = None;
-            break;
-        }
-        preferred = Some(face);
-    }
-    let look = looking(args.yaw, args.pitch);
-    let facing = if args.sneak {
-        look
-    } else {
-        preferred.unwrap_or(look ^ 1)
+    use crate::release_stress as r;
+    let placement = match kind {
+        Kind::Motor { .. } => r::ELECTRIC_MOTOR_PLACEMENT,
+        Kind::Alternator { .. } => r::ALTERNATOR_PLACEMENT,
+        Kind::Servo { .. } => r::SERVO_MOTOR_PLACEMENT,
+        Kind::Creative | Kind::Pump { .. } => unreachable!(),
     };
+    let facing = placement.facing(looking(args.yaw, args.pitch), args.sneak, |face| {
+        kinetics.shaft_faces(args.world, offset(args.position, face)) & (1 << (face ^ 1)) != 0
+    });
     let state = match kind {
         Kind::Motor { .. } => Kind::Motor {
             facing,
@@ -1057,11 +1049,6 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 }
             })
             .collect();
-        let model = if motor {
-            "createaddition:block/electric_motor/block"
-        } else {
-            "createaddition:block/alternator/block"
-        };
         let item_model = if motor {
             "createaddition:item/electric_motor"
         } else {
@@ -1076,9 +1063,12 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                     Kind::Motor { facing, .. } | Kind::Alternator { facing } => *facing,
                     _ => unreachable!(),
                 };
-                let (x, y) =
-                    [(270, 90), (90, 90), (0, 180), (0, 0), (0, 90), (0, 270)][usize::from(facing)];
-                State {
+                // Powered is a native simulation flag; both values use the original facing selector.
+                let released = properties
+                    .split_once(',')
+                    .map_or(properties.as_str(), |(face, _)| face);
+                let (model, x, y) = crate::release_models::pose(id, released)?;
+                Some(State {
                     properties,
                     physical: "minecraft:gold_block",
                     model,
@@ -1087,9 +1077,10 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                     y,
                     orientation: orientation(facing),
                     shape,
-                }
+                })
             })
-            .collect();
+            .collect::<Option<_>>()
+            .ok_or(RegistrationError::InvalidDefinition)?;
         content.add_block(
             registry,
             &Block {

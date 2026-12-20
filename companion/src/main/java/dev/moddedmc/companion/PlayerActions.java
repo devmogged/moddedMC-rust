@@ -83,6 +83,11 @@ public final class PlayerActions {
     private static final Map<ItemScroll, Definition> itemScroll = new HashMap<>();
     private static final Map<ItemAttack, Definition> passengerAttack = new HashMap<>();
     private static final List<InventoryButton> inventoryButtons = new ArrayList<>();
+    // Optional ordinary action bound to the attack mapping only for one
+    // server-identified mount. Older clients ignore this unknown mapping.
+    private static final String MOUNT_ATTACK_KIND = "moddedmc:mounted_attack/";
+    private static final Map<Identifier, Definition> mountAttacks = new HashMap<>();
+    private static boolean clickedMountAttack;
     private static final String BUILTIN_KEY = "moddedmc:mounted";
     private static final String MOUNTED_USE_KEY = "moddedmc:mounted_use";
     private static final String MOUNTED_JUMP_KEY = "moddedmc:mounted_jump";
@@ -418,6 +423,15 @@ public final class PlayerActions {
                 if (!action.targeted) mountControls.put(action.id, action);
                 continue;
             }
+            if (action.key.startsWith(MOUNT_ATTACK_KIND)) {
+                var text = action.key.substring(MOUNT_ATTACK_KIND.length());
+                var kind = Identifier.tryParse(text);
+                if (!action.targeted && !action.hover && kind != null && text.equals(kind.toString())
+                        && !kind.getNamespace().equals("minecraft") && (action.phases & PRESSED) != 0) {
+                    mountAttacks.putIfAbsent(kind, action);
+                }
+                continue;
+            }
             if (action.key.equals(BUILTIN_KEY)) {
                 if (action.id.equals(ATTACK) || action.id.equals(USE) || action.id.equals(INVENTORY)
                         || Arrays.stream(DIRECTIONS).anyMatch(dir -> action.id.equals("moddedmc:double_tap/" + dir))) {
@@ -471,6 +485,8 @@ public final class PlayerActions {
 
     private static void resetMounted() {
         mounted.clear();
+        mountAttacks.clear();
+        clickedMountAttack = false;
         clearScoped(Minecraft.getInstance());
         queriedVehicle = 0;
         confirmedVehicle = false;
@@ -524,8 +540,25 @@ public final class PlayerActions {
                 && client.gui.screen() == null;
     }
 
+    private static Definition matchingMountAttack(Minecraft client) {
+        if (mountAttacks.isEmpty() || client.player == null) return null;
+        var vehicle = client.player.getVehicle();
+        if (vehicle == null || vehicle.getFirstPassenger() != client.player) return null;
+        return mountAttacks.get(MobPresentation.registryIdentity(vehicle));
+    }
+
     public static boolean suppressAttack(Minecraft client) {
-        return mountedEligible(client) && mounted.containsKey(ATTACK);
+        return mountedEligible(client) && (matchingMountAttack(client) != null || mounted.containsKey(ATTACK));
+    }
+
+    public static boolean suppressAttackPress(Minecraft client) {
+        if (!mountedEligible(client)) return false;
+        if (matchingMountAttack(client) != null) {
+            // Vanilla may have consumed a quick click before the mounted tick.
+            clickedMountAttack = true;
+            return true;
+        }
+        return mounted.containsKey(ATTACK);
     }
 
     public static boolean suppressUse(Minecraft client) {
@@ -702,13 +735,14 @@ public final class PlayerActions {
     }
 
     private static void tickMounted(Minecraft client) {
-        if (!enabled || client.getConnection() == null || mounted.isEmpty()) return;
+        if (!enabled || client.getConnection() == null || (mounted.isEmpty() && mountAttacks.isEmpty())) return;
         int vehicle = vehicleId(client);
         if (vehicle != queriedVehicle) {
             queriedVehicle = vehicle;
             confirmedVehicle = false;
             mountReplyReceived = false;
             queryTicks = 0;
+            clickedMountAttack = false;
             mountedInput.reset();
         }
         // A query can be rate-limited; retry until the server acknowledges this vehicle.
@@ -734,10 +768,14 @@ public final class PlayerActions {
             }
         }
         boolean eligible = mountedEligible(client);
-        var attack = mounted.get(ATTACK);
+        var scopedAttack = eligible ? matchingMountAttack(client) : null;
+        var attack = scopedAttack == null ? mounted.get(ATTACK) : scopedAttack;
+        boolean quickAttack = scopedAttack != null && clickedMountAttack;
+        clickedMountAttack = false;
         var use = mounted.get(USE);
-        if (attack != null) mouse(client, attack, client.options.keyAttack, 0, eligible);
-        if (use != null) mouse(client, use, client.options.keyUse, 1, eligible && scopedUse(client) == null);
+        if (attack != null) mouse(client, attack, client.options.keyAttack, 0, eligible, quickAttack);
+        else mountedInput.mouse(0, false, false, ignored -> {});
+        if (use != null) mouse(client, use, client.options.keyUse, 1, eligible && scopedUse(client) == null, false);
         if (!eligible) {
             mountedInput.resetDirections();
             return;
@@ -751,8 +789,9 @@ public final class PlayerActions {
         }
     }
 
-    private static void mouse(Minecraft client, Definition action, KeyMapping key, int index, boolean eligible) {
-        boolean clicked = eligible && key.consumeClick();
+    private static void mouse(Minecraft client, Definition action, KeyMapping key, int index, boolean eligible,
+            boolean quickClick) {
+        boolean clicked = eligible && (key.consumeClick() || quickClick);
         if (eligible) while (key.consumeClick()) {}
         mountedInput.mouse(index, eligible && key.isDown(), clicked, phase -> send(client, action, phase));
     }

@@ -11,7 +11,7 @@ use std::{
 };
 
 use super::carriage::Train;
-use moddedmc_api::content::{Content, World};
+use moddedmc_api::content::Content;
 
 type Edge<'a> = (&'a TrackNodeLocation, &'a TrackNodeLocation);
 type Price<'a> = dyn Fn(&TrackEdge, f64, f64, &mut u16) -> f64 + 'a;
@@ -123,7 +123,7 @@ impl<'g> Frontier<'g> {
 /// original directional conductor is present. Existing forward-only tickets
 /// retain their established admission when no directional crew is modeled.
 pub(super) fn for_train<'g>(
-    world: World<'_>,
+    [front, rear]: [bool; 2],
     content: Content,
     train: &Train,
     graph: &'g TrackGraph,
@@ -131,7 +131,6 @@ pub(super) fn for_train<'g>(
     remaining: u16,
     price: &Price<'_>,
 ) -> Option<(Arrival, bool)> {
-    let [front, rear] = train.staffed_cabs(world);
     let gauges = train.pathfinding_gauges();
     let search = |backwards: bool| {
         let start = train.end_wheel(!backwards)?.directed(graph, backwards)?;

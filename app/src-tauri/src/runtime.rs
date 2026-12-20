@@ -264,10 +264,33 @@ pub async fn runtime_status(app: AppHandle) -> Result<Status, String> {
     if installed.is_none() && latest.is_err() {
         installed = install_local(&dir).await;
     }
-    Ok(match latest {
-        Ok(m) => Status {
+    Ok(status_for_runtime_target(installed, latest, target()))
+}
+
+fn status_for_runtime_target(
+    installed: Option<String>,
+    latest: Result<Manifest, String>,
+    target: &str,
+) -> Status {
+    let latest = latest.and_then(|manifest| {
+        if target == "unsupported" {
+            return Err("This platform has no supported server runtime.".into());
+        }
+        for role in ["server", "agent"] {
+            if !manifest
+                .files
+                .iter()
+                .any(|file| file.role == role && file.target == target)
+            {
+                return Err(format!("This release has no {role} for {target}."));
+            }
+        }
+        Ok(manifest.version)
+    });
+    match latest {
+        Ok(version) => Status {
             installed,
-            latest: Some(m.version),
+            latest: Some(version),
             error: None,
         },
         Err(error) => Status {
@@ -275,7 +298,7 @@ pub async fn runtime_status(app: AppHandle) -> Result<Status, String> {
             latest: None,
             error: Some(error),
         },
-    })
+    }
 }
 
 /// Download this PC's server and agent from the latest release, verify them and put them in
@@ -735,6 +758,83 @@ pub async fn agent_shutdown() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const WINDOWS: &str = "windows-x86_64";
+    const LINUX_X64: &str = "linux-x86_64";
+    const LINUX_ARM64: &str = "linux-aarch64";
+
+    fn release(files: &[(&str, &str)]) -> Manifest {
+        Manifest {
+            version: "v0.2.1".into(),
+            files: files
+                .iter()
+                .map(|(role, target)| RuntimeFile {
+                    role: (*role).into(),
+                    target: (*target).into(),
+                    url: String::new(),
+                    sha256: String::new(),
+                    size: 0,
+                    gz_url: None,
+                    gz_size: None,
+                    patches: vec![],
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn runtime_status_advertises_a_matching_runtime_pair() {
+        for target in [WINDOWS, LINUX_ARM64] {
+            let manifest = release(&[("server", target), ("agent", target)]);
+            let status = status_for_runtime_target(Some("v0.2.0".into()), Ok(manifest), target);
+            assert_eq!(status.installed.as_deref(), Some("v0.2.0"));
+            assert_eq!(status.latest.as_deref(), Some("v0.2.1"));
+            assert!(status.error.is_none());
+        }
+    }
+
+    #[test]
+    fn runtime_status_does_not_offer_windows_files_to_linux() {
+        let manifest = release(&[("server", WINDOWS), ("agent", WINDOWS)]);
+        let status = status_for_runtime_target(None, Ok(manifest), LINUX_X64);
+        assert!(status.installed.is_none());
+        assert!(status.latest.is_none());
+        assert_eq!(
+            status.error.as_deref(),
+            Some("This release has no server for linux-x86_64.")
+        );
+    }
+
+    #[test]
+    fn runtime_status_requires_both_roles_on_the_same_target() {
+        let manifest = release(&[("server", LINUX_ARM64), ("agent", LINUX_X64)]);
+        let status = status_for_runtime_target(Some("dev".into()), Ok(manifest), LINUX_ARM64);
+        assert_eq!(status.installed.as_deref(), Some("dev"));
+        assert!(status.latest.is_none());
+        assert_eq!(
+            status.error.as_deref(),
+            Some("This release has no agent for linux-aarch64.")
+        );
+    }
+
+    #[test]
+    fn runtime_status_does_not_offer_an_unsupported_platform() {
+        let manifest = release(&[("server", "unsupported"), ("agent", "unsupported")]);
+        let status = status_for_runtime_target(None, Ok(manifest), "unsupported");
+        assert!(status.latest.is_none());
+        assert_eq!(
+            status.error.as_deref(),
+            Some("This platform has no supported server runtime.")
+        );
+    }
+
+    #[test]
+    fn runtime_status_preserves_manifest_errors_and_installed_version() {
+        let status = status_for_runtime_target(Some("dev".into()), Err("offline".into()), WINDOWS);
+        assert_eq!(status.installed.as_deref(), Some("dev"));
+        assert!(status.latest.is_none());
+        assert_eq!(status.error.as_deref(), Some("offline"));
+    }
 
     #[test]
     fn previous_agent_log_is_kept_when_agent_restarts() {

@@ -39,6 +39,42 @@ def sealed_initializer(methods, sites, key):
     return code, fields
 
 
+def registration_method(method, deferred):
+    if deferred:
+        return method == REGISTER
+    return method[1] == "register" and re.fullmatch(rf"\({STRING}{SUPPLIER}\){REFERENCE}", method[2])
+
+
+def literal_registration_sites(methods, sites, root, *, deferred=False):
+    """Count direct literal calls on observed typed roots, independent of the holder."""
+    opcode = "INVOKEVIRTUAL" if deferred else "INVOKEINTERFACE"
+    root_reader = deferred_holders if deferred else holders
+    for caller in methods:
+        if caller[1:] != ("<clinit>", "()V"):
+            continue
+        body, fields = sealed_initializer(methods, sites, caller)
+        roots = {registry: (start, ns) for start, registry, ns in root_reader(body, fields, root)}
+        if not roots:
+            continue
+        for i in range(1, len(body) - 3):
+            read, key, supplier, call = body[i:i + 4]
+            if (read[0] != "GETSTATIC" or read[1:] not in roots or key[0] != "STRING"
+                    or not all(identifier(part) for part in key[1].split("/"))
+                    or len(call) != 4 or call[:2] != (opcode, read[3][1:-1])
+                    or not registration_method(call[1:], deferred)):
+                continue
+            # A reference may be opaque, but it must still occupy exactly the
+            # supplier operand. Do not count unrelated lookups or guess through
+            # computed keys or multi-instruction argument construction.
+            if (supplier != ("ACONST_NULL",)
+                    and not (supplier[0] == "GETSTATIC" and supplier[3] == SUPPLIER)
+                    and supplier[:3] != ("LAMBDA", "get", "()" + SUPPLIER)):
+                continue
+            start, ns = roots[read[1:]]
+            if i > start:
+                yield caller, i + 1, f"{ns}:{key[1]}"
+
+
 def registrations(methods, sites, rows, root, factory_desc, *, deferred=False):
     """Each literal ID feeds a final registry entry; runtime binding is a separate question."""
     by_caller = defaultdict(dict)
@@ -46,8 +82,7 @@ def registrations(methods, sites, rows, root, factory_desc, *, deferred=False):
     root_reader = deferred_holders if deferred else holders
     for row in rows:
         factory, caller, register = row["factory"], row["caller"], row["register"]
-        can_register = register == REGISTER if deferred else (
-            register[1] == "register" and re.fullmatch(rf"\({STRING}{SUPPLIER}\){REFERENCE}", register[2]))
+        can_register = registration_method(register, deferred)
         if factory[2] == factory_desc and factory[0] == caller[0] and row["opcode"] == opcode and can_register:
             by_caller[caller][row["path"], factory, register] = row
 

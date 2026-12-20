@@ -1,0 +1,93 @@
+# Stash into two unopened bags without first opening either. Prove ownership
+# with both ordinary inventory gestures, then take the originals after restart.
+seed 12345
+area -6 147 -6 6 156 6
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 156 6 minecraft:air
+cmd setworldspawn 0 150 0
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:backpack[minecraft:custom_name="Field notes"]
+cmd item replace entity TestClient hotbar.1 with minecraft:paper[minecraft:custom_name="Survey originals",minecraft:custom_data={CampStash:81}] 5
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:copper_backpack[minecraft:custom_name="Ore sack"]
+cmd item replace entity TestClient hotbar.3 with minecraft:iron_nugget[minecraft:custom_data={CampStash:82}] 7
+cmd item replace entity TestClient hotbar.4 with minecraft:dirt 8
+cmd item replace entity TestClient hotbar.6 with sophisticatedbackpacks:backpack[minecraft:custom_name="Unopened spare"]
+cmd item replace entity TestClient hotbar.7 with sophisticatedbackpacks:gold_backpack[minecraft:custom_name="No Inception"]
+client-step 10 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+# Fresh bag on cursor, annotated documents in the actual physical slot.
+client-step 12 slot_click {"slot":36,"button":0}
+client-step 20 slot_click {"slot":37,"button":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/37/count","equals":0}
+client-step 12 slot_click {"slot":36,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/36/properties/name","equals":"Field notes"}
+# The other orientation. The whole seven-count offer is taken.
+client-step 12 slot_click {"slot":39,"button":0}
+client-step 20 slot_click {"slot":38,"button":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/38/properties/name","equals":"Ore sack"}
+# No registered bag: vanilla's right-click half stack and one-item place.
+client-step 12 slot_click {"slot":40,"button":1}
+client-step 12 slot_click {"slot":41,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":3}
+client assert_result {"pointer":"/slots/40/count","equals":4}
+client assert_result {"pointer":"/slots/41/count","equals":1}
+client-step 12 slot_click {"slot":40,"button":0}
+# A fresh ordinary bag has no Inception upgrade. Neither carried bag is bound.
+client-step 12 slot_click {"slot":42,"button":0}
+client-step 20 slot_click {"slot":43,"button":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/43/properties/name","equals":"Unopened spare"}
+client-step 12 slot_click {"slot":42,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/42/properties/name","equals":"No Inception"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:copper_backpack",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless data entity TestClient Inventory[{id:"minecraft:iron_nugget"}]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_name":"Unopened spare"}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:gold_backpack",count:1}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_name":"Unopened spare"}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:gold_backpack"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 14 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Survey originals"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client screenshot {"name":"backpack-stashed-survey"}
+client-step 14 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 12 close_screen
+# The open-backpack key deliberately chooses the first carried bag; use the
+# selected Copper bag in air to inspect the distinct second archive.
+client hotbar_select {"slot":2}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":-80}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 14 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 12 close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:paper",count:5,components:{"minecraft:custom_name":"Survey originals","minecraft:custom_data":{CampStash:81}}}] if data entity TestClient Inventory[{id:"minecraft:iron_nugget",count:7,components:{"minecraft:custom_data":{CampStash:82}}}]
+expect ^Test passed$
+cmd clear TestClient minecraft:paper 0
+expect Found 5 matching
+cmd clear TestClient minecraft:iron_nugget 0
+expect Found 7 matching
+client assert_no_render_errors
+client disconnect
+stop

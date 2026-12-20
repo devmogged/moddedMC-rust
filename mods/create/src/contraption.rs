@@ -253,8 +253,23 @@ impl BlockMovementChecks {
             {
                 return Some(BlockMovement::Immovable);
             }
+            // Create's movement rules refuse only BLOCK for this registered
+            // original full cube. Its vanilla DESTROY reaction is not NO_PICKUP:
+            // it may travel on the cart while remaining impossible to wrench.
+            let budding = entry.name == "minecraft:budding_amethyst";
+            if budding
+                && crate::server_settings::movement_setting(
+                    &entry.name,
+                    crate::server_settings::contraptions(),
+                ) == Some("UNMOVABLE")
+            {
+                return Some(BlockMovement::Immovable);
+            }
             if dry
-                && properties.piston_reaction == PISTON_REACTION_NORMAL
+                && (properties.piston_reaction == PISTON_REACTION_NORMAL
+                    || (budding
+                        && properties.piston_reaction
+                            == moddedmc_api::abi::PISTON_REACTION_DESTROY))
                 && !properties.replaceable
                 && !properties.has_block_entity
                 && matches!(
@@ -437,6 +452,30 @@ impl Blocks {
             })
     }
 
+    /// Preserve actual block data on a portable native cart, not an arbitrary
+    /// entity or an old contact lease attached to a retired cart UUID.
+    pub(crate) fn portable_native_cells(&self) -> bool {
+        let limit = moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
+        (1..=limit).contains(&self.block_list.len())
+            && self.native_cell_payload()
+            && self.block_list.iter().all(|row| {
+                row.local_pos()
+                    .into_iter()
+                    .all(|n| n.unsigned_abs() <= limit as u32)
+            })
+            && self
+                .block_list
+                .iter()
+                .map(StructureBlockInfo::local_pos)
+                .collect::<std::collections::HashSet<_>>()
+                .len()
+                == self.block_list.len()
+    }
+
+    pub(crate) fn forget_portable_contact_projection(&mut self) {
+        self.moving_contacts = crate::mounted_contacts::Actors::default();
+    }
+
     /// A conservative body for an exact native terrain+saved-owner transfer.
     /// Compare the same bytes captured by the ordinary moved-inventory reader.
     pub(crate) fn native_capture_cells(
@@ -563,18 +602,22 @@ fn is_mounted_mail(item: &Value) -> bool {
             .is_some_and(crate::logistics_package::is_package)
 }
 
+fn mail_slot(item: &Value) -> Option<i8> {
+    let Value::Compound(fields) = item else {
+        return None;
+    };
+    let slot = match fields.get("Slot")? {
+        Value::Byte(slot) => *slot,
+        Value::Int(slot) => i8::try_from(*slot).ok()?,
+        _ => return None,
+    };
+    (0..27).contains(&slot).then_some(slot)
+}
+
 fn mail_container_slots(items: &[Value]) -> Option<HashSet<i8>> {
     let mut occupied = HashSet::new();
     for item in items {
-        let Value::Compound(fields) = item else {
-            return None;
-        };
-        let slot = match fields.get("Slot")? {
-            Value::Byte(slot) => *slot,
-            Value::Int(slot) => i8::try_from(*slot).ok()?,
-            _ => return None,
-        };
-        if !(0..27).contains(&slot) || !occupied.insert(slot) {
+        if !occupied.insert(mail_slot(item)?) {
             return None;
         }
     }
@@ -981,6 +1024,36 @@ impl Blocks {
             } else {
                 false
             }
+        })
+    }
+
+    /// Read the first actual mounted package, including an empty original address.
+    pub(crate) fn first_mail_address(&self) -> Option<String> {
+        self.block_list.iter().find_map(|block| {
+            let entry = self.palette.get(block.palette_index())?;
+            let tag = block.nbt.as_ref()?;
+            if entry.name == crate::item_vault::ID {
+                let mut first = None;
+                crate::item_vault::mounted::occupied_slots(tag, &mut |_, item| {
+                    if first.is_none() && is_mounted_mail(item) {
+                        first = Some(crate::logistics_package::address(item).to_owned());
+                    }
+                });
+                return first;
+            }
+            if !entry.is_simple_mounted_storage() || tag.contains_key("LootTable") {
+                return None;
+            }
+            let Value::List(items) = tag.get("Items")? else {
+                return None;
+            };
+            mail_container_slots(items)?;
+            // getStackInSlot scans physical slots, not the incidental order of Items NBT.
+            let item = items
+                .iter()
+                .filter(|item| is_mounted_mail(item))
+                .min_by_key(|item| mail_slot(item))?;
+            Some(crate::logistics_package::address(item).to_owned())
         })
     }
 
@@ -3846,6 +3919,35 @@ mod mounted_mail_tests {
             assert_eq!(calls, 1);
             assert_eq!(body.block_list[0].nbt.as_ref(), Some(&before));
         }
+    }
+
+    #[test]
+    fn failed_delivery_names_the_lowest_actual_slot_even_when_nbt_is_out_of_order() {
+        let mut addressed = Vec::new();
+        for (slot, address) in [(12i8, "Later slot"), (1, "First slot")] {
+            let mut stack = item("create:cardboard_package_12x12", 1);
+            crate::logistics_package::set_address(&mut stack, address).unwrap();
+            if let Value::Compound(fields) = &mut stack {
+                fields.insert("Slot".into(), Value::Byte(slot));
+            }
+            addressed.push(stack);
+        }
+        let mut tag = HashMap::from([("Items".into(), Value::List(addressed))]);
+        assert_eq!(
+            container("minecraft:barrel", tag.clone())
+                .first_mail_address()
+                .as_deref(),
+            Some("First slot")
+        );
+        tag.insert(
+            "LootTable".into(),
+            Value::String("minecraft:chests/simple_dungeon".into()),
+        );
+        assert!(
+            container("minecraft:barrel", tag)
+                .first_mail_address()
+                .is_none()
+        );
     }
 
     #[test]

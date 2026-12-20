@@ -9,6 +9,7 @@ cmd gamemode survival tester
 cmd setblock 2451 101 2449 minecraft:oak_planks
 cmd setblock 2452 101 2449 minecraft:oak_planks
 cmd setblock 2451 102 2449 create:red_seat
+steps create-train-assemble-rear-cab
 steps create-train-rear-service
 cmd item replace entity tester weapon.mainhand with create:track_signal
 cmd tp tester 2453.5 101 2447.5 -90 35

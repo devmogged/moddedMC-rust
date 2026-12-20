@@ -408,6 +408,57 @@ pub fn search_input(
 
 pub type TextSubmit = fn(crate::content::World<'_>, &[u8], &str);
 
+/// A complete, server-computed tree for the current view; only vanilla item
+/// rendering and local navigation are exposed to the companion.
+pub struct TreeNode {
+    /// Zero for the root, otherwise the one-based index of the parent.
+    pub parent: u16,
+    pub stack: Vec<u8>,
+    pub needed: u64,
+    pub available: u64,
+    pub to_craft: u64,
+    pub missing: u64,
+}
+
+pub fn tree_available(player: &Player<'_>) -> bool {
+    // SAFETY: this is the published v3 read-only presentation extension.
+    unsafe {
+        crate::require_interface::<abi::NativeScreenV3>(abi::NATIVE_SCREEN, 3)
+            .is_ok_and(|api| (api.tree_available)(player.raw))
+    }
+}
+
+pub fn tree(player: &Player<'_>, view: View, nodes: &[TreeNode]) -> bool {
+    if nodes.len() > abi::MAX_SCREEN_TREE_NODES {
+        return false;
+    }
+    let raw: Vec<_> = nodes
+        .iter()
+        .map(|node| abi::ScreenTreeNode {
+            parent: node.parent,
+            stack: abi::Str::new(&node.stack),
+            needed: node.needed,
+            available: node.available,
+            to_craft: node.to_craft,
+            missing: node.missing,
+        })
+        .collect();
+    // SAFETY: both the descriptors and their borrowed stack bytes remain live
+    // until this synchronous, read-only attachment returns.
+    unsafe {
+        crate::require_interface::<abi::NativeScreenV3>(abi::NATIVE_SCREEN, 3).is_ok_and(|api| {
+            (api.tree)(
+                player.raw,
+                view.kind.0,
+                view.inventory,
+                view.token.get(),
+                raw.as_ptr(),
+                raw.len(),
+            )
+        })
+    }
+}
+
 /// Optional live cost preview for a negotiated client. Other clients retain explicit text submission.
 pub fn live_preview_available(player: &Player<'_>) -> bool {
     // SAFETY: the published v2 table reports the companion capability for this borrowed player.

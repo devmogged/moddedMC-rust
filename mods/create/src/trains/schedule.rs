@@ -104,6 +104,16 @@ pub(super) struct Schedule {
     // the live section number is only an index for the current graph.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) reserved_signals: Vec<Selection>,
+    // Physical speed belongs to the installed train, never to its returned item.
+    // The selected destination and sign fence recovery to the same funded journey.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    motion: Option<TransitMotion>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+struct TransitMotion {
+    destination: Selection,
+    signed_speed: f64,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -514,6 +524,7 @@ impl Schedule {
             flag: None,
             automatic: false,
             reserved_signals: Vec::new(),
+            motion: None,
         })
     }
 
@@ -591,6 +602,7 @@ impl Schedule {
             flag: None,
             automatic: false,
             reserved_signals: Vec::new(),
+            motion: None,
         })
     }
 
@@ -645,6 +657,7 @@ impl Schedule {
             flag: None,
             automatic: false,
             reserved_signals: Vec::new(),
+            motion: None,
         })
     }
 
@@ -679,6 +692,7 @@ impl Schedule {
     /// Navigation.cancelNavigation interrupts the current journey, not the paid
     /// program. A station chosen by a rule must be resolved from the new rail.
     pub(super) fn interrupt_navigation(&mut self) {
+        self.clear_motion();
         self.clear_reservations();
         self.clear_signal_wait();
         if !self.running() {
@@ -694,12 +708,55 @@ impl Schedule {
         }
     }
 
+    pub(super) fn clear_motion(&mut self) -> bool {
+        self.motion.take().is_some()
+    }
+
+    fn restore_motion(&self, backwards: bool, maximum: f64) -> Option<f64> {
+        let previous = self.motion.as_ref()?;
+        let speed = previous.signed_speed;
+        (self.running()
+            && self.destination() == Some(&previous.destination)
+            && speed.is_finite()
+            && speed != 0.0
+            && speed.abs() <= maximum
+            && speed.is_sign_negative() == backwards)
+            .then(|| speed.abs())
+    }
+
+    fn record_motion(&mut self, signed_speed: f64) -> bool {
+        if !self.running() || !signed_speed.is_finite() || signed_speed == 0.0 {
+            return self.clear_motion();
+        }
+        let Some(destination) = self.destination() else {
+            return self.clear_motion();
+        };
+        if self
+            .motion
+            .as_ref()
+            .is_some_and(|stored| &stored.destination == destination)
+        {
+            let stored = self.motion.as_mut().expect("matched installed movement");
+            if stored.signed_speed == signed_speed {
+                return false;
+            }
+            stored.signed_speed = signed_speed;
+        } else {
+            self.motion = Some(TransitMotion {
+                destination: destination.clone(),
+                signed_speed,
+            });
+        }
+        true
+    }
+
     pub(super) fn running(&self) -> bool {
         self.active() && !self.paused
     }
 
     /// Add the front train's carriage count when adopting a rear schedule.
     pub(super) fn prepend_carriages(&mut self, count: usize) -> Option<()> {
+        self.clear_motion();
         self.holder = self.holder.checked_add(count)?;
         Some(())
     }
@@ -711,6 +768,7 @@ impl Schedule {
             .is_some_and(|schedule| schedule.holder >= split)
         {
             let mut rear = schedule.take()?;
+            rear.clear_motion();
             rear.holder -= split;
             Some(rear)
         } else {
@@ -934,6 +992,7 @@ impl Schedule {
     }
 
     fn arrive(&mut self) {
+        self.clear_motion();
         self.applied = 0;
         self.wait_entry = Some(self.next);
         if self.stop_waits.is_empty() {
@@ -981,6 +1040,44 @@ impl Schedule {
             self.finished = true;
         }
     }
+}
+
+#[test]
+fn cold_momentum_is_bound_to_the_installed_leg_and_direction() {
+    let station = |x| Selection {
+        dimension: "minecraft:overworld".into(),
+        target: [x, 70, 0],
+        front: true,
+        curve: None,
+    };
+    let mut scheduled: Schedule = serde_json::from_value(serde_json::json!({
+        "stops": [station(10), station(20)], "next": 1, "waiting": 0,
+        "cyclic": true, "finished": false
+    }))
+    .unwrap();
+    // An older train has no saved speed. The carried ticket never owns it.
+    assert_eq!(scheduled.restore_motion(false, 1.0), None);
+    let carried = scheduled.item_data().unwrap();
+    assert!(scheduled.record_motion(-0.25));
+    assert!(!scheduled.record_motion(-0.25));
+    let archive = fastnbt::to_bytes(&scheduled).unwrap();
+    let mut restored: Schedule = fastnbt::from_bytes(&archive).unwrap();
+    assert_eq!(restored.item_data().unwrap(), carried);
+    assert_eq!(restored.restore_motion(true, 1.0), Some(0.25));
+    assert_eq!(restored.restore_motion(false, 1.0), None);
+    assert_eq!(restored.restore_motion(true, 0.125), None);
+    restored.paused = true;
+    assert_eq!(restored.restore_motion(true, 1.0), None);
+    restored.paused = false;
+    restored.next = 0;
+    assert_eq!(restored.restore_motion(true, 1.0), None);
+    assert!(restored.record_motion(0.125));
+    assert_eq!(restored.restore_motion(false, 1.0), Some(0.125));
+    restored.interrupt_navigation();
+    assert_eq!(restored.restore_motion(false, 1.0), None);
+    assert!(restored.record_motion(0.125));
+    restored.arrive();
+    assert!(restored.motion.is_none());
 }
 
 #[test]
@@ -1083,6 +1180,7 @@ fn named_destination_keeps_the_selected_station_until_arrival_and_reclaims_the_f
         flag: None,
         automatic: false,
         reserved_signals: Vec::new(),
+        motion: None,
     };
     schedule.paused = true;
     let saved = fastnbt::to_bytes(&schedule).unwrap();
@@ -1396,6 +1494,31 @@ pub(super) struct NamedRouteTraffic<'a, 'g> {
     pub(super) endpoints: &'a RouteTrafficCosts,
 }
 
+enum RouteChoice {
+    Selected(Selection, Option<Route>),
+    NoTarget,
+    NoPath,
+}
+
+pub(super) struct InstructionStep<'a, 'g> {
+    pub(super) time: u64,
+    pub(super) traffic: NamedRouteTraffic<'a, 'g>,
+    pub(super) status: &'a mut super::train_status::TrainStatus,
+}
+
+impl InstructionStep<'_, '_> {
+    fn lacks_crew(&mut self, world: World<'_>, train: &Train) -> bool {
+        let crew = train.staffed_cabs(world);
+        let missing = crew.has_station
+            && train.portable_definition().is_none()
+            && crew.occupied == [false; 2];
+        if missing {
+            self.status.observe(true, false);
+        }
+        missing
+    }
+}
+
 impl NamedRouteTraffic<'_, '_> {
     fn select(
         &self,
@@ -1404,25 +1527,32 @@ impl NamedRouteTraffic<'_, '_> {
         network: &RailwayData,
         train: &Train,
         candidates: impl Iterator<Item = Selection>,
-    ) -> Option<(Selection, Option<Route>)> {
+    ) -> Option<RouteChoice> {
         let graph = train.graph(network)?;
+        let mut matched = false;
         let mut stations = Vec::new();
         for candidate in candidates.filter(|s| station::can_schedule(world, content, s)) {
             if train.dock() == Some(&candidate) {
-                return Some((candidate, None));
+                return Some(RouteChoice::Selected(candidate, None));
             }
             if let Some((edge, offset)) = station_point(world, content, network, &candidate)
                 && graph.edge(&edge.from, &edge.to).is_some()
             {
-                stations.push((candidate, edge, offset));
+                matched = true;
+                if self.docks.get(&candidate).is_none_or(|id| *id == train.id) {
+                    stations.push((candidate, edge, offset));
+                }
             }
+        }
+        if !matched {
+            return Some(RouteChoice::NoTarget);
         }
         stations.sort_by(|(a, _, _), (b, _, _)| {
             a.target.cmp(&b.target).then_with(|| a.front.cmp(&b.front))
         });
         let targets: Vec<_> = stations.iter().map(|&(_, edge, at)| (edge, at)).collect();
-        let (arrival, backwards) = schedule_route::for_train(
-            world,
+        let Some((arrival, backwards)) = schedule_route::for_train(
+            train.staffed_cabs(world).occupied,
             content,
             train,
             graph,
@@ -1441,9 +1571,14 @@ impl NamedRouteTraffic<'_, '_> {
                     train.id,
                 )
             },
-        )?;
+        ) else {
+            return Some(RouteChoice::NoPath);
+        };
         let (station, _, offset) = stations.swap_remove(arrival.dest);
-        Some((station, Some(Route::directed(arrival, offset, backwards))))
+        Some(RouteChoice::Selected(
+            station,
+            Some(Route::directed(arrival, offset, backwards)),
+        ))
     }
 }
 
@@ -1865,7 +2000,7 @@ impl Route {
             } else {
                 edge.length()
             };
-            if edge.turn.is_some() {
+            if edge.turn.as_ref().is_some_and(|turn| turn.slows_navigation) {
                 next_turn = next_turn.min(travelled);
             }
             for &(_, buffer_edge, buffer_offset) in buffers {
@@ -1885,6 +2020,7 @@ impl Route {
 #[derive(Default)]
 pub(super) struct ScheduleRunner {
     speed: f64,
+    checked_saved_motion: bool,
     route: Option<Route>,
     revision: u64,
     retry_at: u64,
@@ -1946,6 +2082,17 @@ impl ScheduleRunner {
         }
     }
 
+    pub(super) fn checkpoint_motion(&self, train: &mut Train) -> bool {
+        let moving = self.route.is_some()
+            && !train.derailed
+            && train.dock().is_none()
+            && train.portable_definition().is_none();
+        train
+            .schedule
+            .as_mut()
+            .is_some_and(|schedule| schedule.record_motion(if moving { self.speed() } else { 0.0 }))
+    }
+
     pub(super) fn speed(&self) -> f64 {
         if self.route.as_ref().is_some_and(|r| r.backwards) {
             -self.speed
@@ -1958,13 +2105,12 @@ impl ScheduleRunner {
         &mut self,
         world: World<'_>,
         content: Content,
-        time: u64,
         network: &RailwayData,
         train: &mut Train,
-        traffic: NamedRouteTraffic<'_, '_>,
+        step: &mut InstructionStep<'_, '_>,
     ) -> bool {
-        self.prepare_named(world, content, time, network, train, traffic)
-            || self.prepare_mail(world, content, time, network, train, traffic)
+        self.prepare_named(world, content, network, train, step)
+            || self.prepare_mail(world, content, network, train, step)
     }
 
     pub(super) fn rechecking(&self) -> bool {
@@ -1977,10 +2123,9 @@ impl ScheduleRunner {
         &mut self,
         world: World<'_>,
         content: Content,
-        time: u64,
         network: &RailwayData,
         train: &mut Train,
-        traffic: NamedRouteTraffic<'_, '_>,
+        step: &mut InstructionStep<'_, '_>,
     ) -> bool {
         let Some(schedule) = train
             .schedule
@@ -1995,11 +2140,11 @@ impl ScheduleRunner {
         let reconsider = std::mem::take(&mut self.reconsider_instruction);
         if named.arrived
             || (named.destination.is_some() && !reconsider)
-            || time < self.named_retry_at
+            || step.time < self.named_retry_at
         {
             return false;
         }
-        self.named_retry_at = time.saturating_add(RETRY_TICKS);
+        self.named_retry_at = step.time.saturating_add(RETRY_TICKS);
         let Some(filter) = (if schedule.next == 0 {
             Some(&named.filter)
         } else {
@@ -2007,16 +2152,29 @@ impl ScheduleRunner {
         }) else {
             return false;
         };
+        if step.lacks_crew(world, train) {
+            return false;
+        }
         let Some(candidates) = station::named_candidates(world, filter) else {
             return false;
         };
-        let candidates = candidates
-            .into_iter()
-            .filter(|station| traffic.docks.get(station).is_none_or(|id| *id == train.id));
-        let Some((destination, route)) = traffic.select(world, content, network, train, candidates)
-        else {
-            return false;
-        };
+        let (destination, route) =
+            match step
+                .traffic
+                .select(world, content, network, train, candidates.into_iter())
+            {
+                Some(RouteChoice::Selected(target, route)) => (target, route),
+                Some(RouteChoice::NoTarget) => {
+                    step.status.no_match(filter);
+                    return false;
+                }
+                Some(RouteChoice::NoPath) => {
+                    step.status.no_path();
+                    return false;
+                }
+                None => return false,
+            };
+        step.status.navigation_succeeded();
         let changed = schedule.destination() != Some(&destination);
         let already_docked = train.dock() == Some(&destination);
         let schedule = train.schedule.as_mut().expect("active schedule");
@@ -2035,10 +2193,9 @@ impl ScheduleRunner {
         &mut self,
         world: World<'_>,
         content: Content,
-        time: u64,
         network: &RailwayData,
         train: &mut Train,
-        traffic: NamedRouteTraffic<'_, '_>,
+        step: &mut InstructionStep<'_, '_>,
     ) -> bool {
         let Some(schedule) = train.schedule.as_ref().filter(|schedule| {
             !schedule.finished
@@ -2054,53 +2211,52 @@ impl ScheduleRunner {
         if mail.destination.is_some() && !reconsider {
             return false;
         }
-        if time < self.mail_retry_at {
+        if step.time < self.mail_retry_at {
             return false;
         }
-        self.mail_retry_at = time.saturating_add(RETRY_TICKS);
+        self.mail_retry_at = step.time.saturating_add(RETRY_TICKS);
         let retrieve = if mail.delivery {
             None
         } else {
             mail.program.retrieve.as_deref()
         };
-        let Some(graph) = train.graph(network) else {
-            return false;
-        };
-        if train.end_wheel(true).is_none() {
+        if train.end_wheel(true).is_none() || step.lacks_crew(world, train) {
             return false;
         }
         let Some(candidates) = station::mail_candidates(world, train, retrieve) else {
             return false;
         };
-        let candidates: Vec<_> = candidates
-            .into_iter()
-            .filter(|candidate| {
-                station_point(world, content, network, candidate)
-                    .is_some_and(|(edge, _)| graph.edge(&edge.from, &edge.to).is_some())
-            })
-            .collect();
-        if candidates.is_empty() {
-            if reconsider && mail.destination.is_some() {
-                return false;
-            }
-            // The release skips retrieval with no matching mail, and delivery
-            // with an empty train. Addressed cargo without a destination waits.
-            if retrieve.is_some()
-                || !train
-                    .carriages
-                    .iter()
-                    .any(|carriage| carriage.blocks.any_mail(|_| true))
+        let (destination, route) =
+            match step
+                .traffic
+                .select(world, content, network, train, candidates.into_iter())
             {
-                train.schedule.as_mut().expect("active schedule").arrive();
-                return true;
-            }
-            return false;
-        }
-        let Some((destination, route)) =
-            traffic.select(world, content, network, train, candidates.into_iter())
-        else {
-            return false;
-        };
+                Some(RouteChoice::Selected(target, route)) => (target, route),
+                Some(RouteChoice::NoPath) => {
+                    step.status.no_path();
+                    return false;
+                }
+                Some(RouteChoice::NoTarget) => {
+                    if reconsider && mail.destination.is_some() {
+                        return false;
+                    }
+                    // A fetch with no matching packages and a delivery with empty cargo
+                    // are finished instructions, not navigation failures or payments.
+                    if retrieve.is_none()
+                        && let Some(address) = train
+                            .carriages
+                            .iter()
+                            .find_map(|carriage| carriage.blocks.first_mail_address())
+                    {
+                        step.status.no_package(address);
+                        return false;
+                    }
+                    train.schedule.as_mut().expect("active schedule").arrive();
+                    return true;
+                }
+                None => return false,
+            };
+        step.status.navigation_succeeded();
         let changed = schedule.destination() != Some(&destination);
         let already_docked = train.dock() == Some(&destination);
         let schedule = train.schedule.as_mut().expect("active schedule");
@@ -2119,6 +2275,24 @@ impl ScheduleRunner {
         changed || already_docked
     }
 
+    fn stop_without_driver(
+        &mut self,
+        train: &mut Train,
+        time: u64,
+        opposite: bool,
+        status: &mut super::train_status::TrainStatus,
+    ) -> (bool, bool) {
+        status.observe(true, opposite);
+        self.route = None;
+        self.speed = 0.0;
+        self.retry_at = time.saturating_add(RETRY_TICKS);
+        self.signal_wait_subticks = 0;
+        let changed = train.schedule.as_mut().is_some_and(|schedule| {
+            schedule.clear_reservations() | schedule.clear_motion() | schedule.clear_signal_wait()
+        });
+        (changed, false)
+    }
+
     /// Returns whether the timetable changed and whether the train moved.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn tick<'g>(
@@ -2129,6 +2303,7 @@ impl ScheduleRunner {
         network: &'g RailwayData,
         signals: &SignalPlan<'g>,
         train: &mut Train,
+        status: &mut super::train_status::TrainStatus,
         available: bool,
         station: Option<Pos>,
         parked: &RouteTrafficCosts,
@@ -2198,8 +2373,16 @@ impl ScheduleRunner {
                 .is_some_and(Schedule::clear_reservations);
             return (released, false);
         };
+        if self.route.is_none() && time < self.retry_at {
+            return (false, false);
+        }
+        let crew = train.staffed_cabs(world);
+        let require_driver = crew.has_station && train.portable_definition().is_none();
+        if require_driver && crew.occupied == [false; 2] {
+            return self.stop_without_driver(train, time, false, status);
+        }
         if self.route.is_none() {
-            if !available || time < self.retry_at {
+            if !available {
                 return (false, false);
             }
             self.retry_at = time + RETRY_TICKS;
@@ -2235,7 +2418,7 @@ impl ScheduleRunner {
             self.route = station_point(world, content, network, &destination).and_then(
                 |(edge, distance)| {
                     let (arrival, backwards) = schedule_route::for_train(
-                        world,
+                        crew.occupied,
                         content,
                         train,
                         graph,
@@ -2271,22 +2454,39 @@ impl ScheduleRunner {
                 return (released, false);
             }
         }
+        let Some(backwards) = self.route.as_ref().map(|route| route.backwards) else {
+            return (false, false);
+        };
+        if (require_driver || backwards) && !crew.occupied[usize::from(backwards)] {
+            let opposite = backwards && crew.occupied[0];
+            return self.stop_without_driver(train, time, opposite, status);
+        }
+        status.observe(false, false);
         let Some(route) = self.route.as_mut() else {
             return (false, false);
         };
-        if route.backwards && !train.staffed_cabs(world)[1] {
-            self.route = None;
-            self.speed = 0.0;
-            self.retry_at = time + RETRY_TICKS;
-            let released = train
-                .schedule
-                .as_mut()
-                .is_some_and(Schedule::clear_reservations);
-            return (released, false);
-        }
         let Some(wheel) = train.end_wheel(!route.backwards) else {
             return (false, false);
         };
+        // An archive is not authority to move. Reconstruct a live route and validate
+        // the current cab/wheel first; signals, the physical stop and buffer are
+        // computed below using this initial speed on the very first resumed tick.
+        if !self.checked_saved_motion {
+            self.checked_saved_motion = true;
+            if train.dock().is_none() && train.portable_definition().is_none() {
+                let maximum = [false, true]
+                    .map(|powered| super::build_limits::motion_limits(powered).speed(false))
+                    .into_iter()
+                    .fold(0.0, f64::max);
+                if let Some(speed) = train
+                    .schedule
+                    .as_ref()
+                    .and_then(|schedule| schedule.restore_motion(route.backwards, maximum))
+                {
+                    self.speed = speed;
+                }
+            }
+        }
         if self.started_distance == 0.0 && train.dock().is_some() {
             self.started_distance = route.remaining(graph, wheel).unwrap_or(0.0);
         }

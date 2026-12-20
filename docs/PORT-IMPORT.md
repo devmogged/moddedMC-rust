@@ -355,6 +355,8 @@ The `stress` module reads selected Registrate block builder chains from the exac
 
 The same pass accepts optional `shafts` for stationary blocks. It resolves the actual registered block allocation, its exact inherited vanilla orientation property, and both released `getRotationAxis` and `hasShaftTowards` methods. Front-only, back-only and two-ended shaft faces remain distinct. An optional `horizontal_axis` entry permits a Rust block to retain only an axis if both signs have identical results. For a Create add-on, pin the exact dependency and enumerate only the inherited property owners. Side effects, shadow properties, world-sensitive predicates and unrecognized factories stay manual. The pass does not generate speed, energy, stress or placement logic from a face mask.
 
+When the original class also supplies a recognized placement method, `placement` selects its registrations and `direction_order` names the pinned Jar-in-Jar direction-order provider. The emitter follows the actual registered constructor (including boolean variants before the block properties), property owner, placement override and parent method. It distinguishes horizontal clocks from six-direction motors and composes the New Age motor’s inverted preferred-side override with the inherited placement rule. The exact Catnip provider must derive its arrays from vanilla enum order and horizontal data values. A custom pipe fallback or a different, shadowed, or ambiguous placement class stays manual. [Survival placement](../tests/scenarios/released-shaft-placement.txt) and its [stock Java controls](../tests/client/released-shaft-placement.txt) use two adjacent add-on machines, one outward shaft, opposed shafts, mixed axes and actual payment.
+
 Use `--modules --adopt material` with a [material policy](../mods/createaddition/material-rules.json) to generate mining, blast, tool requirement, sound and map profiles from the release's literal Registrate block builders. A custom Java block must forward its properties intact; a donor must resolve to a vanilla block in the released namespace's own registration chain. This pass does not replace native collision, movement, models, loot tables or mining tags. `--verify-materials` can also compare the resulting live blocks, including explicit map colors. An addon can name one exact sibling jar, its SHA-256 and the individual parent classes it uses; no classpath search or download occurs. Create’s normal and sticky variants forward the same properties with separate literal constructor flags. One initial donor and the ordered property modifiers determine the profile, so New Age’s Lamp Post can keep the shared gold strength but override its sound. Missing or shadowed parent classes, changing constructors, unrecognized transforms and dynamic suppliers stay out.
 
 For direct Catnip `ConfigBase.b` calls, a [Catnip settings policy](../mods/create-central-kitchen/settings-rules.json) binds the declared Java field to its literal config key. The generated boolean is named after the key, even if the backing field differs. The reader requires same-instance initialization, literal defaults, bounded comment arrays and one field write; computed defaults and alternate constructors are not imported. Central Kitchen uses these constants as the defaults for its existing recipe toggles, without changing the config file format.
@@ -977,6 +979,15 @@ selectors for one property, or `[""]` for a fixed model. A release may specify
 direct variants or mutually exclusive multipart conditions. The ordinary
 selector list does not flatten overlapping layers or guess a multi-axis domain.
 
+For a direct variant with rotated geometry, use `{"posed_axes":{"facing":["down","up","north","south","west","east"]}}`
+rather than hardcoding six transforms in Rust. Multiple reviewed axes are supported: Refined Storage combines
+`active` with twelve `direction` values. Every Cartesian combination must have exactly one release model.
+The existing pass validates the release model and texture dependencies, emits only model references and X/Y
+quarter turns, and shares one transform table across identically shaped palettes. Missing/double states,
+weighted choices, UV locking and non-cardinal rotation remain unsupported. An explicit `exclude` list can
+remove unrelated IDs matched by a wildcard; every excluded ID must exist. The block still owns placement,
+network power, payment and selecting the canonical state. Original artwork stays local.
+
 Run `--port mods/NAME --write` to create `src/release_models.rs`. This step
 also traces model parents and textures in the release alone. These selector
 rules reference rather than copy release art. Call `release_models::model(id, properties)` when registering states.
@@ -1127,6 +1138,22 @@ Use a manifest of local crates and trusted releases. The planner pairs inventory
 Build the changed packages and run the emitted scenario through `scripts/scenario.ps1`. It checks a fresh player starts without the advancements, spawns real item drops and checks completion. A reward list stays together in release order. Every recipe must be present and unconditional. The normal suite checks the packaged list on installed ports.
 
 For each required group the test picks one inventory criterion it can exercise. It collects all the stacks for those criteria before clearing the inventory. With no explicit requirements every criterion is required. The evidence records the ordered `recipes` and the concrete `items` for each case. Other branches and the client's recipe book display need separate checks. Minecraft namespace overrides, conditions, slot counts, custom triggers and unverified parents stay in review.
+
+## Import ordinary inventory progression
+
+For release-defined player milestones, add `--inventory-progression` to the existing
+`port_jar.py` data import. Select the advancement and every missing parent, for example:
+
+```sh
+python scripts/port_jar.py GAMEPLAY.jar --port mods/refinedstorage --inventory-progression --select refinedstorage/advancement/root.json --select refinedstorage/advancement/autocrafting.json --check
+```
+
+`--write` stages reviewed additions. Item literals, live tags, per-stack count bounds, distinct
+simultaneous predicates and the original AND/OR criterion groups survive translation. An existing
+custom-trigger parent may be referenced, but cannot be invented by this pass. Rewards, unknown
+conditions, missing/cyclic parents, component-sensitive icons and vanilla overrides stay held.
+This uses Minecraft's native inventory event; no Rust callback should award these a second time.
+The procedure does not bundle original client art or translations.
 
 ## Import custom advancements and machine statistics
 
@@ -2561,3 +2588,10 @@ checking the original block entity's item-component reader, not inferred from lo
 To regenerate native tool properties for an adopted port, run `python scripts/port_factories.py PATH_TO_PINNED_JAR --port mods/PORT --tools --write`; omit `--write` for a byte-exact comparison. Each `tool-rules.json` names the actual gameplay archive, registration owner, and selected IDs, not their durability numbers. This matters for Sophisticated Storage, whose gameplay and configuration releases differ. The pass follows typed item-property transformers, Forge fresh/default versus explicit durability setters, and NeoForge constructor parameters into their actual setters; a separate returned boolean controls Packing Tape foil. Unrecognized transformations, conditionally registered IDs, unsupported parent constructors and out-of-range native limits remain manual. Native consumers still own item behavior and the real stack transaction.
 
 `--item-properties` is the same command. An optional `fire_opt_ins` group names the released item factories whose own settings request fire resistance: a fresh Forge builder, a NeoForge BlockItem factory, or an applied typed operator. A similarly named block registration is not an item, and a callback that is merely constructed is not evidence. Output identifies explicit original opt-ins, not arbitrary modded damage tags or later equipment behavior. The native item defaults preserve each port’s other components.
+
+Run `python scripts/port_factories.py GAMEPLAY.jar --port mods/PORT --repair` to compare the released repair selectors, or add `--write` to regenerate `src/release_repair.rs`. The same selector represents a literal item (`namespace:item`) or a live tag (`#namespace:tag`); these are not interchangeable. The pass recognizes a registered item’s complete direct repair predicate, an armor-material constructor’s actual ingredient supplier, and paired handheld and inventory item tests in a reviewed Fabric method. Unknown parents, reordered operands, ambiguous callbacks, and different selection/debit predicates remain manual. Small Ships owns its physical two-slot payment and repair math; the extractor does not synthesize either. For Fabric 1.20.1 names the field mappings are from Yarn’s [Items](https://maven.fabricmc.net/docs/yarn-1.20.1+build.10/net/minecraft/item/Items.html) and [ItemTags](https://maven.fabricmc.net/docs/yarn-1.20.1+build.10/net/minecraft/registry/tag/ItemTags.html).
+
+### Released placement directions
+Run `python scripts/port_blocks.py <local-gameplay-jar> --placement mods/<port>/placement-rules.json --check mods/<port>/src/release_placement.rs`. Without `--check` it prints the generated Rust. These selectors belong to the gameplay release, not to an unrelated configuration-source lock.
+
+A selected property must receive the original look direction and inversion, directly or through the selected placement argument. Limited Barrel has both a horizontal property and a separately derived vertical enum. Backpack retains its own actual hand, placement authorization and inventory. Refined Storage's selected Manager must declare the actual orientation implementation; its pitch cutoffs, named directions and Wrench successors come from that implementation and its original switch tables. Unrecognized delegates, ambiguous fields and other switch handlers fail rather than becoming guessed placements. This does not generate physical models, payments or the remainder of a block's placement method.

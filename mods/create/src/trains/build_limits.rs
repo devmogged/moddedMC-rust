@@ -327,7 +327,7 @@ mod tests {
         };
         assert_eq!(straight(16).unwrap().cost, 15);
         assert!(matches!(straight(17), Err(Reject::TooFar)));
-        let curve = |side: i32, limit| {
+        let curve = |side: i32, limit, maximise| {
             let end = item::select(
                 Pos {
                     x: side,
@@ -338,10 +338,20 @@ mod tests {
                 along_z,
             )
             .unwrap();
-            curve_placement(source, end, Gauge::Standard, limit)
+            curve_placement(source, end, Gauge::Standard, limit, maximise)
         };
-        assert!(curve(8, max).is_some());
-        assert!(curve(12, max).is_none());
-        assert!(curve(12, BuildLimits::default().track).is_some());
+        for maximise in [false, true] {
+            assert!(curve(8, max, maximise).is_some());
+            assert!(curve(12, max, maximise).is_none());
+        }
+        let limit = BuildLimits::default().track;
+        let regular = curve(12, limit, false).unwrap();
+        let extended = curve(12, limit, true).unwrap();
+        assert_eq!(extended.extents, [0, 0]);
+        assert!(regular.extents.into_iter().all(|count| count > 0));
+        assert!(
+            extended.curve.geometry().unwrap().length()
+                > regular.curve.geometry().unwrap().length()
+        );
     }
 }

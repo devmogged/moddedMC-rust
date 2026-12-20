@@ -5,6 +5,58 @@ use crate::{InterfacePrefix, InterfaceUnavailable, Pos, abi, content::World};
 
 pub use abi::{FurnaceHeat, NO_FACE};
 
+/// Two loaded ordinary or trapped chest halves, in vanilla logical slot order (right, left).
+/// Uses only block-state metadata, never opens an inventory or generates its loot.
+/// This is a read-side identity, not authorization to edit either half.
+pub fn chest_pair(
+    content: crate::content::Content,
+    world: World<'_>,
+    pos: Pos,
+    description: &str,
+) -> Option<[Pos; 2]> {
+    fn property<'a>(properties: &'a str, name: &str) -> Option<&'a str> {
+        properties
+            .strip_suffix(']')?
+            .split(',')
+            .filter_map(|p| p.split_once('='))
+            .find_map(|(key, value)| (key == name).then_some(value))
+    }
+    let (kind, properties) = description.split_once('[')?;
+    if !matches!(kind, "minecraft:chest" | "minecraft:trapped_chest") {
+        return None;
+    }
+    let facing = property(properties, "facing")?;
+    let left = match property(properties, "type")? {
+        "left" => true,
+        "right" => false,
+        _ => return None,
+    };
+    let sign = if left { 1 } else { -1 };
+    let (dx, dz) = match facing {
+        "north" => (sign, 0),
+        "east" => (0, sign),
+        "south" => (-sign, 0),
+        "west" => (0, -sign),
+        _ => return None,
+    };
+    let other = Pos {
+        x: pos.x.checked_add(dx)?,
+        y: pos.y,
+        z: pos.z.checked_add(dz)?,
+    };
+    let mut state = [crate::content::UNLOADED_STATE];
+    if !world.read(&[other], &mut state) || state[0] == crate::content::UNLOADED_STATE {
+        return None;
+    }
+    let description = content.describe_state(state[0])?;
+    let (other_kind, properties) = description.split_once('[')?;
+    let opposite = if left { "right" } else { "left" };
+    (other_kind == kind
+        && property(properties, "facing") == Some(facing)
+        && property(properties, "type") == Some(opposite))
+    .then_some(if left { [other, pos] } else { [pos, other] })
+}
+
 #[derive(Clone, Copy)]
 pub struct ActorHopper(
     &'static abi::ActorHopperV1,
@@ -866,6 +918,66 @@ impl NativeContainerDeliveries {
     }
 }
 
+/// One exact input into a previously observed native slot. No extraction or arbitrary after-image.
+pub struct BatchCredit<'a> {
+    pub slot: u32,
+    pub expected: &'a [u8],
+    pub offered: &'a [u8],
+}
+
+#[derive(Clone, Copy)]
+pub struct MixedItemBatch(&'static abi::MixedItemBatchV1);
+
+pub fn require_mixed_item_batch() -> Result<MixedItemBatch, InterfaceUnavailable> {
+    // SAFETY: this is the published complete credits-only version 1 table.
+    unsafe { crate::require_interface::<abi::MixedItemBatchV1>(abi::MIXED_ITEM_BATCH, 1) }
+        .map(MixedItemBatch)
+}
+
+impl MixedItemBatch {
+    /// Only one loaded ordinary Barrel or single Chest/Trapped Chest, through its real face.
+    /// At least one exact content participant must touch that face. The existing single-slot
+    /// API is unchanged, including when this optional interface is unavailable.
+    #[allow(clippy::too_many_arguments)]
+    pub fn credit(
+        self,
+        world: World<'_>,
+        position: Pos,
+        face: u8,
+        state: u32,
+        require_empty: bool,
+        credits: &[BatchCredit<'_>],
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        let offered: Vec<_> = credits
+            .iter()
+            .map(|credit| abi::MixedItemCredit {
+                slot: credit.slot,
+                expected: abi::Str::new(credit.expected),
+                offered: abi::Str::new(credit.offered),
+            })
+            .collect();
+        let cells: Vec<_> = participants
+            .iter()
+            .map(crate::multi_entity_cas::Participant::raw)
+            .collect();
+        // SAFETY: both arrays and every referenced byte slice remain borrowed for this call.
+        unsafe {
+            (self.0.compare)(
+                world.raw(),
+                position,
+                face,
+                state,
+                require_empty,
+                offered.as_ptr(),
+                offered.len(),
+                cells.as_ptr(),
+                cells.len(),
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct MixedItemTransfer(abi::MixedItemCompare);
 
@@ -1013,6 +1125,30 @@ impl GuardedArchiveTransfer {
         carrier: (Pos, &crate::content::EntitySnapshot),
         archive: crate::block_output::ArchiveEdit<'_>,
     ) -> bool {
+        self.compare_carrier_at(
+            world, position, face, slot, state, expected, moved, insert, carrier, None, archive,
+        )
+    }
+
+    /// Settle an ordinary native transfer with either a V1 single guard, or
+    /// both unchanged physical halves of the registered, linked chest guarding
+    /// the existing archive. Older Hosts refuse the paired path without touching
+    /// any participant. Neither branch credits a second inventory or rolls loot.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_carrier_at(
+        self,
+        world: World<'_>,
+        position: Pos,
+        face: u8,
+        slot: u32,
+        state: u32,
+        expected: &[u8],
+        moved: &[u8],
+        insert: bool,
+        carrier: (Pos, &crate::content::EntitySnapshot),
+        partner: Option<(Pos, &crate::content::EntitySnapshot)>,
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
         let native = abi::LinkedItemSlot {
             position,
             state,
@@ -1020,14 +1156,39 @@ impl GuardedArchiveTransfer {
             slot,
             expected: abi::Str::new(expected),
         };
-        let (position, snapshot) = carrier;
-        let guard = abi::OutputCellGuard {
-            position,
-            state: snapshot.state,
-            incarnation: snapshot.incarnation,
-            expected: abi::Str::new(&snapshot.nbt),
-        };
+        let guard =
+            |(position, snapshot): (Pos, &crate::content::EntitySnapshot)| abi::OutputCellGuard {
+                position,
+                state: snapshot.state,
+                incarnation: snapshot.incarnation,
+                expected: abi::Str::new(&snapshot.nbt),
+            };
         let archive = crate::block_output::raw_archive(archive);
+        let first = guard(carrier);
+        if let Some(partner) = partner {
+            // SAFETY: request the complete V2 table; absence has no V1 fallback.
+            let Ok(api) = (unsafe {
+                crate::require_interface::<abi::GuardedArchiveTransferV2>(
+                    abi::GUARDED_ARCHIVE_TRANSFER,
+                    2,
+                )
+            }) else {
+                return false;
+            };
+            let second = guard(partner);
+            // SAFETY: the native slot, both cells and archive borrow live snapshots through this call.
+            return unsafe {
+                (api.compare_pair)(
+                    world.raw(),
+                    &raw const native,
+                    abi::Str::new(moved),
+                    insert,
+                    &raw const first,
+                    &raw const second,
+                    &raw const archive,
+                )
+            };
+        }
         // SAFETY: the three descriptors, their byte slices and the world live through this call.
         unsafe {
             (self.0.compare)(
@@ -1035,7 +1196,7 @@ impl GuardedArchiveTransfer {
                 &raw const native,
                 abi::Str::new(moved),
                 insert,
-                &raw const guard,
+                &raw const first,
                 &raw const archive,
             )
         }

@@ -11,7 +11,7 @@ import port_basin
 from port_classfile import builder_call
 from port_crafting import item, opening
 from port_items import FORGE, PROPS, Registrations, method_groups, property_chain, property_updates, registries
-from port_jar import MAX_ENTRIES, MAX_MEMBER, Release, canonical, changed_files, decode, safe_path, sibling_release_path, write_files
+from port_jar import Release, canonical, changed_files, decode, safe_path, sibling_release_path, write_files
 
 OUTPUT = "src/release_fluids.rs"
 RULES = "fluids-rules.json"
@@ -455,8 +455,7 @@ def property_operator(methods, op):
 def bucket_library(jar, rule):
     """Read only the declared, reviewer-pinned nested builder. Never load mod classes."""
     import hashlib
-    import io
-    import struct
+    from port_items import nested_methods
 
     if not isinstance(rule, dict) or set(rule) not in (set(), {"member", "sha256"},
             {"member", "sha256", "provider", "provider_sha256"}):
@@ -470,21 +469,7 @@ def bucket_library(jar, rule):
         with open(path, "rb") as f:
             if hashlib.file_digest(f, "sha256").hexdigest() != rule["provider_sha256"]:
                 raise ValueError("bucket provider release changed")
-    def member(archive, name):
-        entries = archive.infolist()
-        found = [e for e in entries if e.filename == name]
-        if len(entries) > MAX_ENTRIES or len(found) != 1 or found[0].file_size > MAX_MEMBER:
-            raise ValueError("missing, ambiguous or oversized bucket library member")
-        return archive.read(found[0])
-    with zipfile.ZipFile(path) as z:
-        raw = member(z, rule["member"])
-    if hashlib.sha256(raw).hexdigest() != rule["sha256"]:
-        raise ValueError("bucket builder changed; review its registration contract")
-    with zipfile.ZipFile(io.BytesIO(raw)) as z:
-        raw = member(z, BUILDER + ".class")
-    reg = Registrations()
-    reg.classes.extend(struct.pack(">I", len(raw)) + raw)
-    methods = next(method_groups([reg], "--tables"))
+    methods = nested_methods(path, rule["member"], BUILDER, expected=rule["sha256"])
     factory = ("LAMBDA", "apply", f"()L{BIFUNCTION};", "CONSTRUCTOR", BUCKET, "<init>",
                f"(Lnet/minecraft/world/level/material/Fluid;L{PROPS};)V")
     delegate = ("INVOKEVIRTUAL", BUILDER, "bucket", f"(L{BIFUNCTION};)L{ITEM_BUILDER};")

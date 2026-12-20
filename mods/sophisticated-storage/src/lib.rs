@@ -41,6 +41,7 @@ mod release_block_components;
 mod release_catalog;
 mod release_conditions;
 mod release_finishers;
+mod release_placement;
 mod release_settings;
 mod release_tool_properties;
 mod shulkers;
@@ -61,6 +62,17 @@ mod voiding;
 mod wood;
 mod workstation;
 mod xp_pump;
+
+fn resource_id(id: &str) -> bool {
+    let Some((namespace, path)) = id.split_once(':') else {
+        return false;
+    };
+    let ordinary = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-".contains(&c);
+    !namespace.is_empty()
+        && !path.is_empty()
+        && namespace.bytes().all(ordinary)
+        && path.bytes().all(|c| ordinary(c) || c == b'/')
+}
 
 use std::sync::OnceLock;
 

@@ -1888,6 +1888,30 @@ pub struct UseBlock<'a> {
 pub type UseBlockCallback = fn(&mut UseBlock<'_>) -> BlockUseResult;
 
 #[derive(Clone, Copy)]
+pub struct HeldFacePattern(&'static abi::HeldFacePatternV1);
+
+pub fn require_held_face_pattern() -> Result<HeldFacePattern, InterfaceUnavailable> {
+    // SAFETY: v1 publishes this entire table.
+    unsafe { crate::require_interface(abi::HELD_FACE_PATTERN, 1) }.map(HeldFacePattern)
+}
+
+impl HeldFacePattern {
+    /// Replace a full face-aligned 3 by 3 plane centered on this real block use. Order is
+    /// irrelevant: each position names its resulting state. All nine source states must be
+    /// the same actual entityless clicked state and all destinations must belong to its owner.
+    /// Success spends one unit of the original held stack unless the actor is in Creative.
+    /// Refusal leaves both hand and world alone; it does not authorize a second operation.
+    pub fn replace(self, event: &UseBlock<'_>, cells: [(Pos, u32); 9]) -> bool {
+        if !event.with_item || event.player.is_none() {
+            return false;
+        }
+        let cells = cells.map(|(position, state)| abi::FacePatternCell { position, state });
+        // SAFETY: the active event and fixed-size array outlive the synchronous call.
+        unsafe { (self.0.replace)(event.raw_player, event.stack.raw, &raw const cells) }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct BlockReplacementSelection(&'static abi::BlockReplacementSelectionV1);
 
 pub struct SelectedBlockReplacement {

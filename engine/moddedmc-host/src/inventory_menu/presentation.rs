@@ -1,4 +1,5 @@
 //! Versioned companion view of a managed inventory. Item traffic stays on the native menu.
+mod graph;
 mod live_text;
 pub mod panel;
 pub use live_text::LIVE_TEXT_TABLE;
@@ -104,6 +105,21 @@ pub static TEXTURED_TABLE: abi::NativeScreenV2 = abi::NativeScreenV2 {
         context,
     },
     show_textured,
+};
+
+pub static TREE_TABLE: abi::NativeScreenV3 = abi::NativeScreenV3 {
+    v2: abi::NativeScreenV2 {
+        v1: abi::NativeScreenV1 {
+            size: size_of::<abi::NativeScreenV3>(),
+            show,
+            update,
+            available,
+            context,
+        },
+        show_textured,
+    },
+    tree_available: graph::available,
+    tree: graph::attach,
 };
 
 unsafe extern "C" fn available(player: abi::PlayerRef) -> bool {
@@ -804,6 +820,7 @@ fn accept_capability(player: &Player, bytes: &[u8]) -> bool {
             lock(&CLIENTS).insert(player.entity_id());
         }
         [VERSION, live_text::HELLO] => live_text::join(player),
+        [VERSION, graph::HELLO] => graph::join(player),
         [VERSION, panel::HELLO] => panel::join(player),
         [VERSION, panel::WHEEL_HELLO] => panel::wheel_join(player),
         [VERSION, panel::INSERT_HELLO] => panel::insert_join(player),
@@ -921,6 +938,7 @@ impl EventRwHandler<PlayerLeaveEvent> for Leave {
         Box::pin(async move {
             lock(&CLIENTS).remove(&event.player.entity_id());
             live_text::leave(event.player.entity_id());
+            graph::leave(event.player.entity_id());
             panel::leave(event.player.entity_id());
             transfer::leave(event.player.entity_id());
         })

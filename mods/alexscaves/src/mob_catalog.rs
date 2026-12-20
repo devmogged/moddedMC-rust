@@ -42,6 +42,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::deep_one_mage::ID) => crate::deep_one_mage::tick_living(world, mob),
         Some(crate::mine_guardian::ID) => crate::mine_guardian::tick(world, mob),
         Some(crate::licowitch::ID) => crate::licowitch::tick(world, mob),
+        Some(crate::luxtructosaurus::ID) => crate::luxtructosaurus::tick(world, mob),
         Some(crate::candicorn::ID) => crate::candicorn::tick_ridden(world, mob),
         Some(crate::underzealot::GLOOMOTH) => crate::underzealot::tick_prey(world, mob),
         Some(crate::underzealot::VESPER) => {
@@ -139,6 +140,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::gumbeeper::require(content)?;
     crate::candy_spawns::require(content)?;
     crate::licowitch::require(content)?;
+    crate::luxtructosaurus::require(content)?;
     crate::underzealot::require(content)?;
     crate::forlorn_spawns::require(content)?;
     crate::release_entities::require()
@@ -165,6 +167,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::gumbeeper::register(registry)?;
     crate::candy_spawns::register(registry, natural_spawn)?;
     crate::licowitch::register(registry)?;
+    crate::luxtructosaurus::register(registry)?;
     crate::underzealot::register(registry)?;
     crate::forlorn_spawns::register(registry, natural_spawn)?;
     crate::release_spawns::register(registry, natural_spawn)?;

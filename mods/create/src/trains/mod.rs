@@ -48,6 +48,7 @@ mod track;
 mod track_outline;
 pub(super) mod track_service;
 pub(crate) mod train_names;
+mod train_status;
 mod travelling_point;
 mod visual;
 mod world_graph;

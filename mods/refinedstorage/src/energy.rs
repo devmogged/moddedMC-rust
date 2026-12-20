@@ -1,5 +1,6 @@
 //! Released Fabric Controller's receive-only external FE storage. The network
 //! consumption policy is separate from the external capability.
+use crate::release_saved_fields::{CHARGE_KEY, SavedFields as Charge};
 use crate::{
     RUNTIME, Runtime, autocrafting, blocks, destructor, disk,
     network::{Network, Role},
@@ -544,7 +545,7 @@ pub fn load_config() {
     });
 }
 
-fn capacity() -> i64 {
+pub(super) fn capacity() -> i64 {
     *CAPACITY.get().unwrap_or(&DEFAULT_CAPACITY)
 }
 
@@ -591,27 +592,69 @@ fn ordinary_state(api: Runtime, state: u32) -> bool {
 // the custom_data component used by wireless energy items.
 const BLOCK_ENTITY_DATA: &str = "minecraft:block_entity_data";
 
-fn item_charge(stack: &Stack, limit: i64) -> Option<i64> {
-    if crate::colors::base_name(&stack.id) != Some("controller") || limit <= 0 {
-        return None;
-    }
-    let Some(Value::Compound(components)) = stack.key.get("components") else {
-        return Some(0);
-    };
-    let Some(data) = components.get(BLOCK_ENTITY_DATA) else {
-        return Some(0);
-    };
-    let Value::Compound(data) = data else {
-        return None;
-    };
-    if data.get("id") != Some(&Value::String(CONTROLLER.into())) {
-        return None;
-    }
-    match data.get("stored") {
-        None => Some(0),
-        Some(Value::Long(stored)) if *stored >= 0 => Some((*stored).min(limit)),
+pub(super) fn block_item_data<'a>(item: &'a Compound, id: &str) -> Option<Option<&'a Compound>> {
+    match item.get("components") {
+        None => Some(None),
+        Some(Value::Compound(components))
+            if !components.contains_key("!minecraft:block_entity_data") =>
+        {
+            match components.get(BLOCK_ENTITY_DATA) {
+                None => Some(None),
+                Some(Value::Compound(data)) if matches!(data.get("id"), Some(Value::String(known)) if known == id) => {
+                    Some(Some(data))
+                }
+                _ => None,
+            }
+        }
         _ => None,
     }
+}
+
+pub(super) fn block_item_charge(root: &Compound, block_type: &str, limit: i64) -> Option<i64> {
+    let Some(data) =
+        block_item_data(root, block_type)?.filter(|data| data.contains_key(CHARGE_KEY))
+    else {
+        return Some(0);
+    };
+    let charge = Charge::read(data)?.charge;
+    (charge >= 0).then_some(charge.min(limit))
+}
+
+fn item_charge(stack: &Stack, limit: i64) -> Option<i64> {
+    (crate::colors::base_name(&stack.id) == Some("controller") && limit > 0).then_some(())?;
+    block_item_charge(&stack.key, CONTROLLER, limit)
+}
+
+pub(super) fn set_block_item_charge(
+    item: &mut Compound,
+    block_type: &str,
+    stored: i64,
+) -> Option<()> {
+    if stored < 0 {
+        return None;
+    }
+    block_item_data(item, block_type)?;
+    let Value::Compound(components) = item
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    let Value::Compound(data) = components
+        .entry(BLOCK_ENTITY_DATA.into())
+        .or_insert_with(|| {
+            Value::Compound(Compound::from([(
+                "id".into(),
+                Value::String(block_type.into()),
+            )]))
+        })
+    else {
+        return None;
+    };
+    // Energy-only adapters never reserialize the contained disk or rewrite
+    // unrelated portable flags. The existing item payload owns its contents.
+    Charge { charge: stored }.write_to(data);
+    Some(())
 }
 
 fn charged_drop(stack: &Stack, stored: i64) -> Option<Vec<u8>> {
