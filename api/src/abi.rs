@@ -7075,6 +7075,29 @@ pub type NonPlayerBreakOutputFn = unsafe extern "C" fn(*const NonPlayerBreakCont
 
 pub const BLOCK_BREAK_OUTPUT: &str = "moddedmc:block_break_output";
 
+/// Complete only the current permitted player dig in its owning callback.
+pub const PLAYER_BREAK_SPLIT: &str = "moddedmc:player_break_split";
+
+/// One exact Survival dig may remove its clicked cell and retain connected siblings.
+#[repr(C)]
+pub struct PlayerBreakSplitV1 {
+    pub size: usize,
+    pub split: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        Pos,
+        u32,
+        *const OutputCellEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(PlayerBreakSplitV1, split) == size_of::<usize>());
+    assert!(size_of::<PlayerBreakSplitV1>() == 2 * size_of::<usize>());
+};
+
 pub const NON_PLAYER_BREAK_SPLIT: &str = "moddedmc:non_player_break_split";
 
 /// A single actual non-player destruction callback may remove its clicked cell

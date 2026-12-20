@@ -212,6 +212,14 @@ enum Staged {
         insert: bool,
         bridge: Option<Cell>,
     },
+    ExternalFluid {
+        endpoint: crate::transfer::Endpoint,
+        provider: EntitySnapshot,
+        fluid: item_fluid::Fluid,
+        amount: u32,
+        insert: bool,
+        bridge: Cell,
+    },
     Vessel {
         pos: Pos,
         side: u8,
@@ -716,6 +724,32 @@ fn settle(
                     &edits,
                 )
             })
+        }
+        Some(Staged::ExternalFluid {
+            endpoint,
+            provider,
+            fluid,
+            amount,
+            insert,
+            bridge,
+        }) if endpoint.pos != bridge.pos
+            && !edits
+                .iter()
+                .any(|edit| edit.position == endpoint.pos || edit.position == bridge.pos) =>
+        {
+            edits.push(bridge.participant());
+            api.mixed_fluid.compare(
+                world,
+                endpoint.pos,
+                endpoint.face,
+                provider.state,
+                Some(provider),
+                &fluid.id,
+                &fluid.components,
+                *amount,
+                *insert,
+                &edits,
+            )
         }
         Some(Staged::Vessel {
             pos,
