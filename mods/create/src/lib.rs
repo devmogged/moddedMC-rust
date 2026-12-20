@@ -174,6 +174,7 @@ mod potato_cannon;
 mod press;
 mod processing_recipes;
 mod pulley;
+mod release_materials;
 mod release_models;
 mod sail;
 mod sandpaper;
@@ -681,6 +682,11 @@ impl Mod for Create {
         fluids::valve::register(*content, registry)?;
         fluids::hose_pulley::register(*content, registry)?;
         fan::register(*content, registry)?;
+        moddedmc_api::block_physics::MaterialProfile::register(
+            release_materials::MATERIALS,
+            *content,
+            registry,
+        )?;
         bearing::register(*content, registry)?;
         sail::register(*content, registry)?;
         piston::register(*content, registry)?;
