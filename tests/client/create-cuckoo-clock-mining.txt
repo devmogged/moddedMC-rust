@@ -155,11 +155,24 @@ cmd setblock 5 151 6 minecraft:weeping_vines[age=0]
 cmd item replace entity TestClient hotbar.0 with minecraft:air
 client camera {"pos":[5.5,150,3.5],"yaw":0,"pitch":0}
 client-step 12 wait_ticks {"ticks":10}
-client look_at {"pos":[5.5,151.5,6.5]}
+# Vanilla weeping vines have only the upper 7/16 of their cell as an outline.
+client look_at {"pos":[5.5,151.8,6.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[5,151,6]}
 client-step 4 attack {"ticks":1}
 client-step 10 wait_ticks {"ticks":8}
 cmd execute if block 5 151 6 minecraft:air if block 5 152 6 minecraft:netherrack
+expect ^Test passed
+# An ordinary cane likewise keeps instant empty-hand mining in its actual soil/water habitat.
+cmd setblock 10 149 7 minecraft:dirt
+cmd setblock 11 149 7 minecraft:water
+cmd setblock 10 150 7 minecraft:sugar_cane[age=0]
+client camera {"pos":[10.5,150,4.5],"yaw":0,"pitch":0}
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[10.5,150.55,7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,7]}
+client-step 4 attack {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if block 10 150 7 minecraft:air if block 10 149 7 minecraft:dirt if block 11 149 7 minecraft:water
 expect ^Test passed
 client assert_no_render_errors
 stop
