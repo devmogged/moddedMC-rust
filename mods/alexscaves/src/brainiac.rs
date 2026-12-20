@@ -14,10 +14,12 @@ use moddedmc_api::{
 use crate::radiation::IRRADIATED;
 
 mod barrel;
+pub(crate) mod barrel_projectile;
 
 pub(crate) const ID: &str = "alexscaves:brainiac";
 const ATTACK: &str = "alexscaves:brainiac_attack";
 const LICK: &str = "alexscaves:brainiac_lick";
+const THROW: &str = "alexscaves:brainiac_throw";
 const ATTACK_ATTRIBUTE: &str = "minecraft:attack_damage";
 const LICK_WINDOW: i64 = 20;
 const LICK_EXTENSION: i64 = 5;
@@ -98,6 +100,7 @@ enum Swing {
     Smash,
     Bite,
     Drink,
+    Throw,
 }
 
 impl Swing {
@@ -105,7 +108,7 @@ impl Swing {
         match self {
             Self::Smash => Some(2.),
             Self::Bite => Some(1.),
-            Self::Drink => None,
+            Self::Drink | Self::Throw => None,
         }
     }
 
@@ -114,6 +117,7 @@ impl Swing {
             Self::Smash => 20,
             Self::Bite => 25,
             Self::Drink => 75,
+            Self::Throw => 30,
         }
     }
 }
@@ -203,6 +207,9 @@ impl Hunt {
         if let Some((swing, started)) = self.swing {
             let time = now - started;
             if time < swing.duration() {
+                if matches!(swing, Swing::Throw) && time >= 15 && barrel::carried(mob) {
+                    barrel_projectile::throw_at(world, mob, target);
+                }
                 // Native hurt cooldown arbitrates repeat contact in the released window.
                 if selector
                     && (10..=15).contains(&time)
@@ -225,11 +232,10 @@ impl Hunt {
         if !selector {
             return;
         }
-        if barrel::carried(mob)
-            && mobs::require()
-                .ok()
-                .and_then(|api| api.health(mob))
-                .is_some_and(|(health, maximum)| health < maximum * 0.5)
+        let health = mobs::require().ok().and_then(|api| api.health(mob));
+        let carrying = barrel::carried(mob);
+        if carrying
+            && health.is_some_and(|(health, maximum)| health < maximum * 0.5)
             && mob.combat_random_int(20) == Some(0)
         {
             self.swing = Some((Swing::Drink, now));
@@ -237,6 +243,15 @@ impl Hunt {
         ai.walk_to(mob, prey.position, 1.2);
         if !sees {
             return;
+        }
+        if carrying
+            && barrel_projectile::available()
+            && distance < 20.
+            && health.is_some_and(|(health, maximum)| health < maximum * 0.75)
+            && mob.combat_random_int(30) == Some(0)
+        {
+            self.swing = Some((Swing::Throw, now));
+            sound(world, mob, THROW);
         }
         if distance < width + 3.5 {
             let Some(roll) = mob.combat_random_int(2) else {
@@ -260,23 +275,23 @@ impl Hunt {
 
 impl StatefulGoal for Hunt {
     fn can_start(&mut self, _: World<'_>, mob: Entity<'_>) -> bool {
-        quarry(mob).is_some() || matches!(self.swing, Some((Swing::Drink, _)))
+        quarry(mob).is_some() || matches!(self.swing, Some((Swing::Drink | Swing::Throw, _)))
     }
 
     fn should_continue(&mut self, _: World<'_>, mob: Entity<'_>) -> bool {
-        quarry(mob).is_some() || matches!(self.swing, Some((Swing::Drink, _)))
+        quarry(mob).is_some() || matches!(self.swing, Some((Swing::Drink | Swing::Throw, _)))
     }
 
     fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
         let Some(now) = world.game_time() else { return };
         // The canister is drunk on the body clock, independently of whether
         // the original target is still present at frame 60.
-        if let Some((Swing::Drink, start)) = self.swing {
+        if let Some((swing, start)) = self.swing {
             let age = now.saturating_sub(start);
-            if age >= 60 && age < Swing::Drink.duration() {
+            if matches!(swing, Swing::Drink) && age >= 60 && age < swing.duration() {
                 barrel::drink(mob);
             }
-            if age >= Swing::Drink.duration() {
+            if age >= swing.duration() {
                 self.swing = None;
             }
         }

@@ -1,11 +1,13 @@
 //! Pickup and private equipment state for the real Waste Drum encounter.
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
+    abi::{BlockUpdate, UPDATE_ALL},
     content::{World, WorldExtension},
     entities::{EntitiesExtension, Entity},
     equipment,
+    living_death::{self, Death},
     mob_ai::{self, Goal, StatefulGoal, goal_control},
     mobs, world_points,
 };
@@ -15,6 +17,7 @@ const DRUM: &str = "alexscaves:waste_drum";
 const CARRY_KEY: &str = "alexscaves:brainiac_barrel";
 const FACING: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 static DRUM_STATES: OnceLock<Vec<u32>> = OnceLock::new();
+static CARRY_EDIT: Mutex<()> = Mutex::new(());
 
 fn states() -> &'static [u32] {
     DRUM_STATES.get_or_init(|| {
@@ -34,8 +37,35 @@ pub(super) fn carried(mob: Entity<'_>) -> bool {
     mob.opaque_data(CARRY_KEY).as_deref() == Some(&[1])
 }
 
-fn spend(mob: Entity<'_>) -> bool {
+pub(super) fn spend(mob: Entity<'_>) -> bool {
+    let _guard = CARRY_EDIT.lock().unwrap_or_else(PoisonError::into_inner);
     carried(mob) && mob.set_opaque_data(CARRY_KEY, &[])
+}
+
+pub(super) fn restore(mob: Entity<'_>) -> bool {
+    let _guard = CARRY_EDIT.lock().unwrap_or_else(PoisonError::into_inner);
+    !carried(mob) && mob.set_opaque_data(CARRY_KEY, &[1])
+}
+
+pub(super) fn stack() -> Option<Vec<u8>> {
+    fastnbt::to_bytes(&fastnbt::nbt!({ "id": DRUM, "count": 1i32 })).ok()
+}
+
+fn death(death: Death<'_>) -> Vec<Vec<u8>> {
+    if crate::mob_catalog::logical_entity_id(death.victim) != ID
+        || (death.direct.is_none() && death.causing.is_none())
+        || !carried(death.victim)
+    {
+        return Vec::new();
+    }
+    let Some(stack) = stack() else {
+        return Vec::new();
+    };
+    if spend(death.victim) {
+        vec![stack]
+    } else {
+        Vec::new()
+    }
 }
 
 pub(super) fn drink(mob: Entity<'_>) {
@@ -60,12 +90,18 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         content
             .require_extension(WorldExtension::EntityBlockBreak)
             .is_ok()
+            && content
+                .require_extension(WorldExtension::CompareTransition)
+                .is_ok()
     }) && world_points::require()
         .is_ok_and(|api| api.require_loaded_block_matching().is_ok())
         && moddedmc_api::entities::require()
             .is_ok_and(|api| api.require_extension(EntitiesExtension::Data).is_ok());
     if !ready {
         return Ok(());
+    }
+    if let Ok(deaths) = living_death::require() {
+        deaths.subscribe(reg, death)?;
     }
     mob_ai::require_stateful_goals()
         .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -197,12 +233,20 @@ impl StatefulGoal for Pickup {
             let pos = target.pos;
             let state = target.state;
             if world.break_block_as_entity(mob, pos, state, false) == Some(true)
-                && !mob.set_opaque_data(CARRY_KEY, &[1])
+                && !restore(mob)
                 && let Some(air) = crate::CONTENT
                     .get()
                     .and_then(|content| content.state("minecraft:air"))
             {
-                world.compare_state(pos, air, state);
+                world.compare_transition(
+                    BlockUpdate {
+                        position: pos,
+                        state,
+                        flags: UPDATE_ALL,
+                    },
+                    air,
+                    None,
+                );
             }
             self.candidate = None;
         }
