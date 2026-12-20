@@ -34,6 +34,7 @@ pub(crate) mod schedule_conditions;
 mod schedule_groups;
 mod schedule_instructions;
 pub(crate) mod schedule_mail;
+mod schedule_motion;
 mod schedule_route;
 mod schedule_wait;
 mod sections;
