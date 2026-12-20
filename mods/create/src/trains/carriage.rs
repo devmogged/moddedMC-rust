@@ -96,7 +96,7 @@ struct MountedWorldActors {
 pub(super) struct MountedWorldChanges {
     pub(super) owns_contact: bool,
     pub(super) actor_state: bool,
-    pub(super) block_cargo: bool,
+    pub(super) visits: Vec<crate::mounted_dispensing::Visit>,
 }
 
 /// The saved physical seat carrier follows its carriage through movement and coupling.
@@ -1093,9 +1093,11 @@ impl Carriage {
         MountedWorldChanges {
             owns_contact: actors.contacts && !cancelled,
             actor_state: contact_changed || bells_changed,
-            block_cargo: actors.dispensing
-                && !cancelled
-                && self.blocks.tick_dispensing(world, before, frame),
+            visits: if actors.dispensing && !cancelled {
+                crate::mounted_dispensing::Visit::collect(&self.blocks, before, frame)
+            } else {
+                Vec::new()
+            },
         }
     }
 

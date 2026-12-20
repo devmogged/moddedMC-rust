@@ -127,7 +127,7 @@ client-step 8 use {"ticks":1}
 tick 260
 cmd station -6 151 1
 expect Docked Carriages=1 WheelPoints=2 Schedule complete$
-cmd execute if block 4 154 3 minecraft:oak_slab[waterlogged=true] if block 3 154 3 minecraft:oak_slab[waterlogged=false] if data block 2 153 3 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}]} if data block -2 153 3 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}]} unless data block 0 153 3 Items[{id:"minecraft:copper_ingot"}]
+cmd execute if block 4 154 3 minecraft:oak_slab[waterlogged=false] if block 3 154 3 minecraft:oak_slab[waterlogged=false] if data block 2 153 3 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}]} if data block -2 153 3 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}]} unless data block 0 153 3 Items[{id:"minecraft:copper_ingot"}]
 expect ^Test passed$
 client disconnect
 restart

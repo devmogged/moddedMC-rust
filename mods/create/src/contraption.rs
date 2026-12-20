@@ -385,7 +385,7 @@ pub struct Blocks {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bell_actors: Option<Vec<crate::mounted_bells::Actor>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    dispensing_actors: Vec<crate::mounted_dispensing::Actor>,
+    pub(crate) dispensing_actors: Vec<crate::mounted_dispensing::Actor>,
     #[serde(
         default,
         alias = "LinearContacts",
