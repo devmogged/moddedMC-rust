@@ -99,7 +99,7 @@ client-step 18 slot_click {"slot":75,"button":0}
 client-step 18 slot_click {"slot":0,"button":0}
 client-step 18 slot_click {"slot":76,"button":0}
 client-step 18 slot_click {"slot":1,"button":0}
-client-step 230 wait_ticks {"ticks":230}
+tick 250
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
 client assert_result {"pointer":"/slots/2/count","equals":1}
