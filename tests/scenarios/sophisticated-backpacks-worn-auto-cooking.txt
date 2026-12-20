@@ -132,7 +132,8 @@ await 10 expect inventory ok slot 27 coal 1
 # Exchange the paid station and run the same input/fuel rules against the
 # smoker's and blast furnace's actual distinct native recipe types.
 bot inventory-click 45 left
-bot expect inventory-within 8 slot 45 minecraft:arrow 1
+bot expect inventory-within 8 slot 10 minecraft:furnace 1
+await 10 expect inventory ok slot 10 furnace 1
 bot inventory-click 0 shift-left
 bot expect inventory-within 8 slot 10 minecraft:air 0
 await 10 expect inventory ok slot 10 air 0
@@ -183,7 +184,8 @@ bot inventory-click 10 left
 bot expect inventory-within 8 slot 9 minecraft:beef 1
 await 10 expect inventory ok slot 9 beef 1
 bot inventory-click 45 left
-bot expect inventory-within 8 slot 45 minecraft:arrow 1
+bot expect inventory-within 8 slot 10 minecraft:smoker 1
+await 10 expect inventory ok slot 10 smoker 1
 bot inventory-click 0 shift-left
 bot expect inventory-within 8 slot 10 minecraft:air 0
 await 10 expect inventory ok slot 10 air 0
