@@ -17,7 +17,7 @@ final class SearchScreen extends ContainerScreen {
     final NativeScreens.Message open;
     private CatalogueSearch search;
     private final boolean statusTitle;
-    private long insertToken, insertRows;
+    private long insertToken, insertRows, previewRows, resultPreviewToken, resultRows;
     private int insertSequence;
     private record Press(int index, int button, int revision, net.minecraft.world.item.ItemStack cursor,
                          net.minecraft.world.item.ItemStack row) {}
@@ -88,6 +88,22 @@ final class SearchScreen extends ContainerScreen {
         }
     }
 
+    // The server can change the displayed craftable subset without replacing this search screen.
+    void enablePreview(long searchToken, long token, long rows) {
+        if (open.token() == searchToken && insertToken != 0 && insertToken == token && (rows & ~insertRows) == 0) {
+            previewRows = rows;
+        }
+    }
+
+    void enableResultPreview(long searchToken, long token, long cells, long rows) {
+        if (open.token() == searchToken && token > 0 && cells != 0 && (rows & ~cells) == 0
+                && insertToken == 0 && wheelToken == 0 && (resultPreviewToken == 0 || resultPreviewToken == token)) {
+            resultPreviewToken = token;
+            resultRows = cells;
+            previewRows = rows;
+        }
+    }
+
     private boolean commandDown() {
         return net.minecraft.util.Util.getPlatform() == net.minecraft.util.Util.OS.OSX
                 ? InputConstants.isKeyDown(InputConstants.KEY_LGUI) || InputConstants.isKeyDown(InputConstants.KEY_RGUI)
@@ -95,13 +111,15 @@ final class SearchScreen extends ContainerScreen {
     }
 
     private int insertTarget(MouseButtonEvent event) {
-        if (insertToken == 0 || minecraft.player == null || minecraft.player.containerMenu != menu
+        long rows = insertRows;
+        if (resultPreviewToken != 0 && menu.getCarried().isEmpty()) rows = resultRows;
+        if (rows == 0 || minecraft.player == null || minecraft.player.containerMenu != menu
                 || minecraft.player.isSpectator() || !commandDown()) return -1;
         if (event.button() != InputConstants.MOUSE_BUTTON_LEFT && event.button() != InputConstants.MOUSE_BUTTON_RIGHT)
             return -1;
         for (var slot : menu.slots) {
             if (slot.index >= menu.getRowCount() * 9) break;
-            if ((insertRows & (1L << slot.index)) != 0 && slot.hasItem()
+            if ((rows & (1L << slot.index)) != 0 && slot.hasItem()
                     && event.x() >= leftPos + slot.x && event.x() < leftPos + slot.x + 16
                     && event.y() >= topPos + slot.y && event.y() < topPos + slot.y + 16)
                 return slot.index;
@@ -133,11 +151,17 @@ final class SearchScreen extends ContainerScreen {
         if (press == null) return super.mouseReleased(event);
         insertPress = null;
         if (press.index() == insertTarget(event) && press.button() == event.button()
-                && press.revision() == menu.getStateId() && !press.cursor().isEmpty()
+                && press.revision() == menu.getStateId()
                 && net.minecraft.world.item.ItemStack.matches(menu.getCarried(), press.cursor())
                 && net.minecraft.world.item.ItemStack.matches(menu.getSlot(press.index()).getItem(), press.row())) {
-            int mode = event.button() == InputConstants.MOUSE_BUTTON_RIGHT ? 7 : 6;
-            NativeScreens.modifiedInput(true, insertToken, ++insertSequence, menu.getStateId(), press.index(), mode);
+            if (press.cursor().isEmpty()) {
+                if ((previewRows & (1L << press.index())) != 0) {
+                    NativeScreens.modifiedInput(19, resultPreviewToken != 0 ? resultPreviewToken : insertToken, ++insertSequence, menu.getStateId(), press.index(), 8);
+                }
+            } else {
+                int mode = event.button() == InputConstants.MOUSE_BUTTON_RIGHT ? 7 : 6;
+                NativeScreens.modifiedInput(16, insertToken, ++insertSequence, menu.getStateId(), press.index(), mode);
+            }
         }
         return true;
     }
@@ -164,7 +188,7 @@ final class SearchScreen extends ContainerScreen {
             var item = menu.getSlot(next.slot()).getItem();
             if (item.isEmpty() || !net.minecraft.world.item.ItemStack.isSameItemSameComponents(item, next.sample()))
                 continue; // the old row or physical slot now contains a different resource
-            NativeScreens.modifiedInput(false, wheelToken, ++wheelSequence, revision, next.slot(), next.mode());
+            NativeScreens.modifiedInput(13, wheelToken, ++wheelSequence, revision, next.slot(), next.mode());
             sentRevision = revision;
             waitTicks = 10;
             break;

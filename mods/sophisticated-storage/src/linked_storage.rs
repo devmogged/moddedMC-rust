@@ -116,6 +116,7 @@ impl CarriedPlacement {
 enum Gesture {
     FluidLink,
     FluidContainer,
+    FluidUpgrade,
     CarriedFluid,
     CarriedProvider(u8),
     Linker,
@@ -1175,6 +1176,7 @@ pub(crate) fn tick(world: World<'_>) {
                     (
                         Gesture::Limited(_)
                         | Gesture::ControllerTier
+                        | Gesture::FluidUpgrade
                         | Gesture::FluidContainer
                         | Gesture::CarriedFluid
                         | Gesture::CarriedProvider(_),
@@ -1282,6 +1284,7 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
     if matches!(
         gesture,
         Gesture::FluidLink
+            | Gesture::FluidUpgrade
             | Gesture::FluidContainer
             | Gesture::CarriedFluid
             | Gesture::CarriedProvider(_)

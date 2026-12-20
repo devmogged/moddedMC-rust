@@ -829,6 +829,22 @@ pub(crate) struct Grid {
     state: u32,
     opened: crate::Opened,
     records: Vec<Record>,
+    pub(super) preview_rows: u64,
+}
+
+/// Actual installed processing outputs; buckets stay distinct item outputs.
+fn pattern_fluids(api: Runtime, world: World<'_>, net: &Network) -> Vec<Resource> {
+    let mut resources = Vec::new();
+    for layout in crate::patterns(api, world, net, false).layouts {
+        for (key, _) in layout.outputs {
+            if let crate::autocrafting::Resource::Fluid(fluid) = key
+                && !resources.contains(&fluid)
+            {
+                resources.push(fluid);
+            }
+        }
+    }
+    resources
 }
 
 fn aggregate_network(
@@ -888,12 +904,9 @@ pub(crate) fn prepare_records(
     prefs: grid_preferences::Preferences,
     history: &[Tracked],
     query: &str,
+    craftable: &[Resource],
 ) {
-    // The network does not yet provide autocrafting patterns for fluids.
-    if !prefs.view.accepts(false) {
-        records.clear();
-        return;
-    }
+    records.retain(|r| prefs.view.accepts(craftable.contains(&r.resource)));
     grid_search::filter_fluids(api, records, query);
     let (sort, direction) = (prefs.sort, prefs.direction);
     let key = |record: &Record| {
@@ -1018,6 +1031,7 @@ pub fn show(api: Runtime, ctx: &Action<'_>, site: Pos, opened: crate::Opened, qu
         state: snapshot.state,
         opened,
         records: Vec::new(),
+        preview_rows: 0,
     };
     let _ = catalogue::open(api, ctx.world, &ctx.player, Target::Fluid(grid), 0, query);
 }
@@ -1052,6 +1066,7 @@ impl Grid {
         if self.depleted(player, world.dimension_id()?) {
             let (empty, mut layout) = page.select(Vec::new(), EXTRACT);
             self.records = empty;
+            self.preview_rows = 0;
             layout.title = self.opened.label().to_owned();
             return Some(layout);
         }
@@ -1064,8 +1079,31 @@ impl Grid {
                 history.extend(target.fluid_tracked(world)?);
             }
         }
-        prepare_records(api, &mut records, preferences, &history, &page.query);
+        let craftable = pattern_fluids(api, world, &net);
+        for resource in &craftable {
+            if !records.iter().any(|r| &r.resource == resource) {
+                records.push(Record {
+                    resource: resource.clone(),
+                    amount: 0,
+                });
+            }
+        }
+        prepare_records(
+            api,
+            &mut records,
+            preferences,
+            &history,
+            &page.query,
+            &craftable,
+        );
         let (shown, mut layout) = page.select(records, EXTRACT);
+        self.preview_rows = shown.iter().enumerate().fold(0, |mask, (n, record)| {
+            if craftable.contains(&record.resource) {
+                mask | (1 << n)
+            } else {
+                mask
+            }
+        });
         self.records = shown;
         for (i, record) in self.records.iter().enumerate() {
             layout.slots[i] = record.icon();
@@ -1220,6 +1258,44 @@ impl Grid {
         self.action_with(api, &action, page, dimension, mode);
     }
 
+    pub(super) fn preview_row(&self, api: Runtime, ctx: &Action<'_>, slot: usize) {
+        if slot < catalogue::CAPACITY
+            && self.preview_rows & (1 << slot) != 0
+            && let Some(record) = self.records.get(slot)
+        {
+            self.preview_fluid(api, ctx, record);
+        }
+    }
+
+    fn preview_fluid(&self, api: Runtime, ctx: &Action<'_>, shown: &Record) {
+        let Ok(net) = crate::graph(api, ctx.world, self.site) else {
+            return;
+        };
+        let Some(current) = aggregate_network(api, ctx.world, &net) else {
+            return;
+        };
+        if !pattern_fluids(api, ctx.world, &net).contains(&shown.resource)
+            || current
+                .iter()
+                .find(|r| r.resource == shown.resource)
+                .map_or(0, |r| r.amount)
+                != shown.amount
+        {
+            return;
+        }
+        let _ = crate::show_view(
+            &ctx.player,
+            ctx.world,
+            self.site,
+            0,
+            self.opened,
+            crate::ViewMode::Request(
+                crate::autocrafting::Resource::Fluid(shown.resource.clone()),
+                BUCKET,
+            ),
+        );
+    }
+
     fn action_with(
         &self,
         api: Runtime,
@@ -1243,6 +1319,18 @@ impl Grid {
             return;
         };
         let record = self.records.get(index);
+        if index < catalogue::CAPACITY
+            && !ctx.quick_move
+            && let Some(shown) = record
+            && shown.amount == 0
+            && api
+                .cursor
+                .get(&ctx.player, api.matrix_kind, ctx.inventory)
+                .is_some_and(|s| s.is_empty())
+        {
+            self.preview_fluid(api, ctx, shown);
+            return;
+        }
         if gesture.deposit_only() && record.is_none() {
             return;
         }
@@ -1964,9 +2052,13 @@ impl Record {
         }
         decorated(
             &sample,
-            Some(&format!("{name}: {} mB", self.amount)),
+            Some(&if self.amount == 0 {
+                format!("{name}: Craftable")
+            } else {
+                format!("{name}: {} mB", self.amount)
+            }),
             &[],
-            false,
+            self.amount == 0,
         )
     }
 }

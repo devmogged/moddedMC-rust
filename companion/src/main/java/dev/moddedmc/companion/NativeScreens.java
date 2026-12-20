@@ -123,6 +123,7 @@ final class NativeScreens {
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 7})));
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 11})));
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 14})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 17})));
             }
         });
         ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> receive(context.client(), packet.bytes));
@@ -130,11 +131,20 @@ final class NativeScreens {
 
     private static void receive(Minecraft client, byte[] bytes) {
         if (!Companion.negotiated() || client.player == null) return;
-        if (bytes.length == 27 && bytes[0] == VERSION && (bytes[1] == 12 || bytes[1] == 15)) {
+        if (bytes.length == 35 && bytes[0] == VERSION && bytes[1] == 20) {
+            if (client.gui.screen() instanceof SearchScreen screen && screen.getMenu() == client.player.containerMenu
+                    && screen.getMenu().containerId == Byte.toUnsignedInt(bytes[2])) {
+                var data = ByteBuffer.wrap(bytes);
+                screen.enableResultPreview(data.getLong(3), data.getLong(11), data.getLong(19), data.getLong(27));
+            }
+            return;
+        }
+        if (bytes.length == 27 && bytes[0] == VERSION && (bytes[1] == 12 || bytes[1] == 15 || bytes[1] == 18)) {
             if (client.gui.screen() instanceof SearchScreen screen && screen.getMenu() == client.player.containerMenu
                     && screen.getMenu().containerId == Byte.toUnsignedInt(bytes[2])) {
                 var data = ByteBuffer.wrap(bytes);
                 if (bytes[1] == 12) screen.enableWheel(data.getLong(3), data.getLong(11), data.getLong(19));
+                else if (bytes[1] == 18) screen.enablePreview(data.getLong(3), data.getLong(11), data.getLong(19));
                 else screen.enableInsert(data.getLong(3), data.getLong(11), data.getLong(19));
             }
             return;
@@ -213,10 +223,10 @@ final class NativeScreens {
         connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));
     }
 
-    static void modifiedInput(boolean insert, long token, int sequence, int revision, int slot, int mode) {
+    static void modifiedInput(int opcode, long token, int sequence, int revision, int slot, int mode) {
         var connection = Minecraft.getInstance().getConnection();
         if (connection == null || !Companion.negotiated()) return;
-        byte[] bytes = ByteBuffer.allocate(20).put((byte) VERSION).put((byte) (insert ? 16 : 13))
+        byte[] bytes = ByteBuffer.allocate(20).put((byte) VERSION).put((byte) opcode)
                 .putLong(token).putInt(sequence).putInt(revision).put((byte) slot).put((byte) mode).array();
         connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));
     }

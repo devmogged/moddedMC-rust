@@ -31,9 +31,19 @@ fn network<'w>(
     Some((repository, stored))
 }
 
-fn shown(item: &Stack, count: u64, lore: &[String], glint: bool) -> Option<Vec<u8>> {
-    let mut item = item.clone();
-    item.count = u32::try_from(count.clamp(1, 64)).ok()?;
+fn shown(
+    resource: &autocrafting::Resource,
+    count: u64,
+    lore: &[String],
+    glint: bool,
+) -> Option<Vec<u8>> {
+    let mut item = resource.icon(count)?;
+    // A single bucket depicts the fluid key, not a stack of one bucket per mB.
+    item.count = if resource.item().is_some() {
+        u32::try_from(count.clamp(1, 64)).ok()?
+    } else {
+        1
+    };
     decorated(&item, None, lore, glint)
 }
 
@@ -42,18 +52,13 @@ pub fn build(
     api: Runtime,
     world: World<'_>,
     site: Pos,
-    resource: &Stack,
+    resource: &autocrafting::Resource,
     amount: u64,
     slots: &mut [Option<Vec<u8>>],
     controls: &mut Vec<Control>,
 ) -> Option<String> {
     let (repository, stored) = network(api, world, site)?;
-    let preview = task::calculate_preview(
-        &repository,
-        &stored,
-        &autocrafting::Resource::Item(resource.clone()),
-        amount,
-    );
+    let preview = task::calculate_preview(&repository, &stored, resource, amount);
     for (n, (slot, step)) in INCREMENTS.iter().enumerate() {
         let (pane, name) = if *step < 0 {
             ("minecraft:red_stained_glass_pane", step.to_string())
@@ -71,7 +76,7 @@ pub fn build(
         task::PreviewType::CycleDetected => preview
             .outputs_of_pattern_with_cycle
             .iter()
-            .filter_map(|(item, count)| shown(&item.icon(*count)?, *count, &[], false))
+            .filter_map(|(item, count)| shown(item, *count, &[], false))
             .collect(),
         _ => preview
             .items
@@ -87,7 +92,7 @@ pub fn build(
                 .map(|(label, count)| format!("{label}: {count}"))
                 .collect();
                 let count = item.to_craft.max(item.available).max(item.missing);
-                shown(&item.resource.icon(count)?, count, &lines, item.missing > 0)
+                shown(&item.resource, count, &lines, item.missing > 0)
             })
             .collect(),
     };
@@ -122,7 +127,11 @@ pub fn build(
             tag: START,
         });
     }
-    Some(format!("Autocrafting - {amount}"))
+    Some(if resource.item().is_some() {
+        format!("Autocrafting - {amount}")
+    } else {
+        format!("Autocrafting - {amount} mB")
+    })
 }
 
 /// The amount an increment or Max sets; `None` for other tags.
@@ -130,39 +139,19 @@ pub fn amount(
     api: Runtime,
     world: World<'_>,
     site: Pos,
-    resource: &Stack,
+    resource: &autocrafting::Resource,
     amount: u64,
     tag: u64,
 ) -> Option<u64> {
     if tag == MAX {
         let (repository, stored) = network(api, world, site)?;
-        let max = task::max_amount(
-            &repository,
-            &stored,
-            &autocrafting::Resource::Item(resource.clone()),
-        );
+        let max = task::max_amount(&repository, &stored, resource);
         return Some(max.max(1));
     }
     let (_, step) = INCREMENTS.get(usize::try_from(tag.checked_sub(AMOUNT)?).ok()?)?;
-    // `getMinAmount` is one item; going below it stays at one.
-    Some(amount.saturating_add_signed(*step).max(1))
-}
-
-/// Starts the request as a task on the Autocrafter providing its root pattern.
-pub fn start(
-    api: Runtime,
-    world: World<'_>,
-    site: Pos,
-    resource: &Stack,
-    amount: u64,
-) -> Result<(), &'static str> {
-    start_resource(
-        api,
-        world,
-        site,
-        autocrafting::Resource::Item(resource.clone()),
-        amount,
-    )
+    // Buttons count whole displayed units: items or buckets, never single droplets.
+    let scale = if resource.item().is_some() { 1 } else { 1000 };
+    Some(amount.saturating_add_signed(*step * scale).max(1))
 }
 
 pub(crate) fn start_resource(

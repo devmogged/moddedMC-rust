@@ -21,12 +21,17 @@ await-cmd 10 ^Test passed$ && execute if block 1030 100 1028 sophisticatedstorag
 cmd item replace entity plumber hotbar.0 with minecraft:water_bucket
 bot use 1028 100 1028 north
 await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity plumber Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+# The genuine paid primary already has a disabled, filtered Void upgrade.
+cmd item replace entity plumber hotbar.7 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={LinkedTankUpgrade:711,"sophisticatedstorage:filter_settings":{enabled:0b,is_allow_list:1b,filter_fluids:{"0":"minecraft:lava"}}}]
+bot hotbar 7
+bot use 1028 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_void_upgrade"}] unless data entity plumber Inventory[{Slot:7b}]
 cmd item replace entity plumber hotbar.1 with sophisticatedcore:ender_linker
 bot hotbar 1
 bot use 1028 100 1028 north
 await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
 # The same physical field as native fluid is now membership only, not a hidden paid copy.
-await-cmd 10 \bSS_TANK_PRIMARY_SHELL_DATA$ && execute if data block 1028 100 1028 tankFluid.Group if data block 1028 100 1028 tankFluid.Member unless data block 1028 100 1028 tankFluid.id unless data block 1028 100 1028 tankFluid.amount unless data block 1028 100 1028 tankContainerQueue[] run say SS_TANK_PRIMARY_SHELL_DATA
+await-cmd 10 \bSS_TANK_PRIMARY_SHELL_DATA$ && execute if data block 1028 100 1028 tankFluid.Group if data block 1028 100 1028 tankFluid.Member unless data block 1028 100 1028 tankFluid.id unless data block 1028 100 1028 tankFluid.amount unless data block 1028 100 1028 tankContainerQueue[] unless data block 1028 100 1028 UpgradeItems[] run say SS_TANK_PRIMARY_SHELL_DATA
 # A filled prospective member cannot be enrolled. The original Linker and both supplies stay paid.
 cmd item replace entity plumber hotbar.3 with minecraft:lava_bucket
 bot hotbar 3
@@ -60,6 +65,31 @@ bot use 1030 100 1028 north
 bot expect inventory-within 10 slot 13 minecraft:bucket 1
 bot inventory-click 13 swap-6
 await-cmd 10 \bSS_TANK_RETURNED_QUEUE$ && execute if data entity plumber Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless data block 1030 100 1028 tankContainerQueue[] run say SS_TANK_RETURNED_QUEUE
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# A different upgraded target is not empty. The bound linker must not consume
+# this secondary's physical tool; its owner recovers it before enrollment.
+cmd item replace entity plumber hotbar.7 with sophisticatedstorage:void_upgrade[minecraft:custom_data={LinkedTankUpgrade:712}]
+bot hotbar 7
+bot use 1030 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:void_upgrade"}] unless data entity plumber Inventory[{Slot:7b}]
+bot hotbar 1
+bot use 1030 100 1028 north
+await 10 Could not link this tank
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}] unless data block 1030 100 1028 tankFluid.Member
+bot hotbar 7
+await-cmd 10 ^Test passed$ && execute if data entity plumber {SelectedItemSlot:7} unless data entity plumber Inventory[{Slot:7b}]
+wait 0.5
+bot use 1030 100 1028 north
+# An empty hand opens the unlinked Tank's ordinary Void editor; its return
+# barrel goes back to the real upgrade slot rather than clicking a ghost sample.
+bot expect inventory-within 10 slot 36 minecraft:barrel 1
+await 12 expect inventory ok slot 36 barrel 1
+bot inventory-click 36 left
+bot expect inventory-within 10 slot 17 minecraft:comparator 1
+await 12 expect inventory ok slot 17 comparator 1
+bot inventory-click 0 swap-7
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{id:"sophisticatedstorage:void_upgrade",components:{"minecraft:custom_data":{LinkedTankUpgrade:712}}}] unless data block 1030 100 1028 UpgradeItems[]
 bot inventory-close
 await 10 \[bot\] did: inventory-close
 bot hotbar 1
@@ -171,5 +201,62 @@ bot hotbar 2
 bot use 1028 100 1028 north
 wait 1
 await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity plumber Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1}]
+# After a real paid break, return and third boot, edit the primary's original
+# Void filter through the re-placed secondary. The real lava is consumed but
+# deliberately not stored. No second shell gains an upgrade or a local fluid.
+bot hotbar 8
+bot use 1031 100 1028 north
+bot expect inventory-within 10 slot 0 sophisticatedstorage:advanced_void_upgrade 1
+bot expect inventory-within 10 slot 17 minecraft:comparator 1
+bot inventory-click 17 left
+bot expect inventory-within 10 slot 0 minecraft:lava_bucket 1
+await 12 expect inventory ok slot 0 lava_bucket 1
+bot inventory-click 41 left
+wait 0.5
+bot inventory-click 36 left
+bot expect inventory-within 10 slot 17 minecraft:comparator 1
+bot inventory-close
+bot hotbar 3
+bot use 1031 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data block 1031 100 1028 UpgradeItems[] unless data block 1028 100 1028 UpgradeItems[]
+bot hotbar 2
+bot use 1028 100 1028 north
+wait 0.5
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity plumber Inventory[{id:"minecraft:lava_bucket"}]
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 0 sophisticatedstorage:advanced_void_upgrade 1
+await-cmd 10 ^Test passed$ && execute unless data entity plumber Inventory[{Slot:1b}] unless data entity plumber Inventory[{Slot:8b}]
+bot inventory-click 0 swap-1
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{LinkedTankUpgrade:711,"sophisticatedstorage:filter_settings":{enabled:1b}}}}]
+bot inventory-close
+# Hand insertion spends exactly one of a real stack; no permission or no free
+# slot cannot debit the second. The other linked side returns the one paid copy.
+cmd item replace entity plumber hotbar.5 with sophisticatedstorage:void_upgrade[minecraft:custom_data={LinkedTankUpgrade:713}] 2
+bot hotbar 5
+await-cmd 10 ^Test passed$ && execute if data entity plumber {SelectedItemSlot:5} if data entity plumber Inventory[{Slot:5b,id:"sophisticatedstorage:void_upgrade",count:2}]
+cmd gamemode adventure plumber
+await 10 Set plumber.s game mode to Adventure Mode
+bot use 1031 100 1028 north
+wait 0.5
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:5b,id:"sophisticatedstorage:void_upgrade",count:2}]
+cmd gamemode survival plumber
+await 10 Set plumber.s game mode to Survival Mode
+bot use 1031 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:5b,id:"sophisticatedstorage:void_upgrade",count:1}] unless data block 1031 100 1028 UpgradeItems[]
+bot use 1028 100 1028 north
+wait 0.5
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:5b,id:"sophisticatedstorage:void_upgrade",count:1}] unless data block 1028 100 1028 UpgradeItems[]
+bot hotbar 8
+await-cmd 10 ^Test passed$ && execute if data entity plumber {SelectedItemSlot:8} unless data entity plumber Inventory[{Slot:8b}]
+bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 17 minecraft:comparator 1
+bot expect inventory-within 10 slot 0 sophisticatedstorage:void_upgrade 1
+await 12 expect inventory ok slot 0 .*void_upgrade 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor sophisticatedstorage:void_upgrade 1
+bot inventory-click 50 left
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:5b,id:"sophisticatedstorage:void_upgrade",count:2,components:{"minecraft:custom_data":{LinkedTankUpgrade:713}}}]
+bot inventory-close
 bot quit
 stop
