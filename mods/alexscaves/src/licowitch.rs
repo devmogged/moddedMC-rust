@@ -1,4 +1,5 @@
 //! Alex's Caves 2.0.2: Licowitch pursuit, peppermint fan, moving Hex and summons.
+pub(crate) mod crucible;
 mod relocation;
 
 use fastnbt::IntArray;
@@ -100,6 +101,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK,
         },
     )?;
+    crucible::register(reg)?;
     mobs::require_lifecycle().map_err(missing)?.configure(
         reg,
         ID,
