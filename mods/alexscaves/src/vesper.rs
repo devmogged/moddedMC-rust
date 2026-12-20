@@ -61,6 +61,10 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, VESPER)?;
     ai.configure_navigator(reg, VESPER, MobNavigator::Flying)?;
+    if let Ok(policies) = mobs::require_policies() {
+        // This released Monster does not inherit the Phantom carrier's light-triggered fire.
+        policies.set_daylight_burning(reg, VESPER, false)?;
+    }
     let native = mob_ai::require_goals().map_err(missing)?;
     native.add(reg, VESPER, 0, NativeGoal::Swim)?;
     native.add(
@@ -466,7 +470,18 @@ impl StatefulGoal for Ambush {
                         return;
                     };
                     let blocking = target.flags() & ENTITY_BLOCKING != 0;
-                    ai.attack(world, mob, id, damage as f32);
+                    let lured = logical_entity_id(target) == GLOOMOTH
+                        && crate::gloomoth_light::selected_light(world, target).is_some_and(
+                            |light| distance_squared(quarry.position, light.center()) < 32.,
+                        );
+                    let hit = ai.attack(world, mob, id, damage as f32);
+                    if hit && lured && target.flags() & ENTITY_ALIVE == 0 {
+                        if let Some(extra) = mob.combat_random_int(40) {
+                            self.grounded_until = now + 100 + i64::from(extra);
+                        }
+                        self.flight.set(mob, ai, false);
+                        self.depart = None;
+                    }
                     if let Some(extra) = mob.combat_random_int(80) {
                         Orbit::redirect(&mut self.orbit, aim, now, 60 + i64::from(extra));
                     }
