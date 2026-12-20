@@ -12494,6 +12494,18 @@ pub struct NativeScreenTextV1 {
     pub attach: unsafe extern "C" fn(PlayerRef, u64, u64, u64, Str, NativeScreenTextFn) -> bool,
 }
 
+/// Recalculate only the displayed draft; returning true acknowledges the edit.
+pub type NativeScreenPreviewFn = unsafe extern "C" fn(WorldRef, Str, Str) -> bool;
+
+/// The v1 explicit submit and optional acknowledged, read-only live draft on the same screen.
+#[repr(C)]
+pub struct NativeScreenTextV2 {
+    pub v1: NativeScreenTextV1,
+    pub preview_available: unsafe extern "C" fn(PlayerRef) -> bool,
+    pub attach_preview:
+        unsafe extern "C" fn(PlayerRef, u64, u64, u64, Str, u8, NativeScreenPreviewFn) -> bool,
+}
+
 pub const NATIVE_SCREEN: &str = "moddedmc:native_screen";
 
 /// Placement and role of a slot in an existing managed menu.

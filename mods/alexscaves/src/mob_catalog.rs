@@ -130,6 +130,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::watcher::require(content)?;
     crate::corrodent::require(content)?;
     crate::vesper::require(content)?;
+    crate::brainiac::require(content)?;
     crate::gammaroach::require(content)?;
     crate::gumbeeper::require(content)?;
     crate::candy_spawns::require(content)?;
@@ -153,6 +154,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::watcher::register(registry)?;
     crate::corrodent::register(registry)?;
     crate::vesper::register(registry)?;
+    crate::brainiac::register(registry)?;
     crate::gammaroach::register(registry, natural_spawn)?;
     crate::gumbeeper::register(registry)?;
     crate::candy_spawns::register(registry, natural_spawn)?;

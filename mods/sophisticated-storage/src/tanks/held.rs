@@ -167,7 +167,7 @@ pub(crate) fn transfer_mode(held: &Compound) -> bool {
 /// handlers, not necessarily an entire bucket. Plan both exact replacements;
 /// the caller settles them together with the paid hand and archive preimage.
 pub(crate) fn linked_transfer(data: &[u8], held: &Compound) -> Option<super::LinkedFluidTransfer> {
-    let mut bank = Tank::read(data)?;
+    let mut bank = Tank::read_bank(data)?;
     let (one, mut carried) = carried_stack(held)?;
     let dispense = mode(held) == 2;
     let bank_capacity = bank.capacity(1);
@@ -307,6 +307,7 @@ fn carried_stack(held: &Compound) -> Option<(Compound, Carried)> {
         Some(Value::Compound(saved)) => Tank::read(&fastnbt::to_bytes(&saved).ok()?)?,
         Some(_) => return None,
         None => Tank {
+            bank_height: None,
             data: Compound::from([("id".into(), Value::String(tier.id.into()))]),
             fluid: String::new(),
             amount: 0,
@@ -497,7 +498,7 @@ pub(crate) fn bank_provider_quote(
     saved: &[u8],
     dispense: bool,
 ) -> Option<super::TankExchange> {
-    let mut bank = Tank::read(saved)?;
+    let mut bank = Tank::read_bank(saved)?;
     let capacity = bank.capacity(1);
     let (fluid, target) = Provider::read(world, target.0, target.1)?
         .quote(world, target, &mut bank, capacity, dispense)?;
@@ -725,6 +726,7 @@ fn encode(mut one: Compound, carried: Carried) -> Option<Vec<u8>> {
             .zip(partitions(amount, per_cell, &previous)?)
         {
             let segment = Tank {
+                bank_height: None,
                 data: std::mem::take(&mut cells[index]),
                 fluid: fluid.clone(),
                 amount: portion,

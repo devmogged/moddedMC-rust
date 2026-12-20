@@ -2200,26 +2200,7 @@ impl ScheduleRunner {
         .min(red)
         .min(buffer);
         let fuel_before = train.fuel_ticks;
-        let target = if stop <= braking {
-            0.0
-        } else {
-            fuel::burn(train, false);
-            let top = fuel::speed_limit(train, false) * train.throttle;
-            let turning = fuel::speed_limit(train, true).min(top);
-            if turn
-                <= fuel::braking_distance(
-                    train,
-                    (self.speed.powi(2) - turning.powi(2)).max(0.0).sqrt(),
-                )
-                || turn == 0.0
-            {
-                turning
-            } else {
-                top
-            }
-        };
-        let acceleration = fuel::acceleration(train, target > self.speed);
-        self.speed += (target - self.speed).clamp(-acceleration, acceleration);
+        self.speed = super::schedule_motion::advance(train, self.speed, stop, turn, braking);
         let fuel_changed = train.fuel_ticks != fuel_before;
         let step = self.speed.min(stop);
         let schedule = train.schedule.as_mut().expect("active schedule");
