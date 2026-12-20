@@ -256,14 +256,25 @@ pub(crate) fn damage_allowed(
     };
     let delta =
         haunted_guard::target(world, mob).and_then(|(_, at)| Some(at[1] - mob.view()?.position[1]));
-    admitted(
-        asleep(mob, knight),
-        kind,
+    apply_admitted_damage(
+        admitted(
+            asleep(mob, knight),
+            kind,
+            amount,
+            mini_boss::bypasses_invulnerability(kind),
+            delta,
+        ),
         amount,
-        mini_boss::bypasses_invulnerability(kind),
-        delta,
+        |hit| mob.set_incoming_damage(hit),
     )
-    .is_some_and(|hit| hit == amount || mob.set_incoming_damage(hit) == Some(true))
+}
+
+fn apply_admitted_damage(
+    admitted: Option<f32>,
+    original: f32,
+    mut set_damage: impl FnMut(f32) -> Option<bool>,
+) -> bool {
+    admitted.is_some_and(|hit| hit == original || set_damage(hit) == Some(true))
 }
 
 pub fn owns_goal(key: u64) -> bool {
@@ -421,6 +432,31 @@ mod tests {
         assert!(!wake_finished(1_000, 1_044));
         assert!(wake_finished(1_000, 1_045));
         assert!(!wake_finished(1_000, 999));
+    }
+
+    #[test]
+    fn capped_knight_damage_requires_a_confirmed_host_rewrite() {
+        for (reply, applied) in [(Some(true), true), (Some(false), false), (None, false)] {
+            let mut written = Vec::new();
+            let capped = admitted(false, "minecraft:generic", 44.0, false, Some(3.0));
+            assert_eq!(
+                apply_admitted_damage(capped, 44.0, |hit| {
+                    written.push(hit);
+                    reply
+                }),
+                applied
+            );
+            assert_eq!(written, [21.0]);
+        }
+
+        let blocked = admitted(false, "minecraft:generic", 44.0, false, Some(4.0));
+        assert!(!apply_admitted_damage(blocked, 44.0, |_| {
+            panic!("blocked hit was rewritten")
+        }));
+        let bypass = admitted(false, "minecraft:out_of_world", 44.0, true, None);
+        assert!(apply_admitted_damage(bypass, 44.0, |_| {
+            panic!("unchanged hit was rewritten")
+        }));
     }
 
     #[test]
