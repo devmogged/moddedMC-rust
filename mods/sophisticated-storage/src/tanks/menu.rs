@@ -424,6 +424,16 @@ fn change_linked(
         event.change.slots().take(count),
         linked_upgrade,
     )?;
+    // Removing an old paid wrapper stays possible even on a Host that cannot
+    // settle its resource; only newly installed/replaced wrappers need the capability.
+    if installed.iter().zip(&upgrades).any(|(old, new)| {
+        old != new
+            && new
+                .as_ref()
+                .is_some_and(|item| !super::linked_supported_now(item))
+    }) {
+        return None;
+    }
     if event
         .change
         .before_slots()?

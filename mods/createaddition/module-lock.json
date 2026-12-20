@@ -65,9 +65,9 @@
     "material": {
       "path": "src/release_materials.rs",
       "rules": {
-        "material-rules.json": "4b419178a89544eca81747335201cfa6792d4c3e6b4b42cc1c61fe54af646bf3"
+        "material-rules.json": "2223093cbf2be7be287d19b88649537c5e9aba6c79e6a0dd3670bb2d5c92d45f"
       },
-      "sha256": "e7ba312aacaf75eff1118ebca2987c4282d285956fa1b693dc0fbcd6946cfe80"
+      "sha256": "86ea97429e56a14d4e5edff110d7c1c761a0e17bbafd3d12c378a2d69d56596f"
     },
     "models": {
       "path": "src/release_models.rs",

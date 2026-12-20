@@ -24,9 +24,9 @@
     "material": {
       "path": "src/release_materials.rs",
       "rules": {
-        "material-rules.json": "42db856c1e2576c7a887448888681cc4fda1d87286e3baa2a1b192d900fd2b7d"
+        "material-rules.json": "a9be590a79e3f7282dc8f049c6015643c9978605749e8ec59a84992ed8ee4fa8"
       },
-      "sha256": "8c0bc62bcb915bf6ba19fc4ecd53d70ab0f706d5ec7bacca63befc34bb967c0a"
+      "sha256": "d573d61de02e7598203ce845d15fc9e67ad4494724e7f35053181d420bd12d15"
     },
     "models": {
       "path": "src/release_models.rs",
