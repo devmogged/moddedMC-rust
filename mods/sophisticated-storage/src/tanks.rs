@@ -450,8 +450,12 @@ impl Tank {
         Some(())
     }
 
+    fn capacity(&self, height: usize) -> u32 {
+        effective_capacity(self.tier, height, &self.data)
+    }
+
     fn exchange(&mut self, fluid: &str, request: u32, insert: bool) -> u32 {
-        self.exchange_with_capacity(fluid, request, insert, self.tier.capacity(1))
+        self.exchange_with_capacity(fluid, request, insert, self.capacity(1))
     }
 
     fn exchange_with_capacity(
@@ -817,12 +821,13 @@ pub(crate) fn retier_group(data: &[Compound], target: &str) -> Option<Vec<Compou
         .iter()
         .find(|tank| tank.amount != 0)
         .map_or_else(String::new, |tank| tank.fluid.clone());
+    let per_cell = effective_capacity(tier, 1, &tanks.first()?.data);
     let rises = !fluid.is_empty() && columns::rises(&fluid);
     if rises {
         tanks.reverse();
     }
     let previous: Vec<_> = tanks.iter().map(|tank| tank.amount).collect();
-    let portions = partitions(amount, tier.capacity(1), &previous)?;
+    let portions = partitions(amount, per_cell, &previous)?;
     let mut result = tanks
         .into_iter()
         .zip(portions)
@@ -886,7 +891,7 @@ pub(crate) fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
             let cell = world.entity_snapshot(pos)?;
             let bytes = crate::linked_storage::fluid_contents(world, pos, &cell.nbt)?;
             let tank = Tank::read(&bytes)?;
-            Some((tank.amount, tank.tier.capacity(1)))
+            Some((tank.amount, tank.capacity(1)))
         })
         .map_or(0, |(amount, capacity)| {
             if amount == 0 {
@@ -932,7 +937,10 @@ fn stack(id: &str) -> Option<Vec<u8>> {
 
 pub(crate) fn accepts_upgrade(item: &Compound) -> bool {
     filters::item_id(item).is_some_and(|id| {
-        voiding::label(id).is_some() || magnets::label(id).is_some() || id == crate::xp_pump::ID
+        voiding::label(id).is_some()
+            || magnets::label(id).is_some()
+            || id == crate::xp_pump::ID
+            || stack_boost(item).is_some()
     })
 }
 
@@ -974,6 +982,7 @@ pub(crate) fn is_link_bucket(id: &str) -> bool {
 // and XP Pumps require separate, real entity/point settlement at the live host.
 pub(crate) fn linked_upgrade(item: &Compound) -> bool {
     filters::item_id(item).is_some_and(|id| voiding::label(id).is_some())
+        || stack_boost(item).is_some()
 }
 
 fn install_one(tank: &mut Tank, item: &Compound) -> Option<bool> {
@@ -994,7 +1003,10 @@ fn install_one(tank: &mut Tank, item: &Compound) -> Option<bool> {
 
 pub(crate) fn install_linked(data: &[u8], item: &Compound) -> Option<Vec<u8>> {
     let mut tank = Tank::read(data)?;
-    if !linked_upgrade(item) || !install_one(&mut tank, item)? {
+    if !linked_upgrade(item)
+        || !install_one(&mut tank, item)?
+        || (stack_boost(item).is_some() && tank.amount > tank.capacity(1))
+    {
         return None;
     }
     tank.encode()
@@ -1065,8 +1077,8 @@ pub(crate) struct TankExchange {
 pub(crate) fn move_between(carried: &[u8], target: &[u8], dispense: bool) -> Option<TankExchange> {
     let mut hand = Tank::read(carried)?;
     let mut block = Tank::read(target)?;
-    let hand_capacity = hand.tier.capacity(1);
-    let block_capacity = block.tier.capacity(1);
+    let hand_capacity = hand.capacity(1);
+    let block_capacity = block.capacity(1);
     let fluid = if dispense {
         move_fluid(&mut hand, &mut block, block_capacity)?
     } else {
@@ -1239,8 +1251,64 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         return Some(upgrade_tier(event, &before, &held, &old, tank, state));
     }
     if accepts_upgrade(&held) {
-        let (position, old, mut tank) =
-            columns::Column::load(event.world, event.position)?.into_root();
+        let actor = event.player?;
+        if !actor.may_build()
+            || !crate::within_storage_reach(&actor.as_player()?, event.position)
+            || !matches!(
+                (
+                    event.creative,
+                    moddedmc_api::mobs::require().ok()?.game_mode(actor)?
+                ),
+                (false, 0) | (true, 1)
+            )
+        {
+            return Some(BlockUseResult::Consume);
+        }
+        let column = columns::Column::load(event.world, event.position)?;
+        if stack_boost(&held).is_some() {
+            if !column.fully_loaded() {
+                return Some(BlockUseResult::Consume);
+            }
+            // A capacity purchase authorizes all actual segments, including the
+            // one a player clicked rather than the lower primary of the column.
+            let mut root = Tank::read(&column.root().1.nbt)?;
+            if !install_one(&mut root, &held)? {
+                return Some(BlockUseResult::Consume);
+            }
+            let Some(edits) = column.resized(root.data) else {
+                return Some(BlockUseResult::Consume);
+            };
+            let slot = if event.main_hand {
+                actor.player_selected_slot()?
+            } else {
+                40
+            };
+            let next = crate::tiers::paid_hand(&before, held, 1, event.creative)?;
+            let paid = multi_entity_cas::require_player().ok()?.compare_player(
+                event.world,
+                actor,
+                &[SlotEdit {
+                    slot,
+                    expected: &before,
+                    replacement: &next,
+                }],
+                &columns::changes(&edits),
+                None,
+            );
+            if paid {
+                for (pos, ..) in edits {
+                    refresh_contents(event.world, pos);
+                    crate::upgrade_visual::refresh(event.world, pos);
+                    crate::pages::schedule_refresh(event.world, pos);
+                }
+            }
+            return Some(if paid {
+                BlockUseResult::Success
+            } else {
+                BlockUseResult::Consume
+            });
+        }
+        let (position, old, mut tank) = column.into_root();
         if !install_one(&mut tank, &held)? {
             return Some(default_action(event));
         }
@@ -1378,7 +1446,7 @@ pub(crate) fn linked_tier(
     }
     let state = upgraded_state(kit, current, cell.state)?;
     let target = tier_at(state)?;
-    if tank.amount > target.capacity(1) {
+    if tank.amount > effective_capacity(target, 1, &tank.data) {
         return None;
     }
     tank.retier(target)?;
@@ -1411,7 +1479,7 @@ fn upgrade_tier(
             return None;
         }
         let tier = tier_at(state)?;
-        if tank.amount > tier.capacity(1) {
+        if tank.amount > effective_capacity(tier, 1, &tank.data) {
             return None;
         }
         tank.retier(tier)?;
@@ -1432,6 +1500,30 @@ fn upgrade_tier(
     } else {
         BlockUseResult::Fail
     }
+}
+
+/// The native item's capacity uses exactly the enabled Stack Upgrade wrappers,
+/// multiplied before truncation and capped at the release's signed-fluid limit.
+fn stack_boost(item: &Compound) -> Option<f64> {
+    stack_upgrades::factor(item).filter(|factor| *factor > 1.0)
+}
+
+fn effective_capacity(tier: &Tier, height: usize, data: &Compound) -> u32 {
+    let factor = stack_upgrades::installed(data)
+        .iter()
+        .filter_map(|paid| {
+            let Value::Compound(item) = paid else {
+                return None;
+            };
+            let enabled = filters::compound(item, "components")
+                .and_then(|c| filters::compound(c, "minecraft:custom_data"))
+                .and_then(|c| c.get("sophisticatedcore:enabled"));
+            matches!(enabled, None | Some(Value::Byte(1)))
+                .then(|| stack_boost(item))
+                .flatten()
+        })
+        .product::<f64>();
+    (f64::from(tier.capacity(height)) * factor).min(f64::from(MAX_AMOUNT)) as u32
 }
 
 fn fits_upgrade_slots(data: &Compound, current: &Tier, target: &Tier) -> bool {
@@ -2024,7 +2116,7 @@ fn refresh(world: World<'_>, pos: Pos) {
     let (fluid_id, amount, capacity, height, index) = column
         .as_ref()
         .and_then(|column| column.render_cell(pos))
-        .unwrap_or((&tank.fluid, tank.amount, tank.tier.capacity(1), 1, 0));
+        .unwrap_or((&tank.fluid, tank.amount, tank.capacity(1), 1, 0));
     let (bottom, fill) = fluid_bounds(amount, capacity, height, index, columns::rises(fluid_id));
     let display = || {
         let mut display = if let Some(previous) = previous {
