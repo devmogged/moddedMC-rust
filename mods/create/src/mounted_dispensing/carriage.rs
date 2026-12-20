@@ -100,18 +100,33 @@ impl Visit {
 
     fn delivery(self, world: World<'_>, item: &Value) -> Option<Effect> {
         let target = self.outlet.target();
-        world.block_state(target)?;
+        let state = world.block_state(target)?;
         let containers = CONTAINERS.get()?;
-        if containers.at(world, target, NO_FACE).is_none() {
-            return self.spawn(world, item);
-        }
         let face = closest_face(self.outlet.normal) as u8 ^ 1;
-        let receiver = containers.at(world, target, face)?;
-        let count = receiver.slots()?;
-        let offered = fastnbt::to_bytes(item).ok()?;
         let journal = containers::require_ticking_archive_slot_transfer()
             .or_else(|_| containers::require_archive_slot_transfer())
             .ok()?;
+        if !journal.checkpointable_at(world, target, face, 0) {
+            // An ordinary hopper lookup may unpack a sealed native chest or
+            // decorated pot. Inspect the untouched BE before looking up any handler.
+            if world.block_entity(target).is_some()
+                || containers.at(world, target, NO_FACE).is_some()
+            {
+                return None;
+            }
+            return self.spawn(world, item);
+        }
+        let description = CONTENT.get()?.describe_state(state)?;
+        if (description.starts_with("minecraft:chest[")
+            || description.starts_with("minecraft:trapped_chest["))
+            && (description.contains("type=left") || description.contains("type=right"))
+            && !journal.checkpointable_at(world, target, face, 27)
+        {
+            return None;
+        }
+        let receiver = containers.at(world, target, face)?;
+        let count = receiver.slots()?;
+        let offered = fastnbt::to_bytes(item).ok()?;
         // The release stacks into occupied matching slots before empty ones.
         for occupied in [true, false] {
             for slot in 0..count {

@@ -25,6 +25,14 @@ cmd setblock 2440 100 2451 minecraft:stone
 cmd setblock 2451 100 2451 minecraft:stone
 cmd fill 2438 102 2452 2451 102 2452 minecraft:barrel[facing=up,open=false]
 cmd setblock 2447 102 2452 minecraft:crafter
+# The near half is ordinary. Opening a hopper handler for either compound
+# would roll its far half; cover both logical orders and retain each seed.
+cmd setblock 2446 102 2453 minecraft:chest[facing=east,type=right,waterlogged=false]{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:617L}
+cmd setblock 2446 102 2452 minecraft:chest[facing=east,type=left,waterlogged=false]
+cmd setblock 2444 102 2453 minecraft:trapped_chest[facing=west,type=left,waterlogged=false]{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:731L}
+cmd setblock 2444 102 2452 minecraft:trapped_chest[facing=west,type=right,waterlogged=false]
+await-cmd 8 \bsealed_receivers_ready$ && execute if block 2446 102 2452 minecraft:chest[type=left] if block 2446 102 2453 minecraft:chest[type=right] if data block 2446 102 2453 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:617L} if block 2444 102 2452 minecraft:trapped_chest[type=right] if block 2444 102 2453 minecraft:trapped_chest[type=left] if data block 2444 102 2453 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:731L} run say sealed_receivers_ready
+
 cmd setblock 2450 103 2452 minecraft:oak_slab[type=bottom,waterlogged=false]
 cmd setblock 2449 103 2452 minecraft:oak_slab[type=bottom,waterlogged=false]
 cmd setblock 2445 102 2452 minecraft:dropper[facing=up,triggered=false]

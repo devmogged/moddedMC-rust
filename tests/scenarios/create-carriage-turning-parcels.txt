@@ -83,7 +83,9 @@ wait 0.5
 bot use 2438 100 2438
 await-cmd 10 Track Station targets 2436 100 2438 Connected at [0-9.]+/[0-9.]+$ && station 2438 100 2438
 bot input none
-cmd execute as @e[type=minecraft:item,x=2435,y=103,z=2440,distance=..8] run data get entity @s Item
+# The early straight has no inventories. Marked output must have become a real
+# item on that stretch, not a silent debit of the train archive.
+await-cmd 8 \bpaid_loose_freight_survived$ && execute if entity @e[type=minecraft:item,x=2447,y=102,z=2452,distance=..8,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{BentDelivery:49}}}}] run say paid_loose_freight_survived
 await-cmd 8 \bturned_dispenser_bottled_water$ && execute if block 2434 103 2439 minecraft:dispenser[facing=west] if data block 2434 103 2439 {Items:[{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}},{id:"minecraft:glass_bottle",count:1}]} run say turned_dispenser_bottled_water
 bot quit
 stop
