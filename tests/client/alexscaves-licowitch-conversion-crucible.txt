@@ -35,7 +35,9 @@ client wait_position {"pos":[22.5,150,0.5],"tolerance":0.3}
 client look_at {"pos":[18.50,150.85,0.5]}
 cmd summon alexscaves:licowitch 13.5 150 0.5 {PersistenceRequired:1b,Tags:["stock_crucible_cook"],data:{"alexscaves:licowitch_crucible":[B;18b,0b,0b,0b,-106b,0b,0b,0b,0b,0b,0b,0b]}}
 live 55000
-client wait_ticks {"ticks":450}
+client wait_ticks {"ticks":150}
+client wait_ticks {"ticks":150}
+client wait_ticks {"ticks":150}
 freeze
 cmd data get block 18 150 0 FilledLevel
 expect block data: [1-6]$
