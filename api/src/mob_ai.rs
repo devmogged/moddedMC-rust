@@ -513,6 +513,7 @@ pub enum MobAiExtension {
     NavigatorSelection,
     BoundedRoutes,
     RandomGroundPosition,
+    RandomGroundAway,
     RuntimeNavigator,
     AquaticControl,
     FlightAndClimbing,
@@ -880,6 +881,10 @@ impl MobAi {
             MobAiExtension::BoundedRoutes => (
                 std::mem::offset_of!(abi::MobAiV1, follow_navigation_route),
                 "moddedmc:mob_ai.bounded_routes",
+            ),
+            MobAiExtension::RandomGroundAway => (
+                std::mem::offset_of!(abi::MobAiV1, random_ground_away),
+                "moddedmc:mob_ai.random_ground_away",
             ),
             MobAiExtension::RandomGroundPosition => (
                 std::mem::offset_of!(abi::MobAiV1, random_ground_position),
@@ -1518,6 +1523,32 @@ impl MobAi {
                 horizontal,
                 vertical,
                 animal_preference,
+                &raw mut result,
+            )
+        }
+        .then_some(result.0)
+    }
+
+    /// The mob's native away-position sampler, not an unsigned random destination
+    /// filtered afterward. The result cell must already be loaded.
+    pub fn random_ground_away(
+        self,
+        mob: Entity<'_>,
+        horizontal: i32,
+        vertical: i32,
+        avoid: [f64; 3],
+    ) -> Option<[f64; 3]> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, random_ground_away))?;
+        let mut result = abi::Vec3([0.; 3]);
+        // SAFETY: the table contains the appended function, and mob/output are borrowed.
+        unsafe {
+            ((&raw const (*table).random_ground_away).read())(
+                mob.raw(),
+                horizontal,
+                vertical,
+                abi::Vec3(avoid),
                 &raw mut result,
             )
         }
