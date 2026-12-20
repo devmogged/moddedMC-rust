@@ -123,7 +123,7 @@ fn get(id: u64) -> Option<Arc<View>> {
 impl View {
     fn preview_rows(&self) -> u64 {
         match &self.target {
-            Target::Fluid(grid) if self.typed_fluids => grid.preview_rows,
+            Target::Fluid(grid) => grid.preview_rows,
             _ => 0,
         }
     }
@@ -198,7 +198,7 @@ pub(crate) fn open(
         target,
     };
     let layout = view.draw(api, world, player)?;
-    let preview = view.preview_rows();
+    let preview = matches!(view.target, Target::Fluid(_)).then(|| view.preview_rows());
     let searchable = view.searchable();
     let fluids = match &view.target {
         Target::Fluid(_) => true,
@@ -264,14 +264,14 @@ pub(crate) fn open(
                 id,
                 stock_cells,
             );
-            if preview != 0 {
-                moddedmc_api::native_screen::enable_catalogue_preview(
-                    player,
-                    api.matrix_kind,
-                    id,
-                    preview,
-                );
-            }
+        }
+        if let Some(rows) = preview {
+            moddedmc_api::native_screen::enable_catalogue_preview(
+                player,
+                api.matrix_kind,
+                id,
+                rows,
+            );
         }
     }
     OPENING.set(previous);
@@ -493,8 +493,7 @@ pub(super) fn catalogue_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
                 Target::Portable(grid) => grid.shift_container(api, ctx),
             }
         } else if ctx.button == moddedmc_api::abi::MENU_CATALOGUE_PREVIEW {
-            if view.typed_fluids
-                && ctx.kind == GhostClickKind::Pickup
+            if ctx.kind == GhostClickKind::Pickup
                 && ctx.cursor.is_none()
                 && let (Target::Fluid(grid), Some(slot)) = (&view.target, ctx.slot)
             {

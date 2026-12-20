@@ -131,6 +131,14 @@ final class NativeScreens {
 
     private static void receive(Minecraft client, byte[] bytes) {
         if (!Companion.negotiated() || client.player == null) return;
+        if (bytes.length == 35 && bytes[0] == VERSION && bytes[1] == 20) {
+            if (client.gui.screen() instanceof SearchScreen screen && screen.getMenu() == client.player.containerMenu
+                    && screen.getMenu().containerId == Byte.toUnsignedInt(bytes[2])) {
+                var data = ByteBuffer.wrap(bytes);
+                screen.enableResultPreview(data.getLong(3), data.getLong(11), data.getLong(19), data.getLong(27));
+            }
+            return;
+        }
         if (bytes.length == 27 && bytes[0] == VERSION && (bytes[1] == 12 || bytes[1] == 15 || bytes[1] == 18)) {
             if (client.gui.screen() instanceof SearchScreen screen && screen.getMenu() == client.player.containerMenu
                     && screen.getMenu().containerId == Byte.toUnsignedInt(bytes[2])) {

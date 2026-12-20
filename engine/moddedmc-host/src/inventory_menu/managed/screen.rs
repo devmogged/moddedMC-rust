@@ -743,6 +743,11 @@ impl ManagedScreen {
             .map(|c| c.samples)
     }
 
+    /// Native result slots can be selected for a preview but are never editable catalogue cells.
+    pub(in crate::inventory_menu) const fn registered_results(&self) -> u64 {
+        self.result_actions
+    }
+
     /// Resolve an opted-in wheel target to the current native slot, never to a client stack.
     pub(in crate::inventory_menu) fn modified_target(
         &self,
@@ -756,7 +761,11 @@ impl ManagedScreen {
             return None;
         }
         let player_slot = if index < self.inner.count {
-            if catalogue.samples & (1 << index) == 0
+            let mut visible = catalogue.samples;
+            if button == abi::MENU_CATALOGUE_PREVIEW {
+                visible |= self.registered_results();
+            }
+            if visible & (1 << index) == 0
                 || !lock(&self.view).as_ref().is_some_and(|v| {
                     v.stacks
                         .get(index)

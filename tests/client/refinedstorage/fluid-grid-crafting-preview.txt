@@ -76,6 +76,26 @@ cmd execute if block 2 150 0 minecraft:cauldron unless data block 1 150 0 refine
 expect ^Test passed$
 cmd data modify block 1 150 0 refinedstorage_autocrafting.patterns set from storage refinedstorage:preview_fixture saved
 cmd data remove storage refinedstorage:preview_fixture saved
+# Native External Storage makes this network use actual ordinary result buttons. Their
+# independent mask may open a free preview but cannot turn them into editable catalogue cells.
+client-step 10 close_screen
+cmd setblock 0 150 -1 refinedstorage:external_storage[facing=north]
+cmd setblock 0 150 -2 minecraft:barrel
+cmd item replace block 0 150 -2 container.0 with minecraft:bucket 2
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"minecraft:water: 1250 mB"}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client-step 12 screen_click {"dx":-72,"dy":-84,"button":1,"control":true}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 screen_click {"dx":-54,"dy":-84,"button":0,"control":true}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1000 mB"}
+cmd execute if data block 0 150 -2 Items[{Slot:0b,id:"minecraft:bucket",count:2}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1250L}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}]
+expect ^Test passed$
 # Removing the existing water exposes the same craftable-only result (zero actual fluid).
 client-step 10 close_screen
 cmd data remove block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}]
