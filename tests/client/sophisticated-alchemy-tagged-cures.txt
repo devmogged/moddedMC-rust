@@ -6,8 +6,11 @@ properties save-player-data=true
 gamerules deterministic
 world-file ../fixtures/sophisticated-alchemy-cure-tags/data/camp/tags/mob_effect/base.json datapacks/camp-cures/data/camp/tags/mob_effect/base.json
 world-file ../fixtures/sophisticated-alchemy-cure-tags/data/camp/tags/mob_effect/cure.json datapacks/camp-cures/data/camp/tags/mob_effect/cure.json
+world-file ../fixtures/sophisticated-alchemy-cure-tags/data/camp/tags/mob_effect/empty.json datapacks/camp-cures/data/camp/tags/mob_effect/empty.json
 world-file ../fixtures/sophisticated-alchemy-cure-tags/pack.mcmeta datapacks/camp-cures/pack.mcmeta
 start
+# The first join must not know these tags; enabling the real pack afterwards tests play-phase delivery.
+cmd datapack disable "file/camp-cures"
 cmd difficulty normal
 cmd gamerule minecraft:natural_health_regeneration false
 cmd gamerule minecraft:spawn_mobs false
@@ -20,8 +23,11 @@ client join
 client wait_resource_pack
 client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
 client wait_chunks
+cmd datapack enable "file/camp-cures"
+tick 8
 cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade
 cmd item replace entity TestClient hotbar.1 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"remove_effects",effects:"#camp:cure"}]}]
+cmd item replace entity TestClient hotbar.2 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"remove_effects",effects:"#camp:empty"}]}]
 client hotbar_select {"slot":0}
 client look_at {"pos":[0.5,149.5,0.02]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
@@ -32,6 +38,13 @@ client-step 18 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
 client-step 16 slot_click {"slot":33,"button":0}
+# A real, known-empty holder set is visible as a bottle but cannot register a cure rule.
+client-step 16 slot_click {"slot":74,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"}
+client-step 16 slot_click {"slot":74,"button":0}
 client-step 16 slot_click {"slot":73,"button":0}
 client-step 16 slot_click {"slot":0,"button":0}
 client read_screen {"include_item_properties":true}
