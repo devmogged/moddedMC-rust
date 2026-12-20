@@ -65,6 +65,8 @@ client read_screen {"tooltip_slot":19}
 client assert_result {"pointer":"/slots/9/item","equals":"minecraft:water_bucket"}
 client assert_result {"pointer":"/slots/18/item","equals":"minecraft:light_gray_stained_glass_pane"}
 client assert_result {"pointer":"/slots/19/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/19/tooltip/2","equals":"Needed: 1000"}
+client assert_result {"pointer":"/slots/19/tooltip/3","equals":"Available: 1000"}
 client screenshot {"name":"refined-water-depends-on-lava"}
 client-step 10 slot_click {"slot":46,"button":0,"mode":"pickup"}
 client read_screen
@@ -130,6 +132,14 @@ client-step 10 slot_click {"slot":6,"button":0,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Autocrafting - 2000 mB"}
 client assert_result {"pointer":"/slots/49/item","equals":"minecraft:barrier"}
+client-step 10 slot_click {"slot":46,"button":0,"mode":"pickup"}
+client read_screen {"tooltip_slot":19}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/19/tooltip/2","equals":"Needed: 2000"}
+client assert_result {"pointer":"/slots/19/tooltip/3","equals":"Available: 1000"}
+client assert_result {"pointer":"/slots/19/tooltip/4","equals":"Missing: 1000"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:barrier"}
+client-step 10 slot_click {"slot":46,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
 cmd execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if block 2 150 0 minecraft:cauldron if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
 expect ^Test passed$
