@@ -3718,6 +3718,26 @@ fn stored_item_placement_v1_layout() {
     assert_eq!(std::mem::size_of::<StoredItemPlacement>(), 64);
 }
 
+/// Replace one 3 by 3 plane of identical entityless owned states during a real block use.
+pub const HELD_FACE_PATTERN: &str = "moddedmc:held_face_pattern";
+
+/// One destination of a bounded face-aligned replacement.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct FacePatternCell {
+    pub position: Pos,
+    pub state: u32,
+}
+
+/// Atomically pay the current held item and replace the actual clicked plane.
+#[repr(C)]
+pub struct HeldFacePatternV1 {
+    pub size: usize,
+    /// Exactly nine destination states on the plane centered on the actual clicked face.
+    /// The active hand is debited by one on success (unchanged in Creative).
+    pub replace: unsafe extern "C" fn(EntityRef, StackRef, *const [FacePatternCell; 9]) -> bool,
+}
+
 pub const BLOCK_REPLACEMENT_SELECTION: &str = "moddedmc:block_replacement_selection";
 
 /// Select a held block's native placement state without performing placement.
