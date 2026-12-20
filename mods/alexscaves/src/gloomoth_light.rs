@@ -1,6 +1,9 @@
 //! Physical light acquisition and the 2.0.2 flying orbit.
+
+mod repellent;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
+    abi::MobNavigator,
     content::World,
     entities::Entity,
     equipment,
@@ -17,6 +20,18 @@ const TAG: &str = "alexscaves:gloomoth_light_sources";
 const APPROACH_LIMIT: i64 = 1_200;
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    if repellent::supported() {
+        let missing = |_| RegistrationError::InvalidDefinition;
+        mob_ai::require().map_err(missing)?.configure_navigator(
+            reg,
+            GLOOMOTH,
+            MobNavigator::Flying,
+        )?;
+        mobs::require_behavior()
+            .map_err(missing)?
+            .configure_move_control(reg, GLOOMOTH, crate::mob_catalog::move_control)?;
+        repellent::register(reg)?;
+    }
     mob_ai::require_stateful_goals()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .add::<OrbitLight>(
@@ -34,6 +49,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
 struct OrbitLight {
     search: Option<Search>,
     next: i64,
+    previous_candidate: Option<Pos>,
     active: Option<Flight>,
 }
 
@@ -42,6 +58,15 @@ struct Flight {
     acquired: bool,
     waypoint: Option<[f64; 3]>,
     until: i64,
+}
+
+pub(crate) fn steer(moth: Entity<'_>, target: Option<MobMoveTarget>) -> bool {
+    if let Some(target) = target {
+        crate::mob_catalog::approach(moth, target, f64::from(0.05_f32), 0.7);
+        true
+    } else {
+        false
+    }
 }
 
 fn allowed(moth: Entity<'_>) -> bool {
@@ -82,10 +107,15 @@ impl StatefulGoal for OrbitLight {
             self.search = None;
             return false;
         }
+        // The released target predicate reads the goal's previous blockPos,
+        // before MoveToBlock stores the next selected position.
+        let previous = self.previous_candidate.unwrap_or(Pos { x: 0, y: 0, z: 0 });
         let scan = self
             .search
             .get_or_insert_with(|| Search::new(view.position))
-            .next(world, TAG);
+            .next(world, TAG, |_| {
+                repellent::permits_light(world, view.position, previous)
+            });
         if matches!(scan, Scan::Pending) {
             return false;
         }
@@ -94,6 +124,7 @@ impl StatefulGoal for OrbitLight {
         let Scan::Light(light) = scan else {
             return false;
         };
+        self.previous_candidate = Some(light);
         // MoveToBlockGoal selects first, then rejects that attempt if its
         // collider ray is blocked. It does not fall through to another lamp.
         if !forlorn_light::eye_position(moth, view.position)

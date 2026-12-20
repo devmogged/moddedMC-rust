@@ -67,7 +67,7 @@ impl StatefulGoal for BreakLight {
         let scan = self
             .search
             .get_or_insert_with(|| Search::new(view.position))
-            .next(world, TAG);
+            .next(world, TAG, |_| true);
         if matches!(scan, Scan::Pending) {
             return false;
         }
