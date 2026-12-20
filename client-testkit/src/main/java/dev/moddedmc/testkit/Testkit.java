@@ -2170,19 +2170,22 @@ public final class Testkit implements FabricClientGameTest {
                     int modifiers = bool(a, "shift", false) ? InputConstants.MOD_SHIFT : 0;
                     if (bool(a, "control", false)) modifiers |= InputConstants.MOD_CONTROL;
                     var event = new MouseButtonEvent(x, y, new MouseButtonInfo(button, modifiers));
-                    boolean accepted = screen.mouseClicked(event, false);
+                    MouseButtonEvent release = event;
                     if (a.has("drag_to")) {
                         var to = a.getAsJsonArray("drag_to");
-                        if (to == null || to.size() != 2 || mc.gui.screen() != screen)
-                            throw new IllegalArgumentException("Expected drag endpoint on the same screen");
-                        int tx = Math.toIntExact(to.get(0).getAsLong()) + screen.width / 2;
-                        int ty = Math.toIntExact(to.get(1).getAsLong()) + screen.height / 2;
-                        if (tx < 0 || tx >= screen.width || ty < 0 || ty >= screen.height)
+                        if (to == null || to.size() != 2)
+                            throw new IllegalArgumentException("Expected drag endpoint [dx,dy]");
+                        double tx = number(to.get(0)) + screen.width / 2;
+                        double ty = number(to.get(1)) + screen.height / 2;
+                        if (!(tx >= 0 && tx < screen.width && ty >= 0 && ty < screen.height))
                             throw new IllegalArgumentException("Drag endpoint outside screen");
-                        var end = new MouseButtonEvent(tx, ty, event.buttonInfo());
-                        try { accepted &= screen.mouseDragged(end, tx - x, ty - y); }
-                        finally { screen.mouseReleased(end); }
-                    } else screen.mouseReleased(event);
+                        release = new MouseButtonEvent(tx, ty, event.buttonInfo());
+                    }
+                    boolean accepted = screen.mouseClicked(event, false);
+                    try {
+                        if (release != event) accepted = accepted && mc.gui.screen() == screen
+                                && screen.mouseDragged(release, release.x() - x, release.y() - y);
+                    } finally { screen.mouseReleased(release); }
                     return accepted;
                 });
                 waitTicks(r, 1);

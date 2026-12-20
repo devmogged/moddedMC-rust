@@ -9858,7 +9858,8 @@ of component-bearing display stacks with needed, available, crafting and missing
 amounts. Parent indexes are one-based and precede their children (zero for the
 root). An empty snapshot clears the tool. At most 2,048 nodes and 512 KiB of
 projected network data are accepted; the ordinary menu remains usable when a
-snapshot cannot be shown. Fullscreen navigation has no client-to-server action,
+snapshot cannot be shown. Callers discarding a prior quote should send an empty
+snapshot explicitly, including if the new input exceeds the node limit. Fullscreen navigation has no client-to-server action,
 does not open another inventory, and cannot commit a crafting task.
 
 ### Managed inventory search (`moddedmc:native_screen_search` v1)

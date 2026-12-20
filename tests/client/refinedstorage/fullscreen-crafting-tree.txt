@@ -67,6 +67,10 @@ client assert_result {"pointer":"/slots/18/item","equals":"minecraft:light_gray_
 client assert_result {"pointer":"/slots/19/item","equals":"minecraft:lava_bucket"}
 client assert_result {"pointer":"/slots/19/tooltip/2","equals":"Needed: 1000"}
 client assert_result {"pointer":"/slots/19/tooltip/3","equals":"Available: 1000"}
+# Pick up a real carried bucket in the stock player inventory before covering the same live menu.
+client-step 5 slot_click {"slot":88,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
 # Companion navigation is local: it does not submit the task or interact with slots.
 client screen_click {"label":"Full tree"}
 client read_screen {"expected_class":"dev.moddedmc.companion.DependencyTreeScreen"}
@@ -84,6 +88,10 @@ client screen_key {"key":"escape"}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
 client assert_result {"pointer":"/title","equals":"Autocrafting - 1000 mB"}
 client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client-step 5 slot_click {"slot":88,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
 cmd execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if block 2 150 0 minecraft:cauldron if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1250L}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}]
 expect ^Test passed$
 # Only the real Start spends one recipe's lava; the inspected water and physical bucket remain.
