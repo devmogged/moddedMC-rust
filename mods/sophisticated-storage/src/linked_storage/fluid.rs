@@ -25,6 +25,7 @@ static FLUID_KEY: OnceLock<Key> = OnceLock::new();
 type FluidArchive = Archive<&'static str>;
 
 impl BankProfile for &'static str {
+    const COLUMN_WIRE: Option<&'static [u8]> = Some(b"SSTC1\0");
     fn resolve(name: &str) -> Option<Self> {
         tanks::link_profile(name)
     }
@@ -47,6 +48,12 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 
 pub(super) fn mark(data: &Compound) -> Option<Mark> {
     Mark::read_key(data, FLUID)
+}
+
+pub(crate) fn is_column_shell(raw: &[u8]) -> bool {
+    fastnbt::from_bytes::<Compound>(raw).is_ok_and(|nbt| {
+        mark(&nbt).is_some() && matches!(nbt.get("tankJoints"), Some(Value::Byte(1..=3)))
+    })
 }
 
 pub(crate) fn is_endpoint(raw: &[u8]) -> bool {
@@ -220,6 +227,7 @@ pub(super) fn apply(
     original: &[u8],
     now: &[u8],
     click: FluidClick,
+    column: &[(Pos, u64)],
 ) -> Option<()> {
     let FluidClick {
         gesture,
@@ -260,9 +268,36 @@ pub(super) fn apply(
             prior.as_deref(),
         );
     }
+    if !column.is_empty() {
+        if !matches!(gesture, Gesture::FluidLink) {
+            return None;
+        }
+        return enroll_column(
+            world,
+            actor,
+            click,
+            (&hand, now),
+            column,
+            &mut archive,
+            prior.as_deref(),
+        );
+    }
     let mut shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
     let existing = mark(&shell);
-    let here = Endpoint::at(world, position)?;
+    let here = match existing {
+        Some(marker) => {
+            let address = archive
+                .banks
+                .get(&marker.group)?
+                .endpoints
+                .get(&marker.member)?;
+            if address.carried || !address.admits(world, position) {
+                return None;
+            }
+            address.clone()
+        }
+        None => Endpoint::at(world, position)?,
+    };
     let profile = tanks::link_profile(filters::item_id(&shell)?)?;
     let mut effect = None;
     let (bank_mark, payment) = match gesture {
@@ -400,8 +435,108 @@ pub(super) fn apply(
     Some(())
 }
 
+/// A column is physically partitioned before enrollment. The observed loaded
+/// cells, original linker and optional delivery slot settle with the bank once.
+fn enroll_column(
+    world: World<'_>,
+    actor: Entity<'_>,
+    click: FluidClick,
+    (hand, raw): (&Compound, &[u8]),
+    observed: &[(Pos, u64)],
+    archive: &mut FluidArchive,
+    prior: Option<&[u8]>,
+) -> Option<()> {
+    let kind = linker_for(hand, WIRE)?;
+    let plan = tanks::link_column(world, click.position, matches!(kind, Linker::Bank(_)))?;
+    if !plan
+        .cells
+        .iter()
+        .map(|(p, c)| (*p, c.incarnation))
+        .eq(observed.iter().copied())
+    {
+        return None;
+    }
+    let (root, image) = plan.cells.first()?;
+    let profile = tanks::link_profile(filters::item_id(&fastnbt::from_bytes(&image.nbt).ok()?)?)?;
+    let mut address = Endpoint::at(world, *root)?;
+    address.height = u8::try_from(plan.cells.len()).ok()?;
+    let marker = match kind {
+        Linker::Blank => archive.add(profile, plan.data, address)?,
+        Linker::Bank(group) => {
+            let member = archive.allocate()?;
+            let bank = archive.banks.get_mut(&group)?;
+            if bank.endpoints.values().any(|old| {
+                old.dimension != address.dimension
+                    || (!old.carried && old.positions().any(|p| address.admits(world, p)))
+            }) {
+                return None;
+            }
+            bank.endpoints.insert(member, address);
+            Mark { group, member }
+        }
+    };
+    let payment = pay(hand, kind, marker.group, WIRE)?;
+    let extra = match &payment.additional {
+        Some(item) => Some(destination(actor, click.selected, click.slot, item)?),
+        None => None,
+    };
+    let mut slots = vec![SlotEdit {
+        slot: u32::from(click.slot),
+        expected: raw,
+        replacement: &payment.hand,
+    }];
+    if let Some((i, before, after)) = &extra {
+        slots.push(SlotEdit {
+            slot: u32::from(*i),
+            expected: before,
+            replacement: after,
+        });
+    }
+    let outputs = plan
+        .cells
+        .iter()
+        .map(|(_, old)| {
+            let mut shell = fastnbt::from_bytes(&old.nbt).ok()?;
+            if mark(&shell).is_some() {
+                return None;
+            }
+            tanks::clear_admitted_contents(&mut shell);
+            marker.write_key(&mut shell, FLUID)?;
+            fastnbt::to_bytes(&shell).ok()
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let participants = plan
+        .cells
+        .iter()
+        .zip(&outputs)
+        .map(|((p, c), out)| multi_entity_cas::Participant {
+            position: *p,
+            expected: c,
+            replacement: out,
+        })
+        .collect::<Vec<_>>();
+    let after = archive.encode()?;
+    multi_entity_cas::require_player()
+        .ok()?
+        .compare_player(
+            world,
+            actor,
+            &slots,
+            &participants,
+            Some(OutputArchive {
+                key: *FLUID_KEY.get()?,
+                expected: prior,
+                replacement: &after,
+            }),
+        )
+        .then_some(())?;
+    refresh_bank(world, archive, marker.group);
+    Some(())
+}
+
 pub(crate) fn remove_player(event: &PlayerBreak<'_>, cell: &EntitySnapshot) -> BreakDecision {
-    if !event.allowed || cell.state != event.state {
+    if !event.allowed || cell.state != event.state || is_column_shell(&cell.nbt) {
+        // Never issue a one-segment carried authorization for a whole column.
         return BreakDecision::Denied;
     }
     // Wrong-tool/creative behavior is still the native outcome. It never
@@ -628,7 +763,7 @@ fn refresh_bank(world: World<'_>, archive: &FluidArchive, group: u64) {
                 == Some(Mark { group, member })
             {
                 tanks::refresh_contents(world, pos);
-                if member == group {
+                if member == group && [pos.x, pos.y, pos.z] == ep.position {
                     tanks::linked_primary_changed(world, pos, &bank.data);
                 }
                 crate::pages::schedule_refresh(world, pos);
@@ -642,6 +777,7 @@ pub(crate) struct FluidView {
     before: Vec<u8>,
     archive: FluidArchive,
     marker: Mark,
+    at_root: bool,
 }
 
 impl FluidView {
@@ -652,18 +788,21 @@ impl FluidView {
         let before = SAVED.get()?.read(&world, key)?;
         let archive = FluidArchive::decode(&before)?;
         let bank = archive.banks.get(&marker.group)?;
-        if bank.endpoints.get(&marker.member)? != &Endpoint::at(world, pos)? {
+        let endpoint = bank.endpoints.get(&marker.member)?;
+        if endpoint.carried || !endpoint.admits(world, pos) {
             return None;
         }
+        let at_root = endpoint.position == [pos.x, pos.y, pos.z];
         Some(Self {
             key,
             before,
             archive,
             marker,
+            at_root,
         })
     }
     pub(crate) fn is_primary(&self) -> bool {
-        self.marker.group == self.marker.member
+        self.at_root && self.marker.group == self.marker.member
     }
     pub(crate) fn data(&self) -> &[u8] {
         &self.archive.banks[&self.marker.group].data

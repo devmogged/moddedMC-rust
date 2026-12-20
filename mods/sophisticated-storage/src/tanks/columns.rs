@@ -125,6 +125,58 @@ impl Column {
         )
     }
 
+    /// Quote the complete ordinary column before any of its individual partitions
+    /// become endpoint shells. Only the lowest cell owns upgrades and queues.
+    pub(super) fn quote_link(self, world: World<'_>, secondary: bool) -> Option<super::LinkColumn> {
+        if self.len() < 2 || !self.fully_loaded() {
+            return None;
+        }
+        let height = self.len();
+        let (fluid, amount, capacity) = self.total()?;
+        if amount > capacity || (secondary && amount != 0) {
+            return None;
+        }
+        let fluid = fluid.to_owned();
+        let mut canonical = None;
+        let mut cells = Vec::with_capacity(height);
+        for (index, (pos, saved, mut tank)) in self.0.into_iter().enumerate() {
+            let queue = super::queue::read(&tank.data)?;
+            let slots = stack_upgrades::movable_slots(
+                &tank.data,
+                usize::from(tank.tier.slots(&tank.data)),
+            )?;
+            if slots
+                .iter()
+                .flatten()
+                .any(|item| index != 0 || secondary || !super::linked_supported_now(item))
+                || ((index != 0 || secondary) && queue.iter().any(Option::is_some))
+                || crate::MENU.get().is_some_and(|menu| {
+                    API.get().is_some_and(|api| {
+                        api.menus
+                            .is_open(world, *menu, super::view(pos, &saved, &tank).menu_id())
+                    })
+                })
+            {
+                return None;
+            }
+            if index == 0 {
+                forget(&mut tank.data);
+                tank.data.insert(
+                    super::BANK_HEIGHT.into(),
+                    Value::Byte(i8::try_from(height).ok()?),
+                );
+                tank.fluid.clone_from(&fluid);
+                tank.amount = amount;
+                canonical = Some(tank.encode()?);
+            }
+            cells.push((pos, saved));
+        }
+        Some(super::LinkColumn {
+            data: canonical?,
+            cells,
+        })
+    }
+
     pub(super) fn root(&self) -> &Cell {
         &self.0[0]
     }

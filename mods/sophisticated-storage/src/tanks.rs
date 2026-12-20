@@ -41,6 +41,7 @@ const VOIDED: &str = "voidedFluid";
 const XP: &str = "sophisticatedcore:xp_still";
 const MAX_AMOUNT: u32 = i32::MAX as u32;
 const UPGRADE_SLOTS: &str = "tankUpgradeSlots";
+const BANK_HEIGHT: &str = "linkedTankBankHeight";
 pub(crate) const MB_PER_POINT: u32 = 20;
 pub(crate) const MAX_COLUMN_HEIGHT: usize = columns::MAX_HEIGHT;
 const SHAPE: &[ShapeBox] = &[
@@ -451,6 +452,12 @@ impl Tank {
     }
 
     fn capacity(&self, height: usize) -> u32 {
+        // Physical segments use their caller-provided column height. A bank
+        // already represents the whole released host at its canonical height.
+        let height = match self.data.get(BANK_HEIGHT) {
+            Some(Value::Byte(h)) if *h > 1 && (*h as usize) <= MAX_COLUMN_HEIGHT => *h as usize,
+            _ => height,
+        };
         effective_capacity(self.tier, height, &self.data)
     }
 
@@ -1109,6 +1116,15 @@ pub(crate) fn install_linked(data: &[u8], item: &Compound) -> Option<Vec<u8>> {
 
 /// Adopt fluid, supported paid upgrades and queues from the standalone primary. A secondary must be
 /// empty, and neither path strands installed upgrades on a marker-only shell.
+pub(crate) struct LinkColumn {
+    pub data: Vec<u8>,
+    pub cells: Vec<(Pos, EntitySnapshot)>,
+}
+
+pub(crate) fn link_column(world: World<'_>, pos: Pos, secondary: bool) -> Option<LinkColumn> {
+    columns::Column::load(world, pos)?.quote_link(world, secondary)
+}
+
 pub(crate) fn linkable(
     world: World<'_>,
     pos: Pos,
