@@ -103,7 +103,11 @@ fn finish_dough(matched: &Finish<'_>) -> Option<Finished> {
         let Some(ingredient) = crate::pot::Stack::read(bytes) else {
             continue;
         };
-        if ingredient.id == "minecraft:wheat" && !wheat {
+        if ingredient.id == "minecraft:wheat" {
+            // The Java matcher checks exact wheat before consulting the water-bucket tag.
+            if wheat {
+                return None;
+            }
             wheat = true;
         } else if tags.contains("item", "c:buckets/water", &ingredient.id) {
             remainders.push((slot, ingredient.with_count(1).bytes()?));
