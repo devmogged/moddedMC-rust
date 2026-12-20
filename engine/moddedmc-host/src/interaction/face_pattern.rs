@@ -40,14 +40,19 @@ unsafe extern "C" fn replace(
 ) -> bool {
     // SAFETY: the callback lends its player and nine initialized descriptors synchronously.
     let (Some(player), Some(cells)) = (unsafe {
-        (crate::content::entity(raw).and_then(EntityBase::get_player), plan.as_ref())
+        (
+            crate::content::entity(raw).and_then(EntityBase::get_player),
+            plan.as_ref(),
+        )
     }) else {
         return false;
     };
     let Ok(TransactionAccess::Block(hand)) = transaction_hand(player) else {
         return false;
     };
-    let Some(used) = HAND_USE.get() else { return false };
+    let Some(used) = HAND_USE.get() else {
+        return false;
+    };
     let (Some(face), Some(original), HandTarget::Block(center, state)) =
         (used.face, used.original, hand.target)
     else {
@@ -62,7 +67,15 @@ unsafe extern "C" fn replace(
         || !player.living_entity.is_alive()
         || !player.can_interact_with_block_at(&center, 0.0)
         || crate::saved_data::external_checkpoint().is_some()
-        || !is_plane(abi::Pos { x: center.0.x, y: center.0.y, z: center.0.z }, face, cells)
+        || !is_plane(
+            abi::Pos {
+                x: center.0.x,
+                y: center.0.y,
+                z: center.0.z,
+            },
+            face,
+            cells,
+        )
     {
         return false;
     }
@@ -72,28 +85,46 @@ unsafe extern "C" fn replace(
     if expected.is_empty() || !hand.matches(player, hand.slot, &expected) {
         return false;
     }
-    let Some(before) = BlockStateId::from_runtime_id(state) else { return false };
-    let Some(owner) = crate::content::block_owner(before.to_block()) else { return false };
+    let Some(before) = BlockStateId::from_runtime_id(state) else {
+        return false;
+    };
+    let Some(owner) = crate::content::block_owner(before.to_block()) else {
+        return false;
+    };
     if before.is_vanilla() || before.to_state().has_block_entity() {
         return false;
     }
-    let Some(cells) = cells.iter().map(|cell| {
-        let pos = crate::content::block_pos(cell.position);
-        let after = BlockStateId::from_runtime_id(cell.state)?;
-        if after == before || after.is_vanilla() || after.to_state().has_block_entity()
-            || crate::content::block_owner(after.to_block()) != Some(owner)
-            || !world.is_in_build_limit(pos)
-            || world.get_block_state_id_if_loaded(&pos) != Some(before)
-        {
-            return None;
-        }
-        // Retains global and owner build/break gates, border and spawn protection, and refuses
-        // protected cells. The final checkpoint compares every complete live preimage once.
-        decode_output_cell(&world, player, &abi::OutputCellEdit {
-            position: cell.position, state, incarnation: 0, expected: abi::Str::EMPTY,
-            replacement_state: cell.state, replacement: abi::Str::EMPTY,
+    let Some(cells) = cells
+        .iter()
+        .map(|cell| {
+            let pos = crate::content::block_pos(cell.position);
+            let after = BlockStateId::from_runtime_id(cell.state)?;
+            if after == before
+                || after.is_vanilla()
+                || after.to_state().has_block_entity()
+                || crate::content::block_owner(after.to_block()) != Some(owner)
+                || !world.is_in_build_limit(pos)
+                || world.get_block_state_id_if_loaded(&pos) != Some(before)
+            {
+                return None;
+            }
+            // Retains global and owner build/break gates, border and spawn protection, and refuses
+            // protected cells. The final checkpoint compares every complete live preimage once.
+            decode_output_cell(
+                &world,
+                player,
+                &abi::OutputCellEdit {
+                    position: cell.position,
+                    state,
+                    incarnation: 0,
+                    expected: abi::Str::EMPTY,
+                    replacement_state: cell.state,
+                    replacement: abi::Str::EMPTY,
+                },
+            )
         })
-    }).collect::<Option<Vec<_>>>() else {
+        .collect::<Option<Vec<_>>>()
+    else {
         return false;
     };
     let creative = player.is_creative();
@@ -105,7 +136,8 @@ unsafe extern "C" fn replace(
         expected.copy_with_count(expected.item_count - 1)
     };
     let edit = crate::player_transactions::Edit::new(hand.slot, expected, after.clone());
-    let settled = crate::player_transactions::settle_face_pattern(&world, player, hand, edit, cells);
+    let settled =
+        crate::player_transactions::settle_face_pattern(&world, player, hand, edit, cells);
     // Even an unchanged Creative hand must report this native use as committed exactly once.
     if settled && creative {
         hand.mirror(hand.slot, &after);
@@ -128,16 +160,34 @@ mod tests {
                     2 | 3 => (a, b, 0),
                     _ => (0, a, b),
                 };
-                abi::FacePatternCell { position: abi::Pos {
-                    x: center.x+x, y: center.y+y, z: center.z+z,
-                }, state: 1 }
+                abi::FacePatternCell {
+                    position: abi::Pos {
+                        x: center.x + x,
+                        y: center.y + y,
+                        z: center.z + z,
+                    },
+                    state: 1,
+                }
             });
             cells.reverse();
             assert!(is_plane(center, face, &cells));
-            assert!(!is_plane(center, (face+2)%6, &cells));
+            assert!(!is_plane(center, (face + 2) % 6, &cells));
             cells[4] = cells[2];
             assert!(!is_plane(center, face, &cells));
         }
-        assert_eq!(plane_bit(abi::Pos {x:i32::MAX, ..center}, 0, abi::Pos {x:i32::MIN, ..center}), None);
+        assert_eq!(
+            plane_bit(
+                abi::Pos {
+                    x: i32::MAX,
+                    ..center
+                },
+                0,
+                abi::Pos {
+                    x: i32::MIN,
+                    ..center
+                }
+            ),
+            None
+        );
     }
 }

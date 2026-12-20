@@ -7506,17 +7506,22 @@ fn settle_player_cells(
 
 /// A face-pattern call has already authenticated the exact hand and bounded the nine states.
 /// Reuse ordinary cell and player checkpoints; do not widen any public general CAS limit.
-pub(crate) fn settle_face_pattern(
+pub fn settle_face_pattern(
     world: &World,
     player: &Player,
     hand: crate::interaction::TransactionHand,
     edit: Edit,
     cells: Vec<menu_checkpoint::transfer::block::CellSettlement>,
 ) -> bool {
-    cells.len() == 9 && settle_player_cells_with_access(
-        world, player, vec![edit], PlayerCellPlan::Replacement(cells), None,
-        &crate::interaction::TransactionAccess::Block(hand),
-    )
+    cells.len() == 9
+        && settle_player_cells_with_access(
+            world,
+            player,
+            vec![edit],
+            PlayerCellPlan::Replacement(cells),
+            None,
+            &crate::interaction::TransactionAccess::Block(hand),
+        )
 }
 
 fn settle_player_cells_with_access(

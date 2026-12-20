@@ -1,6 +1,6 @@
 //! `moddedmc:interaction`: item uses on blocks.
 
-pub(crate) mod face_pattern;
+pub mod face_pattern;
 pub mod stored_placement;
 
 use std::{
