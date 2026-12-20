@@ -1,0 +1,65 @@
+# Alex's Caves 2.0.2: real unmounted bite and a Survival-paid shelter light.
+seed 12345
+area 1024 214 1024 1055 239 1055
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd forceload add 1024 1024 1055 1055
+cmd fill 1025 215 1025 1054 215 1054 minecraft:smooth_stone
+cmd fill 1026 216 1026 1053 238 1053 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1032.5 216 1030.5 90 0
+client wait_position {"pos":[1032.5,216,1030.5],"tolerance":0.2}
+client wait_chunks
+cmd summon alexscaves:corrodent 1034.3 216 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_day_corrodent"]}
+client-step 10 wait_ticks {"ticks":6}
+client look_at {"pos":[1034.3,216.45,1030.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client screenshot {"name":"corrodent-in-daylight-before-the-bite"}
+cmd attribute TestClient minecraft:max_health base set 100
+cmd effect give TestClient minecraft:instant_health 1 6 true
+tick 1
+cmd data get entity TestClient Health
+expect data: 100f$
+cmd data merge entity @e[tag=stock_day_corrodent,limit=1] {NoAI:0b}
+tick 60
+client assert_sound {"id":"alexscaves:corrodent_attack","since_tick":0}
+cmd data get entity TestClient Health
+expect data: (?:95\.5|91|86\.5|82|77\.5|73)f$
+cmd kill @e[tag=stock_day_corrodent]
+cmd effect give TestClient minecraft:instant_health 1 6 true
+cmd tp TestClient 1040.5 216 1038.8 0 25
+client wait_position {"pos":[1040.5,216,1038.8],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:torch 1
+client hotbar_select {"slot":0}
+client look_at {"pos":[1040.5,215.99,1040.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1040,215,1040]}
+client-step 12 use {"ticks":1}
+cmd execute if block 1040 216 1040 minecraft:torch unless data entity TestClient Inventory[{Slot:0b,id:"minecraft:torch"}]
+expect ^Test passed$
+# Above-floor torch light, not daylight, sends the nearby carrier away.
+tick 20
+cmd summon alexscaves:corrodent 1040.5 216 1041.1 {PersistenceRequired:1b,Tags:["stock_shade_corrodent"]}
+tick 80
+cmd execute positioned 1040.5 216 1040.5 if entity @e[tag=stock_shade_corrodent,distance=4.2..18]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Health
+expect data: 100f$
+client look_at {"pos":[1040.5,216.42,1040.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1040,216,1040]}
+client screenshot {"name":"corrodent-watch-the-paid-torch-before-removal"}
+client-step 12 attack {"ticks":1}
+cmd execute if block 1040 216 1040 minecraft:air
+expect ^Test passed$
+tick 140
+cmd data get entity TestClient Health
+expect data: (?:95\.5|91|86\.5|82|77\.5|73|68\.5|64|59\.5|55|50\.5|46)f$
+client assert_no_render_errors
+stop

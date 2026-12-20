@@ -364,97 +364,148 @@ fn transfer_provider(ctx: &PreUseRay<'_>, held: &Compound, (pos, face): (Pos, u8
     if endpoint(expected.state) {
         return None;
     }
-    let handlers = fluid_handlers::require().ok()?;
-    let resources = handlers.resources(ctx.world, pos, face);
-    let tanks = if resources.is_none() {
-        Some(handlers.tanks(ctx.world, pos, face)?)
-    } else {
-        None
-    };
+    let provider = Provider::read(ctx.world, pos, face)?;
+    if crate::linked_storage::queue_carried_provider(ctx, (pos, face), &expected, held) {
+        return Some(());
+    }
     let apply = || -> Option<()> {
         let (one, mut carried) = carried_stack(held)?;
         let dispense = mode(held) == 2;
-        let candidates: Vec<(item_fluid::Fluid, u32)> = if dispense {
-            vec![(
-                item_fluid::Fluid {
-                    id: carried.fluid.clone(),
-                    components: Vec::new(),
-                },
-                carried.amount,
-            )]
-        } else if let Some(resources) = resources {
-            resources
+        let capacity = carried.capacity;
+        let (fluid, replacement) = provider.quote(
+            ctx.world,
+            (pos, face, &expected),
+            &mut carried.tank,
+            capacity,
+            dispense,
+        )?;
+        let next = encode(one, carried)?;
+        let hand = if ctx.main_hand {
+            ctx.player.player_selected_slot()?
+        } else {
+            40
+        };
+        if columns::exchange_hand_at(
+            (ctx.world, ctx.player, hand),
+            ctx.stack_nbt,
+            held,
+            &next,
+            &[(pos, expected, replacement)],
+            false,
+        )? {
+            ctx.world.update_comparator_output(pos);
+            fluid_effects(ctx.world, pos, Some(ctx.player.id()), &fluid, dispense);
+        }
+        Some(())
+    };
+    let _ = apply();
+    Some(())
+}
+
+struct Provider {
+    handlers: fluid_handlers::FluidHandlers,
+    contents: Vec<(item_fluid::Fluid, u32)>,
+}
+
+impl Provider {
+    fn read(world: World<'_>, pos: Pos, face: u8) -> Option<Self> {
+        let handlers = fluid_handlers::require().ok()?;
+        let contents = if let Some(tanks) = handlers.resources(world, pos, face) {
+            tanks
                 .into_iter()
-                .filter_map(|tank| Some((tank.fluid?, tank.amount)))
+                .filter_map(|t| Some((t.fluid?, t.amount)))
                 .collect()
         } else {
-            tanks?
+            handlers
+                .tanks(world, pos, face)?
                 .into_iter()
-                .map(|tank| {
+                .map(|t| {
                     (
                         item_fluid::Fluid {
-                            id: tank.fluid,
+                            id: t.fluid,
                             components: Vec::new(),
                         },
-                        tank.amount,
+                        t.amount,
                     )
                 })
                 .collect()
         };
+        Some(Self { handlers, contents })
+    }
+
+    // Simulate the provider's actual side and use its own pure plan. Both
+    // storage owner types share this logic; the caller settles its own source.
+    fn quote(
+        self,
+        world: World<'_>,
+        target: (Pos, u8, &moddedmc_api::content::EntitySnapshot),
+        tank: &mut Tank,
+        capacity: u32,
+        dispense: bool,
+    ) -> Option<(String, Vec<u8>)> {
+        let (pos, face, _) = target;
+        let candidates = if dispense {
+            vec![(
+                item_fluid::Fluid {
+                    id: tank.fluid.clone(),
+                    components: Vec::new(),
+                },
+                tank.amount,
+            )]
+        } else {
+            self.contents
+        };
         let plans = fluid_world::require_provider_plans().ok()?;
         for (fluid, available) in candidates {
-            // The carried tank's saved representation stores only the fluid ID.
-            // Never silently discard a provider's non-default component patch.
             if !fluid.components.is_empty()
                 || fluid.id.is_empty()
-                || (!dispense && carried.amount != 0 && carried.fluid != fluid.id)
+                || (!dispense && tank.amount != 0 && tank.fluid != fluid.id)
             {
                 continue;
             }
             let limit = available.min(BUCKET).min(if dispense {
-                carried.amount
+                tank.amount
             } else {
-                carried.capacity.saturating_sub(carried.amount)
+                capacity.saturating_sub(tank.amount)
             });
+            if limit == 0 {
+                continue;
+            }
             let quote = if dispense {
-                handlers.insert(ctx.world, pos, face, &fluid.id, limit, true)
+                self.handlers
+                    .insert(world, pos, face, &fluid.id, limit, true)
             } else {
-                handlers.extract(ctx.world, pos, face, &fluid.id, limit, true)
+                self.handlers
+                    .extract(world, pos, face, &fluid.id, limit, true)
             };
-            if quote == 0 {
+            if quote == 0 || quote > limit {
                 continue;
             }
-            let Some(replacement) =
-                plans.plan(ctx.world, (pos, face, &expected), &fluid, quote, dispense)
-            else {
+            let Some(replacement) = plans.plan(world, target, &fluid, quote, dispense) else {
                 continue;
             };
-            if carried.exchange(&fluid.id, quote, !dispense) != quote {
-                return None;
-            }
-            let next = encode(one, carried)?;
-            let hand = if ctx.main_hand {
-                ctx.player.player_selected_slot()?
-            } else {
-                40
-            };
-            if columns::exchange_hand_at(
-                (ctx.world, ctx.player, hand),
-                ctx.stack_nbt,
-                held,
-                &next,
-                &[(pos, expected, replacement)],
-                false,
-            )? {
-                ctx.world.update_comparator_output(pos);
-                fluid_effects(ctx.world, pos, Some(ctx.player.id()), &fluid.id, dispense);
-            }
-            return Some(());
+            return (tank.exchange_with_capacity(&fluid.id, quote, !dispense, capacity) == quote)
+                .then_some((fluid.id, replacement));
         }
         None
-    };
-    let _ = apply();
-    Some(())
+    }
+}
+
+pub(crate) fn bank_provider_quote(
+    world: World<'_>,
+    target: (Pos, u8, &moddedmc_api::content::EntitySnapshot),
+    saved: &[u8],
+    dispense: bool,
+) -> Option<super::TankExchange> {
+    let mut bank = Tank::read(saved)?;
+    let capacity = bank.tier.capacity(1);
+    let (fluid, target) = Provider::read(world, target.0, target.1)?
+        .quote(world, target, &mut bank, capacity, dispense)?;
+    Some(super::TankExchange {
+        carried: bank.encode()?,
+        target,
+        fluid,
+    })
 }
 
 /// Build one payout with the exact physical hand. Never merge or drop the

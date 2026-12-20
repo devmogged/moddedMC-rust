@@ -10516,6 +10516,10 @@ pub const MENU_CATALOGUE_SINGLE: i32 = 2;
 pub const MENU_CATALOGUE_WHEEL_FROM_INVENTORY: i32 = 3;
 pub const MENU_CATALOGUE_WHEEL_TO_INVENTORY: i32 = 4;
 pub const MENU_CATALOGUE_WHEEL_TO_CURSOR: i32 = 5;
+/// A current catalogue row was clicked with Control/Command and an occupied cursor.
+/// Left deposits the whole offered resource; right requests the single-resource mode.
+pub const MENU_CATALOGUE_INSERT_ENTIRE: i32 = 6;
+pub const MENU_CATALOGUE_INSERT_SINGLE: i32 = 7;
 pub const MENU_GHOST_DRAG: u8 = 2;
 
 #[repr(C)]
@@ -12347,6 +12351,14 @@ pub struct NativeScreenSearchV2 {
     pub v1: NativeScreenSearchV1,
     pub register_catalogue_wheel: unsafe extern "C" fn(Reg, u64) -> i32,
     pub enable_catalogue_wheel: unsafe extern "C" fn(PlayerRef, u64, u64) -> bool,
+}
+
+/// V3 can enroll the current view's actual result rows for carried-item insertion.
+#[repr(C)]
+pub struct NativeScreenSearchV3 {
+    pub v2: NativeScreenSearchV2,
+    pub register_catalogue_insert: unsafe extern "C" fn(Reg, u64) -> i32,
+    pub enable_catalogue_insert: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
 }
 
 pub const NATIVE_SCREEN_TEXT: &str = "moddedmc:native_screen_text";

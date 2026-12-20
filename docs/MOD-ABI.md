@@ -278,7 +278,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
-| [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2 | `register_catalogue_wheel`, `enable_catalogue_wheel` |
+| [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3 | `register_catalogue_insert`, `enable_catalogue_insert` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
 | [moddedmc:pig_litters](#pig-litters-moddedmcpig_litters-v1) | v1 | `set_litter` |
 | [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1, v2 | `finish_cells` |
@@ -9833,6 +9833,17 @@ one of `MENU_CATALOGUE_WHEEL_FROM_INVENTORY`, `_TO_INVENTORY`, or
 `_TO_CURSOR` in `button`. The mod still decides and settles the exact transfer.
 A normal search, an older client/host, or a separate textured panel does not
 receive these requests. Old native click and search behavior is unchanged.
+
+V3 also supports Control/Command-click insertion on the registered catalogue's
+declared native results. Declare the kind with `register_catalogue_insert`,
+then select a nonempty subset of that current menu's ghost samples in
+`enable_catalogue_insert`. The protocol is negotiated independently from V2
+wheel input; a view can enroll in one of the two modes, not both. The Host
+rejects unregistered rows, a physical player slot, an empty or changed cursor,
+a stale revision, or a replaced screen. On the world tick the menu's existing
+callback receives `MENU_CATALOGUE_INSERT_ENTIRE` (left) or
+`MENU_CATALOGUE_INSERT_SINGLE` (right), and decides whether the real carried
+item can deposit. An unsuccessful insertion never asks the Host to extract.
 
 ### Managed crafting transfers (`moddedmc:managed_recipe_transfer` v1)
 

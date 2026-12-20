@@ -288,6 +288,38 @@ pub fn enable_catalogue_wheel(player: &Player<'_>, kind: MenuKind, inventory: u6
     }
 }
 
+/// Declare command-click insertion for this module's managed catalogue kind.
+/// Older hosts retain their native actions and report the extension as unavailable.
+pub fn register_catalogue_insert(
+    reg: &mut crate::Registry<'_>,
+    kind: MenuKind,
+) -> Result<bool, crate::RegistrationError> {
+    // SAFETY: the current registrar is borrowed and V3 includes the complete table.
+    unsafe {
+        let Ok(api) =
+            crate::require_interface::<abi::NativeScreenSearchV3>(abi::NATIVE_SCREEN_SEARCH, 3)
+        else {
+            return Ok(false);
+        };
+        crate::RegistrationError::from_code((api.register_catalogue_insert)(reg.reg, kind.0))?;
+    }
+    Ok(true)
+}
+
+/// Enroll only these real catalogue sample slots, never player slots or menu controls.
+pub fn enable_catalogue_insert(
+    player: &Player<'_>,
+    kind: MenuKind,
+    inventory: u64,
+    samples: u64,
+) -> bool {
+    // SAFETY: the player is borrowed for this call and interface version matches the layout.
+    unsafe {
+        crate::require_interface::<abi::NativeScreenSearchV3>(abi::NATIVE_SCREEN_SEARCH, 3)
+            .is_ok_and(|api| (api.enable_catalogue_insert)(player.raw, kind.0, inventory, samples))
+    }
+}
+
 pub type SearchSubmit = fn(crate::content::World<'_>, &Player<'_>, u64, &str);
 
 /// Add live search to a managed chest menu without replacing its click handlers.

@@ -954,22 +954,22 @@ pub fn process(
         return Hold;
     }
     if matches!(recipe, Deployment::Polishing(_)) {
-        let Some(durability) = item_id(held)
+        let Some(replacement) = item_id(held)
             .filter(|id| crate::sandpaper::is_sandpaper(id))
             .and_then(|_| fastnbt::to_bytes(held).ok())
             .as_deref()
-            .and_then(crate::sandpaper::stack_durability)
+            .and_then(crate::sandpaper::wear)
         else {
             return Pass;
         };
-        let Some(Value::Compound(held)) = &mut deployer.held_item else {
-            return Pass;
+        deployer.held_item = if replacement.is_empty() {
+            None
+        } else {
+            let Ok(item) = fastnbt::from_bytes(&replacement) else {
+                return Pass;
+            };
+            Some(item)
         };
-        match crate::wear_stack(held, durability) {
-            Some(true) => {}
-            Some(false) => deployer.held_item = None,
-            None => return Pass,
-        }
         be.dirty = true;
         if let Some(effects) = crate::EFFECTS.get() {
             effects.play_sound(

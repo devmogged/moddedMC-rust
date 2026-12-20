@@ -42,6 +42,7 @@ mod release_catalog;
 mod release_conditions;
 mod release_finishers;
 mod release_settings;
+mod release_tool_properties;
 mod shulkers;
 mod sort_order;
 mod stack_upgrades;

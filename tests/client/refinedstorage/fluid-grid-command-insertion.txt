@@ -1,0 +1,57 @@
+# Getting the mouse button's original meaning requires a genuine screen click:
+# Control/Command over the same fluid bypasses filling and deposits the carried fluid.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setworldspawn 0 150 3
+tick 20
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":-30}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:48},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:30L,inv:{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:148,refinedstorage_disk:{tier:"64b",fluids:[{id:"railways:paint",components:{Color:"red"},amount:1250L}]}}}}}]
+cmd item replace entity TestClient hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:12,Marker:48}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,156,-4.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 1250 mB"}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+# These are scaled GUI offsets of the first result of the six-row ContainerScreen.
+# No direct ghost-slot or custom mod protocol injection.
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client-step 12 screen_click {"dx":-72,"dy":-84,"button":1,"control":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 2250 mB"}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 20 / 1000 FE"}
+client-step 12 screen_click {"dx":-72,"dy":-84,"button":0,"control":true}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 2750 mB"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:15L}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",components:{Color:"red"},amount:2750L}]
+expect ^Test passed$
+client screenshot {"name":"held-fluid-grid-modified-pitcher-deposit"}
+# Releasing the same key on the same row restores ordinary filling.
+client-step 12 screen_click {"dx":-72,"dy":-84,"button":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 1375 mB"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:11,Marker:48}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:10L}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",components:{Color:"red"},amount:1375L}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop
