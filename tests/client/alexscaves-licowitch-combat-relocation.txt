@@ -15,12 +15,14 @@ cmd fill 1025 215 1025 1054 215 1038 minecraft:smooth_stone
 cmd fill 1026 216 1026 1053 235 1037 minecraft:air
 cmd fill 1040 215 1025 1040 233 1038 minecraft:stone
 cmd fill 1040 217 1026 1040 217 1037 minecraft:air
-# A low open-top yard keeps actual combat knockback from moving the quarry
-# past the observed side while leaving the original eye ray and body cell clear.
-cmd fill 1041 216 1029 1041 216 1033 minecraft:stone
-cmd fill 1047 216 1029 1047 216 1033 minecraft:stone
-cmd fill 1042 216 1029 1046 216 1029 minecraft:stone
-cmd fill 1042 216 1033 1046 216 1033 minecraft:stone
+# The west rail has one open eye-height slit, not a climbable block ledge:
+# a true client auto-jumps low rails and loses the original eye-height ray.
+# Actual combat may move the quarry within the protected east arena.
+cmd fill 1042 216 1028 1042 220 1034 minecraft:stone
+cmd fill 1042 217 1029 1042 217 1033 minecraft:air
+cmd fill 1048 216 1028 1048 220 1034 minecraft:stone
+cmd fill 1043 216 1028 1047 220 1028 minecraft:stone
+cmd fill 1043 216 1034 1047 220 1034 minecraft:stone
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd tp TestClient 1044.5 216 1031.5 90 0
