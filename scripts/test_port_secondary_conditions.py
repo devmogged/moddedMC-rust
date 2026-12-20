@@ -100,3 +100,22 @@ class SecondaryConditionTest(unittest.TestCase):
         rules["fluid_recipes"]["conditions"] = "unconditional"
         with self.assertRaisesRegex(ValueError, "no example sized-fluid recipes"):
             machine_fluid_resources(release, rules)
+
+    def test_fluid_rewrite_keeps_the_source_order_for_known_gates(self):
+        name = "example/recipe/burn.json"
+        fabric = "fabric:load_conditions"
+        source = {NEO: [MOD_LOADED], fabric: [
+            {"condition": "fabric:all_mods_loaded", "values": ["botanypots"]}]}
+        rules = {"fluid_recipes": {"namespace": "example", "serializers": ["createaddition:liquid_burning"],
+                                  "conditions": "preserve"}}
+        for order in ((NEO, fabric), (fabric, NEO)):
+            with self.subTest(order=order):
+                recipe = {"type": "createaddition:liquid_burning",
+                          "ingredients": [{"fluid": "minecraft:lava", "amount": 1000}],
+                          **{k: source[k] for k in order}}
+                release = SimpleNamespace(data={name: (recipe, b"source")}, issues={}, inline_bucket=1000)
+                result = json.loads(machine_fluid_resources(release, rules)["resources/data/" + name])
+                self.assertEqual([k for k in result if k in source], list(order))
+                self.assertEqual({k: result[k] for k in order}, source)
+                self.assertEqual(result["ingredients"], [
+                    {"type": "fluid_stack", "fluid": "minecraft:lava", "amount": 1000}])

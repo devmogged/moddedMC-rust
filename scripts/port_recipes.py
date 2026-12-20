@@ -134,7 +134,7 @@ def machine_fluid_resources(release, rules):
                 bind(predicate(value, live_tags=True), {})
             except ValueError as error:
                 raise ValueError(f"{name}: unsupported machine recipe condition: {error}") from error
-        conditions = {k: value[k] for k in fields}
+        conditions = {k: v for k, v in value.items() if k in fields}
         if name in release.issues:
             raise ValueError(f"{name}: {release.issues[name]}")
         # Ordinary basin recipes without fluids are not part of this rule.
