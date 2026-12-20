@@ -38,6 +38,13 @@ pub(super) enum Change<'w> {
     },
 }
 
+fn changed_image(before: &[u8], after: &[u8]) -> bool {
+    fastnbt::from_bytes::<crate::settings::Compound>(before)
+        .ok()
+        .zip(fastnbt::from_bytes::<crate::settings::Compound>(after).ok())
+        .is_some_and(|(before, after)| before != after)
+}
+
 impl Change<'_> {
     pub fn storage(&self) -> containers::LinkedItemEnd<'_> {
         match self {
@@ -161,6 +168,100 @@ impl<'w> ExternalSlots<'w> {
         match self.container.stack(slot) {
             Some(raw) => Stack::parse(&raw).map(Some),
             None => Some(None),
+        }
+    }
+
+    /// The registered owner supplies the exact after-image of a *single* provider.
+    /// A live view alone cannot authorize a reservation, and an accepted input
+    /// may be a deliberate void rather than a place to return stock.
+    pub fn task_extract(
+        &self,
+        slot: u32,
+        policy: &External,
+        want: &Stack,
+        limit: u32,
+    ) -> Option<(Stack, EntitySnapshot, Vec<u8>)> {
+        if !policy.can_extract || !policy.allows(want) {
+            return None;
+        }
+        let before = self.world.entity_snapshot(self.endpoint.pos)?;
+        let sample = self.sample(slot)??;
+        if !sample.same_item(want) {
+            return None;
+        }
+        // Older registered hopper handlers simulate only a single item. The
+        // wider quote comes from repeatedly applying that owner's registered
+        // pure extractor to the prospective image, not from the visible count.
+        let probe = Stack::parse(&self.container.extract(slot, 1, true)?)?;
+        if probe.count != 1 || !probe.same_item(want) {
+            return None;
+        }
+        let limit = u8::try_from(limit.min(sample.count).min(99)).ok()?;
+        let plan = containers::require_item_plans().ok()?.extract(
+            &self.container,
+            &before,
+            slot,
+            limit,
+        )?;
+        let paid = Stack::parse(&plan.stack)?;
+        (paid.same_item(want)
+            && paid.count > 0
+            && paid.count <= u32::from(limit)
+            && changed_image(&before.nbt, &plan.entity))
+        .then_some((paid, before, plan.entity))
+    }
+
+    pub fn task_return(
+        &self,
+        policy: &External,
+        item: &Stack,
+        limit: u32,
+    ) -> Option<(u32, EntitySnapshot, Vec<u8>)> {
+        if !policy.can_insert || !policy.allows(item) || limit == 0 {
+            return None;
+        }
+        let before = self.world.entity_snapshot(self.endpoint.pos)?;
+        // MAX asks the registered owner to choose a real input slot.
+        let rest = self
+            .container
+            .insert(u32::MAX, &native_stack(item, 1)?, true)?;
+        if !rest.is_empty() {
+            return None;
+        }
+        let plans = containers::require_item_plans().ok()?;
+        let original: crate::settings::Compound = fastnbt::from_bytes(&before.nbt).ok()?;
+        let mut amount = limit.min(99);
+        loop {
+            if let Some(after) =
+                plans.insert(&self.container, &before, &native_stack(item, amount)?)
+                && fastnbt::from_bytes::<crate::settings::Compound>(&after).ok()? != original
+            {
+                let filled = EntitySnapshot {
+                    state: before.state,
+                    incarnation: before.incarnation,
+                    nbt: after,
+                };
+                // The owner's insertion may choose a different slot than the
+                // synthetic hopper input. Only a real, reversible credit pays.
+                if (0..self.size).any(|slot| {
+                    plans
+                        .extract(&self.container, &filled, slot, amount as u8)
+                        .is_some_and(|back| {
+                            Stack::parse(&back.stack)
+                                .is_some_and(|got| got.count == amount && got.same_item(item))
+                                && fastnbt::from_bytes::<crate::settings::Compound>(&back.entity)
+                                    .is_ok_and(|nbt| nbt == original)
+                        })
+                }) {
+                    return Some((amount, before, filled.nbt));
+                }
+            }
+            if amount == 1 {
+                return None;
+            }
+            // A full offer may span slots, exceed the native stack size or fit
+            // only partially. Pay one real item; leave the rest in the task.
+            amount = 1;
         }
     }
 

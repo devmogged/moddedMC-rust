@@ -212,6 +212,10 @@ enum Staged {
         insert: bool,
         bridge: Option<Cell>,
     },
+    ExternalItems {
+        provider: Cell,
+        bridge: Cell,
+    },
     ExternalFluid {
         endpoint: crate::transfer::Endpoint,
         provider: EntitySnapshot,
@@ -724,6 +728,16 @@ fn settle(
                     &edits,
                 )
             })
+        }
+        Some(Staged::ExternalItems { provider, bridge })
+            if provider.pos != bridge.pos
+                && !edits
+                    .iter()
+                    .any(|edit| edit.position == provider.pos || edit.position == bridge.pos) =>
+        {
+            edits.push(bridge.participant());
+            edits.push(provider.participant());
+            api.multi_entity_cas.compare(world, &edits)
         }
         Some(Staged::ExternalFluid {
             endpoint,
