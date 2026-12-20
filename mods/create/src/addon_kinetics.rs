@@ -14,7 +14,7 @@ use moddedmc_api::{
     content::World,
     services::{
         self, Services,
-        create_kinetics::{Drive, NAME, Reading, Table, VERSION},
+        create_kinetics::{Drive, NAME, Reading, STRESS_RULES, StressRules, Table, VERSION},
     },
 };
 
@@ -50,8 +50,21 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 
 pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
-    // SAFETY: TABLE is immutable static storage with the advertised C layout.
-    unsafe { host.publish(registry, NAME, VERSION, (&raw const TABLE).cast::<c_void>()) }
+    static POLICY: OnceLock<StressRules> = OnceLock::new();
+    let policy = POLICY.get_or_init(|| StressRules {
+        size: size_of::<StressRules>(),
+        enabled: crate::server_settings::stress_enabled(),
+    });
+    // SAFETY: both immutable C tables remain at the published addresses for process life.
+    unsafe {
+        host.publish(registry, NAME, VERSION, (&raw const TABLE).cast::<c_void>())?;
+        host.publish(
+            registry,
+            STRESS_RULES,
+            VERSION,
+            std::ptr::from_ref(policy).cast(),
+        )
+    }
 }
 
 fn kind(drive: Drive) -> Option<Kind> {
@@ -96,7 +109,7 @@ fn restore(be: &mut Be, saved: KineticData) {
         be.network_size = network.size;
         be.last_stress_applied = network.added_stress;
         be.last_capacity_provided = network.added_capacity;
-        be.overstressed = be.stress > be.capacity;
+        be.overstressed = crate::server_settings::overstressed(be.capacity, be.stress);
     }
 }
 
