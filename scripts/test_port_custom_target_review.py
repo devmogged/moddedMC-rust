@@ -2,6 +2,12 @@ import hashlib
 from pathlib import Path
 import tempfile
 import unittest
+import zipfile
+
+import port_goals as goals
+from port_test_fixture import JavaFixture
+from test_port_entities import SOURCES as ENTITY_SOURCES
+from test_port_goals import SOURCES as GOAL_SOURCES
 from port_custom_target_review import load_policy, review_release, review_target_selectors
 
 AI = "net/minecraft/world/entity/ai/goal/"
@@ -75,6 +81,58 @@ class PinnedPolicy(unittest.TestCase):
             self.assertTrue(result["review_only"])
             self.assertEqual(result["not_observed"], [H])
 
+
+class RealCustomTargetScan(JavaFixture):
+    def test_registered_owner_custom_tie_coexists_with_unchanged_vanilla(self):
+        code = dict(ENTITY_SOURCES)
+        ai = goals.AI
+        entity = goals.ENTITY
+        code[entity + "Mob"] = code[entity + "Mob"].replace("class Mob {", f"class Mob {{ public {ai.replace('/', '.')}GoalSelector targetSelector;")
+        for part in ("Goal", "GoalSelector"):
+            code[ai+part] = GOAL_SOURCES[ai+part]
+        code[entity+"player/Player"] = GOAL_SOURCES[entity+"player/Player"]
+        code[entity+"animal/Dolphin"] = "public class Dolphin {}"
+        code[ai+goals.NEAREST] = """public class NearestAttackableTargetGoal extends net.minecraft.world.entity.ai.goal.Goal {
+            public NearestAttackableTargetGoal(net.minecraft.world.entity.Mob m, Class<?> type, boolean see) {}
+        }"""
+        code["demo/CustomTarget"] = """public class CustomTarget extends net.minecraft.world.entity.ai.goal.Goal {
+            public CustomTarget(net.minecraft.world.entity.Mob m, Class<?> type, boolean see) {}
+        }"""
+        code["demo/Release"] = code["demo/Release"].replace(
+            "Finch(EntityType type, Level level) {}",
+            """Finch(EntityType type, Level level) {}
+            protected void registerGoals() {
+                targetSelector.addGoal(1, new CustomTarget(this, net.minecraft.world.entity.player.Player.class, true));
+                targetSelector.addGoal(3, new CustomTarget(this, net.minecraft.world.entity.animal.Dolphin.class, true));
+                targetSelector.addGoal(3, new net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal(this,
+                    net.minecraft.world.entity.player.Player.class, true));
+            }""",
+        )
+        self.compile_fixture(code)
+        jar = self.root / "custom-targets.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for f in sorted((self.root / "demo").glob("*.class")):
+                archive.write(f, f"demo/{f.name}")
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+        observed = []
+        def scan(entries, *, with_sounds):
+            actual = goals.batch(entries, with_sounds=with_sounds)
+            observed.append(actual["releases"][0])
+            return actual
+        picked = review_release(jar, (digest, {
+            "demo:songbird": ("demo/Finch", "demo/CustomTarget"),
+            "demo:rare": ("demo/Finch", "demo/OtherCustomTarget"),
+        }), scan)
+        row, = observed
+        self.assertEqual(row["entities"]["supported"]["demo:songbird"]["class"], "demo/Finch")
+        self.assertEqual([g["priority"] for g in row["classes"]["demo/Finch"]], [1, 3, 3])
+        self.assertEqual(row["classes"]["demo/Finch"][-1]["sdk"]["nearest"], "minecraft:player")
+        info = picked["species"]["demo:songbird"]
+        self.assertEqual([x["priority"] for x in info["sites"]], [1, 3])
+        self.assertEqual(info["tied_priorities"], [3])
+        self.assertEqual(picked["not_observed"], ["demo:rare"])
+        self.assertNotIn("draft", info)
+        self.assertNotIn("sdk", info)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
