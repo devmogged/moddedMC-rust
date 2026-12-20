@@ -15,6 +15,7 @@ use moddedmc_api::{
 };
 use std::cell::{Cell as Flag, RefCell};
 
+mod native_batch;
 mod stock;
 pub(crate) use stock::{observe_requested, pending_quote, physical_contents, warm};
 
@@ -202,6 +203,7 @@ impl Cell {
 
 enum Staged {
     Storage(Cell),
+    NativeBatch(native_batch::Proposal),
     Interface(Cell),
     Inventory {
         target: crate::transfer::Endpoint,
@@ -344,6 +346,21 @@ impl Machines<'_, '_> {
             }
             let after = slots.machine_batch(api, &before, inputs, empty_lock)?;
             return Some(Staged::Storage(Cell { pos, before, after }));
+        }
+        if inputs.iter().all(|(resource, _)| resource.item().is_some())
+            && let Ok(batch) = moddedmc_api::containers::require_mixed_item_batch()
+            && native_batch::eligible(api, state[0])
+        {
+            return native_batch::plan(
+                api,
+                world,
+                root,
+                crate::transfer::Endpoint { pos, face: side },
+                state[0],
+                inputs,
+                batch,
+            )
+            .map(Staged::NativeBatch);
         }
         // An item-only step is still part of a measured task when another
         // recipe supplies its ingredient. Do not route that paid return to a
@@ -704,6 +721,7 @@ fn settle(
         .map(Cell::participant)
         .collect();
     match target.as_ref() {
+        Some(Staged::NativeBatch(batch)) => batch.settle(world, &mut edits),
         Some(Staged::Storage(cell) | Staged::Interface(cell))
             if !edits.iter().any(|edit| edit.position == cell.pos) =>
         {

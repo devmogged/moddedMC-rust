@@ -35,6 +35,7 @@ use pumpkin_world::level::SyncChunk;
 use std::sync::Arc;
 
 pub mod adjacent;
+pub mod batch;
 mod linked;
 pub use linked::{LINKED_ITEM_ACTIONS, LINKED_ITEM_TRANSFER};
 
@@ -1684,6 +1685,7 @@ unsafe extern "C" fn compare<const VERSION: u8, const GUARDED_DEBIT: bool>(
 #[derive(Clone, Copy)]
 enum NativeDelta<'a> {
     Insert(&'a ItemStack),
+    Batch(&'a [batch::Credit]),
     Extract(&'a ItemStack),
     Replace(&'a ItemStack),
 }
@@ -1834,7 +1836,7 @@ impl ResolvedSlot {
                                     trial,
                                 )
                         }
-                        NativeDelta::Replace(_) => false,
+                        NativeDelta::Replace(_) | NativeDelta::Batch(_) => false,
                     }
                 },
                 persist,
@@ -1848,6 +1850,9 @@ impl ResolvedSlot {
                 let after = match delta {
                     NativeDelta::Insert(moved) => {
                         insert_trial(handler, physical, expected, moved, &before, current, trial)
+                    }
+                    NativeDelta::Batch(credits) => {
+                        batch::trial(handler, credits, &before, current, trial)
                     }
                     NativeDelta::Extract(moved) => {
                         extract_trial(handler, physical, expected, moved, &before, current, trial)
@@ -1877,6 +1882,9 @@ fn settle_native<const VERSION: u8>(
         return false;
     };
     let cell = port.cell();
+    if matches!(delta, NativeDelta::Batch(_)) && !batch::admitted(&port) {
+        return false;
+    }
     if matches!(delta, NativeDelta::Replace(_)) && cell.state.to_block().id != Block::DISPENSER.id {
         return false;
     }
