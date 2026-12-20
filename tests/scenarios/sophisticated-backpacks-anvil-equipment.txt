@@ -86,6 +86,23 @@ bot inventory-click 2 left
 wait 0.5
 bot inventory-click 83 left
 await-cmd 12 \bDIVE_BOOK_PAID$ && execute if data entity smith Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{DiveTag:429,notes:{locker:"red"}}}}] unless data entity smith Inventory[{id:"minecraft:enchanted_book"}] run say DIVE_BOOK_PAID
+# Both inputs can also be genuine registered equipment. The native same-item recipe
+# adds only the donor's remaining durability and its repair bonus, not a second pair.
+cmd item replace entity smith hotbar.4 with create:copper_diving_boots[minecraft:damage=80]
+cmd experience set smith 20 levels
+bot inventory-click 83 left
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+bot inventory-click 85 left
+wait 0.5
+bot inventory-click 1 left
+wait 0.75
+bot inventory-click 2 left
+wait 0.5
+bot inventory-click 83 left
+await-cmd 12 \bGEAR_COMBINED$ && execute if entity @a[name=smith,level=..19] if data entity smith Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":27,"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{DiveTag:429}}}] unless data entity smith Inventory[{Slot:4b}] run say GEAR_COMBINED
+await-cmd 8 Found 1 matching item && clear smith create:copper_diving_boots 0
 bot inventory-close
 bot quit
 stop
