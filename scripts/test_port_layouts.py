@@ -252,6 +252,85 @@ class LayoutTest(JavaFixture):
                     with self.assertRaises(ValueError):
                         port_layouts.constructor_width(changed, rule)
 
+    def test_physical_device_coordinates_follow_real_backings_and_constructor(self):
+        # View order is not storage identity: this range starts at native slot 4,
+        # its middle member is intentionally off screen, and player data is separate.
+        body = MENU_IMPORTS + """
+        class Panel extends AbstractContainerMenu {
+            Panel(int id, Container bank, Inventory player) { super(null,id);
+                int[] xs = {21, -10000, 57};
+                for (int i=0; i<3; ++i)
+                    addSlot(new DeviceSlot(bank,i,xs[i],i==1 ? -10000 : 23));
+        """ + PLAYER_SLOTS + "}}"
+        slot = MENU_IMPORTS + """
+        class DeviceSlot extends Slot {
+            DeviceSlot(Container b,int i,int x,int y) { super(b,i,x,y); }
+        }"""
+        entry = ["demo/Panel", "<init>", "(ILnet/minecraft/world/Container;Lnet/minecraft/world/entity/player/Inventory;)V"]
+        rule = {"entry": entry, "banks": [[2,4,3]], "classes": ["demo/DeviceSlot"]}
+        policies = {"device_slots":{"BANK":rule}}
+        examples = {"Panel":body, "DeviceSlot":slot}
+        for name, old, new in [
+                ("Dynamic", "xs[i]", "id"),
+                ("Moved", "new DeviceSlot(bank,i,", "new DeviceSlot(bank,2-i,"),
+                ("WrongBank", "new DeviceSlot(bank,", "new DeviceSlot(player,"),
+                ("OutOfFrame", "? -10000 : 23", "? -1 : 23")]:
+            examples[name] = body.replace("Panel",name).replace(old,new)
+        jar = self.menu_jar({"demo/"+k:v for k,v in examples.items()})
+        chosen = port_layouts.select(jar,policies)
+        self.assertEqual(chosen["device_slots"]["BANK"],
+                         {"slots":[[4,21,23],[6,57,23]], "inventory":[8,84,142]})
+        for name in ("Dynamic","Moved","WrongBank","OutOfFrame"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                port_layouts.select(jar,{"device_slots":{"BANK":dict(rule,entry=["demo/"+name,*entry[1:]])}})
+        for banks in ([[2,53,2]], [[2,0,3],[4,2,1]], [[2,0,3],[2,9,1]]):
+            with self.subTest(banks=banks), self.assertRaises(ValueError):
+                port_menu_slots.physical_rules({"BANK": dict(rule,banks=banks)})
+
+    def test_inherited_menu_uses_initialized_inventory_not_a_field_spelling(self):
+        base = MENU_IMPORTS + """
+        abstract class PanelBase<T> extends AbstractContainerMenu {
+            Inventory pack; net.minecraft.world.entity.player.Player actor; T contents;
+            PanelBase(MenuType t,int id,Inventory inv,T source){super(t,id); setup(inv,source);}
+            void setup(Inventory inv,T source) {
+                actor=inv.player; pack=inv; contents=source; accept(contents); bind();
+            }
+            abstract void accept(T source); abstract void bind();
+            void appendPlayer(){""" + PLAYER_SLOTS.replace("player", "pack") + "}}"
+        child = MENU_IMPORTS + """
+        class Tray extends PanelBase<Rack> {
+            Tray(MenuType t,int id,Inventory inv,Rack rack){super(t,id,inv,rack);}
+            void accept(Rack rack) {}
+            void bind(){Container source=((Rack)contents).bank;
+                addSlot(new Slot(source,0,45,31));appendPlayer();}
+        }"""
+        archive = self.menu_jar({
+            "demo/PanelBase":base, "demo/Tray":child,
+            "demo/Changed":child.replace("Tray","Changed").replace("void accept(Rack rack) {}",
+                        "void accept(Rack rack) {pack=null;}"),
+            "demo/Rack":"class Rack { net.minecraft.world.Container bank; }",
+            "net/minecraft/world/entity/player/Inventory":"""public class Inventory
+                implements net.minecraft.world.Container {public Player player;}""",
+            "net/minecraft/world/entity/player/Player":"public class Player {}"})
+        def read(name):
+            rule = {"entry":["demo/"+name,"bind","()V"], "banks":[[0,0,1]], "classes":["demo/PanelBase"]}
+            return port_layouts.select(archive,{"device_slots":{"TRAY":rule}})["device_slots"]["TRAY"]
+        self.assertEqual(read("Tray"), {"slots":[[0,45,31]], "inventory":[8,84,142]})
+        with self.assertRaises(ValueError):
+            read("Changed")
+
+    def test_intermediary_device_layout_preserves_mod_owners(self):
+        alias = "net/minecraft/class_1263"
+        owner = "example/" + alias
+        signature = f"(L{alias};L{owner};)V"
+        key = (owner, "hold", signature)
+        result = port_menu_slots.intermediary({key:[("NEW", alias),("NEW", owner)]})
+        bank = port_menu_slots.CONTAINER
+        self.assertEqual(result, {(owner, "hold", f"(L{bank};L{owner};)V"):[
+            ("NEW", bank), ("NEW", owner)]})
+        with self.assertRaises(ValueError):
+            port_menu_slots.physical_rules({"1_BAD":{}})
+
     def test_fixed_inventory_slots_and_refused_geometry(self):
         screen = SCREEN.replace("Screen(AbstractContainerMenu", "Screen(Box").replace("176, 220", "176, 166")
         screen = screen.replace("class Screen extends Base {", """class Screen extends Base {

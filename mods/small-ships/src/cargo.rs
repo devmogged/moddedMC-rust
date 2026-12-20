@@ -470,16 +470,25 @@ fn open(
         || {
             use moddedmc_api::native_screen::{Layout, Role, Slot, State, Texture, TextureRegion};
 
-            let slots: Vec<_> = (0..count)
-                .map(|index| Slot {
-                    index: index as u8,
-                    role: Role::Storage,
-                    x: 8 + (index % 9) as u16 * 18,
-                    y: 18 + (index / 9) as u16 * 18,
+            let rows = count.div_ceil(9);
+            let Some(&inventory_positions) = rows
+                .checked_sub(1)
+                .and_then(|i| crate::release_layouts::HOLD_PLAYER.get(i))
+            else {
+                return;
+            };
+            let slots: Vec<_> = (0..count as u8)
+                .map(|index| {
+                    let (x, y) = crate::release_layouts::hold_slot(index);
+                    Slot {
+                        index,
+                        role: Role::Storage,
+                        x,
+                        y,
+                    }
                 })
                 .collect();
             let seam = 17 + count.div_ceil(9) as u16 * 18;
-            let inventory_y = seam + 14;
             screens.show_textured(
                 player,
                 *menu,
@@ -487,7 +496,7 @@ fn open(
                 Layout {
                     width: 176,
                     height: seam + 96,
-                    inventory: [8, inventory_y, inventory_y + 58],
+                    inventory: inventory_positions,
                     slots: &slots,
                 },
                 State::default(),

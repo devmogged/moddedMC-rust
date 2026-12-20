@@ -7,5 +7,25 @@
       ],
       "kind": "fixed_empty_list"
     }
+  },
+  "device_slots": {
+    "FURNACE": {
+      "entry": [
+        "com/github/alexmodguy/alexscaves/server/inventory/NuclearFurnaceMenu",
+        "<init>",
+        "(ILnet/minecraft/world/entity/player/Inventory;Lnet/minecraft/world/Container;Lnet/minecraft/world/inventory/ContainerData;)V"
+      ],
+      "banks": [
+        [
+          3,
+          0,
+          5
+        ]
+      ],
+      "classes": [
+        "com/github/alexmodguy/alexscaves/server/inventory/NuclearFurnaceMenu$FuelSlot",
+        "com/github/alexmodguy/alexscaves/server/inventory/NuclearFurnaceResultSlot"
+      ]
+    }
   }
 }
