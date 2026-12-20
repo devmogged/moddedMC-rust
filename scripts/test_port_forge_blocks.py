@@ -38,6 +38,9 @@ class ForgeBlocks(JavaFixture):
         methods = {(owner,"<clinit>","()V"):init, factory[4:]:forward,
                    donor[4:]:[("STATIC",),("GETSTATIC",port_blocks.BASE+"Blocks","COBWEB","L"+port_blocks.BLOCK+";"),("ARETURN",)],
                    change[4:]:update}
+        cobweb = dict(template="minecraft:cobweb", hardness=4.0, resistance=4.0,
+                      tool=True, sound="minecraft:cobweb", donor_map_color=3)
+        self.enterContext(patch("port_blocks.templates", return_value=({"COBWEB": cobweb}, {})))
         profile = r.material_rows(methods,owner,["press"],"fixture")["press"]
         self.assertEqual((profile["template"],profile["hardness"],profile["resistance"]),("minecraft:cobweb",4,6))
         with self.assertRaisesRegex(ValueError, "does not own"):
