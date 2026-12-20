@@ -71,6 +71,10 @@ await-cmd 8 following block data: 121500L$ && data get block 2160 100 2153 refin
 bot inventory-close
 bot use 2160 100 2153
 wait 0.4
+# Shift with the empty cursor must clear only that ghost without touching
+# either physical sample or the output; a normal empty click opens instead.
+bot inventory-click 0 shift-left
+await-cmd 8 ^Test passed$ && execute unless data block 2160 100 2153 refinedstorage_processing_editor.inputs[0].amount if data block 2160 100 2153 refinedstorage_processing_editor.outputs[{id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}]
 # Toggle from item back to fluid selection and copy the real water bucket again.
 bot inventory-click 44 left
 wait 0.3

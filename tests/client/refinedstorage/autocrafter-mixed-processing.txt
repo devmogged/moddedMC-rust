@@ -46,6 +46,14 @@ client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":84,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":9,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":84,"button":0,"mode":"pickup"}
+# Shift clears just the output ghost; the physical sample stays in its hotbar slot.
+client-step 10 slot_click {"slot":9,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:white_concrete"}
+client-step 10 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":84,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":44,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":1,"button":0,"mode":"pickup"}
