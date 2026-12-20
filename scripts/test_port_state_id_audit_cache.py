@@ -1,10 +1,12 @@
 """Offline cache contract for the state-ID audit's pinned archive inventory."""
 
 from contextlib import redirect_stdout
+import errno
 import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -107,3 +109,34 @@ class StateIdAuditCacheTest(unittest.TestCase):
             self.audit("--download", response=ExistingEntry(self.pinned))
         self.assertEqual(jar.read_bytes(), b"another existing invalid entry")
         self.assertEqual(list(self.cache.iterdir()), [self.jar])
+
+    def test_entry_appearing_at_publication_is_checked_without_replacement(self):
+        existing = b"invalid entry published immediately before the filesystem operation"
+        real_link = os.link
+        real_replace = Path.replace
+
+        def put_before_link(source, destination, **kwargs):
+            Path(destination).write_bytes(existing)
+            return real_link(source, destination, **kwargs)
+
+        def put_before_replace(source, destination):
+            Path(destination).write_bytes(existing)
+            return real_replace(source, destination)
+
+        with (
+            patch.object(os, "link", side_effect=put_before_link),
+            patch.object(Path, "replace", autospec=True, side_effect=put_before_replace),
+            self.assertRaisesRegex(ValueError, "Checksum mismatch"),
+        ):
+            self.audit("--download", response=self.pinned)
+        self.assertEqual(self.jar.read_bytes(), existing)
+        self.assertEqual(list(self.cache.iterdir()), [self.jar])
+
+    def test_unsupported_no_replace_publication_fails_without_publishing(self):
+        with (
+            patch.object(os, "link", side_effect=OSError(errno.EOPNOTSUPP, "no hard links")),
+            patch.object(Path, "replace", side_effect=AssertionError("must not fall back to replace")),
+            self.assertRaisesRegex(OSError, "without replacing"),
+        ):
+            self.audit("--download", response=self.pinned)
+        self.assertEqual(list(self.cache.iterdir()), [])

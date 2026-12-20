@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import pathlib
 import re
 import tempfile
@@ -55,9 +56,13 @@ def cache_download(row, jar):
                 output.write(chunk)
         if digest.hexdigest() != row["sha1"]:
             raise ValueError(f"Checksum mismatch: {jar}")
-        # An existing entry is still the caller's to validate, never ours to repair.
-        if not jar.exists() and not jar.is_symlink():
-            candidate.replace(jar)
+        # Link atomically without replacing an entry that another writer published.
+        try:
+            os.link(candidate, jar)
+        except FileExistsError:
+            pass  # The caller validates the existing entry, even if it is invalid.
+        except OSError as error:
+            raise OSError(f"Cannot publish verified cache entry without replacing: {jar}") from error
 
 
 def main():
