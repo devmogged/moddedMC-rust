@@ -70,7 +70,7 @@ impl Mod for CreateAddition {
         crate::release_item_maps::start()?;
         moddedmc_api::fluid_world::require_registration()?;
         moddedmc_api::fluid_world::require_native()?;
-        crate::release_fluids::bucket_items::start()?;
+        crate::release_fluids::start_bucket_items()?;
         let _ = POLISHING.set(moddedmc_api::services::create_polishing::require()?);
         let interaction = moddedmc_api::interaction::require()?;
         interaction.require_extension(moddedmc_api::interaction::InteractionExtension::ItemUse)?;
@@ -86,7 +86,7 @@ impl Mod for CreateAddition {
         // Both release fluids have native world levels and distinct bucket identities.
         let native_fluids = moddedmc_api::fluid_world::require_native()
             .map_err(|_| RegistrationError::InvalidDefinition)?;
-        crate::release_fluids::bucket_items::register(registry)?;
+        crate::release_fluids::register_bucket_items(registry)?;
         for fluid in crate::release_fluids::RELEASE_FLUIDS {
             native_fluids.register(registry, fluid)?;
         }

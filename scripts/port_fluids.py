@@ -662,9 +662,7 @@ def native_module(rows, abi, buckets=None):
     lines += ["];", ""]
     if buckets is not None:
         import port_native
-        from textwrap import indent
-        lines += ["pub(crate) mod bucket_items {", indent(port_native.module(buckets).decode().rstrip(), "    "),
-                  "}", ""]
+        lines.extend((port_native.module(buckets, suffix="_bucket_items").decode().rstrip(), ""))
     return "\n".join(lines).encode()
 
 
