@@ -139,8 +139,6 @@ pub fn register(
 ) -> Result<(), RegistrationError> {
     for (tier, name) in IDS.into_iter().enumerate() {
         let id = format!("create_new_age:{name}");
-        let horizontal = format!("create_new_age:block/{name}/horizontal");
-        let vertical = format!("create_new_age:block/{name}/vertical");
         let item_model = format!("create_new_age:item/{name}");
         let faces = [2, 3, 4, 5, 1, 0];
         let properties = faces.map(|f| format!("facing={}", FACES[usize::from(f)]));
@@ -149,12 +147,11 @@ pub fn register(
             .into_iter()
             .enumerate()
             .map(|(i, face)| {
-                let (x, y) =
-                    [(180, 0), (0, 0), (0, 0), (0, 180), (0, 270), (0, 90)][usize::from(face)];
-                State {
+                let (model, x, y) = crate::release_models::pose(&id, &properties[i])?;
+                Some(State {
                     properties: &properties[i],
                     physical: "minecraft:iron_block",
-                    model: if face < 2 { &vertical } else { &horizontal },
+                    model,
                     rotating_model: if tier < 3 {
                         "create:block/shaft_half"
                     } else {
@@ -164,9 +161,10 @@ pub fn register(
                     y,
                     orientation: shaft_orientation(face),
                     shape: &shapes[i],
-                }
+                })
             })
-            .collect();
+            .collect::<Option<_>>()
+            .ok_or(RegistrationError::InvalidDefinition)?;
         content.add_block(
             registry,
             &Block {

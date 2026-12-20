@@ -31,9 +31,9 @@
     "models": {
       "path": "src/release_models.rs",
       "rules": {
-        "models-rules.json": "42c621c099ae52c1132f818a3c6355510f6315df7411240021c62ba4fe25cabe"
+        "models-rules.json": "c8a9610d5e9c7aa9010985c52c4703a1af9d72d860ec61c05048173a1ab998dc"
       },
-      "sha256": "b5156fa4d85c955450d393378dcb76949ffe341ad6d94ab8eeb69ab0fdd85571"
+      "sha256": "d9527f8a502a5b5b1933d7a1325796d25ffddc0ac48944ba8dfd01c3655283dc"
     },
     "persisted": {
       "path": "src/release_saved_fields.rs",

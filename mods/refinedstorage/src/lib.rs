@@ -6529,6 +6529,9 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                                 | Role::Exporter
                                 | Role::Autocrafter
                                 | Role::AutocrafterManager
+                                | Role::Grid
+                                | Role::CraftingGrid
+                                | Role::PatternGrid
                                 | Role::Relay
                                 | Role::Destructor
                                 | Role::Constructor
@@ -6584,6 +6587,9 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 | Role::Exporter
                 | Role::Autocrafter
                 | Role::AutocrafterManager
+                | Role::Grid
+                | Role::CraftingGrid
+                | Role::PatternGrid
                 | Role::Relay
                 | Role::Destructor
                 | Role::Detector
@@ -6641,7 +6647,10 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         };
         let policy = if matches!(
             definition.role,
-            Role::Autocrafter
+            Role::Grid
+                | Role::CraftingGrid
+                | Role::PatternGrid
+                | Role::Autocrafter
                 | Role::Destructor
                 | Role::Detector
                 | Role::DiskInterface
@@ -6675,6 +6684,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 *next = now.saturating_add(match &breaker {
                     Some(config) => config.work_tick_rate(),
                     None if matches!(definition.role, Role::Autocrafter | Role::Detector) => 1,
+                    None if blocks::oriented_grid(definition.role) => 10,
                     None if definition.role == Role::NetworkTransmitter => 20,
                     None => constructor.as_ref().map_or_else(
                         || {
@@ -6691,6 +6701,22 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             }
         };
         if !due {
+            continue;
+        }
+        if blocks::oriented_grid(definition.role) {
+            // Use the same paid/reachable network authority as opening the Grid. Reuse the
+            // budgeted result for neighboring Grids/Detectors in this existing bounded cohort.
+            let active = networks.iter().any(|net| net.nodes.contains_key(&site))
+                || graph(api, world, site).is_ok_and(|net| {
+                    networks.push(net);
+                    true
+                });
+            if let Some(next) =
+                blocks::grid_display_state(api.content, &definition, state[0], active, false)
+                && next != state[0]
+            {
+                world.compare_state(site, state[0], next);
+            }
             continue;
         }
         if definition.role == Role::NetworkTransmitter {
