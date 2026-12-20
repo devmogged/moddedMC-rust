@@ -662,10 +662,7 @@ fn access(inv: &Inventory) -> [Access; SLOTS] {
     out
 }
 
-fn projection(
-    inv: &Inventory,
-    _sleeping_preview_registered: bool,
-) -> Option<Vec<Option<Vec<u8>>>> {
+fn projection(inv: &Inventory, _sleeping_preview_registered: bool) -> Option<Vec<Option<Vec<u8>>>> {
     let mut out = vec![None; SLOTS];
     for (slot, stack) in PHYSICAL_SLOTS
         .into_iter()
@@ -1512,7 +1509,10 @@ mod sleeping_projection_tests {
         );
         let stacks = projection(&inv, true).unwrap();
         let face_control = stacks[FACE_MODE].as_deref().and_then(decode_stack).unwrap();
-        assert_eq!(filters::item_id(&face_control), Some("minecraft:item_frame"));
+        assert_eq!(
+            filters::item_id(&face_control),
+            Some("minecraft:item_frame")
+        );
     }
 
     #[test]
