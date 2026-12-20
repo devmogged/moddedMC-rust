@@ -78,6 +78,20 @@ await-cmd 7 volcano-remainder-cold$ && execute if entity @e[tag=volcano_payment,
 botstart witness
 await 22 \[bot\] joined as witness
 await-cmd 8 volcano-credit-cold$ && execute if entity @a[name=witness,advancements={alexscaves:alexscaves/summon_luxtructosaurus=true}] if entity @a[name=pilgrim,advancements={alexscaves:alexscaves/summon_luxtructosaurus=false}] run say volcano-credit-cold
+# Use the one real awakened actor after cold. Reposition and wound it only to isolate the player's ordinary final hit.
+bot physics manual
+cmd gamemode survival witness
+cmd item replace entity witness hotbar.0 with minecraft:diamond_sword
+bot hotbar 0
+cmd attribute @e[type=alexscaves:luxtructosaurus,limit=1] minecraft:movement_speed base set 0
+cmd tp @e[type=alexscaves:luxtructosaurus,limit=1] 6094.5 58 -4691.5
+cmd data merge entity @e[type=alexscaves:luxtructosaurus,limit=1] {Health:4f}
+cmd tp witness 6094.5 58 -4689.0 180 0
+await 12 \[bot\] teleported to .*6094\.5.*-4689\.0
+await-cmd 8 following entity data: 4f$ && data get entity @e[type=alexscaves:luxtructosaurus,limit=1] Health
+bot attack minecraft:ravager 6094.5 58 -4691.5
+await-cmd 10 volcano-real-finale$ && execute if entity @a[name=witness,advancements={alexscaves:alexscaves/defeat_luxtructosaurus=true}] run say volcano-real-finale
+await-cmd 10 volcano-real-drop$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tectonic_shard"}}] run say volcano-real-drop
 bot quit
 botselect pilgrim
 bot quit
