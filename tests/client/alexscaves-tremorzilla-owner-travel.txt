@@ -1,0 +1,54 @@
+# The stock player rides the actual owner-bound carrier and drives it with
+# ordinary W/S and camera pitch. Authored recovered owner, no simulated input.
+seed 12345
+area 3 143 -8 35 171 26
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 -16 47 31
+cmd fill 3 149 -8 34 149 25 minecraft:smooth_stone
+cmd fill 3 150 -8 34 162 25 minecraft:air
+cmd summon alexscaves:tremorzilla 15.5 150 0.5 {PersistenceRequired:1b,Tags:["stock_steer_tremorzilla"],"moddedmc:PetSitting":1b}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd data modify entity @e[tag=stock_steer_tremorzilla,limit=1] "moddedmc:PetOwner" set from entity TestClient UUID
+cmd tp TestClient 12.5 150 0.5 -90 0
+client wait_position {"pos":[12.5,150,0.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[15.5,151.5,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:tremorzilla,tag=stock_steer_tremorzilla]
+expect ^Test passed\. Count: 1$
+client look_at {"yaw":0,"pitch":0}
+client-step 30 key_press {"mapping":"key.forward","phase":"hold"}
+client-step 5 key_press {"mapping":"key.forward","phase":"release"}
+cmd data get entity @e[tag=stock_steer_tremorzilla,limit=1] Pos[2]
+expect entity data: (?:[5-9]|[1-3][0-9])(?:\.\d+)?d$
+client screenshot {"name":"tremorzilla-stock-owner-steered"}
+cmd tp @e[tag=stock_steer_tremorzilla,limit=1] 15.5 150 10.5
+client-step 5 wait_ticks {"ticks":4}
+client look_at {"yaw":0,"pitch":0}
+client-step 30 key_press {"mapping":"key.back","phase":"hold"}
+client-step 7 key_press {"mapping":"key.back","phase":"release"}
+cmd data get entity @e[tag=stock_steer_tremorzilla,limit=1] Pos[2]
+expect entity data: (?:-?[0-7])(?:\.\d+)?d$
+cmd fill 5 144 -4 31 144 20 minecraft:smooth_stone
+cmd fill 5 145 -4 31 156 20 minecraft:water
+cmd tp @e[tag=stock_steer_tremorzilla,limit=1] 15.5 148 8.5
+client look_at {"yaw":0,"pitch":-65}
+client-step 52 wait_ticks {"ticks":4}
+cmd data get entity @e[tag=stock_steer_tremorzilla,limit=1] Pos[1]
+expect entity data: (?:149|15[0-9]|16[0-4])(?:\.\d+)?d$
+client screenshot {"name":"tremorzilla-stock-owner-raised-water"}
+cmd tp @e[tag=stock_steer_tremorzilla,limit=1] 15.5 149 8.5
+client look_at {"yaw":0,"pitch":65}
+client-step 52 wait_ticks {"ticks":4}
+cmd data get entity @e[tag=stock_steer_tremorzilla,limit=1] Pos[1]
+expect entity data: 14[4-7](?:\.\d+)?d$
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:tremorzilla,tag=stock_steer_tremorzilla]
+expect ^Test passed\. Count: 1$
+client assert_no_render_errors
+stop

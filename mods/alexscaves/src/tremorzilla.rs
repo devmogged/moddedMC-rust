@@ -1,5 +1,7 @@
 //! Paid Waste Drum taming and owner access of the released Tremorzilla.
 
+mod riding;
+
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, PoisonError},
@@ -44,13 +46,20 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         entities.require_extension(field)?;
     }
     mobs::require_lifecycle()?;
+    riding::require()?;
     interaction::require()?.require_extension(InteractionExtension::BlockUse)
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     mobs::require_lifecycle()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .configure(registry, ID, 0, Some(crate::mob_catalog::tick), None)
+        .configure(
+            registry,
+            ID,
+            0,
+            Some(crate::mob_catalog::tick),
+            Some(riding::travel),
+        )
 }
 
 #[derive(serde::Deserialize)]
