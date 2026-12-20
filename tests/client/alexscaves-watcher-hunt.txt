@@ -38,8 +38,8 @@ cmd data get entity TestClient Health
 expect data: (?:80|84|88|92|96)f$
 cmd kill @e[tag=stock_watcher]
 cmd gamemode creative TestClient
-cmd tp TestClient 1044.5 166 1044.5 0 30
-client wait_position {"pos":[1044.5,166,1044.5],"tolerance":0.2}
+cmd tp TestClient 1044.5 166 1045.75 0 30
+client wait_position {"pos":[1044.5,166,1045.75],"tolerance":0.2}
 client wait_chunks
 cmd summon alexscaves:watcher 1044.5 150 1051.5 {PersistenceRequired:1b,Tags:["stock_shade"]}
 tick 30
