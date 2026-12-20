@@ -1,5 +1,6 @@
 //! `moddedmc:interaction`: item uses on blocks.
 
+pub mod face_pattern;
 pub mod stored_placement;
 
 use std::{
@@ -2290,6 +2291,7 @@ struct HandUse {
     hand: Hand,
     stack: *mut ItemStack,
     original: Option<*const ItemStack>,
+    face: Option<u8>,
     transaction: Option<TransactionHand>,
     held_block_ticks: u32,
 }
@@ -3653,6 +3655,7 @@ pub fn use_block(
         hand,
         stack,
         original: original.as_ref().map(ptr::from_ref),
+        face: context.with_item.then_some(context.face),
         held_block_ticks,
         transaction: Some(TransactionHand {
             slot: match hand {
@@ -3702,6 +3705,7 @@ pub fn use_mob(
         hand,
         stack,
         original: None,
+        face: None,
         held_block_ticks: 0,
         transaction: slot.map(|slot| TransactionHand {
             slot,

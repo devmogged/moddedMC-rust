@@ -1494,6 +1494,31 @@ pub(super) struct NamedRouteTraffic<'a, 'g> {
     pub(super) endpoints: &'a RouteTrafficCosts,
 }
 
+enum RouteChoice {
+    Selected(Selection, Option<Route>),
+    NoTarget,
+    NoPath,
+}
+
+pub(super) struct InstructionStep<'a, 'g> {
+    pub(super) time: u64,
+    pub(super) traffic: NamedRouteTraffic<'a, 'g>,
+    pub(super) status: &'a mut super::train_status::TrainStatus,
+}
+
+impl InstructionStep<'_, '_> {
+    fn lacks_crew(&mut self, world: World<'_>, train: &Train) -> bool {
+        let crew = train.staffed_cabs(world);
+        let missing = crew.has_station
+            && train.portable_definition().is_none()
+            && crew.occupied == [false; 2];
+        if missing {
+            self.status.observe(true, false);
+        }
+        missing
+    }
+}
+
 impl NamedRouteTraffic<'_, '_> {
     fn select(
         &self,
@@ -1502,24 +1527,31 @@ impl NamedRouteTraffic<'_, '_> {
         network: &RailwayData,
         train: &Train,
         candidates: impl Iterator<Item = Selection>,
-    ) -> Option<(Selection, Option<Route>)> {
+    ) -> Option<RouteChoice> {
         let graph = train.graph(network)?;
+        let mut matched = false;
         let mut stations = Vec::new();
         for candidate in candidates.filter(|s| station::can_schedule(world, content, s)) {
             if train.dock() == Some(&candidate) {
-                return Some((candidate, None));
+                return Some(RouteChoice::Selected(candidate, None));
             }
             if let Some((edge, offset)) = station_point(world, content, network, &candidate)
                 && graph.edge(&edge.from, &edge.to).is_some()
             {
-                stations.push((candidate, edge, offset));
+                matched = true;
+                if self.docks.get(&candidate).is_none_or(|id| *id == train.id) {
+                    stations.push((candidate, edge, offset));
+                }
             }
+        }
+        if !matched {
+            return Some(RouteChoice::NoTarget);
         }
         stations.sort_by(|(a, _, _), (b, _, _)| {
             a.target.cmp(&b.target).then_with(|| a.front.cmp(&b.front))
         });
         let targets: Vec<_> = stations.iter().map(|&(_, edge, at)| (edge, at)).collect();
-        let (arrival, backwards) = schedule_route::for_train(
+        let Some((arrival, backwards)) = schedule_route::for_train(
             train.staffed_cabs(world).occupied,
             content,
             train,
@@ -1539,9 +1571,14 @@ impl NamedRouteTraffic<'_, '_> {
                     train.id,
                 )
             },
-        )?;
+        ) else {
+            return Some(RouteChoice::NoPath);
+        };
         let (station, _, offset) = stations.swap_remove(arrival.dest);
-        Some((station, Some(Route::directed(arrival, offset, backwards))))
+        Some(RouteChoice::Selected(
+            station,
+            Some(Route::directed(arrival, offset, backwards)),
+        ))
     }
 }
 
@@ -2109,13 +2146,12 @@ impl ScheduleRunner {
         &mut self,
         world: World<'_>,
         content: Content,
-        time: u64,
         network: &RailwayData,
         train: &mut Train,
-        traffic: NamedRouteTraffic<'_, '_>,
+        step: &mut InstructionStep<'_, '_>,
     ) -> bool {
-        self.prepare_named(world, content, time, network, train, traffic)
-            || self.prepare_mail(world, content, time, network, train, traffic)
+        self.prepare_named(world, content, network, train, step)
+            || self.prepare_mail(world, content, network, train, step)
     }
 
     pub(super) fn rechecking(&self) -> bool {
@@ -2128,10 +2164,9 @@ impl ScheduleRunner {
         &mut self,
         world: World<'_>,
         content: Content,
-        time: u64,
         network: &RailwayData,
         train: &mut Train,
-        traffic: NamedRouteTraffic<'_, '_>,
+        step: &mut InstructionStep<'_, '_>,
     ) -> bool {
         let Some(schedule) = train
             .schedule
@@ -2146,11 +2181,11 @@ impl ScheduleRunner {
         let reconsider = std::mem::take(&mut self.reconsider_instruction);
         if named.arrived
             || (named.destination.is_some() && !reconsider)
-            || time < self.named_retry_at
+            || step.time < self.named_retry_at
         {
             return false;
         }
-        self.named_retry_at = time.saturating_add(RETRY_TICKS);
+        self.named_retry_at = step.time.saturating_add(RETRY_TICKS);
         let Some(filter) = (if schedule.next == 0 {
             Some(&named.filter)
         } else {
@@ -2158,16 +2193,29 @@ impl ScheduleRunner {
         }) else {
             return false;
         };
+        if step.lacks_crew(world, train) {
+            return false;
+        }
         let Some(candidates) = station::named_candidates(world, filter) else {
             return false;
         };
-        let candidates = candidates
-            .into_iter()
-            .filter(|station| traffic.docks.get(station).is_none_or(|id| *id == train.id));
-        let Some((destination, route)) = traffic.select(world, content, network, train, candidates)
-        else {
-            return false;
-        };
+        let (destination, route) =
+            match step
+                .traffic
+                .select(world, content, network, train, candidates.into_iter())
+            {
+                Some(RouteChoice::Selected(target, route)) => (target, route),
+                Some(RouteChoice::NoTarget) => {
+                    step.status.no_match(filter);
+                    return false;
+                }
+                Some(RouteChoice::NoPath) => {
+                    step.status.no_path();
+                    return false;
+                }
+                None => return false,
+            };
+        step.status.navigation_succeeded();
         let changed = schedule.destination() != Some(&destination);
         let already_docked = train.dock() == Some(&destination);
         let schedule = train.schedule.as_mut().expect("active schedule");
@@ -2186,10 +2234,9 @@ impl ScheduleRunner {
         &mut self,
         world: World<'_>,
         content: Content,
-        time: u64,
         network: &RailwayData,
         train: &mut Train,
-        traffic: NamedRouteTraffic<'_, '_>,
+        step: &mut InstructionStep<'_, '_>,
     ) -> bool {
         let Some(schedule) = train.schedule.as_ref().filter(|schedule| {
             !schedule.finished
@@ -2205,53 +2252,52 @@ impl ScheduleRunner {
         if mail.destination.is_some() && !reconsider {
             return false;
         }
-        if time < self.mail_retry_at {
+        if step.time < self.mail_retry_at {
             return false;
         }
-        self.mail_retry_at = time.saturating_add(RETRY_TICKS);
+        self.mail_retry_at = step.time.saturating_add(RETRY_TICKS);
         let retrieve = if mail.delivery {
             None
         } else {
             mail.program.retrieve.as_deref()
         };
-        let Some(graph) = train.graph(network) else {
-            return false;
-        };
-        if train.end_wheel(true).is_none() {
+        if train.end_wheel(true).is_none() || step.lacks_crew(world, train) {
             return false;
         }
         let Some(candidates) = station::mail_candidates(world, train, retrieve) else {
             return false;
         };
-        let candidates: Vec<_> = candidates
-            .into_iter()
-            .filter(|candidate| {
-                station_point(world, content, network, candidate)
-                    .is_some_and(|(edge, _)| graph.edge(&edge.from, &edge.to).is_some())
-            })
-            .collect();
-        if candidates.is_empty() {
-            if reconsider && mail.destination.is_some() {
-                return false;
-            }
-            // The release skips retrieval with no matching mail, and delivery
-            // with an empty train. Addressed cargo without a destination waits.
-            if retrieve.is_some()
-                || !train
-                    .carriages
-                    .iter()
-                    .any(|carriage| carriage.blocks.any_mail(|_| true))
+        let (destination, route) =
+            match step
+                .traffic
+                .select(world, content, network, train, candidates.into_iter())
             {
-                train.schedule.as_mut().expect("active schedule").arrive();
-                return true;
-            }
-            return false;
-        }
-        let Some((destination, route)) =
-            traffic.select(world, content, network, train, candidates.into_iter())
-        else {
-            return false;
-        };
+                Some(RouteChoice::Selected(target, route)) => (target, route),
+                Some(RouteChoice::NoPath) => {
+                    step.status.no_path();
+                    return false;
+                }
+                Some(RouteChoice::NoTarget) => {
+                    if reconsider && mail.destination.is_some() {
+                        return false;
+                    }
+                    // A fetch with no matching packages and a delivery with empty cargo
+                    // are finished instructions, not navigation failures or payments.
+                    if retrieve.is_none()
+                        && let Some(address) = train
+                            .carriages
+                            .iter()
+                            .find_map(|carriage| carriage.blocks.first_mail_address())
+                    {
+                        step.status.no_package(address);
+                        return false;
+                    }
+                    train.schedule.as_mut().expect("active schedule").arrive();
+                    return true;
+                }
+                None => return false,
+            };
+        step.status.navigation_succeeded();
         let changed = schedule.destination() != Some(&destination);
         let already_docked = train.dock() == Some(&destination);
         let schedule = train.schedule.as_mut().expect("active schedule");
@@ -2275,7 +2321,7 @@ impl ScheduleRunner {
         train: &mut Train,
         time: u64,
         opposite: bool,
-        status: &mut super::schedule_driver::DriverStatus,
+        status: &mut super::train_status::TrainStatus,
     ) -> (bool, bool) {
         status.observe(true, opposite);
         self.route = None;
@@ -2298,7 +2344,7 @@ impl ScheduleRunner {
         network: &'g RailwayData,
         signals: &SignalPlan<'g>,
         train: &mut Train,
-        status: &mut super::schedule_driver::DriverStatus,
+        status: &mut super::train_status::TrainStatus,
         available: bool,
         station: Option<Pos>,
         parked: &RouteTrafficCosts,

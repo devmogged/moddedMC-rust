@@ -1,0 +1,32 @@
+{
+  "criteria": {
+    "crafting_grid_in_inventory": {
+      "conditions": {
+        "items": [
+          {
+            "items": "#refinedstorage:crafting_grids"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "advancements.refinedstorage.upgrading_your_grid.description"
+    },
+    "icon": {
+      "id": "refinedstorage:crafting_grid"
+    },
+    "title": {
+      "translate": "advancements.refinedstorage.upgrading_your_grid"
+    }
+  },
+  "parent": "refinedstorage:viewing_your_storage",
+  "requirements": [
+    [
+      "crafting_grid_in_inventory"
+    ]
+  ],
+  "sends_telemetry_event": true
+}
