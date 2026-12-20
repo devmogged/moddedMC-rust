@@ -138,6 +138,22 @@ wait 0.4
 await-cmd 8 ^Test passed$ && execute unless data block 1026 100 1025 refinedstorage_processing_editor.inputs[9].id
 bot inventory-click 41 left
 wait 0.4
+# Only the supply slot participates in quick-moving inventory to the Grid.
+bot inventory-click 11 left
+wait 0.3
+bot inventory-click 85 left
+wait 0.3
+bot inventory-click 81 shift-left
+wait 0.4
+await-cmd 8 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_pattern_inventory.input.components."minecraft:custom_data"."moddedmc:data" unless data block 1026 100 1025 refinedstorage_pattern_inventory.output.id unless data block 1026 100 1025 refinedstorage_processing_editor.inputs[9].id
+bot inventory-click 11 left
+wait 0.3
+bot inventory-click 81 left
+wait 0.3
+bot inventory-click 85 left
+wait 0.3
+bot inventory-click 11 left
+wait 0.3
 bot inventory-click 81 left
 wait 0.3
 bot inventory-click 15 left

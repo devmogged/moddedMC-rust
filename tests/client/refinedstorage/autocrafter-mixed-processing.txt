@@ -128,6 +128,15 @@ client-step 10 slot_click {"slot":46,"button":0,"mode":"pickup"}
 cmd execute unless data block 0 150 1 refinedstorage_processing_editor.inputs[9].id
 expect Test passed
 client-step 10 slot_click {"slot":41,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":11,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+cmd execute if data block 0 150 1 refinedstorage_pattern_inventory.input.components."minecraft:custom_data"."moddedmc:data" unless data block 0 150 1 refinedstorage_pattern_inventory.output.id unless data block 0 150 1 refinedstorage_processing_editor.inputs[9].id
+expect Test passed
+client-step 10 slot_click {"slot":11,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":11,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":15,"button":0,"mode":"pickup"}
 cmd data get block 0 150 1 refinedstorage_processing_editor.inputs[9].id
