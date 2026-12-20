@@ -1019,6 +1019,12 @@ pub(crate) fn linked_upgrade(item: &Compound) -> bool {
         || stack_boost(item).is_some()
 }
 
+fn linked_supported_now(item: &Compound) -> bool {
+    linked_upgrade(item)
+        && (filters::item_id(item) != Some(crate::xp_pump::ID)
+            || crate::xp_pump::linked_available())
+}
+
 fn install_one(tank: &mut Tank, item: &Compound) -> Option<bool> {
     let mut upgrades =
         stack_upgrades::read_slots(&tank.data, usize::from(tank.tier.slots(&tank.data)))?;
@@ -1037,7 +1043,7 @@ fn install_one(tank: &mut Tank, item: &Compound) -> Option<bool> {
 
 pub(crate) fn install_linked(data: &[u8], item: &Compound) -> Option<Vec<u8>> {
     let mut tank = Tank::read(data)?;
-    if !linked_upgrade(item)
+    if !linked_supported_now(item)
         || !install_one(&mut tank, item)?
         || (stack_boost(item).is_some() && tank.amount > tank.capacity(1))
     {
@@ -1062,7 +1068,7 @@ pub(crate) fn linkable(
         || upgrades
             .iter()
             .flatten()
-            .any(|item| secondary || !linked_upgrade(item))
+            .any(|item| secondary || !linked_supported_now(item))
         || (secondary && (tank.amount != 0 || queue.iter().any(Option::is_some)))
         || crate::MENU.get().is_some_and(|menu| {
             API.get().is_some_and(|api| {

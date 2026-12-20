@@ -50,6 +50,17 @@ static HAS_LOADED: AtomicBool = AtomicBool::new(false);
 static DEFAULTS: LazyLock<Compound> = LazyLock::new(Compound::new);
 static MENDING_CONFIG: OnceLock<MendingConfig> = OnceLock::new();
 
+// Older Hosts still run the ordinary Pump and its existing cell-based Mending.
+// The optional archive+points path is needed only for a linked Tank.
+fn linked_settlement() -> Option<player_transactions::ArchiveLevelTransfers> {
+    static API: OnceLock<Option<player_transactions::ArchiveLevelTransfers>> = OnceLock::new();
+    *API.get_or_init(|| player_transactions::require_archive_level_transfers().ok())
+}
+
+pub(crate) fn linked_available() -> bool {
+    linked_settlement().is_some()
+}
+
 #[derive(Clone, Copy)]
 struct MendingConfig {
     on: bool,
@@ -114,7 +125,6 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     configure();
     interaction::require_player_experience()?;
     interaction::require_player_experience_transaction()?;
-    player_transactions::require_archive_level_transfers()?;
     stacks::require_mending()?;
     moddedmc_api::tags::require()?;
     Ok(())
@@ -140,11 +150,12 @@ fn active_data(world: World<'_>, pos: Pos) -> Option<Compound> {
         return (view.position == pos).then_some(data);
     }
     let (_, _, bank, data) = tanks::menu::linked_upgrades(world, pos)?;
-    bank.is_primary().then_some(data)
+    (bank.is_primary() && linked_available()).then_some(data)
 }
 
 pub(crate) fn linked_changed(world: World<'_>, pos: Pos, data: Option<&Compound>) {
-    let active = data.is_some_and(|owned| pump_settings(owned).next().is_some());
+    let active =
+        data.is_some_and(|owned| pump_settings(owned).next().is_some()) && linked_available();
     update_active(world, pos, active);
 }
 
@@ -284,7 +295,8 @@ impl PumpSite<'_> {
             return tanks::plan_pump(self.world, self.pos, request, insert, granularity)
                 .map(|(plan, n)| (Charge::Local(plan), n));
         }
-        if !actor.may_build()
+        if !linked_available()
+            || !actor.may_build()
             || moddedmc_api::mobs::require().ok()?.game_mode(actor)? != 0
             || (!self.automatic && !crate::within_storage_reach(&actor.as_player()?, self.pos))
         {
@@ -338,10 +350,14 @@ impl Charge {
                     replacement_state: plan.cell.state,
                     replacement: Some(&plan.cell.nbt),
                 };
-                if player_transactions::require_archive_level_transfers()
-                    .ok()?
-                    .compare_points(world, actor, archive, Some(shell), expected, next)
-                {
+                if linked_settlement()?.compare_points(
+                    world,
+                    actor,
+                    archive,
+                    Some(shell),
+                    expected,
+                    next,
+                ) {
                     plan.bank.refresh(world);
                 }
             }
