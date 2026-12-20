@@ -40,9 +40,9 @@
     "fluids": {
       "path": "src/release_fluids.rs",
       "rules": {
-        "fluids-rules.json": "00973fb3349dce1f48f2c344f513d68e96c57a2aabbaa119f77efb90e2f76eb7"
+        "fluids-rules.json": "ccb97a75118bfacad758ddbb563b3952cc2ca4c823e11e0ef6d8f5f66cfe5b5c"
       },
-      "sha256": "899a7376ceab1e7f0f84a462c6d7afcfb302cae123e7b52942f360b0dc08c3af"
+      "sha256": "30917887e3d32800e2ca8705e89e955d05fe8d7fe4fd8245f5890884e65106cc"
     },
     "goal": {
       "path": "src/release_goals.rs",
