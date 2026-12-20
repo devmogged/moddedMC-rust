@@ -259,14 +259,27 @@ fn wait_for_server_ready(
     log: &Path,
     timeout: Duration,
     vanilla: bool,
-    _windows_client: bool,
+    windows_client: bool,
 ) -> Result<Vec<String>, String> {
+    const WORLD_OPEN_MISSING: &str =
+        "Could not open world content: The system cannot find the path specified. (os error 3)";
+    let mut world_open_missing = false;
     until_log(events, log, "server ready", timeout, |line| {
+        world_open_missing |=
+            windows_client && !vanilla && line.trim_end().ends_with(WORLD_OPEN_MISSING);
         if vanilla {
             line.contains("Done (") && line.contains("For help")
         } else {
             line.contains("Started server; took")
         }
+    })
+    .map_err(|mut error| {
+        if world_open_missing {
+            error.push_str(
+                "; the server reported a missing path while opening world content. If the run directory is deeply nested, retry with a shorter isolated --run-root.",
+            );
+        }
+        error
     })
 }
 
