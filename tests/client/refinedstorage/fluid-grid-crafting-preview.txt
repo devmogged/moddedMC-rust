@@ -138,6 +138,28 @@ client reconnect {"timeout_ms":60000}
 client wait_chunks
 cmd execute if block 2 150 0 minecraft:lava_cauldron if data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data block -1 150 0 refinedstorage_storage_block.fluids[0]
 expect ^Test passed$
+# A bound Wireless Grid over the same still-open external network pays its real
+# opening charge once; a cost preview adds no task and spends no second FE.
+cmd setblock -2 150 0 refinedstorage:wireless_transmitter[facing=east]
+cmd item replace entity TestClient hotbar.5 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":15L,WirelessMark:58}]
+client hotbar_select {"slot":5}
+client camera {"pos":[0.5,152,0.5],"yaw":0,"pitch":90}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client look_at {"pos":[0.5,158,-4.5]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: Craftable"}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client-step 12 screen_click {"dx":-72,"dy":-84,"button":0,"control":true}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1000 mB"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:barrier"}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,WirelessMark:58}}}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data block 1 150 0 refinedstorage_autocrafting.tasks[1] if data block 0 150 -2 Items[{Slot:0b,id:"minecraft:bucket",count:2}]
+expect ^Test passed$
 client assert_no_render_errors
 client disconnect
 stop
