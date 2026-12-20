@@ -412,11 +412,11 @@ pub(crate) fn present(
         },
         State::default(),
     ) {
-        native_screen::text_input(player, view, query, submit_search);
+        native_screen::text_input(player, view, query, submit_text);
     }
 }
 
-fn submit_search(world: World<'_>, context: &[u8], query: &str) {
+pub(super) fn submit_text(world: World<'_>, context: &[u8], query: &str) {
     let Ok(context) = context.try_into() else {
         return;
     };
@@ -427,12 +427,20 @@ fn submit_search(world: World<'_>, context: &[u8], query: &str) {
     let Some(session) = SESSIONS.lock().ok().and_then(|all| all.get(&id).cloned()) else {
         return;
     };
-    let Some(player_id) = session.manager_player else {
+    let Some(player_id) = session.text_player else {
         return;
     };
     let Ok(_guard) = OPERATIONS.try_lock() else {
         return;
     };
+    if session.request.is_some() {
+        api.entities.with_entity(world, player_id, |entity| {
+            if let Some(player) = entity.as_player() {
+                super::request::submit_amount(api, world, &player, &session, query);
+            }
+        });
+        return;
+    }
     if session.role != Role::AutocrafterManager
         || moddedmc_api::tick_count().saturating_sub(session.created) > SESSION_TTL
         || world.dimension_id() != Some(session.dimension.as_str())

@@ -114,7 +114,7 @@ pub fn valid(validity: Validity<'_>) -> bool {
                 session.site,
                 session.block,
                 &validity.player,
-            ) && (session.role != Role::Monitor
+            ) && ((session.role != Role::Monitor && session.request.is_none())
                 || super::security_manager::allowed(
                     api,
                     validity.world,

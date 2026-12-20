@@ -125,7 +125,26 @@ expect ^Test passed$
 client-step 10 slot_click {"slot":45,"button":0,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Autocrafting - 1000 mB"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+# 81,001 exact release droplets require two 1000-mB operations, not one.
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"1.00001235"}
+client-step 10 screen_click {"dx":58,"dy":-96,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 81001 droplets"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:barrier"}
+# The smallest supported request needs one actual whole recipe, never a free partial result.
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"0.00001235"}
+client-step 10 screen_click {"dx":58,"dy":-96,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1 droplet"}
 client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client screenshot {"name":"refined-one-droplet-craft-request"}
+cmd execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if block 2 150 0 minecraft:cauldron if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+expect ^Test passed$
 client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Fluid storage - page 1 / 1"}
