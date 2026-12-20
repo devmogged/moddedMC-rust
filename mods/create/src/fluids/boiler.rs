@@ -112,12 +112,12 @@ impl Boiler {
     }
 }
 
-const STEAM_ENGINE_CAPACITY: f32 = 1024.0;
 const MINIMUM_SPEED: i32 = 16;
 
 /// PoweredShaftBlockEntity's generated RPM and added capacity per RPM.
-pub(crate) fn shaft_output(efficiency: f32, direction: i32) -> (i32, f32) {
-    if efficiency <= 0.0 {
+pub(crate) fn shaft_output(efficiency: f32, direction: i32, capacity: f32) -> (i32, f32) {
+    let combined = efficiency * capacity;
+    if combined <= 0.0 {
         return (0, 0.0);
     }
     let modifier = if efficiency >= 1.0 {
@@ -126,8 +126,7 @@ pub(crate) fn shaft_output(efficiency: f32, direction: i32) -> (i32, f32) {
         1 + (efficiency * 4.0).floor().min(2.0) as i32
     };
     let speed = direction.signum() * MINIMUM_SPEED * modifier;
-    let capacity = efficiency * STEAM_ENGINE_CAPACITY / modifier as f32;
-    (speed, capacity)
+    (speed, combined / modifier as f32)
 }
 
 #[derive(Default, serde::Deserialize, serde::Serialize)]
@@ -339,7 +338,7 @@ impl Boilers {
             capacity: boiler.engine_efficiency(volume)
                 * MINIMUM_SPEED as f32
                 * boiler.actual_heat(size, water).max(boiler.engines) as f32
-                * STEAM_ENGINE_CAPACITY,
+                * crate::release_stress::STEAM_ENGINE_CAPACITY.value(),
         })
     }
     /// Live controller limits for the Boiler Status display source.
@@ -558,4 +557,18 @@ fn heat_below(world: World<'_>, owner: Pos, width: u8) -> (u32, bool) {
         }
     }
     (active, passive)
+}
+
+#[cfg(test)]
+mod steam_capacity_tests {
+    use super::shaft_output;
+
+    #[test]
+    fn released_capacity_scales_energy_not_the_boilers_physical_speed() {
+        assert_eq!(shaft_output(1.0, -1, 512.0), (-64, 128.0));
+        assert_eq!(shaft_output(0.5, 1, 512.0), (48, 256.0 / 3.0));
+        assert_eq!(shaft_output(0.125, -1, 512.0), (-16, 64.0));
+        assert_eq!(shaft_output(1.0, 1, 0.0), (0, 0.0));
+        assert_eq!(shaft_output(0.0, 1, 512.0), (0, 0.0));
+    }
 }

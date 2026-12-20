@@ -1,4 +1,5 @@
 {
+  "namespace": "create_new_age",
   "owner": "org/antarcticgardens/cna/CNABlocks",
   "source": "registered_constants",
   "blocks": [

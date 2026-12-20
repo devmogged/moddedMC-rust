@@ -1,4 +1,5 @@
 {
+  "namespace": "createaddition",
   "owner": "com/mrh0/createaddition/index/CABlocks",
   "source": "registered_settings",
   "blocks": [
