@@ -9,10 +9,8 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
-    block_ticks::{self, ScheduledBlock},
-    containers,
-    content::{EntitySnapshot, World},
+    Pos, RegistrationError, Registry, containers,
+    content::{ContentEvent, EntitySnapshot, LOADED, World},
     effects::{self, SOUND_BLOCKS},
     entities::{self, ENTITY_ALIVE, Entity},
     equipment,
@@ -43,9 +41,6 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         // loaded positions or charge a real item into their owned entity.
         return Ok(());
     }
-    block_ticks::require()
-        .map_err(missing)?
-        .register::<Crucible>(reg, ID)?;
     mob_ai::require_stateful_goals()
         .map_err(missing)?
         .add::<Cook>(
@@ -92,12 +87,6 @@ fn cue(world: World<'_>, pos: Pos) {
     }
 }
 
-fn schedule(world: World<'_>, pos: Pos) {
-    if let Ok(ticks) = block_ticks::require() {
-        ticks.schedule(world, pos, 1);
-    }
-}
-
 fn essence() -> Nbt {
     Nbt::from([
         ("id".into(), Value::String(ESSENCE.into())),
@@ -118,7 +107,7 @@ fn refresh(world: World<'_>, pos: Pos) -> Option<bool> {
     nbt.insert(MODE.into(), Value::Int(LEASE));
     let replacement = fastnbt::to_bytes(&nbt).ok()?;
     world.compare_entity(pos, &before, &replacement).then(|| {
-        schedule(world, pos);
+        watch(world, pos);
         if first {
             cue(world, pos);
         }
@@ -126,35 +115,41 @@ fn refresh(world: World<'_>, pos: Pos) -> Option<bool> {
     })
 }
 
-struct Crucible;
-
-// A vanilla scheduled tick wakes the position even after cold load. Transfer
-// authority itself belongs to the mod's existing serial content tick, rather
-// than the entity AI or scheduled-block callback.
+// Only active bowls are visited. Restored active bowls rejoin on their real
+// chunk-load event before a caster has to renew them. Both ground and bowl
+// writes belong to the existing owned serial content tick, not the mob's AI.
 type DueByDimension = HashMap<&'static str, HashSet<Pos>>;
 static DUE: Mutex<Option<DueByDimension>> = Mutex::new(None);
 static HAS_DUE: AtomicBool = AtomicBool::new(false);
 
-impl ScheduledBlock for Crucible {
-    const PLACED: Option<fn(World<'_>, Pos, u32)> = Some(Self::tick);
-
-    fn tick(world: World<'_>, pos: Pos, _: u32) {
-        let Some(dimension) = world.dimension_id() else {
-            return;
-        };
-        let mut worlds = DUE
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        worlds
-            .get_or_insert_with(HashMap::new)
-            .entry(dimension)
-            .or_default()
-            .insert(pos);
-        HAS_DUE.store(true, Ordering::Release);
-    }
+fn watch(world: World<'_>, pos: Pos) {
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let mut worlds = DUE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    worlds
+        .get_or_insert_with(HashMap::new)
+        .entry(dimension)
+        .or_default()
+        .insert(pos);
+    HAS_DUE.store(true, Ordering::Release);
 }
 
-pub(crate) fn tick(world: World<'_>) {
+pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    if !events.is_empty()
+        && let Some(state) = CONTENT.get().and_then(|content| content.state(ID))
+    {
+        for event in events
+            .iter()
+            .filter(|event| event.reason == LOADED && event.state == state)
+        {
+            if snapshot(world, event.position).is_some_and(|(_, nbt)| number(&nbt, MODE) > 0) {
+                watch(world, event.position);
+            }
+        }
+    }
     if !HAS_DUE.load(Ordering::Acquire) {
         return;
     }
@@ -204,7 +199,7 @@ fn step(world: World<'_>, pos: Pos) {
         world.compare_entity(pos, &before, &after);
     }
     if remaining > 1 {
-        schedule(world, pos);
+        watch(world, pos);
     }
 }
 

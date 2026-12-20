@@ -24,6 +24,10 @@ await-cmd 35 block data: [1-6]$ && data get block 18 150 0 FilledLevel
 await-cmd 5 entity data: \[B; 18b, 0b, 0b, 0b, -106b, 0b, 0b, 0b, 0b, 0b, 0b, 0b\]$ && data get entity @e[tag=released_crucible_cook,limit=1] data."alexscaves:licowitch_crucible"
 await-cmd 5 ^Test passed$ && execute if data block 10 150 0 ConvertingToBiome unless data block 10 150 0 WitchModeDuration
 await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[tag=crucible_wrong_item,nbt={Item:{id:"minecraft:gold_ingot",count:1}}]
+# Older physical save has a half-filled active bowl but no live caster or native timer.
+cmd setblock 27 150 0 alexscaves:conversion_crucible
+cmd data merge block 27 150 0 {WitchModeDuration:9,FilledLevel:2,WantStack:{id:"alexscaves:licowitch_radiant_essence",count:1}}
+await-cmd 5 ^Test passed$ && execute if data block 27 150 0 WitchModeDuration
 cmd save-all flush
 await 30 Saved the game
 bot quit
@@ -38,6 +42,8 @@ cmd forceload add 0 -16 47 15
 await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[tag=released_crucible_cook]
 await-cmd 5 entity data: \[B; 18b, 0b, 0b, 0b, -106b, 0b, 0b, 0b, 0b, 0b, 0b, 0b\]$ && data get entity @e[tag=released_crucible_cook,limit=1] data."alexscaves:licowitch_crucible"
 await-cmd 24 block data: [1-6]$ && data get block 18 150 0 FilledLevel
+await-cmd 8 ^Test passed$ && execute unless data block 27 150 0 WitchModeDuration
+await-cmd 4 block data: 0$ && data get block 27 150 0 FilledLevel
 cmd kill @e[tag=released_crucible_cook]
 await-cmd 6 ^Test passed$ && execute unless data block 18 150 0 WitchModeDuration
 await-cmd 5 block data: 0$ && data get block 18 150 0 FilledLevel
