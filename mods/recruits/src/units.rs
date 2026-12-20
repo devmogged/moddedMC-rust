@@ -957,46 +957,81 @@ fn food_remainder(item: &[u8]) -> Option<Option<(Vec<u8>, u32)>> {
     Some(Some((remainder, limit)))
 }
 
+type MealRemainder = Option<(Vec<u8>, u32)>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReservedMealBlocked {
+    FullSlots,
+    Unsupported,
+}
+
 fn consume_reserved(
     state: &Recruit,
     slot: usize,
-    remainder: Option<(Vec<u8>, u32)>,
-) -> Option<Recruit> {
+    remainder: MealRemainder,
+) -> Result<Recruit, ReservedMealBlocked> {
+    use ReservedMealBlocked::{FullSlots, Unsupported};
+
     let mut next = state.clone();
-    let item = next.food_reserve.get(slot)?;
-    let count = crate::model::stack_count(item)?;
+    let item = next.food_reserve.get(slot).ok_or(Unsupported)?;
+    let count = crate::model::stack_count(item).ok_or(Unsupported)?;
     if count == 1 {
-        crate::inventory::Reserve::Food.take(&mut next, slot)?;
+        crate::inventory::Reserve::Food
+            .take(&mut next, slot)
+            .ok_or(Unsupported)?;
     } else {
-        next.food_reserve[slot] = crate::model::with_stack_count(item, count - 1)?;
+        next.food_reserve[slot] =
+            crate::model::with_stack_count(item, count - 1).ok_or(Unsupported)?;
     }
-    if let Some((item, limit)) = remainder
-        && !next.stock_remainder(item, limit)
-    {
-        return None;
+
+    if let Some((item, limit)) = remainder {
+        let count = crate::model::stack_count(&item).ok_or(Unsupported)?;
+        if item.len() > crate::model::MAX_EQUIPMENT_ITEM_BYTES || count > limit || limit > 99 {
+            return Err(Unsupported);
+        }
+        let compact_full = next.remainder_slots_provably_full(&item, limit);
+        if !next.stock_remainder(item, limit) {
+            return Err(if compact_full { FullSlots } else { Unsupported });
+        }
     }
-    Some(next)
+    Ok(next)
+}
+
+fn prepare_reserved_meal(
+    state: &Recruit,
+    mut eligible: impl FnMut(&[u8]) -> Option<stacks::FoodInfo>,
+    mut remainder: impl FnMut(&[u8]) -> Option<MealRemainder>,
+) -> Option<(usize, stacks::FoodInfo, Recruit)> {
+    for (slot, item) in state.food_reserve.iter().enumerate() {
+        let Some(food) = eligible(item) else {
+            continue;
+        };
+        match consume_reserved(state, slot, remainder(item)?) {
+            Ok(next) => return Some((slot, food, next)),
+            Err(ReservedMealBlocked::FullSlots) => continue,
+            Err(ReservedMealBlocked::Unsupported) => return None,
+        }
+    }
+    None
 }
 
 /// Commit the selected food, its remainder and the needs update together.
 pub(crate) fn eat_reserved(mob: Entity<'_>, state: &mut Recruit) -> Option<f32> {
     use crate::shield::consumption::{self, Use};
     let inspection = stacks::require_inspection().ok()?;
-    let (slot, food) = state
-        .food_reserve
-        .iter()
-        .enumerate()
-        .find_map(|(slot, item)| {
+    let (slot, food, mut next) = prepare_reserved_meal(
+        state,
+        |item| {
             let id = item_id(item)?;
             if crate::config::food_blacklisted(&id) {
                 return None;
             }
             let food = inspection.food(item)?;
             (food.nutrition >= 0 && food.saturation.is_finite() && food.saturation >= 0.0)
-                .then_some((slot, food))
-        })?;
-    let remainder = food_remainder(&state.food_reserve[slot])?;
-    let mut next = consume_reserved(state, slot, remainder)?;
+                .then_some(food)
+        },
+        food_remainder,
+    )?;
     let item = &state.food_reserve[slot];
     if consumption::native_meal(state, item) {
         let dose = crate::model::with_stack_count(item, 1)?;
@@ -3096,5 +3131,113 @@ mod restoration_tests {
         assert!(canonical_stack_image(&trailing).is_none());
         stack.insert("extra".into(), Value::Long(42));
         assert!(canonical_stack_image(&fastnbt::to_bytes(&stack).unwrap()).is_none());
+    }
+}
+
+#[cfg(test)]
+mod reserved_meal_tests {
+    use super::*;
+
+    fn stack(id: &str, count: i32) -> Vec<u8> {
+        fastnbt::to_bytes(&Nbt::from([
+            ("id".into(), Value::String(id.into())),
+            ("count".into(), Value::Int(count)),
+        ]))
+        .unwrap()
+    }
+
+    fn full_reserve() -> Recruit {
+        let mut state = Recruit::new(Class::Recruit, [0.; 3]);
+        state.food_reserve = vec![stack("minecraft:apple", 2), stack("minecraft:bread", 1)];
+        state.spare_equipment = vec![stack("minecraft:stick", 1); 7];
+        state.equipment[1] = Some(stack("minecraft:shield", 1));
+        state
+    }
+
+    fn eligible(_: &[u8]) -> Option<stacks::FoodInfo> {
+        Some(stacks::FoodInfo {
+            nutrition: 4,
+            saturation: 1.,
+            always_edible: false,
+        })
+    }
+
+    #[test]
+    fn full_reserve_can_prepare_later_food_without_costing_blocked_first_food() {
+        let state = full_reserve();
+        let first = state.food_reserve[0].clone();
+        let remainder = stack("minecraft:bowl", 1);
+        let before = state.clone();
+
+        assert_eq!(
+            consume_reserved(&state, 0, Some((remainder.clone(), 64))),
+            Err(ReservedMealBlocked::FullSlots)
+        );
+        let (slot, _, prepared) = prepare_reserved_meal(&state, eligible, |item| {
+            Some((item == first.as_slice()).then(|| (remainder.clone(), 64)))
+        })
+        .unwrap();
+
+        assert_eq!(slot, 1);
+        assert_eq!(prepared.food_reserve, [first]);
+        assert_eq!(prepared.spare_equipment, before.spare_equipment);
+        assert_eq!(prepared.equipment, before.equipment);
+        assert_eq!(state, before);
+    }
+
+    #[test]
+    fn packed_capacity_only_applies_to_proven_compact_reserve() {
+        let mut state = full_reserve();
+        let bowl = stack("minecraft:bowl", 1);
+        assert!(state.remainder_slots_provably_full(&bowl, 64));
+        state.spare_equipment[0] = bowl.clone();
+        assert!(!state.remainder_slots_provably_full(&bowl, 64));
+        state.spare_equipment[0] = stack("minecraft:bowl", 64);
+        assert!(state.remainder_slots_provably_full(&bowl, 64));
+        state.reserve_layout = Some([1, 1, 2, 2, 2, 2, 2, 2, 2]);
+        assert!(!state.remainder_slots_provably_full(&bowl, 64));
+    }
+
+    #[test]
+    fn full_reserve_keeps_first_meal_if_its_remainder_can_merge() {
+        let mut state = full_reserve();
+        let bowl = stack("minecraft:bowl", 1);
+        state.spare_equipment[2] = bowl.clone();
+        let before = state.clone();
+        assert!(!state.remainder_slots_provably_full(&bowl, 64));
+        let (slot, _, prepared) = prepare_reserved_meal(&state, eligible, |_| {
+            Some(Some((bowl.clone(), 64)))
+        })
+        .unwrap();
+
+        assert_eq!(slot, 0);
+        assert_eq!(crate::model::stack_count(&prepared.food_reserve[0]), Some(1));
+        assert_eq!(prepared.food_reserve[1], before.food_reserve[1]);
+        assert_eq!(prepared.spare_equipment.len(), 7);
+        assert_eq!(crate::model::stack_count(&prepared.spare_equipment[2]), Some(2));
+        assert_eq!(prepared.equipment, before.equipment);
+        assert_eq!(state, before);
+    }
+
+    #[test]
+    fn unsupported_remainder_does_not_consider_later_food() {
+        let state = full_reserve();
+        let before = state.clone();
+        let mut attempted = 0;
+        let result = prepare_reserved_meal(&state, eligible, |_| {
+            attempted += 1;
+            None
+        });
+        assert!(result.is_none());
+        assert_eq!(attempted, 1);
+
+        let mut attempted = 0;
+        let result = prepare_reserved_meal(&state, eligible, |_| {
+            attempted += 1;
+            Some(Some((stack("minecraft:bowl", 2), 1)))
+        });
+        assert!(result.is_none());
+        assert_eq!(attempted, 1);
+        assert_eq!(state, before);
     }
 }

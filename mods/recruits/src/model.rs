@@ -1064,6 +1064,32 @@ impl Recruit {
         crate::inventory::Reserve::Supply.insert(self, item)
     }
 
+    /// A meal may try a later food only when the compact reserve has no
+    /// free slot and cannot merge this valid remainder without another slot.
+    pub(crate) fn remainder_slots_provably_full(&self, item: &[u8], limit: u32) -> bool {
+        let Some(count) = stack_count(item) else {
+            return false;
+        };
+        if self.reserve_layout.is_some()
+            || self.food_reserve.len() + self.spare_equipment.len() != 9
+        {
+            return false;
+        }
+        for existing in &self.spare_equipment {
+            let Some(existing_count) = stack_count(existing) else {
+                return false;
+            };
+            if same_stack_components(existing, item)
+                && existing_count
+                    .checked_add(count)
+                    .is_none_or(|total| total <= limit)
+            {
+                return false;
+            }
+        }
+        true
+    }
+
     /// Store a consumption remainder in the existing general reserve. The
     /// caller publishes the cloned record only after the whole item fits.
     pub(crate) fn stock_remainder(&mut self, item: Vec<u8>, limit: u32) -> bool {
