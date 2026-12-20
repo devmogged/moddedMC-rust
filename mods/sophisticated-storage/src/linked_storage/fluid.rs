@@ -61,8 +61,10 @@ pub(crate) fn use_tank(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         Gesture::FluidLink
     } else if !marked {
         return None;
-    } else if id.is_some_and(tanks::is_link_bucket) {
-        Gesture::FluidBucket
+    } else if id.is_some_and(tanks::is_link_bucket)
+        || item.as_ref().is_some_and(tanks::held::transfer_mode)
+    {
+        Gesture::FluidContainer
     } else {
         return Some(BlockUseResult::Consume);
     };
@@ -155,13 +157,17 @@ pub(super) fn apply(
             marker.write_key(&mut shell, FLUID)?;
             (marker, pay(&hand, kind, marker.group, WIRE)?)
         }
-        Gesture::FluidBucket => {
+        Gesture::FluidContainer => {
             let marker = existing?;
             let bank = archive.banks.get_mut(&marker.group)?;
             if bank.endpoints.get(&marker.member)? != &here {
                 return None;
             }
-            let quote = tanks::linked_bucket(&bank.data, &hand)?;
+            let quote = if tanks::held::transfer_mode(&hand) {
+                tanks::held::linked_transfer(&bank.data, &hand)?
+            } else {
+                tanks::linked_bucket(&bank.data, &hand)?
+            };
             effect = Some((quote.fluid, quote.insert));
             let next = quote.item;
             bank.data = quote.data;

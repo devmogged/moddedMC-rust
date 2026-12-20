@@ -114,7 +114,7 @@ impl CarriedPlacement {
 #[derive(Clone, Copy)]
 enum Gesture {
     FluidLink,
-    FluidBucket,
+    FluidContainer,
     Linker,
     Tier,
     ControllerTier,
@@ -1132,7 +1132,10 @@ pub(crate) fn tick(world: World<'_>) {
                 let gesture = request.gesture;
                 let completed = establish(world, actor, request).is_some();
                 let message = match (gesture, completed) {
-                    (Gesture::Limited(_) | Gesture::ControllerTier | Gesture::FluidBucket, _) => {
+                    (
+                        Gesture::Limited(_) | Gesture::ControllerTier | Gesture::FluidContainer,
+                        _,
+                    ) => {
                         continue;
                     }
                     (Gesture::FluidLink, true) => "Tank link updated.",
@@ -1232,7 +1235,7 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
     let hand_now = actor
         .player_inventory_stack(u32::from(slot))
         .unwrap_or_default();
-    if matches!(gesture, Gesture::FluidLink | Gesture::FluidBucket) {
+    if matches!(gesture, Gesture::FluidLink | Gesture::FluidContainer) {
         return fluid::apply(
             world,
             actor,

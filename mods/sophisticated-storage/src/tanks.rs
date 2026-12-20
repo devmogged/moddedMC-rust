@@ -973,14 +973,14 @@ pub(crate) fn linkable(
     tank.encode()
 }
 
-pub(crate) struct LinkedBucket {
+pub(crate) struct LinkedFluidTransfer {
     pub data: Vec<u8>,
     pub item: Vec<u8>,
     pub fluid: String,
     pub insert: bool,
 }
 
-pub(crate) fn linked_bucket(data: &[u8], hand: &Compound) -> Option<LinkedBucket> {
+pub(crate) fn linked_bucket(data: &[u8], hand: &Compound) -> Option<LinkedFluidTransfer> {
     let mut tank = Tank::read(data)?;
     let id = crate::filters::item_id(hand)?;
     let reg = fluid_world::require_registration().ok()?;
@@ -996,7 +996,7 @@ pub(crate) fn linked_bucket(data: &[u8], hand: &Compound) -> Option<LinkedBucket
     if tank.exchange(&fluid, BUCKET, insert) != BUCKET {
         return None;
     }
-    Some(LinkedBucket {
+    Some(LinkedFluidTransfer {
         data: tank.encode()?,
         item: next,
         fluid,
