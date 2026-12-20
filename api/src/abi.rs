@@ -1150,6 +1150,29 @@ pub struct StackInteractionsV1 {
         unsafe extern "C" fn(Reg, Str, StackInteractionFn, StackInteractionEventFn) -> i32,
 }
 
+/// Pure archive-backed item proposal for one genuine secondary click on ordinary player storage.
+/// Inputs are the server's canonical cursor/slot and the exact archive of the registrar.
+/// Return 0 to defer to vanilla, 1 to refuse without change, or 2 after one successful emit.
+pub type InventoryArchiveClickFn = unsafe extern "C" fn(
+    Str,
+    u32,
+    Str,
+    Str,
+    bool,
+    bool,
+    Str,
+    *mut c_void,
+    InventoryArchiveEmitFn,
+) -> u8;
+pub type InventoryArchiveEmitFn = unsafe extern "C" fn(*mut c_void, Str, Str, Str) -> bool;
+
+/// Registers an ordinary player-inventory proposal against an item and archive owned by the same module.
+#[repr(C)]
+pub struct StackInteractionsV2 {
+    pub v1: StackInteractionsV1,
+    pub register_archive: unsafe extern "C" fn(Reg, Str, u64, InventoryArchiveClickFn) -> i32,
+}
+
 #[test]
 fn stack_interactions_v1_layout() {
     assert_eq!(std::mem::offset_of!(StackInteractionsV1, size), 0);
@@ -12613,6 +12636,29 @@ pub struct NativeScreenV2 {
         *const NativeScreenTexture,
     ) -> u64,
 }
+
+/// Screen-local diagram. Each root uses zero as parent; child indices are
+/// one-based references to a preceding node. Counts are display only.
+#[repr(C)]
+pub struct ScreenTreeNode {
+    pub parent: u16,
+    pub stack: Str,
+    pub needed: u64,
+    pub available: u64,
+    pub to_craft: u64,
+    pub missing: u64,
+}
+
+/// Optional read-only tree attachment to an existing managed presentation.
+/// Empty clears the graph. It has no input, inventory or action callback.
+#[repr(C)]
+pub struct NativeScreenV3 {
+    pub v2: NativeScreenV2,
+    pub tree_available: unsafe extern "C" fn(PlayerRef) -> bool,
+    pub tree: unsafe extern "C" fn(PlayerRef, u64, u64, u64, *const ScreenTreeNode, usize) -> bool,
+}
+
+pub const MAX_SCREEN_TREE_NODES: usize = 2048;
 
 pub const CLIENT_PRESENTATION: &str = "moddedmc:client_presentation";
 

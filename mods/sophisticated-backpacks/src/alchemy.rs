@@ -454,17 +454,8 @@ impl ConsumableFilter {
                 Some(matching.should_apply(effects, &active_effects(host, entity, effects)?))
             }
             ConsumeEffect::Clear | ConsumeEffect::WorldAction => Some(true),
-            ConsumeEffect::RemoveTag(tag) => Some(host.effects.active_effects(entity)?.iter().any(
-                |(_, effect)| host.effects.status_effect_in_tag(entity, effect, tag) == Some(true),
-            )),
-            ConsumeEffect::Remove(ids) => {
-                let active = host.effects.active_effects(entity)?;
-                let present = |id: &String| active.iter().any(|(_, effect)| effect == id);
-                Some(if matching.all {
-                    ids.iter().all(present)
-                } else {
-                    ids.iter().any(present)
-                })
+            ConsumeEffect::Remove(_) | ConsumeEffect::RemoveTag(_) => {
+                sophisticated_consumable_data::removal_applies(&self.0, entity, matching.all)
             }
         }
     }

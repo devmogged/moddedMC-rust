@@ -14,5 +14,26 @@
       "missing": "zero",
       "name": "heat"
     }
+  },
+  "profiles": {
+    "energiser": {
+      "owner": "org/antarcticgardens/cna/content/energising/EnergiserBlockEntity",
+      "read": [
+        "read",
+        "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;Z)V"
+      ],
+      "write": [
+        "write",
+        "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;Z)V"
+      ],
+      "map": "HashMap",
+      "scalar_codec": "J",
+      "fields": {
+        "measure": {
+          "name": "charge",
+          "missing": "zero"
+        }
+      }
+    }
   }
 }

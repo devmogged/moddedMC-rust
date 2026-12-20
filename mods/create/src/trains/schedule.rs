@@ -1963,7 +1963,7 @@ impl Route {
             } else {
                 edge.length()
             };
-            if edge.turn.is_some() {
+            if edge.turn.as_ref().is_some_and(|turn| turn.slows_navigation) {
                 next_turn = next_turn.min(travelled);
             }
             for &(_, buffer_edge, buffer_offset) in buffers {

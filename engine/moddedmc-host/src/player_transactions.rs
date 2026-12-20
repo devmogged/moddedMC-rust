@@ -748,6 +748,52 @@ struct ArchiveCommit {
     experience_notification: Option<(i32, i32)>,
 }
 
+pub struct ArchivePair {
+    pub key: String,
+    pub before: Option<Vec<u8>>,
+    pub after: Vec<u8>,
+    pub cursor: ItemStack,
+    pub slot: ItemStack,
+}
+
+/// The fork lends the actual, checked ordinary inventory gesture with its cursor/save locked.
+/// Use the same player+archive decision and cold recovery as the other paid inventory moves.
+pub fn settle_secondary_pair(
+    player: &Player,
+    press: &mut pumpkin_core::entity::player::secondary_inventory::SecondaryInventoryPress<
+        '_,
+        '_,
+        '_,
+    >,
+    pair: ArchivePair,
+) -> bool {
+    let cursor = Some((press.cursor.clone(), pair.cursor));
+    let slots = [Edit::new(
+        press.physical_slot,
+        press.clicked.clone(),
+        pair.slot,
+    )];
+    commit_archive_items(
+        &player.world(),
+        player,
+        press.save,
+        press.cursor,
+        pair.key,
+        pair.before,
+        pair.after,
+        &slots,
+        None,
+        None,
+        press.selection,
+        cursor,
+        None,
+        None,
+        Vec::new(),
+        None,
+    )
+    .is_some()
+}
+
 fn archive_player_transfer(
     key: String,
     expected: Option<Vec<u8>>,

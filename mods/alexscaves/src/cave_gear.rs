@@ -68,7 +68,7 @@ const GEAR: &[Gear] = &[
     Gear::new("quarry_smasher", "Quarry Smasher", 1),
     Gear::new("seeking_arrow", "Seeking Arrow", 64),
     Gear::new("galena_gauntlet", "Galena Gauntlet", 1)
-        .durable(400, Some(1), Some("#alexscaves:repair_galena_gauntlet"))
+        .durable(400, Some(1), Some(crate::release_repair::GALENA_GAUNTLET))
         .rarity("uncommon"),
     Gear::new("resistor_shield", "Resistor Shield", 1)
         .durable(1000, Some(1), Some("#alexscaves:repair_resistor_shield"))
@@ -77,7 +77,7 @@ const GEAR: &[Gear] = &[
         .durable(
             released::PRIMITIVE_CLUB as i32,
             Some(1),
-            Some("#alexscaves:repair_primitive_club"),
+            Some(crate::release_repair::PRIMITIVE_CLUB),
         )
         .melee(8.0, -3.75)
         .model("primitive_club_inventory"),
@@ -114,7 +114,7 @@ const GEAR: &[Gear] = &[
         .melee(2.0, -2.4)
         .rarity("uncommon"),
     Gear::new("desolate_dagger", "Desolate Dagger", 1)
-        .durable(1561, Some(10), Some("#alexscaves:repair_desolate_dagger"))
+        .durable(1561, Some(10), Some(crate::release_repair::DESOLATE_DAGGER))
         .melee(3.0, -2.0)
         .rarity("dark_red"),
     Gear::new("burrowing_arrow", "Burrowing Arrow", 64),
@@ -136,6 +136,7 @@ const GEAR: &[Gear] = &[
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let defaults = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let anvil = moddedmc_api::anvil::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for item in GEAR {
         let id = format!("alexscaves:{}", item.path);
         let mut components = HashMap::from([("minecraft:max_stack_size", Value::Int(item.stack))]);
@@ -146,7 +147,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if let Some(enchantment) = item.enchantment {
             components.insert("minecraft:enchantable", nbt!({"value": enchantment}));
         }
-        if let Some(repair) = item.repair {
+        if let Some(repair) = item.repair
+            && !anvil.defer_mod_material(registry, &id, repair)?
+        {
             components.insert("minecraft:repairable", nbt!({"items": repair}));
         }
         if matches!(item.rarity, "dark_red" | "#ff8acd") {

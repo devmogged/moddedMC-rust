@@ -199,6 +199,18 @@ pub struct ReleasedFinisher {
     pub kind: FinisherKind,
 }
 
+/// Match an original exact item or a live item tag. A generated static item is
+/// never expanded through a synthetic replacement tag.
+pub fn matches_item_selector(
+    selector: &str,
+    item: &str,
+    in_tag: impl FnOnce(&str, &str) -> bool,
+) -> bool {
+    selector
+        .strip_prefix('#')
+        .map_or_else(|| selector == item, |tag| in_tag(tag, item))
+}
+
 impl ReleasedFinisher {
     pub const fn new(
         recipe: &'static str,
@@ -216,11 +228,9 @@ impl ReleasedFinisher {
 
     /// Match only the actual released primary item or live tag; never infer from the output ID.
     pub fn accepts(self, item: &str, mut in_tag: impl FnMut(&str, &str) -> bool) -> bool {
-        self.sources.iter().any(|&source| {
-            source
-                .strip_prefix('#')
-                .map_or_else(|| source == item, |tag| in_tag(tag, item))
-        })
+        self.sources
+            .iter()
+            .any(|source| matches_item_selector(source, item, &mut in_tag))
     }
 }
 

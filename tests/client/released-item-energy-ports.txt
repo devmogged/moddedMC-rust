@@ -1,0 +1,74 @@
+# Three physical depots: two original item-energy consumers, two ordinary Controller colors and a full control.
+seed 446
+area 0 147 0 16 156 10
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill 0 149 0 16 149 9 minecraft:smooth_stone
+cmd fill 0 150 0 16 155 9 minecraft:air
+cmd setblock 4 150 4 create:depot
+cmd setblock 4 152 4 createaddition:tesla_coil[facing=up,powered=false]
+cmd setblock 8 150 4 create:depot
+cmd setblock 8 152 4 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 12 150 4 create:depot
+cmd setblock 12 152 4 createaddition:tesla_coil[facing=up,powered=false]
+cmd setblock 7 152 4 create:creative_motor[facing=east]
+tick 20
+cmd kinetics 7 152 4 128
+cmd data merge block 4 152 4 {energy:70}
+cmd data merge block 8 152 4 {Energy:90L}
+cmd data merge block 12 152 4 {energy:80}
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 4.5 150 2.5
+cmd summon minecraft:item 4.5 151.5 4.5 {Item:{id:"refinedstorage:red_controller",count:1,components:{"minecraft:custom_data":{Survey:31},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:997L,Field:32}}},PickupDelay:32767s}
+cmd summon minecraft:item 8.5 151.5 4.5 {Item:{id:"refinedstorage:blue_controller",count:1,components:{"minecraft:custom_data":{Survey:41},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:971L,Field:42}}},PickupDelay:32767s}
+cmd summon minecraft:item 12.5 151.5 4.5 {Item:{id:"refinedstorage:controller",count:1,components:{"minecraft:custom_data":{Survey:51},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:1000L,Field:52}}},PickupDelay:32767s}
+tick 100
+cmd execute if data block 4 150 4 {HeldItem:{Item:{id:"refinedstorage:red_controller",count:1,components:{"minecraft:custom_data":{Survey:31},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:1000L,Field:32}}}}}
+expect ^Test passed
+cmd execute if data block 8 150 4 {HeldItem:{Item:{id:"refinedstorage:blue_controller",count:1,components:{"minecraft:custom_data":{Survey:41},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:1000L,Field:42}}}}}
+expect ^Test passed
+cmd execute if data block 12 150 4 {HeldItem:{Item:{id:"refinedstorage:controller",count:1,components:{"minecraft:custom_data":{Survey:51},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:1000L,Field:52}}}}}
+expect ^Test passed
+cmd execute if data block 4 152 4 {energy:67}
+expect ^Test passed
+cmd execute if data block 8 152 4 {Energy:61L}
+expect ^Test passed
+cmd execute if data block 12 152 4 {energy:80}
+expect ^Test passed
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,150.75,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 8 use {"ticks":1}
+tick 10
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:red_controller",count:1,components:{"minecraft:custom_data":{Survey:31},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:1000L,Field:32}}}] unless data block 4 150 4 HeldItem.Item.id
+expect ^Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 4.5 150 2.5
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,149.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,2]}
+client-step 8 use {"ticks":1}
+tick 10
+cmd execute if block 5 150 2 refinedstorage:red_controller if data block 5 150 2 {stored:1000L} unless data entity TestClient Inventory[{id:"refinedstorage:red_controller"}]
+expect ^Test passed
+cmd execute if data block 8 150 4 {HeldItem:{Item:{id:"refinedstorage:blue_controller",count:1,components:{"minecraft:custom_data":{Survey:41},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:1000L,Field:42}}}}}
+expect ^Test passed
+cmd execute if data block 12 150 4 {HeldItem:{Item:{id:"refinedstorage:controller",count:1,components:{"minecraft:custom_data":{Survey:51},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:1000L,Field:52}}}}}
+expect ^Test passed
+cmd execute if data block 4 152 4 {energy:67}
+expect ^Test passed
+cmd execute if data block 8 152 4 {Energy:61L}
+expect ^Test passed
+cmd execute if data block 12 152 4 {energy:80}
+expect ^Test passed
+client assert_no_render_errors
+stop

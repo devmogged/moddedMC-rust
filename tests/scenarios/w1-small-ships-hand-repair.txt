@@ -1,5 +1,6 @@
 # Field hull repair consumes exactly one of each required material.
 mods target\mods\small-ships.mmc
+datapack tests/fixtures/release-repair-materials repair-materials
 start
 botstart captain
 await 15 \[bot\] joined as captain
@@ -37,14 +38,14 @@ await 15 \[bot\] expect inventory ok slot 36 oak_boat 1
 bot look 0 35
 bot use-item main
 await-cmd 15 No items were found on player captain && clear captain smallships:oak_galley 0
-wait 1
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1025.5,y=299.99,z=1024.3,distance=..1,limit=1]
 bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 1 count 1
 await 15 \[bot\] expect entity ok
 bot expect slot 36 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 36 air 0
 cmd tp captain 1025.5 300.1 1023.5
 await 15 \[bot\] teleported to .*1025\.5.*300\.1.*1023\.5
-# A galley at half HP needs a plank and the iron nugget,.
+# A galley at half HP needs a plank and the iron nugget.
 cmd damage @e[type=minecraft:interaction,x=1025.5,y=299.99,z=1024.3,distance=..1,limit=1] 100 minecraft:generic
 await 15 Applied 100
 cmd item replace entity captain hotbar.0 with minecraft:iron_nugget 2
@@ -66,6 +67,16 @@ wait 1
 bot input none
 await-cmd 15 Found 1 matching item && clear captain minecraft:iron_nugget 0
 await-cmd 15 Found 1 matching item && clear captain minecraft:oak_planks 0
+# The same trade takes a newly tagged supply, not just built-in timber.
+cmd item replace entity captain hotbar.1 with minecraft:feather[minecraft:custom_data={RepairSupply:912}] 2
+await-cmd 12 Found 2 matching item && clear captain #minecraft:planks 0
+bot input sneak
+wait 1
+bot use-entity interaction 1025.5 299.99 1024.3 main
+wait 1
+bot input none
+await-cmd 15 No items were found && clear captain minecraft:iron_nugget 0
+await-cmd 15 Found 1 matching item && clear captain minecraft:feather[minecraft:custom_data={RepairSupply:912}] 0
 bot quit
 reject (?i)\[bot\] error:|panicked
 stop

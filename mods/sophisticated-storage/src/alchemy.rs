@@ -380,8 +380,10 @@ fn consumable_default(effect: &ConsumeEffect) -> Option<Condition> {
                 .map_or(Condition::Never, |effect| Condition::for_effect(&effect.id)),
         ),
         ConsumeEffect::Clear | ConsumeEffect::Remove(_) => Some(Condition::NegativeEffect),
-        // The placed editor still needs exact full holder-set admission for tags.
-        ConsumeEffect::RemoveTag(_) | ConsumeEffect::WorldAction => None,
+        ConsumeEffect::RemoveTag(tag) => sophisticated_consumable_data::removal_tag_values(tag)
+            .is_some_and(|ids| !ids.is_empty())
+            .then_some(Condition::NegativeEffect),
+        ConsumeEffect::WorldAction => None,
     }
 }
 
@@ -395,15 +397,11 @@ fn consumable_target(effect: &ConsumeEffect, entity: Entity<'_>, matching: Effec
                 .is_some_and(|active| !matching.amplifier || active.amplifier >= wanted.amplifier)
         }),
         ConsumeEffect::Clear => true,
-        ConsumeEffect::Remove(ids) => host.active_effects(entity).is_some_and(|active| {
-            let has = |id: &String| active.iter().any(|(_, key)| key == id);
-            if matching.all {
-                ids.iter().all(has)
-            } else {
-                ids.iter().any(has)
-            }
-        }),
-        ConsumeEffect::RemoveTag(_) | ConsumeEffect::WorldAction => false,
+        ConsumeEffect::Remove(_) | ConsumeEffect::RemoveTag(_) => {
+            sophisticated_consumable_data::removal_applies(effect, entity, matching.all)
+                == Some(true)
+        }
+        ConsumeEffect::WorldAction => false,
     }
 }
 
