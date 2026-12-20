@@ -187,21 +187,9 @@ impl Process {
         &self,
         label: &str,
         timeout: Duration,
-        mut done: impl FnMut(&str) -> bool,
+        done: impl FnMut(&str) -> bool,
     ) -> Result<Vec<String>, String> {
-        let deadline = Instant::now() + timeout;
-        let mut lines = Vec::new();
-        loop {
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            let line = self
-                .events
-                .recv_timeout(remaining)
-                .map_err(|e| format!("waiting for {label} in {}: {e}", self.log.display()))?;
-            if done(&line) {
-                return Ok(lines);
-            }
-            lines.push(line);
-        }
+        until_log(&self.events, &self.log, label, timeout, done)
     }
 
     fn finish(&mut self) -> Result<(), String> {
@@ -243,6 +231,43 @@ impl Drop for Process {
         // Windows descendants can retain a redirected pipe after a forced kill.
         // Only join the reader on the bounded, graceful shutdown path.
     }
+}
+
+fn until_log(
+    events: &Receiver<String>,
+    log: &Path,
+    label: &str,
+    timeout: Duration,
+    mut done: impl FnMut(&str) -> bool,
+) -> Result<Vec<String>, String> {
+    let deadline = Instant::now() + timeout;
+    let mut lines = Vec::new();
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let line = events
+            .recv_timeout(remaining)
+            .map_err(|e| format!("waiting for {label} in {}: {e}", log.display()))?;
+        if done(&line) {
+            return Ok(lines);
+        }
+        lines.push(line);
+    }
+}
+
+fn wait_for_server_ready(
+    events: &Receiver<String>,
+    log: &Path,
+    timeout: Duration,
+    vanilla: bool,
+    _windows_client: bool,
+) -> Result<Vec<String>, String> {
+    until_log(events, log, "server ready", timeout, |line| {
+        if vanilla {
+            line.contains("Done (") && line.contains("For help")
+        } else {
+            line.contains("Started server; took")
+        }
+    })
 }
 
 #[cfg(windows)]
@@ -410,14 +435,13 @@ impl Server {
             history: Vec::new(),
             expect_cursor: 0,
         };
-        let vanilla = server.vanilla;
-        server.history = server.process.until("server ready", boot_timeout, |line| {
-            if vanilla {
-                line.contains("Done (") && line.contains("For help")
-            } else {
-                line.contains("Started server; took")
-            }
-        })?;
+        server.history = wait_for_server_ready(
+            &server.process.events,
+            &server.process.log,
+            boot_timeout,
+            server.vanilla,
+            cfg!(windows) && isolated_client,
+        )?;
         let version_line =
             advertised_java.map(|version| format!("Starting minecraft server version {version}"));
         if !server.history.iter().any(|line| {
@@ -797,7 +821,51 @@ fn upper_first(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{feedback, uses_legacy_console};
+    use super::{feedback, uses_legacy_console, wait_for_server_ready};
+    use std::{path::Path, sync::mpsc, time::Duration};
+
+    #[test]
+    fn startup_failure_suggests_a_shorter_root_only_for_windows_content_open() {
+        let world_open = concat!(
+            "07:42:03 ERROR Could not open world content: ",
+            "The system cannot find the path specified. (os error 3)"
+        );
+        let run = |lines: &[&str], vanilla, windows_client| {
+            let (send, events) = mpsc::channel();
+            for line in lines {
+                send.send((*line).into()).unwrap();
+            }
+            drop(send);
+            wait_for_server_ready(
+                &events,
+                Path::new("console.log"),
+                Duration::ZERO,
+                vanilla,
+                windows_client,
+            )
+        };
+        let generic = run(&["registering content"], false, true).unwrap_err();
+        assert!(generic.starts_with("waiting for server ready in console.log:"));
+        let diagnostic = run(&["registering content", world_open], false, true).unwrap_err();
+        assert!(diagnostic.starts_with(&generic));
+        assert!(diagnostic.ends_with("retry with a shorter isolated --run-root."));
+        assert_eq!(run(&[world_open], false, false).unwrap_err(), generic);
+        assert_eq!(run(&[world_open], true, true).unwrap_err(), generic);
+        assert_eq!(
+            run(&["ERROR opening another file (os error 3)"], false, true).unwrap_err(),
+            generic
+        );
+        assert_eq!(
+            run(
+                &["ERROR Could not open world content: denied (os error 5)"],
+                false,
+                true,
+            )
+            .unwrap_err(),
+            generic
+        );
+        assert!(run(&[world_open, "Started server; took 1s"], false, true).is_ok());
+    }
 
     #[test]
     fn neoforge_26_1_fence_comes_from_the_server_logger() {
