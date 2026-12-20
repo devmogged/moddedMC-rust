@@ -598,11 +598,36 @@ struct FluidDestination<'a> {
 
 /// Seed the source's native flowing family in the same chunk as its saved
 /// postimage. The family-specific delay and deduplication also apply on replay.
-fn seed_source_tick(world: &World, position: BlockPos, chunk: &SyncChunk, after: BlockStateId) {
+fn fluid_transition(target: &Target, before: BlockStateId, after: BlockStateId) -> Option<bool> {
+    match target {
+        Target::FluidCell { .. } => {
+            Some(crate::fluid_world::admitted_machine_source(before, after))
+        }
+        Target::BucketCell { .. } => {
+            Some(crate::fluid_world::archive_bucket::admitted(before, after))
+        }
+        _ => None,
+    }
+}
+
+fn seed_transition_tick(
+    world: &World,
+    position: BlockPos,
+    chunk: &SyncChunk,
+    before: BlockStateId,
+    after: BlockStateId,
+) {
+    // Ordinary pickup of a plain source does not schedule an empty fluid. A
+    // drained slab schedules the same native water tick as the vanilla bucket.
+    if after == BlockStateId::AIR {
+        return;
+    }
     let (source, _) = pumpkin_data::fluid::Fluid::fluid_state_of(after);
     // Native LiquidBlockContainer.placeLiquid schedules water itself after
     // five ticks. A plain source seeds its dimension-specific flowing family.
-    let (fluid, delay) = if after.is_waterlogged() {
+    let (fluid, delay) = if after.is_waterlogged()
+        || (before.is_waterlogged() && before.to_block() == after.to_block())
+    {
         (&pumpkin_data::fluid::Fluid::WATER, 5)
     } else {
         let fluid = source.to_flowing();
@@ -774,6 +799,39 @@ pub fn decode_break_output_removal(edit: &abi::OutputCellEdit) -> Option<CellSet
     decode_custom_removal(edit, true)
 }
 
+/// Only a registered sibling of the same exact block kind may survive a split.
+pub fn decode_break_survivor(
+    edit: &abi::OutputCellEdit,
+    clicked: BlockStateId,
+) -> Option<CellSettlement> {
+    let before = BlockStateId::from_runtime_id(edit.state)?;
+    let after = BlockStateId::from_runtime_id(edit.replacement_state)?;
+    if before.is_vanilla()
+        || before.to_block().id != clicked.to_block().id
+        || after.to_block().id != clicked.to_block().id
+        || edit.incarnation == 0
+        || edit.expected.len == 0
+        || edit.replacement.len == 0
+    {
+        return None;
+    }
+    decode_cell(edit, before, after)
+}
+
+/// Fast check before using the destruction context for a loot roll. The final
+/// settlement repeats the comparison for every participant under one fence.
+pub fn break_preimages_match(world: &World, cells: &[CellSettlement]) -> bool {
+    cells.iter().all(|cell| {
+        world
+            .content_entity_snapshot(&cell.position)
+            .is_some_and(|(state, id, data)| {
+                state == cell.expected.state
+                    && id == cell.expected.incarnation
+                    && cell.expected.entity.as_ref() == Some(&data)
+            })
+    })
+}
+
 fn decode_custom_removal(
     edit: &abi::OutputCellEdit,
     allow_protected: bool,
@@ -869,22 +927,115 @@ pub fn settle_break_output(
     archive: Option<Edit>,
     plans: &[crate::menu_checkpoint::DropPlan],
 ) -> Result<(), ReplayError> {
+    settle_structural_output(world, cells, archive, plans, Settlement::BreakOutput)
+}
+
+/// A sibling write still needs its own existing permission; unchanged guards
+/// have no implied placement/removal authority.
+pub fn mining_sibling_allowed(
+    world: &World,
+    player: &Player,
+    clicked: BlockPos,
+    cell: &CellSettlement,
+) -> bool {
+    use pumpkin_core::block::registry::player_block_allowed;
+    let pos = cell.position;
+    if world.is_in_spawn_protection(player, &pos) {
+        return false;
+    }
+    if pos != clicked
+        && cell.expected.state == cell.replacement.state
+        && cell.expected.entity == cell.replacement.entity
+    {
+        return true;
+    }
+    player_block_allowed(world, player, pos, cell.expected.state, false)
+        && (pos == clicked
+            || player_block_allowed(world, player, pos, cell.replacement.state, true))
+}
+
+#[derive(Clone, Copy)]
+pub struct MiningHand<'a> {
+    pub player: &'a Player,
+    pub slot: u8,
+    pub tool: &'a pumpkin_data::item_stack::ItemStack,
+    pub clicked: BlockPos,
+}
+
+impl MiningHand<'_> {
+    fn with_current<T>(
+        self,
+        world: &World,
+        positions: &[BlockPos],
+        commit: impl FnOnce() -> Option<T>,
+    ) -> Result<Option<T>, ReplayError> {
+        // Native permissions and loot may call foreign code; never hold an
+        // inventory/border lock over those calls. Pin the original selected
+        // stack, live player/world and border through the actual decision.
+        let player = self.player;
+        let inventory = player.inventory();
+        let _selection = inventory
+            .try_selection_gate()
+            .ok_or(ReplayError::Unavailable)?;
+        let main = inventory
+            .main_inventory
+            .try_read()
+            .map_err(|_| ReplayError::Unavailable)?;
+        let current = main.get(usize::from(self.slot)).ok_or(ReplayError::Stale)?;
+        let border = world
+            .worldborder
+            .try_lock()
+            .map_err(|_| ReplayError::Unavailable)?;
+        if inventory.get_selected_slot() != self.slot
+            || current.uid != self.tool.uid
+            || current.item_count != self.tool.item_count
+            || !current.are_items_and_components_equal(self.tool)
+            || !std::ptr::eq(world, player.world().as_ref())
+            || player.get_entity().is_removed()
+            || !player.living_entity.is_alive()
+            || !player
+                .abilities
+                .try_lock()
+                .is_ok_and(|abilities| abilities.allow_modify_world)
+            || player.gamemode.load() != pumpkin_util::GameMode::Survival
+            || !player.can_interact_with_block_at(&self.clicked, 0.0)
+            || positions.iter().any(|p| {
+                !border.contains_block(p.0.x, p.0.z) || world.is_in_spawn_protection(player, p)
+            })
+        {
+            return Err(ReplayError::Stale);
+        }
+        Ok(commit())
+    }
+}
+
+pub fn settle_player_break_output(
+    world: &World,
+    cells: &[CellSettlement],
+    archive: Option<Edit>,
+    plans: &[crate::menu_checkpoint::DropPlan],
+    hand: MiningHand<'_>,
+) -> Result<(), ReplayError> {
+    settle_structural_output(world, cells, archive, plans, Settlement::PlayerBreak(hand))
+}
+
+fn settle_structural_output(
+    world: &World,
+    cells: &[CellSettlement],
+    archive: Option<Edit>,
+    plans: &[crate::menu_checkpoint::DropPlan],
+    mode: Settlement<'_>,
+) -> Result<(), ReplayError> {
     let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
     let mut edits = archive.into_iter().collect::<Vec<_>>();
     for plan in plans {
         edits.push(crate::player_transactions::publication(plan).ok_or(ReplayError::Stale)?);
     }
     append_cell_edits(&dimension, cells, &mut edits)?;
-    let changes = settle_cells(
-        world,
-        &dimension,
-        cells,
-        edits,
-        false,
-        None,
-        Settlement::BreakOutput,
-        || {},
-    )?;
+    // Unchanged siblings are live read guards, not durable writes. All cells
+    // are still pinned and their exact images/incarnations checked together.
+    edits.retain(|edit| edit.before != edit.after);
+    let changes = settle_cells(world, &dimension, cells, edits, false, None, mode, || {})?;
     for change in changes {
         change.publish(world);
     }
@@ -956,21 +1107,20 @@ impl Storage for MultiCellStorage<'_, '_> {
             .ok_or(ReplayError::Stale)?;
         let expected = &self.cells[index].expected;
         let checkpoint = &mut self.checkpoints[index];
-        let fluid = if matches!(edit.target, Target::FluidCell { .. }) {
-            let destination = self
-                .fluid
-                .as_ref()
-                .filter(|destination| destination.position == self.cells[index].position)
-                .ok_or(ReplayError::Unavailable)?;
-            if after.entity.is_some()
-                || !crate::fluid_world::admitted_machine_source(expected.state, after.state)
-            {
-                return Err(ReplayError::Stale);
-            }
-            Some(destination)
-        } else {
-            None
-        };
+        let fluid =
+            if let Some(admitted) = fluid_transition(&edit.target, expected.state, after.state) {
+                let destination = self
+                    .fluid
+                    .as_ref()
+                    .filter(|destination| destination.position == self.cells[index].position)
+                    .ok_or(ReplayError::Unavailable)?;
+                if expected.entity.is_some() || after.entity.is_some() || !admitted {
+                    return Err(ReplayError::Stale);
+                }
+                Some(destination)
+            } else {
+                None
+            };
         let already_placed = fluid.is_some()
             && checkpoint
                 .snapshot()
@@ -982,10 +1132,11 @@ impl Storage for MultiCellStorage<'_, '_> {
             return Err(ReplayError::Stale);
         }
         if let Some(destination) = fluid {
-            seed_source_tick(
+            seed_transition_tick(
                 destination.world,
                 destination.position,
                 &destination.chunk,
+                expected.state,
                 after.state,
             );
         }
@@ -1258,6 +1409,174 @@ pub fn settle_placement(
             after,
             entity: None,
         }],
+    )
+}
+
+pub(super) fn valid_archive_bucket(edits: &[Edit]) -> bool {
+    let [funds, cell] = edits else { return false };
+    let Target::BucketCell { pos, .. } = &cell.target else {
+        return false;
+    };
+    if !matches!(funds.target, Target::Archive(_))
+        || funds.before.as_ref().is_none_or(Vec::is_empty)
+        || funds.after.as_ref().is_none_or(Vec::is_empty)
+        || funds.before == funds.after
+    {
+        return false;
+    }
+    let image = |bytes: Option<&[u8]>| {
+        let image = CellImage::decode(*pos, bytes?)?;
+        image.entity.is_none().then_some(image.state)
+    };
+    let (Some(before), Some(after)) = (image(cell.before.as_deref()), image(cell.after.as_deref()))
+    else {
+        return false;
+    };
+    crate::fluid_world::archive_bucket::admitted(before, after)
+}
+
+#[cfg(test)]
+mod archive_bucket_receipt_tests {
+    use super::*;
+
+    #[test]
+    fn persisted_bucket_rejects_orphan_malformed_and_extra_participants() -> Result<(), &'static str>
+    {
+        use pumpkin_data::Block;
+        let pos = [2, 70, 4];
+        let image = |state| {
+            CellImage {
+                state,
+                entity: None,
+            }
+            .encode(pos)
+        };
+        let funds = Edit {
+            target: Target::Archive("create:train".into()),
+            before: Some(vec![1]),
+            after: Some(vec![2]),
+        };
+        let cell = Edit {
+            target: Target::BucketCell {
+                // Journal keys are relative save folders; the Overworld is the root.
+                dimension: String::new(),
+                pos,
+            },
+            before: image(BlockStateId::AIR),
+            after: image(Block::WATER.default_state.id),
+        };
+        let id = uuid::Uuid::new_v4();
+        let receipt = |edits| super::super::Transfer { id, edits };
+        let wrong_folder = Edit {
+            target: Target::BucketCell {
+                dimension: "minecraft:overworld".into(),
+                pos,
+            },
+            ..cell.clone()
+        };
+        assert!(
+            receipt(vec![funds.clone(), wrong_folder])
+                .encode()
+                .is_none()
+        );
+        let empty = Edit {
+            before: Some(Vec::new()),
+            ..funds.clone()
+        };
+        assert!(receipt(vec![empty, cell.clone()]).encode().is_none());
+        let no_debit = Edit {
+            after: funds.before.clone(),
+            ..funds.clone()
+        };
+        assert!(receipt(vec![no_debit, cell.clone()]).encode().is_none());
+        let data = receipt(vec![funds.clone(), cell.clone()])
+            .encode()
+            .ok_or("valid paired bucket receipt")?;
+        assert!(super::super::Transfer::decode(id, &data).is_some());
+        assert!(receipt(vec![cell.clone()]).encode().is_none());
+        assert!(
+            receipt(vec![
+                funds.clone(),
+                cell.clone(),
+                Edit {
+                    target: Target::Archive("create:other".into()),
+                    ..funds.clone()
+                }
+            ])
+            .encode()
+            .is_none()
+        );
+        let bad = Edit {
+            after: image(Block::DIAMOND_BLOCK.default_state.id),
+            ..cell.clone()
+        };
+        assert!(receipt(vec![funds.clone(), bad]).encode().is_none());
+        assert!(receipt(vec![cell, funds]).encode().is_none());
+        Ok(())
+    }
+}
+
+/// Accept one changed native bucket cell and an already funded archive, no
+/// other participant or publication. The archive is flushed/compared by the
+/// existing persisted-archive transaction, never by a second terrain write.
+pub fn settle_archive_bucket(
+    world: &World,
+    position: BlockPos,
+    before: BlockStateId,
+    after: BlockStateId,
+    archive: Edit,
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    if !crate::fluid_world::archive_bucket::admitted(before, after)
+        || !matches!(archive.target, Target::Archive(_))
+        || archive.before.as_ref().is_none_or(Vec::is_empty)
+        || archive.after.as_ref().is_none_or(Vec::is_empty)
+    {
+        return Err(ReplayError::Stale);
+    }
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    let coordinates = [position.0.x, position.0.y, position.0.z];
+    let cells = [CellSettlement {
+        position,
+        expected: BlockCellSnapshot {
+            state: before,
+            incarnation: 0,
+            entity: None,
+        },
+        replacement: CellImage {
+            state: after,
+            entity: None,
+        },
+    }];
+    let cell = Edit {
+        target: Target::BucketCell {
+            dimension: dimension.clone(),
+            pos: coordinates,
+        },
+        before: Some(
+            CellImage {
+                state: before,
+                entity: None,
+            }
+            .encode(coordinates)
+            .ok_or(ReplayError::Stale)?,
+        ),
+        after: Some(
+            cells[0]
+                .replacement
+                .encode(coordinates)
+                .ok_or(ReplayError::Stale)?,
+        ),
+    };
+    let water_fill = after == Block::WATER.default_state.id || after.is_waterlogged();
+    settle_cells(
+        world,
+        &dimension,
+        &cells,
+        vec![archive, cell],
+        false,
+        None,
+        Settlement::ArchiveBucket { water_fill },
+        || {},
     )
 }
 
@@ -1589,7 +1908,11 @@ fn append_placement(
 enum Settlement<'a> {
     Normal,
     BreakOutput,
+    PlayerBreak(MiningHand<'a>),
     MenuResult,
+    ArchiveBucket {
+        water_fill: bool,
+    },
     Placement(&'a [(BlockPos, BlockStateId)]),
     MountedCargo {
         gate: &'a tokio::sync::MutexGuard<'a, ()>,
@@ -1617,7 +1940,7 @@ fn with_settlement_checkpoints(
     // Off-tick destruction can race the tick's shared mutation fence. Retry
     // admission only, never a loot roll, stale preimage or journal decision.
     let mut settle = Some(settle);
-    let mut retries = if matches!(mode, Settlement::BreakOutput) {
+    let mut retries = if matches!(mode, Settlement::BreakOutput | Settlement::PlayerBreak(_)) {
         4
     } else {
         0
@@ -1657,6 +1980,20 @@ fn with_settlement_checkpoints(
                         commit()
                     },
                 )
+            } else if let Settlement::PlayerBreak(hand) = mode {
+                hand.with_current(world, positions, commit)?
+            } else if let Settlement::ArchiveBucket { water_fill } = mode {
+                let border = world
+                    .worldborder
+                    .try_lock()
+                    .map_err(|_| ReplayError::Unavailable)?;
+                if positions.len() != 1
+                    || !border.contains_block(positions[0].0.x, positions[0].0.z)
+                    || (water_fill && world.water_evaporates(&positions[0]))
+                {
+                    return Err(ReplayError::Stale);
+                }
+                commit()
             } else {
                 commit()
             };
@@ -1782,7 +2119,8 @@ fn settle_cells(
             let fluid = edits
                 .iter()
                 .find_map(|edit| match &edit.target {
-                    Target::FluidCell { pos: [x, y, z], .. } => Some(BlockPos::new(*x, *y, *z)),
+                    Target::FluidCell { pos: [x, y, z], .. }
+                    | Target::BucketCell { pos: [x, y, z], .. } => Some(BlockPos::new(*x, *y, *z)),
                     _ => None,
                 })
                 .map(|position| {
@@ -1810,7 +2148,10 @@ fn settle_cells(
                 cells,
                 fluid,
             };
-            let outcome = if matches!(mode, Settlement::BreakOutput | Settlement::MenuResult) {
+            let outcome = if matches!(
+                mode,
+                Settlement::BreakOutput | Settlement::PlayerBreak(_) | Settlement::MenuResult
+            ) {
                 // Like single-cell block output, an absent archive preimage
                 // may be created as part of this decision. The publication
                 // adapter still verifies every prospective entity UUID.
@@ -1932,12 +2273,9 @@ impl Storage for CellStorage<'_> {
             .as_deref()
             .and_then(|bytes| CellImage::decode(pos, bytes))
             .ok_or(ReplayError::Stale)?;
-        let fluid = matches!(edit.target, Target::FluidCell { .. });
-        if fluid
-            && (before.entity.is_some()
-                || after.entity.is_some()
-                || !crate::fluid_world::admitted_machine_source(before.state, after.state))
-        {
+        let candidate = fluid_transition(&edit.target, before.state, after.state);
+        let fluid = candidate.is_some();
+        if candidate.is_some_and(|ok| !ok || before.entity.is_some() || after.entity.is_some()) {
             return Err(ReplayError::Stale);
         }
         let position = BlockPos::new(pos[0], pos[1], pos[2]);
@@ -1974,7 +2312,7 @@ impl Storage for CellStorage<'_> {
                 .store(false, std::sync::atomic::Ordering::Release);
         }
         if fluid {
-            seed_source_tick(&world, position, &chunk, after.state);
+            seed_transition_tick(&world, position, &chunk, before.state, after.state);
         }
         wait(
             self.server,

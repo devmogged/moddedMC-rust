@@ -189,7 +189,7 @@ def block_declarations(methods):
 
 
 @cache
-def templates():
+def templates(*, materials_only=False):
     data = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets/blocks.json"
     raw = json.loads(data.read_text(encoding="utf-8"))
     blocks, sounds = {}, {}
@@ -201,9 +201,15 @@ def templates():
         sound = raw["sound_types"][state["sound_type"]]["name"]
         sounds.setdefault(sound, name)
         pillar = block["properties"] == axes and len(block["states"]) == 3
-        if block["properties"] and not pillar:
+        # A registered machine keeps its own geometry. A material donor need
+        # not be a cube, but all of its states must agree on the projected flags.
+        if materials_only:
+            if any((v["sound_type"], v["state_flags"] & (1 << 2)) !=
+                   (state["sound_type"], state["state_flags"] & (1 << 2)) for v in block["states"]):
+                continue
+        elif block["properties"] and not pillar:
             continue
-        if any(s.get("block_entity_type") is not None or s["collision_shapes"] != [cube]
+        if not materials_only and any(s.get("block_entity_type") is not None or s["collision_shapes"] != [cube]
                or s["outline_shapes"] != [cube] for s in block["states"]):
             continue
         blocks[block["name"].upper()] = {
@@ -211,6 +217,8 @@ def templates():
             # TOOL_REQUIRED in pumpkin-data/src/block_state.rs.
             "tool": bool(state["state_flags"] & (1 << 2)), "sound": name,
         }
+        if materials_only:
+            blocks[block["name"].upper()]["donor_map_color"] = block["map_color"]
         if state["luminance"]:
             blocks[block["name"].upper()]["emission"] = state["luminance"]
         if pillar:
@@ -219,9 +227,14 @@ def templates():
 
 
 @cache
-def colors():
+def color_ids():
     path = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets/map_colors.json"
-    return {entry["name"].upper(): entry["name"] for entry in json.loads(path.read_bytes())}
+    return {entry["name"]: entry["id"] for entry in json.loads(path.read_bytes())}
+
+
+@cache
+def colors():
+    return {name.upper(): name for name in color_ids()}
 
 
 def unchanged_builder(call, methods):
@@ -323,13 +336,14 @@ def named(op):
 
 
 def material(chain, known, kind):
-    blocks, sounds = templates()
+    profile = kind == "material_only"
+    blocks, sounds = templates(materials_only=profile)
     chain = [named(op) for op in chain]
     copy = ("INVOKESTATIC", SETTINGS, "ofFullCopy", f"(L{BEHAVIOUR};)L{SETTINGS};")
     if (len(chain) >= 2 and chain[0][:2] == ("GETSTATIC", BASE + "Blocks")
             and chain[0][3] == f"L{BLOCK};" and chain[1] == copy):
         source = blocks.get(chain[0][2])
-        if not source or source.get("axis") and kind != "pillar":
+        if not source or source.get("axis") and kind != "pillar" and not profile:
             raise ValueError("unsupported material " + chain[0][2])
         spec, i = dict(source), 2
     elif (len(chain) >= 4 and chain[0][0] == "GETSTATIC" and chain[1] == DEFERRED_GET
@@ -349,6 +363,9 @@ def material(chain, known, kind):
         op = chain[i]
         if builder_call(op, SETTINGS, {"requiresCorrectToolForDrops"}):
             spec["tool"] = True
+        elif profile and builder_call(op, SETTINGS, {"noOcclusion", "forceSolidOff", "noCollission"}):
+            # Geometry remains the block owner's native state/model/shape.
+            pass
         elif kind == "wall" and builder_call(op, SETTINGS, {"forceSolidOn"}):
             # The cobblestone wall template is solid in all 324 states.
             pass
@@ -830,10 +847,129 @@ def _saved_pairs(code, owner, fields, guard, *, write):
     return pairs
 
 
+def scalar_codec(methods, owner, policy):
+    """One unconditionally loaded and stored native scalar; not an inferred capacity or payment."""
+    kind = policy["scalar_codec"]
+    wire = "Int" if kind == "I" else "Long"
+    match_pair = []
+    for direction in ("read", "write"):
+        name, desc = policy[direction]
+        code = methods.get((owner, name, desc), [])
+        write = direction == "write"
+        if not code or code[0] not in {("INSTANCE",), ("STATIC",)} or len(code) > 96:
+            raise ValueError("expected a small straight-line scalar codec")
+        ops = code[1:]
+        if (not ops or ops[-1] not in {("RETURN",), ("ARETURN",)} or any(op[0].startswith(("IF", "GOTO", "JSR"))
+                or op[0].endswith(("SWITCH", "RETURN")) or op[0] in {"?", "RET", "ATHROW"} for op in ops[:-1])):
+            raise ValueError("conditional, unknown or redirected scalar IO")
+        args = re.findall(r"L[^;]+;|[ZBCSIJFD]", desc[1:desc.index(")")])
+        tags = {f"L{_COMPOUND};", "Lnet/minecraft/world/level/storage/Value" + ("Output;" if write else "Input;")}
+        indices = [i for i, typ in enumerate(args) if typ in tags]
+        if len(indices) != 1:
+            raise ValueError("expected one named tag parameter")
+        i, = indices
+        tag = args[i][1:-1]
+        slot = int(code[0] == ("INSTANCE",)) + sum(2 if typ in ("J", "D") else 1 for typ in args[:i])
+        if any(op[0] in {"STORE", "INC"} for op in ops):
+            raise ValueError("scalar codec reassigns an input or local")
+        if ops[-1] == ("ARETURN",) and (not write or len(ops) < 2 or ops[-2] != ("LOAD", str(slot))):
+            raise ValueError("writer does not return its original tag")
+        operation = ("put" if write else "get") + wire
+        opcode = "INVOKEVIRTUAL" if tag == _COMPOUND else "INVOKEINTERFACE"
+        result = kind if tag == _COMPOUND else "Ljava/util/Optional;"
+        target = (opcode, tag, operation, f"(Ljava/lang/String;{kind})V" if write else f"(Ljava/lang/String;){result}")
+        if ops.count(target) != 1:
+            raise ValueError("missing or ambiguous typed scalar operation")
+        pc = ops.index(target)
+        keys = [(i, op[1]) for i, op in enumerate(ops[:pc]) if i and len(op) == 2 and op[0] == "STRING"
+                and ops[i-1] == ("LOAD", str(slot)) and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", op[1])]
+        if len(keys) != 1 or ops.count(("STRING", keys[0][1])) != 1:
+            raise ValueError("literal key not anchored to the selected tag")
+        index, key = keys[0]
+        # Exact argument, direct field, or a stored object's typed getter.
+        value = ops[index+1:pc]
+        arg_slots = {}
+        pos = int(code[0] == ("INSTANCE",))
+        for typ in args:
+            arg_slots[str(pos)] = typ
+            pos += 2 if typ in ("J", "D") else 1
+        rest = ops[pc+1:]
+        if write:
+            if not (index == 1 and 1 <= len(value) <= 3 and value[0][0] == "LOAD"
+                    and (len(value) != 1 or arg_slots.get(value[0][1]) == kind)
+                    and (len(value) == 1 or value[0] == ("LOAD", "0") and value[1][:2] == ("GETFIELD", owner))
+                    and (len(value) != 2 or value[1][-1] == kind)
+                    and (len(value) != 3 or value[2][0] in {"INVOKEVIRTUAL", "INVOKEINTERFACE"}
+                         and value[1][-1] == f"L{value[2][1]};" and value[2][-1] == f"(){kind}")):
+                raise ValueError("unsupported scalar writer operand")
+        elif value or pc + 1 >= len(ops):
+            raise ValueError("invalid scalar read value")
+        elif result == kind:
+            sink = ops[pc+1]
+            receiver = ops[:index-1]
+            anchored = receiver == [("LOAD", "0")] and len(sink) == 4 and sink[1] == owner
+            if (len(receiver) == 2 and receiver[0] == ("LOAD", "0") and receiver[1][:2] == ("GETFIELD", owner)
+                    and len(sink) == 4 and receiver[1][3] == f"L{sink[1]};"):
+                anchored = True
+            if not anchored or sink[0] not in {"INVOKEVIRTUAL", "INVOKEINTERFACE"} or not sink[3].startswith(f"({kind})"):
+                raise ValueError("scalar is not passed directly to a typed setter")
+            returned = sink[3].split(")")[1]
+            pop = [] if returned == "V" else [("POP2",)] if returned in ("J", "D") else [("POP",)]
+            if rest[1:1+len(pop)] != pop:
+                raise ValueError("scalar setter result is transformed")
+            rest = rest[1+len(pop):]
+        elif not (index == 1 and pc + 3 < len(ops) and ops[pc+1][0] == "LOAD" and ops[pc+2][:2] == ("LAMBDA", "accept")
+                  and len(ops[pc+2]) == 7 and ops[pc+2][3:5] == ("STATIC", owner) and ops[pc+3] == ("INVOKEVIRTUAL", "java/util/Optional",
+                        "ifPresent", "(Ljava/util/function/Consumer;)V")):
+            raise ValueError("optional scalar is not consumed by the owner's callback")
+        else:
+            callback = ops[pc+2]
+            body = methods.get((owner, *callback[5:]), [])
+            box = "Integer" if kind == "I" else "Long"
+            unbox = ("INVOKEVIRTUAL", "java/lang/" + box, "intValue" if kind == "I" else "longValue", f"(){kind}")
+            signature = re.fullmatch(rf"\(L([\w$/]+);Ljava/lang/{box};\)V", callback[6])
+            tail = body[4:]
+            # Optional snapshots may pass an enum indicating execution; never
+            # turn a filter, transformed number or other receiver into a plain read.
+            token = tail[0][-1] if tail and tail[0][0] == "GETSTATIC" else ""
+            action = policy.get("scalar_action")
+            if (bool(token) != bool(action) or token and tail[0] != ("GETSTATIC", *action, f"L{action[0]};")):
+                raise ValueError("optional callback does not use the reviewed execution action")
+            if token:
+                tail = tail[1:]
+            call = tail[0] if tail else ()
+            suffix = tail[1:]
+            if (not signature or arg_slots.get(ops[pc+1][1]) != f"L{signature[1]};" or body[:4] != [("STATIC",), ("LOAD", "0"), ("LOAD", "1"), unbox]
+                    or len(call) != 4 or call[0] not in {"INVOKEVIRTUAL", "INVOKEINTERFACE"}
+                    or call[1] != signature[1] or not call[3].startswith(f"({kind}{token})")
+                    or suffix != ([("RETURN",)] if call[3].endswith(")V") else
+                                  [("POP2",), ("RETURN",)] if call[3].endswith((")J", ")D")) else
+                                  [("POP",), ("RETURN",)])):
+                raise ValueError("optional scalar callback does not forward the original typed value")
+            rest = ops[pc+4:]
+        # Do not ignore extra stores, post-load mutations or forwarded arbitrary
+        # helpers. Create kinetic codecs may finish by passing unchanged original
+        # arguments to the corresponding superclass save/load method.
+        final = [("LOAD", str(slot)), ("ARETURN",)] if ops[-1] == ("ARETURN",) else [("RETURN",)]
+        if rest != final:
+            loads = [("LOAD", "0"), *(("LOAD", idx) for idx in arg_slots)]
+            parent = rest[len(loads)] if len(rest) > len(loads) else ()
+            if (code[0] != ("INSTANCE",) or rest[:len(loads)] != loads or len(parent) != 4
+                    or parent[0] != "INVOKESPECIAL" or parent[1] == owner or parent[2:] != (name, desc)
+                    or rest[len(loads)+1:] != final or final != [("RETURN",)]):
+                raise ValueError("unexpected work after scalar IO")
+        match_pair.append(key)
+    if match_pair[0] != match_pair[1]:
+        raise ValueError("stored and loaded scalar keys disagree")
+    rule, = policy["fields"].values()
+    return {rule["name"]: dict(key=match_pair[0], kind=kind, missing=rule["missing"], take=False,
+                               setter=rule.get("setter", False), **({"expose_key": True} if rule.get("expose_key") else {}))}
+
+
 def _saved_policy(policy):
     if (not isinstance(policy, dict)
             or not {"owner", "read", "write", "map", "fields"} <= policy.keys()
-            or policy.keys() - {"owner", "read", "write", "map", "fields", "guard", "read_via"}):
+            or policy.keys() - {"owner", "read", "write", "map", "fields", "guard", "read_via", "scalar_codec", "scalar_action"}):
         raise ValueError("invalid saved-field policy")
     owner, fields = policy["owner"], policy["fields"]
     guard = policy.get("guard")
@@ -842,11 +978,23 @@ def _saved_policy(policy):
             or policy["map"] not in ("HashMap", "BTreeMap")
             or not isinstance(fields, dict) or not 1 <= len(fields) <= 32):
         raise ValueError("invalid saved-field owner, scope or container")
+    scalar = "scalar_codec" in policy
+    if "scalar_action" in policy:
+        action = policy["scalar_action"]
+        if (not scalar or not isinstance(action, list) or len(action) != 2
+                or not all(isinstance(v, str) for v in action)
+                or not re.fullmatch(r"[A-Za-z0-9_$/]+", action[0]) or not re.fullmatch(_JAVA_NAME, action[1])):
+            raise ValueError("invalid scalar execution action")
+    if scalar and (policy["scalar_codec"] not in ("I", "J") or len(fields) != 1
+            or guard is not None or "read_via" in policy
+            or any(isinstance(rule, dict) and "access" in rule for rule in fields.values())):
+        raise ValueError("expected one non-destructive signed scalar codec")
     for name in ("read", "write"):
         ref = policy[name]
         if (not isinstance(ref, list) or len(ref) != 2 or not all(isinstance(s, str) for s in ref)
                 or not re.fullmatch(_JAVA_NAME, ref[0])
-                or not re.fullmatch(rf"\(L{_COMPOUND};(?:[A-Z]|L[A-Za-z0-9_$/]+;)*\)V", ref[1])):
+                or not re.fullmatch((r"\((?:[ZBCSIJFD]|L[\w$/]+;)+\)(?:V|Lnet/minecraft/nbt/CompoundTag;)"
+                                     if scalar else rf"\(L{_COMPOUND};(?:[A-Z]|L[A-Za-z0-9_$/]+;)*\)V"), ref[1])):
             raise ValueError(f"invalid saved-field {name} signature")
     if policy["read"] == policy["write"]:
         raise ValueError("saved-field reader and writer must differ")
@@ -877,6 +1025,8 @@ def _saved_policy(policy):
 def saved_fields(methods, policy):
     """Select literal Java save/load pairs under the reviewed native access contract."""
     owner, fields, guard = _saved_policy(policy)
+    if "scalar_codec" in policy:
+        return scalar_codec(methods, owner, policy)
     load = methods.get((owner, *policy["read"]), [])
     wrapper = []
     if via := policy.get("read_via"):
@@ -999,3 +1149,292 @@ def saved_module(fields, policy):
                      "    }"]
     rows += ["}", ""]
     return "\n".join(rows).encode()
+
+
+def placement_module(jar, policy, expected):
+    """Generate only the direction at a selected state write; item admission and other fields stay native."""
+    from port_registrate import release_methods
+    release = Release(jar, normalize=False)
+    if release.sha256 != expected or not isinstance(policy, dict) or not policy:
+        raise ValueError("changed release or empty placement selection")
+    lines = ["// Generated from the released placement methods by scripts/port_blocks.py.",
+             "use moddedmc_api::content::placement::LookRule;", ""]
+    with zipfile.ZipFile(jar) as archive:
+        synthetic = {r["oriented_enum"]+"$1" for r in policy.values() if isinstance(r,dict) and isinstance(r.get("oriented_enum"),str)}
+        methods = release_methods(release, archive, lambda c: "--enum-switch-init" if c in synthetic else "--tables")
+        for key, rule in sorted(policy.items()):
+            if not re.fullmatch(r"[a-z][a-z0-9_]*", key) or not isinstance(rule, dict):
+                raise ValueError("invalid placement selection")
+            method = tuple(rule["method"])
+            if len(method) != 3 or not all(isinstance(x,str) for x in method):
+                raise ValueError("expected a complete placement method")
+            ops = methods.get(method, [])
+            if set(rule) in ({"method","property"},{"method","property","through"},{"method","property","vertical"}):
+                value = placement_write(methods, method, ops, rule)
+                lines.append(f"pub(crate) const {key.upper()}: LookRule = LookRule::{value};")
+            elif set(rule) == {"method","oriented_enum","declared_by"}:
+                enum = rule["oriented_enum"]
+                if not isinstance(enum, str) or not isinstance(rule["declared_by"], str):
+                    raise ValueError("invalid oriented block binding")
+                desc = "L"+method[0].rsplit("/",1)[0]+"/DirectionType;"
+                field = (method[0],"INSTANCE",desc)
+                selection = methods.get((rule["declared_by"],"getDirectionType",f"(){desc}"), [])
+                init = methods.get((method[0],"<clinit>","()V"), [])
+                if (selection != [("INSTANCE",),("GETSTATIC",*field),("ARETURN",)] or
+                    init[:5]!=[("STATIC",),("NEW",method[0]),("DUP",),
+                        ("INVOKESPECIAL",method[0],"<init>","()V"),("PUTSTATIC",*field)] or
+                    init.count(("PUTSTATIC",*field))!=1 or
+                    methods.get((method[0],"rotate",f"(L{enum};)L{enum};")) != [("INSTANCE",),("LOAD","1"),
+                        ("INVOKEVIRTUAL",enum,"rotate",f"()L{enum};"),("ARETURN",)]):
+                    raise ValueError("block does not select this orientation and rotation")
+                limit, targets = placement_oriented(methods, method, ops, enum)
+                lines += [f"pub(crate) const {key.upper()}: LookRule = LookRule::Oriented {{",
+                          f"    down: {limit[0]},", f"    up: {limit[1]},", "};", "",
+                          f"pub(crate) fn {key}_next(state: &str) -> Option<&'static str> {{",
+                          "    Some(match state {"]
+                lines += [f'        "{a}" => "{b}",' for a,b in targets]
+                lines += ["        _ => return None,", "    })", "}"]
+            else:
+                raise ValueError("unknown placement policy")
+    return ("\n".join(lines)+"\n").encode()
+
+
+_PDIR = "net/minecraft/core/Direction"
+_PCTX = "net/minecraft/world/item/context/BlockPlaceContext"
+_PUSE = "net/minecraft/world/item/context/UseOnContext"
+_PPLAYER = "net/minecraft/world/entity/player/Player"
+_PPROP = BASE+"state/properties/"
+_PSET = ("INVOKEVIRTUAL", STATE, "setValue", f"(L{_PPROP}Property;Ljava/lang/Comparable;)Ljava/lang/Object;")
+_OPPOSITE = ("INVOKEVIRTUAL",_PDIR,"getOpposite",f"()L{_PDIR};")
+
+
+def placement_write(methods, method, ops, rule):
+    owner, name, desc = method
+    field = tuple(rule["property"])
+    if len(field) != 2 or not ops or ops[0] != ("INSTANCE",):
+        raise ValueError("missing placement instance/property")
+    def unique(indices, reason):
+        items = list(indices)
+        if len(items) != 1: raise ValueError(reason)
+        return items[0]
+    def prop(body):
+        return unique((i for i,x in enumerate(body) if x == ("GETSTATIC",*field,f"L{_PPROP}EnumProperty;")),
+                      "missing or ambiguous placement property")
+    def prohibit_jump_into(body, begin, end):
+        # Reader branch labels count real JVM instructions (the mode header is not one).
+        # Entering after the start of the producer could substitute another stack value.
+        for op in body:
+            targets = (op[1:2] if op[0].startswith(("IF","GOTO")) else
+                       [op[1], *op[3::2]] if op[0] in ("TABLESWITCH","LOOKUPSWITCH") else ())
+            if any(begin < int(target) + 1 <= end for target in targets):
+                raise ValueError("branch enters placement data flow")
+
+    def producer(body, ends):
+        for cls, getter, kind, root in [
+                (_PCTX,"getNearestLookingDirection","NearestOpposite","1"),
+                (_PCTX,"getHorizontalDirection","HorizontalOpposite","1"),
+                (_PPLAYER,"getDirection","HorizontalOpposite",None)]:
+            if ends < 3: continue
+            load, get, inv = body[ends-3:ends]
+            if (load[:1] != ("LOAD",) or get != ("INVOKEVIRTUAL",cls,getter,f"()L{_PDIR};") or inv != _OPPOSITE):
+                continue
+            if root is not None:
+                if load != ("LOAD",root) or not desc.startswith(f"(L{_PCTX};)") or ("STORE",root) in body: continue
+            else:
+                store = ("STORE",load[1])
+                i = unique((i for i,x in enumerate(body[:ends-3]) if x == store), "ambiguous placing player")
+                prohibit_jump_into(body, i-2, i)
+                if (body[i-2:i] != [("LOAD","1"),("INVOKEVIRTUAL",_PUSE,"getPlayer",f"()L{_PPLAYER};")]
+                        or desc != f"(L{_PUSE};)Lnet/minecraft/world/InteractionResult;"): continue
+            return kind
+        raise ValueError("unsupported direction producer")
+    if "through" not in rule:
+        if desc != f"(L{_PCTX};)L{STATE};" or any(x[0].startswith(("IF","GOTO")) or
+                x[0] in ("TABLESWITCH","LOOKUPSWITCH","ATHROW") for x in ops):
+            raise ValueError("conditional or unrecognized direct placement")
+        if ops[-1]!=("ARETURN",) or sum(t==("ARETURN",) for t in ops)!=1:
+            raise ValueError("ambiguous placement state result")
+        i = prop(ops)+1
+        # A discarded setter followed by a different return is not a placement.
+        # Permit only fluent casts and other typed properties chained off the result.
+        def returning_state(sink):
+            tail=ops[sink+1:]
+            while tail[:1]==[("CHECKCAST",STATE)]:
+                tail=tail[1:]
+                if tail==[("ARETURN",)]: return
+                if (not tail or len(tail[0])!=4 or tail[0][0]!="GETSTATIC"
+                        or not tail[0][3].startswith("L"+_PPROP) or not tail[0][3].endswith("Property;")): break
+                tail=tail[1:]
+                if not tail or tail[0][0] not in ("LOAD","GETSTATIC","INT"):break
+                tail=tail[1:]
+                # Each helper consumes exactly the previously loaded value, not the state.
+                unary=r"\((?:L[^;]+;|[ZBSCIJFD])\)(?:L[^;]+;|[ZBSCIJFD])"
+                while tail and len(tail[0])==4 and tail[0][0]=="INVOKESTATIC" and re.fullmatch(unary,tail[0][3]):
+                    tail=tail[1:]
+                if tail[:1]!=[_PSET]:break
+                tail=tail[1:]
+            raise ValueError("placement does not return its selected state write")
+        adapt = rule.get("vertical")
+        if adapt is not None:
+            if not isinstance(adapt,str) or not adapt: raise ValueError("invalid vertical adapter")
+            out = f"L{adapt};"
+            conv = (adapt, "fromDirection", f"(L{_PDIR};){out}")
+            axis = _PDIR+"$Axis"
+            enum_field = lambda n: ("GETSTATIC",adapt,n,out)
+            expected = [("STATIC",),("LOAD","0"),("INVOKEVIRTUAL",_PDIR,"getAxis",f"()L{axis};"),
+                        ("INVOKEVIRTUAL",axis,"isHorizontal","()Z"),("IFEQ","6"),enum_field("NO"),("ARETURN",),
+                        ("LOAD","0"),("GETSTATIC",_PDIR,"UP",f"L{_PDIR};"),("IF_ACMPNE","11"),enum_field("UP"),
+                        ("ARETURN",),enum_field("DOWN"),("ARETURN",)]
+            if methods.get(conv) != expected or ops[i+1:i+3]!=[("INVOKESTATIC",*conv), _PSET]:
+                raise ValueError("unrecognized vertical enum projection")
+            returning_state(i+2)
+            ops = ops[:i+1] + ops[i+2:]
+        if ops[i+3:i+4] == [_PSET]:
+            returning_state(i+3)
+            return producer(ops, i+3)
+        if i+1 < len(ops) and ops[i][:1] == ("LOAD",) and ops[i+1] == _PSET:
+            if adapt is None: returning_state(i+1)
+            k=unique((k for k,x in enumerate(ops) if x==("STORE",ops[i][1])), "ambiguous direction local")
+            if k>=i: raise ValueError("direction not initialized at property")
+            return producer(ops,k)
+        raise ValueError("unsupported placement write")
+    # An item placement may pass the computed face to the real block commit.
+    helper = tuple(rule["through"])
+    inner = methods.get(helper, [])
+    if (len(helper)!=3 or helper[0]!=owner or helper[2]!=f"(L{_PPLAYER};L{_PDIR};L{_PCTX};)Lnet/minecraft/world/InteractionResult;"
+            or inner[:1]!=[("INSTANCE",)] or ("STORE","2") in inner):
+        raise ValueError("unsupported delegated placement direction")
+    i=prop(inner)
+    if inner[i+1:i+3] != [("LOAD","2"), _PSET]:
+        raise ValueError("delegated field does not use the direction argument")
+    call=unique((i for i,x in enumerate(ops) if x==("INVOKEVIRTUAL",*helper)), "ambiguous placement call")
+    if call<4 or ops[call-4]!=("LOAD","0") or any(x[:1]!=("LOAD",) for x in ops[call-3:call]):
+        raise ValueError("delegated placement has an opaque receiver or arguments")
+    local=ops[call-2][1]
+    k=unique((k for k,x in enumerate(ops) if x==("STORE",local)), "ambiguous delegated facing")
+    if k>=call: raise ValueError("uninitialized delegated facing")
+    prohibit_jump_into(ops, k-3, call)
+    prohibit_jump_into(inner, i, i+2)
+    return producer(ops,k)
+
+def enum_switch_assignments(methods, owner):
+    """Read javac switch maps only when *every* guarded write and its missing-field catch match."""
+    ops=methods.get((owner,"<enum-switch-init>","()V"),[])
+    guards=methods.get((owner,"<enum-switch-guards>","()V"),[])
+    if not ops or ops[0]!=("STATIC",) or ops[-1]!=("RETURN",): raise ValueError("unreviewed enum initializer")
+    ops=ops[1:]; tables={}; used=[]; i=0; current=None
+    while i < len(ops)-1:
+        op=ops[i]
+        if op[0]=="INVOKESTATIC":
+            _,cls,name,desc=op
+            dest=ops[i+3] if i+3<len(ops) else ()
+            if (name!="values" or desc!=f"()[L{cls};" or ops[i+1:i+3]!=[("ARRAYLENGTH",),("INT_ARRAY",)]
+                    or len(dest)!=4 or dest[0:2]!=("PUTSTATIC",owner) or dest[3]!="[I" or dest[2] in tables):
+                raise ValueError("unrecognized enum table allocation")
+            current=(dest[2],cls); tables[dest[2]]={};i+=4;continue
+        if not current or i+7>=len(ops): raise ValueError("unrecognized enum table write")
+        field,cls=current; named=ops[i+1];value=ops[i+3]
+        if (op!=("GETSTATIC",owner,field,"[I") or len(named)!=4 or named[:2]!=("GETSTATIC",cls)
+                or named[3]!=f"L{cls};" or ops[i+2]!=("INVOKEVIRTUAL",cls,"ordinal","()I")
+                or value[:1]!=("INT",) or ops[i+4]!=("IASTORE",) or ops[i+5]!=("GOTO",str(i+7))
+                or ops[i+6][:1]!=("STORE",) or value[1] in tables[field] or named[2] in tables[field].values()):
+            raise ValueError("unrecognized enum table assignment")
+        tables[field][value[1]]=named[2];used.append(("MISSING",str(i),str(i+5),str(i+6)));i+=7
+    if used!=guards: raise ValueError("enum assignments have unexpected exception handlers")
+    return tables
+
+
+def placement_oriented(methods, method, ops, enum):
+    """Read original pitch branches, enum mappings and the actual Wrench cycle."""
+    ep=f"L{enum};"; ds=f"L{_PDIR};"; target=f"({ds}){ep}"
+    def bad(): raise ValueError("unrecognized twelve-way orientation dispatch")
+    if method[2]!=f"({ds}{ds}F){ep}" or len(ops)!=20 or ops[2][:1]!=("FLOAT",) or ops[9][:1]!=("FLOAT",):bad()
+    up,down=ops[2],ops[9]
+    if any(len(ops[k])!=4 for k in (6,14,18)):bad()
+    names=[ops[k][-2] for k in (6,14,18)]
+    if len(set(names))!=3 or not (-90 <= float(down[1]) < 0 < float(up[1]) <= 90):bad()
+    virtual=lambda n:("INVOKESTATIC",enum,n,target)
+    if ops!=[("INSTANCE",),("LOAD","3"),up,("FCMPL",),("IFLE","7"),("LOAD","2"),virtual(names[0]),("ARETURN",),
+             ("LOAD","3"),down,("FCMPG",),("IFGE","15"),("LOAD","2"),_OPPOSITE,virtual(names[1]),("ARETURN",),
+             ("LOAD","2"),_OPPOSITE,virtual(names[2]),("ARETURN",)]:bad()
+    # The synthetic table maps actual vanilla named directions, not enum ordinals guessed from one branch.
+    cases={}
+    for name,prefix in zip(names,("UP_","DOWN_","")):
+        arm=methods.get((enum,name,target),[])[1:]
+        if (len(arm)<10 or arm[0][:1]!=("GETSTATIC",) or arm[0][3]!="[I" or arm[1:4]!=[
+                ("LOAD","0"),("INVOKEVIRTUAL",_PDIR,"ordinal","()I"),("IALOAD",)]
+                or arm[4][:1]!=("TABLESWITCH",) or arm[-1]!=("ARETURN",)):bad()
+        _,owner,table,_=arm[0]
+        if owner not in cases: cases[owner]=enum_switch_assignments(methods,owner)
+        lookup=cases[owner].get(table,{})
+        checks=set()
+        for key,index in zip(arm[4][2::2],arm[4][3::2]):
+            side=lookup.get(key);j=int(index)
+            if not side or j+1>=len(arm) or arm[j]!=("GETSTATIC",enum,prefix+side,ep) or arm[j+1]!=("GOTO",str(len(arm)-1)):bad()
+            checks.add(side)
+        if checks!={"NORTH","EAST","SOUTH","WEST"}:bad()
+    init=methods.get((enum,"<clinit>","()V"),[]); order={}
+    for i,op in enumerate(init):
+        if op[:2]!=("PUTSTATIC",enum) or op[3]!=ep:continue
+        name=op[2]; start=next((j for j in range(i-1,-1,-1) if init[j]==("NEW",enum)),None)
+        if start is None or init[start+1:start+3]!=[("DUP",),("STRING",name)] or init[start+3][:1]!=("INT",):bad()
+        ctor_desc=f"(Ljava/lang/String;ILorg/joml/Vector3f;{ds})V"
+        if (i-start!=12 or init[start+4:start+6]!=[("NEW","org/joml/Vector3f"),("DUP",)]
+                or any(x[:1]!=("FLOAT",) for x in init[start+6:start+9])
+                or init[start+9:i]!=[("INVOKESPECIAL","org/joml/Vector3f","<init>","(FFF)V"),
+                    ("GETSTATIC",_PDIR,name.split("_")[0],ds),("INVOKESPECIAL",enum,"<init>",ctor_desc)]):bad()
+        ordinal=init[start+3][1]
+        if ordinal in order or name in order.values():bad()
+        order[ordinal]=name
+    rotations=methods.get((enum,"rotate",f"(){ep}"),[])[1:]
+    if (len(order)!=12 or len(rotations)<18 or rotations[:2]!=[("LOAD","0"),("INVOKEVIRTUAL",enum,"ordinal","()I")]
+            or rotations[2][0]!="TABLESWITCH" or rotations[-1]!=("ARETURN",)):bad()
+    cycle=[]
+    for k,addr in zip(rotations[2][2::2],rotations[2][3::2]):
+        j=int(addr)
+        if k not in order or j+1>=len(rotations) or rotations[j][:2]!=("GETSTATIC",enum) or rotations[j][3]!=ep:bad()
+        dest=rotations[j][2]
+        if dest not in order.values() or rotations[j+1] not in (("GOTO",str(len(rotations)-1)),("ARETURN",)):bad()
+        cycle.append((order[k].lower(),dest.lower()))
+    links=dict(cycle)
+    if len(cycle)!=12 or set(links)!={n.lower() for n in order.values()} or set(links)!=set(links.values()):bad()
+    visited=set(); node=cycle[0][0]
+    while node not in visited:
+        visited.add(node); node=links[node]
+    if len(visited)!=12:bad()
+    field=("GETFIELD",enum,"name","Ljava/lang/String;")
+    if methods.get((enum,"getSerializedName","()Ljava/lang/String;"))!=[("INSTANCE",),("LOAD","0"),field,("ARETURN",)]:bad()
+    # All ordinal names used above derive from the serialized case-independent Java enum name.
+    constructor=init[next(i for i,x in enumerate(init) if x[:3]==("INVOKESPECIAL",enum,"<init>"))]
+    ctor=methods.get((enum,"<init>",constructor[3]),[])
+    write=("PUTFIELD",enum,"name",field[3])
+    if ctor.count(write)!=1:bad()
+    j=ctor.index(write)
+    if ctor[j-5:j]!=[("LOAD","0"),("LOAD","0"),("INVOKEVIRTUAL",enum,"name","()Ljava/lang/String;"),
+                      ("GETSTATIC","java/util/Locale","ROOT","Ljava/util/Locale;"),
+                      ("INVOKEVIRTUAL","java/lang/String","toLowerCase","(Ljava/util/Locale;)Ljava/lang/String;")]:bad()
+    return (down[1],up[1]),cycle
+
+def placement_main():
+    import argparse
+    import sys
+    from port_jar import safe_path
+    parser=argparse.ArgumentParser(description="Generate released placement directions for an existing native port")
+    parser.add_argument("jar", type=Path)
+    parser.add_argument("--placement", type=Path, required=True)
+    parser.add_argument("--check", type=Path, help="compare existing Rust instead of printing it")
+    args=parser.parse_args()
+    try:
+        policy,_=decode(safe_path(args.placement).read_bytes(),args.placement)
+        if not isinstance(policy,dict) or set(policy)!={"source_sha256","bindings"}:raise ValueError("invalid placement policy")
+        body=placement_module(args.jar,policy["bindings"],policy["source_sha256"])
+        if args.check:
+            if safe_path(args.check).read_text(encoding="utf8")!=body.decode():raise ValueError("native placement differs from release")
+        else:
+            sys.stdout.buffer.write(body)
+    except (OSError,ValueError,KeyError,zipfile.BadZipFile) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    placement_main()

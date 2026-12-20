@@ -87,6 +87,11 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 changed = {k: entry["methods"][path] for k, path in sources.items()
                            if entry.get("methods", {}).get(path, {}).get("status") not in (None, "normalized")}
                 row.update(bindings=len(selected), unbound=remaining, sources=sources, changed=changed)
+            elif name == "material":
+                from port_registrate import material_module
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = material_module(entry["jar"], policy, entry["sha256"])
+                row.update(registrations=len(policy["blocks"]))
             elif name == "stress":
                 from port_registrate import stress_module
                 policy, _ = decode(rules.read_bytes(), rules)
@@ -170,15 +175,19 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 proof = port_settings.provider.load(port) if isinstance(policy, dict) and "provider" in policy else None
                 chosen = port_settings.select(evidence, policy, proof=proof)
                 expected = port_settings.module(chosen)
-                source = evidence["owners"][policy["owner"]]
-                if proof:
-                    pending = source["review"]
-                    names = [k for g in policy["provider"]["groups"].values() for k in g["fields"]]
-                    source = dict(source, provider_sha256=proof["sha256"],
-                                  provider={k: chosen[k] for k in names},
-                                  review={k: v for k, v in pending.items() if k not in chosen})
-                row.update(fields=len(chosen), defaults=sum(len(s["defaults"]) for s in chosen.values()),
-                           owner=policy["owner"], source=source)
+                if "sections" in policy:
+                    owners = sorted({section["owner"] for section in policy["sections"]})
+                    row.update(owners=owners, source={k: evidence["owners"][k] for k in owners})
+                else:
+                    source = evidence["owners"][policy["owner"]]
+                    if proof:
+                        pending = source["review"]
+                        names = [k for g in policy["provider"]["groups"].values() for k in g["fields"]]
+                        source = dict(source, provider_sha256=proof["sha256"],
+                                      provider={k: chosen[k] for k in names},
+                                      review={k: v for k, v in pending.items() if k not in chosen})
+                    row.update(owner=policy["owner"], source=source)
+                row.update(fields=len(chosen), defaults=sum(len(s["defaults"]) for s in chosen.values()))
                 if products is not None:
                     products["settings_fields"] = chosen
             elif name == "maps":

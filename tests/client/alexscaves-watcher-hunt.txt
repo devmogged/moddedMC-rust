@@ -1,0 +1,59 @@
+# Alex's Caves 2.0.2: real ordinary Watcher strike and a separate flying route.
+seed 12345
+area 1024 148 1024 1055 174 1055
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1055
+cmd fill 1025 149 1025 1054 149 1054 minecraft:smooth_stone
+cmd fill 1026 150 1026 1053 173 1053 minecraft:air
+cmd fill 1042 165 1042 1045 165 1045 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1032.5 150 1030.5 90 0
+client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+cmd summon alexscaves:watcher 1034.3 150 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_watcher"]}
+client-step 10 wait_ticks {"ticks":6}
+client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.2}
+client look_at {"pos":[1034.3,150.85,1030.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client screenshot {"name":"watcher-native-carrier-before-ordinary-strike"}
+# Face away from the Enderman carrier. The real logical hunt has no Enderman
+# gaze-opening requirement; this is an ordinary exposed Survival player.
+client look_at {"pos":[1030.5,151.2,1030.5]}
+cmd attribute TestClient minecraft:max_health base set 100
+cmd effect give TestClient minecraft:instant_health 1 6 true
+tick 1
+cmd data merge entity @e[tag=stock_watcher,limit=1] {NoAI:0b}
+cmd data get entity TestClient Health
+expect data: 100f$
+tick 60
+client assert_sound {"id":"alexscaves:watcher_attack","since_tick":0}
+cmd data get entity TestClient Health
+expect data: (?:80|84|88|92|96)f$
+cmd kill @e[tag=stock_watcher]
+cmd gamemode creative TestClient
+cmd tp TestClient 1044.5 166 1045.75 0 30
+client wait_position {"pos":[1044.5,166,1045.75],"tolerance":0.2}
+client wait_chunks
+cmd summon alexscaves:watcher 1044.5 150 1051.5 {PersistenceRequired:1b,Tags:["stock_shade"]}
+tick 30
+cmd execute if entity @e[tag=stock_shade,x=1040,y=154,z=1038,dx=10,dy=20,dz=14]
+expect ^Test failed$
+cmd tp @e[tag=stock_shade,limit=1] 1044.5 150 1051.5
+cmd gamemode survival TestClient
+tick 120
+cmd execute if entity @e[tag=stock_shade,x=1040,y=155,z=1038,dx=10,dy=20,dz=14]
+expect ^Test passed\. Count: 1$
+cmd gamemode spectator TestClient
+cmd effect give TestClient minecraft:night_vision 60 0 true
+cmd execute at @e[tag=stock_shade,limit=1] run tp TestClient ~2.8 ~ ~ facing entity @e[tag=stock_shade,limit=1] feet
+client wait_chunks
+client screenshot {"name":"watcher-reaches-the-elevated-quarry"}
+client assert_no_render_errors
+stop

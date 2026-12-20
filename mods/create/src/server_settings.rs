@@ -3,6 +3,37 @@ use std::{fs::File, io::Read, sync::LazyLock};
 
 const MAX_BYTES: u64 = 64 * 1024;
 
+pub(crate) fn contraptions() -> Option<&'static toml::Value> {
+    static SECTION: LazyLock<Option<toml::Value>> = LazyLock::new(|| {
+        let config = toml::from_str::<toml::Value>(source()).ok()?;
+        Some(config.get("kinetics")?.get("contraptions")?.clone())
+    });
+    SECTION.as_ref()
+}
+
+/// Original AllContraptionMovementSettings.registerDefaults providers. An
+/// unrelated mod's provider is not guessed from a name, material, or tag.
+pub(crate) fn movement_setting<'a>(
+    block: &str,
+    section: Option<&'a toml::Value>,
+) -> Option<&'a str> {
+    let (key, default) = match block {
+        "minecraft:spawner" => ("movableSpawners", "NO_PICKUP"),
+        "minecraft:budding_amethyst" => ("amethystMovement", "NO_PICKUP"),
+        "minecraft:obsidian" | "minecraft:crying_obsidian" | "minecraft:respawn_anchor" => {
+            ("movableObsidian", "UNMOVABLE")
+        }
+        "minecraft:reinforced_deepslate" => ("movableReinforcedDeepslate", "UNMOVABLE"),
+        _ => return None,
+    };
+    Some(
+        section
+            .and_then(|s| s.get(key)?.as_str())
+            .filter(|v| matches!(*v, "MOVABLE" | "NO_PICKUP" | "UNMOVABLE"))
+            .unwrap_or(default),
+    )
+}
+
 pub(crate) fn source() -> &'static str {
     static SOURCE: LazyLock<String> = LazyLock::new(|| {
         let path = moddedmc_api::data_dir().join("server.toml");
@@ -40,6 +71,28 @@ pub(crate) struct StressValue {
     cached: std::sync::OnceLock<f32>,
 }
 
+fn table() -> &'static toml::Table {
+    static CONFIG: LazyLock<toml::Table> = LazyLock::new(|| source().parse().unwrap_or_default());
+    &CONFIG
+}
+
+/// Create's IRotate.StressImpact.isEnabled: the network still computes its
+/// real capacity and demand when stress effects are disabled.
+pub(crate) fn stress_enabled() -> bool {
+    static ENABLED: LazyLock<bool> = LazyLock::new(|| {
+        !table()
+            .get("kinetics")
+            .and_then(|section| section.get("disableStress"))
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(crate::release_settings::DISABLE_STRESS)
+    });
+    *ENABLED
+}
+
+pub(crate) fn overstressed(capacity: f32, stress: f32) -> bool {
+    capacity < stress && stress_enabled()
+}
+
 impl StressValue {
     pub(crate) const fn new(group: &'static str, path: &'static str, default: f32) -> Self {
         Self {
@@ -64,11 +117,9 @@ impl StressValue {
     }
 
     pub(crate) fn value(&self) -> f32 {
-        static CONFIG: LazyLock<toml::Table> =
-            LazyLock::new(|| source().parse().unwrap_or_default());
         *self
             .cached
-            .get_or_init(|| self.read(&CONFIG).unwrap_or(self.default))
+            .get_or_init(|| self.read(table()).unwrap_or(self.default))
     }
 }
 

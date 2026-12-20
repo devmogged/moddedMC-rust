@@ -117,9 +117,28 @@ def fixed_handler(methods, owner, parent):
 def width_rules(raw):
     if not isinstance(raw, dict) or len(raw) > 24:
         raise ValueError("expected bounded constructor width rules")
+    destinations = set()
     for name, rule in raw.items():
         if (not isinstance(name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name)
-                or not isinstance(rule, dict) or not {"methods", "constructor"} <= rule.keys()
+                or not isinstance(rule, dict)):
+            raise ValueError("invalid constructor width rule")
+        if "field" in rule:
+            field, kind = rule["field"], rule.get("kind")
+            if (not isinstance(field, list) or len(field) != 2
+                    or not all(isinstance(part, str) for part in field)
+                    or not re.fullmatch(r"[\w$]+(?:/[\w$]+)+", field[0])
+                    or not re.fullmatch(r"[\w$]+", field[1])
+                    or kind not in ("item_handler", "forwarded_container", "fixed_empty_list")
+                    or set(rule) != ({"field", "kind", "delegate"} if kind == "forwarded_container" else {"field", "kind"})):
+                raise ValueError("invalid physical inventory field")
+            if tuple(field) in destinations:
+                raise ValueError("duplicate physical inventory field")
+            destinations.add(tuple(field))
+            if kind == "forwarded_container" and (not isinstance(rule["delegate"], str)
+                    or not re.fullmatch(re.escape(field[0]) + r"\$[\w$]+", rule["delegate"])):
+                raise ValueError("inventory delegate must be nested in the reviewed owner")
+            continue
+        if (not {"methods", "constructor"} <= rule.keys()
                 or rule.keys() - {"methods", "constructor", "store"}):
             raise ValueError("invalid constructor width rule")
         witnesses, constructor = rule["methods"], rule["constructor"]
@@ -140,17 +159,76 @@ def width_rules(raw):
     return raw
 
 
+def width_sources(rule):
+    if "field" in rule:
+        return [rule["field"][0]] + ([rule["delegate"]] if "delegate" in rule else [])
+    return [row[0] for row in rule["methods"]]
+
+
+def straight_constructor(body):
+    return (body and body[0] == ("INSTANCE",) and body[-1] == ("RETURN",)
+            and all(not op[0].startswith(("IF", "GOTO", "JSR", "RET", "ATHROW"))
+                    and not op[0].endswith("SWITCH") for op in body[1:-1]))
+
+
+def assigned_width(methods, rule):
+    """Recognize the physical field's constructor, not an unrelated literal in the same method."""
+    owner, field = rule["field"]
+
+    def init(cls):
+        choices = [(desc, ops) for (cl, name, desc), ops in methods.items() if cl == cls and name == "<init>"]
+        if len(choices) != 1 or not straight_constructor(choices[0][1]):
+            raise ValueError(f"{cls}: expected a single straight-line constructor")
+        return choices[0]
+
+    _, body = init(owner)
+    write = ("PUTFIELD", owner, field)
+    if any(op[:3] == write for (cls, name, _), ops in methods.items()
+           if cls == owner and name != "<init>" for op in ops):
+        raise ValueError(f"{owner}.{field}: inventory is reassigned outside construction")
+    writes = [i for i, op in enumerate(body) if op[:3] == write]
+    if len(writes) != 1:
+        raise ValueError(f"{owner}.{field}: expected one physical inventory assignment")
+    at, = writes
+    prefix = [("LOAD", "0")]
+    if rule["kind"] == "fixed_empty_list":
+        storage = "net/minecraft/core/NonNullList"
+        item = "net/minecraft/world/item/ItemStack"
+        tail = [("GETSTATIC", item, "f_41583_", f"L{item};"),
+                ("INVOKESTATIC", storage, "m_122780_", f"(ILjava/lang/Object;)L{storage};")]
+    else:
+        storage = "net/neoforged/neoforge/items/ItemStackHandler"
+        cls = rule.get("delegate", storage)
+        prefix.extend((("NEW", cls), ("DUP",)))
+        desc = "(I)V"
+        if "delegate" in rule:
+            storage = "net/minecraft/world/SimpleContainer"
+            desc = f"(L{owner};I)V"
+            expected = [("INSTANCE",), ("LOAD", "0"), ("LOAD", "2"),
+                        ("INVOKESPECIAL", storage, "<init>", "(I)V"), ("RETURN",)]
+            if init(cls) != (desc, expected):
+                raise ValueError(f"{cls}: inventory size is not forwarded to SimpleContainer")
+            prefix.append(("LOAD", "0"))
+        tail = [("INVOKESPECIAL", cls, "<init>", desc)]
+    tail.append(("PUTFIELD", owner, field, f"L{storage};"))
+    i = at + 1 - len(tail) - 1
+    if (i < len(prefix) or body[i-len(prefix):i] != prefix or body[i+1:at+1] != tail
+            or len(body[i]) != 2 or body[i][0] != "INT" or not 1 <= int(body[i][1]) <= 127):
+        raise ValueError(f"{owner}.{field}: unproved fixed inventory capacity")
+    return int(body[i][1])
+
+
 def constructor_width(methods, rule):
     """Extract only a terminal int constructor operand with unchanged consumer path."""
+    if "field" in rule:
+        return assigned_width(methods, rule)
     keys = [tuple(witness[:3]) for witness in rule["methods"]]
     for key, witness in zip(keys, rule["methods"], strict=True):
         body = methods.get(key)
         if not body or hashlib.sha256(json.dumps(body, separators=(",", ":")).encode()).hexdigest() != witness[3]:
             raise ValueError(f"{key[0]}.{key[1]}: review changed constructor width evidence")
     body = methods[keys[0]]
-    if (body[0] != ("INSTANCE",) or body[-1] != ("RETURN",)
-            or any(op[0].startswith(("IF", "GOTO")) or op[0].endswith("SWITCH")
-                   or op == ("RETURN",) for op in body[1:-1])):
+    if not straight_constructor(body):
         raise ValueError("constructor width source must be a straight-line instance method")
     owner, desc = rule["constructor"]
     call = ("INVOKESPECIAL", owner, "<init>", desc)
@@ -297,14 +375,150 @@ def scroll_spec(methods, rule):
     return dict(default=default, wrench=wrench, signed=signed, key=key, board=board, limit=limit)
 
 
+NF_CAP = "net/neoforged/neoforge/capabilities/"
+NF_ITEMS = "net/neoforged/neoforge/items/"
+INV_WRAPPER = NF_ITEMS + "wrapper/InvWrapper"
+COMBINED = NF_ITEMS + "wrapper/CombinedInvWrapper"
+STACK = "Lnet/minecraft/world/item/ItemStack;"
+ITEM_HANDLER = "L" + NF_ITEMS + "IItemHandler;"
+MODIFIABLE = NF_ITEMS + "IItemHandlerModifiable"
+DIRECTION = "Lnet/minecraft/core/Direction;"
+TAGKEY = "Lnet/minecraft/tags/TagKey;"
+
+
+def unsided_wrapper(methods, rule):
+    """Follow the registered unsided NeoForge provider to its actual backing banks."""
+    owner, entry, field = rule["registration"]
+    wrapper = rule["wrapper"]
+    def need(condition):
+        if not condition:
+            raise ValueError(f"{owner}: unrecognized machine inventory capability")
+    def one(cls, name):
+        bodies = [v for (c, n, _), v in methods.items() if c == cls and n == name]
+        need(len(bodies) == 1)
+        return bodies[0]
+    load = lambda i: ("LOAD", str(i))
+    init = ("INVOKESPECIAL", wrapper, "<init>", f"(L{owner};)V")
+    entity = "net/minecraft/world/level/block/entity/BlockEntityType"
+    entry_type = "com/tterrag/registrate/util/entry/BlockEntityEntry"
+    cap, provider, ev = (NF_CAP + n for n in ("BlockCapability", "ICapabilityProvider", "RegisterCapabilitiesEvent"))
+    reg = one(owner, "registerCapabilities")
+    need(len(reg) == 9 and reg[:6] == [
+        ("STATIC",), load(0), ("GETSTATIC", NF_CAP + "Capabilities$ItemHandler", "BLOCK", f"L{cap};"),
+        ("GETSTATIC", entry, field, f"L{entry_type};"), ("INVOKEVIRTUAL", entry_type, "get", "()Ljava/lang/Object;"),
+        ("CHECKCAST", entity)] and reg[-2:] == [("INVOKEVIRTUAL", ev, "registerBlockEntity",
+        f"(L{cap};L{entity};L{provider};)V"), ("RETURN",)])
+    callback = reg[6]
+    need(len(callback) == 7 and callback[:5] == ("LAMBDA", "getCapability", f"()L{provider};", "STATIC", owner) and
+         callback[-1].endswith(DIRECTION + ")" + ITEM_HANDLER))
+    body = methods.get((owner, callback[5], callback[6]), [])
+    if callback[6] == f"(L{owner};{DIRECTION}){ITEM_HANDLER}":
+        prefix = [("STATIC",), load(0)]
+    else:
+        parent = next((d for c,n,d in methods if c == owner and n == "<type>"), "")
+        need(callback[6] == f"(L{parent};{DIRECTION}){ITEM_HANDLER}")
+        prefix = [("STATIC",), load(0), ("CHECKCAST", owner)]
+    need(len(body) == len(prefix)+2 and body[:-2] == prefix and body[-1] == ("ARETURN",)
+         and body[-2][:2] == ("GETFIELD", owner) and body[-2][-1] == ITEM_HANDLER)
+    put = ("PUTFIELD", *body[-2][1:])
+    ctor = one(owner, "<init>")
+    # A conditional initializer can leave getCapability returning null on an
+    # otherwise valid instance. Only straight-line constructors prove this.
+    need(ctor.count(put) == 1 and ctor[-1:] == [("RETURN",)] and
+         not any(op[0] in {"?", "TABLESWITCH", "LOOKUPSWITCH", "ATHROW"} or op[0].startswith(("IF", "GOTO", "JSR", "RET"))
+                 for op in ctor[:-1]))
+    i = ctor.index(put)
+    need(ctor[i-5:i] == [load(0), ("NEW", wrapper), ("DUP",), load(0), init])
+    need(sum(body.count(put) for (cls, _, _), body in methods.items() if cls == owner) == 1)
+    return wrapper
+
+
+def machine_output(methods, rule, widths):
+    owner = rule["registration"][0]
+    wrapper = unsided_wrapper(methods, rule)
+    def need(condition):
+        if not condition:
+            raise ValueError(f"{owner}: unrecognized machine inventory banks")
+    def one(cls, name):
+        bodies = [v for (c,n,_),v in methods.items() if c == cls and n == name]
+        need(len(bodies) == 1)
+        return bodies[0]
+    load = lambda i: ("LOAD", str(i))
+    w = lambda kind, name, desc: (kind, wrapper, name, desc)
+    # Only the two actual wrapper contracts below; unknown methods may override inherited admission.
+    def declared(cls):
+        return {n for c,n,d in methods if c == cls and not n.startswith("<")}
+    wrapper_ctor = one(wrapper, "<init>")
+    keys = rule["banks"]
+    fields = [widths[k].get("field", widths[k].get("store"))[:2] for k in keys]
+    parent = next((d for c,n,d in methods if c == wrapper and n == "<type>"), "")
+    if parent == COMBINED:
+        need(len(keys) == 2 and all(c == owner for c,f in fields)
+             and declared(wrapper) == {"isItemValid","insertItem","extractItem"})
+        handler = "L" + NF_ITEMS + "ItemStackHandler;"
+        bank = [("GETFIELD", c, f, handler) for c,f in fields]
+        outer = ("GETFIELD", wrapper, "this$0", f"L{owner};")
+        need(wrapper_ctor == [("INSTANCE",), load(0), load(1), ("PUTFIELD", *outer[1:]),
+            load(0), ("INT","2"), ("ARRAY", MODIFIABLE), ("DUP",), ("INT","0"), load(1), bank[0],
+            ("AASTORE",), ("DUP",), ("INT","1"), load(1), bank[1], ("AASTORE",),
+            ("INVOKESPECIAL", COMBINED, "<init>", f"([L{MODIFIABLE};)V"), ("RETURN",)])
+        def guard(b):
+            return [("INSTANCE",), load(0), outer, bank[b], load(0), load(0), load(1),
+                    w("INVOKEVIRTUAL","getIndexForSlot","(I)I"),
+                    w("INVOKEVIRTUAL","getHandlerFromIndex",f"(I)L{MODIFIABLE};"), ("IF_ACMPNE","11")]
+        valid = f"(I{STACK})Z"
+        # Recipe execution stays native; do not promote arbitrary predicates to an unfiltered inventory.
+        need(one(wrapper,"isItemValid") == guard(1) + [("INT","0"),("IRETURN",),load(0),outer,load(2),
+            ("INVOKEVIRTUAL",owner,rule.get("recipe"),f"({STACK})Z"),("IFEQ","23"),load(0),load(1),load(2),
+            ("INVOKESPECIAL",COMBINED,"isItemValid",valid),("IFEQ","23"),("INT","1"),("GOTO","24"),("INT","0"),("IRETURN",)])
+        need(one(wrapper,"insertItem") == guard(1) + [load(2),("ARETURN",),load(0),load(1),load(2),
+            w("INVOKEVIRTUAL","isItemValid",valid),("IFNE","18"),load(2),("ARETURN",),load(0),load(1),load(2),load(3),
+            ("INVOKESPECIAL",COMBINED,"insertItem",f"(I{STACK}Z){STACK}"),("ARETURN",)])
+        need(one(wrapper,"extractItem") == guard(0) + [("GETSTATIC",STACK[1:-1],"EMPTY",STACK),("ARETURN",),
+            load(0),load(1),load(2),load(3),("INVOKESPECIAL",COMBINED,"extractItem",f"(IIZ){STACK}"),("ARETURN",)])
+        return dict(skip=keys[0], output=keys[1])
+    need(parent == INV_WRAPPER and len(keys) == 1 and not declared(wrapper))
+    cls, attr = fields[0]
+    need(widths[keys[0]].get("kind") == "forwarded_container" and "item_tag_enum" in rule)
+    delegate, enum = widths[keys[0]]["delegate"], rule["item_tag_enum"]
+    need((owner,"<type>",cls) in methods and
+         (delegate,"<type>","net/minecraft/world/SimpleContainer") in methods and declared(delegate) == {"canPlaceItem"})
+    need(wrapper_ctor == [("INSTANCE",),load(0),load(1),("GETFIELD", owner, attr, "Lnet/minecraft/world/SimpleContainer;"),
+         ("INVOKESPECIAL",INV_WRAPPER,"<init>","(Lnet/minecraft/world/Container;)V"),("RETURN",)])
+    gate = one(delegate,"canPlaceItem")
+    need(len(gate)==6 and gate[:2]==[("INSTANCE",),load(2)] and gate[2][:2]==("GETSTATIC",enum)
+         and gate[2][-1]==f"L{enum};" and gate[3][:2]==("GETFIELD",enum) and gate[3][-1]==TAGKEY
+         and gate[4:]==[("INVOKEVIRTUAL",STACK[1:-1],"is",f"({TAGKEY})Z"),("IRETURN",)])
+    t = one(enum,"<init>")
+    loc, string = "Lnet/minecraft/resources/ResourceLocation;", "Ljava/lang/String;"
+    res = "Lnet/minecraft/resources/ResourceKey;"
+    need(len(t)==13 and t[:7]==[("INSTANCE",),load(0),load(1),load(2),("INVOKESPECIAL","java/lang/Enum","<init>",f"({string}I)V"),
+         load(0),("GETSTATIC","net/minecraft/core/registries/Registries","ITEM",res)] and t[7][0]=="STRING" and
+         t[8:]==[load(3),("INVOKESTATIC",loc[1:-1],"fromNamespaceAndPath",f"({string}{string}){loc}"),
+         ("INVOKESTATIC",TAGKEY[1:-1],"create",f"({res}{loc}){TAGKEY}"),("PUTFIELD",*gate[3][1:]),("RETURN",)])
+    enums = one(enum,"<clinit>")
+    write = ("PUTSTATIC", *gate[2][1:])
+    need(enums.count(write)==1)
+    idx = enums.index(write)
+    args = enums[idx-6:idx]
+    need(len(args)==6 and args[:3]==[("NEW",enum),("DUP",),("STRING",gate[2][2])] and
+         args[3][0]=="INT" and args[4][0]=="STRING" and args[5]==("INVOKESPECIAL",enum,"<init>",f"({string}I{string})V"))
+    tag = t[7][1] + ":" + args[4][1]
+    need(re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", tag))
+    return dict(output=keys[0], tag=tag)
+
+
 def select(jar, policy, expected=None):
-    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch", "menus", "handlers", "constructor_widths", "scroll_boards"}:
+    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch", "menus", "handlers", "constructor_widths", "scroll_boards", "device_slots", "machine_ports"}:
         raise ValueError("expected a grid, sprites, fixed screens or inventory handlers")
     fixed, watch = policy.get("screens", {}), policy.get("watch", [])
     if (not isinstance(fixed, dict) or not isinstance(watch, list)
             or any(not isinstance(group, list) or not group for group in fixed.values())):
         raise ValueError("expected screen groups and a list of watched classes")
     owners = [cls for group in fixed.values() for cls in group]
+    devices = port_menu_slots.physical_rules(policy.get("device_slots", {}))
+    for rule in devices.values():
+        owners.extend([rule["entry"][0], *rule["classes"]])
     menus = port_menu_slots.rules(policy.get("menus", {}))
     for rule in menus.values():
         owners.extend((rule["menu"], rule["screen"]))
@@ -328,10 +542,28 @@ def select(jar, policy, expected=None):
         owners.append(rule["owner"])
         if rule["behaviour"] not in (BASE_SCROLL, KINETIC_SCROLL):
             owners.append(rule["behaviour"])
-    names = list(fixed) + list(boards)
+    names = list(fixed) + list(boards) + [name + suffix for name in devices for suffix in ("_SLOTS", "_PLAYER")]
     widths = width_rules(policy.get("constructor_widths", {}))
     names.extend(widths)
-    owners.extend(row[0] for rule in widths.values() for row in rule["methods"])
+    owners.extend(cls for rule in widths.values() for cls in width_sources(rule))
+    machines = policy.get("machine_ports", {})
+    if not isinstance(machines, dict):
+        raise ValueError("expected named machine ports")
+    for name, rule in machines.items():
+        if not isinstance(rule, dict) or set(rule) not in (
+                {"registration","wrapper","banks","recipe"}, {"registration","wrapper","banks","item_tag_enum"}):
+            raise ValueError("expected a recipe bank or tagged machine port")
+        reg, banks = rule["registration"], rule["banks"]
+        if (not isinstance(reg,list) or len(reg)!=3 or not all(isinstance(v,str) and v for v in reg) or
+                not isinstance(rule["wrapper"],str) or not isinstance(banks,list) or
+                len(banks)!=(2 if "recipe" in rule else 1) or
+                any(not isinstance(k,str) or k not in widths for k in banks) or len(set(banks))!=len(banks)):
+            raise ValueError("expected registered machine handler with anchored physical banks")
+        names.append(name + "_OUTPUT")
+        owners.extend([reg[0], rule["wrapper"]])
+        if "item_tag_enum" in rule:
+            names.append(name + "_ITEM_TAG")
+            owners.append(rule["item_tag_enum"])
     handlers = policy.get("handlers", {})
     if not isinstance(handlers, dict):
         raise ValueError("expected named inventory handlers")
@@ -393,7 +625,11 @@ def select(jar, policy, expected=None):
     for path in sorted(selected | watched):
         if ("class", path) not in release.hashes:
             raise ValueError(f"missing layout class {path}")
-    methods = next(method_groups([reg], "--tables"))
+    typed = next(method_groups([reg], "--device-slots" if devices else "--tables"))
+    # Legacy method witnesses retain their original opcode spelling. One JVM scan
+    # suffices even when an existing width pass and a device share their classes.
+    methods = ({key: [("NEWARRAY",) if op == ("INT_ARRAY",) else op for op in body]
+                for key,body in typed.items()} if devices else typed)
     sizes = grids(methods, policy["grid"]) if "grid" in policy else {}
     for name, group in fixed.items():
         dims = [screen(methods, owner) for owner in group]
@@ -406,6 +642,11 @@ def select(jar, policy, expected=None):
         sizes["ICON_ATLAS"] = list(atlas)
         hashes[atlas_name] = release.hashes["assets", atlas_name]
     result = dict(sizes=sizes, watched=hashes)
+    if machines:
+        result["machine_ports"] = {name: machine_output(methods, rule, widths) for name,rule in sorted(machines.items())}
+    if devices:
+        result["device_slots"] = {name: port_menu_slots.physical_layout(typed, rule)
+                                  for name,rule in sorted(devices.items())}
     if boards:
         result["scroll_boards"] = {name: scroll_spec(methods, rule) for name,rule in sorted(boards.items())}
     if widths:
@@ -428,8 +669,12 @@ def check_update(old, new):
         raise ValueError("review changed range, default, wrench or clipboard behaviour")
     if old.get("constructor_widths") != new.get("constructor_widths"):
         raise ValueError("review changed constructor width before migrating inventories")
+    if old.get("machine_ports") != new.get("machine_ports"):
+        raise ValueError("review changed machine sidedness, bank or item admission")
     if old.get("handlers") != new.get("handlers"):
         raise ValueError("review changed inventory capacity or slot limit")
+    if old.get("device_slots") != new.get("device_slots"):
+        raise ValueError("review changed physical device slots and player inventory")
     if old.get("menus") != new.get("menus"):
         raise ValueError("review changed release menu slots")
     for field in ("sizes", "watched"):
@@ -442,6 +687,8 @@ def module(chosen):
     lines = ["// Generated by scripts/port_layouts.py from reviewed release screens."]
     if chosen.get("scroll_boards"):
         lines.append("use moddedmc_api::services::create_value_settings::ScrollBoard;")
+    if chosen.get("machine_ports"):
+        lines.append("use moddedmc_processing_results::MachineOutput;")
     for name, row in sorted(chosen.get("scroll_boards", {}).items()):
         args = (json.dumps(row["key"]),str(row["default"]),str(row["wrench"]).lower(),
                 str(row["signed"]).lower(),"None" if row["board"] is None else f'Some({row["board"]})')
@@ -450,9 +697,31 @@ def module(chosen):
         lines.append(decl + (" " if len(decl)+len(init)<100 else "\n    ") + init)
     for name, dims in sorted(chosen["sizes"].items()):
         lines.append(f"pub(crate) const {name}: [u16; {len(dims)}] = {dims};")
+    for name, device in sorted(chosen.get("device_slots", {}).items()):
+        if "grid" in device:
+            x,y,dx,dy = device["grid"]
+            lines.append(f"pub(crate) const {name}_PLAYER: [[u16; 3]; 6] = [")
+            lines.extend(f"    {v}," for v in device["inventory"])
+            lines.append("];")
+            lines.extend([f"pub(crate) fn {name.lower()}_slot(i: u8) -> (u16, u16) {{",
+                          f"    ({x} + u16::from(i % 9) * {dx}, {y} + u16::from(i / 9) * {dy})", "}"])
+            continue
+        rows = device["slots"]
+        lines.append(f"pub(crate) const {name}_PLAYER: [u16; 3] = {device['inventory']};")
+        lines.append(f"pub(crate) const {name}_SLOTS: [(u8, u16, u16); {len(rows)}] = [")
+        lines.extend(f"    ({i}, {x}, {y})," for i,x,y in rows)
+        lines.append("];")
     for name, handler in sorted(chosen.get("handlers", {}).items()):
         lines.append(f"pub(crate) const {name}_SLOTS: usize = {handler['slots']};")
         lines.append(f"pub(crate) const {name}_LIMIT: u8 = {handler['limit']};")
+    for name, row in sorted(chosen.get("machine_ports", {}).items()):
+        start = row.get("skip", "0")
+        end = (start + " + " if "skip" in row else "") + row["output"]
+        name_line = f"pub(crate) const {name}_OUTPUT: MachineOutput ="
+        rhs = f"MachineOutput({start}..{end});"
+        lines.append(name_line + (" " if len(name_line)+len(rhs)<100 else "\n    ") + rhs)
+        if "tag" in row:
+            lines.append(f'pub(crate) const {name}_ITEM_TAG: &str = "{row["tag"]}";')
     for name, width in sorted(chosen.get("constructor_widths", {}).items()):
         lines.append(f"pub(crate) const {name}: usize = {width};")
     return ("\n".join(lines) + "\n").encode()

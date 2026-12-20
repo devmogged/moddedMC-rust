@@ -1,0 +1,168 @@
+# A paid survival timetable negotiates a real 90-degree corner and a gentle in-line ramp at their separate limits.
+seed 12345
+area -16 149 -43 11 159 7
+gamerules deterministic
+config-file ../fixtures/create-train-navigated-grades/server.toml create/server.toml
+start
+bot join Builder
+cmd difficulty peaceful
+cmd time set noon
+cmd op Builder
+cmd gamemode creative Builder
+cmd tp Builder -1.5 152 -13.5 90 35
+cmd execute if loaded -16 150 -43 if loaded 11 150 -43 if loaded -16 150 7 if loaded 11 150 7 run say cross_signal_room_loaded
+expect \bcross_signal_room_loaded$
+cmd fill -16 150 -43 11 157 7 minecraft:air
+cmd fill -16 150 -14 11 150 7 minecraft:stone
+cmd setblock -11 150 -4 minecraft:glowstone
+cmd fill -4 151 1 8 151 1 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill -12 151 -13 -12 151 -7 create:track[shape=zo,turn=false,waterlogged=false]
+tick 20
+cmd railway -4 151 1
+expect Create railway: Graphs=2
+cmd item replace entity Builder weapon.mainhand with create:track 16
+cmd tp Builder -3.5 152 -0.5 90 35
+bot Builder await-teleport
+bot Builder use -4 151 1 up
+cmd data get entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
+cmd tp Builder -11.5 152 -4.5 180 35
+bot Builder await-teleport
+bot Builder use -12 151 -7 up
+tick 20
+cmd railway -4 151 1
+expect Create railway: Graphs=1 .* Curves=1$
+# Make a separate lower flat line, then connect it using a paid Track item.
+cmd fill -15 149 -42 -9 149 -30 minecraft:smooth_stone
+cmd fill -12 150 -42 -12 150 -31 create:track[shape=zo,turn=false,waterlogged=false]
+tick 12
+cmd railway -12 151 -13
+expect Create railway: Graphs=2 .* Curves=1$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd setblock -12 150 -15 minecraft:smooth_stone
+cmd setblock -12 149 -29 minecraft:smooth_stone
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:track 32
+client hotbar_select {"slot":0}
+cmd tp TestClient -11.5 151 -14.5 0 35
+tick 12
+client camera {"pos":[-11.5,151,-14.5],"yaw":0,"pitch":35}
+client look_at {"pos":[-11.5,151.1,-12.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-12,151,-13]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
+cmd tp TestClient -11.5 150 -28.5 180 35
+tick 12
+client camera {"pos":[-11.5,150,-28.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-11.5,150.1,-30.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-12,150,-31]}
+client-step 5 key_press {"mapping":"key.sprint","phase":"hold"}
+client-step 6 use {"ticks":1}
+client-step 3 key_press {"mapping":"key.sprint","phase":"release"}
+tick 16
+cmd execute if data block -12 151 -13 Connections[{Primary:1b,Positions:[{Pos:{X:-12,Y:150,Z:-31}}]}]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:track",count:15}]
+expect ^Test passed$
+cmd railway -12 151 -13
+expect Create railway: Graphs=1 .* Curves=2$
+cmd item replace entity Builder weapon.mainhand with create:track_station
+cmd tp Builder -9.5 151 -34.5 180 35
+bot Builder await-teleport
+bot Builder use -12 150 -36 up
+tick 10
+bot Builder use -10 149 -36 up
+tick 12
+cmd station -10 150 -36
+expect Track Station targets -12 150 -36 Connected
+cmd gamemode survival Builder
+cmd item replace entity Builder weapon.mainhand with create:track_station
+cmd tp Builder 3.5 152 -0.5 90 35
+tick 15
+bot Builder use 1 151 1
+tick 10
+bot Builder use 3 150 2
+cmd station 3 151 2
+expect Track Station targets 1 151 1 Connected
+cmd item replace entity Builder weapon.mainhand with minecraft:air
+tick 10
+bot Builder use 3 151 2
+cmd station 3 151 2
+expect Track Station targets 1 151 1 Connected .* Assembling$
+cmd item replace entity Builder weapon.mainhand with create:railway_casing
+tick 10
+bot Builder use 2 151 1
+cmd execute if block 2 152 1 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 2 153 1 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity Builder weapon.mainhand with create:super_glue
+tick 10
+bot Builder use 2 152 1 south
+tick 10
+bot Builder use 2 153 1 south
+cmd execute if entity @e[type=minecraft:marker,x=2.5,y=152,z=1.5,distance=..0.25] run say cross_train_glued
+expect \bcross_train_glued$
+cmd item replace entity Builder weapon.mainhand with minecraft:air
+bot Builder input sneak
+tick 10
+bot Builder use 3 151 2
+cmd station 3 151 2
+expect Docked Carriages=1 WheelPoints=2$
+bot Builder input none
+cmd tp Builder 10.5 151 6.5
+bot Builder await-teleport
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:schedule
+client hotbar_select {"slot":0}
+cmd tp TestClient -9.5 151 -33.5 180 35
+tick 12
+client camera {"pos":[-9.5,150,-33.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-9.5,150.5,-35.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-10,150,-36]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
+cmd tp TestClient 3.5 152 4.5 180 35
+tick 12
+client camera {"pos":[3.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[3.5,151.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,151,2]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:schedule 0
+expect No items were found
+tick 165
+cmd data get entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] Pos
+cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1,x=-12,y=150,z=-6,dx=8,dy=3,dz=8] run say real_corner_present
+expect real_corner_present$
+cmd execute at @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["real_corner_origin"]}
+tick 5
+cmd data get entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] Pos
+cmd execute at @e[type=minecraft:marker,tag=real_corner_origin,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1,distance=0.15..0.35] run say real_corner_speed
+expect real_corner_speed$
+tick 245
+cmd data get entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] Pos
+cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1,x=-13,y=149,z=-29,dx=2,dy=4,dz=13] run say straight_grade_present
+expect straight_grade_present$
+cmd execute at @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["straight_grade_origin"]}
+tick 5
+cmd data get entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] Pos
+cmd execute at @e[type=minecraft:marker,tag=straight_grade_origin,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1,distance=0.83..1.17] run say straight_grade_speed
+expect straight_grade_speed$
+tick 260
+cmd station -10 150 -36
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd tp TestClient -9.5 151 -33.5 180 35
+tick 12
+client camera {"pos":[-9.5,150,-33.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-9.5,150.5,-35.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-10,150,-36]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say one_paid_itinerary
+expect one_paid_itinerary$
+client assert_no_render_errors
+stop

@@ -1,0 +1,130 @@
+# Real fuel-slot clicks for three release sources. The full pellet outlasts a signed-short save.
+seed 12345
+area -8 96 -8 8 115 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 109 8 minecraft:air
+cmd setblock -3 100 0 minecraft:furnace[facing=north]
+cmd setblock 0 100 0 minecraft:furnace[facing=north]
+cmd setblock 3 100 0 minecraft:furnace[facing=north]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:raw_iron 2
+cmd item replace entity TestClient hotbar.1 with create:blaze_cake
+cmd tp TestClient -2.5 100 -2.5 0 10
+client wait_position {"pos":[-2.5,100,-2.5],"tolerance":0.25}
+client look_at {"pos":[-2.5,100.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,100,0]}
+client-step 8 use {"ticks":1}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+tick 4
+cmd data get block -3 100 0 lit_total_time
+expect following block data: 6400s$
+cmd execute unless data block -3 100 0 Items[{Slot:1b}]
+expect ^Test passed
+client close_screen
+cmd item replace entity TestClient hotbar.0 with minecraft:raw_iron 2
+cmd item replace entity TestClient hotbar.1 with createaddition:biomass_pellet_block
+cmd tp TestClient 0.5 100 -2.5 0 10
+client wait_position {"pos":[0.5,100,-2.5],"tolerance":0.25}
+client look_at {"pos":[0.5,100.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,0]}
+client-step 8 use {"ticks":1}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+tick 4
+cmd data get block 0 100 0 lit_total_time
+expect following block data: -7936s$
+cmd execute unless data block 0 100 0 Items[{Slot:1b}]
+expect ^Test passed
+client close_screen
+cmd item replace entity TestClient hotbar.0 with minecraft:raw_iron 2
+cmd item replace entity TestClient hotbar.1 with alexscaves:thornwood_fence
+cmd tp TestClient 3.5 100 -2.5 0 10
+client wait_position {"pos":[3.5,100,-2.5],"tolerance":0.25}
+client look_at {"pos":[3.5,100.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,100,0]}
+client-step 8 use {"ticks":1}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+tick 4
+cmd data get block 3 100 0 lit_total_time
+expect following block data: 300s$
+cmd execute unless data block 3 100 0 Items[{Slot:1b}]
+expect ^Test passed
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 425
+cmd data get block -3 100 0 Items[{Slot:2b}].count
+expect following block data: 2$
+cmd tp TestClient -2.5 100 -2.5 0 10
+client wait_position {"pos":[-2.5,100,-2.5],"tolerance":0.25}
+client look_at {"pos":[-2.5,100.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,100,0]}
+client-step 8 use {"ticks":1}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client close_screen
+cmd data get block 0 100 0 Items[{Slot:2b}].count
+expect following block data: 2$
+cmd tp TestClient 0.5 100 -2.5 0 10
+client wait_position {"pos":[0.5,100,-2.5],"tolerance":0.25}
+client look_at {"pos":[0.5,100.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,0]}
+client-step 8 use {"ticks":1}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client close_screen
+cmd data get block 3 100 0 Items[{Slot:2b}].count
+expect following block data: 1$
+cmd tp TestClient 3.5 100 -2.5 0 10
+client wait_position {"pos":[3.5,100,-2.5],"tolerance":0.25}
+client look_at {"pos":[3.5,100.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,100,0]}
+client-step 8 use {"ticks":1}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client close_screen
+cmd clear TestClient minecraft:iron_ingot 0
+expect ^Found 5 matching item\(s\) on player TestClient$
+cmd data get block 3 100 0 Items[{Slot:0b}].count
+expect following block data: 1$
+# Prove a new smelt started after cold load, not just two products formed before restart.
+cmd execute unless data block 0 100 0 Items[{Slot:0b}] unless data block 0 100 0 Items[{Slot:1b}] unless data block 0 100 0 Items[{Slot:2b}]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:raw_iron
+cmd tp TestClient 0.5 100 -2.5 0 10
+client wait_position {"pos":[0.5,100,-2.5],"tolerance":0.25}
+client look_at {"pos":[0.5,100.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,0]}
+client-step 8 use {"ticks":1}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+tick 205
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute unless data block 0 100 0 Items[{Slot:0b}] unless data block 0 100 0 Items[{Slot:1b}] unless data block 0 100 0 Items[{Slot:2b}]
+expect ^Test passed
+cmd clear TestClient minecraft:iron_ingot 0
+expect ^Found 6 matching item\(s\) on player TestClient$
+client assert_no_render_errors
+stop

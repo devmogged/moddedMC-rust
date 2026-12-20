@@ -2640,6 +2640,7 @@ struct LocalAssets {
     word_lists: BTreeSet<String>,
     equipment_overlays: bool,
     fixed_tripwire_blocks: BTreeSet<String>,
+    dual_tool_wood_blocks: BTreeSet<String>,
 }
 
 type MultipartNativeValues = BTreeMap<String, BTreeSet<String>>;
@@ -2664,6 +2665,7 @@ impl MultipartSource {
 struct Pack {
     files: BTreeMap<String, Vec<u8>>,
     fixed_tripwire_blocks: BTreeSet<String>,
+    dual_tool_wood_blocks: BTreeSet<String>,
     jars: HashMap<String, Option<AssetJar>>,
     jar_namespaces: JarNamespaces,
     missing: bool,
@@ -2745,7 +2747,15 @@ fn cached_variant(
         .clone()
 }
 
-fn valid_fixed_tripwire_blocks(namespace: &str, paths: &BTreeSet<String>) -> bool {
+fn valid_texture_path(namespace: &str, texture: &str) -> bool {
+    texture.starts_with("textures/")
+        && std::path::Path::new(texture)
+            .extension()
+            .is_some_and(|ext| ext == "png")
+        && valid_model(&format!("{namespace}:{texture}"))
+}
+
+fn valid_declared_blocks(namespace: &str, paths: &BTreeSet<String>) -> bool {
     paths.len() <= 256
         && paths
             .iter()
@@ -2766,6 +2776,12 @@ fn record_fixed_tripwire(
     }
 }
 
+fn registered_mining_material(block: &Block) -> HashSet<u16> {
+    pumpkin_data::content::mining_materials()
+        .filter_map(|(id, donor)| (donor == block.id.as_u16()).then_some(id))
+        .collect()
+}
+
 /// Registers client mining only where both the declared material and the physical template agree.
 /// Existing logical state IDs, wire carriers, and all server-side interaction checks stay unchanged.
 struct ChestMining {
@@ -2776,9 +2792,7 @@ struct ChestMining {
 impl ChestMining {
     fn new() -> Self {
         Self {
-            registered: pumpkin_data::content::mining_materials()
-                .filter_map(|(id, material)| (material == Block::CHEST.id.as_u16()).then_some(id))
-                .collect(),
+            registered: registered_mining_material(&Block::CHEST),
             logical_states: Vec::new(),
         }
     }
@@ -2798,6 +2812,16 @@ impl ChestMining {
             self.logical_states.push(entry.state.id.as_u32());
         }
     }
+}
+
+/// A pack can move the same logical body between reserved wire families (including at a
+/// saved allocation). Bind its declared material to the wire actually issued to this state.
+fn dual_tool_wood_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> bool {
+    let donor = Block::STRIPPED_SPRUCE_WOOD.default_state;
+    entry.physical_state.to_block() == &Block::OAK_PLANKS
+        && entry.carrier.vanilla_view() != entry.carrier
+        && entry.state.hardness.to_bits() == donor.hardness.to_bits()
+        && entry.state.tool_required() == donor.tool_required()
 }
 
 type ShapeBoxes = Vec<[f64; 6]>;
@@ -4049,19 +4073,15 @@ impl Pack {
             word_lists,
             equipment_overlays,
             fixed_tripwire_blocks,
+            dual_tool_wood_blocks,
         }) = serde_json::from_slice(&bytes)
         else {
             tracing::warn!("moddedmc: invalid local client assets {path}");
             return;
         };
-        let valid_texture = |texture: &str| {
-            texture.starts_with("textures/")
-                && std::path::Path::new(texture)
-                    .extension()
-                    .is_some_and(|ext| ext == "png")
-                && valid_model(&format!("{namespace}:{texture}"))
-        };
-        if !valid_fixed_tripwire_blocks(namespace, &fixed_tripwire_blocks)
+        let valid_texture = |path: &str| valid_texture_path(namespace, path);
+        if !valid_declared_blocks(namespace, &fixed_tripwire_blocks)
+            || !valid_declared_blocks(namespace, &dual_tool_wood_blocks)
             || textures.len() > 2048
             || texture_aliases.len() > 256
             || legacy_signs.len() > 64
@@ -4096,11 +4116,11 @@ impl Pack {
             tracing::warn!("moddedmc: invalid local client assets {path}");
             return;
         }
-        self.fixed_tripwire_blocks.extend(
-            fixed_tripwire_blocks
-                .into_iter()
-                .map(|path| format!("{namespace}:{path}")),
-        );
+        let scoped = |path: String| format!("{namespace}:{path}");
+        self.fixed_tripwire_blocks
+            .extend(fixed_tripwire_blocks.into_iter().map(scoped));
+        self.dual_tool_wood_blocks
+            .extend(dual_tool_wood_blocks.into_iter().map(scoped));
         // Only derive keys for items this namespace actually registered. The
         // separate cap on arbitrary translation keys still applies above.
         if item_translations {
@@ -5386,6 +5406,8 @@ impl Pack {
         let mut shapes = CarrierShapeCatalog::default();
         let mut logical_states = BTreeMap::new();
         let mut chest_mining = ChestMining::new();
+        let wood_materials = registered_mining_material(&Block::STRIPPED_SPRUCE_WOOD);
+        let mut wood_mining = BTreeMap::new();
         let mut hidden_carriers = BTreeMap::new();
         let mut fixed_tripwire_states = BTreeSet::new();
         let mut logical_shapes = Vec::new();
@@ -5398,6 +5420,8 @@ impl Pack {
             .filter_map(|assets| Some((Block::from_name(&assets.id)?, assets)))
         {
             let fixed_wire = self.fixed_tripwire_blocks.contains(&assets.id);
+            let dual_tool_wood = self.dual_tool_wood_blocks.contains(&assets.id)
+                && wood_materials.contains(&block.id.as_u16());
             for (state, assets) in block.states.iter().zip(&assets.states) {
                 let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
                     continue;
@@ -5443,6 +5467,9 @@ impl Pack {
                 if let Some(index) = index {
                     record_fixed_tripwire(&mut fixed_tripwire_states, fixed_wire, &entry);
                     chest_mining.record(&entry);
+                    if dual_tool_wood && dual_tool_wood_wire(&entry) {
+                        wood_mining.insert(state.id.as_u32(), entry.carrier.as_u16());
+                    }
                     logical_states.insert(
                         state.id.as_u32(),
                         [usize::from(entry.carrier.as_u16()), index],
@@ -5459,6 +5486,7 @@ impl Pack {
                     "hidden_carriers": hidden_carriers,
                     "fixed_tripwire": fixed_tripwire_states,
                     "chest_mining": chest_mining.logical_states,
+                    "dual_tool_wood_mining": wood_mining,
                 }),
             )?;
         }

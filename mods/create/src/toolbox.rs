@@ -942,6 +942,47 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
             inv.menu_bytes()
         },
     );
+    if opened
+        && let Ok(screens) = moddedmc_api::native_screen::require()
+        && screens.available(&player)
+    {
+        use crate::release_layouts::{TOOLBOX_PLAYER, TOOLBOX_SLOTS};
+        use moddedmc_api::native_screen::{Layout, Role, Slot, State, Texture, TextureRegion};
+        // The other 24 physical compartment stacks remain real inventory. Only
+        // their eight release-visible fronts belong on the floor Toolbox screen.
+        let slots = TOOLBOX_SLOTS.map(|(index, x, y)| Slot {
+            index,
+            role: Role::Storage,
+            x,
+            y,
+        });
+        screens.show_textured(
+            &player,
+            kind,
+            before.incarnation,
+            Layout {
+                width: 218,
+                height: 255,
+                inventory: TOOLBOX_PLAYER,
+                slots: &slots,
+            },
+            State::default(),
+            Texture {
+                resource: "create:textures/gui/moddedmc_toolbox.png",
+                width: 218,
+                height: 255,
+                status_y: 0,
+                regions: &[TextureRegion {
+                    x: 0,
+                    y: 0,
+                    u: 0,
+                    v: 0,
+                    width: 218,
+                    height: 255,
+                }],
+            },
+        );
+    }
     Some(if opened {
         BlockUseResult::Success
     } else {

@@ -1,0 +1,46 @@
+# A shelved dark cave must produce ordinary flight with no lamp or Moth Ball.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1055
+await-cmd 45 ^Test passed$ && execute if loaded 1040 219 1040
+cmd fill 1028 214 1028 1051 214 1051 minecraft:smooth_stone
+cmd fill 1028 215 1028 1051 227 1051 minecraft:air
+cmd fill 1028 225 1028 1051 225 1051 minecraft:smooth_stone
+cmd fill 1028 215 1028 1028 224 1051 minecraft:smooth_stone
+cmd fill 1051 215 1028 1051 224 1051 minecraft:smooth_stone
+cmd fill 1028 215 1028 1051 224 1028 minecraft:smooth_stone
+cmd fill 1028 215 1051 1051 224 1051 minecraft:smooth_stone
+botstart observer
+await 25 \[bot\] joined as observer
+bot physics manual
+cmd gamemode survival observer
+cmd tp observer 1046.5 215 1039.5 90 0
+await 16 \[bot\] teleported to .*1046\.5.*1039\.5
+# A small group gives multiple ordinary waypoint rolls; only a moth observed
+# in flight can count as the subsequent real landing witness.
+cmd summon alexscaves:gloomoth 1037.5 215 1037.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
+cmd summon alexscaves:gloomoth 1039.5 215 1037.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
+cmd summon alexscaves:gloomoth 1041.5 215 1037.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
+cmd summon alexscaves:gloomoth 1037.5 215 1040.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
+cmd summon alexscaves:gloomoth 1041.5 215 1040.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
+cmd summon alexscaves:gloomoth 1037.5 215 1043.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
+cmd summon alexscaves:gloomoth 1039.5 215 1043.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
+cmd summon alexscaves:gloomoth 1041.5 215 1043.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
+await-cmd 18 ^Test passed\. Count: [1-8]$ && execute positioned 1029 216.5 1029 if entity @e[tag=idle_dry_moth,nbt={NoGravity:1b},dx=20,dy=6,dz=20]
+wait 0.5
+await-cmd 5 Added tag && execute positioned 1029 216.5 1029 as @e[tag=idle_dry_moth,nbt={NoGravity:1b},dx=20,dy=6,dz=20] run tag @s add idle_was_airborne
+await-cmd 48 ^Test passed\. Count: [1-8]$ && execute positioned 1028 215 1028 if entity @e[tag=idle_was_airborne,nbt={OnGround:1b},nbt=!{NoGravity:1b},dx=23,dy=1,dz=23]
+cmd kill @e[tag=idle_dry_moth]
+# Actual fluid below the selected moth: rise above its original spawn layer,
+# while no tagged environmental stimulus exists anywhere in the same room.
+cmd fill 1032 215 1032 1047 215 1047 minecraft:water
+cmd summon alexscaves:gloomoth 1039.5 217 1039.5 {PersistenceRequired:1b,Tags:["idle_pond_moth"]}
+await-cmd 18 ^Test passed\. Count: 1$ && execute positioned 1032 219 1032 if entity @e[tag=idle_pond_moth,nbt={NoGravity:1b},dx=15,dy=5,dz=15]
+await-cmd 5 ^Test passed$ && execute if block 1039 215 1039 minecraft:water
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

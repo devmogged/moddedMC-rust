@@ -52,6 +52,20 @@
       },
       "sha256": "2dff3f995191bfa8f85e5a14c9db865d6dea4c6da0240a933064c3400ef45abb"
     },
+    "layouts": {
+      "path": "src/release_layouts.rs",
+      "rules": {
+        "layouts-rules.json": "130f95c216467ed6f7cd11bbf67b877be59f42e96d05a45d68053f63e2408544"
+      },
+      "sha256": "5d70f2eda25d1159922f1407321669acb39e8b4431db4ecdc3f8f835c5d451d2"
+    },
+    "maps": {
+      "path": "src/release_item_maps.rs",
+      "rules": {
+        "maps-rules.json": "d6a8c6527fb66674e52bb33200271218ce5796b06def1863392cfbd5e3b9e4c5"
+      },
+      "sha256": "349c9da3a1ada116c62fa61954199dfc0d35fcc0c147b0099a9780e06035b22f"
+    },
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {

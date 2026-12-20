@@ -57,7 +57,7 @@ const ACCESS: [Access; 9] = [
 ];
 
 type Stack = BTreeMap<String, Value>;
-type Slots = [Option<Stack>; 5];
+type Slots = [Option<Stack>; crate::release_layouts::NUCLEAR_FURNACE_SLOTS];
 
 #[derive(Deserialize, Serialize)]
 struct View {
@@ -164,6 +164,49 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         },
         || machine.menu(),
     );
+    if open
+        && let Ok(screens) = moddedmc_api::native_screen::require()
+        && screens.available(&player)
+    {
+        use crate::release_layouts::{FURNACE_PLAYER, FURNACE_SLOTS};
+        use moddedmc_api::native_screen::{Layout, Role, Slot, State, Texture, TextureRegion};
+        let slots = FURNACE_SLOTS.map(|(index, x, y)| Slot {
+            index,
+            role: if ACCESS[usize::from(index)].insert {
+                Role::Input
+            } else {
+                Role::Result
+            },
+            x,
+            y,
+        });
+        screens.show_textured(
+            &player,
+            menu,
+            snapshot.incarnation,
+            Layout {
+                width: 176,
+                height: 166,
+                inventory: FURNACE_PLAYER,
+                slots: &slots,
+            },
+            State::default(),
+            Texture {
+                resource: "alexscaves:textures/gui/nuclear_furnace.png",
+                width: 256,
+                height: 256,
+                status_y: 0,
+                regions: &[TextureRegion {
+                    x: 0,
+                    y: 0,
+                    u: 0,
+                    v: 0,
+                    width: 176,
+                    height: 166,
+                }],
+            },
+        );
+    }
     Some(if open {
         BlockUseResult::Consume
     } else {

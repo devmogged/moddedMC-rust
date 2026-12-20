@@ -320,6 +320,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     snowing_at,
     ring_bell,
     entity_ticking,
+    state_light_emission,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -3137,7 +3138,7 @@ pub const fn block_pos(pos: Pos) -> BlockPos {
     BlockPos(Vector3::new(pos.x, pos.y, pos.z))
 }
 
-const fn abi_pos(pos: BlockPos) -> Pos {
+pub const fn abi_pos(pos: BlockPos) -> Pos {
     Pos {
         x: pos.0.x,
         y: pos.0.y,
@@ -6467,6 +6468,19 @@ pub unsafe extern "C" fn native_fluid_definition_v2(
         unsafe { (out.put)(out.ctx, key, Str::from(value.as_str())) };
     }
     true
+}
+
+pub fn filled_source_bucket(fluid: &str) -> Option<&'static Item> {
+    match fluid {
+        "minecraft:water" => Some(&Item::WATER_BUCKET),
+        "minecraft:lava" => Some(&Item::LAVA_BUCKET),
+        _ => {
+            let pair = fluid_identity_by(fluid, false)?;
+            (pair.source == fluid && !pair.bucket.is_empty())
+                .then(|| Item::from_registry_key(&pair.bucket))
+                .flatten()
+        }
+    }
 }
 
 fn fluid_identity_by(id: &str, by_bucket: bool) -> Option<&'static FluidIdentity> {
@@ -10893,7 +10907,7 @@ fn wants_tick_events(id: BlockStateId) -> bool {
     })
 }
 
-fn owner(id: BlockStateId) -> Option<usize> {
+pub fn owner(id: BlockStateId) -> Option<usize> {
     let entry = content::state(id.as_u32())?;
     Some(RUNTIME.get()?.blocks.get(entry.block.id.as_u16())?.owner())
 }
@@ -11014,18 +11028,22 @@ pub fn player_break_output(
         return PlayerBreakOutcome::Pass;
     };
     let player: &dyn EntityBase = args.player;
-    // SAFETY: world and player handles are borrowed through the synchronous callback.
-    match unsafe {
-        callback(
-            ptr::from_ref(args.world).cast(),
-            ptr::from_ref(&player).cast(),
-            abi_pos(args.position),
-            args.state.as_u32(),
-            args.allowed,
-            args.drop,
-            args.player.get_entity().is_sneaking(),
-        )
-    } {
+    let actor = ptr::from_ref(&player).cast();
+    let decision = crate::block_output::player_split::scoped(args, actor, || {
+        // SAFETY: world and player handles are borrowed through this synchronous callback.
+        unsafe {
+            callback(
+                ptr::from_ref(args.world).cast(),
+                actor,
+                abi_pos(args.position),
+                args.state.as_u32(),
+                args.allowed,
+                args.drop,
+                args.player.get_entity().is_sneaking(),
+            )
+        }
+    });
+    match decision {
         abi::PLAYER_BREAK_COMMITTED if args.allowed => PlayerBreakOutcome::Broken,
         abi::PLAYER_BREAK_PASS => PlayerBreakOutcome::Pass,
         _ => PlayerBreakOutcome::Denied,
@@ -11065,7 +11083,10 @@ unsafe extern "C" fn non_player_break_loot_at(
     out: Sink,
 ) -> bool {
     use pumpkin_core::world::NonPlayerBreakRequest;
-    // SAFETY: SDK borrows the original request only for its active callback.
+    if !crate::block_output::secondary::preview(context) {
+        return false;
+    }
+    // SAFETY: the current callback owns this exact request for its scope.
     let (Some(request), Some(state)) = (
         unsafe { context.cast::<NonPlayerBreakRequest<'_>>().as_ref() },
         BlockStateId::from_runtime_id(state),
@@ -11107,8 +11128,11 @@ pub fn non_player_break_output(
         loot_context: ptr::from_ref(request).cast(),
         loot_at: non_player_break_loot_at,
     };
-    // SAFETY: request, world and context live for the synchronous callback.
-    match unsafe { callback(&raw const context) } {
+    let decision = crate::block_output::secondary::scoped(&context, || {
+        // SAFETY: request, world and context live for the synchronous callback.
+        unsafe { callback(&raw const context) }
+    });
+    match decision {
         abi::PLAYER_BREAK_COMMITTED => NonPlayerBreakOutcome::Broken,
         abi::PLAYER_BREAK_PASS => NonPlayerBreakOutcome::Pass,
         _ => NonPlayerBreakOutcome::Denied,
@@ -13443,6 +13467,25 @@ unsafe extern "C" fn can_support_center(raw: WorldRef, pos: Pos, face: u8) -> i3
     world
         .center_support_if_loaded(&pos, face, true)
         .map_or(-1, i32::from)
+}
+
+extern "C" fn state_light_emission(state: u32) -> i32 {
+    BlockStateId::from_runtime_id(state).map_or(-1, |id| i32::from(id.to_state().luminance))
+}
+
+#[test]
+fn native_emission_distinguishes_states_of_the_same_block() {
+    // SAFETY: the static selectors are readable for the whole call.
+    let unlit = unsafe { state("minecraft:redstone_lamp[lit=false]".into()) };
+    // SAFETY: the static selector is readable for the whole call.
+    let lit = unsafe { state("minecraft:redstone_lamp[lit=true]".into()) };
+    // SAFETY: the static selector is readable for the whole call.
+    let stone = unsafe { state("minecraft:stone".into()) };
+    assert_ne!(unlit, lit);
+    assert_eq!(state_light_emission(unlit), 0);
+    assert_eq!(state_light_emission(lit), 15);
+    assert_eq!(state_light_emission(stone), 0);
+    assert_eq!(state_light_emission(u32::MAX), -1);
 }
 
 /// Writes the selector `state` parses back: content properties in their stored order, vanilla

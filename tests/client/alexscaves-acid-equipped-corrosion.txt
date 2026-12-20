@@ -1,0 +1,60 @@
+# Acid's released independent equipment wear, distinct from ordinary damage.
+seed 12345
+area 1016 98 1016 1039 108 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1039 1039
+cmd fill 1026 99 1026 1036 106 1036 minecraft:smooth_stone
+cmd fill 1027 100 1027 1035 104 1035 minecraft:air
+cmd setblock 1030 100 1029 alexscaves:acid
+cmd setblock 1029 100 1029 minecraft:glass
+cmd setblock 1031 100 1029 minecraft:glass
+cmd setblock 1030 100 1028 minecraft:glass
+cmd setblock 1030 100 1030 minecraft:glass
+cmd summon minecraft:zombie 1033.5 100 1032.5 {NoAI:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:["stock_corrosion_mob"]}
+cmd attribute @e[tag=stock_corrosion_mob,limit=1] minecraft:max_health base set 200
+cmd data merge entity @e[tag=stock_corrosion_mob,limit=1] {Health:200f}
+cmd item replace entity @e[tag=stock_corrosion_mob,limit=1] armor.chest with minecraft:iron_chestplate[minecraft:damage=8]
+cmd item replace entity @e[tag=stock_corrosion_mob,limit=1] armor.legs with minecraft:iron_leggings[minecraft:damage=7,minecraft:unbreakable={}]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1033.5 100 1034.5 facing entity @e[tag=stock_corrosion_mob,limit=1] eyes
+client wait_position {"pos":[1033.5,100,1034.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity @e[tag=stock_corrosion_mob,limit=1] equipment.chest.components."minecraft:damage"
+expect following entity data: 8$
+cmd setblock 1033 100 1032 alexscaves:acid
+cmd item replace entity TestClient armor.feet with minecraft:leather_boots[minecraft:custom_data={AcidTrial:"worn"},minecraft:damage=64]
+cmd item replace entity TestClient hotbar.1 with minecraft:leather_boots[minecraft:custom_data={AcidTrial:"bag"},minecraft:damage=64]
+cmd execute if data entity TestClient Inventory[{Slot:100b,id:"minecraft:leather_boots",components:{"minecraft:damage":64,"minecraft:custom_data":{AcidTrial:"worn"}}}]
+expect ^Test passed$
+cmd effect give TestClient minecraft:resistance 60 4 true
+cmd effect give TestClient minecraft:night_vision 60 0 true
+cmd tp TestClient 1030.5 100 1029.5
+tick 360
+cmd execute unless data entity TestClient Inventory[{Slot:100b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:leather_boots",components:{"minecraft:damage":64,"minecraft:custom_data":{AcidTrial:"bag"}}}]
+expect ^Test passed$
+cmd data get entity @e[tag=stock_corrosion_mob,limit=1] Health
+expect following entity data: 200f$
+cmd data get entity @e[tag=stock_corrosion_mob,limit=1] equipment.chest.components."minecraft:damage"
+expect following entity data: (?:9|[1-9][0-9]+)$
+cmd data get entity @e[tag=stock_corrosion_mob,limit=1] equipment.legs.components."minecraft:damage"
+expect following entity data: 7$
+cmd tp TestClient 1033.5 100 1034.5 facing entity @e[tag=stock_corrosion_mob,limit=1] eyes
+client wait_position {"pos":[1033.5,100,1034.5],"tolerance":0.2}
+client wait_chunks
+client screenshot {"name":"native-equipped-corrosion-without-mob-damage"}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute unless data entity TestClient Inventory[{Slot:100b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:leather_boots",components:{"minecraft:damage":64,"minecraft:custom_data":{AcidTrial:"bag"}}}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

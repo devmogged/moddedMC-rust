@@ -191,6 +191,8 @@ python scripts/port_factories.py cache/release.jar --port mods/create --cover po
 
 Use `port_fluids.py` without a port to list Registrate fluid factory descriptors and refusals. Review the factory and its helpers before binding it. The [Dragons Plus policy](../mods/create-dragons-plus/fluids-rules.json) selects the enabled Fabric dye feature, its tag groups, water solvent and 81,000 droplets per bucket. The reader checks the source, flowing fluid, bucket, item model, label and both mixing directions against the release. Optional variants stay in the report. Unknown conditions, ambiguous tags and fractional millibuckets stop generation.
 
+For native world fluids, opt in to `native.bucket_items` to generate the *item* registration as well. The Forge source supplier must reach the same vanilla BucketItem constructor as the returned properties. For Registrate, pin the supplied nested library (and the exact sibling provider when another mod supplies it); the default bucket factory's properties are followed by the item's own typed settings operators in order. A custom constructor, unrecognized callback, changed library or other fluid supplier is not inferred. The existing static-item emitter writes stack defaults and ordinary crafting remainders. This does not infer drinking, dispensing, machine emptying or world placement rules. See the [three-port Survival table](../tests/client/released-fluid-bucket-crafting.txt).
+
 ```sh
 python scripts/port_fluids.py cache/addon.jar
 python scripts/port_fluids.py cache/addon.jar --port mods/demo --write
@@ -349,9 +351,17 @@ A [control pool](../tests/fixtures/quark-fisherman-legs/pool) samples two offers
 
 A reviewed `static_specs` settings policy selects final booleans and bounded integers from a single Forge-family builder. The importer checks the original receiver, each key and section, all assignments, and the final build. The [Veggies Delight fixture](../tests/fixtures/port-import/veggies-settings/settings-rules.json) reproduces 17 constants. Use `port_settings.py $jar --port $fixture --check` to detect changes. Each reviewed mechanic selects its own merchant handler. The native plan only credits the matching generated file; it does not infer a runtime toggle or a mod port.
 
-The `stress` module reads selected Registrate block builder chains from the exact local release. Create defaults come from `CStress`; block-specific overrides live under `[kinetics.stressValues.v2.impact]` and `[kinetics.stressValues.v2.capacity]` in the port’s `server.toml`. Create: New Age’s deferred registry binds literal coefficients instead; Crafts & Additions binds its own integer configuration, with the released float divisor only on the per-256-RPM paths. See the [three-mod native production line](../tests/scenarios/released-kinetic-stress.txt). Use `--modules --adopt stress` with the port’s reviewed `stress-rules.json` and pinned archive. Computed registration chains or unrecognized suppliers are held rather than emitted as a zero or a global config default.
+The `stress` module reads selected Registrate block builder chains from the exact local release. Create defaults come from `CStress`; block-specific overrides live under `[kinetics.stressValues.v2.impact]` and `[kinetics.stressValues.v2.capacity]` in the port’s `server.toml`. Create: New Age’s deferred registry binds literal coefficients instead; Crafts & Additions binds its own integer configuration, with the released float divisor only on the per-256-RPM paths. For a helper-backed block, list the release-local operator factories under `helpers` by class and method; the pass follows a single returned builder (including nested decorators), and rejects conditional, swapped or foreign builders. Runtime lookup uses the actual block registration, not its shared block entity type. See the [three-mod native production line](../tests/scenarios/released-kinetic-stress.txt) and [configured Belt controllers and variant loads](../tests/scenarios/configured-belt-helper-loads.txt). Use `--modules --adopt stress` with the port’s reviewed `stress-rules.json` and pinned archive. Computed registration chains or unrecognized suppliers are held rather than emitted as a zero or a global config default.
+
+The same pass accepts optional `shafts` for stationary blocks. It resolves the actual registered block allocation, its exact inherited vanilla orientation property, and both released `getRotationAxis` and `hasShaftTowards` methods. Front-only, back-only and two-ended shaft faces remain distinct. An optional `horizontal_axis` entry permits a Rust block to retain only an axis if both signs have identical results. For a Create add-on, pin the exact dependency and enumerate only the inherited property owners. Side effects, shadow properties, world-sensitive predicates and unrecognized factories stay manual. The pass does not generate speed, energy, stress or placement logic from a face mask.
+
+When the original class also supplies a recognized placement method, `placement` selects its registrations and `direction_order` names the pinned Jar-in-Jar direction-order provider. The emitter follows the actual registered constructor (including boolean variants before the block properties), property owner, placement override and parent method. It distinguishes horizontal clocks from six-direction motors and composes the New Age motor’s inverted preferred-side override with the inherited placement rule. The exact Catnip provider must derive its arrays from vanilla enum order and horizontal data values. A custom pipe fallback or a different, shadowed, or ambiguous placement class stays manual. [Survival placement](../tests/scenarios/released-shaft-placement.txt) and its [stock Java controls](../tests/client/released-shaft-placement.txt) use two adjacent add-on machines, one outward shaft, opposed shafts, mixed axes and actual payment.
+
+Use `--modules --adopt material` with a [material policy](../mods/createaddition/material-rules.json) to generate mining, blast, tool requirement, sound and map profiles from the release's literal Registrate block builders. A custom Java block must forward its properties intact; a donor must resolve to a vanilla block in the released namespace's own registration chain. This pass does not replace native collision, movement, models, loot tables or mining tags. `--verify-materials` can also compare the resulting live blocks, including explicit map colors. An addon can name one exact sibling jar, its SHA-256 and the individual parent classes it uses; no classpath search or download occurs. Create’s normal and sticky variants forward the same properties with separate literal constructor flags. One initial donor and the ordered property modifiers determine the profile, so New Age’s Lamp Post can keep the shared gold strength but override its sound. Missing or shadowed parent classes, changing constructors, unrecognized transforms and dynamic suppliers stay out.
 
 For direct Catnip `ConfigBase.b` calls, a [Catnip settings policy](../mods/create-central-kitchen/settings-rules.json) binds the declared Java field to its literal config key. The generated boolean is named after the key, even if the backing field differs. The reader requires same-instance initialization, literal defaults, bounded comment arrays and one field write; computed defaults and alternate constructors are not imported. Central Kitchen uses these constants as the defaults for its existing recipe toggles, without changing the config file format.
+
+Use an ordered `sections` list in `settings-rules.json` when a package needs independent upstream config classes in one generated Rust module. Each selection still checks its real declaring owner, field, key and default; conflicting output names are rejected. [Create's policy](../mods/create/settings-rules.json) combines the recipe flags with `CKinetics.disableStress`. The resulting server setting also controls the inherited stress readouts in Crafts & Additions and Create: New Age; their energy and efficiency readings remain independent.
 
 For a 1.21.1 NeoForge wandering-trader handler, the survey can also verify an entire guarded series of literal sales. The [loader's listing constructor](https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/common/BasicItemListing.java) takes max uses before XP. The reader checks a positive `BooleanValue` guard, the same event's generic or rare list, direct emerald-price listings and their unmodified item stacks. Computed offers, second prices, mixed lists, and helper factories remain under review. Result fields are JVM references, not resolved item IDs.
 
@@ -870,6 +880,16 @@ The generator emits `_SLOTS` and `_LIMIT` constants for a direct
 overloaded constructors, overridden slot counts and dynamic limits.
 Review the handler's item restrictions separately.
 
+For an inventory allocated into a field, add a named entry under
+`constructor_widths` with `"field": ["internal/Owner", "fieldName"]` and
+`"kind": "item_handler"`, `"fixed_empty_list"` (Forge's empty ItemStack), or
+`"forwarded_container"` with the exact nested `delegate`. The layout reader
+extracts the literal allocated on this instance; a delegated size must reach
+the vanilla SimpleContainer constructor unchanged. It refuses multiple or
+conditional constructors, reassignment, computed sizes and nonempty fillers.
+The resulting Rust constants can size the actual storage and the slots offered
+to automation. Slot roles, menu geometry and save migration remain separate.
+
 For a fixed inventory, add a `menus` entry keyed by the native screen ID.
 Give the internal `menu` and `screen` class names, the number of native
 chest `rows` and the native `slots` in release order. Run `--emit-menus`
@@ -926,6 +946,19 @@ For a new binding use `port_layouts.py --write` to create the file, review its c
 
 `--screens` includes the backgrounds and atlases in `moddedmc/screens.json` and GUI textures listed in `moddedmc/local_client_assets.json`. For a tiled background, [screen-art.json](../mods/storagenetwork/screen-art.json) can declare a new target, canvas size and ordered layers. Each layer copies a rectangle from its source's top left to `at`, optionally repeating it vertically for `rows`. Only composition needs Pillow. The source sprites remain local unless separately selected. The served check verifies that the declared PNG files reached the client pack. Check rendering and interaction separately, including the fallback with no local ZIP.
 
+`device_slots` in `layouts-rules.json` extracts physical device and player slot coordinates from the reviewed Java menu constructor or setup method. The Rust port retains authority over clicks, costs, filtering and saved stacks. A real Slot subclass must forward its backing and coordinates to the vanilla or Forge constructor, even when it also carries permission flags. Off-screen compartments stay in the backing inventory; only their visual fronts are emitted. For the Fabric 1.20.1 paged constructor the reader exercises every supported row count and page index, requiring the same visible grid and a distinct physical bank offset on every page. An unresolved coordinate, changed backing, malformed page or overlapping player slot refuses generation. See the floor Toolbox, Nuclear Furnace and Small Ships hold callers; this does not generate live gauges or infer authorization from screen geometry.
+
+For native Hopper and Dropper integration, `machine_ports` follows a NeoForge
+block-entity item capability from its registry entry through the actual provider
+and constructor to its backing inventory. A recipe-filtered `CombinedInvWrapper`
+may admit only its input bank and allow extraction only from its output bank;
+a single tagged `InvWrapper` may expose the same physical slots in both directions.
+The generated MachineOutput retains original logical indices, even when slot zero is not
+extractable. Its shared reader quotes the selected saved stack without spending it; on
+an exact unit match it proposes a debit for the owning port to settle. A provider that reads direction, an extra wrapper override, a changed
+predicate, or ambiguous backing is not an all-face contract. Generation supplies
+neither recipes nor transaction authority; each mod uses its live data and stock.
+
 ## Generate block models from release states
 
 Inspect the release for a block or a family first. The command reports the exact
@@ -945,6 +978,15 @@ Each key is a block ID with at most one `*` in its path. Its value lists all
 selectors for one property, or `[""]` for a fixed model. A release may specify
 direct variants or mutually exclusive multipart conditions. The ordinary
 selector list does not flatten overlapping layers or guess a multi-axis domain.
+
+For a direct variant with rotated geometry, use `{"posed_axes":{"facing":["down","up","north","south","west","east"]}}`
+rather than hardcoding six transforms in Rust. Multiple reviewed axes are supported: Refined Storage combines
+`active` with twelve `direction` values. Every Cartesian combination must have exactly one release model.
+The existing pass validates the release model and texture dependencies, emits only model references and X/Y
+quarter turns, and shares one transform table across identically shaped palettes. Missing/double states,
+weighted choices, UV locking and non-cardinal rotation remain unsupported. An explicit `exclude` list can
+remove unrelated IDs matched by a wildcard; every excluded ID must exist. The block still owns placement,
+network power, payment and selecting the canonical state. Original artwork stays local.
 
 Run `--port mods/NAME --write` to create `src/release_models.rs`. This step
 also traces model parents and textures in the release alone. These selector
@@ -1096,6 +1138,22 @@ Use a manifest of local crates and trusted releases. The planner pairs inventory
 Build the changed packages and run the emitted scenario through `scripts/scenario.ps1`. It checks a fresh player starts without the advancements, spawns real item drops and checks completion. A reward list stays together in release order. Every recipe must be present and unconditional. The normal suite checks the packaged list on installed ports.
 
 For each required group the test picks one inventory criterion it can exercise. It collects all the stacks for those criteria before clearing the inventory. With no explicit requirements every criterion is required. The evidence records the ordered `recipes` and the concrete `items` for each case. Other branches and the client's recipe book display need separate checks. Minecraft namespace overrides, conditions, slot counts, custom triggers and unverified parents stay in review.
+
+## Import ordinary inventory progression
+
+For release-defined player milestones, add `--inventory-progression` to the existing
+`port_jar.py` data import. Select the advancement and every missing parent, for example:
+
+```sh
+python scripts/port_jar.py GAMEPLAY.jar --port mods/refinedstorage --inventory-progression --select refinedstorage/advancement/root.json --select refinedstorage/advancement/autocrafting.json --check
+```
+
+`--write` stages reviewed additions. Item literals, live tags, per-stack count bounds, distinct
+simultaneous predicates and the original AND/OR criterion groups survive translation. An existing
+custom-trigger parent may be referenced, but cannot be invented by this pass. Rewards, unknown
+conditions, missing/cyclic parents, component-sensitive icons and vanilla overrides stay held.
+This uses Minecraft's native inventory event; no Rust callback should award these a second time.
+The procedure does not bundle original client art or translations.
 
 ## Import custom advancements and machine statistics
 
@@ -1735,6 +1793,8 @@ An installed port keeps its own crop code. Run `port_suite.py --verify-installed
 ## Generate composting and fuel rules
 
 The project and pack suites read NeoForge's `compostables` and `furnace_fuels` item data maps. They attach the supported entries to the owning generated items and block items. See `item_maps` and `review` in the evidence and `compostables` and `fuels` in the summary. Villager-only behavior, conditional values, unregistered items and fuel times outside the saved furnace range need review.
+
+The three-port furnace policy in [Create](../mods/create/maps-rules.json), [Crafts & Additions](../mods/createaddition/maps-rules.json) and [Alex's Caves](../mods/alexscaves/maps-rules.json) selects the actual fuel authority, not a shared number guessed from an item name. A direct NeoForge data map, a final registered item's constant Forge method (or a block item delegating with the same stack and recipe), and direct additive membership in the original Forge 47 vanilla wood tags are distinct sources. The last uses [1.20.1's furnace table](https://github.com/MCFireworkDev/MinecraftDeobfuscated-Mojang/blob/39cf080c749058613d9456c53ccdbe74111345ef/minecraft/src/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java#L112-L174) via [Forge's vanilla fallback](https://github.com/MinecraftForge/MinecraftForge/blob/1.20.1/src/main/java/net/minecraftforge/common/ForgeHooks.java#L1042-L1060). It excludes nonflammable members. The compiled profiles describe the selected release's default membership, not arbitrary changes to item tags on a running server. Refuse unknown registration factories, conditional tags and unsupported values. `held_above_u16` must match exactly the declared fuels above the native furnace's 65,535-tick limit: the importer never turns an infinite-like fuel into a smaller one. The native measurement reads the signed NBT image of the same sixteen bits.
 
 For a handwritten port, add a reviewed `maps-rules.json` as in [Farmer's Delight](../mods/farmersdelight/maps-rules.json). List standalone fuels in `item_fuels`. Block fuels must have block states in the release. Only list tags with known, complete membership in this installation. The reader expands direct entries from the release's own tag and applies removals after additions. A different pack may extend that tag. Review its contents again on changes.
 
@@ -2524,3 +2584,14 @@ changed release, or an unowned function stops generation. The Rust operation onl
 explicit fields onto an existing item/placement. Storage packing, Toolbox inventory and
 Controller energy remain separate native operations. Placement is enabled only after
 checking the original block entity's item-component reader, not inferred from loot alone.
+
+To regenerate native tool properties for an adopted port, run `python scripts/port_factories.py PATH_TO_PINNED_JAR --port mods/PORT --tools --write`; omit `--write` for a byte-exact comparison. Each `tool-rules.json` names the actual gameplay archive, registration owner, and selected IDs, not their durability numbers. This matters for Sophisticated Storage, whose gameplay and configuration releases differ. The pass follows typed item-property transformers, Forge fresh/default versus explicit durability setters, and NeoForge constructor parameters into their actual setters; a separate returned boolean controls Packing Tape foil. Unrecognized transformations, conditionally registered IDs, unsupported parent constructors and out-of-range native limits remain manual. Native consumers still own item behavior and the real stack transaction.
+
+`--item-properties` is the same command. An optional `fire_opt_ins` group names the released item factories whose own settings request fire resistance: a fresh Forge builder, a NeoForge BlockItem factory, or an applied typed operator. A similarly named block registration is not an item, and a callback that is merely constructed is not evidence. Output identifies explicit original opt-ins, not arbitrary modded damage tags or later equipment behavior. The native item defaults preserve each port’s other components.
+
+Run `python scripts/port_factories.py GAMEPLAY.jar --port mods/PORT --repair` to compare the released repair selectors, or add `--write` to regenerate `src/release_repair.rs`. The same selector represents a literal item (`namespace:item`) or a live tag (`#namespace:tag`); these are not interchangeable. The pass recognizes a registered item’s complete direct repair predicate, an armor-material constructor’s actual ingredient supplier, and paired handheld and inventory item tests in a reviewed Fabric method. Unknown parents, reordered operands, ambiguous callbacks, and different selection/debit predicates remain manual. Small Ships owns its physical two-slot payment and repair math; the extractor does not synthesize either. For Fabric 1.20.1 names the field mappings are from Yarn’s [Items](https://maven.fabricmc.net/docs/yarn-1.20.1+build.10/net/minecraft/item/Items.html) and [ItemTags](https://maven.fabricmc.net/docs/yarn-1.20.1+build.10/net/minecraft/registry/tag/ItemTags.html).
+
+### Released placement directions
+Run `python scripts/port_blocks.py <local-gameplay-jar> --placement mods/<port>/placement-rules.json --check mods/<port>/src/release_placement.rs`. Without `--check` it prints the generated Rust. These selectors belong to the gameplay release, not to an unrelated configuration-source lock.
+
+A selected property must receive the original look direction and inversion, directly or through the selected placement argument. Limited Barrel has both a horizontal property and a separately derived vertical enum. Backpack retains its own actual hand, placement authorization and inventory. Refined Storage's selected Manager must declare the actual orientation implementation; its pitch cutoffs, named directions and Wrench successors come from that implementation and its original switch tables. Unrecognized delegates, ambiguous fields and other switch handlers fail rather than becoming guessed placements. This does not generate physical models, payments or the remainder of a block's placement method.

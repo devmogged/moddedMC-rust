@@ -20,12 +20,16 @@ static TOOLTIP: OnceLock<BlockTooltips> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 type Tag = HashMap<String, Nbt>;
+static STRESS_ENABLED: OnceLock<bool> = OnceLock::new();
 const WHITE: u32 = 0xffffff;
 const GRAY: u32 = 0xaaaaaa;
 const DARK: u32 = 0x555555;
 const AQUA: u32 = 0x55ffff;
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    // An older Create provider always enforced stress.
+    let _ = STRESS_ENABLED
+        .set(moddedmc_api::services::create_kinetics::stress_enabled().unwrap_or(true));
     let _ = TOOLTIP.set(block_tooltips::require()?);
     let _ = CONTENT.set(content::require()?);
     let _ = KINETICS.set(create_kinetics::require()?);
@@ -183,6 +187,9 @@ fn heat(rows: &mut Vec<Value>, actual: f64, max: f64, tiers: &[f64], tier_heat: 
     }
 }
 fn kinetic(rows: &mut Vec<Value>, capacity: bool, amount: f64) {
+    if !*STRESS_ENABLED.get().unwrap_or(&true) {
+        return;
+    }
     let (header, header_text, key, name) = if capacity {
         (
             "create.gui.goggles.generator_stats",
@@ -293,7 +300,7 @@ fn rows(world: World<'_>, context: &Context) -> Option<Vec<Value>> {
             kinetic(
                 &mut out,
                 false,
-                f64::from(crate::energising::IMPACTS[tier]) * rpm(),
+                f64::from(crate::release_stress::impact(id)) * rpm(),
             );
         }
         "basic_motor" | "advanced_motor" | "reinforced_motor" => {

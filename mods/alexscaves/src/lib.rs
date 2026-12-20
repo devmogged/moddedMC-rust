@@ -9,6 +9,7 @@ mod aquatic_life;
 mod attached_plants;
 mod barrels;
 mod bone;
+mod brainiac;
 mod candicorn;
 mod candy_decor;
 mod candy_shapes;
@@ -34,6 +35,7 @@ mod cave_tubes;
 mod cave_vines;
 mod cave_wood_controls;
 mod cave_wood_doors;
+mod corrodent;
 mod deep_one_barter;
 mod deep_one_combat;
 mod deep_one_knight;
@@ -47,11 +49,13 @@ mod diving_helmet;
 mod drowned_diving_gear;
 mod face_decor;
 mod ferrouslime;
+mod forlorn_light;
 mod forlorn_spawns;
 mod formations;
 mod forsaken;
 mod galena;
 mod gammaroach;
+mod gloomoth_light;
 mod grottoceratops;
 mod gumbeeper;
 mod heart;
@@ -59,6 +63,7 @@ mod hullbreaker;
 mod lanternfish_school;
 mod licoroot_growth;
 mod licowitch;
+mod luxtructosaurus;
 mod magic_conch;
 mod magnet;
 mod magnetic_light;
@@ -71,6 +76,7 @@ mod muck;
 mod neodymium;
 mod nuclear_furnace;
 mod nuclear_siren;
+mod nucleeper;
 mod ores;
 mod paintings;
 mod pet_commands;
@@ -87,10 +93,14 @@ mod release_entities;
 mod release_fluids;
 mod release_goals;
 mod release_item_catalog;
+mod release_item_maps;
+mod release_layouts;
+mod release_repair;
 mod release_saved_fields;
 mod release_settings;
 mod release_sounds;
 mod release_spawns;
+mod release_tool_properties;
 mod release_triggers;
 mod sea_pig;
 mod sea_staff;
@@ -104,9 +114,13 @@ mod sweets;
 mod tesla_bulb;
 mod toxic_materials;
 mod tremorsaurus_hunt;
+mod tremorzilla;
 mod tripodfish_perch;
 mod underzealot;
+mod vesper;
 mod vessels;
+mod volcanic_core;
+mod watcher;
 mod wood_fixtures;
 mod workstations;
 mod worldgen;
@@ -141,6 +155,7 @@ struct AlexsCaves;
 
 impl Mod for AlexsCaves {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        release_item_maps::start()?;
         let content = content::require()?;
         content.require_block_entityless()?;
         content.require_axe_stripping()?;
@@ -265,7 +280,7 @@ impl Mod for AlexsCaves {
         cave_foods::register(registry)?;
         cave_gear::register(registry)?;
         sea_staff::register(registry)?;
-        cave_fluids::register(items, registry)?;
+        cave_fluids::register(registry)?;
         primordial_materials::register(registry)?;
         sweets::register(registry)?;
         content.on_can_survive(registry, can_survive)?;
@@ -300,6 +315,7 @@ impl Mod for AlexsCaves {
         cave_hardware::register(content, physics, light, registry)?;
         cave_scaffolding::register(content, physics, registry)?;
         cave_wood_controls::register(content, physics, registry)?;
+        release_item_maps::register(registry)?;
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
         magic_conch::register(registry)?;
@@ -313,6 +329,7 @@ impl Mod for AlexsCaves {
         actor_catalog::register(registry)?;
         mine_guardian::register(registry)?;
         vessels::register(registry)?;
+        volcanic_core::register(registry)?;
         submarine::register(registry)?;
         submarine_assembly::register(registry)?;
         radiation::register(registry)?;
@@ -356,13 +373,16 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     nuclear_furnace::on_changes(world, events);
     abyssal_altar::on_changes(world, events);
     nuclear_siren::tick(world, events);
+    volcanic_core::tick(world, events);
     discovery::tick(world);
     diving_helmet::tick(world);
     submarine_assembly::on_changes(world, events);
+    licowitch::crucible::tick(world, events);
 }
 
 fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
     discovery::spelunkery::use_block(args)
+        .or_else(|| paintings::carve(args))
         .or_else(|| abyssal_altar::use_block(args))
         .or_else(|| nuclear_furnace::use_block(args))
         .or_else(|| barrels::use_block(args))

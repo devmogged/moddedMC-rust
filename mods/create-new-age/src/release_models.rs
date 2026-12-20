@@ -33,6 +33,28 @@ pub(crate) fn model(id: &str, properties: &str) -> Option<&'static str> {
     })
 }
 
+#[rustfmt::skip]
+pub(crate) fn pose(id: &str, properties: &str) -> Option<(&'static str, i16, i16)> {
+    let (table, palette): (u16, &[&'static str]) = match id {
+        "create_new_age:advanced_motor" => (0, &["create_new_age:block/advanced_motor/vertical", "create_new_age:block/advanced_motor/horizontal"]),
+        "create_new_age:advanced_motor_extension" => (0, &["create_new_age:block/advanced_motor_extension/vertical", "create_new_age:block/advanced_motor_extension/horizontal"]),
+        "create_new_age:basic_motor" => (0, &["create_new_age:block/basic_motor/vertical", "create_new_age:block/basic_motor/horizontal"]),
+        "create_new_age:basic_motor_extension" => (0, &["create_new_age:block/basic_motor_extension/vertical", "create_new_age:block/basic_motor_extension/horizontal"]),
+        "create_new_age:reinforced_motor" => (0, &["create_new_age:block/reinforced_motor/vertical", "create_new_age:block/reinforced_motor/horizontal"]),
+        _ => return None,
+    };
+    let (index, x, y) = match (table, properties) {
+        (0, "facing=down") => (0, 180, 0),
+        (0, "facing=east") => (1, 0, 90),
+        (0, "facing=north") => (1, 0, 0),
+        (0, "facing=south") => (1, 0, 180),
+        (0, "facing=up") => (0, 0, 0),
+        (0, "facing=west") => (1, 0, 270),
+        _ => return None,
+    };
+    Some((*palette.get(index)?, x, y))
+}
+
 pub(crate) fn local_multipart_model(id: &str) -> Option<&'static str> {
     Some(match id {
         "create_new_age:heat_pipe" => "minecraft:block/iron_block",

@@ -276,6 +276,32 @@ fn passenger(world: World<'_>, position: [f64; 3], carrier: i32) -> Option<(i32,
         })
 }
 
+/// Check the actual non-player rider, not a nearby prospective conductor.
+pub(crate) fn has_train_conductor(world: World<'_>, carrier: i32) -> bool {
+    let (Some(entities), Ok(mobs)) = (ENTITIES.get(), moddedmc_api::mobs::require()) else {
+        return false;
+    };
+    let riders = entities
+        .with_entity(world, carrier, |seat| {
+            if is_train_carrier(seat) {
+                mobs.passengers(seat)
+            } else {
+                Vec::new()
+            }
+        })
+        .unwrap_or_default();
+    riders.into_iter().any(|id| {
+        entities
+            .with_entity(world, id, |rider| {
+                rider.vehicle() == Some(carrier)
+                    && rider
+                        .view()
+                        .is_some_and(|info| info.kind & ENTITY_PLAYER == 0)
+            })
+            .unwrap_or(false)
+    })
+}
+
 /// Preserve the physical carrier of either a player or a mob during assembly.
 pub(crate) fn mounted_carrier(world: World<'_>, pos: Pos) -> Option<[u8; 16]> {
     let entities = ENTITIES.get()?;

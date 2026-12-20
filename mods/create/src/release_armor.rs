@@ -98,6 +98,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let defaults = DEFAULTS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let anvil = moddedmc_api::anvil::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for armor in ARMOR {
         let id = format!("create:{}", armor.path);
         let netherite = armor.material == Material::Netherite;
@@ -105,13 +106,13 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             Material::Cardboard => (
                 "create:cardboard",
                 "minecraft:item.armor.equip_leather",
-                "#create:cardboard_repair_materials",
+                crate::release_repair::CARDBOARD,
                 4i32,
             ),
             Material::Copper => (
                 "create:copper_diving",
                 "create:copper_armor_equip",
-                "minecraft:copper_ingot",
+                crate::release_repair::COPPER,
                 7,
             ),
             Material::Netherite => (
@@ -142,21 +143,23 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             ("minecraft:max_damage", Value::Int(armor.durability)),
             ("minecraft:damage", Value::Int(0)),
             ("minecraft:enchantable", nbt!({"value": enchantable})),
-            ("minecraft:repairable", nbt!({"items": repair})),
             ("minecraft:attribute_modifiers", Value::List(attributes)),
             (
                 "minecraft:equippable",
                 nbt!({"slot": armor.slot, "equip_sound": sound, "asset_id": asset}),
             ),
         ]);
+        if !anvil.defer_mod_material(registry, &id, repair)? {
+            components.insert("minecraft:repairable", nbt!({"items": repair}));
+        }
         if netherite {
             components.insert(
                 "minecraft:damage_resistant",
                 nbt!({"types": "#minecraft:is_fire"}),
             );
         }
-        if armor.material == Material::Cardboard {
-            components.insert("minecraft:cooking_fuel", nbt!({"burn_time": 1000}));
+        if let Some(ticks) = crate::release_item_maps::item_fuel(&id) {
+            components.insert("minecraft:cooking_fuel", nbt!({"burn_time": ticks}));
         }
         let carrier = "minecraft:paper";
         let stack = fastnbt::to_bytes(&nbt!({"id": carrier, "components": components}))

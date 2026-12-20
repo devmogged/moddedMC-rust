@@ -1,6 +1,7 @@
 //! Released Storage Monitor settings, front-face attack and exact transfers.
 use crate::{
     Runtime,
+    autocrafting::Resource as CraftResource,
     fluid_storage::{self, Resource},
     graph, network_insert_debit, player_storage,
     security_manager::{self, Permission},
@@ -324,15 +325,32 @@ pub fn extract_fluid(
     world: World<'_>,
     site: Pos,
     player: &Player<'_>,
-) -> Option<bool> {
+) -> Option<Withdrawal> {
     let config = load(world, site)?;
-    let resource = config.fluid.as_ref()?;
-    let moved = config.enabled(world, site)
-        && fluid_storage::withdraw_bucket(api, world, site, player, resource);
-    if moved {
-        record_extraction(world, site);
+    let fluid = config.fluid?;
+    if !config.redstone.active(world.has_neighbor_signal(site))
+        || !security_manager::allowed(api, world, site, player, Permission::Extract)
+    {
+        return Some(Withdrawal::Unchanged);
     }
-    Some(moved)
+    match fluid_storage::monitor_withdraw(api, world, site, player, &fluid) {
+        fluid_storage::MonitorPayout::Paid => {
+            record_extraction(world, site);
+            return Some(Withdrawal::Moved(1));
+        }
+        fluid_storage::MonitorPayout::Refused => return Some(Withdrawal::Unchanged),
+        fluid_storage::MonitorPayout::Unavailable => {}
+    }
+    // 3.2.1 tries the configured exact output after any failed physical extraction,
+    // not just when the network contains zero fluid (a partial bucket can remain).
+    let request = may_request(api, world, site, player)
+        && graph(api, world, site)
+            .is_ok_and(|net| fluid_storage::pattern_fluids(api, world, &net).contains(&fluid));
+    Some(if request {
+        Withdrawal::Request(CraftResource::Fluid(fluid), fluid_storage::BUCKET)
+    } else {
+        Withdrawal::Unchanged
+    })
 }
 
 pub fn insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>, item: &Stack) -> u32 {
@@ -433,7 +451,7 @@ pub fn repeat_insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>) -> O
 pub enum Withdrawal {
     Unchanged,
     Moved(u32),
-    Request(Stack),
+    Request(CraftResource, u64),
 }
 
 /// StorageMonitorBlock.attack in v3.2.1 runs only on the displayed face.
@@ -462,23 +480,21 @@ pub fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
     {
         return false;
     }
-    let moved = if let Some(moved) = extract_fluid(api, ctx.world, ctx.position, &player) {
-        moved
-    } else {
-        match extract(api, ctx.world, ctx.position, &player, !ctx.sneaking) {
-            Withdrawal::Unchanged => false,
-            Withdrawal::Moved(_) => true,
-            Withdrawal::Request(resource) => {
-                let _ = crate::show_view(
-                    &player,
-                    ctx.world,
-                    ctx.position,
-                    0,
-                    crate::Opened::AtBlock,
-                    crate::ViewMode::Request(resource, 1),
-                );
-                false
-            }
+    let withdrawal = extract_fluid(api, ctx.world, ctx.position, &player)
+        .unwrap_or_else(|| extract(api, ctx.world, ctx.position, &player, !ctx.sneaking));
+    let moved = match withdrawal {
+        Withdrawal::Unchanged => false,
+        Withdrawal::Moved(_) => true,
+        Withdrawal::Request(resource, amount) => {
+            let _ = crate::show_view(
+                &player,
+                ctx.world,
+                ctx.position,
+                0,
+                crate::Opened::AtBlock,
+                crate::ViewMode::Request(resource, amount),
+            );
+            false
         }
     };
     if moved {
@@ -504,8 +520,14 @@ pub fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
 
 /// Revalidate a monitor's active exact filter when opening or using its
 /// autocrafting request. Redstone can change without changing saved NBT.
-pub fn request_enabled(world: World<'_>, site: Pos, resource: &Stack) -> bool {
-    load(world, site).is_some_and(|config| config.enabled(world, site) && config.accepts(resource))
+pub fn request_enabled(world: World<'_>, site: Pos, resource: &CraftResource) -> bool {
+    load(world, site).is_some_and(|config| {
+        config.enabled(world, site)
+            && match resource {
+                CraftResource::Item(item) => config.accepts(item),
+                CraftResource::Fluid(fluid) => config.fluid.as_ref() == Some(fluid),
+            }
+    })
 }
 
 pub fn extract(
@@ -544,26 +566,49 @@ pub fn extract(
     }
     // An unavailable or non-extractable resource is not a request to craft.
     if crate::network_amount(api, world, &net, &filter, false) != Some(0)
-        || !security_manager::allowed(api, world, site, player, Permission::Autocrafting)
+        || !may_request(api, world, site, player)
     {
         return Withdrawal::Unchanged;
     }
-    let Some(key) = MonitorKey::at(world, site) else {
-        return Withdrawal::Unchanged;
-    };
-    let Ok(mut tracker) = EXTRACTS.lock() else {
-        return Withdrawal::Unchanged;
-    };
-    if tracker.recent(key, Instant::now()) {
-        return Withdrawal::Unchanged;
-    }
-    drop(tracker);
     if crate::craftable(api, world, &net)
         .iter()
         .any(|resource| resource.same_item(&filter))
     {
-        Withdrawal::Request(filter)
+        Withdrawal::Request(CraftResource::Item(filter), 1)
     } else {
         Withdrawal::Unchanged
+    }
+}
+
+fn may_request(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>) -> bool {
+    security_manager::allowed(api, world, site, player, Permission::Autocrafting)
+        && MonitorKey::at(world, site).is_some_and(|key| {
+            EXTRACTS
+                .lock()
+                .is_ok_and(|mut tracker| !tracker.recent(key, Instant::now()))
+        })
+}
+
+#[cfg(test)]
+mod extract_delay_tests {
+    use super::{CRAFT_DELAY, Duration, ExtractTracker, Instant, MonitorKey, Pos};
+
+    #[test]
+    fn one_physical_monitor_suppresses_failed_attacks_through_250_ms_only() {
+        let key = MonitorKey {
+            dimension: "minecraft:overworld",
+            site: Pos { x: 1, y: 64, z: 4 },
+            incarnation: 7,
+        };
+        let other = MonitorKey {
+            incarnation: 8,
+            ..key
+        };
+        let mut tracker = ExtractTracker::default();
+        let t = Instant::now();
+        tracker.record(key, t);
+        assert!(!tracker.recent(other, t));
+        assert!(tracker.recent(key, t + CRAFT_DELAY));
+        assert!(!tracker.recent(key, t + CRAFT_DELAY + Duration::from_millis(1)));
     }
 }

@@ -6,6 +6,111 @@ use std::collections::HashMap;
 
 pub type ItemTemplate = HashMap<String, Nbt>;
 
+/// Read/plan the one-item withdrawal exposed by a released machine handler.
+/// Its owner still commits the selected bank and actual destination together.
+pub struct MachineOutput(pub std::ops::Range<usize>);
+
+pub trait MachineStack {
+    fn fields(&self) -> Option<&ItemTemplate>;
+    fn from_fields(fields: ItemTemplate) -> Self;
+}
+impl MachineStack for ItemTemplate {
+    fn fields(&self) -> Option<&ItemTemplate> {
+        Some(self)
+    }
+    fn from_fields(fields: ItemTemplate) -> Self {
+        fields
+    }
+}
+impl MachineStack for Nbt {
+    fn fields(&self) -> Option<&ItemTemplate> {
+        if let Nbt::Compound(f) = self {
+            Some(f)
+        } else {
+            None
+        }
+    }
+    fn from_fields(fields: ItemTemplate) -> Self {
+        Nbt::Compound(fields)
+    }
+}
+
+pub struct OutputProposal<T> {
+    pub item: Vec<u8>,
+    /// Probes never debit. A paid last item yields Some((index, None)).
+    pub debit: Option<(usize, Option<T>)>,
+}
+
+impl MachineOutput {
+    /// Includes refused input indices of a CombinedInvWrapper; this keeps
+    /// the original logical numbering while refusing holes on extraction.
+    pub fn advertised(&self) -> u32 {
+        u32::try_from(self.0.end).unwrap_or(0)
+    }
+
+    pub fn quote<T: MachineStack>(
+        &self,
+        slot: u32,
+        bank: &[Option<T>],
+        expected: Option<&[u8]>,
+    ) -> Option<OutputProposal<T>> {
+        let slot = usize::try_from(slot).ok()?;
+        if !self.0.contains(&slot) || self.0.len() != bank.len() {
+            return None;
+        }
+        let index = slot - self.0.start;
+        let saved = bank[index].as_ref()?.fields()?;
+        let quantity = |s: &ItemTemplate| match s.get("count") {
+            None => Some(1), // native ItemStack codec default
+            Some(Nbt::Int(n)) => Some(*n),
+            Some(Nbt::Short(n)) => Some(i32::from(*n)),
+            Some(Nbt::Byte(n)) => Some(i32::from(*n)),
+            _ => None,
+        };
+        let n = quantity(saved)?;
+        if n <= 0
+            || !matches!(saved.get("id"), Some(Nbt::String(id)) if !id.is_empty() && id!="minecraft:air")
+        {
+            return None;
+        }
+        let unit = |mut stack: ItemTemplate| -> Option<ItemTemplate> {
+            // A released recipe may omit the empty patch. Preserve every
+            // other field, including nonempty, removal and explicit defaults.
+            stack.insert("count".into(), Nbt::Int(1));
+            if !matches!(
+                stack
+                    .entry("components".into())
+                    .or_insert_with(|| Nbt::Compound(ItemTemplate::new())),
+                Nbt::Compound(_)
+            ) {
+                return None;
+            }
+            Some(stack)
+        };
+        let moved = unit(saved.clone())?;
+        let debit = if let Some(expected) = expected {
+            let wanted: ItemTemplate = fastnbt::from_bytes(expected).ok()?;
+            if quantity(&wanted)? != 1 || unit(wanted)? != moved {
+                return None;
+            }
+            Some((
+                index,
+                (n > 1).then(|| {
+                    let mut left = saved.clone();
+                    left.insert("count".into(), Nbt::Int(n - 1));
+                    T::from_fields(left)
+                }),
+            ))
+        } else {
+            None
+        };
+        Some(OutputProposal {
+            item: fastnbt::to_bytes(&moved).ok()?,
+            debit,
+        })
+    }
+}
+
 fn identifier(raw: &str) -> Option<String> {
     let (ns, path) = raw.split_once(':').unwrap_or(("minecraft", raw));
     let allowed = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b);
@@ -174,6 +279,41 @@ pub fn predicate_component(key: &str, value: &Json) -> Option<(String, Nbt, Opti
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn machine_bank_never_exposes_input_or_debits_a_probe_or_wrong_component() {
+        let port = MachineOutput(1..3);
+        let held = fastnbt::nbt!({"id":"minecraft:clay_ball","count":8i32});
+        let other = fastnbt::nbt!({"id":"minecraft:clay_ball","count":2i32,
+            "components":{"minecraft:custom_data":{"lot":4i32}}});
+        let src = [Some(held.clone()), Some(other.clone())];
+        let bare_one = fastnbt::nbt!({"id":"minecraft:clay_ball","count":1i32});
+        let expected = fastnbt::to_bytes(&bare_one).unwrap();
+        assert_eq!(port.advertised(), 3);
+        assert!(port.quote(0, &src, None).is_none());
+        assert!(port.quote(3, &src, None).is_none());
+        assert!(port.quote(1, &src, None).unwrap().debit.is_none());
+        assert!(port.quote(2, &src, Some(&expected)).is_none());
+        assert!(
+            port.quote(1, &src, Some(&fastnbt::to_bytes(&held).unwrap()))
+                .is_none()
+        );
+        let paid = port.quote(1, &src, Some(&expected)).unwrap();
+        assert_eq!(
+            paid.debit,
+            Some((
+                0,
+                Some(fastnbt::nbt!({"id":"minecraft:clay_ball","count":7i32}))
+            ))
+        );
+        let probe = port.quote(2, &src, None).unwrap();
+        let paid = port.quote(2, &src, Some(&probe.item)).unwrap();
+        assert_eq!(
+            paid.debit,
+            Some((1, Some(fastnbt::from_bytes(&probe.item).unwrap())))
+        );
+        assert_eq!(src, [Some(held), Some(other)]);
+    }
 
     #[test]
     fn input_enchantments_project_their_own_visibility_but_flat_target_components_do_not() {

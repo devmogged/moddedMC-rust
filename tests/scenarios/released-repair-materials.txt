@@ -1,0 +1,68 @@
+# Fixed native equipment materials must stay fixed when unrelated namesake tags reload.
+mods target/mods/create.mmc target/mods/alexscaves.mmc
+datapack tests/fixtures/release-repair-materials repair-materials
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2.5 151 1.5 0 0
+await-cmd 45 ^Test passed && execute if loaded 2 151 3
+cmd fill 0 150 0 6 150 6 minecraft:stone
+cmd fill 0 151 0 6 155 6 minecraft:air
+cmd experience set tester 12 levels
+cmd datapack enable "file/repair-materials" last
+cmd reload
+wait 2
+
+cmd setblock 2 151 3 minecraft:anvil[facing=north]
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:cardboard_helmet[minecraft:damage=40,minecraft:custom_data={Marker:831}]
+cmd item replace entity tester hotbar.1 with minecraft:stick
+await-cmd 10 Found 1 matching item && clear tester #create:cardboard_repair_materials 0
+cmd item replace entity tester hotbar.2 with create:cardboard
+await-cmd 10 Found 1 matching item && clear tester #create:cardboard_repair_materials 0
+wait 0.5
+bot use 2 151 3 north main 0.5 0.5 0.5
+bot expect inventory-within 5 slot 31 minecraft:stick 1
+bot inventory-click 30 shift-left
+bot inventory-click 31 shift-left
+bot expect inventory-within 5 slot 1 minecraft:stick 1
+wait 0.25
+bot expect slot 2 minecraft:air 0
+bot inventory-click 1 left
+bot inventory-click 31 left
+bot inventory-click 32 shift-left
+wait 0.5
+bot inventory-click 2 shift-left
+bot inventory-close
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{id:"create:cardboard_helmet",components:{"minecraft:damage":29,"minecraft:custom_data":{Marker:831}}}]
+await-cmd 8 ^Test passed && execute unless data entity tester Inventory[{id:"create:cardboard"}] if data entity tester Inventory[{id:"minecraft:stick",count:1}]
+await-cmd 8 tester has 11 experience levels && experience query tester levels
+
+cmd setblock 2 151 3 minecraft:anvil[facing=north]
+cmd clear tester
+cmd item replace entity tester hotbar.0 with alexscaves:primitive_club[minecraft:damage=80,minecraft:custom_data={Marker:832}]
+cmd item replace entity tester hotbar.1 with minecraft:stick
+await-cmd 10 Found 1 matching item && clear tester #alexscaves:repair_primitive_club 0
+cmd item replace entity tester hotbar.2 with alexscaves:heavy_bone
+await-cmd 10 Found 1 matching item && clear tester #alexscaves:repair_primitive_club 0
+wait 0.5
+bot use 2 151 3 north main 0.5 0.5 0.5
+bot expect inventory-within 5 slot 31 minecraft:stick 1
+bot inventory-click 30 shift-left
+bot inventory-click 31 shift-left
+bot expect inventory-within 5 slot 1 minecraft:stick 1
+wait 0.25
+bot expect slot 2 minecraft:air 0
+bot inventory-click 1 left
+bot inventory-click 31 left
+bot inventory-click 32 shift-left
+wait 0.5
+bot inventory-click 2 shift-left
+bot inventory-close
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{id:"alexscaves:primitive_club",components:{"minecraft:damage":50,"minecraft:custom_data":{Marker:832}}}]
+await-cmd 8 ^Test passed && execute unless data entity tester Inventory[{id:"alexscaves:heavy_bone"}] if data entity tester Inventory[{id:"minecraft:stick",count:1}]
+await-cmd 8 tester has 10 experience levels && experience query tester levels
+bot quit
+stop

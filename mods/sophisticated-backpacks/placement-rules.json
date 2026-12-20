@@ -1,0 +1,21 @@
+{
+  "source_sha256": "4ac26e6665c102ed36bbf7812ed7d9bf1bc11087920038817af68d2f3ffe3d2b",
+  "bindings": {
+    "placed_bag": {
+      "method": [
+        "net/p3pp3rf1y/sophisticatedbackpacks/backpack/BackpackItem",
+        "useOn",
+        "(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;"
+      ],
+      "through": [
+        "net/p3pp3rf1y/sophisticatedbackpacks/backpack/BackpackItem",
+        "tryPlace",
+        "(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/core/Direction;Lnet/minecraft/world/item/context/BlockPlaceContext;)Lnet/minecraft/world/InteractionResult;"
+      ],
+      "property": [
+        "net/p3pp3rf1y/sophisticatedbackpacks/backpack/BackpackBlock",
+        "FACING"
+      ]
+    }
+  }
+}

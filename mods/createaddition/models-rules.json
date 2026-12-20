@@ -111,5 +111,7 @@
         "block/connector/small_light/passive_off"
       ]
     }
-  }
+  },
+  "createaddition:electric_motor": {"posed_axes": {"facing": ["down", "up", "north", "east", "south", "west"]}},
+  "createaddition:alternator": {"posed_axes": {"facing": ["down", "up", "north", "east", "south", "west"]}}
 }

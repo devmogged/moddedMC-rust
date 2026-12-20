@@ -264,6 +264,11 @@ impl Mod for CreateNewAge {
             }
         }
         crate::wiring::register(*items, *content, registry)?;
+        block_physics::MaterialProfile::register(
+            crate::release_materials::MATERIALS,
+            *content,
+            registry,
+        )?;
         crate::value_settings::register(registry)?;
         crate::goggles::register(registry)?;
         crate::stationary::register()?;
@@ -273,35 +278,6 @@ impl Mod for CreateNewAge {
         for (id, hardness, resistance, tool, sound) in [
             ("electrical_connector", 0.4, 0.4, false, "minecraft:stone"),
             ("street_light", 0.3, 0.3, true, "minecraft:lantern"),
-            ("lamp_post", 3.0, 6.0, true, "minecraft:netherite_block"),
-            (
-                "copper_wire_block",
-                3.0,
-                6.0,
-                true,
-                "minecraft:copper_block",
-            ),
-            (
-                "overcharged_iron_wire_block",
-                5.0,
-                6.0,
-                true,
-                "minecraft:copper_block",
-            ),
-            (
-                "overcharged_golden_wire_block",
-                3.0,
-                6.0,
-                true,
-                "minecraft:copper_block",
-            ),
-            (
-                "overcharged_diamond_wire_block",
-                5.0,
-                6.0,
-                true,
-                "minecraft:copper_block",
-            ),
         ] {
             physics.set(
                 registry,

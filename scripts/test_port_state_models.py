@@ -42,6 +42,30 @@ class StateModels(unittest.TestCase):
                 z.writestr("assets/demo/textures/block/glass.png", b"\x89PNG\r\n\x1a\n")
         return str(jar)
 
+    def test_posed_released_cartesian_variants_share_rotation_table(self):
+        axes = {"direction": ["up_east", "west"], "active": ["true", "false"]}
+        table = {
+            f"direction={face},active={active}": {"model": f"example:block/{active}", "x": -90 if face == "up_east" else 0, "y": 90}
+            for face in axes["direction"] for active in axes["active"]
+        }
+        states = models.posed_selectors({"variants": table}, axes)
+        self.assertEqual(states["active=true,direction=up_east"], ("example:block/true", 270, 90))
+        other = {key: (model + "_blue", x, y) for key, (model, x, y) in states.items()}
+        generated = "\n".join(models.pose_module({"example:red": states, "example:blue": other}))
+        self.assertEqual(generated.count('"active=true,direction=up_east"'), 1)
+        self.assertIn('"example:block/false_blue"', generated)
+        bad = dict(table)
+        bad["active=true,direction=up_east"] = bad["direction=up_east,active=true"]
+        for invalid in (bad, dict(list(table.items())[1:]),
+                        table | {"unknown=1,direction=up_east": {"model": "example:block/missing"}}):
+            with self.subTest(invalid=list(invalid)), self.assertRaises(ValueError):
+                models.posed_selectors({"variants": invalid}, axes)
+        for ref in ([{"model": "example:block/one"}], {"model": "example:block/one", "weight": 4},
+                    {"model": "example:block/one", "uvlock": True}, {"model": "example:block/one", "y": 45},
+                    {"model": "moddedmc:block/placeholder"}):
+            with self.subTest(ref=ref), self.assertRaises(ValueError):
+                models.posed_selectors({"variants": table | {next(iter(table)): ref}}, axes)
+
     def test_release_update_only_replaces_reviewed_rust(self):
         before = self.jar()
         source = models.scan(before, ["demo:*lamp"])

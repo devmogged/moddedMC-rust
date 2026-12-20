@@ -1,0 +1,49 @@
+# A real bolt charges the registered mob. Its physical warning still
+# times normally; the larger burst reaches and irradiates a farther subject.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 0 -8 63 8
+await-cmd 45 ^Test passed$ && execute if loaded 10 150 0 if loaded 60 150 0
+cmd fill 3 149 -6 63 149 6 minecraft:smooth_stone
+cmd fill 3 150 -6 63 157 6 minecraft:air
+cmd fill 40 150 -1 44 153 2 minecraft:smooth_stone hollow
+cmd fill 41 150 0 43 152 1 minecraft:air
+botstart witness
+await 24 \[bot\] joined as witness
+bot physics manual
+cmd gamemode spectator witness
+cmd tp witness 8.5 152 0.5
+await 12 \[bot\] teleported to .*8\.5.*0\.5
+cmd summon alexscaves:nucleeper 10.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["powered_nucleeper"]}
+cmd summon minecraft:lightning_bolt 10.5 150 0.5
+await-cmd 12 entity data: \[B; 1b, 0b, 0b, 0b, 0b\]$ && data get entity @e[tag=powered_nucleeper,limit=1] data."alexscaves:nucleeper"
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:lightning_bolt]
+# Stop the ordinary post-lightning burn before measuring the charged heal.
+cmd fill 8 150 -2 14 153 4 minecraft:air replace minecraft:fire
+cmd tp @e[tag=powered_nucleeper,limit=1] 12.5 150 2.5
+cmd data merge entity @e[tag=powered_nucleeper,limit=1] {Fire:-20s,Health:39f}
+await-cmd 13 entity data: 40(?:\.0)?f$ && data get entity @e[tag=powered_nucleeper,limit=1] Health
+cmd summon minecraft:cow 42.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["charged_middle"]}
+cmd effect give @e[tag=charged_middle,limit=1] minecraft:resistance 90 4 true
+cmd summon minecraft:cow 60.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["charged_outside"]}
+cmd gamemode survival witness
+cmd tp witness 10.5 150 2.5
+await 12 \[bot\] teleported to .*10\.5.*150\.0.*2\.5
+cmd item replace entity witness weapon.mainhand with minecraft:flint_and_steel
+bot use-entity minecraft:creeper 12.5 150 2.5 main
+await 10 \[bot\] entity sound: alexscaves:nucleeper_charge
+cmd gamemode spectator witness
+cmd tp witness 56.5 153 0.5
+await-cmd 22 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:nuclear_explosion]
+await-cmd 8 following entity data: 2b$ && data get entity @e[tag=charged_middle,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 8 ^Test passed$ && execute if block 40 151 -1 minecraft:smooth_stone
+await-cmd 8 entity data: 10(?:\.0)?f$ && data get entity @e[tag=charged_outside,limit=1] Health
+await-cmd 8 ^Test passed$ && execute as @e[tag=charged_outside,limit=1] unless data entity @s active_effects[{id:"alexscaves:irradiated"}]
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

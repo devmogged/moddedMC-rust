@@ -635,6 +635,23 @@ def select_reviewed_leaves(owner, row, schema):
 
 def select(report, policy, *, proof=None):
     import port_config_fields
+
+    # A native package can consume settings from independent upstream config
+    # classes. Each part keeps its own constructor/field verifier; never flatten
+    # two different owners onto one Rust key.
+    if isinstance(policy, dict) and set(policy) == {"sections"}:
+        sections = policy["sections"]
+        if (not isinstance(sections, list) or not 2 <= len(sections) <= 32
+                or any(not isinstance(s, dict) or not isinstance(s.get("owner"), str)
+                       or "provider" in s or "sections" in s for s in sections)):
+            raise ValueError("expected independent, non-provider settings selections")
+        chosen = {}
+        for section in sections:
+            fields = select(report, section)
+            if chosen.keys() & fields.keys():
+                raise ValueError("ambiguous field from multiple settings owners")
+            chosen.update(fields)
+        return chosen
     maps = ("groups", "values", "initializers", "literals", "static_specs", "ranged_static_specs",
             "additional_values", "forwarded", "additional_forwarded", "catnip_bools",
             "startup_scalars", "reviewed_leaves")

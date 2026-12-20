@@ -503,6 +503,8 @@ def main(argv=None):
     parser.add_argument("--port", type=Path, help="bind factories from a single reviewed release")
     parser.add_argument("--write", action="store_true", help="create a reviewed module or append a check")
     operation = parser.add_mutually_exclusive_group()
+    operation.add_argument("--item-properties", "--tools", dest="tools", action="store_true", help="generate registered durability, foil and fire resistance from exact gameplay factories")
+    operation.add_argument("--repair", action="store_true", help="generate native item/field-repair material selectors")
     operation.add_argument("--link-check", metavar="PATH", help="bind a server scenario to a reviewed factory")
     operation.add_argument("--cover", nargs="+", metavar="PATH", help="append scenarios to reviewed factories")
     parser.add_argument("--like", metavar="SIBLING", help="reuse this binding's Rust module and mechanic")
@@ -511,6 +513,32 @@ def main(argv=None):
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     try:
+        if args.tools:
+            from port_item_profiles import released_tool_module
+            if not args.port or args.like or args.scenario or args.review:
+                parser.error("--tools takes a port directory and optional --write")
+            rule = safe_path(args.port / "tool-rules.json")
+            target = safe_path(args.port / "src" / "release_tool_properties.rs")
+            generated = released_tool_module(args.source,json.loads(rule.read_bytes()))
+            if args.write:
+                target.write_bytes(generated)
+            elif not target.is_file() or target.read_bytes().replace(b"\r\n",b"\n") != generated:
+                raise ValueError("registered tool module is stale")
+            print(f"checked {target}")
+            return 0
+        if args.repair:
+            from port_food_predicates import release_repair_module
+            if not args.port or args.like or args.scenario or args.review or args.json:
+                parser.error("--repair requires --port and an optional --write")
+            policy = safe_path(args.port / "repair-rules.json")
+            output = safe_path(args.port / "src/release_repair.rs")
+            rules, _ = decode(policy.read_bytes(), policy)
+            result = release_repair_module(args.source, rules)
+            files = changed_files({output: result}, {}, args.write)
+            if args.write:
+                write_files(files)
+            print(f"{output}: {len(files)} changed")
+            return int(bool(files) and not args.write)
         if args.cover:
             if not (args.port and args.scenario) or args.like is not None or args.review is not None:
                 parser.error("--cover takes --port and --scenario without --like or --review")

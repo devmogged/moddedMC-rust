@@ -38,6 +38,7 @@ pub mod custody;
 pub mod managed_mob;
 pub mod menu_cells;
 pub mod mob_replacement;
+pub mod portable_cart;
 
 #[derive(Clone, Copy)]
 pub enum PickupHook {
@@ -746,6 +747,52 @@ pub fn commit_death_claim(
 struct ArchiveCommit {
     cell_change: Option<BlockCellChange>,
     experience_notification: Option<(i32, i32)>,
+}
+
+pub struct ArchivePair {
+    pub key: String,
+    pub before: Option<Vec<u8>>,
+    pub after: Vec<u8>,
+    pub cursor: ItemStack,
+    pub slot: ItemStack,
+}
+
+/// The fork lends the actual, checked ordinary inventory gesture with its cursor/save locked.
+/// Use the same player+archive decision and cold recovery as the other paid inventory moves.
+pub fn settle_secondary_pair(
+    player: &Player,
+    press: &mut pumpkin_core::entity::player::secondary_inventory::SecondaryInventoryPress<
+        '_,
+        '_,
+        '_,
+    >,
+    pair: ArchivePair,
+) -> bool {
+    let cursor = Some((press.cursor.clone(), pair.cursor));
+    let slots = [Edit::new(
+        press.physical_slot,
+        press.clicked.clone(),
+        pair.slot,
+    )];
+    commit_archive_items(
+        &player.world(),
+        player,
+        press.save,
+        press.cursor,
+        pair.key,
+        pair.before,
+        pair.after,
+        &slots,
+        None,
+        None,
+        press.selection,
+        cursor,
+        None,
+        None,
+        Vec::new(),
+        None,
+    )
+    .is_some()
 }
 
 fn archive_player_transfer(
@@ -3290,6 +3337,19 @@ fn spawn_from_player(
     staged: Option<crate::interaction::ItemHands>,
     selected: Option<usize>,
 ) -> Option<()> {
+    spawn_from_player_at(world, player, edits, plan, staged, selected, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn_from_player_at(
+    world: &World,
+    player: &Player,
+    edits: &[Edit],
+    plan: impl FnOnce() -> Option<Vec<TransferEdit>>,
+    staged: Option<crate::interaction::ItemHands>,
+    selected: Option<usize>,
+    rail: Option<(BlockPos, BlockStateId, bool)>,
+) -> Option<()> {
     let server = world.server.upgrade()?;
     if *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
         || player.get_entity().is_removed()
@@ -3300,7 +3360,7 @@ fn spawn_from_player(
     server
         .player_data_storage
         .with_transfer_save(player, |save| {
-            let _gate = world.try_entity_checkpoint()?;
+            let gate = world.try_entity_checkpoint()?;
             if player.get_entity().is_removed() || !std::ptr::eq(world, player.world().as_ref()) {
                 return None;
             }
@@ -3346,7 +3406,27 @@ fn spawn_from_player(
                 edits: &transfer.edits,
                 inner: &mut storage,
             };
-            commit_actor_decision(&path, &transfer, &mut storage)?;
+            if let Some((position, state, creative)) = rail {
+                if player.is_creative() != creative
+                    || player.is_spectator()
+                    || !player.living_entity.is_alive()
+                    || !player.can_interact_with_block_at(&position, 0.0)
+                    || world.is_in_spawn_protection(player, &position)
+                {
+                    return None;
+                }
+                world.with_block_checkpoint(&gate, position, |checkpoint| {
+                    if checkpoint.snapshot()?.state != state
+                        || !crate::lock(&world.worldborder)
+                            .contains_block(position.0.x, position.0.z)
+                    {
+                        return None;
+                    }
+                    commit_actor_decision(&path, &transfer, &mut storage)
+                })?;
+            } else {
+                commit_actor_decision(&path, &transfer, &mut storage)?;
+            }
             player.menu_checkpoint.store(metadata);
             prepared.commit(edits);
             if let Some(hands) = staged {
@@ -4455,6 +4535,35 @@ fn prepare_transfer_slots<'a>(
     .then_some(prepared)
 }
 
+fn authorized_menu_transfer_view(
+    player: &Player,
+    menu: (u64, u64),
+    player_end: &crate::containers::PlayerEnd,
+    target: &crate::containers::MenuTarget<'_>,
+) -> Option<crate::inventory_menu::ScreenView> {
+    if let crate::containers::MenuTarget::Bucket(_, cells) = target {
+        return crate::inventory_menu::bucket_result_view(
+            player,
+            menu,
+            matches!(player_end, crate::containers::PlayerEnd::ExactInventory),
+            |owner| {
+                cells.iter().all(|cell| {
+                    crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
+                })
+            },
+        );
+    }
+    let result = matches!(player_end, crate::containers::PlayerEnd::Result { .. });
+    crate::inventory_menu::withdrawal_view(player, menu, result)
+}
+
+fn has_plain_bucket(image: &Image) -> bool {
+    let plain = ItemStack::new(1, &pumpkin_data::item::Item::BUCKET);
+    image.slots[..PlayerInventory::MAIN_SIZE]
+        .iter()
+        .any(|stack| !stack.is_empty() && stack.are_items_and_components_equal(&plain))
+}
+
 fn settle_inventory<const REMOTE: bool>(
     world: &World,
     player: &Player,
@@ -4476,8 +4585,7 @@ fn settle_inventory<const REMOTE: bool>(
         return false;
     };
     let view = menu.and_then(|(menu, cursor)| {
-        let result = matches!(player_end, crate::containers::PlayerEnd::Result { .. });
-        crate::inventory_menu::withdrawal_view(player, menu, result).map(|view| (view, cursor))
+        authorized_menu_transfer_view(player, menu, player_end, &target).map(|view| (view, cursor))
     });
     if menu.is_some() && view.is_none() {
         return false;
@@ -4510,6 +4618,11 @@ fn settle_inventory<const REMOTE: bool>(
             {
                 return None;
             }
+            if matches!(&target, crate::containers::MenuTarget::Bucket(_, _))
+                && has_plain_bucket(&image)
+            {
+                return None;
+            }
             let (mut slots, publications, cursor) =
                 plan_menu_transfer(&destination, player, &image, moved, player_end)?;
             let prepared = prepare_transfer_slots(player, &image, &mut slots, device, &staged)?;
@@ -4539,8 +4652,10 @@ fn settle_inventory<const REMOTE: bool>(
                 &gate,
                 target,
                 storage,
-                |cell, storage| {
-                    let transfer = block_give_transfer(id, before, after, cell, publications);
+                |cells, storage| {
+                    let mut transfer = player_block_transfer(id, before, after, None);
+                    transfer.edits.extend(cells);
+                    transfer.edits.extend(publications);
                     match commit_with_publications(&path, &transfer, world, &server, storage) {
                         TransferOutcome::Rejected(_) => false,
                         TransferOutcome::Applied => true,
@@ -7387,6 +7502,26 @@ fn settle_player_cells(
         return false;
     };
     settle_player_cells_with_access(world, player, edits, plan, archive, &staged)
+}
+
+/// A face-pattern call has already authenticated the exact hand and bounded the nine states.
+/// Reuse ordinary cell and player checkpoints; do not widen any public general CAS limit.
+pub fn settle_face_pattern(
+    world: &World,
+    player: &Player,
+    hand: crate::interaction::TransactionHand,
+    edit: Edit,
+    cells: Vec<menu_checkpoint::transfer::block::CellSettlement>,
+) -> bool {
+    cells.len() == 9
+        && settle_player_cells_with_access(
+            world,
+            player,
+            vec![edit],
+            PlayerCellPlan::Replacement(cells),
+            None,
+            &crate::interaction::TransactionAccess::Block(hand),
+        )
 }
 
 fn settle_player_cells_with_access(

@@ -325,10 +325,28 @@ fn customize_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
         return NativeBlockLootResult::Keep;
     };
     let Some(storage) = storage(drop.state) else {
+        if crate::tanks::is_state(drop.state)
+            && crate::linked_storage::is_secondary_tank_segment(saved)
+            && moddedmc_api::block_output::require_non_player_split().is_ok()
+        {
+            // Keep the native count/decay and any unrelated loot. This removed
+            // segment is not a portable copy of the still-placed endpoint.
+            return NativeBlockLootResult::Keep;
+        }
         return crate::barrel_material_brush::decorate_holder(drop.state, drop.stack, saved)
             .or_else(|| crate::tanks::portable(drop.state, drop.stack, saved))
             .map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace);
     };
+    let secondary = storage.family == Family::Chest
+        && crate::double_chests::is_double(drop.state)
+        && crate::linked_storage::secondary_pair_shell(saved)
+        && moddedmc_api::block_output::require_non_player_split().is_ok();
+    if secondary
+        && crate::inventory::decode_stack(drop.stack)
+            .is_none_or(|s| crate::filters::item_id(&s) != Some(storage.id))
+    {
+        return NativeBlockLootResult::Keep;
+    }
     let decorated = wood::decorate_drop(drop.state, storage, drop.stack);
     let named = names::decorate_item(
         storage.id,
@@ -338,6 +356,9 @@ fn customize_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
     let item = named.or(decorated);
     let item =
         crate::decoration::decorate_drop(item.as_deref().unwrap_or(drop.stack), saved).or(item);
+    if secondary {
+        return item.map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace);
+    }
     let linked = crate::linked_storage::has_marker(saved);
     let result = if linked && storage.family != Family::Shulker {
         API.get()

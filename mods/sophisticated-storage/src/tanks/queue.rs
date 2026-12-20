@@ -164,7 +164,7 @@ fn registered(item: &Compound, lane: usize, fluid: &str, amount: u32) -> bool {
 }
 
 pub(super) fn valid_change(
-    column: &Column,
+    contents: (&str, u32),
     lane: usize,
     old: Option<&Compound>,
     next: Option<&Compound>,
@@ -173,10 +173,7 @@ pub(super) fn valid_change(
     if old.is_some_and(|old| same(next, old) && count(next) <= count(old)) {
         return true;
     }
-    lane < 2
-        && column
-            .total()
-            .is_some_and(|(fluid, amount, _)| registered(next, lane, fluid, amount))
+    lane < 2 && registered(next, lane, contents.0, contents.1)
 }
 
 struct Transfer {
@@ -314,6 +311,29 @@ fn settle(
 
 type CursorExchange = (String, bool, Vec<u8>, Vec<columns::Change>);
 
+/// Use the same original item-fluid planner on a canonical standalone bank.
+pub(super) fn linked_cursor(mut tank: Tank, item: &Compound) -> Option<super::LinkedFluidTransfer> {
+    if count(item) != Some(1) {
+        return None;
+    }
+    let (lane, edit) = [1, 0].into_iter().find_map(|lane| {
+        Some((
+            lane,
+            plan(item, lane, &tank.fluid, tank.amount, tank.capacity(1))?,
+        ))
+    })?;
+    let insert = lane == 0;
+    if tank.exchange(&edit.fluid, edit.amount, insert) != edit.amount {
+        return None;
+    }
+    Some(super::LinkedFluidTransfer {
+        data: tank.encode()?,
+        item: fastnbt::to_bytes(&edit.result).ok()?,
+        fluid: edit.fluid,
+        insert,
+    })
+}
+
 pub(super) fn plan_cursor(column: Column, item: &Compound) -> Option<CursorExchange> {
     if count(item) != Some(1) {
         return None;
@@ -337,14 +357,13 @@ pub(super) fn plan_cursor(column: Column, item: &Compound) -> Option<CursorExcha
     ))
 }
 
-pub(super) fn exchange(world: World<'_>, column: Column, lane: usize) -> Option<()> {
-    if lane > 1 || !column.fully_loaded() {
-        return None;
-    }
-    let (root, _, tank) = column.root();
-    let root = *root;
-    let mut queue = read(&tank.data)?;
-    let (fluid, amount, capacity) = column.total()?;
+fn next_queue(
+    queue: &mut Queue,
+    lane: usize,
+    fluid: &str,
+    amount: u32,
+    capacity: u32,
+) -> Option<(String, u32)> {
     let input = queue[lane].as_ref()?;
     let payout = lane + 2;
     let edit = plan(input, lane, fluid, amount, capacity)?;
@@ -364,8 +383,42 @@ pub(super) fn exchange(world: World<'_>, column: Column, lane: usize) -> Option<
     )?;
     queue[lane] = left;
     queue[payout] = result;
-    let (moved, mut edits) = column.exchange(&edit.fluid, edit.amount, lane == 0)?;
-    if moved != edit.amount {
+    Some((edit.fluid, edit.amount))
+}
+
+fn exchange_linked(world: World<'_>, pos: Pos, lane: usize) -> Option<()> {
+    let cell = world.entity_snapshot(pos)?;
+    let mut bank = crate::linked_storage::FluidView::load(world, pos, &cell.nbt)?;
+    // The .2257 server tick explicitly skips a secondary linked Tank.
+    if !bank.is_primary() {
+        return None;
+    }
+    let mut tank = Tank::read_bank(bank.data())?;
+    let mut slots = read(&tank.data)?;
+    let (fluid, amount) = next_queue(&mut slots, lane, &tank.fluid, tank.amount, tank.capacity(1))?;
+    if tank.exchange(&fluid, amount, lane == 0) != amount {
+        return None;
+    }
+    write(&mut tank.data, slots);
+    let after = bank.stage(tank.encode()?)?;
+    if !bank.compare_shell(world, pos, &cell, &after) {
+        return None;
+    }
+    bank.refresh(world);
+    Some(())
+}
+
+pub(super) fn exchange(world: World<'_>, column: Column, lane: usize) -> Option<()> {
+    if lane > 1 || !column.fully_loaded() {
+        return None;
+    }
+    let (root, _, tank) = column.root();
+    let root = *root;
+    let mut queue = read(&tank.data)?;
+    let (fluid, amount, capacity) = column.total()?;
+    let (fluid, amount) = next_queue(&mut queue, lane, fluid, amount, capacity)?;
+    let (moved, mut edits) = column.exchange(&fluid, amount, lane == 0)?;
+    if moved != amount {
         return None;
     }
     let (_, _, raw) = edits.iter_mut().find(|(pos, ..)| *pos == root)?;
@@ -386,14 +439,25 @@ type Schedule = HashMap<usize, HashMap<Pos, u64>>;
 static ACTIVE: LazyLock<Mutex<Schedule>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn active_root(world: World<'_>, pos: Pos) -> Option<Pos> {
-    let column = Column::load(world, pos).filter(Column::fully_loaded)?;
-    let (root, _, tank) = column.root();
-    let slots = read(&tank.data)?;
-    (slots[0].is_some() || slots[1].is_some()).then_some(*root)
+    if let Some(column) = Column::load(world, pos).filter(Column::fully_loaded) {
+        let (root, _, tank) = column.root();
+        let slots = read(&tank.data)?;
+        return (slots[0].is_some() || slots[1].is_some()).then_some(*root);
+    }
+    let cell = world.entity_snapshot(pos)?;
+    let bank = crate::linked_storage::FluidView::load(world, pos, &cell.nbt)?;
+    if !bank.is_primary() {
+        return None;
+    }
+    let slots = read(&Tank::read_bank(bank.data())?.data)?;
+    (slots[0].is_some() || slots[1].is_some()).then_some(pos)
 }
 
 pub(super) fn changed(world: World<'_>, pos: Pos) {
-    let root = active_root(world, pos);
+    schedule_root(world, pos, active_root(world, pos));
+}
+
+pub(super) fn schedule_root(world: World<'_>, pos: Pos, root: Option<Pos>) {
     let Ok(mut schedule) = ACTIVE.lock() else {
         return;
     };
@@ -443,12 +507,12 @@ pub(super) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         }
         let mut moved = false;
         for lane in 0..2 {
-            if let Some(column) = Column::load(world, pos)
-                && column.root().0 == pos
-                && exchange(world, column, lane).is_some()
-            {
-                moved = true;
-            }
+            let settled = if let Some(column) = Column::load(world, pos) {
+                column.root().0 == pos && exchange(world, column, lane).is_some()
+            } else {
+                exchange_linked(world, pos, lane).is_some()
+            };
+            moved |= settled;
         }
         if moved
             && let Ok(mut schedule) = ACTIVE.lock()

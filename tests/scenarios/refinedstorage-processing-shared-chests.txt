@@ -1,0 +1,100 @@
+# A connected, real 54-slot chest must fund an ordinary Pattern and receive its output.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add -5 -5 5 5
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 -2
+cmd difficulty peaceful
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 154 5 minecraft:air
+cmd setworldspawn 0 150 3
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock -1 150 1 refinedstorage:grid
+cmd setblock 0 150 -1 refinedstorage:external_storage[facing=north]
+cmd setblock 0 150 -2 minecraft:chest[facing=north,type=left]
+cmd setblock 1 150 -2 minecraft:chest[facing=north,type=right]
+cmd data merge block 0 150 -2 {Items:[{Slot:13b,id:"minecraft:oak_planks",count:60}]}
+cmd data merge block 1 150 -2 {Items:[{Slot:7b,id:"minecraft:oak_log",count:2}]}
+cmd data merge block 0 150 1 {refinedstorage_grid:{cursor:9,slots:[{id:"minecraft:oak_log",count:1},{},{},{},{},{},{},{},{}]}}
+await-cmd 10 ^Test passed$ && execute if block 0 150 -2 minecraft:chest[type=left] if block 1 150 -2 minecraft:chest[type=right] if data block 0 150 -2 Items[{Slot:13b,count:60}] if data block 1 150 -2 Items[{Slot:7b,count:2}]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 2.5
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 0 150 1 south
+await 8 Pattern encoded with actual recipe identity and output
+bot use 1 150 0 south
+await 8 Autocrafter Pattern installed
+bot use 1 150 0 south
+bot expect inventory-within 8 slot 0 minecraft:oak_planks 4
+await 8 \[bot\] expect inventory ok slot 0 oak_planks 4
+bot inventory-click 0 left
+bot inventory-close
+await-cmd 12 ^Test passed$ && execute if data block 1 150 -2 Items[{Slot:7b,id:"minecraft:oak_log",count:1}] if data block 0 150 -2 Items[{Slot:13b,id:"minecraft:oak_planks",count:64}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0]
+bot quit
+stop
+
+# The two real NBT cells keep their separate paid balances after a server restart.
+start
+await-cmd 20 ^Test passed$ && execute if loaded 0 150 -2 if data block 1 150 -2 Items[{Slot:7b,id:"minecraft:oak_log",count:1}] if data block 0 150 -2 Items[{Slot:13b,id:"minecraft:oak_planks",count:64}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0]
+# Opposite orientation, trapped chest, and two cables to the same four-input recipe.
+cmd fill 0 150 -2 1 150 -2 minecraft:air replace minecraft:chest
+cmd setblock 0 150 -2 minecraft:trapped_chest[facing=south,type=right]
+cmd setblock 1 150 -2 minecraft:trapped_chest[facing=south,type=left]
+cmd setblock 1 150 -1 refinedstorage:external_storage[facing=north]
+cmd data merge block 1 150 -2 {Items:[{Slot:17b,id:"minecraft:oak_planks",count:2}]}
+cmd data merge block 0 150 1 {refinedstorage_grid:{cursor:9,slots:[{id:"minecraft:oak_planks",count:1},{id:"minecraft:oak_planks",count:1},{},{id:"minecraft:oak_planks",count:1},{id:"minecraft:oak_planks",count:1},{},{},{},{}]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 0.5 150 2.5
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 0 150 1 south
+await 8 Pattern encoded with actual recipe identity and output
+bot use 1 150 0 south
+await 8 Autocrafter Pattern installed
+bot use 1 150 0 south
+bot expect inventory-within 8 slot 1 minecraft:crafting_table 1
+await 8 \[bot\] expect inventory ok slot 1 crafting_table 1
+bot inventory-click 1 left
+await 8 Missing resources for this craft
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data block 1 150 -2 Items[{Slot:17b,id:"minecraft:oak_planks",count:2}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0]
+# The higher-priority alias rejects planks; the other face still funds all four.
+cmd data merge block 0 150 -1 {refinedstorage_external:{priority:100,allow:1b,insert:1b,extract:1b,signal:0b,filters:[{id:"minecraft:crafting_table",count:1}]}}
+cmd data merge block 1 150 -2 {Items:[{Slot:17b,id:"minecraft:oak_planks",count:4}]}
+bot use 1 150 0 south
+bot expect inventory-within 8 slot 1 minecraft:crafting_table 1
+await 8 \[bot\] expect inventory ok slot 1 crafting_table 1
+bot inventory-click 1 left
+bot inventory-close
+await-cmd 15 ^Test passed$ && execute if data block 0 150 -2 Items[{Slot:0b,id:"minecraft:crafting_table",count:1}] unless data block 1 150 -2 Items[0] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0]
+# Leave a loot-bearing partner closed even when its near half already has stock.
+cmd data merge block 0 150 -2 {Items:[{Slot:2b,id:"minecraft:oak_planks",count:4}]}
+cmd data merge block 1 150 -2 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:844L}
+await-cmd 8 ^Test passed$ && execute if data block 1 150 -2 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:844L} if data block 0 150 -2 Items[{Slot:2b,id:"minecraft:oak_planks",count:4}]
+# Cold-load the sealed partner and genuinely reopen the crafter, with no old menu state.
+bot quit
+stop
+start
+await-cmd 25 ^Test passed$ && execute if loaded 1 150 -2 if data block 1 150 -2 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:844L}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 0.5 150 2.5
+await 8 \[bot\] teleported to
+bot hotbar 0
+bot use 1 150 0 south
+bot expect inventory-within 8 slot 1 minecraft:crafting_table 1
+await 8 \[bot\] expect inventory ok slot 1 crafting_table 1
+bot inventory-click 1 left
+await 18 Missing resources for this craft
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data block 1 150 -2 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:844L} if data block 0 150 -2 Items[{Slot:2b,id:"minecraft:oak_planks",count:4}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0]
+bot quit
+stop

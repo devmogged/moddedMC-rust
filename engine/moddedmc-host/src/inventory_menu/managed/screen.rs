@@ -9,7 +9,7 @@ use std::{
     },
 };
 
-use moddedmc_api::abi::{MENU_INFINITE_ADMIN, MENU_ROUTE_PLAYER_FALLBACK};
+use moddedmc_api::abi::{self, MENU_INFINITE_ADMIN, MENU_ROUTE_PLAYER_FALLBACK};
 use pumpkin_data::{
     data_component_impl::{BundleContentsImpl, CustomDataImpl},
     item_stack::ItemStack,
@@ -480,7 +480,10 @@ impl ManagedScreen {
                 );
         allowed.then(|| {
             let callback = Arc::clone(callback);
-            let action: MenuAction = Arc::new(move |player| callback(player, quick_move));
+            // This per-screen state is not shared even when a new viewer opens the same backing store.
+            let marker = result.then(|| Arc::clone(&self.results));
+            let action: MenuAction =
+                Arc::new(move |player| callback(player, quick_move, marker.as_deref()));
             action
         })
     }
@@ -674,6 +677,16 @@ impl ManagedScreen {
         true
     }
 
+    pub(in crate::inventory_menu) fn is_result_from(
+        &self,
+        slot: usize,
+        marker: &AtomicU64,
+    ) -> bool {
+        std::ptr::eq(self.results.as_ref(), marker)
+            && slot < u64::BITS as usize
+            && self.result_actions & (1 << slot) != 0
+    }
+
     pub(super) const fn has_result_actions(&self) -> bool {
         self.result_actions != 0
     }
@@ -721,6 +734,74 @@ impl ManagedScreen {
             callback,
         });
         true
+    }
+
+    pub(in crate::inventory_menu) fn wheel_samples(&self) -> Option<u64> {
+        self.catalogue
+            .as_ref()
+            .filter(|c| c.player_quick_move)
+            .map(|c| c.samples)
+    }
+
+    /// Native result slots can be selected for a preview but are never editable catalogue cells.
+    pub(in crate::inventory_menu) const fn registered_results(&self) -> u64 {
+        self.result_actions
+    }
+
+    /// Resolve an opted-in wheel target to the current native slot, never to a client stack.
+    pub(in crate::inventory_menu) fn modified_target(
+        &self,
+        index: usize,
+        button: i32,
+    ) -> Option<GhostClick> {
+        let catalogue = self.catalogue.as_ref()?;
+        let slot = self.inner.behaviour.slots.get(index)?;
+        let stack = slot.get_stack();
+        if stack.is_empty() {
+            return None;
+        }
+        let player_slot = if index < self.inner.count {
+            let mut visible = catalogue.samples;
+            if button == abi::MENU_CATALOGUE_PREVIEW {
+                visible |= self.registered_results();
+            }
+            if visible & (1 << index) == 0
+                || !lock(&self.view).as_ref().is_some_and(|v| {
+                    v.stacks
+                        .get(index)
+                        .is_some_and(|s| crate::player_transactions::same(s, &stack))
+                })
+            {
+                return None;
+            }
+            None
+        } else {
+            let physical = slot.get_index();
+            if !catalogue.player_quick_move
+                || physical >= 36
+                || !matches!(
+                    button,
+                    abi::MENU_CATALOGUE_WHEEL_FROM_INVENTORY
+                        | abi::MENU_CATALOGUE_WHEEL_TO_INVENTORY
+                )
+                || !crate::player_transactions::same(
+                    &self.player_inventory.get_stack(physical),
+                    &stack,
+                )
+            {
+                return None;
+            }
+            Some(physical)
+        };
+        Some(GhostClick {
+            kind: GhostClickKind::Pickup,
+            slot: Some(index),
+            player_slot,
+            button,
+            drag_slots: 0,
+            stack,
+            cursor: lock(&self.inner.behaviour.cursor_stack).clone(),
+        })
     }
 
     fn catalogue_click(&mut self, slot: i32, button: i32, action: &SlotActionType) -> bool {

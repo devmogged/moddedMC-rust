@@ -2170,8 +2170,22 @@ public final class Testkit implements FabricClientGameTest {
                     int modifiers = bool(a, "shift", false) ? InputConstants.MOD_SHIFT : 0;
                     if (bool(a, "control", false)) modifiers |= InputConstants.MOD_CONTROL;
                     var event = new MouseButtonEvent(x, y, new MouseButtonInfo(button, modifiers));
+                    MouseButtonEvent release = event;
+                    if (a.has("drag_to")) {
+                        var to = a.getAsJsonArray("drag_to");
+                        if (to == null || to.size() != 2)
+                            throw new IllegalArgumentException("Expected drag endpoint [dx,dy]");
+                        double tx = number(to.get(0)) + screen.width / 2;
+                        double ty = number(to.get(1)) + screen.height / 2;
+                        if (!(tx >= 0 && tx < screen.width && ty >= 0 && ty < screen.height))
+                            throw new IllegalArgumentException("Drag endpoint outside screen");
+                        release = new MouseButtonEvent(tx, ty, event.buttonInfo());
+                    }
                     boolean accepted = screen.mouseClicked(event, false);
-                    screen.mouseReleased(event);
+                    try {
+                        if (release != event) accepted = accepted && mc.gui.screen() == screen
+                                && screen.mouseDragged(release, release.x() - x, release.y() - y);
+                    } finally { screen.mouseReleased(release); }
                     return accepted;
                 });
                 waitTicks(r, 1);
@@ -2181,6 +2195,7 @@ public final class Testkit implements FabricClientGameTest {
             case "slot_drag" -> slotDrag(r);
             case "scroll" -> {
                 double amount = number(a.get("amount"));
+                int repeat = integer(a, "repeat", 1, 16, 1);
                 if (a.has("screen_offset")) {
                     var offsets = a.getAsJsonArray("screen_offset");
                     if (a.has("slot") || offsets == null || offsets.size() != 2)
@@ -2188,12 +2203,15 @@ public final class Testkit implements FabricClientGameTest {
                     double x = number(offsets.get(0)), y = number(offsets.get(1));
                     boolean consumed = ctx.computeOnClient(mc -> {
                         var screen = mc.gui.screen();
-                        return screen != null && screen.mouseScrolled(screen.width / 2 + x, screen.height / 2 + y, 0, amount);
+                        if (screen == null) return false;
+                        for (int i = 0; i < repeat; i++)
+                            if (!screen.mouseScrolled(screen.width / 2 + x, screen.height / 2 + y, 0, amount)) return false;
+                        return true;
                     });
                     if (!consumed) throw fail("ASSERTION", "Screen declined scroll input");
                 } else {
                     if (a.has("slot")) targetSlot(Wire.integer(a, "slot", 0, Integer.MAX_VALUE));
-                    ctx.getInput().scroll(amount);
+                    for (int i = 0; i < repeat; i++) ctx.getInput().scroll(amount);
                 }
                 waitTicks(r, 1); yield Wire.object("amount", amount);
             }

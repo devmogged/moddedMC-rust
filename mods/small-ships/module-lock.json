@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "mods": [
+    "smallships"
+  ],
+  "modules": {
+    "layouts": {
+      "path": "src/release_layouts.rs",
+      "rules": {
+        "layouts-rules.json": "8a4f7ebb7177fd3f5c4b21cbfd61b4cc8d94d92c2c235a7e5cffa73e24fd6a5b"
+      },
+      "sha256": "847348257973fb24d148690956454b57667112bcb941c2eb7c4cdc34aebf3ec9"
+    }
+  },
+  "package": "small-ships",
+  "sha256": "ae923c8e6941487edf5d9f2d6fe99d97c599d0cec21a2cacee9c0d8f84de2dbf"
+}

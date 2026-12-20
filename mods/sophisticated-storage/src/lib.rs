@@ -41,7 +41,9 @@ mod release_block_components;
 mod release_catalog;
 mod release_conditions;
 mod release_finishers;
+mod release_placement;
 mod release_settings;
+mod release_tool_properties;
 mod shulkers;
 mod sort_order;
 mod stack_upgrades;
@@ -60,6 +62,17 @@ mod voiding;
 mod wood;
 mod workstation;
 mod xp_pump;
+
+fn resource_id(id: &str) -> bool {
+    let Some((namespace, path)) = id.split_once(':') else {
+        return false;
+    };
+    let ordinary = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-".contains(&c);
+    !namespace.is_empty()
+        && !path.is_empty()
+        && namespace.bytes().all(ordinary)
+        && path.bytes().all(|c| ordinary(c) || c == b'/')
+}
 
 use std::sync::OnceLock;
 
@@ -766,8 +779,7 @@ fn valid_menu(event: Validity<'_>) -> bool {
     if view.is_tank() {
         return view.menu_id() == event.inventory
             && view.reachable(&event.player)
-            && tanks::upgrade_view(event.world, view.position)
-                .is_some_and(|(current, ..)| current == view);
+            && tanks::menu::visible_view(event.world, view.position) == Some(view);
     }
     view.menu_id() == event.inventory
         && view.reachable(&event.player)

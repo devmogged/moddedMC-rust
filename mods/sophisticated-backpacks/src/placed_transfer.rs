@@ -226,13 +226,15 @@ pub(super) fn within_reach(player: Entity<'_>, pos: Pos) -> bool {
 }
 
 pub(super) fn placement_facing(yaw: f32) -> HorizontalFacing {
-    // Vanilla Direction.fromYRot rounds ties toward positive infinity.
-    match ((f64::from(yaw) / 90.0 + 0.5).floor() as i32).rem_euclid(4) {
-        0 => HorizontalFacing::North,
-        1 => HorizontalFacing::East,
-        2 => HorizontalFacing::South,
-        _ => HorizontalFacing::West,
-    }
+    let index = crate::release_placement::PLACED_BAG
+        .project(yaw, 0.0)
+        .map_or(0, |f| f.horizontal());
+    [
+        HorizontalFacing::North,
+        HorizontalFacing::East,
+        HorizontalFacing::South,
+        HorizontalFacing::West,
+    ][index]
 }
 
 pub(super) fn aimed_block(
@@ -492,6 +494,40 @@ struct PlacedLink {
     hand: linked::HeldLink,
 }
 
+// Presentation only. Both callers have already published the paid transfer.
+fn placed_link_success(host: &Host, world: World<'_>, player: moddedmc_api::Player<'_>, pos: Pos) {
+    let center = [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5);
+    host.effects.play_sound(
+        world,
+        center,
+        "minecraft:entity.enderman.teleport",
+        moddedmc_api::effects::SOUND_PLAYERS,
+        0.5,
+        1.15,
+    );
+    host.effects
+        .particles(world, "minecraft:witch", center, [0.2, 0.25, 0.2], 0.01, 8);
+    player.action_bar("Backpack link updated.");
+}
+
+fn placed_link_refusal(
+    host: &Host,
+    world: World<'_>,
+    player: moddedmc_api::Player<'_>,
+    reason: &str,
+) {
+    let pos = player.position();
+    host.effects.play_sound(
+        world,
+        [pos.x, pos.y, pos.z],
+        "minecraft:block.note_block.bass",
+        moddedmc_api::effects::SOUND_PLAYERS,
+        1.0,
+        0.7,
+    );
+    player.action_bar(reason);
+}
+
 fn plan_placed_link(
     world: World<'_>,
     actor: Entity<'_>,
@@ -505,7 +541,8 @@ fn plan_placed_link(
     if !actor.may_build() || !within_reach(actor, pos) {
         return None;
     }
-    let before = HOST.get()?.transfers.read(world, *KEY.get()?)??;
+    let host = HOST.get()?;
+    let before = host.transfers.read(world, *KEY.get()?)??;
     let mut store = Store::decode(&before)?;
     let dim = world.dimension_id()?;
     let (id, tier) = store.placed.values().find_map(|placed| {
@@ -526,7 +563,12 @@ fn plan_placed_link(
             .and_then(|group| store.groups.get(&group))
             .is_some_and(|group| !available(&store, group.primary(), views))
     {
-        player.action_bar("Close the linked backpack before editing its link.");
+        placed_link_refusal(
+            host,
+            world,
+            player,
+            "Close the linked backpack before editing its link.",
+        );
         return None;
     }
     // Binding another blank to an existing group pays a real hand unit even
@@ -544,7 +586,7 @@ fn plan_placed_link(
             })
         }
         Err(reason) => {
-            player.action_bar(reason);
+            placed_link_refusal(host, world, player, reason);
             None
         }
     }
@@ -636,7 +678,7 @@ fn maybe_drop_linker(
                 },
             );
         if delivered {
-            player.action_bar("Backpack link updated.");
+            placed_link_success(host, event.world, player, cell.pos());
         }
         Some(Some(if delivered { Success } else { Fail }))
     };
@@ -701,7 +743,7 @@ pub(super) fn link_placed(
         false,
     )?;
     if committed {
-        player.action_bar("Backpack link updated.");
+        placed_link_success(host, world, player, cell.pos());
     }
     Some(committed)
 }

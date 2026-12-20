@@ -61,7 +61,7 @@ fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
                 session.site,
                 session.page,
                 session.opened,
-                ViewMode::Request(record.sample.clone(), 1),
+                ViewMode::Request(autocrafting::Resource::Item(record.sample.clone()), 1),
             );
             return;
         }

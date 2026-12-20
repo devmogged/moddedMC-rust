@@ -48,6 +48,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         api.on_damage_accepted(registry, id, crate::mob_catalog::accepted_hurt)?;
         target.register_active_filter(registry, id, proactive_target)?;
     }
+    target.register_active_filter(registry, crate::watcher::ID, proactive_target)?;
     Ok(())
 }
 
@@ -202,6 +203,12 @@ fn proactive_target(
     candidate: entities::Entity<'_>,
     reason: u32,
 ) -> bool {
+    if crate::mob_catalog::logical_entity_id(mob) == crate::watcher::ID {
+        return !matches!(
+            reason,
+            target_reason::RETALIATION | target_reason::ALLY_RETALIATION
+        ) || crate::watcher::accepts_retaliation(candidate);
+    }
     if friendly_to(world, mob, candidate) {
         return false;
     }

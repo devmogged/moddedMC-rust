@@ -14,6 +14,8 @@ mod leash;
 mod name_tag;
 mod npc_helm;
 mod placement;
+mod release_layouts;
+mod release_repair;
 mod rider_actions;
 mod seats;
 mod shields;

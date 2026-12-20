@@ -1,4 +1,19 @@
 {
+  "machine_ports": {
+    "MILLSTONE": {
+      "registration": [
+        "com/simibubi/create/content/kinetics/millstone/MillstoneBlockEntity",
+        "com/simibubi/create/AllBlockEntityTypes",
+        "MILLSTONE"
+      ],
+      "wrapper": "com/simibubi/create/content/kinetics/millstone/MillstoneBlockEntity$MillstoneInventoryHandler",
+      "banks": [
+        "MILLSTONE_INPUT_SLOTS",
+        "MILLSTONE_OUTPUT_SLOTS"
+      ],
+      "recipe": "canProcess"
+    }
+  },
   "scroll_boards": {
     "CREATIVE_MOTOR_SCROLL": {
       "owner": "com/simibubi/create/content/kinetics/motor/CreativeMotorBlockEntity",
@@ -12,5 +27,41 @@
     "com/simibubi/create/content/kinetics/motor/KineticScrollValueBehaviour",
     "com/simibubi/create/foundation/blockEntity/behaviour/scrollValue/ScrollValueBehaviour",
     "com/simibubi/create/foundation/blockEntity/behaviour/ValueSettingsBehaviour"
-  ]
+  ],
+  "constructor_widths": {
+    "MILLSTONE_INPUT_SLOTS": {
+      "field": [
+        "com/simibubi/create/content/kinetics/millstone/MillstoneBlockEntity",
+        "inputInv"
+      ],
+      "kind": "item_handler"
+    },
+    "MILLSTONE_OUTPUT_SLOTS": {
+      "field": [
+        "com/simibubi/create/content/kinetics/millstone/MillstoneBlockEntity",
+        "outputInv"
+      ],
+      "kind": "item_handler"
+    }
+  },
+  "device_slots": {
+    "TOOLBOX": {
+      "entry": [
+        "com/simibubi/create/content/equipment/toolbox/ToolboxMenu",
+        "addSlots",
+        "()V"
+      ],
+      "banks": [
+        [
+          0,
+          0,
+          32
+        ]
+      ],
+      "classes": [
+        "com/simibubi/create/content/equipment/toolbox/ToolboxSlot",
+        "com/simibubi/create/foundation/gui/menu/MenuBase"
+      ]
+    }
+  }
 }
