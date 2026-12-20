@@ -1065,6 +1065,30 @@ impl GuardedArchiveTransfer {
         carrier: (Pos, &crate::content::EntitySnapshot),
         archive: crate::block_output::ArchiveEdit<'_>,
     ) -> bool {
+        self.compare_carrier_at(
+            world, position, face, slot, state, expected, moved, insert, carrier, None, archive,
+        )
+    }
+
+    /// Settle an ordinary native transfer with either a V1 single guard, or
+    /// both unchanged physical halves of the registered, linked chest guarding
+    /// the existing archive. Older Hosts refuse the paired path without touching
+    /// any participant. Neither branch credits a second inventory or rolls loot.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_carrier_at(
+        self,
+        world: World<'_>,
+        position: Pos,
+        face: u8,
+        slot: u32,
+        state: u32,
+        expected: &[u8],
+        moved: &[u8],
+        insert: bool,
+        carrier: (Pos, &crate::content::EntitySnapshot),
+        partner: Option<(Pos, &crate::content::EntitySnapshot)>,
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
         let native = abi::LinkedItemSlot {
             position,
             state,
@@ -1072,14 +1096,39 @@ impl GuardedArchiveTransfer {
             slot,
             expected: abi::Str::new(expected),
         };
-        let (position, snapshot) = carrier;
-        let guard = abi::OutputCellGuard {
-            position,
-            state: snapshot.state,
-            incarnation: snapshot.incarnation,
-            expected: abi::Str::new(&snapshot.nbt),
-        };
+        let guard =
+            |(position, snapshot): (Pos, &crate::content::EntitySnapshot)| abi::OutputCellGuard {
+                position,
+                state: snapshot.state,
+                incarnation: snapshot.incarnation,
+                expected: abi::Str::new(&snapshot.nbt),
+            };
         let archive = crate::block_output::raw_archive(archive);
+        let first = guard(carrier);
+        if let Some(partner) = partner {
+            // SAFETY: request the complete V2 table; absence has no V1 fallback.
+            let Ok(api) = (unsafe {
+                crate::require_interface::<abi::GuardedArchiveTransferV2>(
+                    abi::GUARDED_ARCHIVE_TRANSFER,
+                    2,
+                )
+            }) else {
+                return false;
+            };
+            let second = guard(partner);
+            // SAFETY: the native slot, both cells and archive borrow live snapshots through this call.
+            return unsafe {
+                (api.compare_pair)(
+                    world.raw(),
+                    &raw const native,
+                    abi::Str::new(moved),
+                    insert,
+                    &raw const first,
+                    &raw const second,
+                    &raw const archive,
+                )
+            };
+        }
         // SAFETY: the three descriptors, their byte slices and the world live through this call.
         unsafe {
             (self.0.compare)(
@@ -1087,7 +1136,7 @@ impl GuardedArchiveTransfer {
                 &raw const native,
                 abi::Str::new(moved),
                 insert,
-                &raw const guard,
+                &raw const first,
                 &raw const archive,
             )
         }

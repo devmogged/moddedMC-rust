@@ -293,6 +293,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::NATIVE_CONTAINER_WITHDRAW, 4) => {
             ptr::from_ref(&crate::containers::NATIVE_CONTAINER_WITHDRAW_V4).cast()
         }
+        (abi::GUARDED_ARCHIVE_TRANSFER, 2) => {
+            ptr::from_ref(&crate::containers::mixed::GUARDED_ARCHIVE_TRANSFER_V2).cast()
+        }
         (abi::GUARDED_ARCHIVE_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::mixed::GUARDED_ARCHIVE_TRANSFER).cast()
         }
