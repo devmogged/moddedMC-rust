@@ -28,6 +28,7 @@ impl<'a> Field<'a> {
         match key {
             // StationSummaryDisplaySource uses a normal EditBox, not the
             // DestinationInstruction's separate three-asterisk validation.
+            "clear_filter" if input == "clear_filter" => Some(Self::Filter("")),
             "filter"
                 if value.encode_utf16().count() <= 32 && !value.chars().any(char::is_control) =>
             {
@@ -59,6 +60,7 @@ impl<'a> Field<'a> {
 pub(crate) fn show(player: &moddedmc_api::Player<'_>, prefix: &str, source: &Compound) {
     use moddedmc_api::{Menu, MenuButton};
     let mut actions = std::collections::HashMap::new();
+    let mut free_text = Vec::new();
     let mut rows = Vec::new();
     let mut buttons = Vec::new();
     for (key, label, stored) in [
@@ -72,7 +74,15 @@ pub(crate) fn show(player: &moddedmc_api::Player<'_>, prefix: &str, source: &Com
             Some(Value::Int(i)) => i.to_string(),
             _ => String::new(),
         };
-        rows.push(json!({"label":format!("{label}: {current}"),"action":action,"typed":action,"close":true}));
+        let empty = if key == "filter" {
+            free_text.push(action.clone());
+            let clear = format!("{prefix}/clear_filter");
+            actions.insert(clear.clone(), false);
+            clear
+        } else {
+            action.clone()
+        };
+        rows.push(json!({"label":format!("{label}: {current}"),"action":empty,"typed":action,"free_text":key=="filter","close":true}));
         buttons.push(MenuButton {
             label: label.into(),
             tooltip: current,
@@ -83,7 +93,7 @@ pub(crate) fn show(player: &moddedmc_api::Player<'_>, prefix: &str, source: &Com
     buttons.push(MenuButton {
         label: String::new(),
         action: "moddedmc:pack_screen".into(),
-        tooltip: json!({"id":"create:station_timetable","state":{"rows":rows},"actions":actions})
+        tooltip: json!({"id":"create:station_timetable","state":{"rows":rows,"keyboard_rows":true},"actions":actions,"free_text_actions":free_text})
             .to_string(),
     });
     player.show_menu(&Menu {
