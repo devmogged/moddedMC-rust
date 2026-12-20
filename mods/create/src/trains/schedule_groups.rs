@@ -36,6 +36,28 @@ impl<T> Waits<T> {
 }
 
 impl Waits<Settings> {
+    /// ScheduleRuntime.estimateStayDuration uses the first all-delay alternative,
+    /// not the shortest alternative or a guess at a redstone/cargo condition.
+    pub(super) fn predicted_dwell(&self) -> Option<i32> {
+        fn delay(step: &Settings) -> Option<i32> {
+            if step.id != crate::release_factories::DELAY.0 {
+                return None;
+            }
+            match super::schedule_wait::Wait::parse(step)? {
+                super::schedule_wait::Wait::Delay(ticks) => i32::try_from(ticks).ok(),
+                _ => None,
+            }
+        }
+        match self {
+            Self::Single(step) => delay(step),
+            Self::Group { columns } => columns.iter().find_map(|column| {
+                column
+                    .iter()
+                    .try_fold(0_i32, |sum, step| sum.checked_add(delay(step)?))
+            }),
+        }
+    }
+
     pub(super) fn parse(text: &str) -> Option<Self> {
         if text.encode_utf16().count() > 128 || text.chars().any(char::is_control) {
             return None;
