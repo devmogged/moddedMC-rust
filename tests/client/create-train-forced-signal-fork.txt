@@ -215,7 +215,7 @@ tick 10
 bot Switchman use 2 152 1 south
 tick 10
 bot Switchman use 3 153 1 south
-cmd execute if entity @e[type=minecraft:marker,x=2.5,y=152,z=1.5,distance=..0.25] run say cross_train_glued
+cmd execute if entity @e[type=minecraft:marker,x=3,y=152,z=1.5,distance=..0.25] run say cross_train_glued
 expect \bcross_train_glued$
 cmd item replace entity Switchman weapon.mainhand with minecraft:air
 # The actual Survival client assembles this second train and is its owner.
@@ -229,6 +229,8 @@ client assert_result {"pointer":"/target/block_pos","equals":[3,151,2]}
 client-step 8 use {"ticks":1,"sneaking":true}
 cmd station 3 151 2
 expect Docked Carriages=1 WheelPoints=2$
+cmd execute if block 3 153 1 minecraft:air run say paid_burner_was_captured
+expect paid_burner_was_captured$
 cmd item replace entity TestClient hotbar.0 with create:schedule 1
 client camera {"pos":[3.5,151,5.5],"yaw":0,"pitch":0}
 client-step 8 use {"ticks":1}
