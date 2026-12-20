@@ -174,7 +174,8 @@ client assert_result {"pointer":"/target/block_pos","equals":[2451,100,2450]}
 client-step 8 use {"ticks":1}
 cmd execute unless data entity TestClient Inventory[{Slot:0b,id:"create:schedule"}]
 expect ^Test passed$
-tick 100
+# The paid timetable dwells before departure; the first 100 ticks are not the climb.
+tick 200
 cmd data get entity @e[type=minecraft:block_display,tag=rear_grade_dropper,limit=1] Pos
 cmd data get entity @e[type=minecraft:block_display,tag=rear_grade_dropper,limit=1] transformation.left_rotation[2]
 expect entity data: -0\.0*[1-9][0-9]*f$
