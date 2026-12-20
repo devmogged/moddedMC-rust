@@ -3148,3 +3148,22 @@ fn ammo_preview(world: World<'_>, rider: Entity<'_>, candidate: &Candidate) -> O
         Some(guns.preview(world.game_time()?, &hold, &shooter))
     })?
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{upgrade_removal_times, upgrade_times};
+
+    #[test]
+    fn dockyard_install_quote_uses_the_paid_job_minimum() {
+        assert_eq!(upgrade_times(0.), [20, 20, 20]);
+        assert_eq!(upgrade_times(3.), [27, 20, 20]);
+    }
+
+    #[test]
+    fn default_install_and_removal_durations_stay_unchanged() {
+        assert_eq!(upgrade_times(100.), [900, 600, 600]);
+        assert_eq!(upgrade_removal_times(100.), [300, 200, 200]);
+        assert_eq!(upgrade_removal_times(0.), [20, 20, 20]);
+        assert_eq!(upgrade_removal_times(3.), [20, 20, 20]);
+    }
+}
