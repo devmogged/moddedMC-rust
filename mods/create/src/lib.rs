@@ -120,6 +120,7 @@ mod release_fluids;
 mod release_item_maps;
 mod release_layouts;
 mod release_machine_recipes;
+mod release_repair;
 mod release_saved_fields;
 mod release_settings;
 mod release_stress;
