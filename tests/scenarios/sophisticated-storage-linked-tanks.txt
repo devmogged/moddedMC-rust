@@ -184,6 +184,28 @@ await-cmd 10 \bSS_CARRIED_COLLECT$ && execute if data entity plumber Inventory[{
 bot input none
 bot use 2052 100 2052 north
 await-cmd 10 \bSS_CARRIED_RETURN$ && execute unless data block 2052 100 2052 tankFluid.amount if data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say SS_CARRIED_RETURN
+# A survival-placed column must also be a single fluid handler, whichever
+# half is clicked. The bank starts with the one bucket just recovered above.
+cmd item replace entity plumber hotbar.5 with sophisticatedstorage:copper_tank
+bot hotbar 5
+bot place 2052 100 2052 up
+await-cmd 10 \bSS_PAID_COLUMN$ && execute if block 2052 100 2052 sophisticatedstorage:copper_tank[form=bottom] if block 2052 101 2052 sophisticatedstorage:copper_tank[form=top] unless data entity plumber Inventory[{id:"sophisticatedstorage:copper_tank"}] run say SS_PAID_COLUMN
+bot hotbar 1
+bot input sneak
+bot action sophisticatedstorage:tank_next_mode pressed
+await-cmd 10 \bSS_COLUMN_DISPENSE$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}] run say SS_COLUMN_DISPENSE
+bot input none
+bot use 2052 101 2052 north
+await-cmd 10 \bSS_COLUMN_FILL$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 2052 101 2052 tankFluid.amount unless loaded 1028 100 1028 run say SS_COLUMN_FILL
+bot use 2052 100 2052 north
+wait 0.5
+await-cmd 10 \bSS_COLUMN_NO_EXTRA$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 2052 101 2052 tankFluid.amount run say SS_COLUMN_NO_EXTRA
+bot input sneak
+bot action sophisticatedstorage:tank_previous_mode pressed
+await-cmd 10 \bSS_COLUMN_COLLECT$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"collect_fluid"}}}] run say SS_COLUMN_COLLECT
+bot input none
+bot use 2052 100 2052 north
+await-cmd 10 \bSS_COLUMN_RETURN$ && execute unless data block 2052 100 2052 tankFluid.amount unless data block 2052 101 2052 tankFluid.amount if data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say SS_COLUMN_RETURN
 bot input sneak
 bot action sophisticatedstorage:tank_previous_mode pressed
 await-cmd 10 \bSS_CARRIED_PLACE$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"place_tank"}}}] run say SS_CARRIED_PLACE

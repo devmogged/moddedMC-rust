@@ -99,6 +99,37 @@ client look_at {"pos":[12.5,75.5,8.1]}
 client-step 24 use {"ticks":1}
 cmd execute unless data block 12 75 8 tankFluid.amount if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:tank",components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"collect_fluid"}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member
 expect Test passed
+# A release column is one reservoir, including when the hit segment is not its root.
+cmd item replace entity TestClient hotbar.7 with sophisticatedstorage:copper_tank 2
+client hotbar_select {"slot":7}
+client camera {"pos":[7.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[7.5,74.999,8.5]}
+client-step 20 use {"ticks":1}
+client look_at {"pos":[7.5,75.874,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 7 75 8 sophisticatedstorage:copper_tank[form=bottom] if block 7 76 8 sophisticatedstorage:copper_tank[form=top] unless data entity TestClient Inventory[{Slot:7b}]
+expect Test passed
+client hotbar_select {"slot":1}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":1}
+client-step 8 sneak {"phase":"release","ticks":3}
+client camera {"pos":[7.5,75,5.5],"yaw":0,"pitch":0}
+client look_at {"pos":[7.5,76.5,8.1]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 7 75 8 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 7 76 8 tankFluid.amount if data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member
+expect Test passed
+client screenshot {"name":"storage-carried-column"}
+client look_at {"pos":[7.5,75.5,8.1]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 7 75 8 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 7 76 8 tankFluid.amount
+expect Test passed
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":-1}
+client-step 8 sneak {"phase":"release","ticks":3}
+client look_at {"pos":[7.5,75.5,8.1]}
+client-step 20 use {"ticks":1}
+cmd execute unless data block 7 75 8 tankFluid.amount unless data block 7 76 8 tankFluid.amount if data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member
+expect Test passed
 # A transfer back to the same bank is a no-op. A separate legitimate linked
 # Copper Tank is another account: credit it and debit the held bank once.
 client-step 8 sneak {"phase":"hold","ticks":3}
