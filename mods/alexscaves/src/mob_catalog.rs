@@ -125,6 +125,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::deep_one_knight::require(content)?;
     crate::deep_one_mage::require(content)?;
     crate::forsaken::require(content)?;
+    crate::corrodent::require(content)?;
     crate::gammaroach::require(content)?;
     crate::gumbeeper::require(content)?;
     crate::candy_spawns::require(content)?;
@@ -145,6 +146,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::grottoceratops::register(registry)?;
     crate::deep_one_mage::register(registry)?;
     crate::forsaken::register(registry)?;
+    crate::corrodent::register(registry)?;
     crate::gammaroach::register(registry, natural_spawn)?;
     crate::gumbeeper::register(registry)?;
     crate::candy_spawns::register(registry, natural_spawn)?;
