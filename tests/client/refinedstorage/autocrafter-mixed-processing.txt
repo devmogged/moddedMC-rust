@@ -37,7 +37,7 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":28}
 client wait_chunks
 client hotbar_select {"slot":0}
-cmd item replace entity TestClient hotbar.1 with minecraft:white_concrete_powder
+cmd item replace entity TestClient hotbar.1 with minecraft:orange_concrete_powder
 cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket
 cmd item replace entity TestClient hotbar.3 with minecraft:white_concrete
 client look_at {"pos":[0.5,150.5,1.5]}
@@ -74,10 +74,10 @@ client-step 10 slot_click {"slot":2,"button":0,"mode":"quick_move"}
 client-step 10 slot_click {"slot":3,"button":0,"mode":"quick_move"}
 client-step 10 slot_click {"slot":43,"button":0,"mode":"pickup"}
 client read_screen
-client assert_result {"pointer":"/slots/6/item","equals":"minecraft:white_concrete_powder"}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:orange_concrete_powder"}
 client assert_result {"pointer":"/slots/7/item","equals":"minecraft:water_bucket"}
 client assert_result {"pointer":"/slots/15/item","equals":"minecraft:white_concrete"}
-client assert_result {"pointer":"/slots/82/item","equals":"minecraft:white_concrete_powder"}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:orange_concrete_powder"}
 client assert_result {"pointer":"/slots/83/item","equals":"minecraft:water_bucket"}
 client assert_result {"pointer":"/slots/84/item","equals":"minecraft:white_concrete"}
 client-step 10 slot_click {"slot":6,"button":0,"mode":"pickup"}
@@ -109,6 +109,16 @@ client assert_result {"pointer":"/slots/83/count","equals":1}
 client assert_result {"pointer":"/slots/84/count","equals":1}
 client assert_result {"pointer":"/cursor/count","equals":0}
 client screenshot {"name":"mixed-processing-samples"}
+# Choose the real concrete-powders tag on the orange sample. Only white powder
+# can be produced from the network's paid recipe, not the original ghost.
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/properties/name","equals":"#minecraft:concrete_powders"}
+client-step 10 slot_click {"slot":18,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+cmd data get block 0 150 1 refinedstorage_processing_editor.alternatives[9][0]
+expect minecraft:concrete_powders
 # A physical supply stack and an output are durable, distinct station slots.
 cmd item replace entity TestClient hotbar.4 with refinedstorage:pattern[minecraft:custom_name="Reserve"] 2
 client-step 10 slot_click {"slot":41,"button":0,"mode":"pickup"}
@@ -149,7 +159,7 @@ client-step 10 slot_click {"slot":11,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":15,"button":0,"mode":"pickup"}
 cmd data get block 0 150 1 refinedstorage_processing_editor.inputs[9].id
-expect minecraft:white_concrete_powder
+expect minecraft:orange_concrete_powder
 cmd data get block 0 150 1 refinedstorage_processing_editor.inputs[9].count
 expect following block data: 2
 cmd data get block 0 150 1 refinedstorage_processing_editor.inputs[10].amount
@@ -159,7 +169,7 @@ expect Test passed
 client-step 10 slot_click {"slot":15,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
 client-step 10 close_screen
-cmd execute if data block 0 150 1 refinedstorage_processing_editor.inputs[{id:"minecraft:white_concrete_powder",count:2}] if data block 0 150 1 refinedstorage_processing_editor.inputs[{amount:101250L,resource:{type:"refinedstorage:fluid"}}] if data block 0 150 1 refinedstorage_processing_editor.outputs[{id:"minecraft:white_concrete",count:2}]
+cmd execute if data block 0 150 1 refinedstorage_processing_editor.inputs[{id:"minecraft:orange_concrete_powder",count:2}] if data block 0 150 1 refinedstorage_processing_editor.inputs[{amount:101250L,resource:{type:"refinedstorage:fluid"}}] if data block 0 150 1 refinedstorage_processing_editor.outputs[{id:"minecraft:white_concrete",count:2}]
 expect Test passed
 cmd data get block 0 150 1 refinedstorage_processing_editor.inputs[10].amount
 expect following block data: 101250L

@@ -76,13 +76,24 @@ pub(crate) fn supports(task: &Task<Resource>) -> bool {
     // Exact typed intermediate returns belong to the task's internal storage,
     // not a digital disk. Independent upstream machines may feed the same
     // final recipe; one producer may also supply more than one downstream step.
-    connected_intermediates(root, patterns.len(), patterns.iter().map(|p| &p.layout))
+    connected_intermediates(
+        root,
+        patterns.len(),
+        patterns.iter().map(|p| &p.layout),
+        |consumer, index| {
+            let [(chosen, _)] = patterns.get(consumer)?.ingredients.get(&index)?.entries() else {
+                return None;
+            };
+            Some(chosen)
+        },
+    )
 }
 
 fn connected_intermediates<'a>(
     root: usize,
     count: usize,
     layouts: impl Iterator<Item = &'a Layout<Resource>> + Clone,
+    selected: impl Fn(usize, usize) -> Option<&'a Resource>,
 ) -> bool {
     fn identity(key: &Resource) -> (bool, &str) {
         match key {
@@ -106,7 +117,7 @@ fn connected_intermediates<'a>(
     let mut consumers = vec![0usize; count];
     let mut edges = std::collections::HashSet::new();
     for (consumer, layout) in layouts.enumerate() {
-        for ingredient in &layout.ingredients {
+        for (index, ingredient) in layout.ingredients.iter().enumerate() {
             let mut supplier = None;
             for wanted in &ingredient.inputs {
                 for &(provider, produced) in outputs.get(&identity(wanted)).into_iter().flatten() {
@@ -116,8 +127,17 @@ fn connected_intermediates<'a>(
                     // One exact resource may be required by several recipes.
                     // Two distinct producers for that same ingredient are not
                     // interchangeable and a fuzzy alternative isn't authority.
-                    if ingredient.inputs.len() != 1
-                        || provider == consumer
+                    // A tag is not a resource identity. Use the calculator's
+                    // actual paid choice; never infer a member from the tag
+                    // alone or let another allowed member pay this edge.
+                    if ingredient.inputs.len() != 1 {
+                        match selected(consumer, index) {
+                            Some(chosen) if chosen != wanted => continue,
+                            Some(_) => {}
+                            None => return false,
+                        }
+                    }
+                    if provider == consumer
                         || provider == root
                         || supplier.is_some_and(|known| known != provider)
                     {
@@ -790,6 +810,14 @@ impl ResourceReceipts {
 mod chain_admission {
     use super::*;
     use crate::{Stack, fluid_storage, task::Ingredient};
+
+    fn connected_intermediates<'a>(
+        root: usize,
+        count: usize,
+        layouts: impl Iterator<Item = &'a Layout<Resource>> + Clone,
+    ) -> bool {
+        super::connected_intermediates(root, count, layouts, |_, _| None)
+    }
 
     fn fluid(id: &str) -> Resource {
         Resource::Fluid(fluid_storage::Resource::vanilla(id))

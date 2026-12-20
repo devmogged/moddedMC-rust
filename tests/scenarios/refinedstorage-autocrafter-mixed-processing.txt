@@ -29,7 +29,7 @@ await 30 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 2160.5 100 2155.5 180 0
 await 10 \[bot\] teleported to .*2160\.5.*2155\.5
-cmd item replace entity tester hotbar.1 with minecraft:white_concrete_powder
+cmd item replace entity tester hotbar.1 with minecraft:orange_concrete_powder
 cmd item replace entity tester hotbar.2 with minecraft:water_bucket
 cmd item replace entity tester hotbar.3 with minecraft:white_concrete
 bot hotbar 0
@@ -57,11 +57,15 @@ bot inventory-click 1 left
 wait 0.3
 bot inventory-click 83 left
 wait 0.3
-bot expect slot 0 minecraft:white_concrete_powder 1
+bot expect slot 0 minecraft:orange_concrete_powder 1
 bot expect slot 1 minecraft:water_bucket 1
 bot expect slot 9 minecraft:white_concrete 1
 bot inventory-close
-await-cmd 8 ^Test passed$ && execute if data block 2160 100 2153 refinedstorage_processing_editor.inputs[{id:"minecraft:white_concrete_powder"}] if data block 2160 100 2153 refinedstorage_processing_editor.inputs[{amount:81000L,resource:{type:"refinedstorage:fluid"}}] if data block 2160 100 2153 refinedstorage_processing_editor.outputs[{id:"minecraft:white_concrete"}] if data entity tester Inventory[{Slot:1b,id:"minecraft:white_concrete_powder",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:white_concrete",count:1}]
+await-cmd 8 ^Test passed$ && execute if data block 2160 100 2153 refinedstorage_processing_editor.inputs[{id:"minecraft:orange_concrete_powder"}] if data block 2160 100 2153 refinedstorage_processing_editor.inputs[{amount:81000L,resource:{type:"refinedstorage:fluid"}}] if data block 2160 100 2153 refinedstorage_processing_editor.outputs[{id:"minecraft:white_concrete"}] if data entity tester Inventory[{Slot:1b,id:"minecraft:orange_concrete_powder",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:white_concrete",count:1}]
+# The ghost is orange, but the saved allowed alternative accepts any concrete
+# powder. The ordinary provider can produce only white; no orange is in storage.
+cmd data modify block 2160 100 2153 refinedstorage_processing_editor.alternatives[0] set value ["minecraft:concrete_powders"]
+await-cmd 8 minecraft:concrete_powders && data get block 2160 100 2153 refinedstorage_processing_editor.alternatives[0]
 # The three physical samples may not pay the job or fake its output.
 cmd item replace entity tester hotbar.1 with minecraft:air
 cmd item replace entity tester hotbar.2 with minecraft:air
@@ -149,6 +153,9 @@ bot dig finish
 cmd tp tester 2165.5 100 2152.5
 await 10 \[bot\] teleported to .*2165\.5.*2152\.5
 await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:white_concrete",count:1}]
+# An ordinary lookalike return must go to stock, not retire the exact white output.
+cmd item replace block 2162 100 2151 container.0 with minecraft:orange_concrete
+await-cmd 15 ^Test passed$ && execute if data block 2160 100 2151 refinedstorage_storage_block.items[{item:{id:"minecraft:orange_concrete"},amount:1L}] if data block 2161 100 2152 refinedstorage_autocrafting.tasks[0] unless data block 2160 100 2151 refinedstorage_storage_block.items[{item:{id:"minecraft:white_concrete_slab"}}]
 cmd tp tester 2162.5 100 2149.5
 await 10 \[bot\] teleported to .*2162\.5.*2149\.5
 bot hotbar 8
