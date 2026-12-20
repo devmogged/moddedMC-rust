@@ -36,9 +36,9 @@ bot hotbar 3
 bot use 1022 100 1025
 bot expect inventory-within 8 slot 0 minecraft:diamond 7
 bot inventory-click 0 left
-wait 0.5
+await-cmd 12 ^Test passed && execute unless data block 1022 100 1027 refinedstorage_storage_block.items[0]
+bot expect inventory-within 8 slot 0 minecraft:air 0
 bot expect cursor minecraft:diamond 7
-await-cmd 5 ^Test passed && execute unless data block 1022 100 1027 refinedstorage_storage_block.items[0]
 bot inventory-close
 await-cmd 8 ^Test passed && execute if data entity tester Inventory[{id:"minecraft:diamond",count:7}]
 cmd item replace entity tester hotbar.8 with minecraft:diamond_pickaxe
