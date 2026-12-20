@@ -143,9 +143,11 @@ cmd station 2451 100 2450
 expect Docked Carriages=1 WheelPoints=2$
 bot Builder input none
 tick 8
+cmd tag @e[type=minecraft:block_display,x=2450.5,y=101.5,z=2449.5,distance=..0.13,nbt={transformation:{translation:[4.5f,0.5f,1.5f]}}] add rear_grade_dropper
+cmd execute if entity @e[type=minecraft:block_display,tag=rear_grade_dropper]
+expect ^Test passed\. Count: 1$
 cmd fill 2428 102 2452 2428 109 2452 minecraft:barrel[facing=up,open=false]
 cmd setblock 2451 100 2451 minecraft:stone
-cmd setblock 2428 105 2458 minecraft:stone
 cmd setblock 2428 102 2455 minecraft:stone
 cmd setblock 2412 104 2451 minecraft:stone
 cmd tp Builder 2448.5 101 2444.5
@@ -172,11 +174,14 @@ client assert_result {"pointer":"/target/block_pos","equals":[2451,100,2450]}
 client-step 8 use {"ticks":1}
 cmd execute unless data entity TestClient Inventory[{Slot:0b,id:"create:schedule"}]
 expect ^Test passed$
-cmd tp TestClient 2428.5 106 2458.5 180 13
-tick 10
-client camera {"pos":[2428.5,106,2458.5],"yaw":180,"pitch":13}
-client look_at {"pos":[2427.5,103.8,2449.5]}
-tick 108
+tick 100
+cmd data get entity @e[type=minecraft:block_display,tag=rear_grade_dropper,limit=1] Pos
+cmd data get entity @e[type=minecraft:block_display,tag=rear_grade_dropper,limit=1] transformation.left_rotation[2]
+expect entity data: -0\.0*[1-9][0-9]*f$
+# Look across the track at the very same moving body, not through the tall
+# receiver column on the other side. The camera does not move the train.
+cmd execute at @e[type=minecraft:block_display,tag=rear_grade_dropper,limit=1] run tp TestClient ~3 ~4 ~-11 facing entity @e[type=minecraft:block_display,tag=rear_grade_dropper,limit=1]
+client-step 4 wait_ticks {"ticks":4}
 client screenshot {"name":"off-center-dropper-on-the-four-block-climb"}
 tick 240
 cmd station 2412 104 2450
