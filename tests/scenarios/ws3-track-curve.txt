@@ -50,6 +50,9 @@ expect Found 20 matching item
 bot expect entity minecraft:block_display near 2413.5 100 2414.5 within 0.05 count 12
 wait 0.5
 expect ^\[bot\] expect entity ok minecraft:block_display near 2413.5 100 2414.5
+# Native Z-ortho rail faces span one block in Z. They must cover this nearly
+# one-block physical chord, rather than a third of it between sleepers.
+await-cmd 8 entity data: (?:0\.[89][0-9]*|1(?:\.1[0-9]*|\.0[0-9]*)?)f$ && data get entity @e[type=minecraft:block_display,x=2413.5,y=100,z=2414.5,distance=..0.05,limit=1] transformation.scale[2]
 
 reject (?i)panicked|trapped|\[bot\] error
 bot quit
