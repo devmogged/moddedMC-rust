@@ -12614,6 +12614,29 @@ pub struct NativeScreenV2 {
     ) -> u64,
 }
 
+/// Screen-local diagram. Each root uses zero as parent; child indices are
+/// one-based references to a preceding node. Counts are display only.
+#[repr(C)]
+pub struct ScreenTreeNode {
+    pub parent: u16,
+    pub stack: Str,
+    pub needed: u64,
+    pub available: u64,
+    pub to_craft: u64,
+    pub missing: u64,
+}
+
+/// Optional read-only tree attachment to an existing managed presentation.
+/// Empty clears the graph. It has no input, inventory or action callback.
+#[repr(C)]
+pub struct NativeScreenV3 {
+    pub v2: NativeScreenV2,
+    pub tree_available: unsafe extern "C" fn(PlayerRef) -> bool,
+    pub tree: unsafe extern "C" fn(PlayerRef, u64, u64, u64, *const ScreenTreeNode, usize) -> bool,
+}
+
+pub const MAX_SCREEN_TREE_NODES: usize = 2048;
+
 pub const CLIENT_PRESENTATION: &str = "moddedmc:client_presentation";
 
 /// Local camera, mob overlay and moving-audio controls.
