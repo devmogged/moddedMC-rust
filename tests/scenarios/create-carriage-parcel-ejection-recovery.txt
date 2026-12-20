@@ -32,7 +32,8 @@ steps create-carriage-parcel-recover
 await-cmd 8 \bexact_restored_private_payment$ && execute if data block 2440 102 2451 {Items:[{Slot:4b,id:"minecraft:copper_ingot",count:16,components:{"minecraft:custom_data":{TrainParcel:71}}}]} if data block 2440 104 2450 {Items:[{Slot:1b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{OtherParcel:84}}}]} unless data block 2440 104 2450 Items[{Slot:0b}] if data block 2440 103 2451 {Items:[{Slot:6b,id:"minecraft:water_bucket",count:1}]} run say exact_restored_private_payment
 # Pick up the one real published item after cold disassembly. The original train
 # retains the other sixteen and cannot replay the already-paid visit.
-cmd execute as tester at @s run tp @s @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{TrainParcel:71}}}},sort=nearest,limit=1]
+cmd execute as @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{TrainParcel:71}}}}] run tp @s tester
+wait 1
 await-cmd 10 Found 1 matching item && clear tester minecraft:copper_ingot[minecraft:custom_data={TrainParcel:71}] 0
 await-cmd 8 \bno_second_ejected_parcel$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{TrainParcel:71}}}}] run say no_second_ejected_parcel
 bot quit
