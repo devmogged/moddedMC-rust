@@ -102,11 +102,7 @@ pub(crate) fn visible_view(world: World<'_>, pos: Pos) -> Option<View> {
 }
 
 fn linked_slots(tank: &Tank, view: View) -> Option<Vec<Option<Vec<u8>>>> {
-    display_slots(
-        tank,
-        view,
-        (&tank.fluid, tank.amount, tank.tier.capacity(1)),
-    )
+    display_slots(tank, view, (&tank.fluid, tank.amount, tank.capacity(1)))
 }
 
 pub(crate) fn open_linked(world: World<'_>, player: &Player<'_>, pos: Pos) -> Option<()> {
@@ -383,6 +379,30 @@ fn queue_change<'a>(
     Some(())
 }
 
+fn may_move_upgrade(world: World<'_>, uuid: [u8; 16], view: View) -> bool {
+    moddedmc_api::entities::require()
+        .ok()
+        .and_then(|api| {
+            api.with_entity_uuid(world, uuid, |here, actor| {
+                here.id() == world.id()
+                    && actor.may_build()
+                    && actor.as_player().is_some_and(|p| view.reachable(&p))
+                    && mobs::require().ok().and_then(|m| m.game_mode(actor)) == Some(0)
+            })
+        })
+        .unwrap_or(false)
+}
+
+fn boost_shelf_changed(before: &[Option<Compound>], after: &[Option<Compound>]) -> bool {
+    before.iter().zip(after).any(|(old, new)| {
+        old != new
+            && old
+                .iter()
+                .chain(new)
+                .any(|item| super::stack_boost(item).is_some())
+    })
+}
+
 fn change_linked(
     event: &mut ManagedChange<'_>,
     view: View,
@@ -391,17 +411,7 @@ fn change_linked(
     mut tank: Tank,
 ) -> Option<()> {
     let world = event.change.world;
-    let allowed = moddedmc_api::entities::require().ok()?.with_entity_uuid(
-        world,
-        event.change.player_uuid,
-        |here, actor| {
-            here.id() == world.id()
-                && actor.may_build()
-                && actor.as_player().is_some_and(|p| view.reachable(&p))
-                && mobs::require().ok().and_then(|m| m.game_mode(actor)) == Some(0)
-        },
-    )?;
-    if !allowed {
+    if !may_move_upgrade(world, event.change.player_uuid, view) {
         return None;
     }
     // Validate the real installed array before applying either a player slot or cursor change.
@@ -433,7 +443,11 @@ fn change_linked(
     queue_change(&mut queued, (&tank.fluid, tank.amount), edits)?;
     queue::write(&mut tank.data, queued);
     if upgrades != installed {
+        let changed = boost_shelf_changed(&installed, &upgrades);
         stack_upgrades::write_slots(&mut tank.data, upgrades);
+        if changed && tank.amount > tank.capacity(1) {
+            return None;
+        }
     }
     let after = bank.stage(tank.encode()?)?;
     if !event.commit_external(|| bank.compare_shell(world, view.position, cell, &after)) {
@@ -501,10 +515,26 @@ pub(crate) fn change(mut event: ManagedChange<'_>, view: View) {
         return;
     }
     queue::write(&mut data, queued);
+    let changed = boost_shelf_changed(&installed, &after);
     stack_upgrades::write_slots(&mut data, after);
-    if let Ok(bytes) = fastnbt::to_bytes(&data)
-        && event.commit_block_entity(view.position, &saved, &bytes)
-    {
+    let committed = if changed {
+        if !may_move_upgrade(world, event.change.player_uuid, view) {
+            return;
+        }
+        column.resized(data).is_some_and(|edits| {
+            let committed = event.commit_external(|| columns::commit(world, &edits));
+            if committed {
+                for (pos, ..) in edits {
+                    super::refresh_contents(world, pos);
+                }
+            }
+            committed
+        })
+    } else {
+        fastnbt::to_bytes(&data)
+            .is_ok_and(|bytes| event.commit_block_entity(view.position, &saved, &bytes))
+    };
+    if committed {
         magnets::changed(world, view.position);
         queue::changed(world, view.position);
         crate::xp_pump::changed(world, view.position);
