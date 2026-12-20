@@ -663,7 +663,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Device recoloring uses the live recipe input tag and copies only the source's block-entity data, including when a datapack adds another eligible input.
   [Native tag extension](../tests/scenarios/refinedstorage-finisher-tag.txt) · [Stock Java three-mod crafting](../tests/client/released-crafting-finishers.txt).
 - [ ] A Storage Block whose combined saved resources exceed the native portable-item limit can still be moved and upgraded without losing any contents.
-- [ ] A named Controller or Grid opens with its original styled custom text as the device title rather than an ordinary device label.
+- [x] A named Controller or Grid opens with its original styled custom text as the device title rather than an ordinary device label.
+  [Stock Survival](../tests/client/refinedstorage/named-device-menus.txt) shows the real Controller, colored Grid, Crafting Grid and Pattern Grid, a paid seven-diamond withdrawal, styled child and translated titles, and the unchanged unnamed screen. [Native Survival](../tests/scenarios/refinedstorage-released-block-names.txt) also retains the paid cursor, name and charge after a cold load.
 - [x] Renamed Controller and Grid-family blocks keep the original styled item name through Survival placement, restart, mining and pickup without losing Controller charge. [Native variants](../tests/scenarios/refinedstorage-released-block-names.txt) · [Stock Java](../tests/client/released-block-components.txt).
 - [x] Controller, disks and grids. [Controller indicators](../tests/client/refinedstorage/controller-state.txt) change at 1%, 30% and 40% charge and recover after a network conflict or restart.
 - [x] [Grid item controls](../tests/scenarios/refinedstorage-grid-clicks.txt) for cursor pickup, half and single stacks, deposits to empty cells, shift transfers and the final wireless charge
