@@ -154,6 +154,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Brainiac Toxic Caves combat: visible-quarry tongue extension, retraction and pull; ground pursuit and released bite/smash timing, damage, knockback and Irradiated.
 - [ ] Brainiac barrel lifecycle: find and carry a real waste drum, drink it at low health, throw it at eligible quarry, and drop the original carried-barrel result where appropriate.
 - [ ] Toxic Caves encounter advancements: carry Uranium, defeat a Nucleeper, carry an Uranium Rod, then defeat the registered Brainiac under the original parent chain.
+- [ ] Nucleeper pursuit and counterplay: genuine proximity or ignition starts the 300-tick configurable fuse, and a Raycat's viable retreat suppresses it before the final five-tick burst. Lightning charges the original mob and changes its healing and blast.
+- [ ] Nucleeper alarms the original loaded Nuclear Siren within the 256-block sphere; a stopped, removed, or no-longer-threatening actor releases the alarm without unrelated redstone powering it.
+- [ ] Nuclear explosion progression: the registered burst has the released normal/charged living damage, displacement, and Irradiated effect; mob-griefing and resistance/tag gates control the source-shaped terrain work, TNT and Tremorzilla Egg reactions, drops, fire and original visual/audio.
 - [ ] Boundroid and Winch: link the original paired actors, latch and move beneath the ceiling, reel the head and slam a visible quarry, and route eligible Winch damage to the head. The current native Shulker carrier resets velocity and attachment independently of its replaced goals; an unchanged carrier cannot demonstrate this movement.
 - [ ] Tremorzilla and the other boss creatures
 - [ ] Client parity: models, animations, sounds, particles. The [dynamic sign trial](PORT-IMPORT.md#check-dynamic-signs) checks both woods and all four mounts. The 26.3 client exercised both Pewen editors.

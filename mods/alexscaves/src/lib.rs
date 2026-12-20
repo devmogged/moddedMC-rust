@@ -75,6 +75,7 @@ mod muck;
 mod neodymium;
 mod nuclear_furnace;
 mod nuclear_siren;
+mod nucleeper;
 mod ores;
 mod paintings;
 mod pet_commands;

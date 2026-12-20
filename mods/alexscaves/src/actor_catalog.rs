@@ -53,6 +53,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::submarine::actor_event(&event) {
             return true;
         }
+        if crate::nucleeper::blast::actor_event(&event) {
+            return false;
+        }
         if crate::melted_caramel::actor_event(&event) {
             return false;
         }
@@ -75,6 +78,10 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 definition.width,
                 definition.height,
             )?;
+            continue;
+        }
+        if definition.id == crate::nucleeper::blast::ID {
+            crate::nucleeper::blast::register(registry, definition.width, definition.height)?;
             continue;
         }
         if definition.id == crate::submarine::ID {
