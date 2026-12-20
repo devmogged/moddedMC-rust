@@ -29,6 +29,7 @@ client look_at {"pos":[1030.5,151.2,1030.5]}
 cmd gamemode survival TestClient
 cmd attribute TestClient minecraft:max_health base set 100
 cmd effect give TestClient minecraft:instant_health 1 6 true
+tick 1
 cmd data merge entity @e[tag=stock_watcher,limit=1] {NoAI:0b}
 cmd data get entity TestClient Health
 expect data: 100f$
