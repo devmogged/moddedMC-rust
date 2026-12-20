@@ -126,7 +126,8 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             "create:item/creative_blaze_cake",
         ),
     ] {
-        items.add_item(
+        crate::decor::add_plain_item(
+            items,
             registry,
             &Item {
                 id,

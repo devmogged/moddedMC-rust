@@ -167,6 +167,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Real-client checks
 
 ## Create
+- [ ] An ordinary furnace takes one Blaze Cake for 6,400 ticks or one sheet of Cardboard for 1,000 ticks, independently of the heated Blaze Burner.
+- [ ] A Creative Blaze Cake burns for the released 2,147,483,647 ticks in an ordinary furnace without losing the burn on world save.
 - [x] A real player's first attack picks up the Toolbox with its name, UUID and contents; equipped compartment items return first, a full inventory gets exactly one dropped Toolbox and waterlogged placement leaves water behind. [Equipped Toolbox](../tests/scenarios/create-toolbox-portable.txt) · [Full inventory and protected pickup](../tests/scenarios/create-toolbox-attack-pickup.txt).
 - [x] A configured Create shaft can overload an otherwise working motor-driven line, stop a paid add-on Rolling Mill without consuming its input, and resume the same work when the load is removed. The motor and shaft use their separate per-block settings; the coil and mill use their own release providers.
 - [ ] Create per-block stress overrides also reach helper-registered machinery and Belt controllers without charging the other segments of the same belt.

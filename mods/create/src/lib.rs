@@ -117,6 +117,7 @@ mod release_block_components;
 mod release_catalog;
 mod release_factories;
 mod release_fluids;
+mod release_item_maps;
 mod release_layouts;
 mod release_machine_recipes;
 mod release_saved_fields;
@@ -551,6 +552,7 @@ impl Mod for Create {
         zinc::register(*content, registry)?;
         experience_materials::register(*content, registry)?;
         decor::register(*content, registry)?;
+        release_item_maps::register(registry)?;
         food::register(registry)?;
         release_armor::register(registry)?;
         release_catalog::register(*content, registry)?;
