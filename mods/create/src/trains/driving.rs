@@ -542,6 +542,7 @@ impl TrainRuntime {
                 train
                     .schedule
                     .as_ref()
+                    .filter(|schedule| schedule.running())
                     .and_then(|schedule| schedule.waiting_status())
             },
         })

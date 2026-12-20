@@ -175,7 +175,7 @@ pub(super) fn read(world: World<'_>) -> Option<Stations> {
     Some(data)
 }
 
-pub(super) fn name_at(world: World<'_>, position: Pos) -> Option<String> {
+pub(crate) fn name_at(world: World<'_>, position: Pos) -> Option<String> {
     Some(
         read(world)?
             .at(world.dimension_id()?, position)?
