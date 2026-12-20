@@ -1,0 +1,21 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:cave_painting_tremorsaurus"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.cave_painting.title",
+      "fallback": "Modern Art. It'll Never Last"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.cave_painting.desc",
+      "fallback": "Create a Cave Painting by using Charcoal on Smooth Limestone"
+    }
+  },
+  "parent": "alexscaves:alexscaves/limestone",
+  "criteria": {
+    "cave_painting": {
+      "trigger": "alexscaves:cave_painting"
+    }
+  }
+}
