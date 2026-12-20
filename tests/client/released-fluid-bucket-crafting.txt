@@ -1,0 +1,123 @@
+# Test the actual original Acidic Radrock recipe and a cross-port datapack at an ordinary Survival table.
+seed 69
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+world-file ../fixtures/fluid-bucket-crafting/pack.mcmeta datapacks/fluid-bucket-crafting/pack.mcmeta
+world-file ../fixtures/fluid-bucket-crafting/data/fixture/recipe/paid_containers.json datapacks/fluid-bucket-crafting/data/fixture/recipe/paid_containers.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 minecraft:crafting_table
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client wait_chunks
+cmd clear TestClient
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.9,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 8 use
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+cmd item replace entity TestClient hotbar.0 with alexscaves:radrock 4
+cmd item replace entity TestClient hotbar.1 with alexscaves:acid_bucket
+client-step 10 wait_ticks {"ticks":10}
+client-step 5 slot_click {"slot":37,"button":0}
+client-step 5 slot_click {"slot":2,"button":1}
+client-step 5 slot_click {"slot":4,"button":1}
+client-step 5 slot_click {"slot":6,"button":1}
+client-step 5 slot_click {"slot":8,"button":1}
+client-step 5 slot_click {"slot":38,"button":0}
+client-step 5 slot_click {"slot":5,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Acidic Radrock"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:bucket"}
+client-step 5 slot_click {"slot":5,"button":0,"mode":"quick_move"}
+client close_screen
+cmd clear TestClient alexscaves:acidic_radrock 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:bucket
+cmd clear TestClient alexscaves:radrock 0
+expect No items were found
+# Return a separate container for each paid ingredient; the stick has no remainder.
+client look_at {"pos":[0.5,149.9,0.5]}
+client-step 8 use
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+cmd item replace entity TestClient hotbar.0 with create:honey_bucket
+cmd item replace entity TestClient hotbar.1 with create:chocolate_bucket
+cmd item replace entity TestClient hotbar.2 with createaddition:seed_oil_bucket
+cmd item replace entity TestClient hotbar.3 with createaddition:bioethanol_bucket
+cmd item replace entity TestClient hotbar.4 with alexscaves:purple_soda_bucket
+cmd item replace entity TestClient hotbar.5 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.6 with alexscaves:acid_bucket
+cmd item replace entity TestClient hotbar.7 with minecraft:stick
+client-step 10 wait_ticks {"ticks":10}
+client-step 5 slot_click {"slot":37,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 5 slot_click {"slot":38,"button":0}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":39,"button":0}
+client-step 5 slot_click {"slot":3,"button":0}
+client-step 5 slot_click {"slot":40,"button":0}
+client-step 5 slot_click {"slot":4,"button":0}
+client-step 5 slot_click {"slot":41,"button":0}
+client-step 5 slot_click {"slot":5,"button":0}
+client-step 5 slot_click {"slot":42,"button":0}
+client-step 5 slot_click {"slot":6,"button":0}
+client-step 5 slot_click {"slot":43,"button":0}
+client-step 5 slot_click {"slot":7,"button":0}
+client-step 5 slot_click {"slot":44,"button":0}
+client-step 5 slot_click {"slot":8,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_nugget"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client assert_result {"pointer":"/slots/8/count","equals":0}
+client-step 5 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":3,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":4,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":5,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":6,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":7,"button":0,"mode":"quick_move"}
+client close_screen
+cmd clear TestClient minecraft:gold_nugget 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:bucket 0
+expect Found 7 matching item
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd clear TestClient minecraft:bucket 0
+expect Found 7 matching item
+cmd clear TestClient minecraft:gold_nugget 0
+expect Found 1 matching item
+cmd clear TestClient alexscaves:acidic_radrock 0
+expect Found 1 matching item
+stop

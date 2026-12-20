@@ -56,7 +56,8 @@ def item_row(key, spec, *extra):
     return "    (" + ", ".join([literal(key), literal(spec["label"]), literal(spec["model"]), *extra]) + "),"
 
 
-def module(items):
+def module(items, *, suffix=""):
+    """Emit standalone registrations, optionally named beside another generated resource family."""
     if not items:
         raise ValueError("no supported item declarations")
     profiles, rows, containers = {}, [], []
@@ -94,11 +95,11 @@ fn components(profile: usize) -> Result<fastnbt::Value, RegistrationError> {
     })
 }
 
-pub fn start() -> Result<(), InterfaceUnavailable> {
+pub fn start''' + suffix + '''() -> Result<(), InterfaceUnavailable> {
 ''' + require + '''    items::require_defaults().map(|_| ())
 }
 
-pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+pub fn register''' + suffix + '''(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let defaults = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
     for &(id, display_name, model, profile) in ITEMS {
         let carrier = "minecraft:paper";

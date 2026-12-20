@@ -353,6 +353,7 @@ impl Mod for Create {
         // WS-3: save-global Create railway data through the generic ABI.
         trains::require_saved()?;
         let _ = COMMANDS.set(commands::require()?);
+        release_fluids::start_bucket_items()?;
         let _ = ITEMS.set(items::require()?);
         experience_materials::require()?;
         crusher::require()?;
