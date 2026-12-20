@@ -59,7 +59,8 @@ cmd attribute @e[tag=shield_vesper,limit=1] minecraft:attack_damage get
 expect value of attribute .* is 5(?:\.0)?$
 cmd data merge entity @e[tag=shield_vesper,limit=1] {NoAI:0b}
 cmd damage @e[tag=shield_vesper,limit=1] 1 minecraft:player_attack by TestClient
-client-step 38 use {"phase":"hold","ticks":34}
+# The earlier use mapping is still held; a second hold is explicitly rejected by the client testkit.
+client-step 38 wait_ticks {"ticks":34}
 cmd data get entity @e[tag=shield_vesper,limit=1] Pos
 cmd data get entity TestClient Health
 expect data: 20(?:\.0)?f$
