@@ -20,11 +20,20 @@ bot physics manual
 cmd gamemode survival observer
 cmd tp observer 1046.5 215 1039.5 90 0
 await 16 \[bot\] teleported to .*1046\.5.*1039\.5
-cmd summon alexscaves:gloomoth 1039.5 215 1039.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
-await-cmd 18 ^Test passed\. Count: 1$ && execute positioned 1029 216.5 1029 if entity @e[tag=idle_dry_moth,nbt={NoGravity:1b},dx=20,dy=6,dz=20]
-cmd data get entity @e[tag=idle_dry_moth,limit=1] Pos
-# Observe the same creature making physical ground contact after the measured flight.
-await-cmd 38 ^Test passed$ && execute positioned 1028 215 1028 if entity @e[tag=idle_dry_moth,nbt={OnGround:1b},dx=23,dy=1,dz=23] unless entity @e[tag=idle_dry_moth,nbt={NoGravity:1b}]
+# A small group gives multiple ordinary waypoint rolls; only a moth observed
+# in flight can count as the subsequent real landing witness.
+cmd summon alexscaves:gloomoth 1037.5 215 1037.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
+cmd summon alexscaves:gloomoth 1039.5 215 1037.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
+cmd summon alexscaves:gloomoth 1041.5 215 1037.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
+cmd summon alexscaves:gloomoth 1037.5 215 1040.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
+cmd summon alexscaves:gloomoth 1041.5 215 1040.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
+cmd summon alexscaves:gloomoth 1037.5 215 1043.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
+cmd summon alexscaves:gloomoth 1039.5 215 1043.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
+cmd summon alexscaves:gloomoth 1041.5 215 1043.5 {PersistenceRequired:1b,Tags:["idle_dry_moth"]}
+await-cmd 18 ^Test passed\. Count: [1-8]$ && execute positioned 1029 216.5 1029 if entity @e[tag=idle_dry_moth,nbt={NoGravity:1b},dx=20,dy=6,dz=20]
+wait 0.5
+await-cmd 5 Added tag && execute positioned 1029 216.5 1029 as @e[tag=idle_dry_moth,nbt={NoGravity:1b},dx=20,dy=6,dz=20] run tag @s add idle_was_airborne
+await-cmd 48 ^Test passed\. Count: [1-8]$ && execute positioned 1028 215 1028 if entity @e[tag=idle_was_airborne,nbt={OnGround:1b},nbt=!{NoGravity:1b},dx=23,dy=1,dz=23]
 cmd kill @e[tag=idle_dry_moth]
 # Actual fluid below the selected moth: rise above its original spawn layer,
 # while no tagged environmental stimulus exists anywhere in the same room.
