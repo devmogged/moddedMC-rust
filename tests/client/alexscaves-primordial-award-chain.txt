@@ -128,6 +128,21 @@ expect following entity data: 600f$
 # Wound the exact spawned actor for a controlled, real Survival finishing hit.
 cmd clear TestClient alexscaves:ominous_catalyst
 cmd item replace entity TestClient hotbar.1 with minecraft:diamond_sword
+
+# The identical stock carrier alone must not earn the logical Lux kill criterion.
+cmd summon minecraft:ravager 6106.5 58 -4690.5 {NoAI:1b,Health:4f,Tags:["plain_ravager_control"]}
+cmd tp TestClient 6106.5 58 -4688.5 180 0
+client wait_position {"pos":[6106.5,58,-4688.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[6106.5,59.2,-4690.5]}
+live 20000
+client wait_ticks {"ticks":10}
+client attack {"ticks":1}
+client wait_ticks {"ticks":24}
+cmd execute unless entity @e[tag=plain_ravager_control] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/defeat_luxtructosaurus=false}]
+expect ^Test passed
+freeze
 cmd attribute @e[type=alexscaves:luxtructosaurus,limit=1] minecraft:movement_speed base set 0
 cmd data merge entity @e[type=alexscaves:luxtructosaurus,limit=1] {Health:4f}
 cmd execute at @e[type=alexscaves:luxtructosaurus,limit=1] run fill ~-3 ~-1 ~-3 ~3 ~-1 ~4 minecraft:smooth_stone
@@ -193,6 +208,9 @@ cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/cav
 expect ^Test passed
 cmd execute if data entity TestClient Inventory[{id:"alexscaves:extinction_spear",count:1}]
 expect ^Test passed
+client open_screen {"screen":"advancements","tab":"alexscaves:alexscaves/root"}
+client read_screen {"advancement":"alexscaves:alexscaves/extinction_spear"}
+client assert_result {"pointer":"/advancement_done","equals":true}
 client assert_no_render_errors
 client disconnect
 stop
