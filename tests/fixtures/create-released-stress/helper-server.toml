@@ -1,0 +1,14 @@
+[kinetics.stressValues.v2.capacity]
+creative_motor = 36.0
+
+[kinetics.stressValues.v2.impact]
+belt = 20.0
+cuckoo_clock = 2.0
+mysterious_cuckoo_clock = 7.0
+copper_backtank = 3.0
+netherite_backtank = 8.0
+andesite_encased_shaft = 5.0
+brass_encased_shaft = 11.0
+# Same path in another namespace never overrides an add-on's own release provider.
+basic_energiser = 0.0
+rolling_mill = 0.0

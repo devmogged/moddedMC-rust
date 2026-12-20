@@ -55,7 +55,8 @@
     "andesite_encased_large_cogwheel",
     "brass_encased_shaft",
     "brass_encased_cogwheel",
-    "brass_encased_large_cogwheel"
+    "brass_encased_large_cogwheel",
+    "steam_engine"
   ],
   "helpers": {
     "com/simibubi/create/foundation/data/BuilderTransformers": [

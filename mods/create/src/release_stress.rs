@@ -141,6 +141,9 @@ pub(crate) static SHAFT_IMPACT: crate::server_settings::StressValue =
 pub(crate) static SPEEDOMETER_IMPACT: crate::server_settings::StressValue =
     crate::server_settings::StressValue::new("impact", "speedometer", 0.0);
 
+pub(crate) static STEAM_ENGINE_CAPACITY: crate::server_settings::StressValue =
+    crate::server_settings::StressValue::new("capacity", "steam_engine", 1024.0);
+
 pub(crate) static STICKY_MECHANICAL_PISTON_IMPACT: crate::server_settings::StressValue =
     crate::server_settings::StressValue::new("impact", "sticky_mechanical_piston", 4.0);
 
