@@ -121,6 +121,18 @@ FABRIC_TEST = {
 }
 
 
+def material_field(field, suffix, holders, *, item_like=False):
+    """Retain source type on all adopters: physical item, block as item, or live tag."""
+    if not suffix:
+        if result := FABRIC_FIELDS.get(field):
+            return result
+        if field == (ITEM + "s", "COPPER_INGOT", f"L{ITEM};"):
+            return "minecraft:copper_ingot"
+        if item_like and field in holders:
+            return holders[field]
+    return item(field, suffix, holders)
+
+
 def item_repair_operand(code, name, holders):
     """Match the *second* argument of a complete isValidRepairItem, not a nearby get()."""
     if name not in REPAIR_NAMES or len(code) < 6 or code[:2] != [("INSTANCE",), ("LOAD", "2")] or code[2][0] != "GETSTATIC":
@@ -128,7 +140,7 @@ def item_repair_operand(code, name, holders):
     end = next((i for i in range(3, len(code)) if code[i] in IS_ITEM), None)
     if end is None:
         return None
-    result = item(code[2][1:], code[3:end], holders)
+    result = material_field(code[2][1:], code[3:end], holders)
     if result is None:
         return None
     tail = code[end+1:]
@@ -147,7 +159,7 @@ def released_held_pair(methods, owner, method, descriptor):
     code = methods.get((owner, method, descriptor), [])
     keys = []
     for i, op in enumerate(code):
-        if op[0] == "GETSTATIC" and (key := FABRIC_FIELDS.get(op[1:])):
+        if op[0] == "GETSTATIC" and (key := material_field(op[1:], [], {})):
             if i + 1 < len(code) and code[i+1] == FABRIC_TEST[key.startswith("#")]:
                 keys.append((i, key))
     lambdas = [(i, op) for i, op in enumerate(code) if len(op) == 7 and op[:4] == (
@@ -219,8 +231,8 @@ def material_supplier(methods, symbols, owner, field):
                 ("INVOKESTATIC", INGREDIENT, "of", f"([L{ITEM_LIKE};){INGREDIENT_TYPE}"), ("ARETURN",)]):
         raise ValueError("unknown released ingredient supplier")
     resource = body[5]
-    if resource[1:] == (ITEM+"s", "COPPER_INGOT", f"L{ITEM};"):
-        return "minecraft:copper_ingot"
+    if value := material_field(resource[1:], [], {}, item_like=True):
+        return value
     if resource[3] != f"L{ENTRY};":
         raise ValueError("unknown ItemLike in released ingredient")
     original = symbols.get((resource[1], "<clinit>", "()V"), [])
@@ -240,7 +252,38 @@ def material_supplier(methods, symbols, owner, field):
     ns = registries.get(part[0][1:])
     if (not ns or not any(n==ns and p==part[1][1] for n,p,_,_ in port_registrate.declarations(symbols, roots))):
         raise ValueError("unresolved registered ItemLike")
-    return ns+":"+part[1][1]
+    return material_field(resource[1:], [], {resource[1:]: f"{ns}:{part[1][1]}"}, item_like=True)
+
+
+def registered_item_repair(methods, goals, owner, path):
+    from port_item_profiles import conditional_registration
+    from port_tempt import aliases
+
+    c=methods.get((owner,"<clinit>","()V"),[])
+    ix=[i for i,op in enumerate(c) if op==("STRING",path)]
+    if len(ix) != 1 or len(c) - ix[0] < 4 or conditional_registration(c, ix[0], ix[0]+3):
+        raise ValueError("ambiguous or conditional item declaration")
+    i=ix[0]; cb,reg,store=c[i+1:i+4]
+    goals.get((owner,"<clinit>","()V"))
+    if (len(cb)!=7 or cb[:4]!=("LAMBDA","get","()Ljava/util/function/Supplier;","STATIC") or cb[4]!=owner
+            or reg[:3]!=("INVOKEVIRTUAL","net/minecraftforge/registries/DeferredRegister","register") or store[0]!="PUTSTATIC"
+            or aliases(goals).get(store[1:],"").partition(":")[2]!=path):
+        raise ValueError("unresolved item binding")
+    factory=methods.get(cb[4:],[])
+    if (len(factory)<5 or factory[:1]!=[("STATIC",)] or factory[1][0]!="NEW" or factory[2]!=("DUP",)
+            or factory[-2][:3]!=("INVOKESPECIAL",factory[1][1],"<init>") or factory[-1]!=("ARETURN",)
+            or any(op[0].startswith(("IF","GOTO")) or op[0] in ("ATHROW","TABLESWITCH","LOOKUPSWITCH") for op in factory)):
+        raise ValueError("ambiguous registered tool class")
+    impl=factory[1][1]
+    methods.get((impl, "<clinit>", "()V"))
+    names = [(key, code) for key, code in methods.items()
+             if key[0] == impl and key[1] in REPAIR_NAMES and key[2] == REPAIR_SIGNATURE]
+    if len(names)!=1: raise ValueError("unknown released item repair")
+    k, code = names[0]
+    for op in code:
+        if op[0]=="GETSTATIC" and op[3]=="Lnet/minecraftforge/registries/RegistryObject;":
+            goals.get((op[1],"<clinit>","()V"))
+    return item_repair_operand(code, k[1], aliases(goals))
 
 
 def release_repair_module(jar, policy):
@@ -249,7 +292,6 @@ def release_repair_module(jar, policy):
     import zipfile
     from port_jar import Release
     from port_registrate import release_methods
-    from port_tempt import aliases
     if not isinstance(policy,dict) or policy.keys()!={"sha256","sources"} or not isinstance(policy["sources"],list) or not 0<len(policy["sources"])<=64:
         raise ValueError("expected reviewed material source list")
     release = Release(jar, normalize=False)
@@ -267,36 +309,10 @@ def release_repair_module(jar, policy):
             if not isinstance(name,str) or not re.fullmatch("[A-Z][A-Z_0-9]*",name) or not isinstance(owner,str) or not re.fullmatch(r"[A-Za-z0-9_$/]+",owner):
                 raise ValueError("invalid binding")
             if kind=="item" and source.keys()=={"kind","symbol","owner","item"}:
-                path=source["item"]
-                c=methods.get((owner,"<clinit>","()V"),[])
-                ix=[i for i,op in enumerate(c) if op==("STRING",path)]
-                if len(ix)!=1 or len(c)-ix[0]<4: raise ValueError("ambiguous item declaration")
-                i=ix[0]; cb,reg,store=c[i+1:i+4]
-                goals.get((owner,"<clinit>","()V"))
-                if (len(cb)!=7 or cb[:4]!=("LAMBDA","get","()Ljava/util/function/Supplier;","STATIC") or cb[4]!=owner
-                        or reg[:3]!=("INVOKEVIRTUAL","net/minecraftforge/registries/DeferredRegister","register") or store[0]!="PUTSTATIC"
-                        or aliases(goals).get(store[1:],"").partition(":")[2]!=path):
-                    raise ValueError("unresolved item binding")
-                factory=methods.get(cb[4:],[])
-                if (len(factory)<5 or factory[:1]!=[("STATIC",)] or factory[1][0]!="NEW" or factory[2]!=("DUP",)
-                        or factory[-2][:3]!=("INVOKESPECIAL",factory[1][1],"<init>") or factory[-1]!=("ARETURN",)
-                        or any(op[0].startswith(("IF","GOTO")) or op[0] in ("ATHROW","TABLESWITCH","LOOKUPSWITCH") for op in factory)):
-                    raise ValueError("ambiguous registered tool class")
-                impl=factory[1][1]
-                names=[(k,v) for k,v in methods.items() if k[0]==impl and k[1] in REPAIR_NAMES and k[2]==REPAIR_SIGNATURE]
-                if not names:
-                    methods.get((impl,"<clinit>","()V"))
-                    names=[(k,v) for k,v in methods.items() if k[0]==impl and k[1] in REPAIR_NAMES and k[2]==REPAIR_SIGNATURE]
-                if len(names)!=1: raise ValueError("unknown released item repair")
-                k,code=names[0]
-                for op in code:
-                    if op[0]=="GETSTATIC" and op[3]=="Lnet/minecraftforge/registries/RegistryObject;":
-                        goals.get((op[1],"<clinit>","()V"))
-                value=item_repair_operand(code,k[1],aliases(goals))
-                rows=[(name,value)]
-            elif kind=="armor" and source.keys()=={"kind","symbol","owner","field"}:
+                rows = [(name, registered_item_repair(methods, goals, owner, source["item"]))]
+            elif kind == "armor" and source.keys()=={"kind","symbol","owner","field"}:
                 rows=[(name,material_supplier(methods,symbols,owner,source["field"]))]
-            elif kind=="held_pair" and source.keys()=={"kind","symbol","owner","method","descriptor"}:
+            elif kind == "held_pair" and source.keys()=={"kind","symbol","owner","method","descriptor"}:
                 one,two=released_held_pair(methods,owner,source["method"],source["descriptor"])
                 rows=[(name+"_HAND",one),(name+"_SUPPLY",two)]
             else:
