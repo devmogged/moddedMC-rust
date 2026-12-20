@@ -157,6 +157,9 @@ impl State {
             };
             self.target.strength = ((rng.random::<f64>() + rng.random::<f64>()) * 0.5).max(floor);
             self.transition = c.wind_transition_time * 20;
+            if self.transition == 0 {
+                self.current = self.target;
+            }
             let min = c.wind_change_interval_min * 20;
             let max = c.wind_change_interval_max * 20;
             self.next_change = min + rng.random_range(0..(max - min).max(1));
