@@ -14,6 +14,8 @@ tick 40
 cmd fill 1 146 -6 27 160 6 minecraft:air
 cmd fill 2 149 -3 8 149 3 minecraft:smooth_stone
 cmd fill 15 149 -4 24 149 4 minecraft:smooth_stone
+# Catch a Survival player pulled off the paid ledge. The two-block lip stays impassable to the Brainiac.
+cmd fill 9 147 -4 14 147 4 minecraft:smooth_stone
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd tp TestClient 3.5 150 0.5 -90 0
@@ -38,8 +40,11 @@ cmd attribute TestClient minecraft:max_health base set 80
 cmd effect give TestClient minecraft:instant_health 1 6 true
 cmd tp TestClient 16.5 150 0.5 90 0
 client wait_position {"pos":[16.5,150,0.5],"tolerance":0.2}
-client camera {"pos":[16.5,150,0.5],"yaw":90,"pitch":0}
-tick 460
+client look_at {"pos":[7.5,150.8,0.5]}
+tick 6
+cmd execute at TestClient if block ~ ~-1 ~ minecraft:smooth_stone
+expect ^Test passed$
+tick 365
 client assert_sound {"id":"alexscaves:brainiac_throw","since_tick":0}
 cmd execute as @e[tag=stock_drum_thrower,limit=1] unless data entity @s data."alexscaves:brainiac_barrel" if block 5 150 0 minecraft:air
 expect ^Test passed$

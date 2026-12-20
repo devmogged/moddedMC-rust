@@ -211,8 +211,9 @@ fn collision(event: &Event<'_>, drum: &mut Drum) {
 impl Native {
     fn wet_cell(&self, world: World<'_>, start: [f64; 3]) -> Option<(Pos, u32)> {
         let mut pos = Pos::from_coords(start);
-        // Walk upward through solid/acid cells as in the release. A dry
-        // air cell is eligible; other fluids, unknown and unloaded refuse.
+        // The release walks upward through all non-air blocks, including
+        // fluid blocks. Only an actually dry air cell can be replaced;
+        // unknown or unloaded reads never authorize a write.
         for _ in 0..384 {
             let state = world.block_state(pos)?;
             if self.dry_air.contains(&state) {
