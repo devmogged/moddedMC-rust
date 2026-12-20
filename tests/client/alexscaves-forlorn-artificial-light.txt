@@ -19,8 +19,9 @@ cmd fill 1038 216 1025 1038 220 1038 minecraft:smooth_stone
 cmd setblock 1040 216 1031 minecraft:torch
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-cmd tp TestClient 1035.5 216 1034.0 180 0
-client wait_position {"pos":[1035.5,216,1034.0],"tolerance":0.2}
+# Leave more than one body radius between the Survival viewer and the glass.
+cmd tp TestClient 1035.5 216 1034.65 180 0
+client wait_position {"pos":[1035.5,216,1034.65],"tolerance":0.15}
 client wait_chunks
 cmd item replace entity TestClient hotbar.0 with minecraft:torch 1
 client hotbar_select {"slot":0}
@@ -30,6 +31,8 @@ client-step 12 use {"ticks":1}
 cmd execute if block 1035 216 1031 minecraft:torch unless data entity TestClient Inventory[{Slot:0b,id:"minecraft:torch"}]
 expect ^Test passed$
 cmd fill 1026 216 1033 1037 219 1033 minecraft:glass
+cmd execute at TestClient if block ~ ~ ~ minecraft:air if block ~ ~1 ~ minecraft:air
+expect ^Test passed$
 cmd summon alexscaves:underzealot 1032.5 216 1031.5 {PersistenceRequired:1b,Tags:["stock_light_breaker"]}
 client look_at {"pos":[1035.5,216.4,1031.5]}
 client screenshot {"name":"paid-torch-from-behind-the-glass"}
