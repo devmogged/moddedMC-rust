@@ -221,10 +221,10 @@ impl<'w> ExternalSlots<'w> {
             return None;
         }
         let before = self.world.entity_snapshot(self.endpoint.pos)?;
-        // MAX asks the registered owner to choose a real input slot.
+        // Let the registered owner choose its physical ingress.
         let rest = self
             .container
-            .insert(u32::MAX, &native_stack(item, 1)?, true)?;
+            .insert_stacked(&native_stack(item, 1)?, true)?;
         if !rest.is_empty() {
             return None;
         }

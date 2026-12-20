@@ -87,6 +87,9 @@ fn registered_slots(
     ExternalSlots::open_readonly(api, world, endpoint)
 }
 
+mod registered;
+pub(crate) use registered::{observe_requested, pending as pending_quote, warm};
+
 /// Slot visibility alone is not extraction: simulate that face, including
 /// furnace output rules and each External Storage's own filter.
 pub(crate) fn physical_contents(
@@ -105,16 +108,7 @@ pub(crate) fn physical_contents(
         if let Some(tank) = crate::mixed_fluid::Sided::open(api, world, endpoint) {
             tank.task_contents(&policy, list);
         }
-        if let Some(slots) = registered_slots(api, world, endpoint) {
-            for slot in 0..slots.size {
-                if let Some(Some(sample)) = slots.sample(slot)
-                    && let Some((paid, ..)) =
-                        slots.task_extract(slot, &policy, &sample, sample.count)
-                {
-                    let amount = u64::from(paid.count);
-                    list.add(&Resource::Item(paid), amount);
-                }
-            }
+        if registered::quote(api, world, endpoint, &policy, list) {
             continue;
         }
         let Some((slots, shared)) = native_slots(api, world, endpoint) else {
