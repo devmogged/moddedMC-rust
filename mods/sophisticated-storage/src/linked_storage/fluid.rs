@@ -2,6 +2,22 @@
 //! items carry an endpoint, never a second copy of the payable liquid.
 use super::*;
 use crate::tanks;
+use moddedmc_api::block_output::{self, BreakDecision, PlayerBreak};
+
+fn held_mark(hand: &Compound) -> Option<Mark> {
+    if count(hand)? != 1 || !filters::item_id(hand).is_some_and(tanks::is_id) {
+        return None;
+    }
+    let components = filters::compound(hand, "components")?;
+    let custom = filters::compound(components, "minecraft:custom_data")?;
+    let native = filters::compound(custom, PORTABLE)?;
+    if filters::item_id(native)? != filters::item_id(hand)?
+        || filters::compound(native, FLUID)?.len() != 2
+    {
+        return None;
+    }
+    mark(native)
+}
 
 const WIRE: &[u8; 4] = b"SST1";
 const FLUID: &str = "tankFluid";
@@ -59,6 +75,11 @@ pub(crate) fn use_tank(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     }
     let gesture = if id == Some(ITEM) {
         Gesture::FluidLink
+    } else if item
+        .as_ref()
+        .is_some_and(|hand| tanks::held::transfer_mode(hand) && held_mark(hand).is_some())
+    {
+        Gesture::CarriedFluid
     } else if !marked {
         return None;
     } else if id.is_some_and(tanks::is_link_bucket)
@@ -78,6 +99,7 @@ pub(crate) fn use_tank(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     })
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct FluidClick {
     pub(super) gesture: Gesture,
     pub(super) position: Pos,
@@ -122,6 +144,17 @@ pub(super) fn apply(
     let existing = mark(&shell);
     let here = Endpoint::at(world, position)?;
     let profile = tanks::link_profile(filters::item_id(&shell)?)?;
+    if matches!(gesture, Gesture::CarriedFluid) {
+        return transfer_carried(
+            world,
+            actor,
+            &cell,
+            (&hand, now),
+            click,
+            &mut archive,
+            prior.as_deref(),
+        );
+    }
     let mut effect = None;
     let (bank_mark, payment) = match gesture {
         Gesture::FluidLink => {
@@ -239,6 +272,143 @@ pub(super) fn apply(
     Some(())
 }
 
+pub(crate) fn remove_player(event: &PlayerBreak<'_>, cell: &EntitySnapshot) -> BreakDecision {
+    if !event.allowed || cell.state != event.state {
+        return BreakDecision::Denied;
+    }
+    // Wrong-tool/creative behavior is still the native outcome. It never
+    // creates a carried-member authorization.
+    if !event.drop_block || mobs::require().ok().and_then(|m| m.game_mode(event.player)) != Some(0)
+    {
+        return BreakDecision::Pass;
+    }
+    let apply = || {
+        let mut view = FluidView::load(event.world, event.position, &cell.nbt)?;
+        let ep = view
+            .archive
+            .banks
+            .get_mut(&view.marker.group)?
+            .endpoints
+            .get_mut(&view.marker.member)?;
+        ep.carried = true;
+        let after = view.archive.encode()?;
+        let drop = tanks::carried_member_shell(cell.state, &cell.nbt)?;
+        let content = API.get()?.content;
+        let selector = content.describe_state(cell.state)?;
+        let waterlogged = selector
+            .split(['[', ',', ']'])
+            .any(|p| p == "waterlogged=true");
+        let removal = moddedmc_api::block_output::CellEdit {
+            position: event.position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+            expected: Some(&cell.nbt),
+            replacement_state: content.state(if waterlogged {
+                "minecraft:water"
+            } else {
+                "minecraft:air"
+            })?,
+            replacement: None,
+        };
+        block_output::require()
+            .ok()?
+            .break_drops_archive(event.world, removal, &[&drop], view.edit(&after))
+            .then_some(())
+    };
+    if apply().is_some() {
+        BreakDecision::Committed
+    } else {
+        BreakDecision::Denied
+    }
+}
+
+fn transfer_carried(
+    world: World<'_>,
+    actor: Entity<'_>,
+    cell: &EntitySnapshot,
+    (held, now): (&Compound, &[u8]),
+    click: FluidClick,
+    archive: &mut FluidArchive,
+    before: Option<&[u8]>,
+) -> Option<()> {
+    let marker = held_mark(held)?;
+    let bank = archive.banks.get(&marker.group)?;
+    let ep = bank.endpoints.get(&marker.member)?;
+    if !ep.carried || ep.dimension != world.dimension_id()? {
+        return None;
+    }
+    let shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
+    let remote = mark(&shell);
+    let target = if let Some(other) = remote {
+        if other.group == marker.group {
+            return None;
+        }
+        let remote_bank = archive.banks.get(&other.group)?;
+        if remote_bank.endpoints.get(&other.member)? != &Endpoint::at(world, click.position)? {
+            return None;
+        }
+        remote_bank.data.clone()
+    } else {
+        tanks::standalone_transfer_data(cell)?
+    };
+    let dispense = tanks::held::mode(held) == 2;
+    let next = tanks::move_between(&bank.data, &target, dispense)?;
+    archive.banks.get_mut(&marker.group)?.data = next.carried;
+    let physical = if let Some(other) = remote {
+        archive.banks.get_mut(&other.group)?.data = next.target;
+        &cell.nbt
+    } else {
+        &next.target
+    };
+    let after = archive.encode()?;
+    let key = *FLUID_KEY.get()?;
+    let committed = player_transactions::require_archive_cell_transfers()
+        .ok()?
+        .compare(
+            world,
+            actor,
+            ArchiveEdit {
+                key,
+                expected: before,
+                replacement: &after,
+                slots: &[SlotEdit {
+                    slot: u32::from(click.slot),
+                    expected: now,
+                    replacement: now,
+                }],
+                selected: Some(click.selected),
+                selected_after: None,
+                cursor: None,
+                item: None,
+            },
+            CellEdit {
+                position: click.position,
+                state: cell.state,
+                incarnation: cell.incarnation,
+                expected: Some(&cell.nbt),
+                replacement_state: cell.state,
+                replacement: Some(physical),
+            },
+        );
+    if !committed {
+        return None;
+    }
+    refresh_bank(world, archive, marker.group);
+    if let Some(remote) = remote {
+        refresh_bank(world, archive, remote.group);
+    } else {
+        tanks::refresh_contents(world, click.position);
+    }
+    tanks::fluid_effects(
+        world,
+        click.position,
+        Some(actor.id()),
+        &next.fluid,
+        dispense,
+    );
+    Some(())
+}
+
 fn refresh_bank(world: World<'_>, archive: &FluidArchive, group: u64) {
     let Some(dimension) = world.dimension_id() else {
         return;
@@ -247,7 +417,7 @@ fn refresh_bank(world: World<'_>, archive: &FluidArchive, group: u64) {
         return;
     };
     for (&member, ep) in &bank.endpoints {
-        if ep.dimension != dimension {
+        if ep.carried || ep.dimension != dimension {
             continue;
         }
         for pos in ep.positions() {
@@ -344,13 +514,14 @@ pub(super) fn relocate(world: World<'_>, pos: Pos, placed: CarriedPlacement) -> 
         return Some(true);
     }
     if ep.dimension != dest.dimension
-        || ep.positions().any(|p| {
-            world
-                .entity_snapshot(p)
-                .and_then(|old| fastnbt::from_bytes(&old.nbt).ok())
-                .and_then(|old| mark(&old))
-                == Some(placed.mark)
-        })
+        || (!ep.carried
+            && ep.positions().any(|p| {
+                world
+                    .entity_snapshot(p)
+                    .and_then(|old| fastnbt::from_bytes(&old.nbt).ok())
+                    .and_then(|old| mark(&old))
+                    == Some(placed.mark)
+            }))
     {
         return None;
     }

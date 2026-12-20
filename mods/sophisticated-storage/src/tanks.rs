@@ -973,6 +973,48 @@ pub(crate) fn linkable(
     tank.encode()
 }
 
+pub(crate) fn carried_member_shell(state: u32, saved: &[u8]) -> Option<Vec<u8>> {
+    let id = tier_at(state)?.id;
+    portable(state, &stack(id)?, saved)
+}
+
+pub(crate) fn standalone_transfer_data(cell: &EntitySnapshot) -> Option<Vec<u8>> {
+    let tank = read_snapshot(cell)?;
+    (!columns::grouped(&tank.data)).then(|| cell.nbt.clone())
+}
+
+pub(crate) struct TankExchange {
+    pub carried: Vec<u8>,
+    pub target: Vec<u8>,
+    pub fluid: String,
+}
+
+/// Two ordinary storage handlers, one fluid identity and at most a bucket.
+/// Grouped block hosts are admitted separately; neither image is modified until
+/// the caller settles both with the triggering physical item.
+pub(crate) fn move_between(carried: &[u8], target: &[u8], dispense: bool) -> Option<TankExchange> {
+    let mut hand = Tank::read(carried)?;
+    let mut block = Tank::read(target)?;
+    let hand_capacity = hand.tier.capacity(1);
+    let block_capacity = block.tier.capacity(1);
+    let fluid = if dispense {
+        move_fluid(&mut hand, &mut block, block_capacity)?
+    } else {
+        move_fluid(&mut block, &mut hand, hand_capacity)?
+    };
+    Some(TankExchange {
+        carried: hand.encode()?,
+        target: block.encode()?,
+        fluid,
+    })
+}
+
+fn move_fluid(from: &mut Tank, to: &mut Tank, capacity: u32) -> Option<String> {
+    let fluid = from.fluid.clone();
+    let moved = to.exchange_with_capacity(&fluid, from.amount.min(BUCKET), true, capacity);
+    (moved != 0 && from.exchange(&fluid, moved, false) == moved).then_some(fluid)
+}
+
 pub(crate) struct LinkedFluidTransfer {
     pub data: Vec<u8>,
     pub item: Vec<u8>,

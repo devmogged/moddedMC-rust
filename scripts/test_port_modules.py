@@ -21,6 +21,68 @@ from port_jar import Release
 from port_test_fixture import JavaFixture
 
 
+class ReleasedFuels(unittest.TestCase):
+    def test_registered_delegate_preserves_actual_item_stack_and_furnace_recipe(self):
+        from port_registrate import ENTRY, constant_burn
+        sig = "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/crafting/RecipeType;)I"
+        field = ("items/Registry","PELLET","L"+ENTRY+";")
+        fields = {field:("pellet","items/Pellet")}
+        pellet = [("INSTANCE",),("INT","6400"),("IRETURN",)]
+        block = [("INSTANCE",),("GETSTATIC",*field),("INVOKEVIRTUAL",ENTRY,"get","()Ljava/lang/Object;"),
+                 ("CHECKCAST","items/Pellet"),("LOAD","1"),("LOAD","2"),("INVOKEVIRTUAL","items/Pellet","getBurnTime",sig),
+                 ("INT","9"),("IMUL",),("IRETURN",)]
+        fs = {"block":block,"pellet":pellet}
+        self.assertEqual(constant_burn("block",fs,fields,sig),57600)
+        for wrong in ([*block[:4],("ACONST_NULL",),*block[5:]], [*block[:-2],("IADD",),block[-1]],
+                      [*block[:3],("CHECKCAST","items/Other"),*block[4:]], [*block[:7],("INT","500000"),*block[8:]]):
+            with self.assertRaises(ValueError):
+                constant_burn("block",dict(fs,block=wrong),fields,sig)
+        with self.assertRaisesRegex(ValueError,"cyclic"):
+            constant_burn("block",fs,{field:("block","items/Pellet")},sig)
+
+    def test_saved_range_is_unsigned_but_data_representation_is_signed(self):
+        maps = dict(compost={}, item_fuels={"demo:pellet": 6400},
+                    block_fuels={"demo:fuel_block": 57600}, excluded=[])
+        commands = list(port_item_maps.steps(maps))
+        self.assertTrue(any("lit_total_time:-7936s" in c for c in commands))
+        self.assertTrue(any("lit_total_time:6400s" in c for c in commands))
+
+    def test_fuel_sources_keep_the_original_loader_and_hold_unrepresentable_durations(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)/"fuels.jar"
+            with zipfile.ZipFile(path,"w") as z:
+                z.writestr("META-INF/neoforge.mods.toml",'modLoader="javafml"\n[[mods]]\nmodId="demo"')
+                z.writestr("data/"+port_item_maps.FUEL, json.dumps({"values":{
+                    "demo:short":{"burn_time":65535},"demo:too_long":{"burn_time":65536}}}))
+            release=Release(path)
+            policy=dict(namespace="demo",item_fuels=["demo:short","demo:too_long"],
+                        release_fuels={"neoforge_map":port_item_maps.FUEL},held_above_u16=["demo:too_long"])
+            self.assertEqual(port_item_maps.reviewed(release,policy)["item_fuels"],{"demo:short":65535})
+            with self.assertRaisesRegex(ValueError,"oversized"):
+                port_item_maps.reviewed(release,dict(policy,held_above_u16=[]))
+            with self.assertRaisesRegex(ValueError,"loader"):
+                port_item_maps.reviewed(release,dict(policy,release_fuels={"forge_1_20_1_item_tags":["wooden_doors"]}))
+
+    def test_forge_tag_fuel_never_treats_nonflammable_or_conditional_wood_as_positive(self):
+        with tempfile.TemporaryDirectory() as root:
+            path=Path(root)/"woods.jar"
+            with zipfile.ZipFile(path,"w") as z:
+                z.writestr("META-INF/mods.toml",'modLoader="javafml"\n[[mods]]\nmodId="demo"\n'
+                    '[[dependencies.demo]]\nmodId="forge"\nmandatory=true\nversionRange="[47.0,)"')
+                z.writestr("pack.mcmeta",'{"pack":{"pack_format":15}}')
+                z.writestr("data/minecraft/tags/items/wooden_doors.json",json.dumps({"values":["demo:oak","demo:warped"]}))
+                z.writestr("data/minecraft/tags/items/non_flammable_wood.json",json.dumps({"values":["demo:warped"]}))
+                z.writestr("assets/demo/blockstates/oak.json","{}")
+            release=Release(path);policy=dict(namespace="demo",release_fuels={"forge_1_20_1_item_tags":["wooden_doors"]})
+            self.assertEqual(port_item_maps.reviewed(release,policy)["block_fuels"],{"demo:oak":200})
+            for patch in ({"replace":True},{"values":["#demo:nested"]},{"forge:conditions":[]}):
+                tag="minecraft/tags/item/wooden_doors.json"
+                old=release.data[tag];release.data[tag]=(dict(old[0],**patch),b"")
+                with self.assertRaises(ValueError):
+                    port_item_maps.reviewed(release,policy)
+                release.data[tag]=old
+
+
 class ModuleUpdates(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()

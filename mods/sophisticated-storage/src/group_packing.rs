@@ -391,6 +391,9 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
     if crate::compression::floor::blocks_break(event.world, event.position, &clicked) {
         return BreakDecision::Denied;
     }
+    if tanks::is_state(clicked.state) && crate::linked_storage::is_fluid_endpoint(&clicked.nbt) {
+        return crate::linked_storage::remove_tank_member(&event, &clicked);
+    }
     if crate::decoration::is_state(event.state) {
         let Some(mut drops) = crate::decoration::break_contents(&clicked) else {
             return BreakDecision::Denied;

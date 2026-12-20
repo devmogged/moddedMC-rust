@@ -87,6 +87,7 @@ mod release_entities;
 mod release_fluids;
 mod release_goals;
 mod release_item_catalog;
+mod release_item_maps;
 mod release_saved_fields;
 mod release_settings;
 mod release_sounds;
@@ -107,6 +108,7 @@ mod tremorsaurus_hunt;
 mod tripodfish_perch;
 mod underzealot;
 mod vessels;
+mod watcher;
 mod wood_fixtures;
 mod workstations;
 mod worldgen;
@@ -141,6 +143,7 @@ struct AlexsCaves;
 
 impl Mod for AlexsCaves {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        release_item_maps::start()?;
         let content = content::require()?;
         content.require_block_entityless()?;
         content.require_axe_stripping()?;
@@ -300,6 +303,7 @@ impl Mod for AlexsCaves {
         cave_hardware::register(content, physics, light, registry)?;
         cave_scaffolding::register(content, physics, registry)?;
         cave_wood_controls::register(content, physics, registry)?;
+        release_item_maps::register(registry)?;
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
         magic_conch::register(registry)?;

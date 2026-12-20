@@ -117,6 +117,50 @@ await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:ite
 cmd tp plumber 1030.5 100 1028.5
 await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member
 await-cmd 10 \bSS_TANK_PORTABLE_SHELL_DATA$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Group if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member unless data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.id unless data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.amount unless data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankContainerQueue[] run say SS_TANK_PORTABLE_SHELL_DATA
+# Mine the actual member at home, then use it where neither home Tank is loaded.
+cmd forceload add 2048 2048 2063 2063
+await-cmd 20 ^Test passed$ && execute if loaded 2052 100 2052
+cmd fill 2050 99 2048 2055 99 2054 minecraft:stone
+cmd fill 2050 100 2048 2055 104 2054 minecraft:air
+cmd tp plumber 2052.5 100 2049.5 0 25
+await 10 teleported to .*2052
+cmd item replace entity plumber hotbar.5 with sophisticatedstorage:copper_tank
+bot hotbar 5
+bot place 2052 99 2052 up
+await-cmd 10 \bSS_DISTANT_TANK$ && execute if block 2052 100 2052 sophisticatedstorage:copper_tank unless data entity plumber Inventory[{id:"sophisticatedstorage:copper_tank"}] run say SS_DISTANT_TANK
+cmd forceload remove 1024 1024 1039 1039
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart plumber
+await 20 joined as plumber
+await-cmd 15 \bSS_HOME_UNLOADED$ && execute unless loaded 1028 100 1028 if loaded 2052 100 2052 if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank"}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say SS_HOME_UNLOADED
+bot hotbar 1
+bot input sneak
+bot action sophisticatedstorage:tank_previous_mode pressed
+await-cmd 10 \bSS_CARRIED_DISPENSE$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}] run say SS_CARRIED_DISPENSE
+bot input none
+cmd gamemode adventure plumber
+bot use 2052 100 2052 north
+wait 0.5
+await-cmd 8 \bSS_CARRIED_DENIED$ && execute unless data block 2052 100 2052 tankFluid.amount if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank"}] run say SS_CARRIED_DENIED
+cmd gamemode survival plumber
+bot use 2052 100 2052 north
+await-cmd 10 \bSS_CARRIED_WATER$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:1000}} unless loaded 1028 100 1028 unless data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.amount run say SS_CARRIED_WATER
+bot input sneak
+bot action sophisticatedstorage:tank_previous_mode pressed
+await-cmd 10 \bSS_CARRIED_COLLECT$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"collect_fluid"}}}] run say SS_CARRIED_COLLECT
+bot input none
+bot use 2052 100 2052 north
+await-cmd 10 \bSS_CARRIED_RETURN$ && execute unless data block 2052 100 2052 tankFluid.amount if data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say SS_CARRIED_RETURN
+bot input sneak
+bot action sophisticatedstorage:tank_previous_mode pressed
+await-cmd 10 \bSS_CARRIED_PLACE$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"place_tank"}}}] run say SS_CARRIED_PLACE
+bot input none
+cmd tp plumber 1030.5 100 1028.5
+await 10 teleported to .*1030
+await-cmd 15 \bSS_HOME_BACK$ && execute if data block 1028 100 1028 tankFluid.Member run say SS_HOME_BACK
 bot hotbar 1
 bot place 1031 99 1028 up
 await-cmd 10 ^Test passed$ && execute if block 1031 100 1028 sophisticatedstorage:tank unless data entity plumber Inventory[{id:"sophisticatedstorage:tank"}]

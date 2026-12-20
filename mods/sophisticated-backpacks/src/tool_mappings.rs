@@ -78,10 +78,15 @@ impl Registry {
         if tools.is_empty() {
             return;
         }
-        // The Java registry disables its unknown-mod fallback for namespaces
-        // with explicitly mapped registry objects.
-        if let Target::Exact(id) = &target {
-            self.mapped_namespaces.insert(namespace(id).to_owned());
+        // Direct object rules and released mod-wide rules both mark their
+        // namespace as mapped. Context predicates do not claim a namespace.
+        let mapped_namespace = match &target {
+            Target::Exact(id) => Some(namespace(id)),
+            Target::Namespace(id) => Some(id.as_str()),
+            Target::Predicate(_) => None,
+        };
+        if let Some(namespace) = mapped_namespace {
+            self.mapped_namespaces.insert(namespace.to_owned());
         }
         self.rules.push((kind, target, tools));
     }
@@ -248,4 +253,108 @@ pub(super) fn matches(
         |tag| host.tags.contains("item", tag, &item),
         host.stacks.components_empty(raw) == Some(true),
     )
+}
+
+#[cfg(test)]
+mod namespace_fallback_tests {
+    use super::*;
+
+    fn block_matches(registry: &Registry, object: &str, item: &str, max_count: u32) -> bool {
+        registry.matches(
+            (Kind::Block, object),
+            item,
+            max_count,
+            |_| false,
+            |_| false,
+            false,
+        )
+    }
+
+    #[test]
+    fn released_storage_drawers_keys_displace_guessed_tools() {
+        let mut registry = Registry::default();
+        registry.read(
+            &serde_json::json!({
+                "mod": "storagedrawers",
+                "block_tools": [{
+                    "storagedrawers": ["storagedrawers:drawer_key", "storagedrawers:quantify_key"]
+                }]
+            }),
+            Kind::Block,
+        );
+        let drawer = "storagedrawers:oak_full_drawers_1";
+        for key in ["storagedrawers:drawer_key", "storagedrawers:quantify_key"] {
+            assert!(block_matches(&registry, drawer, key, 1));
+        }
+        assert!(!block_matches(
+            &registry,
+            drawer,
+            "storagedrawers:unlisted_singleton",
+            1
+        ));
+    }
+
+    #[test]
+    fn released_refined_storage_array_applies_to_every_declared_namespace() {
+        let mut registry = Registry::default();
+        registry.read(
+            &serde_json::json!({
+                "mod": "refinedstorage",
+                "block_tools": [{
+                    "blocks": ["refinedstorage", "extrastorage", "rsrequestify"],
+                    "tools": ["refinedstorage:wrench"]
+                }]
+            }),
+            Kind::Block,
+        );
+        for ns in ["refinedstorage", "extrastorage", "rsrequestify"] {
+            let block = format!("{ns}:test_block");
+            assert!(block_matches(&registry, &block, "refinedstorage:wrench", 1));
+            assert!(!block_matches(
+                &registry,
+                &block,
+                &format!("{ns}:unlisted_singleton"),
+                1
+            ));
+        }
+        assert!(block_matches(
+            &registry,
+            "unmapped:test_block",
+            "unmapped:unlisted_singleton",
+            1
+        ));
+    }
+
+    #[test]
+    fn empty_disabled_or_context_only_rules_do_not_disable_the_default() {
+        let mut registry = Registry::default();
+        registry.read(
+            &serde_json::json!({
+                "disabled": true,
+                "block_tools": [{ "unmapped": ["minecraft:shears"] }]
+            }),
+            Kind::Block,
+        );
+        registry.read(
+            &serde_json::json!({
+                "block_tools": [
+                    {"unmapped": []},
+                    {"blocks": [{"type": "rail"}], "tools": ["minecraft:shears"]}
+                ]
+            }),
+            Kind::Block,
+        );
+        assert!(block_matches(
+            &registry,
+            "unmapped:test_block",
+            "unmapped:unlisted_singleton",
+            1
+        ));
+        assert!(!block_matches(
+            &registry,
+            "unmapped:test_block",
+            "unmapped:stackable_item",
+            64
+        ));
+    }
 }
