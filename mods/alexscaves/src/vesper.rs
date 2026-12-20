@@ -349,6 +349,16 @@ struct Orbit {
 }
 
 impl Orbit {
+    fn redirect(slot: &mut Option<Self>, center: [f64; 3], now: i64, length: i64) {
+        // A new bite updates the center and duration, not the elapsed orbit.
+        let started = slot.as_ref().map_or(now, |orbit| orbit.started);
+        *slot = Some(Self {
+            center,
+            started,
+            length,
+        });
+    }
+
     fn destination(&self, now: i64) -> Option<[f64; 3]> {
         let tick = now - self.started;
         if tick > self.length {
@@ -431,6 +441,9 @@ impl StatefulGoal for Ambush {
             let orbit = flying
                 .then(|| self.orbit.as_ref()?.destination(now))
                 .flatten();
+            if orbit.is_none() {
+                self.orbit = None;
+            }
             let speed = if flying { 2.5 } else { 1. };
             ai.walk_to(mob, orbit.unwrap_or(quarry.position), speed);
             ai.look_at(mob, orbit.unwrap_or(aim));
@@ -450,20 +463,20 @@ impl StatefulGoal for Ambush {
                         && close
                         && ai.can_see(mob, target) =>
                 {
-                    let Some(base) = mob.attribute_value("minecraft:attack_damage") else {
+                    let Some(damage) = mob.attribute_value("minecraft:attack_damage") else {
                         return;
                     };
                     let blocking = target.flags() & ENTITY_BLOCKING != 0;
-                    ai.attack(world, mob, id, base as f32);
+                    ai.attack(world, mob, id, damage as f32);
                     if let Some(extra) = mob.combat_random_int(80) {
-                        self.orbit = Some(Orbit {
-                            center: aim,
-                            started: now,
-                            length: 60 + i64::from(extra),
-                        });
+                        Orbit::redirect(&mut self.orbit, aim, now, 60 + i64::from(extra));
                     }
                     if blocking {
-                        if quarry.kind & ENTITY_PLAYER != 0 {
+                        if quarry.kind & ENTITY_PLAYER != 0
+                            && let Some(base) = mobs::require_lifecycle().ok().and_then(|native| {
+                                native.attribute_base(mob, "minecraft:attack_damage")
+                            })
+                        {
                             let wear = if base >= 3. {
                                 1 + base.floor() as u32
                             } else {
@@ -539,5 +552,17 @@ mod tests {
             at[1] == 24. && (distance_squared([8., 24., 4.], at) - 9.).abs() < 1e-6
         }));
         assert_eq!(orbit.destination(211), None);
+    }
+
+    #[test]
+    fn another_bite_changes_the_orbit_center_without_resetting_elapsed_time() {
+        let mut orbit = None;
+        Orbit::redirect(&mut orbit, [0., 0., 0.], 150, 100);
+        Orbit::redirect(&mut orbit, [9., 30., 6.], 180, 75);
+        let orbit = orbit.unwrap();
+        assert_eq!(orbit.started, 150);
+        assert_eq!(orbit.center, [9., 30., 6.]);
+        assert_eq!(orbit.length, 75);
+        assert!(orbit.destination(180).unwrap()[1] < 37.);
     }
 }
