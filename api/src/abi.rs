@@ -3721,6 +3721,7 @@ fn stored_item_placement_v1_layout() {
 /// Replace one 3 by 3 plane of identical entityless owned states during a real block use.
 pub const HELD_FACE_PATTERN: &str = "moddedmc:held_face_pattern";
 
+/// One destination of a bounded face-aligned replacement.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct FacePatternCell {
@@ -3728,6 +3729,7 @@ pub struct FacePatternCell {
     pub state: u32,
 }
 
+/// Atomically pay the current held item and replace the actual clicked plane.
 #[repr(C)]
 pub struct HeldFacePatternV1 {
     pub size: usize,

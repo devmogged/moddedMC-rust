@@ -213,7 +213,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
 | [moddedmc:guarded_archive_transfer](#guarded-native-archive-transfers-moddedmcguarded_archive_transfer-v1--v2) | v1, v2 | `compare_pair` |
 | [moddedmc:guarded_item_debit](#guarded-native-item-consumption-moddedmcguarded_item_debit-v1) | v1 | `compare` |
-| `moddedmc:held_face_pattern` | v1 | `replace` |
+| [moddedmc:held_face_pattern](#held-face-patterns-moddedmcheld_face_pattern-v1) | v1 | `replace` |
 | [moddedmc:hotbar_placement](#hotbar-placement-moddedmchotbar_placement) | v1 | `is_block_item`, `place` |
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks`, `on_entity_block_placement`, `on_player_mined_loot`, `capture_mob`, `exchange_at_use_ray`, `capture_target_mob`, `restore_held_mob`, `block_use_hand_side`, `block_use_allowed`, `entity_use_hit` |
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
@@ -2778,6 +2778,19 @@ native equipment, not from a saved flag. Negotiate both methods with
 durability roll (1–1024 points) on the same head, chest, leg or foot stack. A
 changed slot, Creative/Spectator player, unbreakable item, cancelled damage or
 Unbreaking can return false: do not reroll or substitute a raw damage write.
+
+## Held face patterns (`moddedmc:held_face_pattern` v1)
+
+During a content block's native item-use callback, `replace` accepts nine positions and their
+destination states. All nine must form the complete 3 by 3 plane centered on the actual click,
+perpendicular to its face. Each loaded source must still be the original clicked state. Source
+and destinations are distinct entityless states of the same registered owner. Protected cells,
+stale hands, duplicate or missing positions, and refused native build permissions cannot pay.
+
+One unit of the actual selected or offhand stack pays for the whole change. Creative retains it.
+The caller chooses the pattern and handles only successful uses as completed. No arbitrary slot,
+block entity, archive, drop, or new save record is accepted; rollback uses the existing block and
+player checkpoint. Older hosts do not expose this optional operation.
 
 ## Fish buckets (`moddedmc:fish_buckets` v1)
 
