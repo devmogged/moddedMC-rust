@@ -2,30 +2,37 @@
 seed 12345
 area 3 148 1 11 154 6
 properties gamemode=survival
+properties save-player-data=true
 gamerules deterministic
 start
 cmd difficulty peaceful
+cmd fill 4 149 1 11 149 6 minecraft:stone
+cmd fill 4 150 1 11 154 6 minecraft:air
 client join
 client wait_resource_pack
 client wait_chunks
-cmd tp TestClient 6.5 150 3.5 -90 25
-client wait_chunks
-cmd fill 4 149 1 11 149 6 minecraft:stone
-cmd fill 4 150 1 11 154 6 minecraft:air
-# The setup teleport loaded the site before the floor existed. Return the player to its solid surface.
-cmd tp TestClient 6.5 150 3.5 -90 25
-client wait_chunks
-tick 8
-cmd execute if entity @a[name=TestClient,x=6.5,y=150,z=3.5,distance=..1]
+client camera {"pos":[6.5,150,3.5],"yaw":-90,"pitch":25}
+cmd gamemode survival TestClient
+client wait_position {"pos":[6.5,150,3.5],"tolerance":0.25}
+# Establish the player's ordinary selected-slot and paid placement independently of the machines.
+cmd item replace entity TestClient hotbar.1 with minecraft:cobblestone
+client hotbar_select {"slot":1}
+client look_at {"pos":[8.5,149.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,149,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 8 150 3 minecraft:cobblestone unless data entity TestClient Inventory[{id:"minecraft:cobblestone"}]
 expect ^Test passed
-client hotbar_select {"slot":0}
+cmd setblock 8 150 3 air
 # Opposing native shafts: Catnip visits south before north, so the Clock faces south.
 cmd setblock 8 150 2 create:shaft[axis=z,waterlogged=false]
 cmd setblock 8 150 4 create:shaft[axis=z,waterlogged=false]
 cmd item replace entity TestClient hotbar.0 with create:cuckoo_clock
 tick 5
 client hotbar_select {"slot":0}
-client-step 8 wait_ticks {"ticks":5}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Cuckoo Clock"}
+client close_screen
 client look_at {"pos":[8.5,149.99,3.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[8,149,3]}
 client-step 8 use {"ticks":1}
