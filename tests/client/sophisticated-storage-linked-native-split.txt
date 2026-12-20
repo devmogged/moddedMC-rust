@@ -49,9 +49,12 @@ client look_at {"pos":[8.5,77.5,8.8]}
 client-step 18 use {"ticks":1}
 cmd execute unless data entity TestClient Inventory[{Slot:1b}] if data block 8 75 8 tankFluid.Member if data block 8 76 8 tankFluid.Member if data block 8 77 8 tankFluid.Member
 expect Test passed
+# Make the paying loot policy explicit; the native comparison publishes its drop on the server tick.
+cmd gamerule minecraft:block_drops true
 cmd setblock 8 76 8 minecraft:air destroy
 cmd execute if block 8 76 8 minecraft:air if data block 8 75 8 tankFluid.Member unless data block 8 75 8 tankJoints if block 8 77 8 sophisticatedstorage:tank unless data block 8 77 8 tankFluid.Member unless data block 8 77 8 tankJoints
 expect Test passed
+tick 8
 cmd execute if entity @e[type=minecraft:item,x=8,y=76,z=8,distance=..4,nbt={Item:{id:"sophisticatedstorage:tank",count:1}}]
 expect Test passed. Count: 1
 cmd execute unless data entity @e[type=minecraft:item,x=8,y=76,z=8,distance=..4,limit=1] Item.components."minecraft:custom_data"."pumpkin:portable_block_entity" unless data entity @e[type=minecraft:item,x=8,y=76,z=8,distance=..4,limit=1] Item.components."minecraft:custom_data"."sophisticatedstorage:packed_group"
