@@ -681,7 +681,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   [Stock Survival](../tests/client/refinedstorage/held-portable-fluid-containers.txt) covers partial typed paint, the last paid cursor, and return to inventory through ordinary disconnect and graceful restart. [Native held use](../tests/scenarios/refinedstorage-held-portable-fluid-containers.txt) covers offhand, stale replacement and same-server rejoin; [file replacement recovery](../tests/scenarios/refinedstorage-held-portable-fluid-recovery.txt) verifies both sides of the save.
 - [ ] Fluid Grid right-click deposits up to one released bucket measure and withdraws the released half quantity when the selected resource can fill the cursor.
 - [ ] Holding Control (Command on macOS) over a Fluid Grid result lets a compatible carried container deposit fluid instead of filling from the selected resource.
-- [ ] A Fluid Grid offers a crafting preview for an autocraftable fluid result when the player holds Control or Command with nothing on the cursor.
+- [x] A Fluid Grid offers a crafting preview for an autocraftable fluid result when the player holds Control or Command with nothing on the cursor.
 - [ ] In the Fluid Grid crafting preview, players may type fractional bucket amounts down to the release's smallest supported fluid unit.
 - [ ] With the Fluid Grid cursor empty, an ordinary withdrawal using a plain bucket from player inventory puts the filled bucket on the cursor; Shift puts it in inventory.
 - [ ] Fluid Grid withdrawal can consume an empty bucket supplied by the item storage network, rather than by the player.
