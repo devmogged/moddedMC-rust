@@ -172,6 +172,137 @@ pub(super) fn increment(tag: u64, base: u64) -> Option<i64> {
         .map(|(_, step)| *step)
 }
 
+/// Browser state belongs to the open preview, not its parent Grid's catalogue page.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Browser {
+    pub tree: bool,
+    page: usize,
+    pages: usize,
+}
+
+const TOGGLE: u64 = 1112;
+const PREV: u64 = 1113;
+const NEXT: u64 = 1114;
+
+impl Browser {
+    pub(super) fn navigate(mut self, tag: u64) -> Option<Self> {
+        match tag {
+            TOGGLE => {
+                self.tree = !self.tree;
+                self.page = 0;
+            }
+            PREV if self.page > 0 => self.page -= 1,
+            NEXT if self.page + 1 < self.pages => self.page += 1,
+            _ => return None,
+        }
+        Some(self)
+    }
+}
+
+fn preview_lines(item: &task::PreviewItem<autocrafting::Resource>) -> Vec<String> {
+    [
+        ("Available", item.available),
+        ("To craft", item.to_craft),
+        ("Missing", item.missing),
+    ]
+    .into_iter()
+    .filter(|(_, amount)| *amount > 0)
+    .map(|(label, amount)| format!("{label}: {amount}"))
+    .collect()
+}
+
+fn tree_rows(
+    node: &task::PreviewNode<autocrafting::Resource>,
+    path: &mut Vec<String>,
+    rows: &mut Vec<Vec<u8>>,
+) {
+    let mut lines = vec![
+        if path.is_empty() {
+            "Requested resource".into()
+        } else {
+            format!("For: {}", path.join(" > "))
+        },
+        format!("Needed: {}", node.needed),
+    ];
+    lines.extend(preview_lines(&node.item));
+    if let Some(icon) = shown(
+        &node.item.resource,
+        node.needed,
+        &lines,
+        node.item.missing > 0,
+    ) {
+        rows.push(icon);
+    }
+    path.push(node.item.resource.label());
+    for child in &node.children {
+        tree_rows(child, path, rows);
+    }
+    path.pop();
+}
+
+impl Browser {
+    fn fill(
+        &mut self,
+        items: Vec<Vec<u8>>,
+        slots: &mut [Option<Vec<u8>>],
+        controls: &mut Vec<Control>,
+    ) {
+        let size = PREVIEW_SLOTS.len();
+        self.pages = items.len().div_ceil(size).max(1);
+        self.page = self.page.min(self.pages - 1);
+        for (slot, item) in PREVIEW_SLOTS.zip(items.into_iter().skip(self.page * size)) {
+            slots[slot] = Some(item);
+        }
+        for (slot, tag, name, icon, visible) in [
+            (
+                46,
+                TOGGLE,
+                if self.tree {
+                    "Show resource list"
+                } else {
+                    "Show dependency tree"
+                },
+                if self.tree {
+                    "minecraft:paper"
+                } else {
+                    "minecraft:oak_sapling"
+                },
+                true,
+            ),
+            (
+                52,
+                PREV,
+                "Previous preview page",
+                "minecraft:arrow",
+                self.page > 0,
+            ),
+            (
+                53,
+                NEXT,
+                "Next preview page",
+                "minecraft:arrow",
+                self.page + 1 < self.pages,
+            ),
+        ] {
+            // Register the page controls even if empty: an in-place live quote can change the page count.
+            controls.push(Control {
+                slot: slot as u8,
+                tag,
+            });
+            if visible {
+                let kind = if self.tree {
+                    "Dependency tree"
+                } else {
+                    "Resource list"
+                };
+                let page = format!("{kind} - page {} / {}", self.page + 1, self.pages);
+                slots[slot] =
+                    Stack::of(icon).and_then(|icon| decorated(&icon, Some(name), &[page], false));
+            }
+        }
+    }
+}
+
 /// Fills the menu; the title is the screen's.
 pub fn build(
     api: Runtime,
@@ -179,16 +310,31 @@ pub fn build(
     site: Pos,
     resource: &autocrafting::Resource,
     amount: Quantity,
+    browser: &mut Browser,
     slots: &mut [Option<Vec<u8>>],
     controls: &mut Vec<Control>,
 ) -> Option<String> {
     let (repository, stored) = network(api, world, site)?;
     let fluid = resource.item().is_none();
-    let preview =
-        task::calculate_preview(&repository, &stored, resource, amount.planning_units(fluid));
+    let units = amount.planning_units(fluid);
+    let (preview, tree) = if browser.tree {
+        task::preview_with_tree(&repository, &stored, resource, units, true)
+    } else {
+        (
+            task::calculate_preview(&repository, &stored, resource, units),
+            None,
+        )
+    };
     increment_controls(slots, controls, AMOUNT);
     slots[RESOURCE_SLOT] = shown(resource, amount.planning_units(fluid), &[], false);
     let listed: Vec<_> = match preview.kind {
+        _ if tree.is_some() => {
+            let mut rows = Vec::new();
+            if let Some(root) = tree {
+                tree_rows(&root, &mut Vec::new(), &mut rows);
+            }
+            rows
+        }
         task::PreviewType::CycleDetected => preview
             .outputs_of_pattern_with_cycle
             .iter()
@@ -198,23 +344,13 @@ pub fn build(
             .items
             .iter()
             .filter_map(|item| {
-                let lines: Vec<String> = [
-                    ("Available", item.available),
-                    ("To craft", item.to_craft),
-                    ("Missing", item.missing),
-                ]
-                .into_iter()
-                .filter(|(_, count)| *count > 0)
-                .map(|(label, count)| format!("{label}: {count}"))
-                .collect();
+                let lines = preview_lines(item);
                 let count = item.to_craft.max(item.available).max(item.missing);
                 shown(&item.resource, count, &lines, item.missing > 0)
             })
             .collect(),
     };
-    for (slot, item) in PREVIEW_SLOTS.zip(listed) {
-        slots[slot] = Some(item);
-    }
+    browser.fill(listed, slots, controls);
     slots[MAX_SLOT] =
         Stack::of("minecraft:hopper").and_then(|max| decorated(&max, Some("Max"), &[], false));
     controls.push(Control {
@@ -377,12 +513,14 @@ fn quote(
     }
     let mut slots = vec![None; super::MENU_SLOTS];
     let mut controls = Vec::new();
+    let mut browser = session.preview_browser;
     let title = build(
         api,
         world,
         session.site,
         key,
         amount,
+        &mut browser,
         &mut slots,
         &mut controls,
     )?;
@@ -401,6 +539,7 @@ fn quote(
     let mut sessions = super::SESSIONS.lock().ok()?;
     let current = sessions.get_mut(&id)?;
     current.request = Some((key.clone(), amount));
+    current.preview_browser = browser;
     drop(sessions);
     screens
         .update(
@@ -445,7 +584,7 @@ pub(super) fn submit_amount(
         session.site,
         session.page,
         session.opened,
-        super::ViewMode::ExactRequest(key.clone(), amount),
+        super::ViewMode::ExactRequest(key.clone(), amount, session.preview_browser),
     );
 }
 

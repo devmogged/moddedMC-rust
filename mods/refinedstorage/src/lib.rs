@@ -277,6 +277,7 @@ struct Session {
     snapshot: Vec<u8>,
     /// The autocrafting request screen's resource and amount, over this site.
     request: Option<(autocrafting::Resource, request::Quantity)>,
+    preview_browser: request::Browser,
     processing_amount: Option<processing::AmountSlot>,
     station: bool,
     processing_row: usize,
@@ -1376,7 +1377,7 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, opened: O
 enum ViewMode<'a> {
     Overview,
     Request(autocrafting::Resource, u64),
-    ExactRequest(autocrafting::Resource, request::Quantity),
+    ExactRequest(autocrafting::Resource, request::Quantity, request::Browser),
     ProcessingAmount(processing::AmountSlot),
     PatternStation,
     Deposit,
@@ -1409,6 +1410,10 @@ fn show_view(
         _ => None,
     };
     let station = matches!(view, ViewMode::PatternStation);
+    let mut preview_browser = match &view {
+        ViewMode::ExactRequest(_, _, state) => *state,
+        _ => request::Browser::default(),
+    };
     let (request, deposit, manager_search) = match view {
         ViewMode::Overview
         | ViewMode::GridSearch(_)
@@ -1422,7 +1427,7 @@ fn show_view(
             };
             (Some((key, amount)), false, "")
         }
-        ViewMode::ExactRequest(key, amount) => (Some((key, amount)), false, ""),
+        ViewMode::ExactRequest(key, amount, _) => (Some((key, amount)), false, ""),
         ViewMode::Deposit => (None, true, ""),
         ViewMode::ManagerSearch(query) => (None, false, query),
     };
@@ -1550,6 +1555,7 @@ fn show_view(
                 site,
                 resource,
                 *amount,
+                &mut preview_browser,
                 &mut slots,
                 &mut controls,
             ) else {
@@ -2735,6 +2741,7 @@ fn show_view(
         grid,
         snapshot: snapshot.nbt,
         request,
+        preview_browser,
         processing_amount,
         station,
         processing_row,
@@ -4242,6 +4249,15 @@ fn action(ctx: Action<'_>) {
                 }
                 Err(reason) => ctx.player.action_bar(reason),
             }
+        } else if let Some(browser) = session.preview_browser.navigate(ctx.tag) {
+            let _ = show_view(
+                &ctx.player,
+                ctx.world,
+                session.site,
+                session.page,
+                session.opened,
+                ViewMode::ExactRequest(resource.clone(), *amount, browser),
+            );
         } else if let Some(amount) =
             request::amount(api, ctx.world, session.site, resource, *amount, ctx.tag)
         {
@@ -4251,7 +4267,7 @@ fn action(ctx: Action<'_>) {
                 session.site,
                 session.page,
                 session.opened,
-                ViewMode::ExactRequest(resource.clone(), amount),
+                ViewMode::ExactRequest(resource.clone(), amount, session.preview_browser),
             );
         }
         return;
