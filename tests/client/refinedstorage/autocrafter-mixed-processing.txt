@@ -105,6 +105,55 @@ client assert_result {"pointer":"/slots/83/count","equals":1}
 client assert_result {"pointer":"/slots/84/count","equals":1}
 client assert_result {"pointer":"/cursor/count","equals":0}
 client screenshot {"name":"mixed-processing-samples"}
+# A physical supply stack and an output are durable, distinct station slots.
+cmd item replace entity TestClient hotbar.4 with refinedstorage:pattern[minecraft:custom_name="Reserve"] 2
+client-step 10 slot_click {"slot":41,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Pattern Grid - pattern inventory"}
+client-step 10 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":11,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":13,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/11/count","equals":1}
+# The stock client renders the mapped stack on the paper carrier; the server owns its actual ID and mapping.
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:paper"}
+cmd data get block 0 150 1 refinedstorage_pattern_inventory.output.id
+expect refinedstorage:pattern
+cmd execute if data block 0 150 1 refinedstorage_pattern_inventory.output.components."minecraft:custom_data"."moddedmc:data"
+expect Test passed
+client-step 10 slot_click {"slot":13,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client assert_result {"pointer":"/slots/15/count","equals":1}
+client screenshot {"name":"pattern-station-one-blank-remains"}
+client-step 10 slot_click {"slot":15,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":46,"button":0,"mode":"pickup"}
+cmd execute unless data block 0 150 1 refinedstorage_processing_editor.inputs[9].id
+expect Test passed
+client-step 10 slot_click {"slot":41,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":11,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+cmd execute if data block 0 150 1 refinedstorage_pattern_inventory.input.components."minecraft:custom_data"."moddedmc:data" unless data block 0 150 1 refinedstorage_pattern_inventory.output.id unless data block 0 150 1 refinedstorage_processing_editor.inputs[9].id
+expect Test passed
+client-step 10 slot_click {"slot":11,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":11,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":15,"button":0,"mode":"pickup"}
+cmd data get block 0 150 1 refinedstorage_processing_editor.inputs[9].id
+expect minecraft:white_concrete_powder
+cmd data get block 0 150 1 refinedstorage_processing_editor.inputs[9].count
+expect following block data: 2
+cmd data get block 0 150 1 refinedstorage_processing_editor.inputs[10].amount
+expect following block data: 101250L
+cmd execute if data block 0 150 1 refinedstorage_pattern_inventory.output.components."minecraft:custom_data"."moddedmc:data"
+expect Test passed
+client-step 10 slot_click {"slot":15,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
 client-step 10 close_screen
 cmd execute if data block 0 150 1 refinedstorage_processing_editor.inputs[{id:"minecraft:white_concrete_powder",count:2}] if data block 0 150 1 refinedstorage_processing_editor.inputs[{amount:101250L,resource:{type:"refinedstorage:fluid"}}] if data block 0 150 1 refinedstorage_processing_editor.outputs[{id:"minecraft:white_concrete",count:2}]
 expect Test passed
@@ -116,9 +165,8 @@ expect minecraft:white_concrete
 cmd item replace entity TestClient hotbar.1 with minecraft:air
 cmd item replace entity TestClient hotbar.2 with minecraft:air
 cmd item replace entity TestClient hotbar.3 with minecraft:air
-cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
-client-step 10 wait_ticks {"ticks":10}
-client-step 10 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect Test passed
 client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":23}
 client look_at {"pos":[1.5,150.5,0.5]}
 client-step 10 use {"ticks":1}
@@ -131,6 +179,8 @@ expect Test passed
 client disconnect
 restart
 client reconnect {"timeout_ms":60000}
+cmd execute if data block 0 150 1 refinedstorage_pattern_inventory.input{count:1} unless data block 0 150 1 refinedstorage_pattern_inventory.output.id
+expect Test passed
 client camera {"pos":[2.5,150,2.5],"yaw":180,"pitch":28}
 client wait_chunks
 client look_at {"pos":[2.5,150.5,0.5]}

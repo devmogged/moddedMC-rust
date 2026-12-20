@@ -30,6 +30,7 @@ mod mixed_import;
 mod monitor;
 mod monitor_visual;
 mod network;
+mod pattern_station;
 mod player_storage;
 mod portable_grid;
 mod processing;
@@ -277,6 +278,7 @@ struct Session {
     /// The autocrafting request screen's resource and amount, over this site.
     request: Option<(autocrafting::Resource, request::Quantity)>,
     processing_amount: Option<processing::AmountSlot>,
+    station: bool,
     processing_row: usize,
     /// Exact displayed inventory stacks for a wireless deposit selection.
     deposit: Option<Vec<Option<Stack>>>,
@@ -820,6 +822,9 @@ impl Mod for RefinedStorage {
         early
             .interaction
             .on_redstone(reg, redstone_signal, redstone_connects)?;
+        if early.content.require_replaced().is_ok() {
+            early.content.on_replaced(reg, pattern_station::replaced)?;
+        }
         early.content.on_tick(reg, tick)?;
         reg.add_command("refinedstorage", "Give a Refined Storage Controller", 0)?;
         RUNTIME
@@ -1373,6 +1378,7 @@ enum ViewMode<'a> {
     Request(autocrafting::Resource, u64),
     ExactRequest(autocrafting::Resource, request::Quantity),
     ProcessingAmount(processing::AmountSlot),
+    PatternStation,
     Deposit,
     ManagerSearch(&'a str),
     GridSearch(&'a str),
@@ -1402,12 +1408,14 @@ fn show_view(
         ViewMode::ProcessingAmount(slot) => Some(*slot),
         _ => None,
     };
+    let station = matches!(view, ViewMode::PatternStation);
     let (request, deposit, manager_search) = match view {
         ViewMode::Overview
         | ViewMode::GridSearch(_)
         | ViewMode::PatternEdit(_, _)
         | ViewMode::PatternWindow(_, _, _)
-        | ViewMode::ProcessingAmount(_) => (None, false, ""),
+        | ViewMode::ProcessingAmount(_)
+        | ViewMode::PatternStation => (None, false, ""),
         ViewMode::Request(key, units) => {
             let Some(amount) = request::Quantity::from_storage(units, key.item().is_none()) else {
                 return false;
@@ -1476,6 +1484,14 @@ fn show_view(
     let mut page = page;
     let mut processing_input = None;
     let title = match role {
+        Role::PatternGrid if station && opened == Opened::AtBlock => {
+            let Some(access) = pattern_station::render(&snapshot.nbt, &mut slots, &mut controls)
+            else {
+                return false;
+            };
+            interface_access = Some(access);
+            "Pattern Grid - pattern inventory".into()
+        }
         _ if processing_amount.is_some() => {
             let Some((label, initial)) = processing_amount.and_then(|slot| {
                 (role == Role::PatternGrid && opened == Opened::AtBlock).then_some(())?;
@@ -2343,6 +2359,13 @@ fn show_view(
             let alternatives_open = processing_editor
                 .as_ref()
                 .is_some_and(|editor| editor.enabled && editor.selected.is_some());
+            if role == Role::PatternGrid && !alternatives_open {
+                pattern_station::entrance(
+                    if editor_mode { 18 + per_page } else { per_page },
+                    &mut slots,
+                    &mut controls,
+                );
+            }
             let (count, total_pages) = if alternatives_open {
                 page = 0;
                 (requests.len(), 1)
@@ -2681,6 +2704,7 @@ fn show_view(
     let display_name = (opened == Opened::AtBlock
         && request.is_none()
         && processing_amount.is_none()
+        && !station
         && !deposit
         && matches!(
             role,
@@ -2704,6 +2728,7 @@ fn show_view(
         snapshot: snapshot.nbt,
         request,
         processing_amount,
+        station,
         processing_row,
         deposit: shown_deposit,
         tasks,
@@ -2751,6 +2776,7 @@ fn show_view(
         }
     });
     let opened = if searchable
+        || station
         || pattern_buttons != 0
         || is_monitor
         || is_manager
@@ -3687,6 +3713,7 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
             | Role::Storage
             | Role::Autocrafter
             | Role::CraftingGrid
+            | Role::PatternGrid
             | Role::Destructor
             | Role::Constructor
             | Role::Importer
@@ -3701,6 +3728,13 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     let Ok(_guard) = OPERATIONS.lock() else {
         return;
     };
+    if role == Role::PatternGrid {
+        if api.content.require_replaced().is_ok() {
+            return;
+        }
+        pattern_station::drop_items(api, ctx);
+        return;
+    }
     if role == Role::SecurityManager {
         security_manager::drop_cards(api, ctx);
         return;
@@ -4030,6 +4064,24 @@ fn action(ctx: Action<'_>) {
     {
         let query = session.grid.as_ref().map_or("", |grid| grid.query.as_str());
         fluid_storage::show(api, &ctx, session.site, session.opened, query);
+        return;
+    }
+    if session.station {
+        pattern_station::action(api, &ctx, &session, &snapshot);
+        return;
+    }
+    if ctx.tag == pattern_station::OPEN
+        && session.role == Role::PatternGrid
+        && session.grid.is_some()
+    {
+        show_view(
+            &ctx.player,
+            ctx.world,
+            session.site,
+            0,
+            session.opened,
+            ViewMode::PatternStation,
+        );
         return;
     }
     if let Some(slot) = session.processing_amount {
@@ -5694,13 +5746,11 @@ fn pattern_type_button(
 /// crafting take the top two rows.
 fn per_page(role: Role, pattern_type: special::PatternType) -> usize {
     if pattern_type == special::PatternType::Processing {
-        24
+        23
     } else if pattern_type != special::PatternType::Crafting {
-        27
-    } else if role == Role::CraftingGrid {
+        26
+    } else if matches!(role, Role::CraftingGrid | Role::PatternGrid) {
         34
-    } else if role == Role::PatternGrid {
-        35
     } else {
         PER_PAGE
     }
@@ -6293,6 +6343,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
+    pattern_station::tick(api, world);
     portable_grid::tick(api, world, now, events);
     grid_search::catalogue::tick_placed(api, world, now);
     monitor_visual::tick(api, world, now, events);
