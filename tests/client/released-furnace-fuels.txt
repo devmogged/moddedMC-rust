@@ -103,8 +103,28 @@ client assert_result {"pointer":"/slots/2/count","equals":1}
 client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
 client close_screen
 cmd clear TestClient minecraft:iron_ingot 0
-expect Found 5 matching items
+expect ^Found 5 matching item\(s\) on player TestClient$
 cmd data get block 3 100 0 Items[{Slot:0b}].count
 expect following block data: 1$
+# Prove a new smelt started after cold load, not just two products formed before restart.
+cmd execute unless data block 0 100 0 Items[{Slot:0b}] unless data block 0 100 0 Items[{Slot:1b}] unless data block 0 100 0 Items[{Slot:2b}]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:raw_iron
+cmd tp TestClient 0.5 100 -2.5 0 10
+client wait_position {"pos":[0.5,100,-2.5],"tolerance":0.25}
+client look_at {"pos":[0.5,100.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,0]}
+client-step 8 use {"ticks":1}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+tick 205
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute unless data block 0 100 0 Items[{Slot:0b}] unless data block 0 100 0 Items[{Slot:1b}] unless data block 0 100 0 Items[{Slot:2b}]
+expect ^Test passed
+cmd clear TestClient minecraft:iron_ingot 0
+expect ^Found 6 matching item\(s\) on player TestClient$
 client assert_no_render_errors
 stop
