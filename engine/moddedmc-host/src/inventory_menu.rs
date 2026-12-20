@@ -389,7 +389,7 @@ fn strip_title_interactions(tag: &mut pumpkin_nbt::tag::NbtTag) {
 }
 
 #[test]
-fn device_title_keeps_visual_children_but_not_layout_or_input_actions() {
+fn device_title_keeps_visual_children_but_not_layout_or_input_actions() -> Result<(), &'static str> {
     use pumpkin_nbt::{NbtCompound, tag::NbtTag};
 
     let mut suffix = NbtCompound::new();
@@ -410,7 +410,7 @@ fn device_title_keeps_visual_children_but_not_layout_or_input_actions() {
     let mut root = NbtCompound::new();
     root.put_compound("title", named);
     let bytes = Nbt::from(root).write_canonical();
-    let title = display_name(Str::new(&bytes)).expect("valid title");
+    let title = display_name(Str::new(&bytes)).ok_or("expected valid title")?;
     assert_eq!(
         title.0.style.insertion.as_deref(),
         Some(DISPLAY_NAME_MARKER)
@@ -420,6 +420,7 @@ fn device_title_keeps_visual_children_but_not_layout_or_input_actions() {
     assert_eq!(visual.extra[0].style.bold, Some(true));
     assert!(visual.extra[0].style.insertion.is_none());
     assert!(visual.extra[0].style.click_event.is_none());
+    Ok(())
 }
 
 fn is_gamemaster(player: &dyn InventoryPlayer) -> bool {
