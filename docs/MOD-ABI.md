@@ -140,6 +140,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:admitted_cell_placement](#explicit-admitted-cell-placement-moddedmcadmitted_cell_placement) | v1, v2 | `remove_archived` |
 | [moddedmc:anvil_recipes](#anvil-recipes-moddedmcanvil_recipes-v1) | v1 | `register` |
 | [moddedmc:anvil_rules](#anvil-rules-moddedmcanvil_rules) | v1 | `repair_material`, `prevent_wear` |
+| [moddedmc:archive_bucket](#funded-vanilla-bucket-cells-moddedmcarchive_bucket-v1) | v1 | `compare` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2, v3 | `spawn_with_held` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_levels`, `compare_points` |
 | [moddedmc:archived_cell_transition](#archived-cell-transitions-moddedmcarchived_cell_transition-v1-and-v2) | v1, v2 | `compare_states` |
@@ -162,7 +163,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:block_selection_shape](#block-selection-boxes-moddedmcblock_selection_shape-v1) | v1 | `read` |
 | [moddedmc:block_state_properties](#block-state-properties-moddedmcblock_state_properties-v1) | v1 | `read` |
 | [moddedmc:block_ticks](#scheduled-native-block-ticks-moddedmcblock_ticks-v1) | v1 | `register`, `schedule`, `register_neighbor`, `schedule_with_priority` |
-| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant`, `random_float`, `random_gaussian`, `outline_with_fluids`, `raining_at`, `fall_block_upward`, `clip_colliders`, `harvest_beehive`, `noise_column_top`, `generation_seed`, `surface_map_colors`, `replace_for_entity`, `snowing_at`, `ring_bell`, `entity_ticking` |
+| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant`, `random_float`, `random_gaussian`, `outline_with_fluids`, `raining_at`, `fall_block_upward`, `clip_colliders`, `harvest_beehive`, `noise_column_top`, `generation_seed`, `surface_map_colors`, `replace_for_entity`, `snowing_at`, `ring_bell`, `entity_ticking`, `state_light_emission` |
 | [moddedmc:boat_physics](#passive-boat-movement-moddedmcboat_physics-v1) | v1 | `step` |
 | [moddedmc:brewing](#native-brewing-moddedmcbrewing-v1) | v1, v2 | `vanilla_result` |
 | [moddedmc:carried_item_ticks](#carried-item-ticks-moddedmccarried_item_ticks-v1) | v1 | `register` |
@@ -253,7 +254,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mining_overflow](#mining-overflow-moddedmcmining_overflow-v1) | v1 | `register` |
 | [moddedmc:mixed_fluid_transfer](#exact-fluid-provider-plans-moddedmcmixed_fluid_transfer-v2) | v1, v2, v3, v4, v5 | `place_machine_source` |
 | `moddedmc:mixed_item_transfer` | v1, v2, v3, v4 | `adjacent`, `adjacent_accepts`, `compare_adjacent` |
-| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `request_jump`, `prepare_pack_animal`, `set_flight_control`, `move_control_has_wanted`, `set_climbing` |
+| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `request_jump`, `prepare_pack_animal`, `set_flight_control`, `move_control_has_wanted`, `set_climbing`, `random_ground_away`, `active_wooden_door` |
 | [moddedmc:mob_containers](#mob-containers-moddedmcmob_containers-v1) | v1 | `capture`, `release` |
 | [moddedmc:mob_death_rules](#mob-death-rules-moddedmcmob_death_rules-v1) | v1 | `vexes_die_with_owner`, `guaranteed_villager_infection` |
 | [moddedmc:mob_goals](#native-goals-for-registered-mobs-moddedmcmob_goals-v1-and-v2) | v1, v2, v3 | `add` |
@@ -274,12 +275,13 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_deposit](#native-container-deposit-moddedmcnative_container_deposit-v1) | v1 | `deposit` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3 | `deposit_carried` |
+| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4 | `fill_catalogue_bucket`, `can_inspect_native` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
-| [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1 | `attach` |
-| [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
+| [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4 | `register_catalogue_preview`, `enable_catalogue_preview` |
+| [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
+| [moddedmc:non_player_break_split](#non-player-secondary-split-moddedmcnon_player_break_split-v1) | v1 | `split` |
 | [moddedmc:pig_litters](#pig-litters-moddedmcpig_litters-v1) | v1 | `set_litter` |
 | [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1, v2 | `finish_cells` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
@@ -1463,6 +1465,7 @@ the effective value when a recipe needs it.
 | | `add_vanilla_target(reg, definition)` | Offset 320. Register a native nearest-target goal for a vanilla mob and a logical mod mob. Set priority, reciprocal check interval, visibility and navigation checks, and whether only untamed hunters can search. SDK: `require_vanilla_target`, `add_vanilla_target`. |
 | | `add_vanilla_avoid(reg, definition)` | Offset 216. Stage a native avoidance goal on every vanilla mob of the specified kind, targeting only the specified logical mod species. The definition selects goal or target selector, priority, distance and slow/fast speed. SDK: `require_vanilla_avoid`, `add_vanilla_avoid`. |
 | | `random_ground_position(mob, horizontal, vertical, animal_preference, out)` | Offset 256, table size 264 on 64-bit hosts. Require `MobAiExtension::RandomGroundPosition`. Sample a destination using the mob's native ground navigation restrictions and path malus. Both radii must be in 0–64 blocks. Select ordinary animal grass and light scoring with `animal_preference`. Return false for an invalid mob, invalid radii or no suitable loaded destination. |
+| | `random_ground_away(mob, horizontal, vertical, avoid, out)` | Optional MobAiExtension::RandomGroundAway. Samples with the native DefaultRandomPos away-direction cone, restrictions and mob RNG; rejects missing mob, out-of-range inputs or a result outside loaded terrain. Horizontal and vertical radii are 0–64. |
 
 Require the tables from `Mod::start` and register definitions in `Mod::register`. Requesting `moddedmc:content` or `moddedmc:items` during startup moves that mod's registration before world load. Legacy mods continue to register on the first tick. State numbers are runtime handles. Store names and properties in mod-owned data. Mods with a placement hook can choose one of the placing block's states from the clicked face, look direction, sneak state and loaded neighbors.
 
@@ -3180,6 +3183,12 @@ player inventory update. A mismatch leaves both the record and the trial
 click uncommitted. Read fresh state before retrying. A mod must also check
 the open menu's `before_slots()` against its backing inventory.
 
+The optional 32-byte table appends `flush_funded(world, key, expected)` at byte 24.
+It syncs a nonempty present preimage only if the registered record still matches
+and no other checkpoint owns it. It never takes a replacement or pays anything.
+Both the comparison and the save use the normal flush fence. A later ground-drop
+transaction must still compare its own preimage. Older hosts refuse this operation.
+
 ## Player damage (`moddedmc:player_damage` v1)
 
 Require `player_damage::require()` during mod start. The independent 64-bit
@@ -3697,6 +3706,15 @@ a validated stock menu with an optional 4096-byte named-root NBT compound
 containing a `title` text component. Empty or undecodable NBT uses the
 plain request title. A nonzero anchor incarnation enables opener tracking
 through the same entity fence as `open_tracked`.
+
+The display-name suffix adds `open_named_actions` and `open_named_managed`
+after the route filter. For ordinary action and managed menus, pass a fallback
+label and an optional component to `open_with_display_name`. The component has
+the same 4096-byte NBT envelope. It affects display only: saved insertion, hover
+and click events are ignored, and a saved name cannot select a companion
+layout. The menu keeps the registered handlers, validity, access mask, controls
+and cursor behavior of the corresponding ordinary open. Older hosts still open
+that menu with the fallback label; a refused supported open is not retried.
 
 The ghost editor extension appends `open_ghost` at byte 176 (184 bytes total).
 Call `inventory_menu::require_ghost()` during startup and bind a validity and
@@ -5764,6 +5782,8 @@ carriage lifecycle.
 `world_points::require()` provides two synchronous, read-only queries.
 `points` accepts a vanilla POI identifier or `minecraft:beacon` and returns
 matching positions in loaded terrain within a spherical radius up to 128 blocks.
+
+For dynamic registered block states, the optional WORLD_POINTS extension exposes match_loaded_blocks. It reads only the current level's loaded section palettes, accepts exact logical state IDs, and returns actual (position, state) pairs inside the inclusive spherical radius. It does not create a POI, query unloaded storage, or acquire chunk tickets. Requests are bounded to radius 32, 64 input IDs and 4096 matches; exceeding a requested result cap refuses without returning a partial answer. Use require_loaded_block_matching to negotiate it; ordinary POIs and beacon beams remain available on older Hosts.
 All occupancies are included. Beacon positions come from the loaded block entity
 index because vanilla does not give beacons a POI type.
 
@@ -9539,6 +9559,25 @@ before a protected cell changes and outside the ordinary mutation gate. The
 callback must complete the exact journaled replacement before returning true.
 Older protection callbacks still receive their original arguments.
 
+### Non-player secondary split (`moddedmc:non_player_break_split` v1)
+
+Optional ordinary native destruction callback operation. Pass the current
+`NonPlayerBreak` event and two to eight exact, loaded, face-connected cells of
+the clicked registered block kind. Exactly the clicked cell is removed to its
+native air/water replacement. Every survivor has its same block kind, exact
+incarnation and full old/new content data; unchanged cells can be read guards.
+An optional changed archive must already exist and belong to the same module.
+No player, remote world, item input, replacement vanilla block or archive
+creation is admitted. This does not change the old group-removal interface.
+
+Call once, without first asking the old event for loot. The Host evaluates
+the clicked cell's native loot, including the destruction context and block-drop
+gamerule. It accepts zero or one same-kind singleton shell, preserves its actual
+components, and refuses other results intact. Surviving cells, the optional
+changed archive and any deferred shell share the existing guarded decision.
+Failure after claiming this operation refuses the event; never retry or run
+a second break/drop path.
+
 ### Grouped block removal (`moddedmc:block_break_output` v1)
 
 The independent `moddedmc:block_break_output` v1 table provides
@@ -9782,6 +9821,24 @@ successful fill. Machine placement does not perform ordinary bucket-use
 vaporization. V4 callers retain V4 behavior. Never retry a refused V5 placement
 through the old route.
 
+### Funded vanilla bucket cells (`moddedmc:archive_bucket` v1)
+
+`fluid_world::require_archive_bucket` is optional and separate from the digital
+machine-fluid tables. The caller supplies its registered existing archive with
+exact nonempty before/after images, the loaded destination position and state,
+and one bucket action. The Host chooses the block postimage. Emptying water or
+lava into native air or scooping their full source is supported; water may
+also fill or drain a single native vanilla slab, preserving its other state.
+Double slabs, other solids, flowing pickups, dimension evaporation, tagged
+or stateful targets and unchanged cells are not handled by this operation.
+
+A refused compare changes neither participant. There is no overflow, callback,
+arbitrary block edit or additional publication. Any necessary flush of staged
+motion must persist only the already-funded preimage before this compare.
+The existing world journal owns both participants; native fluid ticks are
+seeded with the state transition before a successful receipt retires.
+An incompatible prior host must not be run against an outstanding receipt.
+
 ### Localized stack text (`moddedmc:stack_text` v1)
 
 `text_localization::require_stack_text()` supplies `resolve(stack, details)`.
@@ -9813,6 +9870,31 @@ An empty string clears a search filter. A pack screen with a `numberField`
 can use this same channel for a numeric setting. The mod owns validation,
 including the empty value and range, and must refresh the existing managed
 view in place to retain the player's cursor and keyboard focus.
+
+The v2 table adds `enable_catalogue_wheel(player, kind, inventory)` after the
+unchanged v1 prefix. The module must first declare the managed kind in its own
+startup registration using `register_catalogue_wheel(reg, kind)`. Opt in a
+particular open view only after registering its searchable item catalogue.
+On a negotiated companion, the neutral search screen may send a wheel mode,
+a slot number and its native menu revision, never an item, quantity or cost.
+The Host binds the request to the current open menu, displayed sample or
+physical inventory slot, cursor and sequence, then calls the existing
+catalogue action on the world tick. The callback receives a pickup with
+one of `MENU_CATALOGUE_WHEEL_FROM_INVENTORY`, `_TO_INVENTORY`, or
+`_TO_CURSOR` in `button`. The mod still decides and settles the exact transfer.
+A normal search, an older client/host, or a separate textured panel does not
+receive these requests. Old native click and search behavior is unchanged.
+
+V3 also supports Control/Command-click insertion on the registered catalogue's
+declared native results. Declare the kind with `register_catalogue_insert`,
+then select a nonempty subset of that current menu's ghost samples in
+`enable_catalogue_insert`. The protocol is negotiated independently from V2
+wheel input; a view can enroll in one of the two modes, not both. The Host
+rejects unregistered rows, a physical player slot, an empty or changed cursor,
+a stale revision, or a replaced screen. On the world tick the menu's existing
+callback receives `MENU_CATALOGUE_INSERT_ENTIRE` (left) or
+`MENU_CATALOGUE_INSERT_SINGLE` (right), and decides whether the real carried
+item can deposit. An unsuccessful insertion never asks the Host to extract.
 
 ### Managed crafting transfers (`moddedmc:managed_recipe_transfer` v1)
 
@@ -9847,6 +9929,11 @@ open companion presentation. The server admits valid UTF-8 input against the
 same viewer, opaque presentation token and increasing input sequence as the
 view's slot controls. The submission receives the server's original view
 context and runs outside the native menu lock.
+
+V2 adds `preview_available` and `attach_preview`. A negotiated field may submit a live
+draft to the current view; only the exact accepted draft is acknowledged to the client.
+The separate confirm slot must already be a registered control. Editing grants no
+confirmation, storage transfer or task creation. Old clients and hosts retain V1.
 
 ### Archived cell transitions (`moddedmc:archived_cell_transition` v1 and v2)
 

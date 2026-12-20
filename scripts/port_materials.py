@@ -3,6 +3,7 @@
 import fnmatch
 import math
 import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import port_blocks
@@ -23,6 +24,10 @@ def collect(release, blocks):
     checks = []
     for key, spec in sorted(blocks.items()):
         expected = dict(hardness=spec["hardness"], resistance=spec["resistance"], emission=spec.get("emission", 0))
+        if "map_color" in spec:
+            expected["map_color"] = port_blocks.color_ids()[spec["map_color"]]
+        elif "donor_map_color" in spec:
+            expected["map_color"] = spec["donor_map_color"]
         # A tag supplied by another archive can still add members. Only assert
         # absence if the release's own included tag graph could be read in full.
         expected.update({tag: key in ids for tag, (ids, complete) in mining.items() if complete or key in ids})
@@ -74,9 +79,10 @@ def commands(groups):
         x, y, z = position(index)
         if index < 256:
             steps.append(f"await-cmd 45 ^Test passed && execute if loaded {x} {y} {z}")
-        if "factory_strength" in check:
-            # A crop or a thin floor covering may break on the next update over air.
-            steps.append(f"cmd setblock {x} {y - 1} {z} minecraft:dirt")
+        # Factory-derived crop/thin-floor checks need dirt; ordinary probes keep
+        # main's stone support for default-state machine measurements.
+        floor = "dirt" if "factory_strength" in check else "stone"
+        steps.append(f"cmd setblock {x} {y-1} {z} minecraft:{floor}")
         steps.append(f"cmd setblock {x} {y} {z} {key}")
     replies = [f"^port_materials {i} " for i in range(len(groups))]
     # Allow lighting updates from the last placement to propagate.
@@ -94,10 +100,10 @@ def apply_results(log, groups):
         if reply == "missing":
             row["status"] = "missing block"
             continue
-        hardness, resistance, light, bits = reply.split()
-        observed = dict(hardness=float(hardness), resistance=float(resistance), emission=int(light))
+        hardness, resistance, light, bits, color = reply.split()
+        observed = dict(hardness=float(hardness), resistance=float(resistance), emission=int(light), map_color=int(color))
         if (not all(math.isfinite(v) for v in observed.values()) or not 0 <= observed["emission"] <= 15
-                or len(bits) != len(TAGS) or set(bits) - {"0", "1"}):
+                or not 0 <= observed["map_color"] <= 255 or len(bits) != len(TAGS) or set(bits) - {"0", "1"}):
             raise ValueError("invalid material measurement")
         observed.update({tag: bit == "1" for tag, bit in zip(TAGS, bits, strict=True)})
         changes = [k for k, v in row["expected"].items() if not math.isclose(v, observed[k], rel_tol=1e-6)]
@@ -108,21 +114,34 @@ def prepare(entries, directory, packages, patterns, sources, *, factory_strength
     reports, checks, matched = [], [], set()
     kinds = ("blocks", "factory_strength") if factory_strength else ("blocks",)
     indexed = port_native.analyze_many([e["jar"] for e in entries], kinds)
-    for report, release, data in port_probe.stage_releases(entries, directory, packages, PROBE, indexed):
+    staged = port_probe.stage_releases(entries, directory, packages, PROBE, indexed)
+    for source, (report, release, data) in zip(entries, staged, strict=True):
         blocks, skipped = data["blocks"]
-        extra, unresolved = data.get("factory_strength", ({}, {}))
+        rules = Path(source["port"]) / "material-rules.json"
+        if rules.is_file():
+            from port_registrate import material_specs
+            policy, _ = port_jar.decode(port_jar.safe_path(rules).read_bytes(), rules)
+            supplemental_materials = material_specs(source["jar"], policy, release.sha256)
+            blocks = dict(blocks)
+            for name, spec in supplemental_materials.items():
+                key = policy["namespace"] + ":" + name
+                if key in blocks:
+                    raise ValueError("duplicate native material owner: " + key)
+                blocks[key] = spec
+        factory_rows = {}
         if factory_strength:
+            factory_rows, unresolved = data.get("factory_strength", ({}, {}))
             report["factory_strength_review"] = unresolved
-            # Some Fabric IDs have no ordinary declaration. Count their review
-            # reasons once, without overriding any existing block diagnostics.
             skipped = unresolved | skipped
+        available = blocks.keys() | factory_rows.keys() if factory_strength else blocks
         ids = set()
         for pattern in patterns or ["*"]:
-            if found := fnmatch.filter(blocks.keys() | extra.keys(), pattern):
+            if found := fnmatch.filter(available, pattern):
                 matched.add(pattern)
                 ids.update(found)
-        rows = collect(release, {key: blocks[key] for key in ids & blocks.keys()})
-        rows.extend(extra[key] for key in sorted(ids & extra.keys()))
+        rows = collect(release, {key: blocks[key] for key in ids if key in blocks})
+        if factory_strength:
+            rows.extend(factory_rows[key] for key in sorted(ids & factory_rows.keys()))
         sources.append(SimpleNamespace(issues=release.issues,
                                        data={p: v for p, v in release.data.items() if "/tags/block/" in p}))
         reports.append(dict(report, checks=rows, review=skipped))

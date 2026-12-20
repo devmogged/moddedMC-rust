@@ -98,6 +98,9 @@ struct Session {
     world: usize,
     owner: String,
     opened: bool,
+    // A newer upgrade of the same type at another linked endpoint is not
+    // the one this player saw. Resynchronize before applying a stale click.
+    linked_upgrade: Option<Compound>,
     // Ordinary filters use the first picker. Hopper pull and push never share a sample.
     pickers: [TagPicker; 2],
     sample_slots: usize,
@@ -378,7 +381,10 @@ pub(crate) fn open_cooking_filter(
 
 pub(crate) fn open_from_tank(world: World<'_>, player: &Player<'_>, position: Pos) -> bool {
     (|| {
-        let (view, _, data) = tanks::upgrade_view(world, position)?;
+        let (view, _, data) = tanks::upgrade_view(world, position).or_else(|| {
+            tanks::menu::linked_upgrades(world, position)
+                .map(|(v, shell, _, data)| (v, shell, data))
+        })?;
         let upgrades = stack_upgrades::read_slots(&data, usize::from(view.upgrade_slots))?;
         let index = upgrades
             .iter()
@@ -396,6 +402,11 @@ pub(crate) fn open_from_tank(world: World<'_>, player: &Player<'_>, position: Po
 enum Backing {
     Inventory(Container, crate::inventory::Inventory),
     Tank(moddedmc_api::content::EntitySnapshot, Compound),
+    LinkedTank(
+        moddedmc_api::content::EntitySnapshot,
+        Box<crate::linked_storage::FluidView>,
+        Compound,
+    ),
 }
 
 impl Backing {
@@ -404,6 +415,13 @@ impl Backing {
             Self::Inventory(container, mut inventory) => {
                 stack_upgrades::write_slots(inventory.entity_data_mut(), upgrades);
                 container.commit(world, inventory)
+            }
+            Self::LinkedTank(saved, mut bank, mut data) => {
+                stack_upgrades::write_slots(&mut data, upgrades);
+                fastnbt::to_bytes(&data)
+                    .ok()
+                    .and_then(|data| bank.stage(data))
+                    .is_some_and(|after| bank.compare_shell(world, position, &saved, &after))
             }
             Self::Tank(saved, mut data) => {
                 stack_upgrades::write_slots(&mut data, upgrades);
@@ -495,8 +513,12 @@ fn kind(stack: Option<&Compound>) -> Kind {
 
 fn load(world: World<'_>, editor: Editor) -> Option<(Backing, Vec<Option<Compound>>)> {
     let (view, backing) = if editor.view.is_tank() {
-        let (view, saved, data) = tanks::upgrade_view(world, editor.view.position)?;
-        (view, Backing::Tank(saved, data))
+        if let Some((v, saved, data)) = tanks::upgrade_view(world, editor.view.position) {
+            (v, Backing::Tank(saved, data))
+        } else {
+            let (v, saved, bank, data) = tanks::menu::linked_upgrades(world, editor.view.position)?;
+            (v, Backing::LinkedTank(saved, Box::new(bank), data))
+        }
     } else {
         let container = Container::load(world, editor.view.position)?;
         let view = container.view(container.page(editor.view.page)?);
@@ -511,7 +533,9 @@ fn load(world: World<'_>, editor: Editor) -> Option<(Backing, Vec<Option<Compoun
             inventory.entity_data(),
             crate::upgrade_slots::count(container.storage, inventory.entity_data()),
         ),
-        Backing::Tank(_, data) => (data, usize::from(view.upgrade_slots)),
+        Backing::Tank(_, data) | Backing::LinkedTank(_, _, data) => {
+            (data, usize::from(view.upgrade_slots))
+        }
     };
     let upgrades = stack_upgrades::read_slots(data, slots)?;
     let upgrade = upgrades.get(usize::from(editor.upgrade))?.as_ref();
@@ -560,6 +584,12 @@ fn open(
         world: world.id(),
         owner: player.name().to_owned(),
         opened: false,
+        linked_upgrade: (editor.view.is_tank()
+            && world
+                .entity_snapshot(editor.view.position)
+                .is_some_and(|shell| crate::linked_storage::is_fluid_endpoint(&shell.nbt)))
+        .then(|| upgrade.cloned())
+        .flatten(),
         pickers: Default::default(),
         sample_slots: count,
         hopper_sample_slots: hopper(upgrade).map_or([0; 2], |hopper| {
@@ -972,6 +1002,9 @@ fn project(
     let upgrade = upgrades
         .get(usize::from(session.editor.upgrade))?
         .as_ref()?;
+    if session.linked_upgrade.is_some() {
+        session.linked_upgrade = Some(upgrade.clone());
+    }
     session.sample_slots = session.count(upgrade)?;
     if let Some(hopper) = hopper(Some(upgrade)) {
         session.hopper_sample_slots = session.hopper_counts(upgrade, hopper);
@@ -1061,6 +1094,7 @@ fn refresh_other_views(world: World<'_>, changed: Editor) {
 pub(crate) fn action(
     world: World<'_>,
     player: &Player<'_>,
+    actor: moddedmc_api::entities::Entity<'_>,
     tag: u64,
     inventory: u64,
 ) -> Option<()> {
@@ -1079,7 +1113,7 @@ pub(crate) fn action(
     let (backing, mut upgrades) = load(world, editor)?;
     let storage = match &backing {
         Backing::Inventory(container, _) => Some(container.storage),
-        Backing::Tank(..) => None,
+        Backing::Tank(..) | Backing::LinkedTank(..) => None,
     };
     match slot {
         RETURN => {
@@ -1093,6 +1127,9 @@ pub(crate) fn action(
                     crate::upgrade_menu::Kind::Cooking(cooking::kind_for_upgrade(upgrade)?),
                 )
                 .then_some(());
+            }
+            if matches!(&backing, Backing::LinkedTank(..)) {
+                return tanks::menu::open_linked(world, player, position);
             }
             let Backing::Inventory(container, _) = backing else {
                 return tanks::menu::open(world, player, position);
@@ -1116,6 +1153,18 @@ pub(crate) fn action(
         _ => {}
     }
     let current = upgrades.get(usize::from(editor.upgrade))?.as_ref()?;
+    let linked = matches!(&backing, Backing::LinkedTank(..));
+    if linked != session.linked_upgrade.is_some() {
+        return None;
+    }
+    if linked {
+        if !actor.may_build() || moddedmc_api::mobs::require().ok()?.game_mode(actor)? != 0 {
+            return None;
+        }
+        if session.linked_upgrade.as_ref() != Some(current) {
+            return project(world, session, &upgrades, || true);
+        }
+    }
     let count = session.count(current)?;
     let advanced = editor.advanced(current);
     let defaults = Compound::new();
@@ -1163,7 +1212,7 @@ pub(crate) fn action(
     if editor.kind == Kind::Alchemy {
         crate::alchemy::edit_rule(settings, count, slot, &cursor)?;
     } else if editor.kind == Kind::XpPump {
-        if xp_pump::manual(world, position, player, settings, slot).is_some() {
+        if xp_pump::manual(world, position, actor, settings, slot).is_some() {
             return Some(());
         }
         xp_pump::change(settings, slot)?;
@@ -1184,6 +1233,9 @@ pub(crate) fn action(
         backing.commit(world, position, upgrades.clone())
     })?;
     refresh_other_views(world, editor);
+    if linked && let Some((_, _, bank, _)) = tanks::menu::linked_upgrades(world, position) {
+        bank.refresh(world);
+    }
     if editor.cooking_filter().is_some() {
         cooking::changed(world, position);
         crate::upgrade_menu::refresh(world, position);

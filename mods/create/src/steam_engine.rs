@@ -302,7 +302,14 @@ impl Default for PoweredShaftData {
 
 impl PoweredShaftData {
     pub(crate) fn output(&self) -> (i32, f32) {
-        crate::fluids::boiler::shaft_output(self.engine_power, self.direction)
+        // The release reads the capacity of the saved engine block, not the
+        // attached shaft. A missing/unknown key cannot drive a cold shaft.
+        let capacity = if self.engine_type.as_deref() == Some(ID) {
+            crate::release_stress::STEAM_ENGINE_CAPACITY.value()
+        } else {
+            0.0
+        };
+        crate::fluids::boiler::shaft_output(self.engine_power, self.direction, capacity)
     }
 
     fn owner(&self, shaft: Pos) -> Option<Pos> {

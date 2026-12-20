@@ -1,0 +1,29 @@
+# Vesper is not a sunburning Phantom, but must still take ordinary fire damage.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd weather clear
+cmd time set noon
+cmd forceload add 1024 1024 1055 1039
+await-cmd 45 ^Test passed$ && execute if loaded 1038 216 1030
+cmd fill 1028 215 1027 1050 215 1037 minecraft:smooth_stone
+cmd fill 1028 216 1027 1050 319 1037 minecraft:air
+botstart delver
+await 25 \[bot\] joined as delver
+bot physics manual
+cmd gamemode survival delver
+cmd tp delver 1046.5 216 1035.5
+await 16 \[bot\] teleported to .*1046\.5.*1035\.5
+cmd summon alexscaves:vesper 1034.5 216 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sun_vesper"]}
+cmd summon minecraft:phantom 1038.5 216 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sun_phantom"]}
+await-cmd 16 data: [1-9][0-9]*s$ && data get entity @e[tag=sun_phantom,limit=1] Fire
+wait 6
+await-cmd 3 data: (?:0|-[1-9][0-9]*)s$ && data get entity @e[tag=sun_vesper,limit=1] Fire
+await-cmd 3 data: 16(?:\.0)?f$ && data get entity @e[tag=sun_vesper,limit=1] Health
+cmd damage @e[tag=sun_vesper,limit=1] 1 minecraft:on_fire
+await-cmd 4 data: 15(?:\.0)?f$ && data get entity @e[tag=sun_vesper,limit=1] Health
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

@@ -42,6 +42,7 @@ mod release_catalog;
 mod release_conditions;
 mod release_finishers;
 mod release_settings;
+mod release_tool_properties;
 mod shulkers;
 mod sort_order;
 mod stack_upgrades;
@@ -766,8 +767,7 @@ fn valid_menu(event: Validity<'_>) -> bool {
     if view.is_tank() {
         return view.menu_id() == event.inventory
             && view.reachable(&event.player)
-            && tanks::upgrade_view(event.world, view.position)
-                .is_some_and(|(current, ..)| current == view);
+            && tanks::menu::visible_view(event.world, view.position) == Some(view);
     }
     view.menu_id() == event.inventory
         && view.reachable(&event.player)

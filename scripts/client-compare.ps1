@@ -36,6 +36,25 @@ function CanonicalId($Value) {
     if ($Value -is [string] -and $inverse.ContainsKey($Value)) { return $inverse[$Value] }
     return $Value
 }
+function CanonicalResult($Value) {
+    if ($Value -is [array]) {
+        $items = [Collections.Generic.List[object]]::new()
+        foreach ($item in $Value) { $items.Add((CanonicalResult $item)) }
+        return ,($items.ToArray()) # Keep empty, singleton, and nested arrays as arrays.
+    }
+    if ($Value -is [pscustomobject]) {
+        $fields = [ordered]@{}
+        foreach ($field in $Value.PSObject.Properties) {
+            $fields.Add($field.Name, (CanonicalResult $field.Value))
+        }
+        return [pscustomobject]$fields
+    }
+    # The harness's reference id map rewrites exact string values, not object keys.
+    if ($Value -is [string] -and ($inverse.Keys -ccontains $Value)) {
+        return $inverse[$Value]
+    }
+    return $Value
+}
 function Read-Report([string]$Path) {
     $resolved = (Resolve-Path -LiteralPath $Path).Path
     $report = Get-Content -LiteralPath $resolved -Raw | ConvertFrom-Json
@@ -163,7 +182,7 @@ if ($native.status -ne 'PASS' -or $java.status -ne 'PASS') {
 if (@($native.steps).Count -ne @($java.steps).Count) { $errors += 'Step counts differ' }
 $expectedLines = @()
 for ($i=0; $i -lt $scenarioLines.Count; $i++) {
-    if ($scenarioLines[$i].Trim() -match '^(start|stop|restart|cmd|probe|expect|tick|client|client-step|live|freeze)(?:\s|$)') { $expectedLines += ($i+1) }
+    if ($scenarioLines[$i].Trim() -match '^(start|stop|restart|cmd|probe|expect|tick|bot|client|client-step|live|freeze)(?:\s|$)') { $expectedLines += ($i+1) }
 }
 if ((@($native.steps.line) -join ',') -ne ($expectedLines -join ',') -or (@($java.steps.line) -join ',') -ne ($expectedLines -join ',')) { $errors += 'Reports do not cover every executable scenario line exactly once' }
 $limit = [Math]::Min(@($native.steps).Count,@($java.steps).Count)
@@ -209,7 +228,9 @@ for ($i=0; $i -lt $limit; $i++) {
             $detail = @{subject=$a.result.observed_change;reference=$b.result.observed_change}
         }
         'assert_result' {
-            $same = (($a.result | ConvertTo-Json -Depth 20 -Compress) -ceq (CanonicalId $b.result | ConvertTo-Json -Depth 20 -Compress))
+            $left = ConvertTo-Json -InputObject $a.result -Depth 20 -Compress
+            $right = ConvertTo-Json -InputObject (CanonicalResult $b.result) -Depth 20 -Compress
+            $same = ($left -ceq $right)
             $detail = @{subject=$a.result;reference=$b.result}
         }
         'read_screen' {

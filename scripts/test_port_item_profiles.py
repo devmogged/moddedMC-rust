@@ -92,3 +92,103 @@ class DrinkProfileTest(unittest.TestCase):
             "sound": "minecraft:entity.generic.drink",
         })
         self.assertEqual(values[field][0]["minecraft:consumable"]["animation"], "eat")
+
+
+class RegisteredFireProperties(unittest.TestCase):
+    def test_deferred_callback_must_reach_the_same_properties_object(self):
+        props = "L" + profile.PROPS + ";"
+        op = "Ljava/util/function/UnaryOperator;"
+        klass = "test/Portable"
+        fn = ("LAMBDA","apply","()"+op,"VIRTUAL",profile.PROPS,"fireResistant","()"+props)
+        ctor = ("INVOKESPECIAL",klass,"<init>",f"({op}{props})V")
+        allocate = [("STATIC",),("NEW",klass),("DUP",),fn,profile.load(0),ctor,("ARETURN",)]
+        apply = ("INVOKEINTERFACE","java/util/function/UnaryOperator","apply","(Ljava/lang/Object;)Ljava/lang/Object;")
+        body = [("INSTANCE",),profile.load(0),profile.load(1),profile.load(2),("INT","1"),
+                ("INVOKEVIRTUAL",profile.PROPS,"stacksTo","(I)"+props),apply,("CHECKCAST",profile.PROPS),
+                ("INVOKESPECIAL",profile.ITEM,"<init>",f"({props})V"),("RETURN",)]
+        def check(factory, code):
+            return profile.applied_fire_operator({ctor[1:]:code},factory,props)
+        self.assertTrue(check(allocate, body))
+        for changed in [body[:6]+body[7:], [*body[:4],profile.load(2),*body[4:]],
+                        [*body[:4],("INVOKESTATIC","test/Other","replace",f"({props}){props}"),*body[4:]],
+                        [*body[:6],apply,("CHECKCAST","test/Other"),*body[8:]],
+                        [*body[:8],profile.load(2),*body[8:]]]:
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                check(allocate, changed)
+        for inserted in [[("POP",)], [("GETSTATIC","test/Flags","other",props)], [("IFEQ","2")]]:
+            with self.subTest(inserted=inserted), self.assertRaises(ValueError):
+                check(allocate[:3]+inserted+allocate[3:], body)
+
+    def test_fire_setter_is_on_the_literal_chain_not_a_label(self):
+        p = "L" + profile.PROPS + ";"
+        for name in ["fireResistant", "m_41486_"]:
+            self.assertEqual(profile.component_properties([("INVOKEVIRTUAL",profile.PROPS,name,"()"+p)],None),
+                             (None,True))
+        self.assertEqual(profile.component_properties([],None), (None,False))
+        with self.assertRaises(ValueError):
+            profile.component_properties([("INVOKESTATIC","named/netherite","fireResistant","()"+p)],None)
+
+
+class RegisteredToolProperties(unittest.TestCase):
+    def operation(self, name, arg):
+        p = profile.PROPS
+        return [("INT", str(arg)), ("INVOKEVIRTUAL", p, name, f"(I)L{p};")]
+
+    def test_default_only_uses_fresh_unspecified_durability(self):
+        first = self.operation("m_41499_", 5)
+        explicit = self.operation("m_41503_", 99)
+        self.assertEqual(profile.tool_properties(first, None), 5)
+        self.assertEqual(profile.tool_properties(first, 8), 8)
+        self.assertEqual(profile.tool_properties(first + explicit, None), 99)
+        self.assertEqual(profile.tool_properties(explicit + first, None), 99)
+
+    def test_never_truncates_or_flattens_a_computed_property(self):
+        for n in (0, -1, 65536, 2**31 - 1):
+            with self.assertRaises(ValueError):
+                profile.tool_properties(self.operation("durability", n), None)
+        for ops in ([("IFNULL", "12")], self.operation("stacksTo", 4),
+                    self.operation("unknown", 8),
+                    [("LOAD", "3"), *self.operation("durability", 8)[1:]]):
+            with self.assertRaises(ValueError):
+                profile.tool_properties(ops, None)
+
+
+class ForwardedToolConstructor(unittest.TestCase):
+    def test_durability_and_foil_have_distinct_parameter_sources(self):
+        p = profile.PROPS
+        tool = "example/Tool"
+        base = "example/NativeItem"
+        lam = ("LAMBDA", "apply", "()Ljava/util/function/Function;", "STATIC", "example/Registration",
+               "make", f"(L{p};)L{base};")
+        init = (tool, "<init>", f"(L{p};IZ)V")
+        foil = (tool, "isFoil", "(Lnet/minecraft/world/item/ItemStack;)Z")
+        # Same number in BOTH variants. The flag, not the amount, owns foil.
+        factory = [("STATIC",), ("NEW",tool), ("DUP",), profile.load(0), ("INT","32"), ("INT","0"),
+                   ("INVOKESPECIAL",*init), ("ARETURN",)]
+        constructor = [("INSTANCE",), profile.load(0), profile.load(1), profile.load(2),
+                       ("INVOKEVIRTUAL",p,"durability",f"(I)L{p};"),
+                       ("INVOKESPECIAL",base,"<init>",f"(L{p};)V"), profile.load(0), profile.load(3),
+                       ("PUTFIELD",tool,"shiny","Z"), ("RETURN",)]
+        methods = {lam[-3:]:factory, init:constructor,
+                   foil:[("INSTANCE",),profile.load(0),("GETFIELD",tool,"shiny","Z"),("IRETURN",)]}
+        self.assertEqual(profile.deferred_wear(methods,lam,base), (32,False))
+        factory[5] = ("INT","1")
+        self.assertEqual(profile.deferred_wear(methods,lam,base), (32,True))
+        methods[foil][2] = ("GETFIELD",tool,"different","Z")
+        with self.assertRaises(ValueError):
+            profile.deferred_wear(methods,lam,base)
+        methods[foil][2] = ("GETFIELD",tool,"shiny","Z")
+        constructor[3] = profile.load(3)
+        with self.assertRaises(ValueError):
+            profile.deferred_wear(methods,lam,base)
+
+
+class ConditionalToolRegistration(unittest.TestCase):
+    def test_skip_reenter_and_switch_into_a_factory(self):
+        code = [("STATIC",)] * 12
+        for pos, op in [(0, ("IFEQ","6")), (10, ("GOTO","0")), (1, ("TABLESWITCH","0","7","4"))]:
+            candidate = code.copy()
+            candidate[pos] = op
+            self.assertTrue(profile.conditional_registration(candidate, 3, 6))
+        code[7] = ("IFNE","11")
+        self.assertFalse(profile.conditional_registration(code, 3, 6))

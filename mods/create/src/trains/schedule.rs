@@ -209,8 +209,11 @@ impl Schedule {
         names: &HashMap<Selection, String>,
     ) -> Vec<super::display_data::Prediction> {
         use super::display_data::Prediction;
-        if !self.active() || train.graph(network).is_none() {
+        if !self.running() || train.derailed || train.graph(network).is_none() {
             return Vec::new();
+        }
+        if let Some(named) = &self.named {
+            return self.named_departures(named, train, runner, network, names);
         }
         let name = super::train_names::display_name(&train.name);
         let mut result = Vec::new();
@@ -262,11 +265,6 @@ impl Schedule {
         } else {
             remaining.saturating_add(i32::from(self.waiting))
         };
-        // Future named stops do not have a physical identity until their leg begins.
-        if self.named.is_some() {
-            add(destination, ticks, &self.title);
-            return result;
-        }
         let mut index = self.next;
         let mut arrival = ticks;
         let mut stop = destination;
@@ -298,6 +296,107 @@ impl Schedule {
             };
         }
         result
+    }
+
+    /// A future filter is a timetable label, not a physical route reservation.
+    /// Only the currently selected station may substitute its resolved name.
+    fn named_departures(
+        &self,
+        named: &NamedDestination,
+        train: &Train,
+        runner: Option<&ScheduleRunner>,
+        network: &RailwayData,
+        names: &HashMap<Selection, String>,
+    ) -> Vec<super::display_data::Prediction> {
+        let filters: Vec<_> = std::iter::once(named.filter.as_str())
+            .chain(named.following_filters.iter().map(String::as_str))
+            .collect();
+        let mut rows = Vec::new();
+        let train_name = super::train_names::display_name(&train.name);
+        let mut title = self.title.as_str();
+        let mut add = |entry: usize, station: &str, ticks: i32, title: &str| {
+            let title = if title.trim().is_empty() && filters.len() > 1 {
+                filters[(entry + 1) % filters.len()]
+                    .replace('*', "")
+                    .trim()
+                    .to_owned()
+            } else {
+                title.to_owned()
+            };
+            rows.push(super::display_data::Prediction {
+                train_id: train.id,
+                train_name: train_name.clone(),
+                ticks,
+                schedule_title: title,
+                destination: station.to_owned(),
+            });
+        };
+        let current = self.next;
+        if current >= filters.len() {
+            return rows;
+        }
+        // A timetable reports a present train only after that schedule's current
+        // destination has actually arrived, not because it was installed at a dock.
+        if named.arrived
+            && let Some(station) = train.dock().and_then(|stop| names.get(stop))
+        {
+            add(current, station, 0, title);
+        }
+        let learned = |i| {
+            self.transit_times
+                .get(i)
+                .copied()
+                .filter(|value| *value >= 0)
+        };
+        let mut elapsed = Some(if named.arrived {
+            0
+        } else {
+            i32::from(self.waiting)
+        });
+        for n in 0..filters.len() {
+            let raw = current + n;
+            if raw >= filters.len() && !self.cyclic {
+                break;
+            }
+            let i = raw % filters.len();
+            if n != 0 {
+                title = Instruction::upcoming_title(&self.instructions, i + 1, title);
+            }
+            if n > 0 || !named.arrived {
+                let known = if n == 0 {
+                    runner
+                        .and_then(|runner| {
+                            runner.estimated_ticks(train, network, learned(i).unwrap_or(-1))
+                        })
+                        .or_else(|| learned(i))
+                } else {
+                    learned(i)
+                };
+                elapsed = elapsed.zip(known).map(|(at, leg)| at.saturating_add(leg));
+                let dest = (n == 0)
+                    .then(|| named.destination.as_ref().and_then(|stop| names.get(stop)))
+                    .flatten()
+                    .map_or(filters[i], String::as_str);
+                add(i, dest, elapsed.unwrap_or(-1), title);
+            }
+            let Some(wait) = self.predicted_dwell(i + 1) else {
+                break;
+            };
+            elapsed = elapsed.map(|at| at.saturating_add(wait));
+        }
+        rows
+    }
+
+    fn predicted_dwell(&self, stop: usize) -> Option<i32> {
+        if let Some(group) = self.settings_at(stop) {
+            group.predicted_dwell()
+        } else if self.stop_waits.is_empty()
+            && let Some(group) = &self.condition
+        {
+            group.settings().predicted_dwell()
+        } else {
+            Some(i32::from(DEFAULT_WAIT))
+        }
     }
 
     fn occupied_price(&self, now: Option<i64>) -> u16 {
@@ -1307,7 +1406,6 @@ impl NamedRouteTraffic<'_, '_> {
         candidates: impl Iterator<Item = Selection>,
     ) -> Option<(Selection, Option<Route>)> {
         let graph = train.graph(network)?;
-        let wheel = train.end_wheel(true)?;
         let mut stations = Vec::new();
         for candidate in candidates.filter(|s| station::can_schedule(world, content, s)) {
             if train.dock() == Some(&candidate) {
@@ -1323,12 +1421,12 @@ impl NamedRouteTraffic<'_, '_> {
             a.target.cmp(&b.target).then_with(|| a.front.cmp(&b.front))
         });
         let targets: Vec<_> = stations.iter().map(|&(_, edge, at)| (edge, at)).collect();
-        let gauges = train.pathfinding_gauges();
-        let arrival = schedule_route::nearest(
+        let (arrival, backwards) = schedule_route::for_train(
+            world,
+            content,
+            train,
             graph,
-            wheel,
             &targets,
-            |edge| super::runtime::permits_pathfinding(content, &edge.material, gauges),
             train
                 .schedule
                 .as_ref()?
@@ -1345,7 +1443,7 @@ impl NamedRouteTraffic<'_, '_> {
             },
         )?;
         let (station, _, offset) = stations.swap_remove(arrival.dest);
-        Some((station, Some(Route::from_arrival(arrival, offset))))
+        Some((station, Some(Route::directed(arrival, offset, backwards))))
     }
 }
 
@@ -1460,6 +1558,57 @@ mod traffic_tests {
         assert_eq!(navigation_penalty(false, false, 0, None, Some(19.5)), 50);
         assert_eq!(navigation_penalty(false, false, 140, None, None), 57);
         assert_eq!(navigation_penalty(false, false, 40000, None, None), 1050);
+    }
+
+    #[test]
+    fn rear_wheel_follows_the_selected_edges_without_turning_the_carriage() {
+        let nodes = [(0., 0.), (10., 0.), (20., 0.), (30., 0.), (0., 1.)].map(|(x, z)| {
+            TrackNodeLocation::from_world("minecraft:overworld", Vec3 { x, y: 64., z }, 0)
+        });
+        let mut graph = TrackGraph::default();
+        for n in &nodes {
+            graph.create_node_if_absent(
+                n.clone(),
+                Vec3 {
+                    x: 0.,
+                    y: 1.,
+                    z: 0.,
+                },
+            );
+        }
+        for (a, b) in [(0, 1), (1, 2), (2, 3), (1, 4)] {
+            assert!(graph.connect_nodes_with_curve(&nodes[a], &nodes[b], "create:track", None));
+        }
+        let mut rear = TravellingPoint::new(graph.edge(&nodes[2], &nodes[3]).unwrap(), 4.);
+        let goal = graph.edge(&nodes[1], &nodes[0]).unwrap();
+        let arrival = schedule_route::nearest_from(
+            &graph,
+            rear.directed(&graph, true).unwrap(),
+            &[(goal, 4.)],
+            |_| true,
+            25,
+            &|_, _, _, _| 0.,
+        )
+        .unwrap();
+        assert_eq!(arrival.cost, 18.);
+        let route = Route::directed(arrival, 4., true);
+        assert_eq!(route.remaining(&graph, &rear), Some(18.));
+        assert_eq!(
+            rear.travel_until(
+                &graph,
+                -18.,
+                |edge, forward| {
+                    assert!(!forward);
+                    route.next(&graph, edge)
+                },
+                |_, _, _| None
+            ),
+            Some(-18.)
+        );
+        let (physical, offset) = rear.directed(&graph, false).unwrap();
+        assert_eq!((&physical.from, &physical.to), (&nodes[0], &nodes[1]));
+        assert_eq!(offset, 6.);
+        assert_eq!(route.remaining(&graph, &rear), Some(0.));
     }
 
     #[test]
@@ -1582,6 +1731,7 @@ mod traffic_tests {
 }
 
 struct Route {
+    backwards: bool,
     path: Vec<EdgeKey>,
     index: usize,
     destination: f64,
@@ -1591,7 +1741,12 @@ struct Route {
 
 impl Route {
     fn from_arrival(arrival: schedule_route::Arrival, destination: f64) -> Self {
+        Self::directed(arrival, destination, false)
+    }
+
+    fn directed(arrival: schedule_route::Arrival, destination: f64, backwards: bool) -> Self {
         Self {
+            backwards,
             path: arrival.path,
             destination,
             index: 0,
@@ -1643,29 +1798,39 @@ impl Route {
         &mut self,
         graph: &'a TrackGraph,
         wheel: &TravellingPoint,
-    ) -> Option<&'a TrackEdge> {
-        let edge = wheel.edge(graph)?;
+    ) -> Option<(&'a TrackEdge, f64)> {
+        let (edge, offset) = wheel.directed(graph, self.backwards)?;
         self.index += self.path[self.index..]
             .iter()
             .position(|(from, to)| edge.from == *from && edge.to == *to)?;
-        Some(edge)
+        Some((edge, offset))
     }
 
     fn next<'a>(&self, graph: &'a TrackGraph, current: &TrackEdge) -> Option<&'a TrackEdge> {
+        let (a, b) = if self.backwards {
+            (&current.to, &current.from)
+        } else {
+            (&current.from, &current.to)
+        };
         let index = self.path[self.index..]
             .iter()
-            .position(|(from, to)| current.from == *from && current.to == *to)?;
+            .position(|(from, to)| a == from && b == to)?;
         let (from, to) = self.path.get(self.index + index + 1)?;
-        graph.edge(from, to).filter(|edge| edge.train_can_enter())
+        let next = if self.backwards {
+            graph.edge(to, from)
+        } else {
+            graph.edge(from, to)
+        };
+        next.filter(|edge| edge.train_can_enter())
     }
 
     fn remaining(&self, graph: &TrackGraph, wheel: &TravellingPoint) -> Option<f64> {
-        let lead = wheel.edge(graph)?;
+        let (lead, offset) = wheel.directed(graph, self.backwards)?;
         let index = self.index
             + self.path[self.index..]
                 .iter()
                 .position(|(from, to)| *from == lead.from && *to == lead.to)?;
-        let mut distance = -wheel.offset();
+        let mut distance = -offset;
         for (i, (from, to)) in self.path[index..].iter().enumerate() {
             distance += if index + i + 1 == self.path.len() {
                 self.destination
@@ -1761,10 +1926,9 @@ pub(super) fn tick_dwell(
 
 impl ScheduleRunner {
     fn estimated_ticks(&self, train: &Train, network: &RailwayData, learned: i32) -> Option<i32> {
-        let distance = self
-            .route
-            .as_ref()?
-            .remaining(train.graph(network)?, train.end_wheel(true)?)?;
+        let route = self.route.as_ref()?;
+        let distance =
+            route.remaining(train.graph(network)?, train.end_wheel(!route.backwards)?)?;
         let top = fuel::speed_limit(train, false);
         let turn = fuel::speed_limit(train, true);
         let speed = (top * train.throttle).min((top + turn) / 2.0);
@@ -1783,7 +1947,11 @@ impl ScheduleRunner {
     }
 
     pub(super) fn speed(&self) -> f64 {
-        self.speed
+        if self.route.as_ref().is_some_and(|r| r.backwards) {
+            -self.speed
+        } else {
+            self.speed
+        }
     }
 
     pub(super) fn prepare_instruction(
@@ -2023,7 +2191,7 @@ impl ScheduleRunner {
                 .is_some_and(Schedule::clear_reservations);
             return (released, false);
         };
-        let Some(wheel) = train.end_wheel(true) else {
+        if train.end_wheel(true).is_none() {
             let released = train
                 .schedule
                 .as_mut()
@@ -2064,14 +2232,14 @@ impl ScheduleRunner {
                 }
                 return (released, false);
             }
-            let gauges = train.pathfinding_gauges();
             self.route = station_point(world, content, network, &destination).and_then(
                 |(edge, distance)| {
-                    let arrival = schedule_route::nearest(
+                    let (arrival, backwards) = schedule_route::for_train(
+                        world,
+                        content,
+                        train,
                         graph,
-                        wheel,
                         &[(edge, distance)],
-                        |edge| super::runtime::permits_pathfinding(content, &edge.material, gauges),
                         train.schedule.as_ref()?.occupied_price(parked.clock),
                         &|edge, a, b, remaining| {
                             parked.passage(
@@ -2084,7 +2252,7 @@ impl ScheduleRunner {
                             )
                         },
                     )?;
-                    Some(Route::from_arrival(arrival, distance))
+                    Some(Route::directed(arrival, distance, backwards))
                 },
             );
             if self.route.is_none() {
@@ -2106,11 +2274,24 @@ impl ScheduleRunner {
         let Some(route) = self.route.as_mut() else {
             return (false, false);
         };
+        if route.backwards && !train.staffed_cabs(world)[1] {
+            self.route = None;
+            self.speed = 0.0;
+            self.retry_at = time + RETRY_TICKS;
+            let released = train
+                .schedule
+                .as_mut()
+                .is_some_and(Schedule::clear_reservations);
+            return (released, false);
+        }
+        let Some(wheel) = train.end_wheel(!route.backwards) else {
+            return (false, false);
+        };
         if self.started_distance == 0.0 && train.dock().is_some() {
             self.started_distance = route.remaining(graph, wheel).unwrap_or(0.0);
         }
         self.transit_ticks = self.transit_ticks.saturating_add(1);
-        let Some(edge) = route.leading_edge(graph, wheel) else {
+        let Some((edge, wheel_offset)) = route.leading_edge(graph, wheel) else {
             self.route = None;
             self.speed = 0.0;
             let released = train
@@ -2125,7 +2306,7 @@ impl ScheduleRunner {
                 .enumerate()
                 .map_while(|(index, (from, to))| {
                     let edge = graph.edge(from, to)?;
-                    let start = if index == 0 { wheel.offset() } else { 0.0 };
+                    let start = if index == 0 { wheel_offset } else { 0.0 };
                     let end = if index + route.index + 1 == route.path.len() {
                         route.destination
                     } else {
@@ -2157,9 +2338,9 @@ impl ScheduleRunner {
         let Some((left, buffer, turn)) = route.distances(
             graph,
             edge,
-            wheel.offset(),
+            wheel_offset,
             &buffers,
-            train.buffer_room(true),
+            train.buffer_room(!route.backwards),
         ) else {
             self.route = None;
             self.speed = 0.0;
@@ -2200,26 +2381,14 @@ impl ScheduleRunner {
         .min(red)
         .min(buffer);
         let fuel_before = train.fuel_ticks;
-        let target = if stop <= braking {
-            0.0
-        } else {
-            fuel::burn(train, false);
-            let top = fuel::speed_limit(train, false) * train.throttle;
-            let turning = fuel::speed_limit(train, true).min(top);
-            if turn
-                <= fuel::braking_distance(
-                    train,
-                    (self.speed.powi(2) - turning.powi(2)).max(0.0).sqrt(),
-                )
-                || turn == 0.0
-            {
-                turning
-            } else {
-                top
-            }
-        };
-        let acceleration = fuel::acceleration(train, target > self.speed);
-        self.speed += (target - self.speed).clamp(-acceleration, acceleration);
+        self.speed = super::schedule_motion::advance(
+            train,
+            self.speed,
+            stop,
+            turn,
+            braking,
+            route.backwards,
+        );
         let fuel_changed = train.fuel_ticks != fuel_before;
         let step = self.speed.min(stop);
         let schedule = train.schedule.as_mut().expect("active schedule");
@@ -2267,13 +2436,14 @@ impl ScheduleRunner {
                 .reserved_signals = approach.reserve;
         }
         // Keep the timetable running even with no player loading the carriage's chunk.
-        let moved = train.advance(world, false, graph, step, 0.0, |edge, _| {
+        let signed_step = if route.backwards { -step } else { step };
+        let moved = train.advance(world, false, graph, signed_step, 0.0, |edge, _| {
             route.next(graph, edge)
         });
-        if moved.is_none_or(|moved| (step - moved).abs() > EPSILON) || step >= stop {
+        if moved.is_none_or(|moved| (signed_step - moved).abs() > EPSILON) || step >= stop {
             self.speed = 0.0;
         }
-        let changed = moved.is_some_and(|distance| distance > 0.0);
+        let changed = moved.is_some_and(|distance| distance != 0.0);
         (
             changed || released || fuel_changed || reserved || wait_changed,
             changed,

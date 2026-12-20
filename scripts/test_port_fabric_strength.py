@@ -188,11 +188,47 @@ class FabricStrength(JavaFixture):
         unresolved = {"demo:custom": "unknown constructor", "demo:dynamic": "unknown properties"}
         data = dict(blocks=({}, skipped), factory_strength=(checked, unresolved))
         staged = [({}, SimpleNamespace(issues={}, data={}), data)]
-        with patch("port_probe.stage_releases", return_value=staged), patch("port_materials.build"):
-            reports, _ = port_materials.prepare([], self.root, self.root, [], [], factory_strength=True)
+        entry = {"jar": self.root / "demo.jar", "port": self.root}
+        with (patch("port_native.analyze_many") as analyze,
+              patch("port_probe.stage_releases", return_value=staged), patch("port_materials.build")):
+            reports, _ = port_materials.prepare([entry], self.root, self.root, [], [], factory_strength=True)
+        analyze.assert_called_once_with([entry["jar"]], ("blocks", "factory_strength"))
         self.assertEqual(reports[0]["review"], {**skipped, "demo:dynamic": "unknown properties"})
         self.assertEqual(reports[0]["factory_strength_review"], unresolved)
         self.assertNotIn("demo:dynamic", skipped)
+
+    def test_provider_survives_default_and_opt_in_factory_probe(self):
+        entry = {"jar": self.root / "demo.jar", "port": self.root}
+        policy = {"namespace": "demo"}
+        (self.root / "material-rules.json").write_text(json.dumps(policy), encoding="utf-8")
+        release = SimpleNamespace(sha256="a" * 64, issues={}, data={})
+        factory = dict(path="demo:crop", factory_strength=True, expected={"hardness": 1.0})
+        data = {"blocks": ({"demo:ordinary": {"hardness": 2.0}}, {}),
+                "factory_strength": ({"demo:crop": factory}, {})}
+        with (patch("port_native.analyze_many") as analyze,
+              patch("port_probe.stage_releases", side_effect=lambda *args: [({}, release, data)]),
+              patch("port_registrate.material_specs", return_value={"machine": {"hardness": 3.0}}) as materials,
+              patch("port_materials.collect", side_effect=lambda _, blocks: [
+                  dict(path=key, expected=value) for key, value in sorted(blocks.items())]),
+              patch("port_materials.build", side_effect=lambda _, rows: [[row] for row in rows])):
+            ordinary, ordinary_groups = port_materials.prepare([entry], self.root, self.root, [], [])
+            analyze.assert_called_with([entry["jar"]], ("blocks",))
+            extended, extended_groups = port_materials.prepare(
+                [entry], self.root, self.root, [], [], factory_strength=True)
+            analyze.assert_called_with([entry["jar"]], ("blocks", "factory_strength"))
+            materials.assert_called_with(entry["jar"], policy, release.sha256)
+            self.assertEqual(materials.call_count, 2)
+            materials.return_value = {"ordinary": {"hardness": 9.0}}
+            with self.assertRaisesRegex(ValueError, "duplicate native material owner"):
+                port_materials.prepare([entry], self.root, self.root, [], [], factory_strength=True)
+        self.assertNotIn("factory_strength_review", ordinary[0])
+        self.assertEqual(extended[0]["factory_strength_review"], {})
+        self.assertEqual([row["path"] for row in ordinary[0]["checks"]], ["demo:machine", "demo:ordinary"])
+        self.assertEqual(extended[0]["checks"], ordinary[0]["checks"] + [factory])
+        self.assertEqual(sum(line.endswith("minecraft:stone") for line in port_materials.commands(ordinary_groups)), 2)
+        commands = port_materials.commands(extended_groups)
+        self.assertEqual(sum(line.endswith("minecraft:stone") for line in commands), 2)
+        self.assertEqual(sum(line.endswith("minecraft:dirt") for line in commands), 1)
 
     def test_version_pinned_before_any_jdk_read(self):
         path = self.root / "unsupported.jar"

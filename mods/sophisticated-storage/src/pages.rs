@@ -453,7 +453,7 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 return;
             }
             if filter_menu::is_editor(current_id) {
-                let _ = filter_menu::action(world, &player, tag, current_id);
+                let _ = filter_menu::action(world, &player, entity, tag, current_id);
                 return;
             }
             if entity.flags() & ENTITY_ALIVE == 0 || cursor.get(&player, menu, current_id).is_none()
@@ -462,8 +462,8 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             }
             if current_id % ID_STRIDE == TANK_PAGE {
                 let gauge_pos = unpack_position(tag ^ crate::tanks::menu::GAUGE_TAG);
-                if crate::tanks::upgrade_view(world, gauge_pos)
-                    .is_some_and(|(view, ..)| view.menu_id() == current_id)
+                if crate::tanks::menu::visible_view(world, gauge_pos)
+                    .is_some_and(|v| v.menu_id() == current_id)
                 {
                     if !quick {
                         let _ = crate::tanks::menu::exchange_cursor(
@@ -473,8 +473,8 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                     return;
                 }
                 let pos = unpack_position(tag);
-                if crate::tanks::upgrade_view(world, pos)
-                    .is_some_and(|(view, ..)| view.menu_id() == current_id)
+                if crate::tanks::menu::visible_view(world, pos)
+                    .is_some_and(|view| view.menu_id() == current_id)
                 {
                     filter_menu::open_from_tank(world, &player, pos);
                 }

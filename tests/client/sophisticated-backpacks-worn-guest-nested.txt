@@ -123,6 +123,197 @@ client-step 20 slot_click {"slot":47,"button":0}
 client-step 20 slot_click {"slot":0,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":3}
+# Open the marked child Anvil. Rename the actual guest's marked stack, show the result,
+# refuse payment at zero levels, then take the same result for one guest level.
+cmd item replace entity TestClient inventory.16 with sophisticatedbackpacks:anvil_upgrade[minecraft:custom_data={NestedTool:1}]
+cmd item replace entity TestClient inventory.17 with minecraft:stick[minecraft:custom_data={ChildTool:19}]
+cmd experience set TestClient 0 levels
+client-step 20 slot_click {"slot":49,"button":0}
+client-step 20 slot_click {"slot":70,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:anvil"}
+client-step 20 slot_click {"slot":10,"button":0}
+client-step 15 slot_click {"slot":71,"button":0}
+client-step 15 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client screen_click {"dx":-45,"dy":-90}
+client type_text {"text":"Child Trail"}
+client-step 15 screen_click {"dx":58,"dy":-90}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Nested Anvil"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/slots/2/properties/name","equals":"Child Trail"}
+client assert_result {"pointer":"/slots/6/properties/name","equals":"Cost: 1 level"}
+client screenshot {"name":"nested-anvil-name-and-result"}
+client-step 15 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stick"}
+cmd experience set TestClient 5 levels
+client-step 20 slot_click {"slot":2,"button":0}
+client-step 15 slot_click {"slot":60,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:15b,id:"minecraft:stick",count:1,components:{"minecraft:custom_name":"Child Trail","minecraft:custom_data":{ChildTool:19}}}] unless data entity Wearer Inventory[{id:"minecraft:stick"}]
+expect ^Test passed$
+cmd experience query TestClient levels
+expect TestClient has 4 experience levels
+cmd experience query Wearer levels
+expect Wearer has 0 experience levels
+client-step 20 slot_click {"slot":45,"button":0}
+client-step 15 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:anvil_upgrade",count:1,components:{"minecraft:custom_data":{NestedTool:1}}}]
+expect ^Test passed$
+client-step 20 slot_click {"slot":45,"button":0}
+cmd experience set TestClient 0 levels
+# The same real child can exchange its paid tool without exposing its parent as a result destination.
+cmd item replace entity TestClient inventory.19 with sophisticatedbackpacks:stonecutter_upgrade[minecraft:custom_data={NestedTool:2}]
+client-step 15 slot_click {"slot":49,"button":0}
+client-step 15 slot_click {"slot":73,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:stonecutter"}
+client-step 15 slot_click {"slot":10,"button":0}
+cmd item replace entity TestClient inventory.20 with minecraft:cut_sandstone
+client-step 15 slot_click {"slot":74,"button":0}
+client-step 15 slot_click {"slot":0,"button":0}
+client-step 15 slot_click {"slot":3,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:cut_sandstone_slab"}
+client-step 15 slot_click {"slot":2,"button":0}
+client-step 15 slot_click {"slot":63,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:18b,id:"minecraft:cut_sandstone_slab",count:2}] unless data entity Wearer Inventory[{id:"minecraft:cut_sandstone_slab"}]
+expect ^Test passed$
+client-step 15 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:stonecutter"}
+client-step 15 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{NestedTool:2}}}]
+expect ^Test passed$
+client-step 15 slot_click {"slot":45,"button":0}
+cmd item replace entity TestClient inventory.21 with sophisticatedbackpacks:smithing_upgrade[minecraft:custom_data={NestedTool:3}]
+client-step 15 slot_click {"slot":49,"button":0}
+client-step 15 slot_click {"slot":75,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:smithing_table"}
+client-step 15 slot_click {"slot":10,"button":0}
+cmd item replace entity TestClient inventory.22 with minecraft:netherite_upgrade_smithing_template
+cmd item replace entity TestClient inventory.23 with minecraft:diamond_boots[minecraft:custom_name="Child trail boots"]
+cmd item replace entity TestClient inventory.24 with minecraft:netherite_ingot
+client-step 15 slot_click {"slot":76,"button":0}
+client-step 15 slot_click {"slot":0,"button":0}
+client-step 15 slot_click {"slot":77,"button":0}
+client-step 15 slot_click {"slot":1,"button":0}
+client-step 15 slot_click {"slot":78,"button":0}
+client-step 15 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:netherite_boots"}
+client-step 15 slot_click {"slot":4,"button":0}
+client-step 15 slot_click {"slot":65,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:20b,id:"minecraft:netherite_boots",count:1,components:{"minecraft:custom_name":"Child trail boots"}}] unless data entity TestClient Inventory[{id:"minecraft:diamond_boots"}] unless data entity TestClient Inventory[{id:"minecraft:netherite_ingot"}] unless data entity TestClient Inventory[{id:"minecraft:netherite_upgrade_smithing_template"}]
+expect ^Test passed$
+client-step 15 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:smithing_table"}
+client-step 15 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:smithing_upgrade",count:1,components:{"minecraft:custom_data":{NestedTool:3}}}]
+expect ^Test passed$
+client-step 15 slot_click {"slot":45,"button":0}
+cmd item replace entity TestClient inventory.25 with sophisticatedbackpacks:crafting_upgrade[minecraft:custom_data={NestedTool:4}]
+client-step 15 slot_click {"slot":49,"button":0}
+client-step 15 slot_click {"slot":79,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:crafting_table"}
+client-step 15 slot_click {"slot":10,"button":0}
+cmd item replace entity TestClient inventory.26 with minecraft:birch_log
+client-step 15 slot_click {"slot":80,"button":0}
+client-step 15 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:birch_planks"}
+client-step 15 slot_click {"slot":13,"button":0}
+client-step 15 slot_click {"slot":67,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:22b,id:"minecraft:birch_planks",count:4}] unless data entity Wearer Inventory[{id:"minecraft:birch_planks"}]
+expect ^Test passed$
+client-step 15 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:crafting_table"}
+client-step 15 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:crafting_upgrade",count:1,components:{"minecraft:custom_data":{NestedTool:4}}}]
+expect ^Test passed$
+client-step 15 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/70/count","equals":0}
+client-step 15 slot_click {"slot":83,"button":0}
+client-step 15 slot_click {"slot":70,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/73/count","equals":0}
+client-step 15 slot_click {"slot":84,"button":0}
+client-step 15 slot_click {"slot":73,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/75/count","equals":0}
+client-step 15 slot_click {"slot":85,"button":0}
+client-step 15 slot_click {"slot":75,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/79/count","equals":0}
+client-step 15 slot_click {"slot":86,"button":0}
+client-step 15 slot_click {"slot":79,"button":0}
+cmd execute unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:anvil_upgrade",count:1,components:{"minecraft:custom_data":{NestedTool:1}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{NestedTool:2}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:smithing_upgrade",count:1,components:{"minecraft:custom_data":{NestedTool:3}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:crafting_upgrade",count:1,components:{"minecraft:custom_data":{NestedTool:4}}}]
+expect ^Test passed$
+# A guest works at the actual nested station. The two paid ingredients are not
+# taken out of the outer bag, and its wearer receives neither result nor XP.
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:smelting_upgrade[minecraft:custom_data={NestedCook:1}]
+cmd item replace entity TestClient hotbar.3 with minecraft:raw_gold
+cmd item replace entity TestClient hotbar.4 with minecraft:coal
+client-step 20 slot_click {"slot":49,"button":0}
+client-step 20 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:furnace"}
+client-step 20 slot_click {"slot":10,"button":0}
+client-step 15 slot_click {"slot":84,"button":0}
+client-step 15 slot_click {"slot":0,"button":0}
+client-step 15 slot_click {"slot":85,"button":0}
+client-step 15 slot_click {"slot":1,"button":0}
+tick 280
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client screenshot {"name":"nested-camp-furnace"}
+client-step 15 slot_click {"slot":2,"button":0}
+client-step 15 slot_click {"slot":86,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:1}] unless data entity TestClient Inventory[{id:"minecraft:raw_gold"}] unless data entity TestClient Inventory[{id:"minecraft:coal"}]
+expect ^Test passed$
+cmd experience query TestClient points
+expect TestClient has 1 experience points
+cmd experience query Wearer points
+expect Wearer has 0 experience points
+client-step 20 slot_click {"slot":45,"button":0}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{NestedCook:1}}}]
+expect ^Test passed$
+client-step 20 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+# Pay the child itself, then put the guest's own water through its actual Tank.
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={WornNested:54}]
+cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket
+client-step 20 slot_click {"slot":49,"button":0}
+client-step 20 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client-step 20 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client-step 15 slot_click {"slot":84,"button":0}
+client-step 20 slot_click {"slot":13,"button":0}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client screenshot {"name":"worn-nested-child-tank"}
+client-step 20 slot_click {"slot":84,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity Wearer Inventory[{id:"minecraft:bucket"}]
+expect ^Test passed$
 # Displacing the live root invalidates the child without undoing the paid four.
 bot Wearer inventory-click 6 left
 tick 8
@@ -157,5 +348,65 @@ bot Wearer expect slot 0 minecraft:diamond 3
 bot Wearer inventory-click 0 shift-left
 tick 8
 cmd execute if data entity Wearer Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{WornNested:51}}}]
+expect ^Test passed$
+cmd item replace entity Wearer hotbar.8 with minecraft:bucket
+bot Wearer inventory-click 49 left
+tick 10
+bot Wearer expect slot 10 minecraft:bucket 1
+bot Wearer inventory-click 10 left
+tick 10
+bot Wearer expect slot 13 minecraft:glass_bottle 1
+bot Wearer inventory-click 89 left
+tick 8
+bot Wearer expect cursor minecraft:bucket 1
+bot Wearer inventory-click 13 left
+tick 15
+bot Wearer expect cursor minecraft:air 0
+cmd clear Wearer minecraft:water_bucket 0
+expect ^Found 1 matching item
+# After restart the wearer removes the real paid child Tank, then installs a
+# marked Blast Furnace on the same child and collects the paid iron result.
+bot Wearer inventory-click 45 left
+tick 12
+bot Wearer expect slot 10 minecraft:bucket 1
+bot Wearer inventory-click 0 shift-left
+tick 12
+cmd execute if data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade",count:1,components:{"minecraft:custom_data":{WornNested:54}}}]
+expect ^Test passed$
+cmd item replace entity Wearer hotbar.2 with sophisticatedbackpacks:blasting_upgrade[minecraft:custom_data={NestedCook:3}]
+cmd item replace entity Wearer hotbar.3 with minecraft:raw_iron
+cmd item replace entity Wearer hotbar.4 with minecraft:coal
+bot Wearer inventory-click 83 shift-left
+tick 12
+bot Wearer expect slot 10 minecraft:blast_furnace 1
+bot Wearer inventory-click 10 left
+tick 12
+bot Wearer expect slot 10 minecraft:air 0
+bot Wearer expect slot 84 minecraft:raw_iron 1
+bot Wearer inventory-click 84 left
+tick 12
+bot Wearer expect cursor minecraft:raw_iron 1
+bot Wearer inventory-click 0 left
+tick 12
+bot Wearer expect slot 0 minecraft:raw_iron 1
+bot Wearer inventory-click 85 left
+tick 12
+bot Wearer expect cursor minecraft:coal 1
+bot Wearer inventory-click 1 left
+tick 250
+bot Wearer expect slot 2 minecraft:iron_ingot 1
+bot Wearer inventory-click 2 left
+tick 12
+bot Wearer expect cursor minecraft:iron_ingot 1
+bot Wearer inventory-click 84 left
+tick 12
+cmd execute if data entity Wearer Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1}] unless data entity Wearer Inventory[{id:"minecraft:raw_iron"}] unless data entity Wearer Inventory[{id:"minecraft:coal"}]
+expect ^Test passed$
+bot Wearer inventory-click 45 left
+tick 12
+bot Wearer expect slot 10 minecraft:blast_furnace 1
+bot Wearer inventory-click 0 shift-left
+tick 12
+cmd execute if data entity Wearer Inventory[{id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{NestedCook:3}}}]
 expect ^Test passed$
 stop

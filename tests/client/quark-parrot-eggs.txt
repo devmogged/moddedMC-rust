@@ -1,0 +1,50 @@
+# Stock Java air-use and the green variant, with a fresh connection after save.
+seed 42
+area -8 148 -8 8 164 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd fill -8 150 -8 8 164 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":20}
+client wait_chunks
+# Expose the vanilla display ancestors, never grant the Quark goal under test.
+cmd advancement grant TestClient until minecraft:husbandry/breed_an_animal
+cmd execute if entity @a[name=TestClient,advancements={quark:content/throw_parrot_egg=false}]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with quark:egg_parrot_green 2
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"minecraft:entity.egg.throw","since_tick":0}
+client assert_particle {"id":"minecraft:item","since_tick":0,"item_stack":{"item":"minecraft:paper","model":"quark:egg_parrot_green","count":1,"name":"Green Parrot Egg","sprite":"quark:item/egg_parrot_green"}}
+cmd clear TestClient quark:egg_parrot_green 0
+expect Found 1 matching item
+cmd execute if entity @e[type=minecraft:parrot,nbt={Variant:2}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @a[name=TestClient,advancements={quark:content/throw_parrot_egg=true}]
+expect ^Test passed
+client assert_chat {"text":"Just the Parrots"}
+client screenshot {"name":"green-parrot-hatched"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd clear TestClient quark:egg_parrot_green 0
+expect Found 1 matching item
+cmd execute if entity @e[type=minecraft:parrot,nbt={Variant:2}]
+expect ^Test passed\. Count: 1$
+client open_screen {"screen":"advancements","tab":"minecraft:husbandry/root"}
+client read_screen {"advancement":"quark:content/throw_parrot_egg"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client wait_ticks {"ticks":10}
+client screenshot {"name":"just-the-parrots-advancement"}
+client assert_no_render_errors
+stop

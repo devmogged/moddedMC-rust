@@ -1,0 +1,24 @@
+# Disabled Quark module removes all five items; ordinary eggs remain available.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-parrot-eggs/disabled.json quark/parrot-eggs.json
+start
+expect loaded quark
+botstart tester
+await 30 \[bot\] joined as tester
+cmd give tester quark:egg_parrot_red_blue
+await 5 Unknown item
+cmd give tester quark:egg_parrot_blue
+await 5 Unknown item
+cmd give tester quark:egg_parrot_green
+await 5 Unknown item
+cmd give tester quark:egg_parrot_yellow_blue
+await 5 Unknown item
+cmd give tester quark:egg_parrot_gray
+await 5 Unknown item
+cmd advancement grant tester only quark:content/throw_parrot_egg
+await 5 Unknown advancement
+cmd give tester minecraft:egg
+await-cmd 6 ^Found 1 matching item && clear tester minecraft:egg 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

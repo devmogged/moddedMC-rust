@@ -210,23 +210,29 @@ impl Kind {
     fn drive(self, active: bool, rpm: i32) -> Option<Drive> {
         let cfg = crate::config::get();
         match self {
-            Self::Motor { facing, .. } => Some(Drive::generator(
-                axis(facing),
-                1 << facing,
-                if !active {
-                    0.0
-                } else if facing % 2 == 1 {
-                    rpm as f32
-                } else {
-                    -(rpm as f32)
-                },
-                crate::release_stress::electric_motor_capacity(cfg),
-            )),
-            Self::Alternator { facing } => Some(Drive::consumer(
-                axis(facing),
-                3 << (facing & !1),
-                crate::release_stress::alternator_impact(cfg),
-            )),
+            Self::Motor { facing, .. } => {
+                let (axis, mask) = crate::release_stress::ELECTRIC_MOTOR_SHAFT[usize::from(facing)];
+                Some(Drive::generator(
+                    axis,
+                    mask,
+                    if !active {
+                        0.0
+                    } else if facing % 2 == 1 {
+                        rpm as f32
+                    } else {
+                        -(rpm as f32)
+                    },
+                    crate::release_stress::electric_motor_capacity(cfg),
+                ))
+            }
+            Self::Alternator { facing } => {
+                let (axis, mask) = crate::release_stress::ALTERNATOR_SHAFT[usize::from(facing)];
+                Some(Drive::consumer(
+                    axis,
+                    mask,
+                    crate::release_stress::impact(ALTERNATOR, cfg),
+                ))
+            }
             Self::Creative | Self::Pump { .. } | Self::Servo { .. } => None,
         }
     }
@@ -672,7 +678,7 @@ pub(crate) fn power_readout(world: World<'_>, pos: Pos) -> Option<PowerReadout> 
         Kind::Alternator { .. } => {
             let reading = KINETICS.get()?.read(world, pos)?;
             Some(PowerReadout::Alternator {
-                impact: crate::release_stress::alternator_impact(cfg)
+                impact: crate::release_stress::impact(ALTERNATOR, cfg)
                     * reading.theoretical_rpm.abs(),
                 rate: alternator_production(
                     reading.rpm as i32,
@@ -977,15 +983,6 @@ fn register_pump(content: &Content, registry: &mut Registry<'_>) -> Result<(), R
             states: &states,
         },
         Some(placement),
-    )?;
-    content.set_block_material(
-        registry,
-        PUMP,
-        &content::BlockMaterial {
-            template: "minecraft:gold_block",
-            hardness: None,
-            map_color: None,
-        },
     )
 }
 

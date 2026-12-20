@@ -226,6 +226,7 @@ pub enum WorldExtension {
     LocalSnow,
     RingBell,
     EntityTicking,
+    StateLightEmission,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -471,6 +472,10 @@ impl WorldExtension {
             Self::LocalSnow => (
                 std::mem::offset_of!(abi::BlockWorldV1, snowing_at),
                 "moddedmc:block_world.snowing_at",
+            ),
+            Self::StateLightEmission => (
+                std::mem::offset_of!(abi::BlockWorldV1, state_light_emission),
+                "moddedmc:block_world.state_light_emission",
             ),
             Self::EntityTicking => (
                 std::mem::offset_of!(abi::BlockWorldV1, entity_ticking),
@@ -1839,6 +1844,17 @@ impl Content {
         // SAFETY: the selector is borrowed only for this call.
         let state = unsafe { ((&raw const (*self.0.ptr).state).read())(s(selector)) };
         (state != UNLOADED_STATE).then_some(state)
+    }
+
+    /// Vanilla block-state emission, not the light received from surrounding blocks or sky.
+    /// Unrecognized ids and older Hosts return None; registered dark states return Some(0).
+    pub fn state_light_emission(self, state: u32) -> Option<u8> {
+        if !WorldExtension::StateLightEmission.available(self.1) {
+            return None;
+        }
+        // SAFETY: the size check covers the appended function; the logical id is by value.
+        let level = unsafe { ((&raw const (*self.1.ptr).state_light_emission).read())(state) };
+        u8::try_from(level).ok().filter(|level| *level <= 15)
     }
 
     /// The state's full selector with every property, the reverse of [`Content::state`].

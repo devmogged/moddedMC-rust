@@ -49,6 +49,18 @@ test('Java source and wrapper changes select the client check', () => {
   assert.deepEqual(classify(['companion/build.gradle', 'tests/unknown.txt']), all);
 });
 
+test('host resource-pack modules select the gated headless Java check without expanding unrelated paths', () => {
+  const pack = 'engine/moddedmc-host/src/content_pack';
+  const engineAndClient = { ...engine, client_java: true };
+  for (const name of ['download.rs', 'archive.rs', 'snapshot.rs']) {
+    assert.deepEqual(classify([`${pack}/${name}`]), engineAndClient, name);
+  }
+  // Preserve the exact archive-plus-snapshot file set from PR #3412 as a separate case.
+  assert.deepEqual(classify([`${pack}/archive.rs`, `${pack}/snapshot.rs`]), engineAndClient);
+  assert.deepEqual(classify([`${pack}_backup.rs`, `${pack}aging/writer.rs`]), engine);
+  assert.deepEqual(classify([`${pack}/README.md`]), none);
+});
+
 test('unknown paths retain native checks without enabling Java', () => {
   for (const path of ['Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml', 'tests/unknown.txt', '.gitmodules']) {
     assert.deepEqual(classify([path]), native, path);

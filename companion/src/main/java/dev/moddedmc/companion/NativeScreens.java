@@ -93,7 +93,11 @@ final class NativeScreens {
         }
     }
 
-    record Message(int menu, long token, Layout layout, State state, String input, int limit) {}
+    record Message(int menu, long token, Layout layout, State state, String input, int limit, Integer live_confirm) {
+        Message(int menu, long token, Layout layout, State state, String input, int limit) {
+            this(menu, token, layout, state, input, limit, null);
+        }
+    }
 
     static Message decode(byte[] bytes) {
         if (bytes.length < 3 || bytes.length > MAX || bytes[0] != VERSION
@@ -121,6 +125,10 @@ final class NativeScreens {
             if (Companion.negotiated()) {
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 0})));
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 7})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 11})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 14})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 17})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 21})));
             }
         });
         ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> receive(context.client(), packet.bytes));
@@ -128,6 +136,32 @@ final class NativeScreens {
 
     private static void receive(Minecraft client, byte[] bytes) {
         if (!Companion.negotiated() || client.player == null) return;
+        if (bytes.length == 16 && bytes[0] == VERSION && bytes[1] == 22) {
+            var data = ByteBuffer.wrap(bytes);
+            if (client.gui.screen() instanceof NativeInventoryScreen screen && screen.getMenu() == client.player.containerMenu
+                    && screen.getMenu().containerId == Byte.toUnsignedInt(bytes[2])) {
+                screen.acknowledgeDraft(data.getLong(3), data.getInt(11), bytes[15] == 1);
+            }
+            return;
+        }
+        if (bytes.length == 35 && bytes[0] == VERSION && bytes[1] == 20) {
+            if (client.gui.screen() instanceof SearchScreen screen && screen.getMenu() == client.player.containerMenu
+                    && screen.getMenu().containerId == Byte.toUnsignedInt(bytes[2])) {
+                var data = ByteBuffer.wrap(bytes);
+                screen.enableResultPreview(data.getLong(3), data.getLong(11), data.getLong(19), data.getLong(27));
+            }
+            return;
+        }
+        if (bytes.length == 27 && bytes[0] == VERSION && (bytes[1] == 12 || bytes[1] == 15 || bytes[1] == 18)) {
+            if (client.gui.screen() instanceof SearchScreen screen && screen.getMenu() == client.player.containerMenu
+                    && screen.getMenu().containerId == Byte.toUnsignedInt(bytes[2])) {
+                var data = ByteBuffer.wrap(bytes);
+                if (bytes[1] == 12) screen.enableWheel(data.getLong(3), data.getLong(11), data.getLong(19));
+                else if (bytes[1] == 18) screen.enablePreview(data.getLong(3), data.getLong(11), data.getLong(19));
+                else screen.enableInsert(data.getLong(3), data.getLong(11), data.getLong(19));
+            }
+            return;
+        }
         if (bytes.length == 10 && bytes[0] == VERSION && bytes[1] == 10) {
             CatalogueScreen.restore(client, ByteBuffer.wrap(bytes).getLong(2));
             return;
@@ -199,6 +233,14 @@ final class NativeScreens {
         if (connection == null || !Companion.negotiated()) return;
         byte[] bytes = ByteBuffer.allocate(15).put((byte) VERSION).put((byte) 2)
                 .putLong(token).putInt(sequence).put((byte) slot).array();
+        connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));
+    }
+
+    static void modifiedInput(int opcode, long token, int sequence, int revision, int slot, int mode) {
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection == null || !Companion.negotiated()) return;
+        byte[] bytes = ByteBuffer.allocate(20).put((byte) VERSION).put((byte) opcode)
+                .putLong(token).putInt(sequence).putInt(revision).put((byte) slot).put((byte) mode).array();
         connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));
     }
 

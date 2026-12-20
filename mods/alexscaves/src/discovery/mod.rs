@@ -80,6 +80,18 @@ static CONFIG: LazyLock<Config> = LazyLock::new(|| {
     }
 });
 
+pub(crate) fn integer_setting(setting: release::StartupScalar<i32>) -> i32 {
+    match setting.read(&CONFIG.root) {
+        Ok(value) => value,
+        Err(key) => {
+            moddedmc_api::warn(&format!(
+                "Invalid startup setting {key}; using its release default"
+            ));
+            setting.default
+        }
+    }
+}
+
 const CODEX: &str = "alexscaves:cave_codex";
 const MAX_JOBS: usize = 64;
 const JOBS_PER_TICK: usize = 2;

@@ -1,0 +1,138 @@
+# Real Survival pays for a higher Tank capacity and gets the marked upgrade back only after draining.
+properties save-player-data=true
+config-file ../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+seed 20261219
+area 1 71 1 16 82 16
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add 0 0 15 15
+cmd fill 1 62 1 15 74 15 minecraft:smooth_stone
+cmd fill 1 75 1 15 81 15 minecraft:air
+cmd fill 7 76 10 11 76 12 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank 2
+client hotbar_select {"slot":0}
+client camera {"pos":[8.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[8.5,74.999,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 8 75 8 sophisticatedstorage:tank
+expect Test passed
+client camera {"pos":[10.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[10.5,74.999,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 10 75 8 sophisticatedstorage:tank unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}]
+expect Test passed
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,75.5,8.1]}
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:stack_upgrade_tier_1[minecraft:custom_name="River reserve",minecraft:custom_data={CampReservoir:17}]
+cmd gamemode adventure TestClient
+client hotbar_select {"slot":1}
+client-step 24 use {"ticks":1}
+cmd execute unless data block 8 75 8 UpgradeItems[] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:stack_upgrade_tier_1"}]
+expect ^Test passed$
+cmd gamemode survival TestClient
+client hotbar_select {"slot":1}
+client-step 24 use {"ticks":1}
+cmd execute if data block 8 75 8 UpgradeItems[{id:"sophisticatedstorage:stack_upgrade_tier_1"}] unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket
+client hotbar_select {"slot":2}
+client-step 24 use {"ticks":1}
+cmd execute if data block 8 75 8 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket
+client hotbar_select {"slot":3}
+client-step 24 use {"ticks":1}
+cmd execute if data block 8 75 8 {tankFluid:{id:"minecraft:water",amount:2000}} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.4 with minecraft:water_bucket
+client hotbar_select {"slot":4}
+client-step 24 use {"ticks":1}
+cmd execute if data block 8 75 8 {tankFluid:{id:"minecraft:water",amount:3000}} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.5 with minecraft:water_bucket
+client hotbar_select {"slot":5}
+client-step 24 use {"ticks":1}
+cmd execute if data block 8 75 8 {tankFluid:{id:"minecraft:water",amount:4000}} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket"}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"4000 / 6000 mB minecraft:water"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"River reserve"}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd item replace entity TestClient hotbar.7 with sophisticatedcore:ender_linker
+client hotbar_select {"slot":7}
+client-step 24 use {"ticks":1}
+cmd execute if data block 8 75 8 tankFluid.Group unless data block 8 75 8 tankFluid.amount unless data block 8 75 8 UpgradeItems[]
+expect ^Test passed$
+client camera {"pos":[10.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[10.5,75.5,8.1]}
+client hotbar_select {"slot":7}
+client-step 24 use {"ticks":1}
+cmd execute if data block 10 75 8 tankFluid.Member unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[10.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[10.5,75.5,8.1]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"4000 / 6000 mB minecraft:water"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"River reserve"}
+client screenshot {"name":"remote-capacity-upgrade"}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client hotbar_select {"slot":5}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket"}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"3000 / 6000 mB minecraft:water"}
+client-step 24 slot_click {"slot":0,"button":0}
+client-step 20 slot_click {"slot":46,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_name":"River reserve","minecraft:custom_data":{CampReservoir:17}}}]
+expect ^Test passed$
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,75.5,8.1]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"3000 / 3000 mB minecraft:water"}
+client close_screen
+client hotbar_select {"slot":4}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}]
+expect ^Test passed$
+client hotbar_select {"slot":3}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}]
+expect ^Test passed$
+client hotbar_select {"slot":2}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}]
+expect ^Test passed$
+cmd clear TestClient minecraft:water_bucket 0
+expect Found 4 matching
+cmd clear TestClient sophisticatedstorage:stack_upgrade_tier_1 0
+expect Found 1 matching
+client assert_no_render_errors
+client disconnect
+stop

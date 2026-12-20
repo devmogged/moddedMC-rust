@@ -32,6 +32,8 @@ wait 0.4
 bot inventory-click 0 left
 await-cmd 8 following block data: 130L$ && data get block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[0].amount
 await-cmd 8 following block data: 10L$ && data get block 1025 100 1025 stored
+# The server has committed; the separate client still needs its cursor packet.
+wait 0.4
 bot expect cursor minecraft:diamond 64
 bot inventory-click 82 left
 wait 0.4
@@ -41,6 +43,7 @@ await-cmd 8 ^Test passed$ && execute if data entity tester {Inventory:[{Slot:0b,
 bot expect cursor minecraft:air 0
 bot inventory-click 0 left
 await-cmd 8 following block data: 0L$ && data get block 1025 100 1025 stored
+wait 0.4
 bot expect cursor minecraft:diamond 64
 bot expect slot 0 minecraft:air 0
 await-cmd 8 following block data: 2L$ && data get block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[0].amount

@@ -533,8 +533,8 @@ class ReadRegistrations {
             }
             return;
         }
-        if (mode.equals("--tables") || mode.equals("--settings")) {
-            tables(model, owner, mode.equals("--settings"), privateMembers);
+        if (mode.equals("--tables") || mode.equals("--device-slots") || mode.equals("--settings")) {
+            tables(model, owner, mode.equals("--settings"), privateMembers, mode.equals("--device-slots"));
             return;
         }
         if (mode.equals("--factory-receivers")) {
@@ -788,7 +788,7 @@ class ReadRegistrations {
     // A separate index for finite registry tables. Never expose branches as
     // straight-line facts to the ordinary constructor readers.
     static void tables(java.lang.classfile.ClassModel model, String owner, boolean settings,
-                       boolean privateMembers) throws IOException {
+                       boolean privateMembers, boolean intArrays) throws IOException {
         var info = new StringBuilder(owner).append("\t<type>\t")
                 .append(model.superclass().map(t -> symbol(t.asInternalName())).orElse("?"));
         for (var type : model.interfaces()) info.append("\tIMPLEMENTS ").append(symbol(type.asInternalName()));
@@ -805,10 +805,16 @@ class ReadRegistrations {
         }
         emitGoal(info);
         var fields = new StringBuilder(owner).append("\t<fields>\t-");
+        var mutableProps = new StringBuilder();
         boolean stringLists = false;
         for (var field : model.fields()) {
             boolean isStatic = field.flags().has(java.lang.reflect.AccessFlag.STATIC);
             boolean isFinal = field.flags().has(java.lang.reflect.AccessFlag.FINAL);
+            if (!isFinal && field.fieldType().stringValue().startsWith("Lnet/minecraft/world/level/block/state/properties/")) {
+                mutableProps.append("\tMUTABLE ").append(symbol(field.fieldName().stringValue())).append(' ')
+                        .append(symbol(field.fieldType().stringValue()));
+                if (mutableProps.length() > 4 * 1024 * 1024) throw new IOException("Oversized state property table");
+            }
             if (!isFinal && (!settings || isStatic)) continue;
             fields.append(isStatic ? "\tSTATIC " : isFinal ? "\tINSTANCE " : "\tMUTABLE ")
                     .append(symbol(field.fieldName().stringValue())).append(' ')
@@ -821,6 +827,7 @@ class ReadRegistrations {
             if (fields.length() > 4 * 1024 * 1024) throw new IOException("Oversized registry field table");
         }
         emitGoal(fields);
+        if (!mutableProps.isEmpty()) emitGoal(new StringBuilder(owner).append("\t<mutable-properties>\t-").append(mutableProps));
         if (settings) settingWrites(model, owner, false);
         for (var method : model.methods()) {
             String name = symbol(method.methodName().stringValue());
@@ -834,7 +841,7 @@ class ReadRegistrations {
             if (settings && !name.equals("<init>") && !(method.flags().has(java.lang.reflect.AccessFlag.STATIC)
                     && (type.contains("$Builder;Ljava/lang/String;Ljava/lang/String;")
                     || (stringLists && type.equals("()Ljava/util/List;"))))) continue;
-            tableMethod(owner, method, name, type, settings);
+            tableMethod(owner, method, name, type, settings, intArrays);
         }
     }
 
@@ -845,6 +852,11 @@ class ReadRegistrations {
 
     static void tableMethod(String owner, java.lang.classfile.MethodModel method, String name,
                             String type, boolean settings) throws IOException {
+        tableMethod(owner, method, name, type, settings, false);
+    }
+
+    static void tableMethod(String owner, java.lang.classfile.MethodModel method, String name,
+                            String type, boolean settings, boolean intArrays) throws IOException {
         var row = new StringBuilder(owner).append('\t').append(name).append('\t').append(type);
         if (method.code().isEmpty() || !method.code().get().exceptionHandlers().isEmpty()) {
             emitGoal(row.append("\t?"));
@@ -872,6 +884,8 @@ class ReadRegistrations {
                 case java.lang.classfile.instruction.TypeCheckInstruction t when settings
                         && t.opcode() == java.lang.classfile.Opcode.INSTANCEOF ->
                         "INSTANCEOF " + symbol(t.type().asInternalName());
+                case java.lang.classfile.instruction.NewPrimitiveArrayInstruction a
+                        when intArrays && a.typeKind() == java.lang.classfile.TypeKind.INT -> "INT_ARRAY";
                 case NewReferenceArrayInstruction a -> "ARRAY " + symbol(a.componentType().asInternalName());
                 // Keep display-label concatenation distinct from a computed key or default.
                 case InvokeDynamicInstruction d when settings

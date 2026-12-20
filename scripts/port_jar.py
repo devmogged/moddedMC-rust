@@ -37,7 +37,20 @@ VANILLA_RECIPES = {
     )
 } | set(STATIONS)
 CONDITIONS = {"conditions", "neoforge:conditions", "forge:conditions", "fabric:load_conditions"}
+LOAD_CONDITION_KEY = re.compile(r"[a-z0-9_.-]+:load_conditions")
 RESERVED = re.compile(r"(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?")
+
+
+def condition_fields(value):
+    """Keep opaque loader-extension keys visible without interpreting their values."""
+    return (value.keys() & CONDITIONS) | {
+        key for key in value if isinstance(key, str) and LOAD_CONDITION_KEY.fullmatch(key)
+    }
+
+
+def opaque_condition_reason(value):
+    fields = condition_fields(value) - CONDITIONS
+    return f"unsupported loader condition field: {min(fields)}" if fields else None
 
 
 def identifier(part):
@@ -154,7 +167,7 @@ def target_recipe(value, basin_bucket=None, *, inline_bucket=1000):
                 return {"tag": "minecraft:" + tag}
         return ingredient
 
-    if not isinstance(value, dict):
+    if not isinstance(value, dict) or opaque_condition_reason(value):
         return value
     kind = value.get("type")
     if isinstance(kind, str) and "minecraft:" + kind in VANILLA_RECIPES:
@@ -290,6 +303,9 @@ class Release:
                         if target != value:
                             raw = (json.dumps(target, indent=2, ensure_ascii=False) + "\n").encode()
                             value, self.converted[name] = decode(raw, name)
+                    if kind_path[0] == "recipe" and isinstance(value, dict):
+                        if error := opaque_condition_reason(value):
+                            self.issues.setdefault(name, error)
                     self.data[name] = (value, raw)
                 self.hashes[kind, name] = digest
 
@@ -363,6 +379,8 @@ def reason(name, value, recipe_types, maps=None):
         return f"review {kind}"
     if not isinstance(value, dict):
         return "expected a JSON object"
+    if kind == "recipe" and (error := opaque_condition_reason(value)):
+        return error
     if value.keys() & CONDITIONS:
         return "loader conditions"
     if kind == "recipe":
@@ -430,6 +448,17 @@ def safe_path(path, *, directory=False):
     return path
 
 
+def sibling_release_path(jar, name, digest):
+    """Resolve one explicit companion release file, never an ambient classpath."""
+    if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+()-]*\.jar", name)
+            or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+        raise ValueError("invalid dependency release pin")
+    path = safe_path(Path(os.path.abspath(Path(jar).parent)) / name)
+    if not path.is_file() or path == Path(jar).resolve():
+        raise ValueError("missing separate pinned dependency " + name)
+    return path
+
+
 def plan(release, before, port, selected, recipe_types):
     import port_unlocks
     local = local_data(port) if port else {}
@@ -465,7 +494,7 @@ def plan(release, before, port, selected, recipe_types):
                 for key in keys:
                     source = release.data.get(key, (None,))[0]
                     target = decode(safe_path(local[key]).read_bytes(), key)[0] if key in local else source
-                    if any(not isinstance(v, dict) or v.keys() & CONDITIONS for v in (source, target)):
+                    if any(not isinstance(v, dict) or condition_fields(v) for v in (source, target)):
                         state = "review conditional or external recipe reward"
                         break
         yield {"path": name, "status": state}, local.get(name)

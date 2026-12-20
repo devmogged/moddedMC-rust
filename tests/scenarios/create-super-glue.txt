@@ -29,8 +29,7 @@ cmd execute if entity @e[type=minecraft:marker,x=2501,y=101,z=2500.5,distance=..
 wait 0.25
 expect Test passed
 cmd save-all flush
-wait 0.75
-expect Saved the game
+await 40 Saved the game
 stop
 start
 botstart tester

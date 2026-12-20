@@ -1,5 +1,9 @@
 //! Alex's Caves 2.0.2: collect living prey, march, pray and transform it.
 
+mod ambush;
+mod door;
+mod light;
+
 use std::{
     collections::HashMap,
     sync::{Mutex, OnceLock},
@@ -145,7 +149,13 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         .map_err(missing)?
         .register_criterion_trigger(reg, SACRIFICE_ADVANCEMENT)?;
     ai.replace_goals(reg, ID)?;
-    ai.configure_navigator(reg, ID, MobNavigator::Ground)?;
+    let navigator = if door::supported() {
+        door::register(reg)?;
+        MobNavigator::GroundWoodenDoors
+    } else {
+        MobNavigator::Ground
+    };
+    ai.configure_navigator(reg, ID, navigator)?;
     let native = mob_ai::require_goals().map_err(missing)?;
     native.add(reg, ID, 0, NativeGoal::Swim)?;
     native.add(
@@ -156,15 +166,19 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             alert_others: false,
         },
     )?;
-    native.add(
-        reg,
-        ID,
-        4,
-        NativeGoal::MeleeAttack {
-            speed: 1.,
-            long_memory: true,
-        },
-    )?;
+    ambush::register(reg)?;
+    if crate::CONTENT.get().is_some_and(|content| {
+        [
+            WorldExtension::StateLightEmission,
+            WorldExtension::ClipColliders,
+            WorldExtension::Destroy,
+        ]
+        .into_iter()
+        .all(|extension| content.require_extension(extension).is_ok())
+    }) {
+        light::register(reg)?;
+        crate::gloomoth_light::register(reg)?;
+    }
     native.add(
         reg,
         ID,
@@ -214,10 +228,15 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         None,
     )?;
     for kind in [GLOOMOTH, VESPER] {
+        let mode = if kind == GLOOMOTH {
+            mobs::carrier_behavior::ROOSTING
+        } else {
+            0
+        };
         mobs::require_lifecycle().map_err(missing)?.configure(
             reg,
             kind,
-            0,
+            mode,
             Some(crate::mob_catalog::tick),
             None,
         )?;
@@ -477,7 +496,7 @@ fn in_ritual(world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 // Preserve ordinary close-range combat outside the released procession veto.
-// Burrow attacks, door manipulation and light breaking are separate goals.
+// Door manipulation and light breaking are not part of ordinary target admission.
 #[derive(Default)]
 struct FindIntruder {
     target: Option<i32>,
@@ -495,7 +514,10 @@ impl StatefulGoal for FindIntruder {
         ) else {
             return false;
         };
-        if !due(&mut self.next_scan, now, 40) || in_ritual(world, mob) {
+        if !due(&mut self.next_scan, now, 40)
+            || ambush::digging(world, mob)
+            || in_ritual(world, mob)
+        {
             return false;
         }
         self.target = box_near(world, mob, 12.)
@@ -709,6 +731,9 @@ impl Ritual {
 
 impl StatefulGoal for Ritual {
     fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        if ambush::digging(world, mob) {
+            return false;
+        }
         let (Ok(mobs), Some(now), Some(here)) = (mobs::require(), world.game_time(), mob.view())
         else {
             return false;

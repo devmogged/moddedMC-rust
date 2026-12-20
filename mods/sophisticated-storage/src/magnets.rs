@@ -229,6 +229,32 @@ fn remote_allowed(entity: Entity<'_>) -> bool {
             .is_some()
 }
 
+pub(crate) fn linked_changed(world: World<'_>, position: Pos, owned: Option<&Compound>) {
+    let active = owned.and_then(xp_radius).is_some();
+    if !active && !HAS_SCHEDULE.load(Ordering::Acquire) {
+        return;
+    }
+    let Ok(mut all) = SCHEDULE.lock() else {
+        return;
+    };
+    if active {
+        all.entry(world.id())
+            .or_default()
+            .magnets
+            .entry(position)
+            .or_insert(0);
+        HAS_SCHEDULE.store(true, Ordering::Release);
+    } else if let Some(schedule) = all.get_mut(&world.id())
+        && schedule.magnets.remove(&position).is_some()
+    {
+        HAS_SCHEDULE.store(
+            all.values()
+                .any(|s| !s.contacts.is_empty() || !s.magnets.is_empty()),
+            Ordering::Release,
+        );
+    }
+}
+
 pub(crate) fn changed(world: World<'_>, position: Pos) {
     let container = Container::load(world, position);
     let Some(mut all) = SCHEDULE.lock().ok() else {
@@ -356,6 +382,12 @@ fn collect_xp(world: World<'_>, position: Pos, radius: f64) -> Option<bool> {
         origin.map(|coord| coord + 1.0 + radius),
         true,
     );
+    if ids.is_empty() {
+        return Some(true);
+    }
+    // In a linked Tank the bank is the physical destination for this debit.
+    // Never substitute the ordinary counter / partitioned cells for it.
+    let linked = crate::linked_storage::is_fluid_endpoint(&world.entity_snapshot(position)?.nbt);
     let mut moved = false;
     for id in ids {
         let collected = api
@@ -364,6 +396,17 @@ fn collect_xp(world: World<'_>, position: Pos, radius: f64) -> Option<bool> {
                 let transfer = || {
                     if !remote_allowed(entity) {
                         return None;
+                    }
+                    if linked {
+                        let orb = api.effects.experience_orb_snapshot(entity)?;
+                        return tanks::linked_magnet_orb(
+                            world,
+                            position,
+                            radius,
+                            entity,
+                            orb,
+                            api.ground_transfer,
+                        );
                     }
                     let key = *JOURNAL.get()?;
                     let mut before = journal(world, api, key)?;

@@ -555,8 +555,9 @@ pub(crate) fn set_item_defaults(
     id: &str,
     shulker: bool,
 ) -> Result<(), RegistrationError> {
-    let fire_resistant = id.starts_with("sophisticatedstorage:netherite_")
-        || id.starts_with("sophisticatedstorage:limited_netherite_barrel_");
+    let fire_resistant = crate::release_tool_properties::FIRE_RESISTANT
+        .binary_search(&id)
+        .is_ok();
     if !shulker && !fire_resistant {
         return Ok(());
     }

@@ -121,6 +121,7 @@ impl Editor {
 #[derive(Clone)]
 struct Session {
     editor: Editor,
+    bank: Option<u64>,
     world: usize,
     owner: String,
 }
@@ -255,7 +256,7 @@ pub(crate) fn open(
         if !view.reachable(player) {
             return None;
         }
-        let (_, _, upgrades) = load(world, editor)?;
+        let (container, _, upgrades) = load(world, editor)?;
         let panel = panel(world, editor, &upgrades)?;
         let controls: Vec<_> = [BACK, PREVIOUS, NEXT]
             .into_iter()
@@ -270,6 +271,7 @@ pub(crate) fn open(
             editor.id,
             Session {
                 editor,
+                bank: container.shared_bank_id(),
                 world: world.id(),
                 owner: player.name().to_owned(),
             },
@@ -466,7 +468,7 @@ pub(crate) fn action(world: World<'_>, player: &Player<'_>, tag: u64, id: u64) -
             }
             pages::schedule_refresh(world, container.position);
         }
-        refresh(world, container.position);
+        refresh_transport(world, container.position, container.shared_bank_id());
         return Some(());
     }
     let mut state = State::read(upgrade)?;
@@ -574,6 +576,11 @@ pub(crate) fn tick(world: World<'_>, now: u64) {
 }
 
 pub(crate) fn refresh(world: World<'_>, pos: Pos) {
+    refresh_transport(world, pos, None);
+}
+
+/// Refresh already-open record panels on peer endpoints without scanning chunks.
+pub(crate) fn refresh_transport(world: World<'_>, pos: Pos, bank: Option<u64>) {
     let (Some(api), Some(&menu)) = (API.get(), MENU.get()) else {
         return;
     };
@@ -582,7 +589,13 @@ pub(crate) fn refresh(world: World<'_>, pos: Pos) {
         .map(|sessions| {
             sessions
                 .values()
-                .filter(|s| s.world == world.id() && s.editor.view.position == pos)
+                .filter(|s| {
+                    s.world == world.id()
+                        && (s.editor.view.position == pos
+                            || bank.is_some()
+                                && s.bank == bank
+                                && matches!(s.editor.kind, Kind::Jukebox(_)))
+                })
                 .cloned()
                 .collect::<Vec<_>>()
         })
@@ -605,7 +618,7 @@ pub(crate) fn refresh(world: World<'_>, pos: Pos) {
             &panel.slots,
             || container.unchanged(world),
         ) {
-            schedule_refresh(world, pos);
+            schedule_refresh(world, s.editor.view.position);
         }
     }
 }

@@ -9,10 +9,25 @@ cmd tp tester 6.5 151 4.5
 await-cmd 30 ^Test passed && execute if loaded 0 149 0 if loaded 9 155 8
 cmd fill 0 149 0 9 149 8 minecraft:stone
 cmd fill 0 150 0 9 155 8 minecraft:air
+# Separate physical lines avoid treating administrative same-block replacement as
+# a wrench rotation. Back output, transverse mill and transverse coil must not run.
+cmd setblock 2 150 6 create:creative_motor[facing=west]
+cmd setblock 3 150 6 createaddition:rolling_mill[facing=west]
+cmd setblock 2 150 4 create:creative_motor[facing=east]
+cmd setblock 3 150 4 createaddition:rolling_mill[facing=north]
+cmd setblock 5 150 6 create:creative_motor[facing=east]
+cmd setblock 6 150 6 createaddition:rolling_mill[facing=west]
+cmd setblock 7 150 6 create_new_age:generator_coil[axis=z]
 cmd setblock 2 150 2 create:creative_motor[facing=east]
 cmd setblock 3 150 2 create:shaft[axis=x,waterlogged=false]
 cmd setblock 4 150 2 createaddition:rolling_mill[facing=east]
 cmd setblock 5 150 2 create_new_age:generator_coil[axis=x]
+await-cmd 15 Speed=-16 && kinetics 2 150 6
+await-cmd 15 rpm=0 theoretical=0 .* faces=48 && new_age_state 3 150 6
+await-cmd 15 Speed=16 && kinetics 2 150 4
+await-cmd 15 rpm=0 theoretical=0 .* faces=12 && new_age_state 3 150 4
+await-cmd 15 rpm=16 theoretical=16 stress=144 capacity=576 overstressed=false faces=48 && new_age_state 6 150 6
+await-cmd 15 rpm=0 theoretical=0 .* faces=12 && new_age_state 7 150 6
 cmd kinetics 2 150 2 16
 await-cmd 15 rpm=0 theoretical=16 stress=640 capacity=576 overstressed=true && new_age_state 4 150 2
 cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"minecraft:copper_ingot",count:1},PickupDelay:32767s}
@@ -28,4 +43,30 @@ await-cmd 10 ^Test passed && execute if data block 4 150 2 InputInventory.Items[
 cmd setblock 5 150 2 minecraft:air
 await-cmd 15 rpm=16 theoretical=16 stress=256 capacity=576 overstressed=false && new_age_state 4 150 2
 await-cmd 30 ^Test passed && execute unless data block 4 150 2 InputInventory.Items[0] if data block 4 150 2 OutputInventory.Items[{id:"createaddition:copper_rod",count:2}] unless data block 4 150 2 OutputInventory.Items[1]
+# A paid Press above this stone face must turn toward the real CAA shaft
+# west of it, despite the player looking south. The placed Press must run.
+cmd gamemode survival tester
+cmd tp tester 5.5 150 0.5 0 25
+cmd item replace entity tester hotbar.0 with create:mechanical_press
+bot hotbar 0
+bot use 5 149 2 up
+await-cmd 10 ^Test passed && execute if block 5 150 2 create:mechanical_press[facing=west] unless data entity tester Inventory[{id:"create:mechanical_press"}]
+await-cmd 12 Speed=16 && kinetics 5 150 2
+# Opposed horizontal shafts use the release's last matching 2D direction
+# (north over south). Competing axes restore the player's ordinary facing.
+cmd setblock 8 150 2 create:shaft[axis=z,waterlogged=false]
+cmd setblock 8 150 4 create:shaft[axis=z,waterlogged=false]
+cmd tp tester 6.5 150 3.5 -90 25
+cmd item replace entity tester hotbar.0 with createaddition:rolling_mill
+bot use 8 149 3 up
+await-cmd 12 ^Test passed && execute if block 8 150 3 createaddition:rolling_mill[facing=north] unless data entity tester Inventory[{id:"createaddition:rolling_mill"}]
+cmd setblock 8 150 3 minecraft:air
+cmd item replace entity tester hotbar.0 with create_new_age:basic_energiser
+bot use 8 149 3 up
+await-cmd 12 ^Test passed && execute if block 8 150 3 create_new_age:basic_energiser[facing=north] unless data entity tester Inventory[{id:"create_new_age:basic_energiser"}]
+cmd setblock 8 150 3 minecraft:air
+cmd setblock 9 150 3 create:shaft[axis=x,waterlogged=false]
+cmd item replace entity tester hotbar.0 with create:mechanical_press
+bot use 8 149 3 up
+await-cmd 12 ^Test passed && execute if block 8 150 3 create:mechanical_press[facing=west] unless data entity tester Inventory[{id:"create:mechanical_press"}]
 stop

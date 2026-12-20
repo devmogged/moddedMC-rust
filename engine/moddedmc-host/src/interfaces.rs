@@ -259,13 +259,20 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::NATIVE_INVENTORY_TRANSFER, 1) => ptr::from_ref(
             &crate::containers::mixed::NATIVE_INVENTORY_TRANSFER
                 .base
+                .base
                 .base,
         )
         .cast(),
-        (abi::NATIVE_INVENTORY_TRANSFER, 2) => {
+        (abi::NATIVE_INVENTORY_TRANSFER, 2) => ptr::from_ref(
+            &crate::containers::mixed::NATIVE_INVENTORY_TRANSFER
+                .base
+                .base,
+        )
+        .cast(),
+        (abi::NATIVE_INVENTORY_TRANSFER, 3) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER.base).cast()
         }
-        (abi::NATIVE_INVENTORY_TRANSFER, 3) => {
+        (abi::NATIVE_INVENTORY_TRANSFER, 4) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER).cast()
         }
         (abi::NATIVE_CONTAINER_DEPOSIT, 1) => {
@@ -300,6 +307,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::MIXED_ITEM_TRANSFER, 4) => {
             ptr::from_ref(&crate::containers::mixed::adjacent::TRANSFER).cast()
+        }
+        (abi::ARCHIVE_BUCKET, 1) => {
+            ptr::from_ref(&crate::fluid_world::archive_bucket::TABLE).cast()
         }
         (abi::MIXED_FLUID_TRANSFER, 5) => {
             ptr::from_ref(&crate::fluid_world::MACHINE_SOURCE_PLACEMENT).cast()
@@ -509,8 +519,20 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MANAGED_RECIPE_TRANSFER, 1) => {
             ptr::from_ref(&crate::inventory_menu::presentation::transfer::TABLE).cast()
         }
+        (abi::NATIVE_SCREEN_SEARCH, 4) => {
+            ptr::from_ref(&crate::inventory_menu::presentation::PREVIEW_TABLE).cast()
+        }
+        (abi::NATIVE_SCREEN_SEARCH, 3) => {
+            ptr::from_ref(&crate::inventory_menu::presentation::INSERT_TABLE).cast()
+        }
+        (abi::NATIVE_SCREEN_SEARCH, 2) => {
+            ptr::from_ref(&crate::inventory_menu::presentation::WHEEL_TABLE).cast()
+        }
         (abi::NATIVE_SCREEN_SEARCH, 1) => {
             ptr::from_ref(&crate::inventory_menu::presentation::SEARCH_TABLE).cast()
+        }
+        (abi::NATIVE_SCREEN_TEXT, 2) => {
+            ptr::from_ref(&crate::inventory_menu::NATIVE_SCREEN_TEXT_PREVIEW).cast()
         }
         (abi::NATIVE_SCREEN_TEXT, 1) => {
             ptr::from_ref(&crate::inventory_menu::NATIVE_SCREEN_TEXT).cast()
@@ -673,6 +695,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ARCHIVE_DROPS, 1) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS).cast(),
         (abi::ARCHIVE_DROPS, 2) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V2).cast(),
         (abi::ARCHIVE_DROPS, 3) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V3).cast(),
+        (abi::NON_PLAYER_BREAK_SPLIT, 1) => {
+            ptr::from_ref(&crate::block_output::secondary::TABLE).cast()
+        }
         (abi::BLOCK_BREAK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::BREAK_OUTPUT).cast(),
         (abi::BLOCK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::TABLE).cast(),
         (abi::ACTOR_TRANSACTION, 1) => {

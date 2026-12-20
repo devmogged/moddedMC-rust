@@ -1,0 +1,12 @@
+{
+  "namespace": "createaddition",
+  "release_fuels": {
+    "registrate_items": {
+      "biomass_pellet": "com/mrh0/createaddition/index/CAItems",
+      "biomass_pellet_block": "com/mrh0/createaddition/index/CABlocks"
+    }
+  },
+  "item_fuels": [
+    "createaddition:biomass_pellet"
+  ]
+}

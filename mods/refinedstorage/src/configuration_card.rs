@@ -113,6 +113,7 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
             let state = Autocrafter::decode(root)?;
             Autocrafter {
                 lock_mode: state.lock_mode,
+                priority: state.priority,
                 upgrades: state.upgrades,
                 ..Default::default()
             }
@@ -234,6 +235,7 @@ fn apply(
             let mut state = Autocrafter::decode(root)?;
             // readConfiguration sets the mode, not the saved task/lock state.
             state.lock_mode = copied.lock_mode;
+            state.priority = copied.priority;
             for item in copied.upgrades {
                 pay(&item, &mut |stack| state.install_upgrade(stack));
             }

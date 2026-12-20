@@ -56,9 +56,15 @@ impl Kind {
     }
     fn drive(self, speed: f32, stress: f32) -> Drive {
         let capacity = stress / speed;
+        use crate::release_stress as r;
+        let (axis, mask) = [
+            r::BASIC_MOTOR_SHAFT,
+            r::ADVANCED_MOTOR_SHAFT,
+            r::REINFORCED_MOTOR_SHAFT,
+        ][self.tier][usize::from(self.face)];
         Drive::generator(
-            face_axis(self.face),
-            1 << self.face,
+            axis,
+            mask,
             speed,
             if capacity.is_finite() {
                 capacity.abs()

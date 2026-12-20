@@ -32,11 +32,11 @@ bot hotbar 0
 bot use 1024 100 1025
 wait 0.5
 expect Storage disk installed
-cmd item replace entity tester hotbar.0 with minecraft:birch_wood 1
+cmd item replace entity tester hotbar.0 with minecraft:birch_wood 2
 await Replaced a slot on tester
 bot use 1025 100 1024
 wait 0.5
-expect Stored 1 items
+expect Stored 2 items
 # Birch log in, charcoal out, then allow the birch_logs tag on the input.
 cmd item replace entity tester hotbar.1 with minecraft:birch_log 1
 await Replaced a slot on tester
@@ -48,17 +48,46 @@ bot use 1026 100 1025
 wait 0.5
 bot inventory-click 48 left
 wait 0.5
+# Four ghosts unlock scrolling a row in 3.2.1. They cost no physical samples.
 bot inventory-click 82 left
 wait 0.3
 bot inventory-click 0 left
 wait 0.3
+bot inventory-click 1 left
+wait 0.3
+bot inventory-click 2 left
+wait 0.3
+bot inventory-click 3 left
+wait 0.3
+bot expect slot 43 minecraft:arrow 1
+bot inventory-click 43 left
+wait 0.3
+# Visible input 7 is the real tenth ingredient; the same sample is still carried.
+bot inventory-click 6 left
+wait 0.3
 bot inventory-click 82 left
 wait 0.3
 bot inventory-click 83 left
 wait 0.3
-bot inventory-click 9 left
+bot inventory-click 15 left
 wait 0.3
 bot inventory-click 83 left
+wait 0.3
+bot inventory-click 42 left
+wait 0.3
+bot inventory-click 0 shift-left
+wait 0.3
+bot inventory-click 1 shift-left
+wait 0.3
+bot inventory-click 2 shift-left
+wait 0.3
+bot inventory-click 3 shift-left
+wait 0.3
+await-cmd 8 minecraft:birch_log"\s*$ && data get block 1026 100 1025 refinedstorage_processing_editor.inputs[9].id
+await-cmd 8 minecraft:charcoal"\s*$ && data get block 1026 100 1025 refinedstorage_processing_editor.outputs[9].id
+await-cmd 8 ^Test passed$ && execute unless data block 1026 100 1025 refinedstorage_processing_editor.inputs[0].id
+bot expect slot 43 minecraft:arrow 1
+bot inventory-click 43 left
 wait 0.3
 bot inventory-click 49 left
 wait 0.5
@@ -68,16 +97,81 @@ bot inventory-click 20 left
 wait 0.5
 bot inventory-click 49 left
 wait 0.5
+# Amount confirmation in the released AlternativesScreen sends checked tags again.
+# Exactly two stored birch wood, not the absent birch-log sample, must feed this recipe.
+bot inventory-click 6 left
+wait 0.4
+bot expect slot 4 minecraft:birch_log 1
+bot inventory-click 6 left
+wait 0.4
+bot inventory-click 49 left
+await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_processing_editor.inputs[{id:"minecraft:birch_log",count:2}] if data block 1026 100 1025 refinedstorage_processing_editor.alternatives[9][0]
+# The two station slots hold paid stacks; rewriting an occupied output does not spend another blank.
+bot inventory-close
+cmd item replace entity tester hotbar.3 with refinedstorage:pattern[minecraft:custom_name="Reserve"] 3
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.4
+bot expect slot 41 minecraft:paper 1
+bot inventory-click 41 left
+wait 0.4
+bot inventory-click 84 left
+wait 0.3
+bot inventory-click 11 left
+wait 0.4
+await-cmd 8 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_pattern_inventory.input{id:"refinedstorage:pattern",count:3}
+bot inventory-click 13 left
+wait 0.4
+await-cmd 8 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_pattern_inventory.input{count:2} if data block 1026 100 1025 refinedstorage_pattern_inventory.output.components."minecraft:custom_data"."moddedmc:data"
+bot expect slot 15 refinedstorage:pattern 1
+bot inventory-click 13 left
+wait 0.4
+await-cmd 8 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_pattern_inventory.input{count:2} if data block 1026 100 1025 refinedstorage_pattern_inventory.output{count:1}
+bot inventory-click 15 left
+wait 0.3
+bot inventory-click 81 left
+wait 0.4
+bot inventory-click 45 left
+wait 0.4
+bot inventory-click 46 left
+wait 0.4
+await-cmd 8 ^Test passed$ && execute unless data block 1026 100 1025 refinedstorage_processing_editor.inputs[9].id
+bot inventory-click 41 left
+wait 0.4
+# Only the supply slot participates in quick-moving inventory to the Grid.
+bot inventory-click 11 left
+wait 0.3
+bot inventory-click 85 left
+wait 0.3
+bot inventory-click 81 shift-left
+wait 0.4
+await-cmd 8 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_pattern_inventory.input.components."minecraft:custom_data"."moddedmc:data" unless data block 1026 100 1025 refinedstorage_pattern_inventory.output.id unless data block 1026 100 1025 refinedstorage_processing_editor.inputs[9].id
+bot inventory-click 11 left
+wait 0.3
+bot inventory-click 81 left
+wait 0.3
+bot inventory-click 85 left
+wait 0.3
+bot inventory-click 11 left
+wait 0.3
+bot inventory-click 81 left
+wait 0.3
+bot inventory-click 15 left
+wait 0.4
+await-cmd 10 minecraft:birch_log"\s*$ && data get block 1026 100 1025 refinedstorage_processing_editor.inputs[9].id
+await-cmd 8 block data: 2$ && data get block 1026 100 1025 refinedstorage_processing_editor.inputs[9].count
+await-cmd 8 minecraft:birch_logs"\s*$ && data get block 1026 100 1025 refinedstorage_processing_editor.alternatives[9][0]
+await-cmd 8 minecraft:charcoal"\s*$ && data get block 1026 100 1025 refinedstorage_processing_editor.outputs[9].id
+bot expect slot 15 refinedstorage:pattern 1
+bot inventory-click 15 left
+wait 0.3
+bot inventory-click 81 left
+wait 0.3
 bot inventory-close
 cmd item replace entity tester hotbar.1 with minecraft:air
 await Replaced a slot on tester
 cmd item replace entity tester hotbar.2 with minecraft:air
 await Replaced a slot on tester
-cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
-await Replaced a slot on tester
-bot use 1026 100 1025
-wait 0.5
-expect Refined Storage processing Pattern encoded
 bot use 1025 101 1025
 wait 0.5
 expect Autocrafter Pattern installed
@@ -94,6 +188,95 @@ wait 3
 cmd data get block 1025 102 1025 Items[0].id
 wait 0.5
 expect minecraft:birch_wood
+await-cmd 10 ^Test passed$ && execute if data block 1025 102 1025 Items[{id:"minecraft:birch_wood",count:2}]
+# A recipe without a physical input is not an encodable Processing Pattern.
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 46 left
+wait 0.4
+bot inventory-close
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.4
+expect Processing Pattern needs an input
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+# Reopen a previously saved large matrix with its ingredient selection near
+# the end. The player's two actual clicks, not setup, mint both last ghosts.
+cmd data modify block 1026 100 1025 refinedstorage_processing_editor.inputs[78] set value {id:"minecraft:birch_log",count:1}
+await Modified block data of 1026, 100, 1025
+cmd data modify block 1026 100 1025 refinedstorage_processing_editor.selected set value 78
+await Modified block data of 1026, 100, 1025
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.1 with minecraft:birch_wood
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:charcoal
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 49 left
+wait 0.4
+bot expect slot 42 minecraft:arrow 1
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 8 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 83 left
+wait 0.3
+bot inventory-click 17 left
+wait 0.3
+bot inventory-click 83 left
+wait 0.3
+bot inventory-close
+await-cmd 10 minecraft:birch_wood"\s*$ && data get block 1026 100 1025 refinedstorage_processing_editor.inputs[80].id
+await-cmd 10 minecraft:charcoal"\s*$ && data get block 1026 100 1025 refinedstorage_processing_editor.outputs[80].id
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:birch_wood",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:charcoal",count:1}]
+# Encode the new last-position layout, leaving a marked reserve blank in the other slot.
+bot use 1026 100 1025
+wait 0.4
+bot inventory-click 41 left
+wait 0.4
+bot inventory-click 13 left
+wait 0.4
+await-cmd 8 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_pattern_inventory.input{count:1} if data block 1026 100 1025 refinedstorage_pattern_inventory.output.components."minecraft:custom_data"."moddedmc:data"
+bot inventory-close
 reject (?i)panicked|\[bot\] error:
 bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 20 minecraft:birch_wood"\s*$ && data get block 1026 100 1025 refinedstorage_processing_editor.inputs[80].id
+await-cmd 10 minecraft:charcoal"\s*$ && data get block 1026 100 1025 refinedstorage_processing_editor.outputs[80].id
+await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_pattern_inventory.input{count:1} if data block 1026 100 1025 refinedstorage_pattern_inventory.output.components."minecraft:custom_data"."moddedmc:data"
+# A cold secondary station has the same previously saved two-slot bank. Replacing
+# its actual block directly must return both items without touching the primary one.
+cmd setblock 1034 100 1025 refinedstorage:blue_pattern_grid
+await Changed the block at 1034, 100, 1025
+cmd data modify block 1034 100 1025 refinedstorage_pattern_inventory set from block 1026 100 1025 refinedstorage_pattern_inventory
+await Modified block data of 1034, 100, 1025
+cmd data get block 1034 100 1025 id
+wait 0.2
+cmd setblock 1034 100 1025 minecraft:stone
+await Changed the block at 1034, 100, 1025
+await-cmd 6 ^Test passed$ && execute positioned 1034.5 100.5 1025.5 as @e[type=minecraft:item,distance=..2] if data entity @s Item.components."minecraft:custom_data"."moddedmc:data"
+await-cmd 6 ^Test passed$ && execute positioned 1034.5 100.5 1025.5 as @e[type=minecraft:item,distance=..2] if data entity @s Item.components."minecraft:custom_name" unless data entity @s Item.components."minecraft:custom_data"."moddedmc:data"
+botstart tester
+wait 2
+cmd tp tester 1025.5 100 1022.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+await Replaced a slot on tester
+bot hotbar 0
+bot dig start 1026 100 1025 north
+wait 4
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 1026 100 1025 minecraft:air
+await-cmd 8 ^Test passed$ && execute positioned 1026.5 100.5 1025.5 as @e[type=minecraft:item,distance=..2] if data entity @s Item.components."minecraft:custom_data"."moddedmc:data"
+await-cmd 8 ^Test passed$ && execute positioned 1026.5 100.5 1025.5 as @e[type=minecraft:item,distance=..2] if data entity @s Item.components."minecraft:custom_name" unless data entity @s Item.components."minecraft:custom_data"."moddedmc:data"
+bot quit
+reject (?i)panicked|trapped|failed to register
 stop

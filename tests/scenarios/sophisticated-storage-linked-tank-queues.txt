@@ -1,0 +1,172 @@
+# Physical Tank queues follow the bank; only its genuine loaded primary processes containers.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 20 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+botstart plumber
+await 20 joined as plumber
+cmd gamemode survival plumber
+cmd tp plumber 1028.5 100 1025.5 0 25
+await 10 teleported to .*1028
+cmd item replace entity plumber hotbar.0 with sophisticatedstorage:tank 2
+bot hotbar 0
+bot place 1028 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1028 sophisticatedstorage:tank
+cmd item replace entity plumber hotbar.6 with minecraft:bucket
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 16 minecraft:bucket 1
+bot inventory-click 51 left
+bot expect inventory-within 10 cursor minecraft:bucket 1
+bot inventory-click 13 left
+bot expect inventory-within 10 slot 13 minecraft:bucket 1
+bot inventory-close
+await-cmd 10 \bPRIMARY_INPUT$ && execute if data block 1028 100 1028 tankContainerQueue[{slot:1b,item:{id:"minecraft:bucket",count:1}}] unless data entity plumber Inventory[{Slot:6b}] run say PRIMARY_INPUT
+cmd item replace entity plumber hotbar.1 with sophisticatedcore:ender_linker
+bot hotbar 1
+bot use 1028 100 1028 north
+await-cmd 10 \bQUEUE_ADOPTED$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data block 1028 100 1028 tankFluid.Member unless data block 1028 100 1028 tankContainerQueue[] run say QUEUE_ADOPTED
+cmd forceload add 2048 2048 2063 2063
+await-cmd 20 ^Test passed$ && execute if loaded 2052 100 2052
+cmd fill 2050 99 2048 2055 99 2054 minecraft:stone
+cmd fill 2050 100 2048 2055 104 2054 minecraft:air
+cmd tp plumber 2052.5 100 2049.5 0 25
+await 10 teleported to .*2052
+bot hotbar 0
+bot place 2052 99 2052 up
+await-cmd 10 ^Test passed$ && execute if block 2052 100 2052 sophisticatedstorage:tank unless data entity plumber Inventory[{id:"sophisticatedstorage:tank"}]
+bot hotbar 1
+bot use 2052 100 2052 north
+await-cmd 10 \bREMOTE_MEMBER$ && execute if data block 2052 100 2052 tankFluid.Member unless data block 2052 100 2052 tankContainerQueue[] unless data entity plumber Inventory[{id:"sophisticatedcore:ender_linker"}] run say REMOTE_MEMBER
+bot hotbar 8
+bot use 2052 100 2052 north
+bot expect inventory-within 10 slot 13 minecraft:bucket 1
+await 12 expect inventory ok slot 13 bucket 1
+bot inventory-close
+await 10 did: inventory-close
+cmd forceload remove 1024 1024 1039 1039
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart plumber
+await 20 joined as plumber
+await-cmd 15 \bONLY_SECONDARY$ && execute unless loaded 1028 100 1028 if loaded 2052 100 2052 run say ONLY_SECONDARY
+# Genuine fluid is available but a secondary must not tick even past the original cooldown.
+cmd item replace entity plumber hotbar.2 with minecraft:water_bucket
+bot hotbar 2
+bot use 2052 100 2052 north
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:2b,id:"minecraft:bucket",count:1}]
+bot hotbar 8
+bot use 2052 100 2052 north
+wait 2.5
+bot expect inventory-within 10 slot 13 minecraft:bucket 1
+bot expect inventory-within 10 slot 16 minecraft:water_bucket 1
+bot inventory-close
+await-cmd 10 \bSTILL_REMOTE$ && execute unless loaded 1028 100 1028 unless data block 2052 100 2052 tankContainerQueue[] run say STILL_REMOTE
+cmd forceload add 1024 1024 1039 1039
+await-cmd 20 ^Test passed$ && execute if loaded 1028 100 1028
+bot use 2052 100 2052 north
+bot expect inventory-within 15 slot 15 minecraft:water_bucket 1
+# Take-only result: refusing an ordinary stone leaves actual paid result in place.
+cmd item replace entity plumber hotbar.4 with minecraft:stone
+bot inventory-click 15 swap-4
+bot expect inventory-within 10 slot 15 minecraft:water_bucket 1
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:4b,id:"minecraft:stone",count:1}]
+bot inventory-click 15 swap-6
+await-cmd 10 \bFIRST_PAYOUT$ && execute if data entity plumber Inventory[{Slot:6b,id:"minecraft:water_bucket",count:1}] if data entity plumber Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] run say FIRST_PAYOUT
+bot inventory-close
+cmd tp plumber 1028.5 100 1025.5 0 25
+await 10 teleported to .*1028
+bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 16 minecraft:bucket 1
+# The same paid water goes into the other queue lane. One empty container is due, one bucket of fluid is stored.
+bot inventory-click 51 left
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+bot inventory-click 12 left
+bot expect inventory-within 10 slot 14 minecraft:bucket 1
+bot expect inventory-within 10 slot 16 minecraft:water_bucket 1
+await 12 expect inventory ok slot 16 water_bucket 1
+bot inventory-close
+await 10 did: inventory-close
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart plumber
+await 20 joined as plumber
+cmd tp plumber 2052.5 100 2049.5 0 25
+await 10 teleported to .*2052
+bot hotbar 8
+bot use 2052 100 2052 north
+bot expect inventory-within 10 slot 14 minecraft:bucket 1
+bot inventory-click 14 swap-6
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:6b,id:"minecraft:bucket",count:1}]
+bot inventory-close
+bot hotbar 2
+bot use 2052 100 2052 north
+await-cmd 10 \bFINAL_PAID$ && execute if data entity plumber Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity plumber Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless data block 2052 100 2052 tankContainerQueue[] unless data block 1028 100 1028 tankContainerQueue[] run say FINAL_PAID
+bot quit
+stop
+
+# Lose power before and after the single physical slot+archive decision.
+# The bank is empty, so the newly queued fill bucket must remain pending.
+start-crash host_before_transfer_commit
+await 25 moddedmc: loaded sophisticated-storage
+botstart plumber
+await 20 joined as plumber
+bot hotbar 8
+bot use 2052 100 2052 north
+bot expect inventory-within 10 slot 51 minecraft:bucket 1
+await 12 expect inventory ok slot 51 bucket 1
+bot inventory-click 13 swap-6
+await-crash
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+await 25 moddedmc: loaded sophisticated-storage
+botstart plumber
+await 20 joined as plumber
+bot hotbar 8
+bot use 2052 100 2052 north
+bot expect inventory-within 10 slot 51 minecraft:bucket 1
+bot expect inventory-within 10 slot 13 minecraft:air 0
+await 12 expect inventory ok slot 13 air 0
+bot inventory-click 13 swap-6
+await-crash
+expect injected process termination at host_after_transfer_commit
+start-crash host_after_transfer_commit
+await 25 moddedmc: loaded sophisticated-storage
+botstart plumber
+await 20 joined as plumber
+bot hotbar 8
+bot use 2052 100 2052 north
+bot expect inventory-within 10 slot 51 minecraft:air 0
+bot expect inventory-within 10 slot 13 minecraft:bucket 1
+await 12 expect inventory ok slot 13 bucket 1
+# The withdrawal transfers the same physical item to the player cursor.
+bot inventory-click 13 left
+await-crash
+expect injected process termination at host_after_transfer_commit
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart plumber
+await 20 joined as plumber
+bot hotbar 8
+bot use 2052 100 2052 north
+bot expect inventory-within 10 slot 16 minecraft:bucket 1
+await 12 expect inventory ok slot 16 bucket 1
+bot expect inventory-within 10 slot 13 minecraft:air 0
+bot expect inventory-within 10 cursor minecraft:bucket 1
+await 12 expect inventory ok cursor bucket 1
+bot inventory-click 51 left
+bot expect inventory-within 10 slot 51 minecraft:bucket 1
+await 12 expect inventory ok slot 51 bucket 1
+cmd data get entity plumber Inventory
+await-cmd 10 \bRECOVERED_QUEUE_PAYOUT$ && execute if data entity plumber Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity plumber Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless entity @e[type=minecraft:item,x=2052.5,y=100,z=2052.5,distance=..8,nbt={Item:{id:"minecraft:bucket"}}] run say RECOVERED_QUEUE_PAYOUT
+bot inventory-close
+bot quit
+stop
