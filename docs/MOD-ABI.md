@@ -1463,6 +1463,7 @@ the effective value when a recipe needs it.
 | | `add_vanilla_target(reg, definition)` | Offset 320. Register a native nearest-target goal for a vanilla mob and a logical mod mob. Set priority, reciprocal check interval, visibility and navigation checks, and whether only untamed hunters can search. SDK: `require_vanilla_target`, `add_vanilla_target`. |
 | | `add_vanilla_avoid(reg, definition)` | Offset 216. Stage a native avoidance goal on every vanilla mob of the specified kind, targeting only the specified logical mod species. The definition selects goal or target selector, priority, distance and slow/fast speed. SDK: `require_vanilla_avoid`, `add_vanilla_avoid`. |
 | | `random_ground_position(mob, horizontal, vertical, animal_preference, out)` | Offset 256, table size 264 on 64-bit hosts. Require `MobAiExtension::RandomGroundPosition`. Sample a destination using the mob's native ground navigation restrictions and path malus. Both radii must be in 0–64 blocks. Select ordinary animal grass and light scoring with `animal_preference`. Return false for an invalid mob, invalid radii or no suitable loaded destination. |
+| | `random_ground_away(mob, horizontal, vertical, avoid, out)` | Optional MobAiExtension::RandomGroundAway. Samples with the native DefaultRandomPos away-direction cone, restrictions and mob RNG; rejects missing mob, out-of-range inputs or a result outside loaded terrain. Horizontal and vertical radii are 0–64. |
 
 Require the tables from `Mod::start` and register definitions in `Mod::register`. Requesting `moddedmc:content` or `moddedmc:items` during startup moves that mod's registration before world load. Legacy mods continue to register on the first tick. State numbers are runtime handles. Store names and properties in mod-owned data. Mods with a placement hook can choose one of the placing block's states from the clicked face, look direction, sneak state and loaded neighbors.
 
@@ -5770,6 +5771,8 @@ carriage lifecycle.
 `world_points::require()` provides two synchronous, read-only queries.
 `points` accepts a vanilla POI identifier or `minecraft:beacon` and returns
 matching positions in loaded terrain within a spherical radius up to 128 blocks.
+
+For dynamic registered block states, the optional WORLD_POINTS extension exposes match_loaded_blocks. It reads only the current level's loaded section palettes, accepts exact logical state IDs, and returns actual (position, state) pairs inside the inclusive spherical radius. It does not create a POI, query unloaded storage, or acquire chunk tickets. Requests are bounded to radius 32, 64 input IDs and 4096 matches; exceeding a requested result cap refuses without returning a partial answer. Use require_loaded_block_matching to negotiate it; ordinary POIs and beacon beams remain available on older Hosts.
 All occupancies are included. Beacon positions come from the loaded block entity
 index because vanilla does not give beacons a POI type.
 
