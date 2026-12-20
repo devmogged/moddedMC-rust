@@ -17,6 +17,8 @@ cmd fill 2525 -28 2223 2532 -28 2223 minecraft:glowstone
 cmd setblock 2530 -28 2228 minecraft:glowstone
 cmd setblock 2531 -31 2223 minecraft:glowstone
 cmd setblock 2531 -31 2226 minecraft:glowstone
+# A recessed collection bed below the one real ore keeps the drop exposed.
+cmd fill 2526 -33 2223 2529 -33 2225 minecraft:air
 cmd setblock 2527 -32 2224 alexscaves:radrock_uranium_ore
 cmd setblock 2530 -32 2227 minecraft:crafting_table
 cmd setblock 2528 -32 2229 alexscaves:nuclear_siren[powered=false,waterlogged=false]
@@ -37,19 +39,23 @@ client assert_result {"pointer":"/target/block_pos","equals":[2527,-32,2224]}
 client-step 36 attack {"ticks":34}
 cmd execute if block 2527 -32 2224 minecraft:air
 expect ^Test passed$
-cmd tp TestClient 2527.5 -32 2224.5 -90 0
-client wait_position {"pos":[2527.5,-32,2224.5],"tolerance":0.2}
-tick 18
+cmd execute positioned 2527.5 -32 2224.5 if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:uranium",count:1}},distance=..4]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 2527.5 -32 2224.5 at @e[type=minecraft:item,nbt={Item:{id:"alexscaves:uranium",count:1}},distance=..4,sort=nearest,limit=1] run tp TestClient ~ ~ ~ -90 0
+expect ^Teleported TestClient
+tick 30
 cmd clear TestClient alexscaves:uranium 0
 expect ^Found 1 matching item
 cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/uranium=true,alexscaves:alexscaves/defeat_nucleeper=false}]
 expect ^Test passed\. Count: 1$
 cmd item replace entity TestClient hotbar.4 with minecraft:flint_and_steel
 cmd item replace entity TestClient hotbar.5 with minecraft:diamond_sword
-cmd summon alexscaves:nucleeper 2529.5 -32 2224.5 {Health:3f,NoAI:1b,PersistenceRequired:1b,Tags:["stock_nucleeper"]}
+cmd tp TestClient 2527.5 -32 2226.5 -90 0
+client wait_position {"pos":[2527.5,-32,2226.5],"tolerance":0.2}
+cmd summon alexscaves:nucleeper 2529.5 -32 2226.5 {Health:3f,NoAI:1b,PersistenceRequired:1b,Tags:["stock_nucleeper"]}
 client hotbar_select {"slot":4}
 tick 6
-client look_at {"pos":[2529.5,-30.6,2224.5]}
+client look_at {"pos":[2529.5,-30.6,2226.5]}
 live 15000
 client use {"ticks":1}
 client assert_sound {"id":"alexscaves:nucleeper_charge","since_tick":0,"timeout_ms":8000}
@@ -61,7 +67,7 @@ cmd execute if block 2528 -32 2229 alexscaves:nuclear_siren[powered=false] if bl
 expect ^Test passed$
 client screenshot {"name":"toxic-nucleeper-ignited-the-live-siren"}
 client hotbar_select {"slot":5}
-client look_at {"pos":[2529.5,-30.6,2224.5]}
+client look_at {"pos":[2529.5,-30.6,2226.5]}
 live 12000
 client attack {"ticks":1}
 client wait_ticks {"ticks":4}
