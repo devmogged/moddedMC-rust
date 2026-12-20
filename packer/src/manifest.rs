@@ -376,7 +376,15 @@ mod public_index_tests {
             ("mods", VERSION, "untrusted"),
         ] {
             assert!(
-                selected(source, request, index.as_bytes(), digest, &bytes, &[WINDOWS]).is_err()
+                selected(
+                    source,
+                    request,
+                    index.as_bytes(),
+                    digest,
+                    &bytes,
+                    &[WINDOWS]
+                )
+                .is_err()
             );
         }
     }
