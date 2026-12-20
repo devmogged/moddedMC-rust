@@ -344,6 +344,10 @@ fn menu_title(title: &str) -> TextComponent {
     TextComponent::text(title.to_owned())
 }
 
+// Invalid as a resource identifier: even an older companion treats this optional
+// layout as absent rather than interpreting the player's visible text as a layout.
+const DISPLAY_NAME_MARKER: &str = "moddedmc:screen/!display";
+
 /// A device's saved name is display data, never the native layout marker.
 /// Preserve its styling/translation while stripping actions even in children.
 fn display_name(raw: Str) -> Option<TextComponent> {
@@ -354,7 +358,11 @@ fn display_name(raw: Str) -> Option<TextComponent> {
     let mut root = crate::content::read_nbt(unsafe { raw.bytes() })?;
     let mut title = root.child_tags.remove("title")?;
     strip_title_interactions(&mut title);
-    Some(TextComponent::empty().add_child(TextComponent::from_nbt(&title)))
+    Some(
+        TextComponent::empty()
+            .insertion(DISPLAY_NAME_MARKER.to_owned())
+            .add_child(TextComponent::from_nbt(&title)),
+    )
 }
 
 fn strip_title_interactions(tag: &mut pumpkin_nbt::tag::NbtTag) {
@@ -403,7 +411,10 @@ fn device_title_keeps_visual_children_but_not_layout_or_input_actions() {
     root.put_compound("title", named);
     let bytes = Nbt::from(root).write_canonical();
     let title = display_name(Str::new(&bytes)).expect("valid title");
-    assert!(title.0.style.insertion.is_none());
+    assert_eq!(
+        title.0.style.insertion.as_deref(),
+        Some(DISPLAY_NAME_MARKER)
+    );
     let visual = &title.0.extra[0];
     assert!(visual.style.color.is_some());
     assert_eq!(visual.extra[0].style.bold, Some(true));

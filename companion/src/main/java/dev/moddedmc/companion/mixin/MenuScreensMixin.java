@@ -20,6 +20,9 @@ public abstract class MenuScreensMixin {
     private static void moddedmc$create(MenuType<?> type, Minecraft client, int syncId, Component title, CallbackInfo ci) {
         WideMenuCounts.clear();
         String insertion = title.getStyle().getInsertion();
+        // A named native device is still the original menu, even when its visible
+        // text happens to be the same as a legacy pack-screen identifier.
+        if ("moddedmc:screen/!display".equals(insertion)) return;
         boolean optional = insertion != null && insertion.startsWith(PackScreen.PREFIX);
         String name = optional ? insertion : title.getString();
         if (!Companion.negotiated() || !name.startsWith(PackScreen.PREFIX) || client.player == null) return;

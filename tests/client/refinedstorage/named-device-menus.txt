@@ -55,6 +55,13 @@ client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
 client assert_result {"pointer":"/title","equals":"North Grid"}
 client assert_result {"pointer":"/slots/0/count","equals":0}
 client close_screen
+# A plain user-created name that resembles a reserved layout still opens the ordinary Grid.
+cmd data merge block 1 150 0 {CustomName:"moddedmc:screen/moddedmc:ordinary_name"}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/title","equals":"moddedmc:screen/moddedmc:ordinary_name"}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client close_screen
 cmd data remove block 1 150 0 CustomName
 client-step 10 use {"ticks":1}
 client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
