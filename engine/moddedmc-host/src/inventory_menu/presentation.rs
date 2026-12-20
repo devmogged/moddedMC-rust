@@ -756,6 +756,20 @@ async fn dispatch_input(
     }
 }
 
+fn accept_capability(player: &Player, bytes: &[u8]) -> bool {
+    match bytes {
+        [VERSION, 0] => {
+            lock(&CLIENTS).insert(player.entity_id());
+        }
+        [VERSION, panel::HELLO] => panel::join(player),
+        [VERSION, panel::WHEEL_HELLO] => panel::wheel_join(player),
+        [VERSION, panel::INSERT_HELLO] => panel::insert_join(player),
+        [VERSION, panel::PREVIEW_HELLO] => panel::preview_join(player),
+        _ => return false,
+    }
+    true
+}
+
 struct Payload;
 impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
     fn handle<'a>(
@@ -769,24 +783,7 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
             }
             let player = &event.player;
             let bytes = event.data.as_ref();
-            if bytes == [VERSION, 0] {
-                lock(&CLIENTS).insert(player.entity_id());
-                return;
-            }
-            if bytes == [VERSION, panel::HELLO] {
-                panel::join(player);
-                return;
-            }
-            if bytes == [VERSION, panel::WHEEL_HELLO] {
-                panel::wheel_join(player);
-                return;
-            }
-            if bytes == [VERSION, panel::PREVIEW_HELLO] {
-                panel::preview_join(player);
-                return;
-            }
-            if bytes == [VERSION, panel::INSERT_HELLO] {
-                panel::insert_join(player);
+            if accept_capability(player, bytes) {
                 return;
             }
             if bytes.starts_with(&[VERSION, panel::CLICK])
