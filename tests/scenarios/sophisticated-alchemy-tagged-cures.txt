@@ -21,6 +21,13 @@ cmd item replace entity porter hotbar.0 with sophisticatedstorage:advanced_alche
 bot hotbar 0
 bot use 1028 100 1028 north
 await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1}] unless data entity porter Inventory[{id:"sophisticatedstorage:advanced_alchemy_upgrade"}]
+# Even with both ailments active, an authored tag whose only optional holder is absent cannot spend the bottle.
+cmd data merge block 1028 100 1028 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{entity_match:"players",match_all_effects:1b,alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:consumable":{consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"minecraft:remove_effects",effects:"#camp:empty"}]}}}}]}}}}],Items:[{Slot:0b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:consumable":{consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"minecraft:remove_effects",effects:"#camp:empty"}]}}}]}
+cmd effect give porter minecraft:poison 120 0 true
+cmd effect give porter minecraft:slowness 120 0 true
+wait 2
+await-cmd 8 ^Test passed$ && execute if data entity porter active_effects[{id:"minecraft:poison"}] if data entity porter active_effects[{id:"minecraft:slowness"}] if data block 1028 100 1028 Items[{id:"minecraft:honey_bottle",count:2}] unless data block 1028 100 1028 Items[{id:"minecraft:glass_bottle"}]
+cmd effect clear porter minecraft:slowness
 cmd data merge block 1028 100 1028 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{entity_match:"players",match_all_effects:1b,alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:consumable":{consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"minecraft:remove_effects",effects:"#camp:cure"}]}}}}]}}}}],Items:[{Slot:0b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:consumable":{consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"minecraft:remove_effects",effects:"#camp:cure"}]}}}]}
 cmd effect give porter minecraft:poison 120 0 true
 cmd effect give porter minecraft:weakness 120 0 true
