@@ -1128,6 +1128,22 @@ Build the changed packages and run the emitted scenario through `scripts/scenari
 
 For each required group the test picks one inventory criterion it can exercise. It collects all the stacks for those criteria before clearing the inventory. With no explicit requirements every criterion is required. The evidence records the ordered `recipes` and the concrete `items` for each case. Other branches and the client's recipe book display need separate checks. Minecraft namespace overrides, conditions, slot counts, custom triggers and unverified parents stay in review.
 
+## Import ordinary inventory progression
+
+For release-defined player milestones, add `--inventory-progression` to the existing
+`port_jar.py` data import. Select the advancement and every missing parent, for example:
+
+```sh
+python scripts/port_jar.py GAMEPLAY.jar --port mods/refinedstorage --inventory-progression --select refinedstorage/advancement/root.json --select refinedstorage/advancement/autocrafting.json --check
+```
+
+`--write` stages reviewed additions. Item literals, live tags, per-stack count bounds, distinct
+simultaneous predicates and the original AND/OR criterion groups survive translation. An existing
+custom-trigger parent may be referenced, but cannot be invented by this pass. Rewards, unknown
+conditions, missing/cyclic parents, component-sensitive icons and vanilla overrides stay held.
+This uses Minecraft's native inventory event; no Rust callback should award these a second time.
+The procedure does not bundle original client art or translations.
+
 ## Import custom advancements and machine statistics
 
 For a single argument-free event or an inclusive custom-stat threshold, bind the advancement ID, trigger and optional stat in [trigger-rules.json](../mods/create-enchantment-industry/trigger-rules.json). A string means the advancement and event have the same ID. For a gated criterion, pin the feature too and bind it to a native config in `feature-rules.json`.
