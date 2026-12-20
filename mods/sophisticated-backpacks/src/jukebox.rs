@@ -161,9 +161,26 @@ fn inline_song(fields: &HashMap<String, Value>) -> Option<Song> {
     })
 }
 
+fn effective_playable(raw: &[u8]) -> Option<Vec<u8>> {
+    HOST.get()?.stacks.component(raw, "minecraft:jukebox_playable")
+}
+
+fn default_inline_song(raw: &[u8], lookup: &impl Fn(&[u8]) -> Option<Vec<u8>>) -> Option<Song> {
+    let value = stack_fields(&lookup(raw)?)?;
+    let Value::Compound(song) = value.get("value")? else {
+        // Named dynamic songs are not inline definitions.
+        return None;
+    };
+    inline_song(song)
+}
+
 // Vanilla 26.3 jukebox registry durations. The drop-in mod cannot depend on
 // Pumpkin's generated registry. Explicit song overrides take precedence.
 pub(super) fn song(raw: &[u8]) -> Option<Song> {
+    song_with_default(raw, effective_playable)
+}
+
+fn song_with_default(raw: &[u8], lookup: impl Fn(&[u8]) -> Option<Vec<u8>>) -> Option<Song> {
     let fields = stack_fields(raw)?;
     let id = single_item_id(raw)?;
     let name = match fields.get("components") {
@@ -180,9 +197,15 @@ pub(super) fn song(raw: &[u8]) -> Option<Song> {
                     _ => return None,
                 },
                 Some(_) => return None,
-                None => id.strip_prefix("minecraft:music_disc_")?,
+                None => {
+                    if !id.starts_with("minecraft:") {
+                        return default_inline_song(raw, &lookup);
+                    }
+                    id.strip_prefix("minecraft:music_disc_")?
+                }
             }
         }
+        None if !id.starts_with("minecraft:") => return default_inline_song(raw, &lookup),
         _ => id.strip_prefix("minecraft:music_disc_")?,
     };
     let seconds = match name {
@@ -241,10 +264,13 @@ pub(super) fn advanced(raw: &[u8]) -> bool {
     single_item_id(raw).as_deref() == Some("sophisticatedbackpacks:advanced_jukebox_upgrade")
 }
 
-// The host does not expose resolved jukebox song components yet. Recognize
-// the vanilla record defaults and explicit playable components; do not
-// mistake an explicitly removed component for a playable default.
+// Keep explicit stack patches and vanilla records authoritative. Registered
+// add-on records can also carry a self-contained song in their item defaults.
 pub(super) fn accepts_disc(raw: &[u8]) -> bool {
+    accepts_disc_with_default(raw, effective_playable)
+}
+
+fn accepts_disc_with_default(raw: &[u8], lookup: impl Fn(&[u8]) -> Option<Vec<u8>>) -> bool {
     let Some(id) = single_item_id(raw) else {
         return false;
     };
@@ -258,6 +284,12 @@ pub(super) fn accepts_disc(raw: &[u8]) -> bool {
         if components.contains_key("minecraft:jukebox_playable") {
             return true;
         }
+    }
+    if !id.starts_with("minecraft:") {
+        return fields
+            .get("components")
+            .is_none_or(|value| matches!(value, Value::Compound(_)))
+            && default_inline_song(raw, &lookup).is_some();
     }
     matches!(
         id.strip_prefix("minecraft:music_disc_"),
@@ -1053,12 +1085,22 @@ mod inline_default_tests {
         ]))
     }
 
+    fn fixture_native_default(raw: &[u8]) -> Option<Vec<u8>> {
+        let value = match single_item_id(raw)?.as_str() {
+            // Exact inline value from the native Alex's Mobs record prototype.
+            "alexsmobs:music_disc_thime" => inline("alexsmobs:music_disc_thime", 314.0),
+            "fixture:named_record" => Value::String("fixture:unresolved".into()),
+            _ => return None,
+        };
+        fastnbt::to_bytes(&HashMap::from([("value".to_string(), value)])).ok()
+    }
+
     fn admitted(raw: &[u8]) -> bool {
-        accepts_disc(raw)
+        accepts_disc_with_default(raw, fixture_native_default)
     }
 
     fn resolved(raw: &[u8]) -> Option<Song> {
-        song(raw)
+        song_with_default(raw, fixture_native_default)
     }
 
     #[test]
@@ -1128,5 +1170,12 @@ mod inline_default_tests {
         let other = saved("alexsmobs:ordinary_item", None);
         assert!(!admitted(&other));
         assert_eq!(resolved(&other), None);
+    }
+
+    #[test]
+    fn named_default_is_not_guessed_from_an_unknown_registry_key() {
+        let record = saved("fixture:named_record", None);
+        assert!(!admitted(&record));
+        assert_eq!(resolved(&record), None);
     }
 }
