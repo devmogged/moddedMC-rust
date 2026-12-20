@@ -22,6 +22,8 @@ bot physics manual
 cmd gamemode survival visitor
 cmd tp visitor 15.5 150 -3.5
 await 10 \[bot\] teleported to .*15\.5.*150\.0.*-3\.5
+bot expect entity-within 8 minecraft:ravager near 15.5 150 0.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
 bot use-entity minecraft:ravager 15.5 150 0.5 main
 wait 0.5
 bot expect riding none
@@ -51,6 +53,9 @@ await 8 \[bot\] expect riding ok none
 bot input none
 cmd tp keeper 21.5 150 0.5
 await 10 \[bot\] teleported to .*21\.5.*150\.0.*0\.5
+await-cmd 4 entity data: -[1-9][0-9]*$ && data get entity @e[tag=juvenile_tremorzilla,limit=1] Age
+bot expect entity-within 8 minecraft:ravager near 24.5 150 0.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
 bot use-entity minecraft:ravager 24.5 150 0.5 main
 wait 0.5
 bot expect riding none
