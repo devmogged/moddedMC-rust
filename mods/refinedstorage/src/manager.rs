@@ -437,7 +437,7 @@ pub(super) fn submit_text(world: World<'_>, context: &[u8], query: &str) {
     };
     if let Some(edit) = session.priority_edit {
         api.entities.with_entity(world, player_id, |entity| {
-            if let (Some(player), Ok(value)) = (entity.as_player(), query.trim().parse::<i32>()) {
+            if let (Some(player), Ok(value)) = (entity.as_player(), query.parse::<i32>()) {
                 edit.commit(api, world, &player, &session, value);
             }
         });

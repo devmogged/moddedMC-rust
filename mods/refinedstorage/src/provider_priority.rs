@@ -177,7 +177,8 @@ impl Edit {
                 else {
                     return;
                 };
-                self.draft = self.draft.saturating_add(step);
+                // IntegerAmountOperations adds as a Java int before clamping to the full i32 range.
+                self.draft = self.draft.wrapping_add(step);
             }
         }
         self.show(&ctx.player, ctx.world, session.site);

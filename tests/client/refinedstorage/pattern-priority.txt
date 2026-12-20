@@ -108,5 +108,25 @@ tick 80
 cmd execute if data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:stick"},amount:5L}] unless data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:bamboo"}}] unless data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_planks"}}]
 expect ^Test passed$
 client-step 10 close_screen
+# IntegerAmountOperations adds as a Java signed int before checking the full range.
+client camera {"pos":[1.5,150,2.65],"yaw":180,"pitch":25}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"2147483647"}
+client-step 10 screen_click {"dx":58,"dy":-96,"button":0}
+cmd execute if data block 1 150 0 refinedstorage_autocrafting{pri:2147483647}
+expect ^Test passed$
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Autocrafter priority: -2147483648"}
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+cmd execute if data block 1 150 0 refinedstorage_autocrafting{pri:-2147483648}
+expect ^Test passed$
+client-step 10 close_screen
 client disconnect
 stop

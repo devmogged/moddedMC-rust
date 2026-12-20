@@ -113,6 +113,39 @@ wait 0.45
 await 6 Autocrafting task started
 bot inventory-close
 await-cmd 15 ^Test passed$ && execute if data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:stick"},amount:5L}] unless data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:bamboo"}}] unless data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_planks"}}]
+# Two players use the same machine: the first draft may not overwrite a later
+# signed setting copied through an actual configuration card. Neither template
+# copies, ejects, or rewrites an installed Pattern.
+cmd tp tester 0.5 150 2.5
+await 10 \[bot\] teleported to
+bot use -1 150 0
+bot expect inventory-within 6 slot 49 minecraft:comparator 1
+bot inventory-click 49 left
+bot expect inventory-within 6 slot 2 minecraft:lime_stained_glass_pane 1
+bot inventory-click 2 left
+wait 0.5
+botstart guest
+await 30 \[bot\] joined as guest
+cmd gamemode survival guest
+cmd tp guest 1.5 150 2.5
+await 10 \[bot\] teleported to
+cmd item replace entity guest hotbar.0 with refinedstorage:configuration_card
+await Replaced a slot on guest
+botselect guest
+bot hotbar 0
+bot use 1 150 0
+await 8 Copied configuration: Autocrafter
+bot use -1 150 0
+await 8 Applied configuration
+await-cmd 8 ^Test passed$ && execute if data block -1 150 0 refinedstorage_autocrafting{pri:10} if data block -1 150 0 refinedstorage_autocrafting.patterns[0] unless data block -1 150 0 refinedstorage_autocrafting.patterns[1]
+botselect tester
+bot inventory-click 49 left
+wait 0.6
+await-cmd 8 ^Test passed$ && execute if data block -1 150 0 refinedstorage_autocrafting{pri:10} if data block 1 150 0 refinedstorage_autocrafting{pri:10}
+bot inventory-close
+botselect guest
+bot quit
+botselect tester
 reject (?i)panicked|Autocrafter task progress could not be saved|\[bot\] error:
 bot quit
 stop
