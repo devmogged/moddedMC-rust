@@ -184,15 +184,16 @@ impl Effect {
                 offered,
             } => edit.expected.is_some_and(|before| {
                 stacks::require_archive_spawn().is_ok_and(|j| {
-                    j.spawn(
-                        world,
-                        position,
-                        velocity,
-                        &offered,
-                        edit.key,
-                        before,
-                        edit.replacement,
-                    )
+                    saved_data::flush_funded(world, edit.key, before)
+                        && j.spawn(
+                            world,
+                            position,
+                            velocity,
+                            &offered,
+                            edit.key,
+                            before,
+                            edit.replacement,
+                        )
                 })
             }),
         }
