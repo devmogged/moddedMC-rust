@@ -60,8 +60,8 @@ live 15000
 client key_press {"mapping":"key.sneak","ticks":5}
 client wait_ticks {"ticks":5}
 freeze
-cmd execute as TestClient on vehicle if entity @s[type=alexscaves:tremorzilla,tag=stock_owned_tremorzilla]
-expect ^Test failed$
+cmd execute unless data entity @e[tag=stock_owned_tremorzilla,limit=1] Passengers
+expect ^Test passed$
 client disconnect
 restart
 client reconnect {"timeout_ms":60000}
