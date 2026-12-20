@@ -65,8 +65,7 @@ expect ^Test passed$
 client-step 10 close_screen
 client-step 10 use {"ticks":1}
 client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
-cmd data modify storage refinedstorage:preview_fixture saved set from block 1 150 0 refinedstorage_autocrafting.patterns
-cmd data remove block 1 150 0 refinedstorage_autocrafting.patterns
+cmd setblock 1 150 0 minecraft:stone
 client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
 client-step 12 screen_click {"dx":-54,"dy":-84,"button":0,"control":true}
 client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
@@ -74,11 +73,21 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Fluid storage - page 1 / 1"}
 cmd execute if block 2 150 0 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1250L}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}]
 expect ^Test passed$
-cmd data modify block 1 150 0 refinedstorage_autocrafting.patterns set from storage refinedstorage:preview_fixture saved
-cmd data remove storage refinedstorage:preview_fixture saved
+client-step 10 close_screen
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":28}
+client look_at {"pos":[0.5,150.5,1.5]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[1.5,150.5,0.5]}
+client-step 10 use {"ticks":1}
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}]
+expect ^Test passed$
+client camera {"pos":[-0.5,150,3.5],"yaw":180,"pitch":28}
+client look_at {"pos":[-0.5,150.5,1.5]}
 # Native External Storage makes this network use actual ordinary result buttons. Their
 # independent mask may open a free preview but cannot turn them into editable catalogue cells.
-client-step 10 close_screen
 cmd setblock 0 150 -1 refinedstorage:external_storage[facing=north]
 cmd setblock 0 150 -2 minecraft:barrel
 cmd item replace block 0 150 -2 container.0 with minecraft:bucket 2
