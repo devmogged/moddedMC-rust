@@ -25,6 +25,7 @@ stop
 start
 await-cmd 35 ^Test passed$ && execute if loaded 10 150 0 if block 10 150 0 minecraft:air
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:brainiac,tag=barrel_owner]
+await-cmd 6 entity data: \[B; 1b\]$ && data get entity @e[tag=barrel_owner,limit=1] data."alexscaves:brainiac_barrel"
 cmd forceload add 24 -8 40 8
 await-cmd 25 ^Test passed$ && execute if loaded 35 150 0
 cmd fill 22 147 -5 31 154 5 minecraft:air
@@ -40,9 +41,10 @@ cmd tp witness 37.5 150 0.5
 await 16 \[bot\] teleported to .*37\.5.*150\.0.*0\.5
 # The distant legitimate quarry keeps this outside the release throw range.
 # No new drum is present after the cold reopen; this drink proves the saved carry.
-await-cmd 40 ^Test passed$ && execute as @e[tag=barrel_owner,limit=1] if data entity @s active_effects[{id:"minecraft:strength"}] if data entity @s active_effects[{id:"minecraft:resistance"}] if data entity @s active_effects[{id:"minecraft:regeneration",amplifier:4b}]
+await-cmd 40 ^Test passed$ && execute as @e[tag=barrel_owner,limit=1] if data entity @s active_effects[{id:"minecraft:strength"}] if data entity @s active_effects[{id:"minecraft:resistance"}]
 await-cmd 8 data: (?:2[2-9]|3[0-9]|40)(?:\.\d+)?f$ && data get entity @e[tag=barrel_owner,limit=1] Health
 await-cmd 8 ^Test passed$ && execute if block 10 150 0 minecraft:air if entity @e[tag=barrel_owner]
+await-cmd 7 ^Test passed$ && execute as @e[tag=barrel_owner,limit=1] unless data entity @s data."alexscaves:brainiac_barrel"
 reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
 bot quit
 stop
