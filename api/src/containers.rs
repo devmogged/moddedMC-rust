@@ -1905,9 +1905,28 @@ impl ArchiveSlotTransfer {
         offered: &[u8],
         edit: crate::block_output::ArchiveEdit<'_>,
     ) -> bool {
-        ArchiveInsert(&self.0.base).insert(
+        self.insert_at(
             container.world,
             (container.position, container.face, slot),
+            expected,
+            offered,
+            edit,
+        )
+    }
+
+    /// Compare and settle a previously planned physical slot without constructing
+    /// an ordinary hopper handler. The native checkpoint revalidates the target.
+    pub fn insert_at(
+        self,
+        world: World<'_>,
+        destination: (Pos, u8, u32),
+        expected: &[u8],
+        offered: &[u8],
+        edit: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        ArchiveInsert(&self.0.base).insert(
+            world,
+            destination,
             expected,
             offered,
             edit.key,

@@ -116,12 +116,7 @@ impl Visit {
             }
             return self.spawn(world, item);
         }
-        let description = CONTENT.get()?.describe_state(state)?;
-        if (description.starts_with("minecraft:chest[")
-            || description.starts_with("minecraft:trapped_chest["))
-            && (description.contains("type=left") || description.contains("type=right"))
-            && !journal.checkpointable_at(world, target, face, 27)
-        {
+        if !other_half_admitted(journal, world, target, face, state) {
             return None;
         }
         let receiver = containers.at(world, target, face)?;
@@ -158,6 +153,22 @@ impl Visit {
     }
 }
 
+fn other_half_admitted(
+    journal: containers::ArchiveSlotTransfer,
+    world: World<'_>,
+    target: Pos,
+    face: u8,
+    state: u32,
+) -> bool {
+    let Some(description) = CONTENT.get().and_then(|api| api.describe_state(state)) else {
+        return false;
+    };
+    !((description.starts_with("minecraft:chest[")
+        || description.starts_with("minecraft:trapped_chest["))
+        && (description.contains("type=left") || description.contains("type=right")))
+        || journal.checkpointable_at(world, target, face, 27)
+}
+
 impl Effect {
     pub(crate) fn commit(self, world: World<'_>, edit: ArchiveEdit<'_>) -> bool {
         match self {
@@ -168,15 +179,13 @@ impl Effect {
                 slot,
                 expected,
                 offered,
-            } => CONTAINERS
-                .get()
-                .and_then(|api| api.at(world, target, face))
-                .is_some_and(|container| {
-                    containers::require_ticking_archive_slot_transfer()
-                        .or_else(|_| containers::require_archive_slot_transfer())
-                        .is_ok_and(|journal| {
-                            journal.insert(&container, slot, &expected, &offered, edit)
-                        })
+            } => containers::require_ticking_archive_slot_transfer()
+                .or_else(|_| containers::require_archive_slot_transfer())
+                .is_ok_and(|journal| {
+                    world.block_state(target).is_some_and(|state| {
+                        journal.checkpointable_at(world, target, face, 0)
+                            && other_half_admitted(journal, world, target, face, state)
+                    }) && journal.insert_at(world, (target, face, slot), &expected, &offered, edit)
                 }),
             Self::Spawn {
                 position,
