@@ -23,7 +23,7 @@ pub const TEMPT: u64 = 0x5345_1005;
 pub const DIVE: u64 = 0x5345_1006;
 pub const PICKUP: u64 = 0x5345_1007;
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize, PartialEq)]
 #[serde(default)]
 struct State {
     swim: i32,
@@ -67,10 +67,10 @@ impl Default for State {
 
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
 }
 

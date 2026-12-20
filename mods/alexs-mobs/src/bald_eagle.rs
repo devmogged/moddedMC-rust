@@ -70,7 +70,7 @@ const GLOVE: &str = "alexsmobs:falconry_glove";
 const LAUNCH: &str = "alexsmobs:falconry_launch";
 const HOOD: &str = "alexsmobs:falconry_hood";
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 struct State {
     owner: Option<[u8; 16]>,
@@ -96,10 +96,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn start_attack(&mut self) {
         if self.attack_tick == 0 && self.attack_progress == 0 {

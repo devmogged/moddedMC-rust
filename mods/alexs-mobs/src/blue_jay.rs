@@ -25,7 +25,7 @@ const ALERT: &str = "alexsmobs:blue_jay_alert_foods";
 const FOOD: &str = "alexsmobs:blue_jay_foodstuffs";
 const BIOMES: &str = "#minecraft:is_overworld&#minecraft:is_forest&!minecraft:sparse_jungle|#minecraft:is_overworld&#minecraft:is_taiga|terralith:alpine_grove|terralith:blooming_valley|terralith:lavender_forest|terralith:lavender_valley|terralith:moonlight_grove|terralith:moonlight_valley|terralith:sakura_grove|terralith:sakura_valley|terralith:highlands|terralith:shield_clearing|terralith:valley_clearing|terralith:alpine_highlands|terralith:cloud_forest|terralith:forested_highlands|terralith:lush_valley|terralith:shield|terralith:snowy_maple_forest|terralith:snowy_shield|terralith:temperate_highlands|terralith:wintry_forest|terralith:yosemite_lowlands|terralith:bryce_canyon|terralith:skylands_autumn|biomesoplenty:redwood_forest|minecraft:cherry_grove|biomesoplenty:snowblossom_grove";
 
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize, PartialEq)]
 #[serde(default)]
 struct State {
     flying: bool,
@@ -52,10 +52,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn trust(&self) -> bool {
         self.feed > 0 || self.sing > 0 || self.raccoon.is_some() || self.item_target_uuid.is_some()
