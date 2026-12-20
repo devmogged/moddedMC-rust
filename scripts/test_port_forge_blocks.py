@@ -92,6 +92,7 @@ class ForgeBlocks(JavaFixture):
                              allocate[-2][1:]:ctor}
         self.assertEqual(r.material_rows(sources,owner,["press"],"fixture")["press"],profile)
         for key, code in [(variant[4:], [*allocate[:3],("LOAD","0"),("INT","1"),*allocate[5:]]),
+                          (variant[4:], [*allocate[:3],("INT","2"),*allocate[4:]]),
                           (variant[4:], [*allocate[:-1],("LOAD","0"),("ARETURN",)]),
                           (variant[4:], [*allocate[:3],("IF","NE"),*allocate[3:]]),
                           (allocate[-2][1:], [*ctor[:-1],("LOAD","2"),("RETURN",)])]:

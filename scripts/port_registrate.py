@@ -369,7 +369,6 @@ def helper_chain(methods, key, helpers, seen=()):
     return chain
 
 
-
 def verified_helpers(policy):
     helpers = policy.get("helpers",{})
     if (not isinstance(helpers,dict) or len(helpers)>16
@@ -571,9 +570,16 @@ def material_rows(methods, owner, requested, namespace=None, helpers=None):
             args = re.fullmatch(r"\(([^()]*)\)V", code[-2][3])
             types = re.findall(r"L[^;]+;|[IZBCS]", args[1]) if args else []
             inputs = code[3:-2]
+            bounds = {"Z": (0, 1), "B": (-128, 127), "C": (0, 65535),
+                      "S": (-32768, 32767), "I": (-2147483648, 2147483647)}
+            def admitted(arg, operand):
+                if arg == props:
+                    return operand == ("LOAD","0")
+                return (arg in bounds and len(operand) == 2 and operand[0] == "INT"
+                        and re.fullmatch(r"-?[0-9]{1,10}", operand[1]) is not None
+                        and bounds[arg][0] <= int(operand[1]) <= bounds[arg][1])
             if (not args or "".join(types) != args[1] or types.count(props) != 1 or len(inputs) != len(types)
-                    or any(t != ("LOAD","0") if a == props else t[0] != "INT" or a not in {"I","Z","B","C","S"}
-                           for a,t in zip(types,inputs))):
+                    or not all(admitted(arg, operand) for arg, operand in zip(types,inputs))):
                 raise ValueError("review material factory operand")
             supplied = types.index(props) + 1
             key = code[-2][1:]
@@ -692,7 +698,6 @@ def release_methods(release, archive):
             return super().get(key, fallback)
 
     return Methods()
-
 
 
 def material_sources(local, methods, dependency, inherited, classes):
