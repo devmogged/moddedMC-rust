@@ -1,0 +1,24 @@
+# The parked western cab backs into the eastern freight. Only a driver really
+# operating in reverse can earn Blind Spot; they are not a passenger.
+mods target/mods/create.mmc
+start
+botstart tester
+steps create-train-freight-collision-room
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2443 100 2450
+cmd item replace entity tester weapon.mainhand with minecraft:air
+cmd tp tester 2443.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2443\.5.*2451\.5
+bot use 2443 100 2450
+await 8 Drive with W/S
+bot expect riding minecraft:item_display
+await 8 \[bot\] expect riding ok minecraft:item_display
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_crash=false,create:train_crash_backwards=false}]
+bot input back
+await 18 Train derailed in a collision
+bot input none
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_crash=false,create:train_crash_backwards=true}]
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
