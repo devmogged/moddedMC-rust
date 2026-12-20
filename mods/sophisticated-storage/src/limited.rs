@@ -764,15 +764,31 @@ mod hopper_contents_menu_tests {
 
                 for cursor in [&[][..], carried.as_slice()] {
                     assert!(
-                        change(&mut settings, hopper, HORIZONTAL, slot, cursor, COUNTS, &pickers)
-                            .is_none(),
+                        change(
+                            &mut settings,
+                            hopper,
+                            HORIZONTAL,
+                            slot,
+                            cursor,
+                            COUNTS,
+                            &pickers
+                        )
+                        .is_none(),
                         "{id} {key}",
                     );
                     assert_eq!(settings, before);
                 }
 
-                change(&mut settings, hopper, HORIZONTAL, other, &carried, COUNTS, &pickers)
-                    .unwrap();
+                change(
+                    &mut settings,
+                    hopper,
+                    HORIZONTAL,
+                    other,
+                    &carried,
+                    COUNTS,
+                    &pickers,
+                )
+                .unwrap();
                 let after = projection(&settings, hopper, &pickers);
                 assert_eq!(displayed(&after, other), Some(sample("minecraft:coal")));
                 assert_eq!(settings.get(key), before.get(key));
