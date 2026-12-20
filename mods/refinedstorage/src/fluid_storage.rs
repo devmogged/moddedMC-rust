@@ -1024,7 +1024,7 @@ pub(super) fn monitor_withdraw(
                 .iter()
                 .zip(&after)
                 .enumerate()
-                .filter(|(i, (a, b))| a != b || (dest.is_none() && *i < 36))
+                .filter(|(_, (a, b))| a != b)
                 .map(|(i, (expected, replacement))| SlotEdit {
                     slot: i as u32,
                     expected,
@@ -1042,20 +1042,36 @@ pub(super) fn monitor_withdraw(
                     .collect::<Vec<_>>();
                 api.multi_entity_player
                     .compare_player(world, entity, &slots, &participants, None)
+            } else if let [cell] = cells.as_slice() {
+                // No block placement/removal occurs: use the existing paid content
+                // exchange, not a player block-replacement permission on the bank.
+                let source = player_transactions::BlockEntityEdit {
+                    position: cell.site,
+                    expected: &cell.before,
+                    replacement: &cell.replacement,
+                };
+                if let [slot] = slots.as_slice() {
+                    api.player_transactions.compare_block_drop(
+                        world,
+                        entity,
+                        SlotEdit {
+                            slot: slot.slot,
+                            expected: slot.expected,
+                            replacement: slot.replacement,
+                        },
+                        source,
+                        &filled.raw,
+                    )
+                } else if slots.is_empty() {
+                    api.block_overflow_give
+                        .give_block(world, entity, &filled.raw, source)
+                } else {
+                    false
+                }
             } else {
-                let changes = cells
-                    .iter()
-                    .map(|c| moddedmc_api::block_output::CellEdit {
-                        position: c.site,
-                        state: c.before.state,
-                        incarnation: c.before.incarnation,
-                        expected: Some(&c.before.nbt),
-                        replacement_state: c.before.state,
-                        replacement: Some(&c.replacement),
-                    })
-                    .collect::<Vec<_>>();
-                moddedmc_api::multi_entity_cas::require_player_output()
-                    .is_ok_and(|out| out.compare(world, entity, &slots, &changes, &[&filled.raw]))
+                // Multi-record output needs an atomic content-cell and player drop
+                // operation. Never pay a partial source or echo the output on refusal.
+                false
             };
             Some(if ok {
                 MonitorPayout::Paid

@@ -32,16 +32,24 @@ cmd item replace entity tester weapon.offhand with minecraft:air
 cmd clear tester
 cmd give tester minecraft:cobblestone 2304
 await-cmd 8 Found 2304 matching item && clear tester minecraft:cobblestone 0
+# Distinct banks cannot use the single-record drop API. Both remain untouched.
 bot dig start 0 150 -1 north
 bot dig abort
-await-cmd 8 ^Test passed$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:250L}] if data block 1 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Stored unless data block 1 150 0 refinedstorage_storage_block.items[1]
+wait 0.35
+await-cmd 6 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1250L}] if data block 1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}]
+# A real offhand bucket is one exact physical payment, so the single source can drop at the player.
+cmd item replace entity tester weapon.offhand with minecraft:bucket[minecraft:custom_data={Carried:7}] 2
+bot dig start 0 150 -1 north
+bot dig abort
+await-cmd 8 ^Test passed$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:250L}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{Carried:7}}}]
 bot quit
 stop
 start
 botstart tester
 await 30 \[bot\] joined as tester
-await-cmd 10 ^Test passed$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:250L}] if data block 1 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Stored unless data block 1 150 0 refinedstorage_storage_block.items[1]
+await-cmd 10 ^Test passed$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:250L}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{Carried:7}}}]
 cmd clear tester minecraft:cobblestone 64
+cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}},sort=nearest,limit=1]
 await-cmd 12 Found 1 matching item && clear tester minecraft:water_bucket 0
 cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}]
 await Test passed

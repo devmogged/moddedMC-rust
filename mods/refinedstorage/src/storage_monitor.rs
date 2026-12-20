@@ -588,3 +588,27 @@ fn may_request(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>) -
                 .is_ok_and(|mut tracker| !tracker.recent(key, Instant::now()))
         })
 }
+
+#[cfg(test)]
+mod extract_delay_tests {
+    use super::{CRAFT_DELAY, Duration, ExtractTracker, Instant, MonitorKey, Pos};
+
+    #[test]
+    fn one_physical_monitor_suppresses_failed_attacks_through_250_ms_only() {
+        let key = MonitorKey {
+            dimension: "minecraft:overworld",
+            site: Pos { x: 1, y: 64, z: 4 },
+            incarnation: 7,
+        };
+        let other = MonitorKey {
+            incarnation: 8,
+            ..key
+        };
+        let mut tracker = ExtractTracker::default();
+        let t = Instant::now();
+        tracker.record(key, t);
+        assert!(!tracker.recent(other, t));
+        assert!(tracker.recent(key, t + CRAFT_DELAY));
+        assert!(!tracker.recent(key, t + CRAFT_DELAY + Duration::from_millis(1)));
+    }
+}
