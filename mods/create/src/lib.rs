@@ -2356,7 +2356,7 @@ fn load(world: World<'_>, pos: Pos, kind: Kind) -> Be {
         be.network_size = network.size;
         be.last_stress_applied = network.added_stress;
         be.last_capacity_provided = network.added_capacity;
-        be.overstressed = be.capacity < be.stress;
+        be.overstressed = crate::server_settings::overstressed(be.capacity, be.stress);
     }
     if let Some(value) = data.scroll_value
         && !matches!(kind, Kind::Windmill(_) | Kind::ValveHandle(_))
