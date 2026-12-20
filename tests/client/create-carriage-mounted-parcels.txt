@@ -136,6 +136,7 @@ client wait_resource_pack
 client wait_chunks
 cmd station -6 151 1
 expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd tp TestClient 2.5 151 5.5 180 -20
 client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":-20}
 client look_at {"pos":[2.5,153.45,3.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[2,153,3]}
