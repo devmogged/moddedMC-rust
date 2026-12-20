@@ -872,7 +872,7 @@ def scalar_codec(methods, owner, policy):
         slot = int(code[0] == ("INSTANCE",)) + sum(2 if typ in ("J", "D") else 1 for typ in args[:i])
         if any(op[0] in {"STORE", "INC"} for op in ops):
             raise ValueError("scalar codec reassigns an input or local")
-        if ops[-1] == ("ARETURN",) and (not write or ops[-2] != ("LOAD", str(slot))):
+        if ops[-1] == ("ARETURN",) and (not write or len(ops) < 2 or ops[-2] != ("LOAD", str(slot))):
             raise ValueError("writer does not return its original tag")
         operation = ("put" if write else "get") + wire
         opcode = "INVOKEVIRTUAL" if tag == _COMPOUND else "INVOKEINTERFACE"
@@ -888,8 +888,15 @@ def scalar_codec(methods, owner, policy):
         index, key = keys[0]
         # Exact argument, direct field, or a stored object's typed getter.
         value = ops[index+1:pc]
+        arg_slots = {}
+        pos = int(code[0] == ("INSTANCE",))
+        for typ in args:
+            arg_slots[str(pos)] = typ
+            pos += 2 if typ in ("J", "D") else 1
+        rest = ops[pc+1:]
         if write:
-            if not (1 <= len(value) <= 3 and value[0][0] == "LOAD"
+            if not (index == 1 and 1 <= len(value) <= 3 and value[0][0] == "LOAD"
+                    and (len(value) != 1 or arg_slots.get(value[0][1]) == kind)
                     and (len(value) == 1 or value[0] == ("LOAD", "0") and value[1][:2] == ("GETFIELD", owner))
                     and (len(value) != 2 or value[1][-1] == kind)
                     and (len(value) != 3 or value[2][0] in {"INVOKEVIRTUAL", "INVOKEINTERFACE"}
@@ -906,7 +913,12 @@ def scalar_codec(methods, owner, policy):
                 anchored = True
             if not anchored or sink[0] not in {"INVOKEVIRTUAL", "INVOKEINTERFACE"} or not sink[3].startswith(f"({kind})"):
                 raise ValueError("scalar is not passed directly to a typed setter")
-        elif not (pc + 3 < len(ops) and ops[pc+1][0] == "LOAD" and ops[pc+2][:2] == ("LAMBDA", "accept")
+            returned = sink[3].split(")")[1]
+            pop = [] if returned == "V" else [("POP2",)] if returned in ("J", "D") else [("POP",)]
+            if rest[1:1+len(pop)] != pop:
+                raise ValueError("scalar setter result is transformed")
+            rest = rest[1+len(pop):]
+        elif not (index == 1 and pc + 3 < len(ops) and ops[pc+1][0] == "LOAD" and ops[pc+2][:2] == ("LAMBDA", "accept")
                   and len(ops[pc+2]) == 7 and ops[pc+2][3:5] == ("STATIC", owner) and ops[pc+3] == ("INVOKEVIRTUAL", "java/util/Optional",
                         "ifPresent", "(Ljava/util/function/Consumer;)V")):
             raise ValueError("optional scalar is not consumed by the owner's callback")
@@ -920,17 +932,32 @@ def scalar_codec(methods, owner, policy):
             # Optional snapshots may pass an enum indicating execution; never
             # turn a filter, transformed number or other receiver into a plain read.
             token = tail[0][-1] if tail and tail[0][0] == "GETSTATIC" else ""
+            action = policy.get("scalar_action")
+            if (bool(token) != bool(action) or token and tail[0] != ("GETSTATIC", *action, f"L{action[0]};")):
+                raise ValueError("optional callback does not use the reviewed execution action")
             if token:
                 tail = tail[1:]
             call = tail[0] if tail else ()
             suffix = tail[1:]
-            if (not signature or body[:4] != [("STATIC",), ("LOAD", "0"), ("LOAD", "1"), unbox]
+            if (not signature or arg_slots.get(ops[pc+1][1]) != f"L{signature[1]};" or body[:4] != [("STATIC",), ("LOAD", "0"), ("LOAD", "1"), unbox]
                     or len(call) != 4 or call[0] not in {"INVOKEVIRTUAL", "INVOKEINTERFACE"}
                     or call[1] != signature[1] or not call[3].startswith(f"({kind}{token})")
                     or suffix != ([("RETURN",)] if call[3].endswith(")V") else
                                   [("POP2",), ("RETURN",)] if call[3].endswith((")J", ")D")) else
                                   [("POP",), ("RETURN",)])):
                 raise ValueError("optional scalar callback does not forward the original typed value")
+            rest = ops[pc+4:]
+        # Do not ignore extra stores, post-load mutations or forwarded arbitrary
+        # helpers. Create kinetic codecs may finish by passing unchanged original
+        # arguments to the corresponding superclass save/load method.
+        final = [("LOAD", str(slot)), ("ARETURN",)] if ops[-1] == ("ARETURN",) else [("RETURN",)]
+        if rest != final:
+            loads = [("LOAD", "0"), *(("LOAD", idx) for idx in arg_slots)]
+            parent = rest[len(loads)] if len(rest) > len(loads) else ()
+            if (code[0] != ("INSTANCE",) or rest[:len(loads)] != loads or len(parent) != 4
+                    or parent[0] != "INVOKESPECIAL" or parent[1] == owner or parent[2:] != (name, desc)
+                    or rest[len(loads)+1:] != final or final != [("RETURN",)]):
+                raise ValueError("unexpected work after scalar IO")
         match_pair.append(key)
     if match_pair[0] != match_pair[1]:
         raise ValueError("stored and loaded scalar keys disagree")
@@ -942,7 +969,7 @@ def scalar_codec(methods, owner, policy):
 def _saved_policy(policy):
     if (not isinstance(policy, dict)
             or not {"owner", "read", "write", "map", "fields"} <= policy.keys()
-            or policy.keys() - {"owner", "read", "write", "map", "fields", "guard", "read_via", "scalar_codec"}):
+            or policy.keys() - {"owner", "read", "write", "map", "fields", "guard", "read_via", "scalar_codec", "scalar_action"}):
         raise ValueError("invalid saved-field policy")
     owner, fields = policy["owner"], policy["fields"]
     guard = policy.get("guard")
@@ -952,6 +979,12 @@ def _saved_policy(policy):
             or not isinstance(fields, dict) or not 1 <= len(fields) <= 32):
         raise ValueError("invalid saved-field owner, scope or container")
     scalar = "scalar_codec" in policy
+    if "scalar_action" in policy:
+        action = policy["scalar_action"]
+        if (not scalar or not isinstance(action, list) or len(action) != 2
+                or not all(isinstance(v, str) for v in action)
+                or not re.fullmatch(r"[A-Za-z0-9_$/]+", action[0]) or not re.fullmatch(_JAVA_NAME, action[1])):
+            raise ValueError("invalid scalar execution action")
     if scalar and (policy["scalar_codec"] not in ("I", "J") or len(fields) != 1
             or guard is not None or "read_via" in policy
             or any(isinstance(rule, dict) and "access" in rule for rule in fields.values())):

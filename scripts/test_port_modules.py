@@ -418,6 +418,13 @@ class PersistedModules(JavaFixture):
                     static void store(net.minecraft.world.level.storage.ValueOutput tag, long value) {
                         tag.putLong("Stored", value);
                     }
+                    enum Mode { EXECUTE, SIMULATE }
+                    void offer(long value, Mode mode) { if (mode == Mode.EXECUTE) seed = value; }
+                    static void probe(Machine cell, net.minecraft.world.level.storage.ValueInput tag) {
+                        tag.getLong("Stored").ifPresent(value -> cell.offer(value, Mode.SIMULATE));
+                    }
+                    void clobberScalar(CompoundTag tag) { setHeight(tag.getInt("Measure")); setHeight(0); }
+                    void overwriteScalar(CompoundTag tag) { tag.putInt("Measure", height); tag.putLong("Other", seed); }
                     void setHeight(int value) { height = value; }
                     void readScalar(CompoundTag tag) { setHeight(tag.getInt("Measure")); }
                     void wrongScalarTag(CompoundTag tag) { setHeight(other.getInt("Measure")); }
@@ -504,7 +511,8 @@ class PersistedModules(JavaFixture):
         self.assertIn(b'nbt.get("Measure")', module)
         self.assertIn(b'nbt.insert("Measure".into(), Value::Int(self.charge))', module)
         for side, name in (("read", "wrongScalarTag"), ("read", "discardScalar"), ("write", "changedScalar"),
-                           ("write", "branchScalar"), ("write", "computedScalar"), ("write", "duplicateScalar")):
+                           ("write", "branchScalar"), ("write", "computedScalar"), ("write", "duplicateScalar"),
+                           ("write", "overwriteScalar"), ("read", "clobberScalar")):
             with self.subTest(side=side, name=name), self.assertRaises(ValueError):
                 source(dict(profile, **{side: [name, self.signature]}))
         with self.assertRaises(ValueError):
@@ -520,6 +528,9 @@ class PersistedModules(JavaFixture):
         self.assertEqual((selected["charge"]["key"], selected["charge"]["kind"]), ("Stored", "J"))
         with self.assertRaisesRegex(ValueError, "callback"):
             port_blocks.select_saved_fields(jar, dict(rule, read=["adjusted", read]), expected=self.sha(jar))
+        with self.assertRaisesRegex(ValueError, "execution action"):
+            port_blocks.select_saved_fields(jar, dict(rule, read=["probe", read],
+                scalar_action=["trial/Machine$Mode", "EXECUTE"]), expected=self.sha(jar))
 
     def test_named_profiles_preserve_base_codec_and_reject_nested_policy(self):
         jar = self.fixture_jar("profile")

@@ -10,6 +10,7 @@
   ],
   "map": "HashMap",
   "scalar_codec": "J",
+  "scalar_action": ["com/refinedmods/refinedstorage/api/core/Action", "EXECUTE"],
   "fields": {
     "measure": {
       "name": "charge",
