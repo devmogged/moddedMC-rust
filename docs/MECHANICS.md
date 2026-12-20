@@ -96,7 +96,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Underzealot ambush and escape: burial, re-emergence, obstacle recovery, light-source breaking, and door interaction.
   The [native ambush case](../tests/scenarios/alexscaves-underzealot-ambush.txt) takes no Survival damage during the wind-up, then the visible target takes the released four-point strike. A separate idle Underzealot plays the original digging cue and emerges on the far side of an impassable wall. The dual [procession case](../tests/scenarios/alexscaves-underzealot-procession.txt) still converts actual prey without crediting a distant witness. The original buried model, long-range follower recovery, released torch and door handling, and idle timer on a cold restore remain unverified.
   The same [stock Java journey](../tests/client/alexscaves-forlorn-survival-encounters.txt) delivers a real mouse strike, hears the attack cue, and verifies player health falls from 20 to 16 after the wind-up. A different Underzealot emerges beyond the solid wall after the released digging cue.
-  The [native light-source case](../tests/scenarios/alexscaves-forlorn-artificial-light.txt) uses an unobstructed, emitting tagged torch, pays exactly one real torch drop after the wind-up, and leaves both a wall-hidden torch and an untagged luminous Sea Lantern untouched. The exact original wooden-door route/animation remains open.
+  The [native light-source case](../tests/scenarios/alexscaves-forlorn-artificial-light.txt) uses an unobstructed, emitting tagged torch, pays exactly one real torch drop after the wind-up, and leaves both a wall-hidden torch and an untagged luminous Sea Lantern untouched.
+  The [door pursuit](../tests/scenarios/alexscaves-underzealot-wooden-door-route.txt) follows an actual
+  Underzealot up to an unopened wooden door, observes both halves open without a player interaction, keeps
+  a separate unpowered iron door shut, and checks the unchanged door states after a cold restart.
+  Passing through a hinge-narrowed opening and the original swing pose are not established.
 - [ ] Watcher hunt and possession: switch between running and shade pursuit, strike visible quarry at the release animation window, and take over a valid target camera with the original release escape and cooldown.
   The [native hunt](../tests/scenarios/alexscaves-watcher-hunt.txt) takes a Survival player from 20 to 16 health without an Enderman gaze, then sees the same Watcher retreat. A separate actor leaves flat ground for a visible player on an unconnected ledge 16 blocks higher, but stays off that pursuit when the player is Creative. Camera takeover, escape input, possession-driven running, original arm/shade presentation, and the exact vanilla retreat sampler remain unimplemented.
   [Stock Java](../tests/client/alexscaves-watcher-hunt.txt) hears two release attack cues, sees 100 to 92 Survival health, and observes the separate native carrier above the floor near its elevated quarry. The game-only Spectator view was taken after real Survival pursuit; the carrier body is not the original Forge model.
@@ -194,6 +198,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Real-client checks
 
 ## Create
+- [x] Survival crafting consumes the Honey or Chocolate Bucket's contents and leaves one empty iron bucket in that ingredient slot.
+  The [stock crafting table](../tests/client/released-fluid-bucket-crafting.txt) returns each bucket in its own slot and preserves the collected buckets across restart. A [vanilla Crafter](../tests/scenarios/released-fluid-bucket-crafting.txt) sends the same paid remainders to its output chest.
 - [x] Super Glue shows 99 uses, charges the actual accepted selection, and leaves a cancelled selection unpaid; a reduced-limit stack breaks on its own last use.
 - [x] Handheld and Deployer polishing respect the held sandpaper’s actual durability and Unbreakable component without consuming extra Rose Quartz.
 - [x] An ordinary furnace takes one Blaze Cake for 6,400 ticks or one sheet of Cardboard for 1,000 ticks, independently of the heated Blaze Burner.
@@ -533,6 +539,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Real-client processing and collection
 
 ## Create Crafts & Additions
+- [x] Survival crafting consumes the Seed Oil or Bioethanol Bucket's contents and leaves one empty iron bucket in that ingredient slot.
+  The [stock crafting table](../tests/client/released-fluid-bucket-crafting.txt) returns each bucket in its own slot and preserves the collected buckets across restart. A [vanilla Crafter](../tests/scenarios/released-fluid-bucket-crafting.txt) sends the same paid remainders to its output chest.
 - [x] Crushing Wheels offer the released diamond-to-grit recipe only while the diamond dust item tag has members; changing that tag in a datapack changes the next paid crush.
   The [survival client](../tests/client/createaddition-recipe-conditions.txt) retrieves the alternate output and then original grit from the same wheels after the tag reload.
 - [x] Electric motor and alternator

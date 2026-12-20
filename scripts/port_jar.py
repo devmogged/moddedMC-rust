@@ -430,6 +430,17 @@ def safe_path(path, *, directory=False):
     return path
 
 
+def sibling_release_path(jar, name, digest):
+    """Resolve one explicit companion release file, never an ambient classpath."""
+    if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+()-]*\.jar", name)
+            or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+        raise ValueError("invalid dependency release pin")
+    path = safe_path(Path(os.path.abspath(Path(jar).parent)) / name)
+    if not path.is_file() or path == Path(jar).resolve():
+        raise ValueError("missing separate pinned dependency " + name)
+    return path
+
+
 def plan(release, before, port, selected, recipe_types):
     import port_unlocks
     local = local_data(port) if port else {}

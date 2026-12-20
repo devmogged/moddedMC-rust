@@ -273,7 +273,7 @@ impl Mod for AlexsCaves {
         cave_foods::register(registry)?;
         cave_gear::register(registry)?;
         sea_staff::register(registry)?;
-        cave_fluids::register(items, registry)?;
+        cave_fluids::register(registry)?;
         primordial_materials::register(registry)?;
         sweets::register(registry)?;
         content.on_can_survive(registry, can_survive)?;
