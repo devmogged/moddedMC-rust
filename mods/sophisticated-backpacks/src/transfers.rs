@@ -35,6 +35,75 @@ fn admissible(raw: &[u8]) -> bool {
     ordinary(raw) && item_id(raw).is_some_and(|id| storage_config::allows(&id, raw))
 }
 
+/// BackpackItem's two genuine secondary clicks both offer the full opposite
+/// stack to the upgrade-processing inventory. Only a fresh ordinary singleton
+/// can be bound without a separate witness for already-carried bag identities.
+pub(super) struct QuickStash;
+
+impl moddedmc_api::stack_interactions::ArchiveInteraction for QuickStash {
+    fn secondary(
+        press: moddedmc_api::stack_interactions::ArchivePress<'_>,
+    ) -> moddedmc_api::stack_interactions::ArchiveDecision {
+        use moddedmc_api::stack_interactions::ArchiveDecision::{Commit, Pass, Refuse};
+        let (bag_raw, cargo) = if press.registered_on_cursor {
+            (press.cursor, press.slot)
+        } else {
+            (press.slot, press.cursor)
+        };
+        let Some((tier, Identity::Fresh)) = carrier(bag_raw) else {
+            return Pass;
+        };
+        if cargo.is_empty() || !mob_backpacks::plain_for_stash(bag_raw) || !admissible(cargo) {
+            return Pass;
+        }
+        let Some(native) = HOST.get().map(|host| &host.stacks) else {
+            return Refuse;
+        };
+        let Some(offered) = amount(cargo).filter(|n| *n > 0) else {
+            return Pass;
+        };
+        let Some(limit) = native
+            .info(cargo)
+            .map(|info| info.max_count)
+            .filter(|n| offered <= *n)
+        else {
+            return Refuse;
+        };
+        let mut store = match press.archive {
+            None => Store::default(),
+            Some(raw) => match Store::decode(raw) {
+                Some(store) => store,
+                None => return Refuse,
+            },
+        };
+        let Some((id, bound)) = store.bind_fresh(bag_raw, tier) else {
+            return Refuse;
+        };
+        let Some(bag) = store.bags.get_mut(&id) else {
+            return Refuse;
+        };
+        let Some(left) = insert(bag, cargo, offered, limit, native) else {
+            return Refuse;
+        };
+        if left == offered {
+            return Pass;
+        }
+        let (Some(rest), Some(archive)) = (counted(cargo, left), store.encode()) else {
+            return Refuse;
+        };
+        let (cursor, slot) = if press.registered_on_cursor {
+            (bound, rest)
+        } else {
+            (rest, bound)
+        };
+        Commit {
+            cursor,
+            slot,
+            archive,
+        }
+    }
+}
+
 pub(super) fn insert(
     bag: &mut Bag,
     raw: &[u8],

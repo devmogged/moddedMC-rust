@@ -1150,6 +1150,29 @@ pub struct StackInteractionsV1 {
         unsafe extern "C" fn(Reg, Str, StackInteractionFn, StackInteractionEventFn) -> i32,
 }
 
+/// Pure archive-backed item proposal for one genuine secondary click on ordinary player storage.
+/// Inputs are the server's canonical cursor/slot and the exact archive of the registrar.
+/// Return 0 to defer to vanilla, 1 to refuse without change, or 2 after one successful emit.
+pub type InventoryArchiveClickFn = unsafe extern "C" fn(
+    Str,
+    u32,
+    Str,
+    Str,
+    bool,
+    bool,
+    Str,
+    *mut c_void,
+    InventoryArchiveEmitFn,
+) -> u8;
+pub type InventoryArchiveEmitFn = unsafe extern "C" fn(*mut c_void, Str, Str, Str) -> bool;
+
+/// Registers an ordinary player-inventory proposal against an item and archive owned by the same module.
+#[repr(C)]
+pub struct StackInteractionsV2 {
+    pub v1: StackInteractionsV1,
+    pub register_archive: unsafe extern "C" fn(Reg, Str, u64, InventoryArchiveClickFn) -> i32,
+}
+
 #[test]
 fn stack_interactions_v1_layout() {
     assert_eq!(std::mem::offset_of!(StackInteractionsV1, size), 0);
