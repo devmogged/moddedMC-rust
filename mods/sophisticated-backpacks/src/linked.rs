@@ -470,3 +470,107 @@ mod tests {
         assert!(clear_craft(&recipe(vec![&blank, &[], &[], &[]])).is_none());
     }
 }
+
+#[cfg(test)]
+mod clear_stack_regression {
+    use super::*;
+
+    fn from_fields(fields: HashMap<String, Value>) -> Vec<u8> {
+        fastnbt::to_bytes(&fields).unwrap()
+    }
+
+    fn blank() -> Vec<u8> {
+        from_fields(HashMap::from([
+            ("id".into(), Value::String(LINKER.into())),
+            ("count".into(), Value::Int(1)),
+        ]))
+    }
+
+    fn clear_one(input: &[u8]) -> Vec<u8> {
+        let result = clear_craft(&crafting::NativeRecipe {
+            serializer: CLEAR_RECIPE,
+            recipe: CLEAR_RECIPE,
+            width: 2,
+            height: 2,
+            grid: vec![&[], input, &[], &[]],
+        })
+        .unwrap();
+        assert!(result.remainders.is_empty());
+        assert_eq!(transfers::amount(&result.result), Some(1));
+        assert_eq!(linker(&result.result), Some(Linker::Blank));
+        result.result
+    }
+
+    #[test]
+    fn a_cleared_plain_backpack_linker_has_the_fresh_blank_component_patch() {
+        let fresh = blank();
+        let bound = set_target(&fresh, Some(3)).unwrap();
+        let stack = transfers::counted(&bound, 3).unwrap();
+        let cleared = clear_one(&stack);
+        let components = |raw: &[u8]| {
+            let mut fields = stack_fields(raw).unwrap();
+            match fields.remove("components") {
+                None => HashMap::new(),
+                Some(Value::Compound(components)) => components,
+                other => panic!("unexpected component patch: {other:?}"),
+            }
+        };
+        assert_eq!(components(&cleared), components(&fresh));
+        assert_eq!(single_item_id(&cleared).as_deref(), Some(LINKER));
+        assert_eq!(held_target(&stack), Some(3));
+        assert_eq!(transfers::amount(&stack), Some(3));
+    }
+
+    #[test]
+    fn clearing_keeps_authored_custom_data_names_and_lore() {
+        let mut fields = stack_fields(&blank()).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([
+                ("minecraft:custom_name".into(), Value::String("Survey".into())),
+                (
+                    "minecraft:lore".into(),
+                    Value::List(vec![Value::String("Keep this line".into())]),
+                ),
+                (
+                    "minecraft:custom_data".into(),
+                    Value::Compound(HashMap::from([
+                        ("SurveyMark".into(), Value::Long(37)),
+                        (
+                            "Nested".into(),
+                            Value::Compound(HashMap::from([(
+                                "Signal".into(),
+                                Value::String("west".into()),
+                            )])),
+                        ),
+                    ])),
+                ),
+            ])),
+        );
+        let authored = from_fields(fields.clone());
+        let bound = set_target(&authored, Some(3)).unwrap();
+        assert_eq!(stack_fields(&clear_one(&bound)), Some(fields));
+    }
+
+    #[test]
+    fn placed_storage_linker_clear_keeps_its_existing_component_shape() {
+        let mut payload = b"SSB1".to_vec();
+        payload.extend_from_slice(&19u64.to_le_bytes());
+        let mut fields = stack_fields(&blank()).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(HashMap::from([(
+                    "moddedmc:data".into(),
+                    Value::ByteArray(fastnbt::ByteArray::new(
+                        payload.into_iter().map(|b| b as i8).collect(),
+                    )),
+                )])),
+            )])),
+        );
+        let placed_storage = from_fields(fields);
+        assert_eq!(linker(&placed_storage), Some(Linker::PlacedStorage));
+        assert_eq!(custom_data(&clear_one(&placed_storage)), Some(HashMap::new()));
+    }
+}
