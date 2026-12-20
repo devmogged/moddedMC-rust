@@ -110,7 +110,7 @@ cmd execute if entity @e[type=minecraft:marker,tag=java_rail_warm]
 expect ^Test passed\. Count: 1$
 tick 5
 cmd data get entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] Pos
-cmd execute at @e[type=minecraft:marker,tag=java_rail_warm,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=0.85..1.15,sort=nearest,limit=1] run say warm_one_block_in_five_ticks
+cmd execute at @e[type=minecraft:marker,tag=java_rail_warm,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=0.85..1.15,sort=nearest,limit=1] positioned ~-1 ~ ~ if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.15] run say warm_one_block_in_five_ticks
 expect warm_one_block_in_five_ticks$
 client disconnect
 restart
@@ -124,7 +124,7 @@ cmd execute if entity @e[type=minecraft:marker,tag=java_rail_cold]
 expect ^Test passed\. Count: 1$
 tick 5
 cmd data get entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] Pos
-cmd execute at @e[type=minecraft:marker,tag=java_rail_cold,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=0.85..1.15,sort=nearest,limit=1] run say cold_one_block_in_five_ticks
+cmd execute at @e[type=minecraft:marker,tag=java_rail_cold,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=0.85..1.15,sort=nearest,limit=1] positioned ~-1 ~ ~ if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.15] run say cold_one_block_in_five_ticks
 expect cold_one_block_in_five_ticks$
 tick 420
 cmd station -36 151 2

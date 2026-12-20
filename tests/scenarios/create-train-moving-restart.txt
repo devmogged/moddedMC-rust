@@ -64,13 +64,9 @@ await-cmd 8 No items were found && clear tester create:schedule 0
 # obey every live signal; it must not restart this unobstructed paid trip from rest.
 cmd tick sprint 195t
 await 12 \[bot\].*commands.tick.sprint.report
-cmd data get entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] Pos
-cmd execute at @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["rail_probe_warm"]}
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,tag=rail_probe_warm]
-cmd tick sprint 5t
-await 12 \[bot\].*commands.tick.sprint.report
-cmd data get entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] Pos
-await-cmd 6 warm_moving$ && execute at @e[type=minecraft:marker,tag=rail_probe_warm,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=0.85..1.15,sort=nearest,limit=1] run say warm_moving
+steps create-train-measure-cruise
+await-cmd 6 warm_moving$ && execute at @e[type=minecraft:marker,tag=real_cruise_start,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=0.85..1.15,sort=nearest,limit=1] positioned ~-1 ~ ~ if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.15] run say warm_moving
+cmd kill @e[type=minecraft:marker,tag=real_cruise_start]
 bot quit
 stop
 start
@@ -85,13 +81,9 @@ cmd setblock 2420 100 2452 minecraft:redstone_block
 await-cmd 8 physical_lever_on$ && execute if block 2420 100 2452 minecraft:redstone_block run say physical_lever_on
 cmd tick sprint 2t
 await 12 \[bot\].*commands.tick.sprint.report
-cmd data get entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] Pos
-cmd execute at @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["rail_probe_cold"]}
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,tag=rail_probe_cold]
-cmd tick sprint 5t
-await 12 \[bot\].*commands.tick.sprint.report
-cmd data get entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] Pos
-await-cmd 6 cold_kept_momentum$ && execute at @e[type=minecraft:marker,tag=rail_probe_cold,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=0.85..1.15,sort=nearest,limit=1] run say cold_kept_momentum
+steps create-train-measure-cruise
+await-cmd 6 cold_kept_momentum$ && execute at @e[type=minecraft:marker,tag=real_cruise_start,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=0.85..1.15,sort=nearest,limit=1] positioned ~-1 ~ ~ if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.15] run say cold_kept_momentum
+cmd kill @e[type=minecraft:marker,tag=real_cruise_start]
 await-cmd 8 Train Signal targets 2420 100 2449 Entry Red Powered=true$ && trainsignal 2420 100 2451
 cmd tick sprint 230t
 await 12 \[bot\].*commands.tick.sprint.report
