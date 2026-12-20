@@ -831,10 +831,12 @@ impl Autocrafter {
         self.pattern_slots = indexes;
     }
 
-    pub fn add_task(&mut self, task: Task<Resource>) -> bool {
+    pub fn add_task(&mut self, mut task: Task<Resource>) -> bool {
         if self.tasks.len() >= MAX_TASKS {
             return false;
         }
+        task.measured_chain = task.patterns.iter().any(|p| !p.layout.external)
+            && crate::fluid_processing::uses_fluid(&task);
         self.tasks.push(task);
         true
     }
@@ -1248,7 +1250,7 @@ fn encode_task(task: &Task<Resource>) -> Option<Value> {
             ])))
         })
         .collect::<Option<Vec<_>>>()?;
-    Some(Value::Compound(Compound::from([
+    let mut fields = Compound::from([
         ("resource".into(), task.resource.encode()),
         ("amount".into(), long(task.amount)?),
         ("patterns".into(), Value::List(patterns)),
@@ -1259,7 +1261,11 @@ fn encode_task(task: &Task<Resource>) -> Option<Value> {
         ("id".into(), long(task.id)?),
         ("started".into(), long(task.started)?),
         ("completedWeight".into(), long(task.completed_weight)?),
-    ])))
+    ]);
+    if task.measured_chain {
+        fields.insert("measuredChain".into(), Value::Byte(1));
+    }
+    Some(Value::Compound(fields))
 }
 
 fn decode_task(value: &Value) -> Option<Task<Resource>> {
@@ -1357,6 +1363,7 @@ fn decode_task(value: &Value) -> Option<Task<Resource>> {
         internal: decode_list(fields, "internal")?,
         state: task_state(*state)?,
         cancelled: get_flag(fields, "cancelled")?,
+        measured_chain: fields.get("measuredChain").is_some() && get_flag(fields, "measuredChain")?,
         id: get_long(fields, "id").unwrap_or_else(new_task_id),
         started: get_long(fields, "started").unwrap_or_else(now_millis),
         completed_weight: get_long(fields, "completedWeight").unwrap_or(0),
