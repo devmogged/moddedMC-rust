@@ -33,7 +33,8 @@ use crate::{
 mod fluid;
 
 pub(crate) use fluid::{
-    FluidView, contents as fluid_contents, is_endpoint as is_fluid_endpoint, use_tank,
+    FluidView, contents as fluid_contents, is_endpoint as is_fluid_endpoint,
+    remove_player as remove_tank_member, use_tank,
 };
 
 const ITEM: &str = "sophisticatedcore:ender_linker";
@@ -115,6 +116,7 @@ impl CarriedPlacement {
 enum Gesture {
     FluidLink,
     FluidContainer,
+    CarriedFluid,
     Linker,
     Tier,
     ControllerTier,
@@ -182,6 +184,9 @@ struct Bank<P = &'static Storage> {
 
 #[derive(Clone, PartialEq, Eq)]
 struct Endpoint {
+    // Only a successful paid Tank break can issue a carried member. Retain the
+    // last ordinary dimension/address so earlier placed-only saves can re-place it.
+    carried: bool,
     dimension: String,
     position: [i32; 3],
     // Both paid cells belong to this address. If the secondary endpoint splits,
@@ -192,6 +197,7 @@ struct Endpoint {
 impl Endpoint {
     fn at(world: World<'_>, position: Pos) -> Option<Self> {
         Some(Self {
+            carried: false,
             dimension: world.dimension_id()?.into(),
             position: [position.x, position.y, position.z],
             partner: None,
@@ -224,6 +230,11 @@ impl Endpoint {
             return None;
         };
         Some(Self {
+            carried: match fields.get("Carried") {
+                None | Some(Value::Byte(0)) => false,
+                Some(Value::Byte(1)) if !fields.contains_key("Partner") => true,
+                _ => return None,
+            },
             dimension: if wide {
                 dimension.strip_prefix(WIDE_DIM)?.to_owned()
             } else {
@@ -249,6 +260,9 @@ impl Endpoint {
             ("Dimension".into(), Value::String(dimension)),
             ("Position".into(), Value::IntArray(position)),
         ]);
+        if self.carried {
+            fields.insert("Carried".into(), Value::Byte(1));
+        }
         if let Some(other) = self.partner {
             fields.insert(
                 "Partner".into(),
@@ -1141,7 +1155,10 @@ pub(crate) fn tick(world: World<'_>) {
                 let completed = establish(world, actor, request).is_some();
                 let message = match (gesture, completed) {
                     (
-                        Gesture::Limited(_) | Gesture::ControllerTier | Gesture::FluidContainer,
+                        Gesture::Limited(_)
+                        | Gesture::ControllerTier
+                        | Gesture::FluidContainer
+                        | Gesture::CarriedFluid,
                         _,
                     ) => {
                         continue;
@@ -1243,7 +1260,10 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
     let hand_now = actor
         .player_inventory_stack(u32::from(slot))
         .unwrap_or_default();
-    if matches!(gesture, Gesture::FluidLink | Gesture::FluidContainer) {
+    if matches!(
+        gesture,
+        Gesture::FluidLink | Gesture::FluidContainer | Gesture::CarriedFluid
+    ) {
         return fluid::apply(
             world,
             actor,
