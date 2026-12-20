@@ -131,12 +131,19 @@ bot expect inventory-within 8 slot 27 minecraft:coal 1
 await 10 expect inventory ok slot 27 coal 1
 # Exchange the paid station and run the same input/fuel rules against the
 # smoker's and blast furnace's actual distinct native recipe types.
-await-cmd 10 ^Test passed$ && execute unless data entity helper Inventory[{Slot:4b}] unless data entity helper Inventory[{Slot:5b}] unless data entity helper Inventory[{Slot:6b}]
 bot inventory-click 45 left
 bot expect inventory-within 8 slot 45 minecraft:arrow 1
 bot inventory-click 0 shift-left
 bot expect inventory-within 8 slot 10 minecraft:air 0
 await 10 expect inventory ok slot 10 air 0
+await-cmd 10 ^Test passed$ && execute unless data entity helper Inventory[{Slot:20b}] unless data entity helper Inventory[{Slot:21b}] unless data entity helper Inventory[{Slot:22b}]
+bot inventory-click 85 left
+bot inventory-click 65 left
+bot inventory-click 86 left
+bot inventory-click 66 left
+bot inventory-click 87 left
+bot inventory-click 67 left
+await-cmd 10 ^Test passed$ && execute unless data entity helper Inventory[{Slot:4b}] unless data entity helper Inventory[{Slot:5b}] unless data entity helper Inventory[{Slot:6b}]
 cmd item replace entity helper hotbar.4 with sophisticatedbackpacks:auto_smoking_upgrade
 cmd item replace entity helper hotbar.5 with minecraft:beef
 cmd item replace entity helper hotbar.6 with minecraft:coal
@@ -180,6 +187,14 @@ bot expect inventory-within 8 slot 45 minecraft:arrow 1
 bot inventory-click 0 shift-left
 bot expect inventory-within 8 slot 10 minecraft:air 0
 await 10 expect inventory ok slot 10 air 0
+await-cmd 10 ^Test passed$ && execute unless data entity helper Inventory[{Slot:24b}] unless data entity helper Inventory[{Slot:25b}] unless data entity helper Inventory[{Slot:26b}]
+bot inventory-click 85 left
+bot inventory-click 69 left
+bot inventory-click 86 left
+bot inventory-click 70 left
+bot inventory-click 87 left
+bot inventory-click 71 left
+await-cmd 10 ^Test passed$ && execute unless data entity helper Inventory[{Slot:4b}] unless data entity helper Inventory[{Slot:5b}] unless data entity helper Inventory[{Slot:6b}]
 cmd item replace entity helper hotbar.4 with sophisticatedbackpacks:auto_blasting_upgrade
 cmd item replace entity helper hotbar.5 with minecraft:raw_iron
 cmd item replace entity helper hotbar.6 with minecraft:coal
