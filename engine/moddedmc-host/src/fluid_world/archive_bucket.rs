@@ -4,7 +4,7 @@ use moddedmc_api::abi::{self, Pos, WorldRef};
 use pumpkin_core::item::items::bucket::bucket_waterlogging;
 use pumpkin_data::{Block, BlockStateId, Property, block_properties::SlabType};
 
-pub(crate) static TABLE: abi::ArchiveBucketV1 = abi::ArchiveBucketV1 {
+pub static TABLE: abi::ArchiveBucketV1 = abi::ArchiveBucketV1 {
     size: size_of::<abi::ArchiveBucketV1>(),
     compare,
 };
@@ -15,12 +15,15 @@ fn single_slab(state: BlockStateId) -> bool {
     state.is_vanilla()
         && state.to_block().properties(state).is_some_and(|values| {
             values.to_props().iter().any(|property| {
-                matches!(property, Property::SlabType(SlabType::Top | SlabType::Bottom))
+                matches!(
+                    property,
+                    Property::SlabType(SlabType::Top | SlabType::Bottom)
+                )
             })
         })
 }
 
-pub(crate) fn destination(before: BlockStateId, action: u8) -> Option<BlockStateId> {
+fn destination(before: BlockStateId, action: u8) -> Option<BlockStateId> {
     let water = Block::WATER.default_state.id;
     let lava = Block::LAVA.default_state.id;
     let air = BlockStateId::AIR;
@@ -29,23 +32,20 @@ pub(crate) fn destination(before: BlockStateId, action: u8) -> Option<BlockState
         1 if before == air => Some(lava),
         2 if before == water => Some(air),
         3 if before == lava => Some(air),
-        0 if single_slab(before) && !before.is_waterlogged() => {
-            bucket_waterlogging(before).map(|fill| fill.state).filter(|after| {
-                after.is_waterlogged() && after.to_block() == before.to_block()
-            })
-        }
-        2 if single_slab(before) && before.is_waterlogged() => {
-            before.to_block().set_waterlogged(before, false).filter(|after| {
-                !after.is_waterlogged() && after.to_block() == before.to_block()
-            })
-        }
+        0 if single_slab(before) && !before.is_waterlogged() => bucket_waterlogging(before)
+            .map(|fill| fill.state)
+            .filter(|after| after.is_waterlogged() && after.to_block() == before.to_block()),
+        2 if single_slab(before) && before.is_waterlogged() => before
+            .to_block()
+            .set_waterlogged(before, false)
+            .filter(|after| !after.is_waterlogged() && after.to_block() == before.to_block()),
         _ => None,
     }
 }
 
 /// Live and cold both derive the same permitted postimage. Vaporization is a
 /// live eligibility condition, never a reason to undo a committed receipt.
-pub(crate) fn admitted(before: BlockStateId, after: BlockStateId) -> bool {
+pub fn admitted(before: BlockStateId, after: BlockStateId) -> bool {
     (0..4).any(|action| destination(before, action) == Some(after))
 }
 
@@ -84,9 +84,65 @@ unsafe extern "C" fn compare(
     ) else {
         return false;
     };
-    world.level.chunks_with_scheduled_ticks.insert(pos.chunk_position());
+    if after != BlockStateId::AIR {
+        world
+            .level
+            .chunks_with_scheduled_ticks
+            .insert(pos.chunk_position());
+    }
     for change in changes {
         change.publish(world);
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_slab_bucket_exchange_round_trips_one_state_and_refuses_other_cells() {
+        let block = &Block::OAK_SLAB;
+        for kind in [SlabType::Top, SlabType::Bottom] {
+            let dry = block
+                .with_property(block.default_state.id, Property::SlabType(kind))
+                .expect("vanilla top or bottom slab state");
+            let wet = block
+                .set_waterlogged(dry, true)
+                .expect("vanilla wet slab state");
+            assert_eq!(destination(dry, 0), Some(wet));
+            assert_eq!(destination(wet, 2), Some(dry));
+            for (state, action) in [(wet, 0), (dry, 2), (dry, 1), (wet, 3)] {
+                assert_eq!(destination(state, action), None);
+            }
+        }
+        let double = block
+            .with_property(block.default_state.id, Property::SlabType(SlabType::Double))
+            .expect("vanilla double slab state");
+        for unsupported in [
+            double,
+            Block::CHEST.default_state.id,
+            Block::OAK_STAIRS.default_state.id,
+        ] {
+            for action in 0..4 {
+                assert_eq!(destination(unsupported, action), None);
+            }
+        }
+        let mut flow = pumpkin_data::block_properties::WaterLikeProperties::default(&Block::WATER);
+        flow.level = 1;
+        let flow = flow.to_state_id(&Block::WATER);
+        assert_eq!(destination(flow, 2), None);
+        let air = BlockStateId::AIR;
+        for (put, take, source) in [
+            (0, 2, Block::WATER.default_state.id),
+            (1, 3, Block::LAVA.default_state.id),
+        ] {
+            assert_eq!(destination(air, put), Some(source));
+            assert_eq!(destination(source, take), Some(air));
+            assert_eq!(destination(source, put), None);
+            assert!(admitted(air, source) && admitted(source, air));
+        }
+        assert!(!admitted(air, Block::DIAMOND_BLOCK.default_state.id));
+        assert_eq!(destination(air, 4), None);
+    }
 }

@@ -1013,9 +1013,10 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
             .into_iter()
             .all(|id| target_available(values, &Target::Entity(id))),
         Target::Archive(key) => participant_available(values, key),
-        Target::Block { .. } | Target::Cell { .. } | Target::FluidCell { .. } | Target::BucketCell { .. } => {
-            transfer_available(values, target)
-        }
+        Target::Block { .. }
+        | Target::Cell { .. }
+        | Target::FluidCell { .. }
+        | Target::BucketCell { .. } => transfer_available(values, target),
     }
 }
 
@@ -1100,11 +1101,23 @@ fn stage_transfer(
     values.insert(key, encoded);
     // Reserve capacity for the eventual atomic handoff, before debiting anything.
     transfer_retirement(&values, transfer).ok_or(ReplayError::Unavailable)?;
+    // Scoped fault controls isolate a bucket visit from earlier train motion,
+    // receiver deliveries, and every other use of this same journal.
+    let bucket_visit = matches!(
+        transfer.edits.last().map(|edit| &edit.target),
+        Some(Target::BucketCell { .. })
+    );
+    if bucket_visit {
+        crash_at("host_before_archive_bucket_commit");
+    }
     crash_at("host_before_transfer_commit");
     if !replace_values(save, path, values) {
         return Err(ReplayError::Unavailable);
     }
     crash_at("host_after_transfer_commit");
+    if bucket_visit {
+        crash_at("host_after_archive_bucket_commit");
+    }
     Ok(())
 }
 

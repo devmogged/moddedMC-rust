@@ -1,6 +1,6 @@
 //! Loaded fluid cells and scheduled ticks for drop-in mods.
 
-pub(crate) mod archive_bucket;
+pub mod archive_bucket;
 
 use moddedmc_api::abi::{self, Pos, Sink, Str, WorldRef};
 use moddedmc_api::services::fluid_handlers::{
