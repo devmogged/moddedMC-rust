@@ -314,6 +314,29 @@ fn settle(
 
 type CursorExchange = (String, bool, Vec<u8>, Vec<columns::Change>);
 
+/// Use the same original item-fluid planner on a canonical standalone bank.
+pub(super) fn linked_cursor(mut tank: Tank, item: &Compound) -> Option<super::LinkedFluidTransfer> {
+    if count(item) != Some(1) {
+        return None;
+    }
+    let (lane, edit) = [1, 0].into_iter().find_map(|lane| {
+        Some((
+            lane,
+            plan(item, lane, &tank.fluid, tank.amount, tank.tier.capacity(1))?,
+        ))
+    })?;
+    let insert = lane == 0;
+    if tank.exchange(&edit.fluid, edit.amount, insert) != edit.amount {
+        return None;
+    }
+    Some(super::LinkedFluidTransfer {
+        data: tank.encode()?,
+        item: fastnbt::to_bytes(&edit.result).ok()?,
+        fluid: edit.fluid,
+        insert,
+    })
+}
+
 pub(super) fn plan_cursor(column: Column, item: &Compound) -> Option<CursorExchange> {
     if count(item) != Some(1) {
         return None;

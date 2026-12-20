@@ -203,18 +203,23 @@ pub(crate) fn apply(
 enum LockTarget {
     Items(Container, Inventory),
     Tank(Pos, EntitySnapshot, Compound),
+    LinkedTank(Pos, EntitySnapshot, Compound),
 }
 
 impl LockTarget {
     fn position(&self) -> Pos {
         match self {
             Self::Items(container, _) => container.position,
-            Self::Tank(position, _, _) => *position,
+            Self::Tank(position, _, _) | Self::LinkedTank(position, ..) => *position,
         }
     }
 
     fn read(world: World<'_>, position: Pos, snapshot: EntitySnapshot) -> Option<Self> {
         if tanks::is_state(snapshot.state) {
+            if crate::linked_storage::FluidView::load(world, position, &snapshot.nbt).is_some() {
+                let raw = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+                return Some(Self::LinkedTank(position, snapshot, raw));
+            }
             let (position, snapshot, data) = tanks::canonical(world, position)?;
             return Some(Self::Tank(position, snapshot, data));
         }
@@ -229,23 +234,28 @@ impl LockTarget {
     }
 
     fn value(&self, mode: Mode, network: bool) -> Option<bool> {
+        if let Self::LinkedTank(_, _, data) = self {
+            // The physical Tank stores its own lock. Only the primary copies
+            // it to the canonical fluid host in updatePrimaryHostDescriptor.
+            return (mode == Mode::Lock).then(|| is_locked(data));
+        }
         if mode == Mode::TierDisplay {
             return match self {
-                Self::Tank(_, _, data) => Some(shows_tier(data)),
+                Self::Tank(_, _, data) | Self::LinkedTank(_, _, data) => Some(shows_tier(data)),
                 Self::Items(_, inventory) => Some(shows_tier(inventory.entity_data())),
             };
         }
         if mode == Mode::UpgradesDisplay {
             return match self {
                 Self::Items(_, inventory) => Some(shows_upgrades(inventory.entity_data())),
-                Self::Tank(_, _, data) => Some(shows_upgrades(data)),
+                Self::Tank(_, _, data) | Self::LinkedTank(_, _, data) => Some(shows_upgrades(data)),
             };
         }
         let (data, limited) = match self {
             Self::Items(container, inventory) => {
                 (inventory.entity_data(), container.storage.is_limited())
             }
-            Self::Tank(_, _, data) => (data, false),
+            Self::Tank(_, _, data) | Self::LinkedTank(_, _, data) => (data, false),
         };
         value(data, limited, mode, network)
     }
@@ -260,6 +270,52 @@ impl LockTarget {
         match self {
             Self::Items(container, inventory) => {
                 update(world, &container, inventory, mode, next, controller)
+            }
+            Self::LinkedTank(position, snapshot, mut shell) => {
+                if mode != Mode::Lock {
+                    return None;
+                }
+                // Another physical Tank in the same Controller operation may
+                // have just updated the shared descriptor. Keep its new fluid
+                // and prove this member against the actual archive on write.
+                let mut bank =
+                    crate::linked_storage::FluidView::load(world, position, &snapshot.nbt)?;
+                flag(&mut shell, mode, next)?;
+                let physical = fastnbt::to_bytes(&shell).ok()?;
+                let after = if bank.is_primary() {
+                    let mut canonical: Compound = fastnbt::from_bytes(bank.data()).ok()?;
+                    flag(&mut canonical, mode, next)?;
+                    Some(bank.stage(fastnbt::to_bytes(&canonical).ok()?)?)
+                } else {
+                    None
+                };
+                let mut cells = vec![moddedmc_api::multi_entity_cas::Participant {
+                    position,
+                    expected: &snapshot,
+                    replacement: &physical,
+                }];
+                if let Some((position, cell)) = controller {
+                    cells.push(moddedmc_api::multi_entity_cas::Participant {
+                        position,
+                        expected: cell,
+                        replacement: &cell.nbt,
+                    });
+                }
+                let committed = match after {
+                    Some(after) => moddedmc_api::multi_entity_cas::require_archive()
+                        .ok()?
+                        .compare_archive(world, &cells, bank.edit(&after)),
+                    // The secondary owns only the physical lock badge: it must
+                    // never write or duplicate the shared primary descriptor.
+                    None => moddedmc_api::multi_entity_cas::require()
+                        .ok()?
+                        .compare(world, &cells),
+                };
+                if committed {
+                    crate::lock_visual::refresh(world, position);
+                    bank.refresh(world);
+                }
+                Some(committed)
             }
             Self::Tank(position, snapshot, mut data) => {
                 if mode == Mode::TierDisplay {

@@ -462,8 +462,8 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             }
             if current_id % ID_STRIDE == TANK_PAGE {
                 let gauge_pos = unpack_position(tag ^ crate::tanks::menu::GAUGE_TAG);
-                if crate::tanks::upgrade_view(world, gauge_pos)
-                    .is_some_and(|(view, ..)| view.menu_id() == current_id)
+                if crate::tanks::menu::visible_view(world, gauge_pos)
+                    .is_some_and(|v| v.menu_id() == current_id)
                 {
                     if !quick {
                         let _ = crate::tanks::menu::exchange_cursor(

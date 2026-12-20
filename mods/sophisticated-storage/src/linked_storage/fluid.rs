@@ -1,0 +1,376 @@
+//! Placed Tank Ender links use their own release factory. Native portable
+//! items carry an endpoint, never a second copy of the payable liquid.
+use super::*;
+use crate::tanks;
+
+const WIRE: &[u8; 4] = b"SST1";
+const FLUID: &str = "tankFluid";
+static FLUID_KEY: OnceLock<Key> = OnceLock::new();
+type FluidArchive = Archive<&'static str>;
+
+impl BankProfile for &'static str {
+    fn resolve(name: &str) -> Option<Self> {
+        tanks::link_profile(name)
+    }
+    fn profile_id(self) -> &'static str {
+        self
+    }
+    fn wide(_: &[u8]) -> bool {
+        false
+    }
+}
+
+pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let key = SAVED
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .register(registry, "linked_tank_banks")?;
+    let _ = FLUID_KEY.set(key);
+    Ok(())
+}
+
+pub(super) fn mark(data: &Compound) -> Option<Mark> {
+    Mark::read_key(data, FLUID)
+}
+
+pub(crate) fn is_endpoint(raw: &[u8]) -> bool {
+    fastnbt::from_bytes::<Compound>(raw)
+        .ok()
+        .and_then(|nbt| mark(&nbt))
+        .is_some()
+}
+
+pub(crate) fn use_tank(event: &UseBlock<'_>) -> Option<BlockUseResult> {
+    if !tanks::is_state(event.state) {
+        return None;
+    }
+    let cell = event.world.entity_snapshot(event.position)?;
+    let marked = is_endpoint(&cell.nbt);
+    let raw = event.with_item.then(|| event.stack.read()).flatten();
+    let item = raw.as_deref().and_then(decode_stack);
+    let id = item.as_ref().and_then(filters::item_id);
+    if marked
+        && (!event.with_item || (matches!(id, None | Some("minecraft:air")) && event.main_hand))
+    {
+        if let Some(player) = event.player.and_then(|entity| entity.as_player()) {
+            let _ = tanks::menu::open_linked(event.world, &player, event.position);
+        }
+        return Some(BlockUseResult::Consume);
+    }
+    let gesture = if id == Some(ITEM) {
+        Gesture::FluidLink
+    } else if !marked {
+        return None;
+    } else if id.is_some_and(tanks::is_link_bucket)
+        || item.as_ref().is_some_and(tanks::held::transfer_mode)
+    {
+        Gesture::FluidContainer
+    } else {
+        return Some(BlockUseResult::Consume);
+    };
+    let accepted = raw
+        .and_then(|raw| enqueue(event, &cell, gesture, raw))
+        .is_some();
+    Some(if accepted {
+        BlockUseResult::Consume
+    } else {
+        BlockUseResult::Fail
+    })
+}
+
+pub(super) struct FluidClick {
+    pub(super) gesture: Gesture,
+    pub(super) position: Pos,
+    pub(super) state: u32,
+    pub(super) incarnation: u64,
+    pub(super) slot: u8,
+    pub(super) selected: u8,
+}
+
+pub(super) fn apply(
+    world: World<'_>,
+    actor: Entity<'_>,
+    original: &[u8],
+    now: &[u8],
+    click: FluidClick,
+) -> Option<()> {
+    let FluidClick {
+        gesture,
+        position,
+        state,
+        incarnation,
+        slot,
+        selected,
+    } = click;
+    let cell = world.entity_snapshot(position)?;
+    let hand = decode_stack(now)?;
+    if cell.state != state
+        || cell.incarnation != incarnation
+        || !tanks::is_state(state)
+        || decode_stack(original)? != hand
+        || mobs::require().ok()?.game_mode(actor)? != 0
+    {
+        return None;
+    }
+    let key = *FLUID_KEY.get()?;
+    let prior = SAVED.get()?.read(&world, key);
+    let mut archive = match &prior {
+        Some(raw) => FluidArchive::decode(raw)?,
+        None => FluidArchive::default(),
+    };
+    let mut shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
+    let existing = mark(&shell);
+    let here = Endpoint::at(world, position)?;
+    let profile = tanks::link_profile(filters::item_id(&shell)?)?;
+    let mut effect = None;
+    let (bank_mark, payment) = match gesture {
+        Gesture::FluidLink => {
+            let kind = linker_for(&hand, WIRE)?;
+            let marker = match (kind, existing) {
+                (Linker::Blank, Some(marker)) => {
+                    let bank = archive.banks.get(&marker.group)?;
+                    if bank.endpoints.get(&marker.member)? != &here {
+                        return None;
+                    }
+                    marker
+                }
+                (Linker::Blank, None) => {
+                    let saved = tanks::linkable(world, position, &cell, false)?;
+                    archive.add(profile, saved, here)?
+                }
+                (Linker::Bank(group), None) => {
+                    tanks::linkable(world, position, &cell, true)?;
+                    let member = archive.allocate()?;
+                    let bank = archive.banks.get_mut(&group)?;
+                    if bank
+                        .endpoints
+                        .values()
+                        .any(|other| other.dimension != here.dimension || other == &here)
+                    {
+                        return None;
+                    }
+                    bank.endpoints.insert(member, here);
+                    Mark { group, member }
+                }
+                _ => return None,
+            };
+            marker.write_key(&mut shell, FLUID)?;
+            (marker, pay(&hand, kind, marker.group, WIRE)?)
+        }
+        Gesture::FluidContainer => {
+            let marker = existing?;
+            let bank = archive.banks.get_mut(&marker.group)?;
+            if bank.endpoints.get(&marker.member)? != &here {
+                return None;
+            }
+            let quote = if tanks::held::transfer_mode(&hand) {
+                tanks::held::linked_transfer(&bank.data, &hand)?
+            } else {
+                tanks::linked_bucket(&bank.data, &hand)?
+            };
+            effect = Some((quote.fluid, quote.insert));
+            let next = quote.item;
+            bank.data = quote.data;
+            let count = count(&hand)?;
+            let payment = if count == 1 {
+                HeldPayment {
+                    hand: next,
+                    additional: None,
+                }
+            } else {
+                HeldPayment {
+                    hand: counted(&hand, count - 1)?,
+                    additional: Some(next),
+                }
+            };
+            (marker, payment)
+        }
+        _ => return None,
+    };
+    let physical = fastnbt::to_bytes(&shell).ok()?;
+    let after = archive.encode()?;
+    let mut slots = vec![SlotEdit {
+        slot: u32::from(slot),
+        expected: now,
+        replacement: &payment.hand,
+    }];
+    let additional = match &payment.additional {
+        Some(item) => Some(destination(actor, selected, slot, item)?),
+        None => None,
+    };
+    if let Some((slot, old, new)) = &additional {
+        slots.push(SlotEdit {
+            slot: u32::from(*slot),
+            expected: old,
+            replacement: new,
+        });
+    }
+    let committed = player_transactions::require_archive_cell_transfers()
+        .ok()?
+        .compare(
+            world,
+            actor,
+            ArchiveEdit {
+                key,
+                expected: prior.as_deref(),
+                replacement: &after,
+                slots: &slots,
+                selected: Some(selected),
+                selected_after: None,
+                cursor: None,
+                item: None,
+            },
+            CellEdit {
+                position,
+                state,
+                incarnation,
+                expected: Some(&cell.nbt),
+                replacement_state: state,
+                replacement: Some(&physical),
+            },
+        );
+    if !committed {
+        return None;
+    }
+    if let Some((fluid, insert)) = effect {
+        tanks::fluid_effects(world, position, Some(actor.id()), &fluid, insert);
+    }
+    refresh_bank(world, &archive, bank_mark.group);
+    Some(())
+}
+
+fn refresh_bank(world: World<'_>, archive: &FluidArchive, group: u64) {
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let Some(bank) = archive.banks.get(&group) else {
+        return;
+    };
+    for (&member, ep) in &bank.endpoints {
+        if ep.dimension != dimension {
+            continue;
+        }
+        for pos in ep.positions() {
+            if world
+                .entity_snapshot(pos)
+                .and_then(|cell| fastnbt::from_bytes(&cell.nbt).ok())
+                .and_then(|shell| mark(&shell))
+                == Some(Mark { group, member })
+            {
+                tanks::refresh_contents(world, pos);
+            }
+        }
+    }
+}
+
+pub(crate) struct FluidView {
+    key: Key,
+    before: Vec<u8>,
+    archive: FluidArchive,
+    marker: Mark,
+}
+
+impl FluidView {
+    pub(crate) fn load(world: World<'_>, pos: Pos, raw: &[u8]) -> Option<Self> {
+        let shell = fastnbt::from_bytes(raw).ok()?;
+        let marker = mark(&shell)?;
+        let key = *FLUID_KEY.get()?;
+        let before = SAVED.get()?.read(&world, key)?;
+        let archive = FluidArchive::decode(&before)?;
+        let bank = archive.banks.get(&marker.group)?;
+        if bank.endpoints.get(&marker.member)? != &Endpoint::at(world, pos)? {
+            return None;
+        }
+        Some(Self {
+            key,
+            before,
+            archive,
+            marker,
+        })
+    }
+    pub(crate) fn is_primary(&self) -> bool {
+        self.marker.group == self.marker.member
+    }
+    pub(crate) fn data(&self) -> &[u8] {
+        &self.archive.banks[&self.marker.group].data
+    }
+    pub(crate) fn stage(&mut self, data: Vec<u8>) -> Option<Vec<u8>> {
+        self.archive.banks.get_mut(&self.marker.group)?.data = data;
+        self.archive.encode()
+    }
+    pub(crate) fn edit<'a>(&'a self, after: &'a [u8]) -> OutputArchive<'a> {
+        OutputArchive {
+            key: self.key,
+            expected: Some(&self.before),
+            replacement: after,
+        }
+    }
+    pub(crate) fn refresh(&self, world: World<'_>) {
+        refresh_bank(world, &self.archive, self.marker.group);
+    }
+    pub(crate) fn current(&self, world: World<'_>) -> bool {
+        SAVED
+            .get()
+            .and_then(|s| s.read(&world, self.key))
+            .as_deref()
+            == Some(&self.before)
+    }
+}
+
+/// Read-only projection. Never use this view as a native Tank preimage.
+pub(crate) fn contents(world: World<'_>, pos: Pos, raw: &[u8]) -> Option<Vec<u8>> {
+    Some(FluidView::load(world, pos, raw)?.data().to_owned())
+}
+
+/// A mined shell carries only the native endpoint. Move the admitted location
+/// after a real Survival placement, never by reading a marker off an arbitrary
+/// loaded block. A still-present old member cannot be redirected.
+pub(super) fn relocate(world: World<'_>, pos: Pos, placed: CarriedPlacement) -> Option<bool> {
+    let cell = world.entity_snapshot(pos)?;
+    let shell = fastnbt::from_bytes(&cell.nbt).ok()?;
+    if !tanks::is_state(cell.state)
+        || cell.incarnation != placed.incarnation
+        || mark(&shell)? != placed.mark
+    {
+        return None;
+    }
+    let key = *FLUID_KEY.get()?;
+    let before = SAVED.get()?.read(&world, key)?;
+    let mut archive = FluidArchive::decode(&before)?;
+    let bank = archive.banks.get_mut(&placed.mark.group)?;
+    let ep = bank.endpoints.get_mut(&placed.mark.member)?;
+    let dest = Endpoint::at(world, pos)?;
+    if *ep == dest {
+        return Some(true);
+    }
+    if ep.dimension != dest.dimension
+        || ep.positions().any(|p| {
+            world
+                .entity_snapshot(p)
+                .and_then(|old| fastnbt::from_bytes(&old.nbt).ok())
+                .and_then(|old| mark(&old))
+                == Some(placed.mark)
+        })
+    {
+        return None;
+    }
+    *ep = dest;
+    let after = archive.encode()?;
+    let success = multi_entity_cas::require_archive().ok()?.compare_archive(
+        world,
+        &[multi_entity_cas::Participant {
+            position: pos,
+            expected: &cell,
+            replacement: &cell.nbt,
+        }],
+        OutputArchive {
+            key,
+            expected: Some(&before),
+            replacement: &after,
+        },
+    );
+    if success {
+        tanks::refresh_contents(world, pos);
+    }
+    Some(success)
+}
