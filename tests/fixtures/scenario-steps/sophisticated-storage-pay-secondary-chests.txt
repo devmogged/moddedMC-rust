@@ -4,6 +4,9 @@ cmd forceload add 1020 1020 1032 1033
 await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
 cmd difficulty peaceful
 cmd fill 1020 99 1020 1032 99 1033 minecraft:smooth_stone
+# Seal the ceiling before clearing: in natural gravel terrain a falling block
+# can legitimately occupy the paid secondary site during the first linking.
+cmd fill 1020 106 1020 1032 106 1033 minecraft:smooth_stone
 cmd fill 1020 100 1020 1032 105 1033 minecraft:air
 botstart linker
 await 20 \[bot\] joined as linker
@@ -27,7 +30,10 @@ cmd tp linker 1029.5 100 1023.5
 await 10 \[bot\] teleported to .*1029\.5
 cmd item replace entity linker hotbar.5 with sophisticatedstorage:iron_chest[minecraft:custom_name="Copper Vault",minecraft:custom_data={"sophisticatedstorage:wood":"spruce","sophisticatedstorage:decoration_tints":[I;12345,67890]}] 2
 bot hotbar 5
+bot look 0 25
+await-cmd 10 ^Test passed$ && execute if data entity linker {SelectedItemSlot:5} if data entity linker Inventory[{Slot:5b,id:"sophisticatedstorage:iron_chest",count:2}]
 bot place 1029 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1029 100 1025 sophisticatedstorage:iron_chest[facing=north,type=single,wood=spruce] if data entity linker {SelectedItemSlot:5} if data entity linker Inventory[{Slot:5b,id:"sophisticatedstorage:iron_chest",count:1}]
 bot place 1030 99 1025 up
 await-cmd 10 ^Test passed$ && execute if block 1029 100 1025 sophisticatedstorage:iron_chest[facing=north,type=left] if block 1030 100 1025 sophisticatedstorage:iron_chest[facing=north,type=right] unless data entity linker Inventory[{Slot:5b,id:"sophisticatedstorage:iron_chest"}]
 await-cmd 10 ^Test passed$ && execute if block 1030 100 1025 sophisticatedstorage:iron_chest[wood=spruce,type=right] if data block 1030 100 1025 {displayName:"Copper Vault","sophisticatedstorage:decoration_tints":[I;12345,67890]}

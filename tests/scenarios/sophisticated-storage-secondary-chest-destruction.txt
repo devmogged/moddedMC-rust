@@ -27,7 +27,9 @@ cmd tp linker 1025.5 100 1023.5
 await 10 teleported to .*1025
 bot use 1026 100 1025 north
 bot expect inventory-within 10 slot 2 minecraft:air 0
-bot expect inventory-within 10 slot 0 minecraft:gold_ingot 6
+bot expect inventory-within 10 slot 53 minecraft:arrow 1
+bot inventory-click 53 left
+bot expect inventory-within 10 slot 9 minecraft:gold_ingot 6
 bot inventory-close
 await 10 did: inventory-close
 reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:
