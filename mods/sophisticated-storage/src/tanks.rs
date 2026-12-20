@@ -2159,3 +2159,45 @@ fn refresh(world: World<'_>, pos: Pos) {
         handles.insert((world.id(), pos), display);
     }
 }
+
+#[cfg(test)]
+mod stack_capacity_tests {
+    use super::*;
+
+    fn upgrade(id: &str, enabled: bool) -> Option<Compound> {
+        Some(Compound::from([
+            (
+                "id".into(),
+                Value::String(format!("sophisticatedstorage:{id}")),
+            ),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(Compound::from([(
+                        "sophisticatedcore:enabled".into(),
+                        Value::Byte(i8::from(enabled)),
+                    )])),
+                )])),
+            ),
+        ]))
+    }
+
+    #[test]
+    fn every_enabled_paid_wrapper_multiplies_the_whole_column_under_the_native_limit() {
+        let tier = tier("sophisticatedstorage:tank").unwrap();
+        let mut data = Compound::new();
+        stack_upgrades::write_slots(
+            &mut data,
+            vec![
+                upgrade("stack_upgrade_tier_1", true),
+                upgrade("stack_upgrade_tier_1_plus", true),
+                upgrade("stack_upgrade_tier_5", false),
+            ],
+        );
+        assert_eq!(effective_capacity(tier, 2, &data), tier.capacity(2) * 6);
+        stack_upgrades::write_slots(&mut data, vec![upgrade("stack_upgrade_omega_tier", true)]);
+        assert_eq!(effective_capacity(tier, 5, &data), MAX_AMOUNT);
+    }
+}

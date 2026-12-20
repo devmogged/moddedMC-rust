@@ -69,8 +69,19 @@ bot dig start 1028 101 1028 north
 wait 4
 bot dig finish
 await-cmd 10 \bSS_STACK_COLUMN_DROPPED$ && execute if block 1028 100 1028 minecraft:air if block 1028 101 1028 minecraft:air if entity @e[type=minecraft:item,x=1028.5,y=100,z=1028.5,distance=..4,nbt={Item:{id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{cells:[{tankFluid:{id:"minecraft:water",amount:6000},UpgradeItems:[{id:"sophisticatedstorage:stack_upgrade_tier_1",components:{"minecraft:custom_data":{CanalCapacity:51}}}]},{tankFluid:{id:"minecraft:water",amount:1000}}]}}}}}] run say SS_STACK_COLUMN_DROPPED
-cmd tp @e[type=minecraft:item,x=1028.5,y=100,z=1028.5,distance=..4,nbt={Item:{id:"sophisticatedstorage:tank"}}] plumber
+cmd tp plumber 1028.5 100 1028.5
+await 10 teleported to .*1028
+wait 0.7
 await-cmd 10 \bSS_STACK_COLUMN_IN_HAND$ && execute if data entity plumber Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1}] run say SS_STACK_COLUMN_IN_HAND
+cmd tp plumber 1028.5 100 1025.5 0 25
+await 10 teleported to .*1028
+cmd item replace entity plumber hotbar.5 with sophisticatedstorage:tank
+bot hotbar 5
+bot place 1030 99 1028 up
+await-cmd 10 \bSS_STACK_DONOR_PLACED$ && execute if block 1030 100 1028 sophisticatedstorage:tank unless data entity plumber Inventory[{Slot:5b}] run say SS_STACK_DONOR_PLACED
+cmd item replace entity plumber hotbar.5 with minecraft:water_bucket
+bot use 1030 100 1028 north
+await-cmd 10 \bSS_STACK_DONOR_FILLED$ && execute if data block 1030 100 1028 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity plumber Inventory[{Slot:5b,id:"minecraft:bucket"}] run say SS_STACK_DONOR_FILLED
 bot quit
 stop
 start
@@ -78,9 +89,22 @@ await 25 moddedmc: loaded sophisticated-storage
 botstart plumber
 await 15 joined as plumber
 bot hotbar 0
+bot input sneak
+bot action sophisticatedstorage:tank_next_mode pressed
+await-cmd 10 \bSS_STACK_CARRIED_COLLECT$ && execute if data entity plumber Inventory[{Slot:0b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"collect_fluid"}}}] run say SS_STACK_CARRIED_COLLECT
+bot input none
+bot use 1030 100 1028 north
+await-cmd 10 \bSS_STACK_CARRIED_EIGHTH$ && execute unless data block 1030 100 1028 tankFluid.amount if data entity plumber Inventory[{Slot:0b,components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{cells:[{tankFluid:{id:"minecraft:water",amount:6000}},{tankFluid:{id:"minecraft:water",amount:2000}}]}}}}] run say SS_STACK_CARRIED_EIGHTH
+bot input sneak
+bot action sophisticatedstorage:tank_previous_mode pressed
+await-cmd 10 \bSS_STACK_CARRIED_PLACE$ && execute if data entity plumber Inventory[{Slot:0b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"place_tank"}}}] run say SS_STACK_CARRIED_PLACE
+bot input none
 bot look 0 25
 bot place 1028 99 1028 up
-await-cmd 10 \bSS_STACK_COLUMN_PLACED$ && execute if block 1028 100 1028 sophisticatedstorage:tank[form=bottom] if block 1028 101 1028 sophisticatedstorage:tank[form=top] if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:6000}} if data block 1028 101 1028 {tankFluid:{id:"minecraft:water",amount:1000}} if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:stack_upgrade_tier_1",components:{"minecraft:custom_data":{CanalCapacity:51}}}] unless data block 1028 101 1028 UpgradeItems[] run say SS_STACK_COLUMN_PLACED
+await-cmd 10 \bSS_STACK_COLUMN_PLACED$ && execute if block 1028 100 1028 sophisticatedstorage:tank[form=bottom] if block 1028 101 1028 sophisticatedstorage:tank[form=top] if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:6000}} if data block 1028 101 1028 {tankFluid:{id:"minecraft:water",amount:2000}} if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:stack_upgrade_tier_1",components:{"minecraft:custom_data":{CanalCapacity:51}}}] unless data block 1028 101 1028 UpgradeItems[] run say SS_STACK_COLUMN_PLACED
+bot hotbar 5
+bot use 1028 101 1028 north
+await-cmd 10 \bSS_STACK_CARRIED_WATER_BACK$ && execute if data entity plumber Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:6000}} if data block 1028 101 1028 {tankFluid:{id:"minecraft:water",amount:1000}} run say SS_STACK_CARRIED_WATER_BACK
 bot hotbar 2
 bot use 1028 101 1028 north
 await-cmd 10 \bSS_STACK_COLUMN_BANK_REDUCED$ && execute if data entity plumber Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:6000}} unless data block 1028 101 1028 tankFluid.amount run say SS_STACK_COLUMN_BANK_REDUCED
