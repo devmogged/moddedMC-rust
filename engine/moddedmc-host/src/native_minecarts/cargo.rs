@@ -19,13 +19,14 @@ use crate::{block_output, content, entities, lock, native};
 #[derive(Clone)]
 pub struct Registration {
     owner: usize,
-    name: &'static str,
-    marker: String,
-    archive: u64,
+    pub(super) name: &'static str,
+    pub(super) marker: String,
+    pub(super) archive: u64,
+    pub(super) portable: Option<super::portable::Registration>,
     release: abi::NativeCartPreDestroyFn,
 }
 
-static OWNERS: native::HookList<Registration> = native::HookList::new();
+pub(super) static OWNERS: native::HookList<Registration> = native::HookList::new();
 
 type Removal = (WorldRef, Uuid, usize);
 thread_local! {
@@ -61,6 +62,7 @@ pub unsafe extern "C" fn stage(
     staging.native_cart_cargo = Some(Registration {
         owner: staging.mod_idx,
         name: module.id,
+        portable: None,
         marker: marker.to_owned(),
         archive,
         release,
@@ -74,7 +76,11 @@ pub fn commit(entry: Option<Registration>) {
     }
 }
 
-fn marker_valid(tag: &pumpkin_nbt::compound::NbtCompound, actor: &Entity, world: &World) -> bool {
+pub(super) fn marker_valid(
+    tag: &pumpkin_nbt::compound::NbtCompound,
+    actor: &Entity,
+    world: &World,
+) -> bool {
     tag.get_string("Cart")
         .and_then(|id| Uuid::parse_str(id).ok())
         == Some(actor.entity_uuid)

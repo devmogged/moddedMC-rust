@@ -38,6 +38,7 @@ pub mod custody;
 pub mod managed_mob;
 pub mod menu_cells;
 pub mod mob_replacement;
+pub mod portable_cart;
 
 #[derive(Clone, Copy)]
 pub enum PickupHook {
@@ -3336,6 +3337,19 @@ fn spawn_from_player(
     staged: Option<crate::interaction::ItemHands>,
     selected: Option<usize>,
 ) -> Option<()> {
+    spawn_from_player_at(world, player, edits, plan, staged, selected, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn_from_player_at(
+    world: &World,
+    player: &Player,
+    edits: &[Edit],
+    plan: impl FnOnce() -> Option<Vec<TransferEdit>>,
+    staged: Option<crate::interaction::ItemHands>,
+    selected: Option<usize>,
+    rail: Option<(BlockPos, BlockStateId, bool)>,
+) -> Option<()> {
     let server = world.server.upgrade()?;
     if *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
         || player.get_entity().is_removed()
@@ -3346,7 +3360,7 @@ fn spawn_from_player(
     server
         .player_data_storage
         .with_transfer_save(player, |save| {
-            let _gate = world.try_entity_checkpoint()?;
+            let gate = world.try_entity_checkpoint()?;
             if player.get_entity().is_removed() || !std::ptr::eq(world, player.world().as_ref()) {
                 return None;
             }
@@ -3392,7 +3406,27 @@ fn spawn_from_player(
                 edits: &transfer.edits,
                 inner: &mut storage,
             };
-            commit_actor_decision(&path, &transfer, &mut storage)?;
+            if let Some((position, state, creative)) = rail {
+                if player.is_creative() != creative
+                    || player.is_spectator()
+                    || !player.living_entity.is_alive()
+                    || !player.can_interact_with_block_at(&position, 0.0)
+                    || world.is_in_spawn_protection(player, &position)
+                {
+                    return None;
+                }
+                world.with_block_checkpoint(&gate, position, |checkpoint| {
+                    if checkpoint.snapshot()?.state != state
+                        || !crate::lock(&world.worldborder)
+                            .contains_block(position.0.x, position.0.z)
+                    {
+                        return None;
+                    }
+                    commit_actor_decision(&path, &transfer, &mut storage)
+                })?;
+            } else {
+                commit_actor_decision(&path, &transfer, &mut storage)?;
+            }
             player.menu_checkpoint.store(metadata);
             prepared.commit(edits);
             if let Some(hands) = staged {
