@@ -1,0 +1,54 @@
+# Physical wheel transfers use one marked resource and the existing paid refuelable Grid.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setworldspawn 0 150 3
+tick 20
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":-30}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:166},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:35L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:199,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Marker:206}}},amount:13L}]}}}}}]
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={Marker:206}] 3
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,156,-4.5]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":13}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 30 / 1000 FE"}
+# Unmodified scrolling is navigation; it cannot buy or deposit a resource.
+client scroll {"slot":0,"amount":1}
+client-step 10 wait_ticks {"ticks":4}
+cmd execute if data entity TestClient Inventory[{Slot:2b,count:3}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:30L}
+expect ^Test passed$
+# Older search endpoints still show and settle their real left/right actions; a new companion
+# must never synthesize a click or spend merely because the player used a wheel modifier.
+client sneak {"phase":"hold","ticks":1}
+client scroll {"slot":0,"amount":1}
+client scroll {"slot":83,"amount":-1}
+client sneak {"phase":"release","ticks":1}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client scroll {"slot":0,"amount":1}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client-step 10 wait_ticks {"ticks":5}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":13}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 30 / 1000 FE"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:3}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:30L}
+expect ^Test passed$
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":6}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 25 / 1000 FE"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

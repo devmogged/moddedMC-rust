@@ -196,7 +196,7 @@ pub(crate) fn open(
         Target::Fluid(_) => true,
         Target::Portable(grid) => grid.container_fluid(),
     };
-    let portable_items = matches!(&view.target, Target::Portable(grid) if grid.held_items());
+    let portable_items = matches!(&view.target, Target::Portable(grid) if grid.item_catalogue(api));
     let portable_withdrawal = matches!(&view.target, Target::Portable(grid) if !grid.deposit);
     let stock_cells = (1 << CAPACITY) - 1;
     let legacy_results = (portable_withdrawal || fluids) && !portable_items && !typed_fluids;
@@ -247,6 +247,9 @@ pub(crate) fn open(
         // Attaching the search field validates the menu a second time, still
         // before the server writes a held Grid's opening debit to its slot.
         super::attach(api, player, id, query);
+        if portable_items {
+            moddedmc_api::native_screen::enable_catalogue_wheel(player, api.matrix_kind, id);
+        }
     }
     OPENING.set(previous);
     if !opened {
@@ -430,12 +433,12 @@ pub(super) fn catalogue_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
         return false;
     };
     if let Target::Portable(grid) = &view.target
-        && grid.held_items()
+        && grid.item_catalogue(api)
     {
         if ctx.context == matrix_menu::context(ctx.inventory)
             && view.valid(api, ctx.world, &ctx.player, false)
         {
-            grid.held_item_click(api, ctx);
+            grid.item_click(api, ctx);
         }
         return true;
     }

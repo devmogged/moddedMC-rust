@@ -278,7 +278,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
-| [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1 | `attach` |
+| [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2 | `register_catalogue_wheel`, `enable_catalogue_wheel` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
 | [moddedmc:pig_litters](#pig-litters-moddedmcpig_litters-v1) | v1 | `set_litter` |
 | [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1, v2 | `finish_cells` |
@@ -9813,6 +9813,20 @@ An empty string clears a search filter. A pack screen with a `numberField`
 can use this same channel for a numeric setting. The mod owns validation,
 including the empty value and range, and must refresh the existing managed
 view in place to retain the player's cursor and keyboard focus.
+
+The v2 table adds `enable_catalogue_wheel(player, kind, inventory)` after the
+unchanged v1 prefix. The module must first declare the managed kind in its own
+startup registration using `register_catalogue_wheel(reg, kind)`. Opt in a
+particular open view only after registering its searchable item catalogue.
+On a negotiated companion, the neutral search screen may send a wheel mode,
+a slot number and its native menu revision, never an item, quantity or cost.
+The Host binds the request to the current open menu, displayed sample or
+physical inventory slot, cursor and sequence, then calls the existing
+catalogue action on the world tick. The callback receives a pickup with
+one of `MENU_CATALOGUE_WHEEL_FROM_INVENTORY`, `_TO_INVENTORY`, or
+`_TO_CURSOR` in `button`. The mod still decides and settles the exact transfer.
+A normal search, an older client/host, or a separate textured panel does not
+receive these requests. Old native click and search behavior is unchanged.
 
 ### Managed crafting transfers (`moddedmc:managed_recipe_transfer` v1)
 

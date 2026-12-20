@@ -1,0 +1,142 @@
+# Physical wheel transfers use one marked resource and the existing paid refuelable Grid.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setworldspawn 0 150 3
+tick 20
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":-30}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:166},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:45L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:199,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Marker:206}}},amount:13L}]}}}}}]
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={Marker:206}] 3
+# An earlier hotbar stack has the same vanilla item but not the same released resource.
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={Marker:111}] 2
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={Marker:206}] 64
+# The real player-inventory screen never enrolls the charged device in held Grid gestures.
+client open_screen {"screen":"inventory"}
+client sneak {"phase":"hold","ticks":1}
+client scroll {"slot":38,"amount":-1}
+client-step 12 wait_ticks {"ticks":5}
+client sneak {"phase":"release","ticks":1}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:2b,count:3}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:45L}
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,156,-4.5]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":13}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 40 / 1000 FE"}
+# A same-ID but differently marked cursor cannot accept one marked result.
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client scroll {"slot":0,"amount":1}
+client-step 12 wait_ticks {"ticks":5}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/slots/0/count","equals":13}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 40 / 1000 FE"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+# Unmodified scrolling is navigation; it cannot buy or deposit a resource.
+client scroll {"slot":0,"amount":1}
+client-step 10 wait_ticks {"ticks":4}
+cmd execute if data entity TestClient Inventory[{Slot:2b,count:3}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:40L}
+expect ^Test passed$
+# Shift-up over a result moves one matching diamond into real inventory, not the cursor.
+client sneak {"phase":"hold","ticks":1}
+# The selected device is a real player slot but is never an insertable resource.
+client scroll {"slot":81,"amount":-1}
+client-step 12 wait_ticks {"ticks":5}
+# A full exact physical destination and mixed result modifiers are both no-pay.
+client scroll {"slot":84,"amount":1}
+client-step 12 wait_ticks {"ticks":5}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client scroll {"slot":0,"amount":1}
+client-step 12 wait_ticks {"ticks":5}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:3b,count:64}] if data entity TestClient Inventory[{Slot:2b,count:3}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:40L}
+expect ^Test passed$
+client scroll {"slot":0,"amount":1,"repeat":2}
+client-step 28 wait_ticks {"ticks":12}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":11}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:5}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:30L}
+expect ^Test passed$
+# Shift-down on the third hotbar slot pays from THAT stack; the held Grid is never the source.
+client scroll {"slot":83,"amount":-1}
+client-step 10 wait_ticks {"ticks":5}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":12}
+cmd execute if data entity TestClient Inventory[{Slot:2b,count:4}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:25L}
+expect ^Test passed$
+client sneak {"phase":"release","ticks":1}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client scroll {"slot":0,"amount":1}
+client-step 10 wait_ticks {"ticks":5}
+# A Control-down wheel is not another output or an insertion.
+client scroll {"slot":0,"amount":-1}
+client-step 10 wait_ticks {"ticks":3}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":11}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 20 / 1000 FE"}
+client screenshot {"name":"paid-single-wheel-to-cursor"}
+# Put the acquired unit on its exact matching stack and exercise both remaining
+# inventory routes. Neither may touch the earlier same-ID/different-component stack.
+client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client sneak {"phase":"hold","ticks":1}
+client scroll {"slot":0,"amount":-1}
+client-step 10 wait_ticks {"ticks":5}
+cmd execute if data entity TestClient Inventory[{Slot:2b,count:4,components:{"minecraft:custom_data":{Marker:206}}}] if data entity TestClient Inventory[{Slot:1b,count:2,components:{"minecraft:custom_data":{Marker:111}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:15L}
+expect ^Test passed$
+client scroll {"slot":83,"amount":1}
+client-step 10 wait_ticks {"ticks":5}
+client sneak {"phase":"release","ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":11}
+cmd execute if data entity TestClient Inventory[{Slot:2b,count:5,components:{"minecraft:custom_data":{Marker:206}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:10L}
+expect ^Test passed$
+# Paying for the last two units merges onto the same cursor. The held screen
+# becomes inactive immediately, though its real marked disk still contains nine.
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client scroll {"slot":0,"amount":1}
+client-step 12 wait_ticks {"ticks":5}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":10}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 5 / 1000 FE"}
+client scroll {"slot":0,"amount":1}
+client-step 12 wait_ticks {"ticks":5}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 0 / 1000 FE"}
+client screenshot {"name":"held-wheel-last-fe-hides-stock"}
+client scroll {"slot":0,"amount":1}
+client-step 12 wait_ticks {"ticks":5}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":2}
+cmd execute if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:0L} if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:9L}]
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:206}}}] if data entity TestClient Inventory[{Slot:1b,count:2,components:{"minecraft:custom_data":{Marker:111}}}] if data entity TestClient Inventory[{Slot:3b,count:64,components:{"minecraft:custom_data":{Marker:206}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data"{stored:0L} if data entity TestClient Inventory[{Slot:0b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:9L}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop
