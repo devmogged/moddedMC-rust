@@ -8,7 +8,9 @@ gamerules deterministic
 start
 cmd difficulty peaceful
 cmd time set noon
-cmd fill -7 149 -7 7 149 7 minecraft:stone
+# A held Survival pick continues into the floor after mining concrete. Keep the
+# test platform intact so the physical drops cannot fall out of the fixture.
+cmd fill -7 149 -7 7 149 7 minecraft:bedrock
 cmd fill -7 150 -7 7 155 7 minecraft:air
 # A two-by-two stone-lined work basin keeps water and the paid drops on the platform.
 cmd fill 4 150 1 7 150 4 minecraft:glass
@@ -164,9 +166,15 @@ expect Test passed
 cmd item replace entity TestClient hotbar.2 with minecraft:diamond_pickaxe
 client hotbar_select {"slot":2}
 client look_at {"pos":[5.5,150.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,2]}
 client-step 45 attack {"ticks":40}
+cmd execute if block 5 150 2 minecraft:air if block 5 149 2 minecraft:bedrock
+expect Test passed
 client look_at {"pos":[6.5,150.5,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,3]}
 client-step 45 attack {"ticks":40}
+cmd execute if block 6 150 3 minecraft:air if block 6 149 3 minecraft:bedrock
+expect Test passed
 client camera {"pos":[6.5,150,3.5],"yaw":0,"pitch":0}
 client-step 20 wait_ticks {"ticks":15}
 client camera {"pos":[5.5,150,2.5],"yaw":0,"pitch":0}
