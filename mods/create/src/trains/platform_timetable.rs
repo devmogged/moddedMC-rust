@@ -9,6 +9,86 @@ use std::collections::HashMap;
 pub(crate) const SUMMARY: &str = "create:station_summary";
 pub(crate) const STATUS: &str = "create:train_status";
 
+pub(crate) fn configured(fields: &Compound) -> Option<&Compound> {
+    let Value::Compound(source) = fields.get("Source")? else {
+        return None;
+    };
+    matches!(source.get("Id"), Some(Value::String(id)) if id == SUMMARY).then_some(source)
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Field<'a> {
+    Filter(&'a str),
+    Name(i32),
+    Platform(i32),
+}
+impl<'a> Field<'a> {
+    pub(crate) fn parse(input: &'a str) -> Option<Self> {
+        let (key, value) = input.split_once('/')?;
+        match key {
+            "filter" if super::schedule_mail::valid_station_filter(value) => {
+                Some(Self::Filter(value))
+            }
+            "name" => value
+                .parse()
+                .ok()
+                .filter(|n| (0..=72).contains(n))
+                .map(Self::Name),
+            "platform" => value
+                .parse()
+                .ok()
+                .filter(|n| (0..=15).contains(n))
+                .map(Self::Platform),
+            _ => None,
+        }
+    }
+    pub(crate) fn apply(self, source: &mut Compound) {
+        let (key, value) = match self {
+            Self::Filter(value) => ("Filter", Value::String(value.into())),
+            Self::Name(value) => ("NameColumn", Value::Int(value)),
+            Self::Platform(value) => ("PlatformColumn", Value::Int(value)),
+        };
+        source.insert(key.into(), value);
+    }
+}
+
+pub(crate) fn show(player: &moddedmc_api::Player<'_>, prefix: &str, source: &Compound) {
+    use moddedmc_api::{Menu, MenuButton};
+    let mut actions = std::collections::HashMap::new();
+    let mut rows = Vec::new();
+    let mut buttons = Vec::new();
+    for (key, label, stored) in [
+        ("filter", "Station name filter", "Filter"),
+        ("name", "Train column (%)", "NameColumn"),
+        ("platform", "Platform column", "PlatformColumn"),
+    ] {
+        let action = format!("{prefix}/{key}");
+        let current = match source.get(stored) {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Int(i)) => i.to_string(),
+            _ => String::new(),
+        };
+        rows.push(json!({"label":format!("{label}: {current}"),"action":action,"typed":action,"close":true}));
+        buttons.push(MenuButton {
+            label: label.into(),
+            tooltip: current,
+            action: action.clone(),
+        });
+        actions.insert(action, true);
+    }
+    buttons.push(MenuButton {
+        label: String::new(),
+        action: "moddedmc:pack_screen".into(),
+        tooltip: json!({"id":"create:station_timetable","state":{"rows":rows},"actions":actions})
+            .to_string(),
+    });
+    player.show_menu(&Menu {
+        title: "Train Station Summary".into(),
+        body: "Type a new value and select its row.".into(),
+        buttons,
+    });
+}
+
 pub(crate) struct Timetable {
     rows: Vec<Prediction>,
     filter: String,
@@ -39,8 +119,8 @@ impl Timetable {
         Self {
             rows: display_data::prepare(&filter, lines),
             filter,
-            name_percent: int("NameColumn", 50).clamp(0, 100),
-            platform_chars: int("PlatformColumn", 3).clamp(0, 32),
+            name_percent: int("NameColumn", 50).clamp(0, 72),
+            platform_chars: int("PlatformColumn", 3).clamp(0, 15),
         }
     }
 
@@ -154,5 +234,52 @@ fn time(ticks: i32) -> (Text, Text) {
             blank,
             json!({"translate":"create.display_source.station_summary.seconds","fallback":"%1$ss","with":[seconds.to_string()]}),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arrival_flaps_use_release_thresholds_and_round_seconds_before_minutes() {
+        assert_eq!(time(-1).1, json!(" ~"));
+        assert_eq!(time(199).1["fallback"], "now");
+        assert_eq!(time(200).1["with"][0], "15");
+        assert_eq!(time(919).1["with"][0], "45");
+        assert_eq!(time(920).0, json!("1"));
+        assert_eq!(time(11_699).0, json!("9"));
+        assert_eq!(time(11_700).1, json!(" ~"));
+    }
+
+    #[test]
+    fn platform_column_strips_only_filter_literals_and_keeps_markup_as_text() {
+        let table = Timetable {
+            rows: vec![Prediction {
+                train_id: 1,
+                train_name: "A".into(),
+                schedule_title: "<Depot>".into(),
+                destination: "Iron 2 west".into(),
+                ticks: 240,
+            }],
+            filter: "Iron * west".into(),
+            name_percent: 50,
+            platform_chars: 3,
+        };
+        let Value::Compound(line) = table.line(5, 0) else {
+            panic!("missing line")
+        };
+        let Value::List(cols) = &line["Sections"] else {
+            panic!("missing sections")
+        };
+        let Value::Compound(col) = &cols[4] else {
+            panic!("missing platform")
+        };
+        assert_eq!(col["Text"], Value::String(json!("2").to_string()));
+        assert_eq!(col["RightAligned"], Value::Byte(1));
+        let Value::Compound(next) = table.line(5, 1) else {
+            panic!("missing empty line")
+        };
+        assert_eq!(line["Key"], next["Key"]);
     }
 }

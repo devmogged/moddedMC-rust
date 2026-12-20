@@ -1057,6 +1057,7 @@ fn allows_label(id: &str, nixie_target: bool) -> bool {
             | "create:entity_name"
             | "create:read_package_address"
             | "create:enchant_power"
+            | "create:observed_train_name"
             | "create:accumulate_items"
             | "create:item_throughput"
             | "create:kinetic_speed"
@@ -1401,7 +1402,7 @@ fn source_text(
             .train_runtime
             .observed_train_name(pos)
             .unwrap_or_default();
-        return serde_json::to_string(&text).ok();
+        return prepend_label(serde_json::to_string(&text).ok()?, label(source));
     }
     if primary == crate::trains::signal::ID && crate::signal_displays::source(id) {
         let aspect = kinetics.signal_updates.aspect_at(pos);
@@ -1721,6 +1722,14 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
                     action: format!("{PREFIX}{nonce}/edit"),
                 }),
             )
+            .chain(
+                (source == crate::trains::station::ID && timetable::configured(&fields).is_some())
+                    .then(|| MenuButton {
+                        label: "Configure timetable".into(),
+                        tooltip: "Choose stations and platform columns".into(),
+                        action: format!("{PREFIX}{nonce}/timetable"),
+                    }),
+            )
             .collect(),
     });
     Some(BlockUseResult::Success)
@@ -1729,6 +1738,8 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
 enum ConfigAction<'a> {
     Select(i32, usize),
     Edit,
+    BoardOptions,
+    BoardField(timetable::Field<'a>),
     Label(&'a str),
 }
 
@@ -1738,6 +1749,10 @@ fn config_action(action: &str) -> Option<(u64, ConfigAction<'_>)> {
         .and_then(|s| s.split_once('/'))?;
     let action = if rest == "edit" {
         ConfigAction::Edit
+    } else if rest == "timetable" {
+        ConfigAction::BoardOptions
+    } else if let Some(value) = rest.strip_prefix("board/") {
+        ConfigAction::BoardField(timetable::Field::parse(value)?)
     } else if rest == "clear" {
         ConfigAction::Label("")
     } else if let Some(label) = rest.strip_prefix("label/") {
@@ -1805,8 +1820,8 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                             && (0..s.lines).contains(&line)
                             && source_choices(s.source).get(choice).is_some()
                     }
-                    ConfigAction::Edit => s.label_edit.is_none(),
-                    ConfigAction::Label(_) => s.label_edit.is_some(),
+                    ConfigAction::Edit | ConfigAction::BoardOptions => s.label_edit.is_none(),
+                    ConfigAction::Label(_) | ConfigAction::BoardField(_) => s.label_edit.is_some(),
                 }
         }) {
             return;
@@ -1853,6 +1868,38 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             || crate::signal_displays::target(world, dest).is_some();
         let (line, choice) = match action {
             ConfigAction::Select(line, choice) if (0..lines).contains(&line) => (line, choice),
+            ConfigAction::BoardOptions if session.source == crate::trains::station::ID => {
+                let Some(source) = timetable::configured(&fields) else {
+                    return;
+                };
+                let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
+                session.nonce = nonce;
+                session.label_edit = Some(fields.clone());
+                SESSIONS
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .insert(player.name().into(), session);
+                timetable::show(player, &format!("{PREFIX}{nonce}/board"), source);
+                return;
+            }
+            ConfigAction::BoardField(field) if session.source == crate::trains::station::ID => {
+                if session.label_edit.as_ref() != Some(&fields)
+                    || timetable::configured(&fields).is_none()
+                {
+                    return;
+                }
+                if let Some(Value::Compound(source)) = fields.get_mut("Source") {
+                    field.apply(source);
+                    if fastnbt::to_bytes(&fields)
+                        .is_ok_and(|bytes| world.compare_entity(session.pos, &before, &bytes))
+                    {
+                        crate::with_world(world, |k| {
+                            k.display_links.dirty.insert(session.pos);
+                        });
+                    }
+                }
+                return;
+            }
             ConfigAction::Edit => {
                 let Some(current) = configured_label(&fields, session.source, nixie_target) else {
                     return;
