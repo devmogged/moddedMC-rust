@@ -94,6 +94,29 @@ wait 0.4
 bot use 2438 99 2412
 await 8 Reclaimed the Train Schedule
 await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+# The extender changes padding, not minimum radius: an unpaid tight corner cannot consume this selection.
+cmd fill 2435 105 2438 2452 105 2456 minecraft:stone
+cmd fill 2435 106 2438 2452 109 2456 minecraft:air
+cmd setblock 2450 106 2454 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setblock 2447 106 2451 create:track[shape=zo,turn=false,waterlogged=false]
+cmd setblock 2437 106 2441 create:track[shape=zo,turn=false,waterlogged=false]
+cmd item replace entity tester hotbar.0 with create:track 32
+cmd tp tester 2450.5 106 2452.5 90 35
+await 8 \[bot\] teleported to .*2450\.5.*2452\.5
+bot hotbar 0
+bot use 2450 106 2454 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2447.5 106 2453.5 180 35
+await 8 \[bot\] teleported to .*2447\.5.*2453\.5
+bot input sprint
+wait 0.25
+bot use 2447 106 2451 up
+await-cmd 6 too_sharp_unspent$ && execute if block 2450 106 2454 create:track[turn=false] if block 2447 106 2451 create:track[turn=false] if data entity tester Inventory[{Slot:0b,id:"create:track",count:32}] run say too_sharp_unspent
+cmd tp tester 2437.5 106 2443.5 180 35
+await 8 \[bot\] teleported to .*2437\.5.*2443\.5
+bot use 2437 106 2441 up
+bot input none
+await-cmd 8 paid_corner$ && execute if data block 2450 106 2454 Connections[{Primary:1b,Positions:[{Pos:{X:2437,Y:106,Z:2441}}]}] if data entity tester Inventory[{Slot:0b,id:"create:track",count:12}] run say paid_corner
 bot quit
 stop
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
