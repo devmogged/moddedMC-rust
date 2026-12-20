@@ -64,5 +64,36 @@ wait 2.1
 await-cmd 8 entity data: 14[4-7](?:\.\d+)?d$ && data get entity @e[tag=steering_tremor,limit=1] Pos[1]
 bot expect riding minecraft:ravager
 await 8 \[bot\] expect riding ok minecraft:ravager
+# Release the real rider, save its owner and return to the same mounted input
+# path on a higher dry deck after a genuine cold server restart.
+bot input sneak
+wait 0.45
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+bot input none
+cmd fill 4 166 -6 27 166 24 minecraft:smooth_stone
+cmd tp @e[tag=steering_tremor,limit=1] 15.5 167 0.5
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 12.5 167 0.5
+await 10 \[bot\] teleported to .*12\.5.*167\.0.*0\.5
+bot expect entity-within 8 minecraft:ravager near 15.5 167 0.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
+bot use-entity minecraft:ravager 15.5 167 0.5 main
+wait 0.5
+bot expect riding minecraft:ravager
+await 8 \[bot\] expect riding ok minecraft:ravager
+bot look 0 0
+bot input forward
+wait 1.6
+bot input none
+await-cmd 8 entity data: (?:[3-9]|[1-2][0-9])(?:\.\d+)?d$ && data get entity @e[tag=steering_tremor,limit=1] Pos[2]
 bot quit
 stop
