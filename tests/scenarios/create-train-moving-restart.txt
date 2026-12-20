@@ -109,7 +109,11 @@ bot use 2404 100 2450
 await 8 Reclaimed the Train Schedule
 bot input none
 await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
-bot hotbar 1
+# Freshly-cleared woodland can leave leaf litter in the next hotbar slot.
+# Keep the refunded itinerary and the picked-up items; disassembly requires an empty hand.
+await-cmd 8 free_assembly_slot$ && execute unless data entity tester Inventory[{Slot:8b}] run say free_assembly_slot
+bot hotbar 8
+await 8 \[bot\] did: hotbar 8
 bot input sneak
 wait 0.5
 bot use 2404 100 2450
