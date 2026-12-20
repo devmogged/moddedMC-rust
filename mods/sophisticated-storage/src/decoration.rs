@@ -700,7 +700,11 @@ fn projection(inv: &Inventory, sleeping_preview_registered: bool) -> Option<Vec<
         out[FACE_MODE] = if sleeping_preview_registered {
             original.and_then(|original| {
                 let selected = colors(inv.entity_data(), SELECTION)?[0];
-                sleeping::preview_stack(if selected == NO_TINT { original } else { selected })
+                sleeping::preview_stack(if selected == NO_TINT {
+                    original
+                } else {
+                    selected
+                })
             })
         } else {
             None
