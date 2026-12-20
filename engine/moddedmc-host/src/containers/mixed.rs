@@ -23,7 +23,11 @@ use pumpkin_core::{
     server::Server,
     world::{BlockCellCheckpoint, World},
 };
-use pumpkin_data::{Block, BlockDirection, BlockStateId, item_stack::ItemStack};
+use pumpkin_data::{
+    Block, BlockDirection, BlockStateId,
+    block_properties::{BlockProperties, ChestLikeProperties},
+    item_stack::ItemStack,
+};
 use pumpkin_inventory::player::player_inventory::PlayerInventory;
 use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::position::BlockPos;
@@ -714,9 +718,8 @@ unsafe extern "C" fn can_inspect_native(raw: WorldRef, position: Pos, state: u32
             .get_block_entity(site)
             .is_some_and(|entity| !entity.has_loot_table())
     };
-    let block = id.to_block().id;
-    if block == Block::CHEST.id || block == Block::TRAPPED_CHEST.id {
-        return super::chest_positions(world, pos)
+    if ChestLikeProperties::handles_block_id(id.to_block().id) {
+        return super::chest_members(pos, |p| world.get_block_state_id_if_loaded(&p), true)
             .is_some_and(|positions| positions.iter().all(available));
     }
     available(&pos)

@@ -135,13 +135,14 @@ impl<'w> ExternalSlots<'w> {
                     | "shulker_box"
                     | "decorated_pot"
                     | "crafter"
-            ) || name.ends_with("_shulker_box"))
+            ) || name.ends_with("_shulker_box")
+                || name.ends_with("copper_chest"))
         {
             if let Ok(preflight) = containers::require_catalogue_bucket() {
                 if !preflight.can_inspect_native(world, endpoint.pos, state[0]) {
                     return None;
                 }
-            } else if matches!(name, "chest" | "trapped_chest") {
+            } else if matches!(name, "chest" | "trapped_chest") || name.ends_with("copper_chest") {
                 let read = containers::require_archive_slot_transfer().ok()?;
                 if !read.checkpointable_at(world, endpoint.pos, endpoint.face, 0)
                     || ((description.contains("type=left") || description.contains("type=right"))
