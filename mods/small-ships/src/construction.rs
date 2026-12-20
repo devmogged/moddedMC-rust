@@ -54,7 +54,9 @@ fn recipe_ingredient_id<'de, D: serde::Deserializer<'de>>(
             b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'/' | b'.' | b'_' | b'-')
         })
     {
-        return Err(serde::de::Error::custom("invalid unqualified ingredient ID"));
+        return Err(serde::de::Error::custom(
+            "invalid unqualified ingredient ID",
+        ));
     }
     Ok(Some(format!("minecraft:{id}")))
 }
