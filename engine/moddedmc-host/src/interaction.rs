@@ -3488,9 +3488,9 @@ unsafe extern "C" fn place_held_block(raw: abi::EntityRef, clicked: abi::Pos, fa
         return false;
     };
     // SAFETY: HAND_USE keeps the stack borrowed for the outer callback.
-    let Some((stack, block)) = unsafe { used.stack.as_ref() }
+    let Some(block) = unsafe { used.stack.as_ref() }
         .filter(|stack| !stack.is_empty())
-        .and_then(|stack| Some((stack, Block::from_item_id(stack.item.id)?)))
+        .and_then(|stack| Block::from_item_id(stack.item.id))
     else {
         return false;
     };
@@ -3519,7 +3519,7 @@ unsafe extern "C" fn place_held_block(raw: abi::EntityRef, clicked: abi::Pos, fa
     };
     server
         .block_registry
-        .place_block(&player, block, &server, &hit, position, face, stack)
+        .place_block(&player, block, &server, &hit, position, face)
         .is_ok_and(|placed| placed.is_some())
 }
 
