@@ -72,7 +72,7 @@ client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
 client-step 20 slot_click {"slot":50,"button":0}
 client-step 20 slot_click {"slot":45,"button":0}
-client slot_click {"slot":16,"button":0}
+client-step 20 slot_click {"slot":16,"button":0}
 # Listen only from the actual paid gauge click; earlier native world bucket
 # gestures also produce legitimate sounds and must not contribute.
 client assert_sound {"id":"minecraft:item.bucket.fill"}
