@@ -129,8 +129,12 @@ client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScre
 # 81,001 exact release droplets require two 1000-mB operations, not one.
 client screen_click {"dx":-45,"dy":-96,"button":0}
 client screen_key {"key":"select_all"}
+# A second edit while the first price is pending keeps focus and becomes the final quote.
+client type_text {"text":"1.5"}
+client wait_ticks {"ticks":3}
+client screen_key {"key":"select_all"}
 client type_text {"text":"1.00001235"}
-client-step 10 screen_click {"dx":58,"dy":-96,"button":0}
+client wait_ticks {"ticks":40}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Autocrafting - 81001 droplets"}
 client assert_result {"pointer":"/slots/49/item","equals":"minecraft:barrier"}
@@ -138,11 +142,33 @@ client assert_result {"pointer":"/slots/49/item","equals":"minecraft:barrier"}
 client screen_click {"dx":-45,"dy":-96,"button":0}
 client screen_key {"key":"select_all"}
 client type_text {"text":"0.00001235"}
-client-step 10 screen_click {"dx":58,"dy":-96,"button":0}
+client wait_ticks {"ticks":40}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Autocrafting - 1 droplet"}
 client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
 client screenshot {"name":"refined-one-droplet-craft-request"}
+# Leave the confirmed, payable quote on screen, but make the amount invalid.
+# A genuine mouse click on Start while the field is invalid cannot launch the old paid task.
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"0"}
+client-step 6 screen_click {"dx":0,"dy":18,"button":0}
+# Numerically positive but below the one-droplet floor: receive an actual server refusal.
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"0.000000001"}
+client wait_ticks {"ticks":35}
+client-step 6 screen_click {"dx":0,"dy":18,"button":0}
+client screenshot {"name":"refined-invalid-subdroplet-quote"}
+cmd execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+expect ^Test passed$
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"0.00001235"}
+client wait_ticks {"ticks":35}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1 droplet"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
 cmd execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if block 2 150 0 minecraft:cauldron if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
 expect ^Test passed$
 client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
