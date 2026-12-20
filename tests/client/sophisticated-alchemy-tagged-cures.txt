@@ -26,7 +26,7 @@ client wait_chunks
 cmd datapack enable "file/camp-cures"
 tick 8
 cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade
-cmd item replace entity TestClient hotbar.1 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"remove_effects",effects:"#camp:cure"}]}] 2
+cmd item replace entity TestClient hotbar.1 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"minecraft:remove_effects",effects:"#camp:cure"}]}] 2
 cmd item replace entity TestClient hotbar.2 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"remove_effects",effects:"#camp:empty"}]}]
 client hotbar_select {"slot":0}
 client look_at {"pos":[0.5,149.5,0.02]}
