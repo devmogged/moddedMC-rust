@@ -115,7 +115,12 @@ client-step 10 slot_click {"slot":11,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":13,"button":0,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/slots/11/count","equals":1}
-client assert_result {"pointer":"/slots/15/item","equals":"refinedstorage:pattern"}
+# The stock client renders the mapped stack on the paper carrier; the server owns its actual ID and mapping.
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:paper"}
+cmd data get block 0 150 1 refinedstorage_pattern_inventory.output.id
+expect refinedstorage:pattern
+cmd execute if data block 0 150 1 refinedstorage_pattern_inventory.output.components."minecraft:custom_data"."moddedmc:data"
+expect Test passed
 client-step 10 slot_click {"slot":13,"button":0,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/slots/11/count","equals":1}
