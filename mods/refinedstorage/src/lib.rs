@@ -274,6 +274,7 @@ struct Session {
     snapshot: Vec<u8>,
     /// The autocrafting request screen's resource and amount, over this site.
     request: Option<(autocrafting::Resource, request::Quantity)>,
+    processing_amount: Option<processing::AmountSlot>,
     /// Exact displayed inventory stacks for a wireless deposit selection.
     deposit: Option<Vec<Option<Stack>>>,
     /// The Autocrafting Monitor's tasks, in the order it listed them.
@@ -1368,6 +1369,7 @@ enum ViewMode<'a> {
     Overview,
     Request(autocrafting::Resource, u64),
     ExactRequest(autocrafting::Resource, request::Quantity),
+    ProcessingAmount(processing::AmountSlot),
     Deposit,
     ManagerSearch(&'a str),
     GridSearch(&'a str),
@@ -1387,10 +1389,15 @@ fn show_view(
         ViewMode::PatternEdit(query, id) => (*query, Some(*id)),
         _ => ("", None),
     };
+    let processing_amount = match &view {
+        ViewMode::ProcessingAmount(slot) => Some(*slot),
+        _ => None,
+    };
     let (request, deposit, manager_search) = match view {
-        ViewMode::Overview | ViewMode::GridSearch(_) | ViewMode::PatternEdit(_, _) => {
-            (None, false, "")
-        }
+        ViewMode::Overview
+        | ViewMode::GridSearch(_)
+        | ViewMode::PatternEdit(_, _)
+        | ViewMode::ProcessingAmount(_) => (None, false, ""),
         ViewMode::Request(key, units) => {
             let Some(amount) = request::Quantity::from_storage(units, key.item().is_none()) else {
                 return false;
@@ -1457,7 +1464,18 @@ fn show_view(
     let mut shown_manager = None;
     let mut interface_access = None;
     let mut page = page;
+    let mut processing_input = None;
     let title = match role {
+        _ if processing_amount.is_some() => {
+            let Some((label, initial)) = processing_amount.and_then(|slot| {
+                (role == Role::PatternGrid && opened == Opened::AtBlock).then_some(())?;
+                slot.render(api, &snapshot.nbt, &mut slots, &mut controls)
+            }) else {
+                return false;
+            };
+            processing_input = Some(initial);
+            label
+        }
         Role::Controller if deposit && opened.wireless() && !opened.monitor() => {
             let Some((remote, _)) = opened.remote() else {
                 return false;
@@ -2612,7 +2630,8 @@ fn show_view(
     let manager_access = is_manager.then(|| manager::access(shown_manager.as_ref()));
     let edit_amount = request
         .as_ref()
-        .map(|(key, amount)| amount.input(key.item().is_none()));
+        .map(|(key, amount)| amount.input(key.item().is_none()))
+        .or(processing_input);
     let text_player = if is_manager || edit_amount.is_some() {
         player.with_entity_context(|_, entity| entity.id())
     } else {
@@ -2620,6 +2639,7 @@ fn show_view(
     };
     let display_name = (opened == Opened::AtBlock
         && request.is_none()
+        && processing_amount.is_none()
         && !deposit
         && matches!(
             role,
@@ -2642,6 +2662,7 @@ fn show_view(
         grid,
         snapshot: snapshot.nbt,
         request,
+        processing_amount,
         deposit: shown_deposit,
         tasks,
         monitor_selected,
@@ -2675,7 +2696,20 @@ fn show_view(
         Ordering::Release,
     );
     drop(sessions);
+    // The released processing ghosts distinguish unmodified empty clicks
+    // from Shift. Bind only their live controls, not the catalogue or a
+    // physical slot, to the existing button-aware managed result callback.
+    let pattern_buttons = controls.iter().fold(0u64, |mask, control| {
+        if (PROCESSING_INPUT_SELECT..PROCESSING_INPUT_SELECT + 9).contains(&control.tag)
+            || (PROCESSING_OUTPUT_SELECT..PROCESSING_OUTPUT_SELECT + 9).contains(&control.tag)
+        {
+            mask | (1 << control.slot)
+        } else {
+            mask
+        }
+    });
     let opened = if searchable
+        || pattern_buttons != 0
         || is_monitor
         || is_manager
         || role == Role::Interface
@@ -2725,6 +2759,10 @@ fn show_view(
             !api.catalogue
                 .allow(player, api.matrix_kind, id, mask, 0, true)
         })
+        || (pattern_buttons != 0
+            && !api
+                .result_actions
+                .allow(player, api.matrix_kind, id, pattern_buttons))
         || (is_matrix
             && !api
                 .result_actions
@@ -2781,7 +2819,7 @@ fn show_view(
                     .contains(&control.tag))
         })
         .fold(0u64, |mask, control| mask | 1 << control.slot);
-    let kind = if role == Role::Interface || searchable {
+    let kind = if role == Role::Interface || searchable || pattern_buttons != 0 {
         api.matrix_kind
     } else {
         api.kind
@@ -3947,6 +3985,10 @@ fn action(ctx: Action<'_>) {
         fluid_storage::show(api, &ctx, session.site, session.opened, query);
         return;
     }
+    if let Some(slot) = session.processing_amount {
+        slot.action(api, &ctx, &session);
+        return;
+    }
     if let Some(inventory) = &session.deposit {
         if ctx.tag == WIRELESS_DEPOSIT_BACK {
             let _ = show(
@@ -4393,6 +4435,18 @@ fn action(ctx: Action<'_>) {
                                 PROCESSING_INPUT_SELECT
                             }) as usize;
                         cursor_ghost(&api, &ctx).is_some_and(|held| {
+                            let slot = processing::AmountSlot::new(output, index);
+                            if held.is_none() && !ctx.quick_move && slot.populated(&snapshot.nbt) {
+                                show_view(
+                                    &ctx.player,
+                                    ctx.world,
+                                    session.site,
+                                    session.page,
+                                    session.opened,
+                                    ViewMode::ProcessingAmount(slot),
+                                );
+                                return false;
+                            }
                             processing::update_editor(ctx.world, session.site, |editor| {
                                 editor.set(output, index, held.as_ref()).then_some(())
                             })

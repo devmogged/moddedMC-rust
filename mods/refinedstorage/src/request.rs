@@ -16,7 +16,7 @@ const START_SLOT: usize = 49;
 
 /// Quantity in the released item's whole units or Fabric's 81,000 droplets per bucket.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Quantity(u64);
+pub(crate) struct Quantity(pub(super) u64);
 
 impl Quantity {
     const MAX: u64 = i64::MAX as u64;
@@ -45,7 +45,7 @@ impl Quantity {
     }
 
     // The pinned ResourceType casts display * bucketAmount to a positive Java long.
-    fn parse(text: &str, fluid: bool) -> Option<Self> {
+    pub(super) fn parse(text: &str, fluid: bool) -> Option<Self> {
         let display = text.trim().parse::<f64>().ok()?;
         let scaled = display * Self::display_unit(fluid) as f64;
         (1.0..9_223_372_036_854_775_808.0)
@@ -100,7 +100,7 @@ impl Quantity {
         )
     }
 
-    fn step(self, step: i64, fluid: bool) -> Self {
+    pub(super) fn step(self, step: i64, fluid: bool) -> Self {
         let value = i128::from(self.0) + i128::from(step) * i128::from(Self::display_unit(fluid));
         Self(value.clamp(1, i128::from(Self::MAX)) as u64)
     }
@@ -139,6 +139,32 @@ fn shown(
     decorated(&item, None, lore, glint)
 }
 
+/// Both original amount screens use the same six controls in displayed resource units.
+pub(super) fn increment_controls(
+    slots: &mut [Option<Vec<u8>>],
+    controls: &mut Vec<Control>,
+    base: u64,
+) {
+    for (n, (slot, step)) in INCREMENTS.iter().enumerate() {
+        let (pane, name) = if *step < 0 {
+            ("minecraft:red_stained_glass_pane", step.to_string())
+        } else {
+            ("minecraft:lime_stained_glass_pane", format!("+{step}"))
+        };
+        slots[*slot] = Stack::of(pane).and_then(|pane| decorated(&pane, Some(&name), &[], false));
+        controls.push(Control {
+            slot: *slot as u8,
+            tag: base + n as u64,
+        });
+    }
+}
+
+pub(super) fn increment(tag: u64, base: u64) -> Option<i64> {
+    INCREMENTS
+        .get(usize::try_from(tag.checked_sub(base)?).ok()?)
+        .map(|(_, step)| *step)
+}
+
 /// Fills the menu; the title is the screen's.
 pub fn build(
     api: Runtime,
@@ -153,18 +179,7 @@ pub fn build(
     let fluid = resource.item().is_none();
     let preview =
         task::calculate_preview(&repository, &stored, resource, amount.planning_units(fluid));
-    for (n, (slot, step)) in INCREMENTS.iter().enumerate() {
-        let (pane, name) = if *step < 0 {
-            ("minecraft:red_stained_glass_pane", step.to_string())
-        } else {
-            ("minecraft:lime_stained_glass_pane", format!("+{step}"))
-        };
-        slots[*slot] = Stack::of(pane).and_then(|pane| decorated(&pane, Some(&name), &[], false));
-        controls.push(Control {
-            slot: *slot as u8,
-            tag: AMOUNT + n as u64,
-        });
-    }
+    increment_controls(slots, controls, AMOUNT);
     slots[RESOURCE_SLOT] = shown(resource, amount.planning_units(fluid), &[], false);
     let listed: Vec<_> = match preview.kind {
         task::PreviewType::CycleDetected => preview
@@ -242,9 +257,9 @@ pub fn amount(
             Quantity::from_storage(max, resource.item().is_none())
         };
     }
-    let (_, step) = INCREMENTS.get(usize::try_from(tag.checked_sub(AMOUNT)?).ok()?)?;
+    let step = increment(tag, AMOUNT)?;
     // Buttons count whole displayed units: items or buckets, never single droplets.
-    Some(amount.step(*step, resource.item().is_none()))
+    Some(amount.step(step, resource.item().is_none()))
 }
 
 /// Reuse the existing managed controls and numeric entry attachment. A client that does
