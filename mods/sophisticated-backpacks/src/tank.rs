@@ -874,10 +874,9 @@ pub(super) fn exchange_cursor(
                 |holder| {
                     guest_resources(ctx)
                         && guest_write_allowed(world, entity, ctx, holder)
-                        && !snapshot
-                            .slots
-                            .iter()
-                            .any(|raw| stack_bag(raw).is_some_and(|(id, _)| id == root))
+                        && !snapshot.slots.iter().any(|raw| {
+                            stack_bag(raw).is_some_and(|(id, _)| id == root || id == ctx.bag)
+                        })
                 },
             );
             if !held {
