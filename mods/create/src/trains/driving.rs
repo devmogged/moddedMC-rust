@@ -909,6 +909,7 @@ impl TrainRuntime {
                     return false;
                 };
                 schedule.paused = true;
+                schedule.clear_motion();
                 schedule.clear_signal_wait();
                 schedule.clear_reservations();
                 station::write(world, &data)
@@ -1393,6 +1394,7 @@ impl TrainRuntime {
                     let (mut changed, travelled) = runner.tick(
                         world, content, time, network, signals, train, available, station, &traffic,
                     );
+                    changed |= runner.checkpoint_motion(train);
                     // Apply a due cross-signal instruction on this tick rather
                     // than losing it if the server stops before the next one.
                     if runner.rechecking() {
