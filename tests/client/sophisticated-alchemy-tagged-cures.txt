@@ -21,7 +21,7 @@ client wait_resource_pack
 client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
 client wait_chunks
 cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade
-cmd item replace entity TestClient hotbar.1 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"minecraft:remove_effects",effects:"#camp:cure"}]}]
+cmd item replace entity TestClient hotbar.1 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"remove_effects",effects:"#camp:cure"}]}]
 client hotbar_select {"slot":0}
 client look_at {"pos":[0.5,149.5,0.02]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
@@ -40,7 +40,7 @@ client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"
 client assert_result {"pointer":"/slots/8/properties/name","equals":"When a harmful effect is active"}
 client-step 16 slot_click {"slot":73,"button":0}
 client close_screen
-cmd data merge block 0 149 0 {Items:[{Slot:0b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:consumable":{consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"minecraft:remove_effects",effects:"#camp:cure"}]}}}]}
+cmd data merge block 0 149 0 {Items:[{Slot:0b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:consumable":{consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"remove_effects",effects:"#camp:cure"}]}}}]}
 cmd effect give TestClient minecraft:weakness 120 0 true
 cmd effect give TestClient minecraft:poison 120 0 true
 tick 70
@@ -72,7 +72,7 @@ expect ^Test passed$
 # A second genuine install, this time inside the carried Backpack. Match Every must not spend it on Poison alone.
 cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
 cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:alchemy_upgrade
-cmd item replace entity TestClient hotbar.2 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"minecraft:remove_effects",effects:"#camp:cure"}]}]
+cmd item replace entity TestClient hotbar.2 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"remove_effects",effects:"#camp:cure"}]}]
 client hotbar_select {"slot":0}
 client camera {"pos":[3.5,149,-2.5],"yaw":180,"pitch":-35}
 client-step 24 use {"ticks":1}

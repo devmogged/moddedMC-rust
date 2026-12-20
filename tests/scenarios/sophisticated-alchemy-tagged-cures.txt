@@ -22,13 +22,13 @@ bot hotbar 0
 bot use 1028 100 1028 north
 await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1}] unless data entity porter Inventory[{id:"sophisticatedstorage:advanced_alchemy_upgrade"}]
 # Even with both ailments active, an authored tag whose only optional holder is absent cannot spend the bottle.
-cmd data merge block 1028 100 1028 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{entity_match:"players",match_all_effects:1b,alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:consumable":{consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"minecraft:remove_effects",effects:"#camp:empty"}]}}}}]}}}}],Items:[{Slot:0b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:consumable":{consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"minecraft:remove_effects",effects:"#camp:empty"}]}}}]}
+cmd data merge block 1028 100 1028 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{entity_match:"players",match_all_effects:1b,alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:consumable":{consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"remove_effects",effects:"#camp:empty"}]}}}}]}}}}],Items:[{Slot:0b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:consumable":{consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"remove_effects",effects:"#camp:empty"}]}}}]}
 cmd effect give porter minecraft:poison 120 0 true
 cmd effect give porter minecraft:slowness 120 0 true
 wait 2
 await-cmd 8 ^Test passed$ && execute if data entity porter active_effects[{id:"minecraft:poison"}] if data entity porter active_effects[{id:"minecraft:slowness"}] if data block 1028 100 1028 Items[{id:"minecraft:honey_bottle",count:2}] unless data block 1028 100 1028 Items[{id:"minecraft:glass_bottle"}]
 cmd effect clear porter minecraft:slowness
-cmd data merge block 1028 100 1028 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{entity_match:"players",match_all_effects:1b,alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:consumable":{consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"minecraft:remove_effects",effects:"#camp:cure"}]}}}}]}}}}],Items:[{Slot:0b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:consumable":{consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"minecraft:remove_effects",effects:"#camp:cure"}]}}}]}
+cmd data merge block 1028 100 1028 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{entity_match:"players",match_all_effects:1b,alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:consumable":{consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"remove_effects",effects:"#camp:cure"}]}}}}]}}}}],Items:[{Slot:0b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:consumable":{consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"remove_effects",effects:"#camp:cure"}]}}}]}
 cmd effect give porter minecraft:poison 120 0 true
 cmd effect give porter minecraft:weakness 120 0 true
 wait 2
@@ -51,7 +51,7 @@ await-cmd 16 ^Test passed$ && execute unless data entity porter active_effects[{
 cmd item replace entity porter hotbar.0 with sophisticatedbackpacks:netherite_backpack
 cmd item replace entity porter hotbar.1 with sophisticatedbackpacks:alchemy_upgrade
 # Portable filters deliberately decline opaque custom_data; the marked placed case above is separate.
-cmd item replace entity porter hotbar.2 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"minecraft:remove_effects",effects:"#camp:cure"}]}]
+cmd item replace entity porter hotbar.2 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"remove_effects",effects:"#camp:cure"}]}]
 bot hotbar 0
 bot use-item main
 bot expect inventory-within 8 menu 90
@@ -84,6 +84,7 @@ cmd effect give porter minecraft:slowness 120 0 true
 await-cmd 16 ^Test passed$ && execute unless data entity porter active_effects[{id:"minecraft:poison"}] unless data entity porter active_effects[{id:"minecraft:slowness"}] if data entity porter active_effects[{id:"minecraft:weakness"}]
 bot use-item main
 bot expect inventory-within 10 slot 0 minecraft:glass_bottle 1
+await 12 expect inventory ok slot 0 glass_bottle 1
 bot inventory-close
 bot quit
 reject-log (?i)panicked|failed.*recovery|\[bot\] error:
