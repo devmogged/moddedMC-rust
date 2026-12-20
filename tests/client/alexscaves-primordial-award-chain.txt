@@ -146,8 +146,10 @@ freeze
 cmd attribute @e[type=alexscaves:luxtructosaurus,limit=1] minecraft:movement_speed base set 0
 cmd data merge entity @e[type=alexscaves:luxtructosaurus,limit=1] {Health:4f}
 cmd clear TestClient minecraft:saddle
-cmd tp @e[type=alexscaves:luxtructosaurus,limit=1] 6104.5 58 -4691.5
-cmd execute at @e[type=alexscaves:luxtructosaurus,limit=1] run tp TestClient ~ ~ ~2.55 facing entity @e[type=alexscaves:luxtructosaurus,limit=1] eyes
+cmd fill 6087 149 -4702 6101 149 -4689 minecraft:smooth_stone
+cmd fill 6087 150 -4702 6101 162 -4689 minecraft:air
+cmd tp @e[type=alexscaves:luxtructosaurus,limit=1] 6094.5 150 -4697.5
+cmd execute at @e[type=alexscaves:luxtructosaurus,limit=1] run tp TestClient ~ ~ ~4.7 facing entity @e[type=alexscaves:luxtructosaurus,limit=1] eyes
 client wait_chunks
 client hotbar_select {"slot":1}
 live 20000
