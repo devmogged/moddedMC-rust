@@ -1234,7 +1234,9 @@ pub(crate) fn action(
             &cursor,
             &session,
             kind,
-            |_, _, _| true,
+            |sample, advanced, settings| {
+                compacting::sample_has_recipe(world, sample, advanced, settings)
+            },
         )?;
     }
     project(world, session, &upgrades, || {
@@ -1275,7 +1277,7 @@ fn change(
     cursor: &[u8],
     session: &Session,
     kind: FilterKind,
-    _compacting_sample: impl FnOnce(&Compound, bool, &Compound) -> bool,
+    compacting_sample: impl FnOnce(&Compound, bool, &Compound) -> bool,
 ) -> Option<()> {
     let editor = session.editor;
     if editor.tank_magnet() && !matches!(slot, DIRECTION | ENABLED) {
@@ -1293,6 +1295,20 @@ fn change(
             if policy.list == ListMode::Storage {
                 return None;
             }
+            let replacement = if cursor.is_empty() {
+                None
+            } else {
+                if editor.kind == Kind::Feeding && !feeding::edible(cursor) {
+                    return None;
+                }
+                let mut stack = decode_stack(cursor)?;
+                stack.insert("count".into(), Value::Int(1));
+                if editor.kind == Kind::Compacting && !compacting_sample(&stack, advanced, settings)
+                {
+                    return None;
+                }
+                Some(stack)
+            };
             let key = s.to_string();
             // Item and explicit fluid filters share a slot in the release.
             // An item edit (including clearing the slot) must also remove the
@@ -1301,15 +1317,10 @@ fn change(
                 filters::make_compound(settings, "filter_fluids")?.remove(&key);
             }
             let entries = filters::make_compound(settings, "filter_items")?;
-            if cursor.is_empty() {
-                entries.remove(&key);
-            } else {
-                if editor.kind == Kind::Feeding && !feeding::edible(cursor) {
-                    return None;
-                }
-                let mut stack = decode_stack(cursor)?;
-                stack.insert("count".into(), Value::Int(1));
+            if let Some(stack) = replacement {
                 entries.insert(key, Value::Compound(stack));
+            } else {
+                entries.remove(&key);
             }
             return Some(());
         }
