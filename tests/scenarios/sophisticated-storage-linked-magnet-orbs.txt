@@ -39,9 +39,11 @@ await 10 teleported to .*1054
 cmd summon minecraft:experience_orb 1044.5 100.5 1029.5 {Value:5s,NoGravity:1b,Tags:["SecondaryOrb"]}
 cmd summon minecraft:experience_orb 1028.5 100.5 1029.5 {Value:3s,NoGravity:1b,Tags:["PreventRemoteMovement"]}
 wait 1
-await-cmd 5 ^Test passed$ && execute if entity @e[type=minecraft:experience_orb,tag=SecondaryOrb] if entity @e[type=minecraft:experience_orb,tag=PreventRemoteMovement]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:experience_orb,tag=SecondaryOrb,nbt={Value:5s}] if entity @e[type=minecraft:experience_orb,tag=PreventRemoteMovement,nbt={Value:3s}]
 cmd summon minecraft:experience_orb 1029.5 100.5 1028.5 {Value:158s,NoGravity:1b,Tags:["BulkCampOrb"]}
 await-cmd 12 \bPAID_REMAINDER$ && execute if entity @e[type=minecraft:experience_orb,tag=BulkCampOrb,nbt={Value:8s}] if entity @e[type=minecraft:experience_orb,tag=SecondaryOrb] if entity @e[type=minecraft:experience_orb,tag=PreventRemoteMovement] run say PAID_REMAINDER
+# Remove only the observed negative control so vanilla player pickup at the remote cannot pay the later withdrawal.
+cmd kill @e[type=minecraft:experience_orb,tag=SecondaryOrb]
 bot quit
 stop
 start

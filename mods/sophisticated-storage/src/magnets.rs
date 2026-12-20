@@ -382,6 +382,9 @@ fn collect_xp(world: World<'_>, position: Pos, radius: f64) -> Option<bool> {
         origin.map(|coord| coord + 1.0 + radius),
         true,
     );
+    if ids.is_empty() {
+        return Some(true);
+    }
     // In a linked Tank the bank is the physical destination for this debit.
     // Never substitute the ordinary counter / partitioned cells for it.
     let linked = crate::linked_storage::is_fluid_endpoint(&world.entity_snapshot(position)?.nbt);
