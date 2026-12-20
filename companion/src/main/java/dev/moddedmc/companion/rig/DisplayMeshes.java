@@ -327,6 +327,12 @@ public final class DisplayMeshes {
         return new Scroll(number(rates, 0, 1), number(rates, 1, 1));
     }
 
+    public static RigFrame staticSpan(ItemDisplay display, ItemStack stack, int light) {
+        var id = stack.get(DataComponents.ITEM_MODEL);
+        if (id == null || !id.getPath().startsWith("moddedmc/parts/") || !id.getPath().endsWith("/span")) return null;
+        return DisplaySpan.extract(display, id, stack, definitions, light);
+    }
+
     public static RigFrame extract(ItemDisplay display, int light, float delta, CompoundTag data) {
         var state = display.itemRenderState();
         if (state == null) return null;
