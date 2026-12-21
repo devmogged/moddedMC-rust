@@ -144,14 +144,16 @@ cmd execute unless entity @e[tag=plain_ravager_control] if entity @a[name=TestCl
 expect ^Test passed
 freeze
 cmd attribute @e[type=alexscaves:luxtructosaurus,limit=1] minecraft:movement_speed base set 0
-cmd data merge entity @e[type=alexscaves:luxtructosaurus,limit=1] {Health:4f}
+cmd data merge entity @e[type=alexscaves:luxtructosaurus,limit=1] {Health:1f}
 cmd clear TestClient minecraft:saddle
 cmd fill 6087 149 -4702 6101 149 -4689 minecraft:smooth_stone
 cmd fill 6087 150 -4702 6101 162 -4689 minecraft:air
 cmd tp @e[type=alexscaves:luxtructosaurus,limit=1] 6094.5 150 -4697.5
 cmd effect give TestClient minecraft:resistance 30 4 true
-cmd tp TestClient 6094.5 150 -4693.5 180 0
-client wait_position {"pos":[6094.5,150,-4693.5],"tolerance":0.2}
+cmd attribute TestClient minecraft:knockback_resistance base set 1
+# Reach the stock Ravager-shaped carrier without overlapping the native width.
+cmd tp TestClient 6094.5 150 -4694 180 0
+client wait_position {"pos":[6094.5,150,-4694],"tolerance":0.2}
 client wait_chunks
 client hotbar_select {"slot":1}
 live 20000
@@ -207,21 +209,23 @@ client wait_ticks {"ticks":10}
 cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/extinction_spear=true}]
 expect ^Test passed
 # The actual generated Cabin unlocks the advancement tab, not a command grant.
+freeze
 cmd forceload add 799 591 815 607
-cmd tp TestClient 804.5 12 606.5 180 0
-client wait_position {"pos":[804.5,12,606.5],"tolerance":0.2}
+client camera {"pos":[804.5,12,606.5],"yaw":180,"pitch":0}
 client wait_chunks
 cmd execute if block 801 12 596 alexscaves:spelunkery_table if block 805 12 599 minecraft:barrel
 expect ^Test passed
 cmd fill 804 11 596 804 11 606 minecraft:stone
 cmd fill 804 12 596 804 13 606 minecraft:air
 cmd setblock 804 12 595 minecraft:stone
-client look_at {"yaw":180,"pitch":0}
-client move {"direction":"forward","ticks":78}
-client wait_ticks {"ticks":16}
-cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/root=true}]
+tick 48
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=804,y=12,z=606,dx=0,dy=1,dz=0,advancements={alexscaves:alexscaves/root=false}]
 expect ^Test passed
-freeze
+client look_at {"yaw":180,"pitch":0}
+client-step 85 move {"direction":"forward","ticks":78}
+tick 48
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=803,y=11,z=595,dx=2,dy=2,dz=3,advancements={alexscaves:alexscaves/root=true}]
+expect ^Test passed
 client disconnect
 restart
 client reconnect

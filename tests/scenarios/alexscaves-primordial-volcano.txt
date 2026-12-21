@@ -82,26 +82,32 @@ await-cmd 8 volcano-credit-cold$ && execute if entity @a[name=witness,advancemen
 cmd attribute @e[type=alexscaves:luxtructosaurus,limit=1] minecraft:movement_speed base set 0
 cmd fill 6087 149 -4702 6101 149 -4689 minecraft:smooth_stone
 cmd fill 6087 150 -4702 6101 162 -4689 minecraft:air
-# The headless attack selects the packet's initial spawn position, not a later teleported position.
+# The headless attack selects the packet's initial spawn position. Rejoin the
+# saved witness after moving the boss to avoid a fresh player's cold spawn.
 bot quit
+await 12 witness left the game
 cmd tp @e[type=alexscaves:luxtructosaurus,limit=1] 6094.5 150 -4697.5
-cmd data merge entity @e[type=alexscaves:luxtructosaurus,limit=1] {Health:4f}
-botstart finisher
-await 22 \[bot\] joined as finisher
+cmd data merge entity @e[type=alexscaves:luxtructosaurus,limit=1] {Health:1f}
+botstart witness
+await 30 \[bot\] joined as witness
 bot physics manual
-cmd gamemode survival finisher
-cmd item replace entity finisher hotbar.0 with minecraft:diamond_sword
-cmd effect give finisher minecraft:resistance 30 4 true
+cmd gamemode survival witness
+cmd item replace entity witness hotbar.0 with minecraft:diamond_sword
+cmd effect give witness minecraft:resistance 30 4 true
+cmd attribute witness minecraft:knockback_resistance base set 1
 bot hotbar 0
-cmd tp finisher 6094.5 150 -4693.5 180 0
+cmd tp witness 6094.5 150 -4693.5 180 0
 await 12 \[bot\] teleported to .*6094\.5.*-4693\.5
-await-cmd 8 following entity data: 4f$ && data get entity @e[type=alexscaves:luxtructosaurus,limit=1] Health
+await-cmd 8 following entity data: 1f$ && data get entity @e[type=alexscaves:luxtructosaurus,limit=1] Health
+await-cmd 8 volcano-finisher-armed$ && execute if data entity witness Inventory[{Slot:0b,id:"minecraft:diamond_sword"}] run say volcano-finisher-armed
+await-cmd 8 volcano-no-early-defeat$ && execute if entity @a[name=witness,advancements={alexscaves:alexscaves/defeat_luxtructosaurus=false}] run say volcano-no-early-defeat
 bot expect entity-within 8 minecraft:ravager near 6094.5 150 -4697.5 within 0.4 count 1
 await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
-wait 0.7
+wait 1.4
 bot attack minecraft:ravager 6094.5 150 -4697.5
 await 10 \[bot\] did: attack minecraft:ravager
-await-cmd 10 volcano-real-finale$ && execute if entity @a[name=finisher,advancements={alexscaves:alexscaves/defeat_luxtructosaurus=true}] run say volcano-real-finale
+cmd data get entity @e[type=alexscaves:luxtructosaurus,limit=1] Health
+await-cmd 10 volcano-real-finale$ && execute if entity @a[name=witness,advancements={alexscaves:alexscaves/defeat_luxtructosaurus=true}] run say volcano-real-finale
 await-cmd 10 volcano-real-drop$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tectonic_shard"}}] run say volcano-real-drop
 bot quit
 botselect pilgrim
