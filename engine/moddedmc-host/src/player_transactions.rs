@@ -4615,7 +4615,14 @@ fn authorized_menu_transfer_view(
     crate::inventory_menu::withdrawal_view(player, menu, result)
 }
 
-fn has_plain_bucket(image: &Image) -> bool {
+fn catalogue_uses_carried_bucket(
+    menu: bool,
+    target: &crate::containers::MenuTarget<'_>,
+    image: &Image,
+) -> bool {
+    if !menu || !matches!(target, crate::containers::MenuTarget::Bucket(..)) {
+        return false;
+    }
     let plain = ItemStack::new(1, &pumpkin_data::item::Item::BUCKET);
     image.slots[..PlayerInventory::MAIN_SIZE]
         .iter()
@@ -4676,10 +4683,7 @@ fn settle_inventory<const REMOTE: bool>(
             {
                 return None;
             }
-            if menu.is_some()
-                && matches!(&target, crate::containers::MenuTarget::Bucket(_, _))
-                && has_plain_bucket(&image)
-            {
+            if catalogue_uses_carried_bucket(menu.is_some(), &target, &image) {
                 return None;
             }
             let (mut slots, publications, cursor) =
