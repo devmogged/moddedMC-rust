@@ -11,9 +11,11 @@ import json
 from pathlib import Path
 import re
 
+from port_jar import unique
+
 
 def load_policy(path):
-    policy = json.loads(path.read_text(encoding="utf-8"))
+    policy = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
     if (not isinstance(policy, dict) or set(policy) != {"sha256", "species"}
             or not isinstance(policy["sha256"], str)
             or not re.fullmatch("[0-9a-f]{64}", policy["sha256"])
