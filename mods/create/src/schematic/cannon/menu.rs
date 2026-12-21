@@ -112,7 +112,7 @@ fn show(player: &Player<'_>, entity: Entity<'_>, world: World<'_>, pos: Pos, mac
         } else {
             button("Play", "play");
         }
-        if machine.data.running || feed.index > 0 || !feed.pending.is_empty() {
+        if machine.data.running || feed.in_progress() || !feed.pending.is_empty() {
             button("Stop", "stop");
         } else {
             button("Take Schematic", "take");
@@ -264,7 +264,7 @@ fn apply(
             {
                 return None;
             }
-            next.index = 0;
+            next.finish();
             next.pending.clear();
             saved.set(next);
             machine.data.running = false;
@@ -367,7 +367,7 @@ fn take(
     let stack = match op {
         "take" => {
             let feed = SavedFeed::read(world, pos)?.feed();
-            if machine.data.running || feed.index != 0 || !feed.pending.is_empty() {
+            if machine.data.running || feed.in_progress() || !feed.pending.is_empty() {
                 return None;
             }
             machine.data.schematic.take()?

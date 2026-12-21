@@ -1,12 +1,14 @@
 //! Create 6.0.10's unturned ordinary SchematicPrinter traversal and default requirements.
 use fastnbt::Value;
-use moddedmc_api::{Pos, content::Content};
+use moddedmc_api::{Pos, content::Content, tags::Tags};
 use serde::{Deserialize, Serialize};
 
 use super::super::{
     KEY, SCHEMATIC,
     template::{PaletteBlock, Template},
 };
+
+use super::placement;
 
 const MAX_ANCHOR_DISTANCE: u64 = 256;
 
@@ -121,30 +123,59 @@ impl Plan {
         Some(x.ok()? + width.ok()? * (z.ok()? + depth.ok()? * y.ok()?))
     }
 
+    pub(super) fn has_finishing_blocks(&self, tags: Tags) -> bool {
+        self.template
+            .palette
+            .iter()
+            .any(|block| is_deferred(block, tags))
+    }
+
+    pub(super) fn shot_in_phase(
+        &self,
+        content: Content,
+        index: usize,
+        tags: Tags,
+        finishing: bool,
+    ) -> Option<Shot> {
+        let (at, block) = self.cell(index)?;
+        if block.is_some_and(|cell| is_deferred(cell, tags)) != finishing {
+            return None;
+        }
+        Self::shot_at(content, at, block)
+    }
+
     pub(super) fn shot(&self, content: Content, index: usize) -> Option<Shot> {
         let (at, block) = self.cell(index)?;
+        Self::shot_at(content, at, block)
+    }
+
+    fn shot_at(content: Content, at: Pos, block: Option<&PaletteBlock>) -> Option<Shot> {
         let air = block.is_none_or(|b| b.id == "minecraft:air");
         let (state, item) = if air {
             (content.state("minecraft:air")?, None)
         } else {
             let block = block?;
 
-            let mut properties = block.properties.clone();
-            if let Some(age) = properties.get_mut("age") {
-                *age = "0".into();
-            }
-            let state = if properties.is_empty() {
-                content.state(&block.id)?
+            let placed = placement::normalize(block);
+            let state = if placed.properties.is_empty() {
+                content.state(&placed.id)?
             } else {
-                let properties = properties
+                let properties = placed
+                    .properties
                     .iter()
                     .map(|(k, v)| format!("{k}={v}"))
                     .collect::<Vec<_>>()
                     .join(",");
-                content.state(&format!("{}[{properties}]", block.id))?
+                content.state(&format!("{}[{properties}]", placed.id))?
             };
-            let actual_item = content.block_item(state)?;
-            let (id, count) = material(block, &actual_item)?;
+            let mapped;
+            let actual_item = if let Some(item) = placement::item_alias(&block.id) {
+                item
+            } else {
+                mapped = content.block_item(state)?;
+                &mapped
+            };
+            let (id, count) = material(block, actual_item)?;
             (state, Some((id.to_owned(), count)))
         };
         Some(Shot {
@@ -154,6 +185,10 @@ impl Plan {
             item,
         })
     }
+}
+
+fn is_deferred(block: &PaletteBlock, tags: Tags) -> bool {
+    placement::deferred(block, |id| tags.contains("block", "create:brittle", id))
 }
 
 pub(super) fn within(a: Pos, b: Pos, range: u64) -> bool {

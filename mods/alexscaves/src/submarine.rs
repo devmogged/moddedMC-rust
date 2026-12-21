@@ -235,7 +235,7 @@ pub(crate) fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     let (Some(api), Some(kind), Some(player)) = (API.get(), KIND.get(), ctx.player) else {
         return UseResult::Fail;
     };
-    let Some((position, yaw)) = placement_hit(api, ctx.world, player) else {
+    let Some((position, yaw)) = deployment_hit(ctx.world, player) else {
         return UseResult::Pass;
     };
     let (min, max) = hull_box(position);
@@ -439,7 +439,9 @@ fn settle_maintenance(api: &Api, world: World<'_>, actor: Actor<'_>) {
     });
 }
 
-fn placement_hit(api: &Api, world: World<'_>, player: Entity<'_>) -> Option<([f64; 3], f32)> {
+/// The shared released five-block deployment outline, including any fluid.
+pub(crate) fn deployment_hit(world: World<'_>, player: Entity<'_>) -> Option<([f64; 3], f32)> {
+    let api = API.get()?;
     let view = player.view()?;
     let mut eye = view.position;
     eye[1] += player.eye_height()?;
