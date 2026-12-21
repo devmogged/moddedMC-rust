@@ -11,7 +11,7 @@ Check the **latest release** across loaders and Minecraft versions with `python 
 1. Require the named interface versions the port uses in `Mod::start`. A server that lacks a required version logs its name and skips the mod before worlds load.
 2. Keep mechanics in the mod. Create owns its kinetic networks, and each boss or dragon mod owns its AI. The host exposes operations the engine can perform safely. Plan new operations in [INTERFACES-PLAN.md](INTERFACES-PLAN.md).
 3. Copy the data from the latest release’s jar into `mods/<id>/resources/data/` unchanged: its own `data/<namespace>/`, plus the vanilla tag files it ships (`data/minecraft/tags/block/mineable/*.json` sets which tool mines each block). Mods whose latest release is older than 1.21 use plural folder names (`recipes`, `loot_tables`, `tags/blocks`); those load too. Recipes that use loader convention tags (`#c:dusts/redstone`) need those tags in `data/c/tags/`, since no vanilla server defines them. Tag entries for blocks and items the port doesn’t register yet are skipped; leave out recipes that need them. A block’s drops come from `<namespace>:blocks/<path>`, as in vanilla.
-4. Build with `scripts/pack-mod.ps1 -Crate <name>` or put the crate's path in a [pack manifest](PACKS.md). A pack can also use a prebuilt `.mmc`. `python scripts/pack_original_art.py [crate ...]` builds ports with their original art from releases in `cache/port-jars`; run it only with the rights holders' permission.
+4. Build with `scripts/pack-mod.ps1 -Crate <name>` or put the crate's path in a [pack manifest](PACKS.md). A pack can also use a prebuilt `.mmc`.
 
 ## Where each part of a Java mod goes
 
