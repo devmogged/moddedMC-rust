@@ -55,6 +55,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::submarine::actor_event(&event) {
             return true;
         }
+        if crate::quarry::actor_event(&event) {
+            return true;
+        }
         if crate::nucleeper::blast::actor_event(&event) {
             return false;
         }
@@ -82,6 +85,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     })?;
     crate::submarine::register_kind(kind)?;
     crate::spears::register_kind(kind)?;
+    crate::quarry::register(registry, kind)?;
     for definition in catalog {
         if definition.id == crate::extinction_spear::SPIRIT {
             projectile_world::require_named_commands()
@@ -119,6 +123,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             continue;
         }
         if definition.id == crate::submarine::ID {
+            continue;
+        }
+        if definition.id == crate::quarry::SMASHER {
             continue;
         }
         if definition.id == crate::abyssal_waves::ID {
