@@ -1994,9 +1994,12 @@ pub(crate) fn settle_container_menu(
         replacement,
         charge.as_ref().map(|edit| edit.slot),
     )?;
-    let (slots, cursor_after) =
+    let (mut slots, cursor_after) =
         container_menu_edits(&snapshot, source, replacement, charge, stacked.as_ref())?;
     let overflow = stacked.as_ref().is_some_and(StackedRemainder::drops);
+    if overflow {
+        fence_overflow_inventory(&snapshot, &mut slots)?;
+    }
     let dropped = [replacement];
     let edit = moddedmc_api::multi_entity_cas::MenuEdit {
         menu: (api.matrix_kind, ctx.inventory),
@@ -2043,7 +2046,7 @@ pub(crate) fn settle_held_container_menu(
         .ok()?
         .snapshot(entity)?;
     let stacked = stacked_remainder(api, &snapshot, source, replacement, Some(device.slot))?;
-    let (slots, cursor_after) = container_menu_edits(
+    let (mut slots, cursor_after) = container_menu_edits(
         &snapshot,
         source,
         replacement,
@@ -2056,6 +2059,7 @@ pub(crate) fn settle_held_container_menu(
         replacement: cursor_after,
     };
     if stacked.as_ref().is_some_and(StackedRemainder::drops) {
+        fence_overflow_inventory(&snapshot, &mut slots)?;
         return moddedmc_api::multi_entity_cas::require_catalogue_overflow()
             .ok()?
             .compare(
@@ -2086,6 +2090,26 @@ pub(crate) fn settle_held_container_menu(
             },
         )
         .then_some(())
+}
+
+/// A ground remainder is valid only while all possible inventory destinations
+/// still match the snapshot that found no room. Never add armor or a second copy
+/// of a source, device, or selected-slot guard.
+fn fence_overflow_inventory<'a>(
+    snapshot: &'a player_transactions::InventorySnapshot,
+    guards: &mut Vec<SlotEdit<'a>>,
+) -> Option<()> {
+    for (slot, raw) in snapshot.slots.get(..36)?.iter().enumerate() {
+        let slot = slot as u32;
+        if !guards.iter().any(|guard| guard.slot == slot) {
+            guards.push(SlotEdit {
+                slot,
+                expected: raw,
+                replacement: raw,
+            });
+        }
+    }
+    Some(())
 }
 
 struct StackedRemainder {
