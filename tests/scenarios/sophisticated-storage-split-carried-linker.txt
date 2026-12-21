@@ -28,7 +28,7 @@ bot inventory-click 36 left
 bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
 await 10 expect inventory ok cursor .*ender_linker 1
 bot inventory-click 37 right
-await-cmd 12 \bRS_STORAGE_SPLIT_NEW_MEMBER$ && execute if data entity linker Inventory[{Slot:1b,id:"sophisticatedstorage:copper_barrel",count:2,components:{"minecraft:custom_data":{SplitShell:805}}}] unless data entity linker Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if data entity linker Inventory[{id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{SplitShell:805,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L}}}}}] run say RS_STORAGE_SPLIT_NEW_MEMBER
+await-cmd 12 \bRS_STORAGE_SPLIT_NEW_MEMBER$ && execute if data entity linker Inventory[{Slot:1b,id:"sophisticatedstorage:copper_barrel",count:2,components:{"minecraft:custom_data":{SplitShell:805}}}] unless data entity linker Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if data entity linker Inventory[{Slot:0b,id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{SplitShell:805,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L}}}}}] run say RS_STORAGE_SPLIT_NEW_MEMBER
 bot expect inventory-within 10 cursor minecraft:air 0
 await 10 expect inventory ok cursor air 0
 # Full main inventory, other orientation: the charged singleton in the clicked slot is

@@ -43,7 +43,7 @@ client read_screen
 client assert_result {"pointer":"/cursor/count","equals":1}
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
 client-step 16 slot_click {"slot":37,"button":1}
-cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:copper_barrel",count:2,components:{"minecraft:custom_data":{SplitShell:805}}}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if data entity TestClient Inventory[{id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{SplitShell:805,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L}}}}}]
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:copper_barrel",count:2,components:{"minecraft:custom_data":{SplitShell:805}}}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{SplitShell:805,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L}}}}}]
 expect ^Test passed$
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}
