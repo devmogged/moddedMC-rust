@@ -179,7 +179,7 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
         if !filters::allows(&inventory, offer.stack, Transfer::Input) {
             return None;
         }
-        if compression::blocks_fallback(&container.snapshot.nbt) {
+        if compression::has_mode(inventory.entity_data()) {
             if !compression::active_for_capacity(
                 storage,
                 inventory.entity_data(),
@@ -230,7 +230,7 @@ fn extract(take: Take<'_>, hopper: Option<&HopperTransfer<'_>>) -> Option<Vec<u8
         (container(take.world, take.position, take.state)?, slot)
     };
     let mut inventory = container.inventory()?;
-    if compression::blocks_fallback(&container.snapshot.nbt) {
+    if compression::has_mode(inventory.entity_data()) {
         if !compression::active_for_capacity(
             container.storage,
             inventory.entity_data(),
@@ -417,7 +417,7 @@ fn controller_containers(
         .into_iter()
         .filter_map(move |position| Container::load(world, position))
         .filter(move |container| {
-            !compression::blocks_fallback(&container.snapshot.nbt)
+            !compression::blocks_fallback(container.data())
                 && container
                     .shared_bank_id()
                     .is_none_or(|id| shared_banks.insert(id))
