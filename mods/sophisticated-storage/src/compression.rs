@@ -489,7 +489,8 @@ pub(crate) fn install(
     let hand = event.stack.read()?;
     let mut upgrade = decode_stack(&hand)?;
     let ground = ground_upgrade(&upgrade);
-    if !(is_upgrade(&upgrade) || (io_filter(&upgrade) || ground) && blocks_fallback(&snapshot.nbt)) {
+    if !(is_upgrade(&upgrade) || (io_filter(&upgrade) || ground) && blocks_fallback(&snapshot.nbt))
+    {
         return None;
     }
     let install = || {
@@ -587,7 +588,8 @@ pub(crate) fn change(
     let world = event.change.world;
     let ground_changed = saved.iter().zip(&after).any(|(old, new)| {
         old != new
-            && (old.as_ref().is_some_and(ground_upgrade) || new.as_ref().is_some_and(ground_upgrade))
+            && (old.as_ref().is_some_and(ground_upgrade)
+                || new.as_ref().is_some_and(ground_upgrade))
     });
     let mut changed_view = false;
     if after != saved {
