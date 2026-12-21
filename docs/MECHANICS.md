@@ -549,9 +549,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Standard Seats use the released rebound for living and nonliving entities that do not board, unless bounce is suppressed.
   The native case observes a dropped item rebound instead of stopping. Real-client player rebound and the crouch-suppressed edge remain unverified.
 - [ ] Tamable mobs seated by Create take the native sitting pose without changing their owner's command.
-- [ ] Placed Create Seats use the release's different collision shapes for players and other entities.
+- [x] Placed Create Seats use the release's different collision shapes for players and other entities.
+  The [stock Java client with Companion](../tests/client/create-seat-contextual-collision.txt) settles a crouching player at 3/16 of a block and a loose item at 6/16. A ray above both movement shapes still selects the Seat inside its separate 8/16 outline.
 - [ ] Mob pathfinding classifies a placed Create Seat as a rail.
-- [ ] Simulated fake players pass through the stationary Create Seat interaction without claiming a seat.
+- [x] Simulated fake players pass through the stationary Create Seat interaction without claiming a seat.
+  A [powered Deployer](../tests/scenarios/create-seat-deployer-pass-through.txt) keeps its original dye without recoloring or reserving the seat, then spends a plank normally. A real Survival player still dyes and boards the same seat.
 - [x] Trains on the same connected railway can pass on vertically separated parallel tracks without derailing the other train.
   In the [native freight case](../tests/scenarios/create-train-layered-bridge-freight.txt), a Survival driver carries five marked ingots past a second train parked three blocks overhead on the same grade-connected network. The [Survival client](../tests/client/create-ordinary-train-collision.txt) then hits a real obstruction on the lower line; the overhead carriage stays docked.
 - [x] On an ordinary train crash, noncontrolling player passengers receive the crash advancement; a player driving backwards can receive the distinct backwards-crash advancement.

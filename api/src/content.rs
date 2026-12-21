@@ -1525,6 +1525,45 @@ impl Content {
         })
     }
 
+    /// Whether the Host can include player-only collision in the logical shape catalog.
+    pub fn client_player_collision_available(self) -> bool {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ContentV1,
+                set_client_player_collision
+            ))
+            .is_some()
+    }
+
+    /// Project an exact staged state's collision for real players to the companion.
+    /// Use the same cell-local boxes as its existing native contextual callback.
+    /// The default collision, selection and server movement are not changed.
+    /// An empty slice declares a pass-through player shape, rather than fallback.
+    pub fn set_client_player_collision(
+        self,
+        reg: &mut Registry<'_>,
+        selector: &str,
+        boxes: &[CollisionBox],
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::ContentV1,
+                set_client_player_collision
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field and all registrations are size checked; the boxes
+        // are borrowed from the mod only for this synchronous registration.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_client_player_collision).read())(
+                reg.reg,
+                s(selector),
+                boxes.as_ptr(),
+                boxes.len(),
+            )
+        })
+    }
+
     /// Require itemless block registration before staging blocks.
     pub fn require_block_itemless(self) -> Result<(), InterfaceUnavailable> {
         self.0

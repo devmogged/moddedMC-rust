@@ -1,0 +1,36 @@
+# Create 6.0.10 seats are half-height to select, but support players and other entities at different heights.
+seed 20261221
+area -8 149 -7 12 160 8
+gamerules deterministic
+properties gamemode=survival
+start
+bot join Builder
+cmd difficulty peaceful
+cmd weather clear
+cmd tp Builder 4.5 151 4.5
+bot Builder await-teleport
+cmd execute if loaded -8 150 -7 if loaded 12 150 -7 if loaded -8 150 8 if loaded 12 150 8 run say contextual_seat_area_loaded
+expect contextual_seat_area_loaded$
+cmd fill -8 151 -7 12 160 8 minecraft:air
+cmd fill -8 150 -7 12 150 8 minecraft:smooth_stone
+cmd setblock 0 151 0 create:red_seat
+cmd setblock 4 151 0 create:blue_seat
+cmd summon minecraft:item 4.5 155 0.5 {Item:{id:"minecraft:copper_ingot",count:1},PickupDelay:32767s,Tags:["context_other"]}
+client join
+client wait_resource_pack
+client wait_chunks
+client key_press {"mapping":"key.sneak","phase":"hold"}
+cmd tp TestClient 0.5 153.5 0.5 0 0
+client-step 76 wait_ticks {"ticks":68}
+# Crouching suppresses bounce without changing the collision height. Check an
+# actual Java player and an item entity that cannot board, not a geometry receipt.
+cmd data get entity @e[tag=context_other,limit=1] Pos[1]
+expect following entity data: 151\.375d$
+cmd data get entity TestClient Pos[1]
+expect following entity data: 151\.1875d$
+client key_press {"mapping":"key.sneak","phase":"release"}
+client camera {"pos":[0.5,151,2.5],"yaw":180,"pitch":25}
+client look_at {"pos":[0.5,151.47,0.6]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client assert_no_render_errors
+stop

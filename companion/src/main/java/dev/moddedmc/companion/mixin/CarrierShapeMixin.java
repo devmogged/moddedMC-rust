@@ -14,6 +14,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.EntityCollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.spongepowered.asm.mixin.Mixin;
@@ -61,11 +62,24 @@ abstract class CarrierShapeMixin {
         return false;
     }
 
-    @Inject(method = {"getCollisionShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;"
+    @Inject(method = "getCollisionShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;"
             + "Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
-            "getVisualShape"},
             at = @At("HEAD"), cancellable = true)
-    private void moddedmc$contextShape(BlockGetter level, BlockPos pos, CollisionContext context,
+    private void moddedmc$contextCollision(BlockGetter level, BlockPos pos, CollisionContext context,
+            CallbackInfoReturnable<VoxelShape> result) {
+        var state = (BlockState)(Object)this;
+        var shape = NativeContainerPresentation.contextualShape(pos, state, context);
+        if (shape == null) {
+            boolean player = context instanceof EntityCollisionContext entity
+                    && entity.getEntity() instanceof Player;
+            shape = LogicalBlockShapes.movementCollision(state, level, pos, player);
+            if (shape == null) shape = Companion.carrierShape(state);
+        }
+        if (shape != null) result.setReturnValue(shape);
+    }
+
+    @Inject(method = "getVisualShape", at = @At("HEAD"), cancellable = true)
+    private void moddedmc$contextVisual(BlockGetter level, BlockPos pos, CollisionContext context,
             CallbackInfoReturnable<VoxelShape> result) {
         var shape = NativeContainerPresentation.contextualShape(pos, (BlockState)(Object)this, context);
         if (shape == null) shape = moddedmc$logicalOrCarrier(level, pos, true);
