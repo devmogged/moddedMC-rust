@@ -176,6 +176,9 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
             return None;
         }
         let mut inventory = container.inventory()?;
+        if !filters::allows(&inventory, offer.stack, Transfer::Input) {
+            return None;
+        }
         if compression::blocks_fallback(&container.snapshot.nbt) {
             if !compression::active_for_capacity(
                 storage,
@@ -200,9 +203,6 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
                     || hopper.is_some()
                         && persist(offer.world, &container, inventory, slot, hopper, false)?,
             );
-        }
-        if !filters::allows(&inventory, offer.stack, Transfer::Input) {
-            return None;
         }
         let base_limit = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
         let limit = stack_limit(base_limit, offer.stack, info.max_count);
@@ -256,6 +256,9 @@ fn extract(take: Take<'_>, hopper: Option<&HopperTransfer<'_>>) -> Option<Vec<u8
                     &preview
                 }
             };
+            if !filters::allows(&inventory, expected, Transfer::Output) {
+                return None;
+            }
             let item = compression::quote_take(take.world, &mut inventory, base, slot, expected)?;
             return (take.expected.is_none()
                 || hopper.is_some()

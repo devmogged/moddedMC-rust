@@ -34,6 +34,8 @@ const NEXT_SLOT: usize = MAX_MENU_SLOTS - 1;
 const SORT_TAG: u64 = 1 << 63;
 const ORDER_TAG: u64 = 1 << 62;
 const FILTER_TAG: u64 = 1 << 61;
+// Beyond the compressed slot actions (1..=54), distinct from its Memory control.
+const UPGRADE_FILTER_TAG: u64 = 63 << 58;
 
 #[derive(Clone, Copy)]
 enum ControlAction {
@@ -41,6 +43,7 @@ enum ControlAction {
     Sort,
     ChangeOrder,
     EditFilters,
+    EditUpgradeFilters,
 }
 
 #[derive(Clone, Copy)]
@@ -213,9 +216,17 @@ impl Page {
         })
     }
 
+    pub(crate) fn compression_filter_control(self, pos: Pos) -> Option<Control> {
+        Some(Control {
+            slot: self.sort_slot()? as u8,
+            tag: pack_position(pos) ^ UPGRADE_FILTER_TAG,
+        })
+    }
+
     pub(crate) fn set_compression_controls(self, stacks: &mut [Option<Vec<u8>>]) -> Option<()> {
         if let Some(slot) = self.sort_slot() {
             stacks[slot - 1..=slot].fill(None);
+            stacks[slot] = Some(control_stack("minecraft:book", "Upgrade Settings")?);
         }
         if let Some(slot) = self.filter_slot() {
             stacks[slot] = Some(control_stack("minecraft:redstone", "Slot Memory Settings")?);
@@ -520,6 +531,14 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 ControlAction::Sort | ControlAction::ChangeOrder => {
                     let _ = apply_sort_action(world, &container, page, action);
                 }
+                ControlAction::EditUpgradeFilters => {
+                    if cursor
+                        .get(&player, menu, current_id)
+                        .is_some_and(|stack| stack.is_empty())
+                    {
+                        filter_menu::open_from_storage(world, &player, &container, page);
+                    }
+                }
                 ControlAction::EditFilters => {
                     if cursor
                         .get(&player, menu, current_id)
@@ -549,6 +568,7 @@ fn target(world: World<'_>, tag: u64, current: u64) -> Option<(Container, Page, 
         (SORT_TAG, ControlAction::Sort),
         (ORDER_TAG, ControlAction::ChangeOrder),
         (FILTER_TAG, ControlAction::EditFilters),
+        (UPGRADE_FILTER_TAG, ControlAction::EditUpgradeFilters),
     ]
     .into_iter()
     .find_map(|(mask, action)| {
@@ -560,6 +580,7 @@ fn target(world: World<'_>, tag: u64, current: u64) -> Option<(Container, Page, 
             ControlAction::NextPage => page.count() > 1,
             ControlAction::Sort | ControlAction::ChangeOrder => page.sortable && !view.compression,
             ControlAction::EditFilters => page.filter_slot().is_some(),
+            ControlAction::EditUpgradeFilters => view.compression && page.sort_slot().is_some(),
         };
         (available && view.menu_id() == current).then_some((container, page, action))
     })
@@ -574,7 +595,9 @@ fn apply_sort_action(
     let mut inventory = container.inventory()?;
     let order = SortBy::load(inventory.entity_data());
     match action {
-        ControlAction::NextPage | ControlAction::EditFilters => return None,
+        ControlAction::NextPage
+        | ControlAction::EditFilters
+        | ControlAction::EditUpgradeFilters => return None,
         ControlAction::Sort => {
             let api = API.get()?;
             let base_limit = container.view(page).base_limit;
