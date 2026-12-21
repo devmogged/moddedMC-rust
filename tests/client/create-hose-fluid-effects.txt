@@ -34,7 +34,8 @@ cmd kinetics 4 104 2 -64
 expect Speed=64
 cmd kinetics -1 102 -1 0
 expect Speed=0
-client-step 130 wait_ticks {"ticks":130}
+tick 130
+client-step 25 wait_ticks {"ticks":10}
 cmd data get block 3 104 2 Offset.Value
 expect block data: 4f
 cmd kinetics -1 102 -1 0
@@ -54,14 +55,16 @@ expect ^Test passed$
 client assert_particle {"id":"minecraft:block","count":0,"since_tick":0}
 client camera {"pos":[3.5,101,-0.5],"yaw":0,"pitch":32}
 cmd kinetics -1 102 -1 64
-client-step 110 wait_ticks {"ticks":110}
+tick 110
+client-step 25 wait_ticks {"ticks":10}
 cmd execute if block 3 100 2 create:honey[level=0] unless data block 0 104 2 Tanks[0].TankContent.Fluid
 expect ^Test passed$
 client assert_sound {"id":"minecraft:item.bucket.empty","since_tick":0}
 client assert_particle {"id":"minecraft:block","count":20,"since_tick":0}
 cmd setblock 0 104 2 create:fluid_tank
 cmd setblock 1 104 2 create:mechanical_pump[facing=west,waterlogged=false]
-client-step 110 wait_ticks {"ticks":110}
+tick 110
+client-step 25 wait_ticks {"ticks":10}
 cmd execute if block 3 100 2 minecraft:air
 expect ^Test passed$
 cmd fluidpipe 0 104 2
@@ -85,14 +88,16 @@ expect ^Test passed$
 client assert_particle {"id":"minecraft:block","count":40,"since_tick":0}
 client camera {"pos":[3.5,101,-0.5],"yaw":0,"pitch":32}
 cmd kinetics -1 102 -1 64
-client-step 110 wait_ticks {"ticks":110}
+tick 110
+client-step 25 wait_ticks {"ticks":10}
 cmd execute if block 3 100 2 createaddition:bioethanol[level=0] unless data block 0 104 2 Tanks[0].TankContent.Fluid
 expect ^Test passed$
 client assert_sound {"id":"minecraft:item.bucket.empty","since_tick":0}
 client assert_particle {"id":"minecraft:block","count":60,"since_tick":0}
 cmd setblock 0 104 2 create:fluid_tank
 cmd setblock 1 104 2 create:mechanical_pump[facing=west,waterlogged=false]
-client-step 110 wait_ticks {"ticks":110}
+tick 110
+client-step 25 wait_ticks {"ticks":10}
 cmd execute if block 3 100 2 minecraft:air
 expect ^Test passed$
 cmd fluidpipe 0 104 2
@@ -116,14 +121,16 @@ expect ^Test passed$
 client assert_particle {"id":"minecraft:block","count":80,"since_tick":0}
 client camera {"pos":[3.5,101,-0.5],"yaw":0,"pitch":32}
 cmd kinetics -1 102 -1 64
-client-step 110 wait_ticks {"ticks":110}
+tick 110
+client-step 25 wait_ticks {"ticks":10}
 cmd execute if block 3 100 2 alexscaves:acid[level=0] unless data block 0 104 2 Tanks[0].TankContent.Fluid
 expect ^Test passed$
 client assert_sound {"id":"alexscaves:acid_unsubmerge","since_tick":0}
 client assert_particle {"id":"minecraft:block","count":100,"since_tick":0}
 cmd setblock 0 104 2 create:fluid_tank
 cmd setblock 1 104 2 create:mechanical_pump[facing=west,waterlogged=false]
-client-step 110 wait_ticks {"ticks":110}
+tick 110
+client-step 25 wait_ticks {"ticks":10}
 cmd execute if block 3 100 2 minecraft:air
 expect ^Test passed$
 cmd fluidpipe 0 104 2
