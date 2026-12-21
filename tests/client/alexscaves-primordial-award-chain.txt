@@ -152,8 +152,8 @@ cmd tp @e[type=alexscaves:luxtructosaurus,limit=1] 6094.5 150 -4697.5
 cmd effect give TestClient minecraft:resistance 30 4 true
 cmd attribute TestClient minecraft:knockback_resistance base set 1
 # Reach the stock Ravager-shaped carrier without overlapping the native width.
-cmd tp TestClient 6094.5 150 -4694 180 0
-client wait_position {"pos":[6094.5,150,-4694],"tolerance":0.2}
+cmd tp TestClient 6094.5 150 -4694.1 180 0
+client wait_position {"pos":[6094.5,150,-4694.1],"tolerance":0.2}
 client wait_chunks
 client hotbar_select {"slot":1}
 live 20000
