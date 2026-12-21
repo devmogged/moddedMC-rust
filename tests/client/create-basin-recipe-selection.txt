@@ -1,0 +1,132 @@
+# Paid stock Survival plays both production lanes and the Mixer refusal.
+seed 12345
+area -3 144 -6 20 155 8
+gamerules deterministic
+world-file ../fixtures/create-basin-recipe-selection/pack.mcmeta datapacks/basin-routes/pack.mcmeta
+world-file ../fixtures/create-basin-recipe-selection/data/moddedmc/recipe/mix_short.json datapacks/basin-routes/data/moddedmc/recipe/mix_short.json
+world-file ../fixtures/create-basin-recipe-selection/data/moddedmc/recipe/mix_long.json datapacks/basin-routes/data/moddedmc/recipe/mix_long.json
+world-file ../fixtures/create-basin-recipe-selection/data/moddedmc/recipe/press_short.json datapacks/basin-routes/data/moddedmc/recipe/press_short.json
+world-file ../fixtures/create-basin-recipe-selection/data/moddedmc/recipe/press_aliases.json datapacks/basin-routes/data/moddedmc/recipe/press_aliases.json
+world-file ../fixtures/create-basin-recipe-selection/data/moddedmc/tags/item/only_white_dye.json datapacks/basin-routes/data/moddedmc/tags/item/only_white_dye.json
+start
+cmd difficulty peaceful
+cmd weather clear
+cmd time set noon
+cmd fill -3 149 -6 20 154 8 minecraft:air
+cmd fill -3 148 -6 20 148 8 minecraft:smooth_stone
+cmd setblock 1 149 2 create:basin
+cmd setblock 1 151 2 create:mechanical_mixer
+cmd setblock 0 150 2 create:creative_motor[facing=up]
+cmd setblock 0 151 2 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 6 149 2 create:basin
+cmd setblock 6 151 2 create:mechanical_press[facing=east]
+cmd setblock 5 151 2 create:creative_motor[facing=east]
+cmd setblock 11 149 2 create:basin
+cmd setblock 11 151 2 create:mechanical_mixer
+cmd setblock 10 150 2 create:creative_motor[facing=up]
+cmd setblock 10 151 2 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 16 149 2 create:basin
+cmd setblock 16 151 2 create:mechanical_press[facing=east]
+cmd setblock 15 151 2 create:creative_motor[facing=east]
+tick 20
+cmd kinetics 0 150 2 0
+cmd kinetics 5 151 2 0
+cmd kinetics 10 150 2 0
+cmd kinetics 15 151 2 0
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd recipe give TestClient moddedmc:mix_long
+expect Unlocked 1 recipe|already knows
+cmd tp TestClient 1.5 151 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond 1
+cmd item replace entity TestClient hotbar.1 with minecraft:flint 1
+cmd item replace entity TestClient hotbar.2 with minecraft:rabbit_hide 1
+client open_screen {"screen":"inventory"}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client-step 3 slot_click {"slot":37,"button":1,"mode":"throw"}
+client-step 3 slot_click {"slot":38,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 1.5 149 -0.5
+tick 30
+cmd execute if data block 1 149 2 InputItems.Items[{id:"minecraft:diamond",count:1}] if data block 1 149 2 InputItems.Items[{id:"minecraft:flint",count:1}] if data block 1 149 2 InputItems.Items[{id:"minecraft:rabbit_hide",count:1}]
+expect ^Test passed$
+cmd tp TestClient 6.5 151 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot 9
+client open_screen {"screen":"inventory"}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 6.5 149 -0.5
+tick 30
+cmd execute if data block 6 149 2 InputItems.Items[{id:"minecraft:iron_ingot",count:9}]
+expect ^Test passed$
+cmd tp TestClient 11.5 151 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:white_dye 4
+client open_screen {"screen":"inventory"}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 11.5 149 -0.5
+tick 30
+cmd execute if data block 11 149 2 InputItems.Items[{id:"minecraft:white_dye",count:4}]
+expect ^Test passed$
+cmd tp TestClient 16.5 151 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:white_dye 4
+client open_screen {"screen":"inventory"}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 16.5 149 -0.5
+tick 30
+cmd execute if data block 16 149 2 InputItems.Items[{id:"minecraft:white_dye",count:4}]
+expect ^Test passed$
+cmd kinetics 0 150 2 128
+cmd kinetics 5 151 2 128
+cmd kinetics 10 150 2 128
+cmd kinetics 15 151 2 128
+tick 180
+cmd execute if data block 11 149 2 InputItems.Items[{id:"minecraft:white_dye",count:4}] unless data block 11 149 2 OutputItems.Items[0]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+# Click off-center to use the Basin, not its side recipe-filter plate.
+cmd execute if data block 1 149 2 OutputItems.Items[{id:"minecraft:amethyst_shard",count:1}] unless data block 1 149 2 InputItems.Items[0] unless data block 1 149 2 OutputItems.Items[1]
+expect ^Test passed$
+cmd tp TestClient 1.82 149 -0.5
+client look_at {"pos":[1.82,149.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,149,2]}
+client hotbar_select {"slot":8}
+client-step 5 use
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:amethyst_shard 0
+expect Found 1 matching item
+cmd execute if data block 6 149 2 OutputItems.Items[{id:"minecraft:iron_block",count:1}] unless data block 6 149 2 InputItems.Items[0] unless data block 6 149 2 OutputItems.Items[1]
+expect ^Test passed$
+cmd tp TestClient 6.82 149 -0.5
+client look_at {"pos":[6.82,149.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,149,2]}
+client hotbar_select {"slot":8}
+client-step 5 use
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:iron_block 0
+expect Found 1 matching item
+cmd execute if data block 16 149 2 OutputItems.Items[{id:"minecraft:calcite",count:1}] unless data block 16 149 2 InputItems.Items[0] unless data block 16 149 2 OutputItems.Items[1]
+expect ^Test passed$
+cmd tp TestClient 16.82 149 -0.5
+client look_at {"pos":[16.82,149.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,149,2]}
+client hotbar_select {"slot":8}
+client-step 5 use
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:calcite 0
+expect Found 1 matching item
+cmd execute if data block 11 149 2 InputItems.Items[{id:"minecraft:white_dye",count:4}] unless data block 11 149 2 OutputItems.Items[0]
+expect ^Test passed$
+cmd clear TestClient minecraft:quartz 0
+expect No items were found
+cmd clear TestClient minecraft:iron_nugget 0
+expect No items were found
+client assert_no_render_errors
+stop
