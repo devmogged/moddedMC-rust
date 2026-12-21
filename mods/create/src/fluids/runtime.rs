@@ -1156,16 +1156,15 @@ pub fn pressure_tick(
     let faces = if refresh {
         drop(cache);
         let mut faces = HashMap::new();
+        let range = crate::server_settings::mechanical_pump_range();
         for pump in &pumps {
             if pump.speed == 0.0 {
                 continue;
             }
             for side in [pump.facing, pump.facing ^ 1] {
                 let pull = side != pump.facing;
-                for face in distribute_pressure(
-                    &topology, pump.pos, side, pull, pump.speed,
-                    16, // CFluids.mechanicalPumpRange default (configurable in Java)
-                ) {
+                for face in distribute_pressure(&topology, pump.pos, side, pull, pump.speed, range)
+                {
                     add_pressure(&mut faces, face);
                 }
             }
