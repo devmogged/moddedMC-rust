@@ -2129,6 +2129,7 @@ pub(crate) fn automatic_single_drops(
     }
     let item = stack(tank.tier.id)?;
     tank.data.remove("controllerPos");
+    crate::controller::automatic::forget(&mut tank.data);
     tank.data.insert(packing::PACKED.into(), Value::Byte(1));
     Some(Some(vec![portable(state, &item, &tank.encode()?)?]))
 }

@@ -189,6 +189,53 @@ unsafe extern "C" fn proposal<T: ArchiveInteraction>(
     })
 }
 
+/// Optional V4: an owned archive and singleton carrier can bind an explicitly granted peer.
+pub fn archive_binding_available() -> bool {
+    // SAFETY: the V4 negotiation checks the complete appended table.
+    unsafe { require_interface::<abi::StackInteractionsV4>(abi::STACK_INTERACTIONS, 4) }.is_ok()
+}
+
+/// Grant one archive owner permission to add a previously absent native stack payload to
+/// this registrar's peer item. The complete payload must match the prefix and byte count.
+pub fn allow_archive_binding(
+    reg: &mut Registry<'_>,
+    peer: &str,
+    archive_owner: &str,
+    prefix: [u8; 4],
+    payload_bytes: u32,
+) -> Result<(), RegistrationError> {
+    // SAFETY: the V4 table and all input borrows live through this registration call.
+    let table: &abi::StackInteractionsV4 = unsafe { require_interface(abi::STACK_INTERACTIONS, 4) }
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    RegistrationError::from_code(unsafe {
+        (table.allow_archive_binding)(
+            reg.reg,
+            s(peer),
+            s(archive_owner),
+            u32::from_le_bytes(prefix),
+            payload_bytes,
+        )
+    })
+}
+
+/// Register a symmetric two-singleton secondary click. The carrier may update its own
+/// components; retaining the peer may only add its granted, previously absent payload.
+/// The host checks the peer's separate registrar grant before calling the proposal.
+/// Already bound peers are left to existing V2 rules.
+pub fn register_archive_binding<T: ArchiveInteraction>(
+    reg: &mut Registry<'_>,
+    carrier: &str,
+    peer: &str,
+    key: crate::saved_data::Key,
+) -> Result<(), RegistrationError> {
+    // SAFETY: the V4 table is complete, and the pure proposal has process lifetime.
+    let table: &abi::StackInteractionsV4 = unsafe { require_interface(abi::STACK_INTERACTIONS, 4) }
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    RegistrationError::from_code(unsafe {
+        (table.register_archive_binding)(reg.reg, s(carrier), s(peer), key.0, proposal::<T>)
+    })
+}
+
 /// Optional V3: both ordered items and the saved key must be declared by this registrar.
 pub fn fresh_pair_available() -> bool {
     // SAFETY: V3 includes the complete append-only table.

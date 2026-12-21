@@ -1,0 +1,120 @@
+# A paid linked Jukebox plays at its loaded Overworld primary, not the Nether viewer.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+cmd execute in minecraft:the_nether run forceload add 1024 1024 1039 1039
+await-cmd 30 SS_JUKEBOX_DIMENSIONS$ && execute if loaded 1028 100 1028 in minecraft:the_nether if loaded 1034 100 1028 run say SS_JUKEBOX_DIMENSIONS
+cmd fill 1024 99 1024 1039 99 1039 minecraft:stone
+cmd fill 1024 100 1024 1039 106 1039 minecraft:air
+cmd execute in minecraft:the_nether run fill 1024 99 1024 1039 99 1039 minecraft:stone
+cmd execute in minecraft:the_nether run fill 1024 100 1024 1039 106 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:barrel[facing=north]
+cmd execute in minecraft:the_nether run setblock 1034 100 1028 sophisticatedstorage:chest[facing=north,type=single,waterlogged=false]
+botstart caller
+await 25 \[bot\] joined as caller
+cmd gamemode survival caller
+cmd tp caller 1028.5 100 1025.5 0 25
+await 10 teleported to .*1028
+cmd item replace entity caller hotbar.0 with sophisticatedstorage:advanced_jukebox_upgrade[minecraft:custom_data={LiveDiscShelf:553}]
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_jukebox_upgrade",components:{"minecraft:custom_data":{LiveDiscShelf:553}}}] unless data entity caller Inventory[{id:"sophisticatedstorage:advanced_jukebox_upgrade"}]
+cmd item replace entity caller hotbar.0 with sophisticatedcore:ender_linker
+bot use 1028 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity caller Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data block 1028 100 1028 "sophisticatedstorage:shared_bank" unless data block 1028 100 1028 UpgradeItems[0]
+cmd execute in minecraft:the_nether run tp caller 1034.5 100 1025.5 0 25
+await 10 teleported to .*1034
+bot use 1034 100 1028 north
+await-cmd 12 ^Test passed$ && execute in minecraft:the_nether if data block 1034 100 1028 "sophisticatedstorage:shared_bank" unless data entity caller Inventory[{id:"sophisticatedcore:ender_linker"}]
+cmd item replace entity caller hotbar.1 with minecraft:music_disc_cat[minecraft:custom_data={LiveDisc:554}]
+cmd item replace entity caller hotbar.2 with minecraft:music_disc_13[minecraft:custom_data={LiveDisc:555}]
+bot hotbar 8
+bot use 1034 100 1028 north
+bot expect inventory-within 10 slot 33 minecraft:redstone 1
+await 12 expect inventory ok slot 33 redstone 1
+bot inventory-click 33 left
+bot expect inventory-within 10 slot 1 minecraft:jukebox 1
+await 12 expect inventory ok slot 1 jukebox 1
+bot inventory-click 64 shift-left
+bot expect inventory-within 10 slot 9 minecraft:music_disc_cat 1
+await 12 expect inventory ok slot 9 music_disc_cat 1
+bot inventory-click 65 shift-left
+bot expect inventory-within 10 slot 10 minecraft:music_disc_13 1
+await 12 expect inventory ok slot 10 music_disc_13 1
+# An already-open local view receives transport updates from the player in the Nether.
+botstart listener
+await 25 \[bot\] joined as listener
+cmd gamemode survival listener
+cmd execute in minecraft:overworld run tp listener 1028.5 100 1025.5 0 25
+await 10 teleported to .*1028
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 33 minecraft:redstone 1
+await 12 expect inventory ok slot 33 redstone 1
+bot inventory-click 33 left
+bot expect inventory-within 10 slot 1 minecraft:jukebox 1
+await 12 expect inventory ok slot 1 jukebox 1
+botselect caller
+bot inventory-click 1 left
+await 10 \[bot\] entity audio: .*\"key\":\"minecraft:music_disc\.cat\"
+bot expect inventory-within 10 slot 1 minecraft:lime_dye 1
+await 12 expect inventory ok slot 1 lime_dye 1
+await-cmd 12 SS_JUKEBOX_PRIMARY_ONLY$ && execute in minecraft:overworld positioned 1028.5 100 1028.5 if entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:paper"},transformation:{scale:[0f,0f,0f]}}] run say SS_JUKEBOX_PRIMARY_ONLY
+await-cmd 12 SS_JUKEBOX_SECONDARY_SILENT$ && execute in minecraft:the_nether positioned 1034.5 100 1028.5 unless entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:paper"},transformation:{scale:[0f,0f,0f]}}] run say SS_JUKEBOX_SECONDARY_SILENT
+botselect listener
+bot expect inventory-within 10 slot 1 minecraft:lime_dye 1
+await 12 expect inventory ok slot 1 lime_dye 1
+botselect caller
+bot inventory-click 4 left
+await 10 \[bot\] entity audio: .*\"key\":\"minecraft:music_disc\.13\"
+bot inventory-click 3 left
+await 10 \[bot\] entity audio: .*\"key\":\"minecraft:music_disc\.cat\"
+bot inventory-click 2 left
+await 10 \[bot\] entity audio: .*\"key\":\"minecraft:music_disc\.cat\",\"stop\":true
+botselect listener
+bot expect inventory-within 10 slot 1 minecraft:jukebox 1
+await 12 expect inventory ok slot 1 jukebox 1
+await-cmd 12 SS_JUKEBOX_STOPPED$ && execute in minecraft:overworld positioned 1028.5 100 1028.5 unless entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:paper"},transformation:{scale:[0f,0f,0f]}}] run say SS_JUKEBOX_STOPPED
+bot inventory-close
+bot quit
+botselect caller
+bot inventory-close
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload remove 1024 1024
+botstart caller
+await 25 \[bot\] joined as caller
+cmd execute in minecraft:the_nether run tp caller 1034.5 100 1025.5 0 25
+await 10 teleported to .*1034
+await-cmd 30 SS_JUKEBOX_COLD_NO_PRIMARY$ && execute in minecraft:overworld unless loaded 1028 100 1028 in minecraft:the_nether if loaded 1034 100 1028 run say SS_JUKEBOX_COLD_NO_PRIMARY
+bot hotbar 8
+bot use 1034 100 1028 north
+bot expect inventory-within 10 slot 33 minecraft:redstone 1
+await 12 expect inventory ok slot 33 redstone 1
+bot inventory-click 33 left
+bot expect inventory-within 10 slot 9 minecraft:music_disc_cat 1
+await 12 expect inventory ok slot 9 music_disc_cat 1
+bot inventory-click 1 left
+wait 0.5
+bot expect inventory-within 10 slot 1 minecraft:jukebox 1
+await 12 expect inventory ok slot 1 jukebox 1
+await-cmd 10 SS_JUKEBOX_NO_FALLBACK$ && execute in minecraft:the_nether positioned 1034.5 100 1028.5 unless entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:paper"},transformation:{scale:[0f,0f,0f]}}] run say SS_JUKEBOX_NO_FALLBACK
+# Load the real primary without changing items. Both discs are still the original paid stacks.
+cmd forceload add 1028 1028
+await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1028
+bot inventory-click 1 left
+bot expect inventory-within 10 slot 1 minecraft:lime_dye 1
+await 12 expect inventory ok slot 1 lime_dye 1
+bot inventory-click 2 left
+bot inventory-click 9 shift-left
+bot inventory-click 10 shift-left
+await-cmd 12 ^Test passed$ && execute if data entity caller Inventory[{id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{LiveDisc:554}}}] if data entity caller Inventory[{id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{LiveDisc:555}}}]
+bot inventory-close
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop

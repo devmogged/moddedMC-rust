@@ -1,0 +1,35 @@
+# Two released canopy profiles. The two actors cannot reach each other's
+# targets; mobGriefing=false also disables the vanilla Ravager carrier's
+# incidental collision clearing, not the released non-looting nibble.
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add -16 -16 111 31
+await-cmd 25 Test passed && execute if loaded 0 150 0 if loaded 80 150 18
+cmd fill -12 149 -10 30 149 12 minecraft:smooth_stone
+cmd fill -12 150 -10 30 162 12 minecraft:air
+cmd fill 64 149 0 104 149 30 minecraft:smooth_stone
+cmd fill 64 150 0 104 162 30 minecraft:air
+cmd setblock 7 154 0 minecraft:oak_leaves[persistent=true]
+cmd setblock 90 159 18 minecraft:oak_leaves[persistent=true]
+cmd setblock 2 150 5 minecraft:oak_leaves[persistent=true]
+cmd summon alexscaves:relicheirus 1.5 150 0.5 {Tags:["tree_relicheirus"],PersistenceRequired:1b}
+cmd summon alexscaves:atlatitan 71.5 150 18.5 {Tags:["tree_atlatitan"],PersistenceRequired:1b}
+botstart watcher
+await 25 \[bot\] joined as watcher
+bot physics manual
+cmd gamemode spectator watcher
+cmd tp watcher 40.5 156 8.5
+await 12 \[bot\] teleported to .*40\.5.*8\.5
+cmd tick rate 100
+await-cmd 20 relic-stands-at-low-canopy$ && execute positioned 5.7 150 0.5 if entity @e[type=alexscaves:relicheirus,tag=tree_relicheirus,distance=..1.25,y_rotation=-110..-70] run say relic-stands-at-low-canopy
+await-cmd 20 atlatitan-stands-at-high-canopy$ && execute positioned 78.5 150 18.5 if entity @e[type=alexscaves:atlatitan,tag=tree_atlatitan,distance=..2.0,y_rotation=-110..-70] run say atlatitan-stands-at-high-canopy
+wait 1.0
+await-cmd 8 low-canopy-retained$ && execute if block 7 154 0 minecraft:oak_leaves[persistent=true] run say low-canopy-retained
+await-cmd 8 high-canopy-retained$ && execute if block 90 159 18 minecraft:oak_leaves[persistent=true] run say high-canopy-retained
+await-cmd 8 short-control-retained$ && execute if block 2 150 5 minecraft:oak_leaves[persistent=true] run say short-control-retained
+await-cmd 8 no-canopy-loot$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_leaves"}},x=-12,y=149,z=-10,dx=116,dy=18,dz=40] run say no-canopy-loot
+bot quit
+stop

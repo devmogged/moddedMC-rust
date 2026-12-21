@@ -126,6 +126,7 @@ impl Payload {
                 let mut entity: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
                 entity.remove(packing::PACKED);
                 entity.remove("controllerPos");
+                crate::controller::automatic::forget(&mut entity);
                 for coordinate in ["x", "y", "z"] {
                     entity.remove(coordinate);
                 }
@@ -847,6 +848,7 @@ fn automatic_single_output(
         }
         let mut data: Compound = fastnbt::from_bytes(&clicked.nbt).ok()?;
         data.remove("controllerPos");
+        crate::controller::automatic::forget(&mut data);
         let item =
             crate::shulkers::portable(storage, &fastnbt::to_bytes(&data).ok()?, clicked.state)?;
         Some(Some(vec![item]))

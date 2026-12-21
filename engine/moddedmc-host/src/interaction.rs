@@ -175,6 +175,7 @@ pub struct PreActions {
     pub(crate) native_item_uses: Vec<(u16, abi::NativeItemUseFn)>,
     pub(crate) stack_interactions: Vec<crate::stack_interactions::Rule>,
     pub(crate) archive_clicks: Vec<crate::stack_interactions::archived::Rule>,
+    pub(crate) archive_binding_grants: Vec<crate::stack_interactions::archived::PeerGrant>,
     global_block_permission: Option<abi::GlobalBlockPermissionFn>,
     entity_block_placement: Option<abi::EntityBlockPlacementFn>,
     explosion_blocks: Option<abi::ExplosionBlocksFn>,
@@ -896,7 +897,10 @@ pub fn register_pre_actions(actions: &PreActions) {
     melee_admission::commit(actions.melee_admission);
     crate::native_item_use::commit(&actions.native_item_uses);
     crate::stack_interactions::commit(&actions.stack_interactions);
-    crate::stack_interactions::archived::commit(&actions.archive_clicks);
+    crate::stack_interactions::archived::commit(
+        &actions.archive_clicks,
+        &actions.archive_binding_grants,
+    );
     register_recipe_actions(actions);
     register_mined_loot(actions);
     if let Some(callback) = actions.explosion_resistance

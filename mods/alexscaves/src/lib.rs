@@ -17,6 +17,7 @@ mod candy_decor;
 mod candy_shapes;
 mod candy_spawns;
 mod caniac;
+mod canopy_foragers;
 mod caramel_cube;
 mod catalog;
 mod cave_armor;
@@ -191,6 +192,7 @@ impl Mod for AlexsCaves {
         nuclear_furnace::require(content)?;
         nuclear_siren::require(content)?;
         mob_catalog::require(content)?;
+        canopy_foragers::require(content)?;
         volcanic_core::require(content)?;
         sea_staff::require(content)?;
         sugar_staff::require(content)?;
@@ -329,6 +331,7 @@ impl Mod for AlexsCaves {
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
         relicheirus::register(registry)?;
+        canopy_foragers::register(registry)?;
         magic_conch::register(registry)?;
         caramel_cube::register(registry)?;
         caniac::register(registry)?;
