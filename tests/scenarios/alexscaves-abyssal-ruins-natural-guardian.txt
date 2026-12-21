@@ -1,0 +1,77 @@
+# Seed 12345. The game supplies both living enemies and their anchors. The
+# glass above the authored ruin caps the water column: admission at the old
+# scheduled minimum (-49) would hit glass inside the required first 16 cells.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 3424 2384 3471 2431
+await-cmd 70 ^Test passed$ && execute if block 3442 -45 2404 alexscaves:rusty_barrel if block 3446 -57 2400 alexscaves:muck if block 3446 -54 2400 minecraft:water[level=0] if block 3446 -39 2400 minecraft:water[level=0]
+# Preserve the naturally placed barrel; water extends the same dark Muck
+# habitat across the room and one cell beyond each side for body clearance.
+cmd fill 3439 -57 2399 3448 -57 2408 alexscaves:muck
+cmd fill 3439 -56 2399 3448 -46 2408 minecraft:water[level=0]
+cmd fill 3439 -44 2399 3448 -35 2408 minecraft:water[level=0]
+cmd fill 3439 -45 2399 3441 -45 2408 minecraft:water[level=0]
+cmd fill 3443 -45 2399 3448 -45 2408 minecraft:water[level=0]
+cmd fill 3442 -45 2399 3442 -45 2403 minecraft:water[level=0]
+cmd fill 3442 -45 2405 3442 -45 2408 minecraft:water[level=0]
+cmd fill 3439 -34 2399 3448 -34 2408 minecraft:glass
+# Outside the real piece, expose the roof at the sampled columns so the
+# ordinary surface-height sampler does not spend most attempts above it.
+cmd fill 3438 -33 2398 3438 65 2409 minecraft:glass
+cmd fill 3449 -33 2398 3449 65 2409 minecraft:glass
+cmd fill 3439 -33 2398 3448 65 2398 minecraft:glass
+cmd fill 3439 -33 2409 3448 65 2409 minecraft:glass
+cmd fill 3439 -33 2399 3448 65 2408 minecraft:air
+await-cmd 15 ^Test passed$ && execute if block 3440 -34 2400 minecraft:glass if block 3447 -34 2407 minecraft:glass
+botstart scout
+await 30 \[bot\] joined as scout
+bot physics manual
+cmd item replace entity scout armor.head with alexscaves:diving_helmet
+cmd gamemode survival scout
+cmd effect give scout minecraft:resistance 900 3 true
+cmd effect give scout minecraft:water_breathing 900 0 true
+cmd tp scout 3412.5 -47 2401.5 270 0
+await 20 \[bot\] teleported to .*3412\.5.*2401\.5
+wait 1.5
+cmd tick rate 100
+cmd gamerule minecraft:spawn_mobs true
+await-cmd 160 following entity data: \[ && data get entity @e[type=minecraft:guardian,x=3440,y=-61,z=2400,dx=7,dy=35,dz=7,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] Pos
+await-cmd 14 following entity data: \[ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=3440,y=-61,z=2400,dx=7,dy=18,dz=7,limit=1] Pos
+cmd gamerule minecraft:spawn_mobs false
+cmd tick rate 20
+cmd kill @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}]
+await-cmd 18 ^Test passed$ && execute unless entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}] unless entity @e[type=alexscaves:mine_guardian_anchor]
+bot quit
+cmd save-all flush
+await 20 Saved the game
+stop
+
+start
+cmd forceload add 3424 2384 3471 2431
+await-cmd 70 ^Test passed$ && execute if block 3442 -45 2404 alexscaves:rusty_barrel if block 3447 -34 2407 minecraft:glass if block 3446 -54 2400 minecraft:water[level=0]
+await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}] unless entity @e[type=alexscaves:mine_guardian_anchor]
+botstart scout
+await 30 \[bot\] joined as scout
+bot physics manual
+cmd item replace entity scout armor.head with alexscaves:diving_helmet
+cmd gamemode survival scout
+cmd effect give scout minecraft:resistance 900 3 true
+cmd effect give scout minecraft:water_breathing 900 0 true
+cmd tp scout 3412.5 -47 2401.5 270 0
+await 20 \[bot\] teleported to .*3412\.5.*2401\.5
+wait 1.5
+cmd tick rate 100
+cmd gamerule minecraft:spawn_mobs true
+await-cmd 160 following entity data: \[ && data get entity @e[type=minecraft:guardian,x=3440,y=-61,z=2400,dx=7,dy=35,dz=7,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] Pos
+await-cmd 14 following entity data: \[ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=3440,y=-61,z=2400,dx=7,dy=18,dz=7,limit=1] Pos
+cmd gamerule minecraft:spawn_mobs false
+cmd tick rate 20
+reject-log (?i)panicked|skipping structure alexscaves:(ocean_trench|abyssal_ruins)|\[bot\] error
+bot quit
+stop

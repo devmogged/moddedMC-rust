@@ -1193,47 +1193,6 @@ pub(super) fn monitor_withdraw(
         .unwrap_or(MonitorPayout::Refused)
 }
 
-fn withdraw_bucket_charged(
-    api: Runtime,
-    world: World<'_>,
-    site: Pos,
-    player: &Player<'_>,
-    resource: &Resource,
-    charge: Option<&crate::wireless_energy::Charge>,
-) -> bool {
-    if !security_manager::allowed(api, world, site, player, Permission::Extract) {
-        return false;
-    }
-    let Some(filled) = bucket_item(resource).as_deref().and_then(Stack::of) else {
-        return false;
-    };
-    let Some(empty) = Stack::of("minecraft:bucket") else {
-        return false;
-    };
-    let Ok(net) = crate::graph(api, world, site) else {
-        return false;
-    };
-    let Some(targets) = BucketTargets::network(api, world, &net, false) else {
-        return false;
-    };
-    player
-        .with_entity_context(|_, entity| {
-            let Some((slot, bucket)) = (0..36)
-                .filter_map(|slot| {
-                    Some((slot, Stack::parse(&entity.player_inventory_stack(slot)?)?))
-                })
-                .find(|(_, bucket)| bucket.same_item(&empty))
-            else {
-                return false;
-            };
-            let Some(cells) = targets.prepare(world, resource, false, Some(player.name())) else {
-                return false;
-            };
-            swap_bucket(api, world, entity, slot, &bucket, &filled, &cells, charge)
-        })
-        .unwrap_or(false)
-}
-
 pub fn show(api: Runtime, ctx: &Action<'_>, site: Pos, opened: crate::Opened, query: &str) {
     let Some(snapshot) = ctx.world.entity_snapshot(site) else {
         return;
@@ -1357,9 +1316,13 @@ impl Grid {
                     .ok()?
                     .snapshot(entity)?;
                 if !snapshot.cursor.is_empty()
-                    || snapshot.slots[..36]
-                        .iter()
-                        .any(|raw| Stack::parse(raw).is_some_and(|stack| stack.same_item(&empty)))
+                    || carried_bucket_slots().any(|slot| {
+                        snapshot
+                            .slots
+                            .get(slot)
+                            .and_then(|raw| Stack::parse(raw))
+                            .is_some_and(|stack| stack.same_item(&empty))
+                    })
                 {
                     // The released order prefers a container on the cursor, then
                     // a plain carried bucket, even if its result doesn't fit.
@@ -1611,6 +1574,24 @@ impl Grid {
             ctx.player.action_bar("No permission to extract resources");
             return;
         }
+        // A carried bucket is the same paid gesture in the typed and legacy
+        // result views. Only Shift changes the destination to inventory.
+        let Some(carried) = ctx
+            .player
+            .with_entity_context(|_, entity| CarriedBucket::find(entity))
+        else {
+            return;
+        };
+        if let Some(bucket) = carried {
+            self.container_click(
+                api,
+                ctx,
+                Some(record),
+                bucket.for_gesture(ctx.quick_move),
+                gesture,
+            );
+            return;
+        }
         let charge = self.opened.charge(
             &ctx.player,
             dimension,
@@ -1620,50 +1601,7 @@ impl Grid {
         if self.opened.wireless() && charge.is_none() {
             return;
         }
-        let typed = catalogue::typed_fluids(ctx.inventory);
-        if typed {
-            let Some(carried) = ctx
-                .player
-                .with_entity_context(|_, entity| CarriedBucket::find(entity))
-            else {
-                return;
-            };
-            if let Some(bucket) = carried {
-                self.container_click(
-                    api,
-                    ctx,
-                    Some(record),
-                    bucket.for_gesture(ctx.quick_move),
-                    gesture,
-                );
-                return;
-            }
-        }
-        if !typed
-            && withdraw_bucket_charged(
-                api,
-                ctx.world,
-                self.site,
-                &ctx.player,
-                &record.resource,
-                charge.as_ref(),
-            )
-        {
-            ctx.player
-                .action_bar("Extracted 1000 mB from fluid storage");
-            if self.opened.discharged(&ctx.player, dimension, self.site) {
-                crate::show_inactive_wireless(api, &ctx.player, ctx.world, self.opened);
-                return;
-            }
-            let _ = catalogue::open(
-                api,
-                ctx.world,
-                &ctx.player,
-                Target::Fluid(self.clone()),
-                page.index,
-                &page.query,
-            );
-        } else if self
+        if self
             .withdraw_network_bucket(api, ctx, &record.resource, charge.as_ref())
             .is_none()
         {
@@ -1892,10 +1830,16 @@ pub(crate) struct CarriedBucket {
     remainder: Vec<u8>,
 }
 
+fn carried_bucket_slots() -> impl Iterator<Item = usize> {
+    // Fabric scans the player container's normal slots before equipment.
+    // A plain bucket can also be in the offhand, never in an armor slot.
+    (0..36).chain(std::iter::once(40))
+}
+
 impl CarriedBucket {
     pub(crate) fn find(entity: Entity<'_>) -> Option<Self> {
         let empty = Stack::of("minecraft:bucket")?;
-        let (index, stack) = (0..36).find_map(|index| {
+        let (index, stack) = carried_bucket_slots().find_map(|index| {
             let stack = Stack::parse(&entity.player_inventory_stack(index as u32)?)?;
             stack.same_item(&empty).then_some((index, stack))
         })?;
