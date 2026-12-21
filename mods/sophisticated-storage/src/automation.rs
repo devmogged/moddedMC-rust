@@ -177,7 +177,11 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
         }
         let mut inventory = container.inventory()?;
         if compression::blocks_fallback(&container.snapshot.nbt) {
-            if !compression::active(storage, inventory.entity_data()) {
+            if !compression::active_for_capacity(
+                storage,
+                inventory.entity_data(),
+                inventory.capacity(),
+            ) {
                 return None;
             }
             let base = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
@@ -227,7 +231,11 @@ fn extract(take: Take<'_>, hopper: Option<&HopperTransfer<'_>>) -> Option<Vec<u8
     };
     let mut inventory = container.inventory()?;
     if compression::blocks_fallback(&container.snapshot.nbt) {
-        if !compression::active(container.storage, inventory.entity_data()) {
+        if !compression::active_for_capacity(
+            container.storage,
+            inventory.entity_data(),
+            inventory.capacity(),
+        ) {
             return None;
         }
         if compression::protected(inventory.entity_data(), slot) {
@@ -305,7 +313,11 @@ fn candidates(query: OutputQuery<'_>, emit: &mut dyn FnMut(u32)) {
         return;
     };
     if compression::has_mode(inventory.entity_data()) {
-        if !compression::active(container.storage, inventory.entity_data()) {
+        if !compression::active_for_capacity(
+            container.storage,
+            inventory.entity_data(),
+            inventory.capacity(),
+        ) {
             return;
         }
         let base = crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
@@ -342,7 +354,11 @@ fn output_page(
         let inventory = container.inventory()?;
         let mut stacks = inventory.page_stacks(start as usize..end as usize)?;
         if compression::has_mode(inventory.entity_data()) {
-            if !compression::active(container.storage, inventory.entity_data()) {
+            if !compression::active_for_capacity(
+                container.storage,
+                inventory.entity_data(),
+                inventory.capacity(),
+            ) {
                 return Some(slots);
             }
             let base =
