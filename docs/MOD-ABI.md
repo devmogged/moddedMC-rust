@@ -277,7 +277,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_deposit](#native-container-deposit-moddedmcnative_container_deposit-v1) | v1 | `deposit` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4 | `fill_catalogue_bucket`, `can_inspect_native` |
+| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5 | `fill_player_bucket` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
@@ -3671,6 +3671,23 @@ already-loaded dimension in the same save. The cursor is unchanged; staged
 block-use hands are updated and equipment slots are rejected. The caller owns
 gameplay admission and opaque-cell accounting. Successful partial moves use
 the actual residual stack as the next source preimage.
+
+Version 4 adds `containers::require_catalogue_bucket()` for a managed result
+click that spends one plain bucket from a sided native inventory and fluid
+from owned storage cells. It also supports checking whether a loaded
+native inventory can be inspected without unpacking deferred loot.
+
+Version 5 adds `containers::require_player_bucket()` for a real non-menu
+world interaction. Call it during the owning mod's serial tick and pass the
+exact owned fluid cells. With `carried`, the first bucket of any component
+variant in main inventory, then offhand, pays one. Otherwise a player
+carrying any bucket is refused, and the mod pays with its storage cells or
+selects an exact plain bucket in a native sided slot and includes an
+unchanged owned bridge cell beside it. The host inserts the filled result
+after payment or drops it once at the player when it does not fit.
+The cursor stays unchanged. The native slot, fluid debits, and ground
+publication use one existing player-transfer decision; no block state is
+replaced.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 

@@ -1049,6 +1049,8 @@ pub(super) fn monitor_withdraw(
                 let s = Stack::parse(raw)?;
                 (s.id == "minecraft:bucket").then_some((i, s))
             });
+            let paid_from_inventory = carried.is_some();
+            let mut native_payment = None;
             let mut after = snap.slots.clone();
             if let Some((i, s)) = carried {
                 after[i] = if s.count == 1 {
@@ -1067,13 +1069,63 @@ pub(super) fn monitor_withdraw(
                     PhysicalBucketProvider::Monitor,
                 ) {
                     Some(NetworkBucketPayment::Cells) => {}
-                    Some(NetworkBucketPayment::Native { .. }) => {
-                        return Some(MonitorPayout::Refused);
+                    Some(NetworkBucketPayment::Native {
+                        endpoint,
+                        state,
+                        slot,
+                        expected,
+                    }) => {
+                        native_payment = Some((endpoint, state, slot, expected));
                     }
                     None => return Some(MonitorPayout::Unavailable),
                 }
             }
             let dest = after[..36].iter().position(Vec::is_empty);
+            use moddedmc_api::containers::{self, LinkedItemEnd, PlayerBucket};
+            if (native_payment.is_some() || cells.len() > 1)
+                && matches!(resource.id.as_str(), "minecraft:water" | "minecraft:lava")
+                && cells
+                    .iter()
+                    .all(|cell| crate::blocks::kind(api.content, cell.before.state).is_some())
+                && let Ok(settlement) = containers::require_player_bucket()
+            {
+                let source = native_payment
+                    .as_ref()
+                    .map(|(endpoint, state, slot, expected)| LinkedItemEnd::Native {
+                        position: endpoint.pos,
+                        state: *state,
+                        slot: *slot,
+                        face: endpoint.face,
+                        expected,
+                    });
+                let participants = cells
+                    .iter()
+                    .map(|cell| Participant {
+                        position: cell.site,
+                        expected: &cell.before,
+                        replacement: &cell.replacement,
+                    })
+                    .collect::<Vec<_>>();
+                let paid = settlement.fill(
+                    world,
+                    entity,
+                    PlayerBucket {
+                        source,
+                        cells: &participants,
+                        fluid: &resource.id,
+                        carried: paid_from_inventory,
+                    },
+                );
+                return Some(if paid {
+                    MonitorPayout::Paid
+                } else {
+                    MonitorPayout::Refused
+                });
+            }
+            if native_payment.is_some() || (dest.is_none() && cells.len() > 1) {
+                // Older hosts, foreign cells and custom bucket pairs lack this settlement.
+                return Some(MonitorPayout::Refused);
+            }
             if let Some(i) = dest {
                 after[i].clone_from(&filled.raw);
             }
