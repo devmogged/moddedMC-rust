@@ -676,8 +676,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [stock Survival capture](../tests/client/create-schematic-quill.txt) uses the real name prompt, preserves the source blocks, and keeps both the unsupported inventoried barrel and the refused Quill unchanged.
 - [x] With the default Position tool, right-clicking the ground anchors an unturned Schematic around the clicked horizontal center without placing any blocks.
   The [stock Survival case](../tests/client/create-schematic-quill.txt) centers its three-block footprint over the selected ground point without placing anything; the same anchor returns after a cold reconnect.
-- [ ] The Schematic and Quill can target air or distant blocks at the released selection range, with Ctrl and the wheel for distance adjustment.
-- [ ] Once both Quill corners exist, the player can extend the selected face of the capture box.
+- [x] The Schematic and Quill can target air or distant blocks at the released selection range, with Ctrl and the wheel for distance adjustment.
+  The [native Survival witness](../tests/scenarios/create-quill-distant-capture.txt) pays for two 74.5-block collider corners and rejects an 85.5-block corner. The [stock Survival witness](../tests/client/create-quill-distance-face.txt) moves the released initial air range with ordinary and fractional wheel gestures before selecting two genuinely empty cells.
+- [x] Once both Quill corners exist, the player can extend the selected face of the capture box.
+  The stock player extends just the west face twice, captures the formerly excluded block in a named five-wide Schematic, and retains it cold. The complete animated outline and unusually large per-event wheel deltas are not established by this proof.
+- [ ] The held Schematic and Quill previews the capture volume with its animated checkered outline and highlights the pointed face.
 - [ ] A Schematic and Quill can save a named local structure file without converting the held Quill.
 - [ ] Schematic export supports empty selections and applies the released named-file and per-player file-limit rules.
 - [ ] A Schematic Table uploads the chosen local structure file and turns one blank Schematic into that named blueprint.
@@ -1180,6 +1183,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] [Drawer attack withdrawals](../tests/scenarios/storagenetwork-drawer-attack-custody.txt): tap for one, sneak-tap for up to one stack of the imprinted item, six-tick cooldown per player, and no instant creative break while imprinted.
 - [x] Drawer right-click deposits: deposit the matching held stack, or double-click within ten ticks to deposit matching inventory stacks.
   - [Native timing and linked targets](../tests/scenarios/storagenetwork-drawer-bulk.txt); [stock Survival and cold reconnect](../tests/client/storagenetwork-drawer-bulk.txt).
+- [x] A Drawer can tap and sneak-tap exact linked stock from an ordinary registered Sophisticated Barrel and return it via ordinary held right-click.
+  [Stock Survival](../tests/client/storagenetwork-drawer-registered-stock.txt) and the [native case](../tests/scenarios/storagenetwork-drawer-registered-stock.txt) pay one marked emerald, return that item without changing the imprint, then collect 64 matching marked emeralds through a cold restart without touching the other variant.
 - [x] An ordinary empty-hand right-click on a Drawer leaves the imprint alone and opens no inventory screen.
 - [x] Setting or clearing a Drawer imprint plays the released high-pitched note block cue without consuming the sample.
   - [Stock Survival gestures](../tests/client/storagenetwork-drawer-imprint-gestures.txt): sneak-use changes the ghost only; a normal first deposit still pays from the hand.
