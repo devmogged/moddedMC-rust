@@ -208,7 +208,8 @@ pub fn archive_commit_available() -> bool {
     unsafe { require_interface::<abi::StackInteractionsV5>(abi::STACK_INTERACTIONS, 5) }.is_ok()
 }
 
-/// Observe only committed ordinary secondary presses on this registrar's own archive.
+/// Observe committed ordinary single-item archive presses on this registrar's own archive.
+/// Explicit pair enrollment or binding does not emit this event.
 /// An observer never runs for an old, rejected or uncommitted action.
 pub fn on_archive_committed<T: ArchiveCommitObserver>(
     reg: &mut Registry<'_>,

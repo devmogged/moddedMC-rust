@@ -523,12 +523,16 @@ fn finish(
     on_cursor: bool,
     pair: player_transactions::ArchivePair,
 ) -> SecondaryInventoryOutcome {
-    let callback = OBSERVERS.snapshot().and_then(|observers| {
-        observers
-            .iter()
-            .find(|observer| observer.key == rule.key && observer.owner == rule.owner)
-            .map(|observer| observer.callback)
-    });
+    let callback = if matches!(rule.kind, Match::Single) {
+        OBSERVERS.snapshot().and_then(|observers| {
+            observers
+                .iter()
+                .find(|observer| observer.key == rule.key && observer.owner == rule.owner)
+                .map(|observer| observer.callback)
+        })
+    } else {
+        None
+    };
     let notification = if let Some(callback) = callback {
         let (before, after) = if on_cursor {
             (&*press.cursor, &pair.cursor)

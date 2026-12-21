@@ -113,8 +113,8 @@ impl ArchiveCommitObserver for CarriedItem {
         let Some((storage, mark)) = carried(event.registered_after) else {
             return;
         };
-        // Enrollment changes identity. Only a deposit through the same paid
-        // member changes a pre-existing placed bank's projected contents.
+        // Only a deposit through the same paid member changes a pre-existing
+        // placed bank's contents; ignore ordinary single-item enrollment here.
         if carried(event.registered_before) != Some((storage, mark)) {
             return;
         }

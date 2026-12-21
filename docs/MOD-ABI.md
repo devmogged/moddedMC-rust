@@ -910,8 +910,9 @@ the same V2 settlement; no side effects or independent payment during the
 proposal.
 
 V5 optionally registers one `ArchiveCommitObserver` for a saved key owned by
-the registrar. A successful native secondary inventory commit emits the
-actual world, actor, key and canonical images of its registered item. This
+the registrar. A successful native secondary inventory commit for a single
+registered item emits the actual world, actor, key and its canonical images.
+Explicit V3 pair enrollment and V4 binding do not emit this event. This
 runs after player save, inventory/cursor and screen guards, not during the
 pure proposal. A refusal, stale press or failed settlement does not notify,
 and no observer runs if the capability is unused. Observers should invalidate
