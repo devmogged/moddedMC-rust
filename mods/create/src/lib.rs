@@ -84,6 +84,7 @@ mod decor;
 mod deployer;
 mod depot;
 mod desk_bell;
+mod diving;
 mod directed_detector;
 mod display_board;
 mod display_link;
@@ -323,6 +324,7 @@ impl Mod for Create {
         food::require()?;
         extendo_grip::require()?;
         release_armor::require()?;
+        diving::require()?;
         release_catalog::require()?;
         schematic::cannon::require()?;
         weighted_ejector::custody::require()?;
@@ -534,6 +536,7 @@ impl Mod for Create {
         release_item_maps::register(registry)?;
         food::register(registry)?;
         release_armor::register(registry)?;
+        diving::register(registry)?;
         release_catalog::register(*content, registry)?;
         cart_assembler_mounted::register(registry)?;
         fluids::world_liquids::register(registry)?;
