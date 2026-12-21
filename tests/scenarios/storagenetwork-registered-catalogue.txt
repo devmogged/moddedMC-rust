@@ -37,6 +37,19 @@ bot inventory-click 81 shift-left
 await-cmd 8 SSN_REGISTERED_RETURNED$ && execute unless data entity tester Inventory[{Slot:0b,id:"minecraft:gold_ingot"}] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:gold_ingot",count:8,components:{"minecraft:custom_data":{SSNRegister:51}}}] run say SSN_REGISTERED_RETURNED
 bot expect inventory-within 6 slot 0 minecraft:gold_ingot 8
 await 8 expect inventory ok slot 0 gold_ingot 8
+# A request on the old visible sample cannot spend either side after link
+# removal. Repair the physical link, reopen and pay from the same provider.
+cmd setblock 1027 150 1027 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 1027 150 1027 minecraft:air
+bot inventory-click 0 shift-left
+wait 0.4
+await-cmd 8 SSN_REGISTERED_CUT_UNPAID$ && execute unless data entity tester Inventory[{id:"minecraft:gold_ingot"}] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:gold_ingot",count:8,components:{"minecraft:custom_data":{SSNRegister:51}}}] run say SSN_REGISTERED_CUT_UNPAID
+bot inventory-close
+cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+await-cmd 8 ^Test passed$ && execute if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+bot use 1026 150 1026 north
+bot expect inventory-within 6 slot 0 minecraft:gold_ingot 8
+await 8 expect inventory ok slot 0 gold_ingot 8
 bot inventory-click 0 shift-left
 await-cmd 8 SSN_REGISTERED_SHIFT_PAID$ && execute if data entity tester Inventory[{id:"minecraft:gold_ingot",count:8,components:{"minecraft:custom_data":{SSNRegister:51}}}] unless data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:gold_ingot"}] run say SSN_REGISTERED_SHIFT_PAID
 bot inventory-close
