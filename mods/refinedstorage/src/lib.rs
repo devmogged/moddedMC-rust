@@ -2414,7 +2414,14 @@ fn show_view(
         }
         Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Controller => {
             let preferences = grid_preferences::get(world, player);
-            let outbound = role == Role::Grid && opened == Opened::AtBlock && wired_grid.is_none();
+            let scope = if role == Role::Grid && opened == Opened::AtBlock {
+                wired_grid.map_or(
+                    grid_search::StockScope::Source,
+                    grid_search::StockScope::Receiver,
+                )
+            } else {
+                grid_search::StockScope::Local
+            };
             if wired_grid.is_none()
                 && (matches!(role, Role::Grid | Role::CraftingGrid)
                     || (role == Role::Controller && opened.wireless()))
@@ -2430,7 +2437,7 @@ fn show_view(
                 });
             }
             let Some(requests) = with_grid_network(api, world, site, wired_grid, |source, net| {
-                grid_search::resources(api, source, net, preferences, query, outbound)
+                grid_search::resources(api, source, net, preferences, query, scope)
             }) else {
                 return false;
             };
@@ -2481,7 +2488,7 @@ fn show_view(
                     preferences,
                     if editor_mode { 18 } else { 0 },
                     per_page,
-                    outbound,
+                    scope,
                     &mut controls,
                 );
                 let counts = panel.draw(requests, query, &mut page, &mut slots);

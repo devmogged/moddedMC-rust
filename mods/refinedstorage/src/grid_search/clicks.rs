@@ -224,13 +224,11 @@ impl Gesture {
         };
         let external = transfer::external_connections(world, net);
         let providers = transfer::providers(&external, &targets, insert);
-        let outbound = if session.grid.as_ref().is_some_and(|grid| grid.outbound) {
-            let Some(targets) = crate::bridge::outbound_targets(api, world, net) else {
-                return;
-            };
-            targets
-        } else {
-            Vec::new()
+        let Some(other_bank) = session.grid.as_ref().map_or_else(
+            || Some(Vec::new()),
+            |grid| grid.scope.targets(api, world, net),
+        ) else {
+            return;
         };
         let key = autocrafting::Resource::Item(self.item.clone());
         let mut moved = 0;
@@ -282,13 +280,13 @@ impl Gesture {
         let local_skip = (!remote).then_some(session.site);
         let completed = if !ready {
             false
-        } else if outbound.is_empty() {
+        } else if other_bank.is_empty() {
             apply(backend, local_skip, &providers)
         } else {
             let mut scoped = providers
                 .into_iter()
                 .map(|provider| (None, provider))
-                .chain(outbound.iter().map(|target| {
+                .chain(other_bank.iter().map(|target| {
                     (
                         Some(target.link),
                         transfer::Provider::Digital(&target.target),
@@ -305,7 +303,9 @@ impl Gesture {
                         Some(apply(
                             Backend {
                                 world: source,
-                                remote: true,
+                                // On a receiver-side Grid the added bank is
+                                // beside the player, not beside the Controller.
+                                remote: !remote,
                                 ..backend
                             },
                             None,
