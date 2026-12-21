@@ -265,8 +265,14 @@ fn io_filter(stack: &Compound) -> bool {
     )
 }
 
+fn ground_upgrade(stack: &Compound) -> bool {
+    crate::filters::item_id(stack).is_some_and(|id| {
+        crate::magnets::label(id).is_some() || crate::magnets::pickup_label(id).is_some()
+    })
+}
+
 pub(crate) fn accepts_beside_partition(stack: &Compound) -> bool {
-    stack_upgrades::factor(stack).is_some() || io_filter(stack)
+    stack_upgrades::factor(stack).is_some() || io_filter(stack) || ground_upgrade(stack)
 }
 
 fn compatible_upgrade(stack: &Compound) -> bool {
@@ -482,7 +488,8 @@ pub(crate) fn install(
     }
     let hand = event.stack.read()?;
     let mut upgrade = decode_stack(&hand)?;
-    if !(is_upgrade(&upgrade) || io_filter(&upgrade) && blocks_fallback(&snapshot.nbt)) {
+    let ground = ground_upgrade(&upgrade);
+    if !(is_upgrade(&upgrade) || (io_filter(&upgrade) || ground) && blocks_fallback(&snapshot.nbt)) {
         return None;
     }
     let install = || {
@@ -515,6 +522,9 @@ pub(crate) fn install(
         Some(event.compare_hand_block(&hand, &remainder, snapshot, &inventory.encode()?))
     };
     Some(if install().unwrap_or(false) {
+        if ground {
+            crate::magnets::changed(event.world, event.position);
+        }
         BlockUseResult::Consume
     } else {
         BlockUseResult::Fail
@@ -529,7 +539,7 @@ pub(crate) fn change(
     page: crate::pages::Page,
     view: crate::View,
     mut inventory: Inventory,
-) -> Option<bool> {
+) -> Option<(bool, bool)> {
     if !admits_view(container, &inventory) || event.change.slots().len() != page.menu_slots() {
         return None;
     }
@@ -575,6 +585,10 @@ pub(crate) fn change(
         compatible_upgrade,
     )?;
     let world = event.change.world;
+    let ground_changed = saved.iter().zip(&after).any(|(old, new)| {
+        old != new
+            && (old.as_ref().is_some_and(ground_upgrade) || new.as_ref().is_some_and(ground_upgrade))
+    });
     let mut changed_view = false;
     if after != saved {
         let old = layout(inventory.entity_data())?;
@@ -595,7 +609,7 @@ pub(crate) fn change(
     }
     event
         .commit_external(|| container.commit(world, inventory))
-        .then_some(changed_view)
+        .then_some((changed_view, ground_changed))
 }
 
 /// The released partition updates its physical denomination counts on a base
