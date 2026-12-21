@@ -318,7 +318,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:spawner_ticks](#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
 | [moddedmc:stack_data_capacity](#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
-| [moddedmc:stack_interactions](#stack-interactions-moddedmcstack_interactions-v1) | v1, v2, v3 | `register_fresh_pair` |
+| [moddedmc:stack_interactions](#stack-interactions-moddedmcstack_interactions-v1) | v1, v2, v3, v4 | `allow_archive_binding`, `register_archive_binding` |
 | [moddedmc:stack_text](#localized-stack-text-moddedmcstack_text-v1) | v1 | `resolve` |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
 | [moddedmc:state_landing](#exact-state-landings-moddedmcstate_landing-v1) | v1 | `set` |
@@ -895,6 +895,18 @@ only a previously absent, nonempty native item payload to each singleton; the
 Host preserves every other field, annotation and component. No item is minted
 or debited. A pass defers to normal item handlers; a rejected settlement does
 not. Both items and the archive use the V2 commit, without a second write.
+
+V4 applies to either orientation of an ordinary secondary click between two
+singleton items. `register_archive_binding` registers the carrier and saved
+key owned by one module. The other item's actual registrar must separately
+`allow_archive_binding` for that exact archive owner, with a four-byte prefix
+and exact total payload length. The carrier keeps its item ID and count but
+may rewrite its contents. The blank peer keeps its ID, count and all other
+components; only the previously absent native payload can be added. A peer
+without a grant or with any existing payload is not admitted to V4; older
+rules still apply unchanged. Both physical images and the exact archive use
+the same V2 settlement; no side effects or independent payment during the
+proposal.
 
 ### Stack data capacity (`moddedmc:stack_data_capacity` v1)
 

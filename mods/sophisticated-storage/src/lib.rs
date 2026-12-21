@@ -218,6 +218,7 @@ impl Mod for SophisticatedStorage {
             decoration::placed(event);
             barrel_material::placed(event);
             barrel_material_brush::placed_holder(event);
+            controller::automatic::placed(event.world, event.position);
         })?;
         api.content
             .on_neighbor_shape(registry, double_chests::update_shape)?;
@@ -270,6 +271,7 @@ impl Mod for SophisticatedStorage {
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    controller::automatic::tick(world, events);
     linked_storage::tick(world);
     upgrade_slots::tick(world, events);
     if time.is_multiple_of(20) {
