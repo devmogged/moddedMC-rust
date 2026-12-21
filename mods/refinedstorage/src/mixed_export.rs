@@ -227,7 +227,7 @@ impl Route<'_, '_> {
 
     fn export_outbound(
         &self,
-        source: (crate::bridge::Outbound, &Target),
+        source: (crate::bridge::MachineLink, &Target),
         item: &Stack,
         amount: u32,
     ) -> u32 {
@@ -241,7 +241,7 @@ impl Route<'_, '_> {
         let mut moved = 0;
         for slot in 0..target.size {
             moved += target
-                .move_outbound(self.api, source, slot, (item, amount - moved), false, ACTOR)
+                .move_linked(self.api, source, slot, (item, amount - moved), false, ACTOR)
                 .unwrap_or(0);
             if moved == amount {
                 break;

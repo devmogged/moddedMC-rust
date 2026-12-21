@@ -171,10 +171,10 @@ impl<'w> ExternalSlots<'w> {
     }
     /// Pair the actual sided native slot with a validated remote cell. Never
     /// withdraw first and try to compensate if the receiving world changed.
-    pub fn move_outbound(
+    pub fn move_linked(
         &self,
         api: Runtime,
-        remote: (crate::bridge::Outbound, &crate::storage_policy::Target),
+        remote: (crate::bridge::MachineLink, &crate::storage_policy::Target),
         slot: u32,
         (item, amount): (&Stack, u32),
         into_network: bool,

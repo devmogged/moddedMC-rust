@@ -708,7 +708,7 @@ pub(crate) fn providers<'a>(
 /// Paid local and outbound providers share their normal priority order.
 pub(crate) struct MachineProvider<'a> {
     pub provider: Provider<'a>,
-    pub link: Option<crate::bridge::Outbound>,
+    pub link: Option<crate::bridge::MachineLink>,
 }
 
 pub(crate) fn machine_providers<'a>(
@@ -725,7 +725,7 @@ pub(crate) fn machine_providers<'a>(
         })
         .chain(outbound.iter().map(|target| MachineProvider {
             provider: Provider::Digital(&target.target),
-            link: Some(target.link),
+            link: Some(crate::bridge::MachineLink::Outbound(target.link)),
         }))
         .collect::<Vec<_>>();
     if !outbound.is_empty() {

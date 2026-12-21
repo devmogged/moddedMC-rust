@@ -149,6 +149,7 @@ fn receiver_leaf(
                 || matches!(
                     node.role,
                     Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Cable
+                        | Role::Importer | Role::Exporter
                 )
                 || (digital && matches!(node.role, Role::Drive | Role::Storage))
         }))
@@ -200,6 +201,20 @@ pub(crate) fn with_wired_grid<R>(
     expected: Option<WiredGrid>,
     visit: impl FnOnce(World<'_>, &crate::network::Network, WiredGrid) -> Option<R>,
 ) -> Option<R> {
+    with_receiver_device(api, local, grid, Role::Grid, expected, visit)
+}
+
+pub(crate) fn with_receiver_device<R>(
+    api: Runtime,
+    local: World<'_>,
+    device: Pos,
+    role: Role,
+    expected: Option<WiredGrid>,
+    visit: impl FnOnce(World<'_>, &crate::network::Network, WiredGrid) -> Option<R>,
+) -> Option<R> {
+    if !matches!(role, Role::Grid | Role::Importer | Role::Exporter) {
+        return None;
+    }
     let dimension = local.dimension_id()?;
     if !SITES
         .lock()
@@ -210,8 +225,8 @@ pub(crate) fn with_wired_grid<R>(
         return None;
     }
     let (nodes, controller) =
-        crate::network::component(|at| crate::loaded_node(api, local, at), grid, &[]).ok()?;
-    if controller.is_some() || nodes.get(&grid)?.role != Role::Grid {
+        crate::network::component(|at| crate::loaded_node(api, local, at), device, &[]).ok()?;
+    if controller.is_some() || nodes.get(&device)?.role != role {
         return None;
     }
     let mut receivers = nodes
@@ -284,6 +299,46 @@ pub(crate) struct Outbound {
 pub(crate) struct OutboundTarget {
     pub link: Outbound,
     pub target: crate::storage_policy::Target,
+}
+
+/// The machine may be beside the powered Controller or at its exact Receiver.
+#[derive(Clone, Copy)]
+pub(crate) enum MachineLink {
+    Outbound(Outbound),
+    Upstream { device: Pos, role: Role, link: WiredGrid },
+}
+
+impl MachineLink {
+    pub fn observe<R>(self, visit: impl FnOnce(World<'_>) -> R) -> Option<R> {
+        match self {
+            Self::Outbound(link) => link.observe(visit),
+            Self::Upstream { link, .. } => moddedmc_api::content::loaded_worlds::require()
+                .ok()?
+                .with_world(&link.source.name()?, visit),
+        }
+    }
+
+    pub fn with_target<R>(
+        self,
+        api: Runtime,
+        local: World<'_>,
+        target: Pos,
+        visit: impl FnOnce(World<'_>) -> Option<R>,
+    ) -> Option<R> {
+        match self {
+            Self::Outbound(link) => link.with_target(api, local, target, visit),
+            Self::Upstream { device, role, link } => {
+                with_receiver_device(api, local, device, role, Some(link), |world, net, _| {
+                    if !net.nodes.get(&target)
+                        .is_some_and(|node| matches!(node.role, Role::Drive | Role::Storage))
+                    {
+                        return None;
+                    }
+                    visit(world)
+                })
+            }
+        }
+    }
 }
 
 impl Outbound {
