@@ -255,7 +255,102 @@ pub(crate) fn register(
 ) -> Result<(), RegistrationError> {
     content.on_native_block_loot(reg, customize_drop)?;
     content.on_clone_item(reg, clone_item)?;
-    interaction.on_player_will_destroy(reg, creative_drop)
+    interaction.on_player_will_destroy(reg, creative_drop)?;
+    let interactions = moddedmc_api::stack_interactions::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    for storage in STORAGE
+        .iter()
+        .filter(|storage| storage.family == Family::Shulker)
+    {
+        interactions.register::<QuickStash>(reg, storage.id)?;
+    }
+    Ok(())
+}
+
+struct QuickStash;
+
+impl moddedmc_api::stack_interactions::Interaction for QuickStash {
+    fn click(
+        stack: &[u8],
+        other: &[u8],
+        _on_cursor: bool,
+        secondary: bool,
+    ) -> Option<moddedmc_api::stack_interactions::Change> {
+        if !secondary {
+            return None;
+        }
+        let mut shell = crate::inventory::decode_stack(stack)?;
+        let storage = STORAGE.iter().find(|s| {
+            s.family == Family::Shulker && Some(s.id) == crate::filters::item_id(&shell)
+        })?;
+        if shell.get("count") != Some(&Value::Int(1)) || !accepts(storage, other) {
+            return None;
+        }
+        let mut offer = crate::inventory::decode_stack(other)?;
+        let Value::Int(original) = *offer.get("count")? else {
+            return None;
+        };
+        // The released Shulker defers Ender Linkers in either physical order.
+        if crate::filters::item_id(&offer) == Some("sophisticatedcore:ender_linker") {
+            return None;
+        }
+        let components = crate::filters::compound(&shell, "components");
+        let custom = components.and_then(|c| crate::filters::compound(c, "minecraft:custom_data"));
+        let data = match custom.and_then(|c| c.get("pumpkin:portable_block_entity")) {
+            Some(Value::Compound(data)) => data.clone(),
+            Some(_) => return None,
+            None => Compound::from([("id".into(), Value::String(storage.id.into()))]),
+        };
+        if crate::filters::item_id(&data) != Some(storage.id)
+            || crate::linked_storage::is_marked(&data)
+            || crate::linked_storage::is_pair_primary(&data)
+            || crate::linked_storage::belongs_to_pair(&data)
+            || crate::compression::has_mode(&data)
+            || data.get("UpgradeItems").is_some_and(
+                |upgrades| !matches!(upgrades, Value::List(upgrades) if upgrades.is_empty()),
+            )
+        {
+            return None;
+        }
+        if components.is_some_and(|c| {
+            c.contains_key("minecraft:container") || c.contains_key("minecraft:block_entity_data")
+        }) {
+            return None;
+        }
+        // Both replacements are proposed together in the normal menu transaction.
+        // Do not materialize a new portable stack if nothing was accepted.
+        let stacks = API.get()?.stacks;
+        let limit = stacks.info(other)?.max_count;
+        let mut inventory = Inventory::read_storage(&fastnbt::to_bytes(&data).ok()?, storage)?;
+        let (_, remaining) = inventory.insert_with_void(other, limit, false)?;
+        if remaining == original {
+            return None;
+        }
+        let rest = if remaining == 0 {
+            Vec::new()
+        } else {
+            offer.insert("count".into(), Value::Int(remaining));
+            fastnbt::to_bytes(&offer).ok()?
+        };
+        // The host's attach operation only accepts a bare stack. Reattach
+        // precisely the validated body we just edited, leaving all other item
+        // components from the original physical Shulker intact.
+        if let Some(Value::Compound(components)) = shell.get_mut("components")
+            && let Some(Value::Compound(custom)) = components.get_mut("minecraft:custom_data")
+        {
+            custom.remove("pumpkin:portable_block_entity");
+        }
+        let packed = attach(
+            storage,
+            &fastnbt::to_bytes(&shell).ok()?,
+            &inventory.encode()?,
+        )?;
+        Some(moddedmc_api::stack_interactions::Change {
+            stack: packed,
+            other: rest,
+            event: 0,
+        })
+    }
 }
 
 fn is_shulker_id(id: &str) -> bool {
