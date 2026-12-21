@@ -45,6 +45,7 @@ use crate::{
 pub mod actor_hopper;
 mod archive_insert;
 mod ground_insert;
+pub mod jukebox;
 pub mod mixed;
 pub use archive_insert::JOURNALED_TRANSFER;
 pub use archive_insert::{ARCHIVE_INSERT, ARCHIVE_STACKED_INSERT};

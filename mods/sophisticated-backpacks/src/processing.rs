@@ -1575,7 +1575,7 @@ impl Smelting {
                 .slots
                 .iter()
                 .flatten()
-                .all(|raw| safe_stack(raw) && amount(raw).is_some()))
+                .all(|raw| cooking_cargo_stack(raw) && amount(raw).is_some()))
         .then_some(state)
     }
 
@@ -1643,7 +1643,7 @@ impl Smelting {
             || before
                 .iter()
                 .zip(&self.slots)
-                .any(|(a, b)| !same_stack(a, b))
+                .any(|(a, b)| !same_cooking_stack(a, b))
         {
             return None;
         }
@@ -1652,7 +1652,7 @@ impl Smelting {
                 continue;
             }
             if let Some(raw) = new {
-                if !safe_stack(raw) || amount(raw).is_none() {
+                if !cooking_cargo_stack(raw) || amount(raw).is_none() {
                     return None;
                 }
                 // CookingComponentItemHandler accepts an existing resource
@@ -1793,6 +1793,24 @@ impl Smelting {
             matches,
         );
     }
+}
+
+// A regenerated fuel remainder was saved with no component patch; the native
+// menu serializes that exact same item with an explicit empty patch. Do not
+// relax the count, item ID or any nonempty authored component.
+fn same_cooking_stack(a: &Stack, b: &Stack) -> bool {
+    let fields = |raw: &[u8]| {
+        let mut fields = stack_fields(raw)?;
+        if matches!(fields.get("components"), Some(Value::Compound(patch)) if patch.is_empty()) {
+            fields.remove("components");
+        }
+        Some(fields)
+    };
+    same_stack(a, b)
+        || match (a.as_deref(), b.as_deref()) {
+            (Some(a), Some(b)) => fields(a).is_some_and(|a| fields(b).is_some_and(|b| a == b)),
+            _ => false,
+        }
 }
 
 fn cooking_filter(
@@ -1946,7 +1964,7 @@ impl Smelting {
                     owner,
                     &mut self.slots[i],
                     |raw| {
-                        safe_stack(raw)
+                        cooking_cargo_stack(raw)
                             && cooking_filter(filter, raw, i == 1, native)
                             && if i == 1 {
                                 fuel(kind, raw).is_some()
@@ -2480,6 +2498,12 @@ fn same_anvil_equipment(base: &[u8], result: &[u8], rename: bool) -> bool {
 /// inline inventories must never become ordinary crafting or recipe stock.
 pub(super) fn workstation_vanilla_stack(raw: &[u8]) -> bool {
     processing_stack(raw, false, true)
+}
+
+/// Native input and fuel providers may match the item regardless of a player
+/// annotation. Keep the complete stack for filters, matching and paid leftovers.
+pub(super) fn cooking_cargo_stack(raw: &[u8]) -> bool {
+    workstation_vanilla_stack(raw)
 }
 
 /// A vanilla dose can carry inert owner labels without becoming a container.
@@ -3324,7 +3348,7 @@ fn start_cooking_with(
             .items
             .get(input_slot)
             .and_then(Option::as_deref)
-            .filter(|raw| safe_stack(raw))
+            .filter(|raw| cooking_cargo_stack(raw))
         else {
             continue;
         };
@@ -3344,7 +3368,7 @@ fn start_cooking_with(
             if slot == input_slot || !automatic && slot != 1 {
                 continue;
             }
-            let Some(raw) = raw.as_deref().filter(|raw| safe_stack(raw)) else {
+            let Some(raw) = raw.as_deref().filter(|raw| cooking_cargo_stack(raw)) else {
                 continue;
             };
             let Some(one) = with_amount(raw, 1) else {
