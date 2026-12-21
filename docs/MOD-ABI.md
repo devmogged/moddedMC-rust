@@ -876,7 +876,8 @@ commit. A rejected trial inventory emits nothing. The menu is locked
 during feedback, so do not access player inventories from the callback.
 
 V2 additionally registers a pure secondary-click proposal for a module's own
-item and saved-data key. It applies only to a real non-Creative, non-Spectator
+saved-data key and item, including a real item synthesized from the module's block.
+An itemless alias does not grant ownership. This applies only to a real non-Creative, non-Spectator
 player's ordinary inventory slots (physical 0..35, not crafting or equipment).
 The callback sees the actual player UUID, physical index, cursor and slot
 stacks, which one it registered, and its own archive image. It can pass the
