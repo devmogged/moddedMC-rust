@@ -86,6 +86,6 @@ restart
 client reconnect
 client wait_chunks
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:raygun",count:1,components:{"minecraft:custom_data":{ChargeUsed:1000,RaygunWitness:848}}}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/raygun=true}]
-expect ^Test passed$
+expect ^Test passed\. Count: 1$
 client disconnect
 stop
