@@ -49,6 +49,7 @@ client-step 8 use {"ticks":1}
 cmd station 5 151 1
 expect Track Station targets 3 151 0 Connected
 cmd item replace entity TestClient hotbar.0 with minecraft:air
+client-step 12 wait_ticks {"ticks":8}
 client look_at {"pos":[5.5,151.5,1.5]}
 client-step 8 use {"ticks":1}
 cmd station 5 151 1
@@ -125,6 +126,7 @@ client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Door Control"}
 client-step 8 screen_click {"label":"Rename station"}
+client-step 12 wait_ticks {"ticks":8}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Train Name"}
 client type_text {"text":"Back Bay"}
