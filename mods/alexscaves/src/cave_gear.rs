@@ -181,7 +181,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             // Vanilla successful-hit wear keeps Creative, Unbreaking and break handling.
             components.insert("minecraft:weapon", nbt!({"item_damage_per_attack": wear}));
         }
-        if id == crate::spears::LIMESTONE {
+        if crate::spears::Kind::of(&id).is_some() {
             // The controller releases the throw; reaching the long held-use
             // deadline does not consume or launch anything.
             components.insert(

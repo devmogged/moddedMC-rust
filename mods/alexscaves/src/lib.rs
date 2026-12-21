@@ -56,6 +56,7 @@ mod forlorn_light;
 mod forlorn_spawns;
 mod formations;
 mod forsaken;
+mod frostmint_spear;
 mod galena;
 mod gammaroach;
 mod gloomoth_light;
