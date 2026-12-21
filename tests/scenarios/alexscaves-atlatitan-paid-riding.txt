@@ -18,12 +18,15 @@ cmd summon alexscaves:atlatitan 17.5 150 0.5 {PersistenceRequired:1b,Tags:["ride
 bot expect entity-within 8 minecraft:ravager near 17.5 150 0.5 within 0.2 count 1
 await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
 bot use-entity minecraft:ravager 17.5 150 0.5 main
+wait 0.45
 bot expect riding none
 await 8 \[bot\] expect riding ok none
+await-cmd 3 unpaid-window-is-absent$ && execute unless data entity @e[tag=rideable_atlatitan,limit=1] data."alexscaves:atlatitan_rideable_time" run say unpaid-window-is-absent
 cmd item replace entity feeder hotbar.0 with alexscaves:serene_salad
 bot hotbar 0
 bot use-entity minecraft:ravager 17.5 150 0.5 main
 await-cmd 6 salad-buys-window-not-ownership$ && execute unless data entity feeder Inventory[{Slot:0b,id:"alexscaves:serene_salad"}] if data entity @e[tag=rideable_atlatitan,limit=1] data."alexscaves:atlatitan_rideable_time" unless data entity @e[tag=rideable_atlatitan,limit=1] "moddedmc:PetOwner" run say salad-buys-window-not-ownership
+await-cmd 2 entity data: \[B; -?\d+b, 46b, 0b, 0b\]$ && data get entity @e[tag=rideable_atlatitan,limit=1] data."alexscaves:atlatitan_rideable_time"
 bot expect riding none
 await 8 \[bot\] expect riding ok none
 botstart guest
@@ -34,10 +37,12 @@ cmd tp guest 20.5 150 0.5
 await 10 \[bot\] teleported to .*20\.5.*150\.0.*0\.5
 bot use-entity minecraft:ravager 17.5 150 0.5 main
 await 8 \[bot\] did: use-entity minecraft:ravager
+wait 0.45
 bot expect riding minecraft:ravager
 await 8 \[bot\] expect riding ok minecraft:ravager
 botselect feeder
 bot use-entity minecraft:ravager 17.5 150 0.5 main
+wait 0.45
 bot expect riding none
 await 8 \[bot\] expect riding ok none
 botselect guest
@@ -81,6 +86,7 @@ bot input none
 cmd tp guest 20.5 150 0.5
 await 10 \[bot\] teleported to .*20\.5.*150\.0.*0\.5
 bot use-entity minecraft:ravager 17.5 150 0.5 main
+wait 0.45
 bot expect riding none
 await 8 \[bot\] expect riding ok none
 reject-log (?i)panicked|failed to register|\[bot\] error

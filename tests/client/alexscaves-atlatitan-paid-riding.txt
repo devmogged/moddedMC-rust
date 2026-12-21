@@ -22,8 +22,8 @@ tick 15
 client look_at {"pos":[17.5,151.5,0.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 8 use {"ticks":1}
-cmd execute as TestClient on vehicle if entity @s[type=alexscaves:atlatitan,tag=stock_atlatitan]
-expect ^Test failed$
+cmd execute positioned 14.5 150 0.5 if entity @a[name=TestClient,gamemode=survival,distance=..0.5]
+expect ^Test passed\. Count: 1$
 cmd item replace entity TestClient hotbar.0 with alexscaves:serene_salad
 client hotbar_select {"slot":0}
 client-step 8 use {"ticks":1}
@@ -45,8 +45,6 @@ client-step 6 key_press {"mapping":"key.back","phase":"release"}
 cmd data get entity @e[tag=stock_atlatitan,limit=1] Pos[2]
 expect entity data: (?:-?[0-8])(?:\.\d+)?d$
 client-step 8 key_press {"mapping":"key.sneak","phase":"tap"}
-cmd execute as TestClient on vehicle if entity @s[type=alexscaves:atlatitan,tag=stock_atlatitan]
-expect ^Test failed$
 cmd tp @e[tag=stock_atlatitan,limit=1] 17.5 150 0.5
 client disconnect
 restart

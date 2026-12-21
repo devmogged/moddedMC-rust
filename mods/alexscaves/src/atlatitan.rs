@@ -27,7 +27,14 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     }
     interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
     mobs::require_lifecycle()?;
-    mobs::require()?.require_extension(mobs::MobsExtension::Taming)?;
+    let mobs = mobs::require()?;
+    for ext in [
+        mobs::MobsExtension::Taming,
+        mobs::MobsExtension::AgeAndBreeding,
+        mobs::MobsExtension::PetsSeats,
+    ] {
+        mobs.require_extension(ext)?;
+    }
     mob_ai::require_steering()?;
     Ok(())
 }
