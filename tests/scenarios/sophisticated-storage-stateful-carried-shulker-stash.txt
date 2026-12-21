@@ -42,6 +42,8 @@ cmd item replace entity linker hotbar.4 with minecraft:gold_ingot[minecraft:cust
 bot inventory-click 40 left
 bot expect inventory-within 10 cursor minecraft:gold_ingot 4
 await 10 expect inventory ok cursor gold_ingot 4
+# The separate cursor packet can precede the native window revision.
+wait 0.5
 bot inventory-click 38 right
 bot expect inventory-within 10 cursor minecraft:air 0
 await 10 expect inventory ok cursor air 0

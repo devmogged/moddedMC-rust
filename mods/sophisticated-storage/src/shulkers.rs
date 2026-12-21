@@ -328,6 +328,27 @@ impl moddedmc_api::stack_interactions::Interaction for QuickStash {
     }
 }
 
+fn supported_stash_upgrade(entry: &Value) -> bool {
+    let Value::Compound(upgrade) = entry else {
+        return false;
+    };
+    let Some(item) = crate::filters::item_id(upgrade) else {
+        return false;
+    };
+    // Stack and Void are part of the inventory operation below. The released
+    // I/O, Magnet and Pickup wrappers don't change a direct insertion: a carried
+    // Shulker targets the upgrade-processing inventory, not its block-side handler.
+    // Other insertion responders and compression partitions still need their own plan.
+    crate::stack_upgrades::factor(upgrade).is_some()
+        || crate::voiding::label(item).is_some()
+        || matches!(
+            item,
+            crate::filters::FILTER | crate::filters::ADVANCED_FILTER
+        )
+        || crate::magnets::label(item).is_some()
+        || crate::magnets::pickup_label(item).is_some()
+}
+
 /// The released portable and canonical wrappers use their upgrade-processing
 /// inventory, so use the same per-resource capacity for both stack clicks.
 pub(crate) fn stash_offer(
@@ -340,10 +361,7 @@ pub(crate) fn stash_offer(
     }
     let data = inventory.entity_data();
     if crate::compression::has_mode(data) || data.get("UpgradeItems").is_some_and(|upgrades| {
-        !matches!(upgrades, Value::List(entries) if entries.iter().all(|entry| {
-            matches!(entry, Value::Compound(stack) if crate::stack_upgrades::factor(stack).is_some()
-                || crate::filters::item_id(stack).and_then(crate::voiding::label).is_some())
-        }))
+        !matches!(upgrades, Value::List(entries) if entries.iter().all(supported_stash_upgrade))
     }) {
         return None;
     }
