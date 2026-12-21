@@ -25,16 +25,14 @@ use crate::{
     BLOCK_DISPLAYS, CONTENT, DIRECTIONS, FACES, StateIds, face_axis,
     kinetics::{Kind, Kinetics},
     nearest_looking_direction, offset,
+    server_settings::hose_search,
 };
 
 pub const ID: &str = "create:hose_pulley";
 pub const FACINGS: [u8; 4] = [2, 5, 3, 4];
 const CAPACITY: u32 = 1_500;
 const BUCKET: u32 = 1_000;
-const RANGE: u32 = 128;
-const BLOCK_THRESHOLD: usize = 10_000;
 const SEARCHED_PER_TICK: usize = 1_024;
-const VALIDATION_TICKS: u16 = 160;
 const RPM_PER_BLOCK_PER_TICK: f32 = 512.0;
 const WORLD_FLAGS: u8 = content::UPDATE_CLIENTS | content::UPDATE_KNOWN_SHAPE;
 const CABLE_MODELS: [(&str, &str, &str); 2] = [
@@ -426,8 +424,9 @@ impl AffectedArea {
         let [x1, y1, z1, x2, y2, z2, depositing] = **values else {
             return None;
         };
+        let limit = hose_search().diameter;
         let in_range = |min: i32, max: i32| {
-            min <= max && max.abs_diff(min) <= 2 * RANGE && min > i32::MIN && max < i32::MAX
+            min <= max && max.abs_diff(min) <= limit && min > i32::MIN && max < i32::MAX
         };
         (in_range(x1, x2) && in_range(y1, y2) && in_range(z1, z2)).then_some(Self {
             min: Pos {
@@ -528,7 +527,7 @@ impl Iterator for AreaScan {
     }
 }
 
-type SearchKey = (i32, u32, u32, i32, i32);
+type SearchKey = (i32, u32, u64, i32, i32);
 
 struct DrainSearch {
     root: Pos,
@@ -538,7 +537,7 @@ struct DrainSearch {
     sources: BinaryHeap<SearchKey>,
     infinite: bool,
     down: bool,
-    revalidate_in: u16,
+    revalidate_in: u32,
 }
 
 impl DrainSearch {
@@ -551,7 +550,7 @@ impl DrainSearch {
             sources: BinaryHeap::new(),
             infinite: false,
             down,
-            revalidate_in: VALIDATION_TICKS,
+            revalidate_in: hose_search().validation_ticks,
         }
     }
 
@@ -583,6 +582,7 @@ impl DrainSearch {
             }
             return;
         }
+        let limits = hose_search();
         let bottomless = self.down
             || crate::TAGS
                 .get()
@@ -602,7 +602,12 @@ impl DrainSearch {
                 self.sources
                     .push((pos.y, distance, distance_sq(self.root, pos), pos.x, pos.z));
             }
-            if bottomless && self.visited.len() >= BLOCK_THRESHOLD && !self.sources.is_empty() {
+            if bottomless
+                && limits
+                    .bottomless_threshold
+                    .is_some_and(|threshold| self.visited.len() >= threshold)
+                && !self.sources.is_empty()
+            {
                 self.infinite = true;
                 self.frontier.clear();
                 self.visited.clear();
@@ -610,7 +615,9 @@ impl DrainSearch {
             }
             for (side, direction) in FACES.into_iter().enumerate().skip(usize::from(!self.down)) {
                 let next = offset(pos, direction);
-                if distance_sq(self.root, next) > RANGE * RANGE || self.visited.contains(&next) {
+                if distance_sq(self.root, next) > limits.radius_squared
+                    || self.visited.contains(&next)
+                {
                     continue;
                 }
                 let Some(next_cell) = inspect(world, next) else {
@@ -629,11 +636,11 @@ impl DrainSearch {
     }
 }
 
-fn distance_sq(a: Pos, b: Pos) -> u32 {
-    a.x.abs_diff(b.x)
-        .saturating_pow(2)
-        .saturating_add(a.y.abs_diff(b.y).saturating_pow(2))
-        .saturating_add(a.z.abs_diff(b.z).saturating_pow(2))
+fn distance_sq(a: Pos, b: Pos) -> u64 {
+    u64::from(a.x.abs_diff(b.x))
+        .pow(2)
+        .saturating_add(u64::from(a.y.abs_diff(b.y)).pow(2))
+        .saturating_add(u64::from(a.z.abs_diff(b.z)).pow(2))
 }
 
 fn below(position: Pos, distance: f32) -> Pos {
@@ -737,7 +744,7 @@ struct FillSearch {
     queue: BinaryHeap<Reverse<SearchKey>>,
     queued: HashSet<Pos>,
     ready: Option<Change>,
-    revalidate_in: u16,
+    revalidate_in: u32,
     infinite: bool,
     filled: usize,
     validation: Option<DrainSearch>,
@@ -754,7 +761,7 @@ impl FillSearch {
             queue: BinaryHeap::from([Reverse((root.y, 0, 0, root.x, root.z))]),
             queued: HashSet::from([root]),
             ready: None,
-            revalidate_in: VALIDATION_TICKS,
+            revalidate_in: hose_search().validation_ticks,
             infinite: false,
             filled: 0,
             validation,
@@ -780,6 +787,7 @@ impl FillSearch {
                 return;
             }
         }
+        let limits = hose_search();
         for _ in 0..SEARCHED_PER_TICK {
             let Some(&Reverse((y, distance, _, x, z))) = self.queue.peek() else {
                 break;
@@ -804,7 +812,10 @@ impl FillSearch {
                 Some(Space::Filled) => {
                     self.queue.pop();
                     self.filled += 1;
-                    if self.filled >= BLOCK_THRESHOLD {
+                    if limits
+                        .bottomless_threshold
+                        .is_some_and(|threshold| self.filled >= threshold)
+                    {
                         self.infinite = true;
                         self.queue.clear();
                         self.queued.clear();
@@ -813,7 +824,7 @@ impl FillSearch {
                     for side in [0, 2, 3, 4, 5] {
                         let next = offset(position, FACES[side]);
                         let squared = distance_sq(self.root, next);
-                        if squared <= RANGE * RANGE && self.queued.insert(next) {
+                        if squared <= limits.radius_squared && self.queued.insert(next) {
                             self.queue.push(Reverse((
                                 next.y,
                                 distance + 1,
