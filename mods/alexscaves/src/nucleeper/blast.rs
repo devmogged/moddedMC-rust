@@ -31,6 +31,8 @@ struct Burst {
     #[serde(rename = "IntentionalGameDesign")]
     intentional: bool,
     tick: u8,
+    #[serde(default)]
+    egg_sections_done: u8,
 }
 
 impl Burst {
@@ -43,6 +45,7 @@ impl Burst {
             no_griefing,
             intentional,
             tick: 0,
+            egg_sections_done: 0,
         })
     }
 
@@ -214,9 +217,23 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
     if burst.actor != ID {
         return false;
     }
+    if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
+        super::egg_hatch::release(&event.actor.uuid);
+    }
     if matches!(event.phase, Phase::Tick) {
         let actor = event.actor.entity;
-        if !burst.size.is_finite() || !(0. < burst.size && burst.size <= 2.) || burst.tick >= 40 {
+        let terrain = !burst.no_griefing
+            && moddedmc_api::mobs::require()
+                .ok()
+                .and_then(|api| api.boolean_gamerule(event.world, "minecraft:mob_griefing"))
+                == Some(true);
+        if !burst.size.is_finite()
+            || !(0. < burst.size && burst.size <= 2.)
+            || burst.tick >= 80
+            || (burst.tick >= 40
+                && (!terrain || super::egg_hatch::done(burst.size, burst.egg_sections_done)))
+        {
+            super::egg_hatch::release(&event.actor.uuid);
             actor.discard();
             return true;
         }
@@ -224,6 +241,17 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
         else {
             return true;
         };
+        if terrain {
+            super::egg_hatch::tick(
+                event.world,
+                actor,
+                event.actor.uuid,
+                moddedmc_api::Pos::from_coords(view.position),
+                burst.size,
+                burst.tick,
+                &mut burst.egg_sections_done,
+            );
+        }
         let radius = burst.radius();
         let extent = [radius * 1.5, radius * 0.6, radius * 1.5];
         for id in api.entities_matching(
