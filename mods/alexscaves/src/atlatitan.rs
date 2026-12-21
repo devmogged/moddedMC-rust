@@ -1,8 +1,13 @@
 //! Paid, temporary Atlatitan riding from the Alex's Caves 2.0.2 release.
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock, PoisonError},
+};
+
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     abi::{ENTITY_ALIVE, ENTITY_PLAYER, EntityChange, SET_BODY_YAW, SET_YAW},
-    content::World,
+    content::{Content, World, WorldExtension},
     entities::{self, EntitiesExtension, Entity},
     interaction::{self, InteractionExtension, UseMob, UseResult},
     mob_ai, mobs,
@@ -13,7 +18,8 @@ const SALAD: &str = "alexscaves:serene_salad";
 const RIDE_TIME: &str = "alexscaves:atlatitan_rideable_time";
 const SALAD_TICKS: u32 = 12_000;
 
-pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    content.require_extension(WorldExtension::GameTime)?;
     let entities = entities::require()?;
     entities.require_opaque_data()?;
     for ext in [
@@ -144,17 +150,22 @@ pub(crate) fn travel(world: World<'_>, mob: Entity<'_>, _: [f64; 3]) -> Option<[
             }
             Some((rider.body()?.input, pose))
         })??;
+    let moving = input[0] != 0. || input[2] != 0.;
     let speed = mob.attribute_value("minecraft:movement_speed")? as f32;
-    if !mob_ai::require_steering().ok()?.set_speed(mob, speed) {
+    let stride = stride(world, api, mob, moving)?;
+    if !mob_ai::require_steering()
+        .ok()?
+        .set_speed(mob, speed * stride)
+    {
         return None;
     }
     if let Ok(ai) = mob_ai::require() {
         ai.stop(mob);
-        if input[0] != 0. || input[2] != 0. {
+        if moving {
             ai.set_target(world, mob, None);
         }
     }
-    if input[0] != 0. || input[2] != 0. {
+    if moving {
         mob.change(&EntityChange {
             mask: SET_YAW | SET_BODY_YAW,
             yaw: pose.yaw,
@@ -166,7 +177,69 @@ pub(crate) fn travel(world: World<'_>, mob: Entity<'_>, _: [f64; 3]) -> Option<[
     }
     // Expiry refuses a new rider. It cannot eject someone already controlling
     // the mount; the release's controlling-passenger method has no timer check.
+    // Atlatitan's leg pulse scales its ridden speed, not the direction or the
+    // sideways/forward ratio. Keep real gravity and native collision checks.
+    mob.set_step_height(f64::from(3.2_f32));
     Some(steering(input))
+}
+
+#[derive(Default)]
+struct WalkCycle {
+    position: f32,
+    speed: f32,
+    tick: Option<i64>,
+}
+
+impl WalkCycle {
+    fn sample(&self, stride: f32) -> f32 {
+        let phase = f64::from(self.position * 0.05 * 2.0);
+        (phase - std::f64::consts::PI * f64::from(stride))
+            .cos()
+            .abs() as f32
+    }
+
+    fn advance(&mut self, now: i64, walking: bool) -> f32 {
+        if self.tick != Some(now) {
+            if self.tick.is_some_and(|last| now.saturating_sub(last) > 40) {
+                // This pose is transient in the release, not saved on a mount.
+                *self = Self::default();
+            }
+            if walking {
+                self.position += self.speed;
+                self.speed = (self.speed + 0.1).min(1.0);
+            } else {
+                self.position += (self.sample(0.333) - 0.05).max(0.0).min(self.speed);
+                self.speed = (self.speed - 0.025).max(0.0);
+            }
+            self.tick = Some(now);
+        }
+        if walking {
+            (self.sample(0.66) - 0.65).max(0.0) / (1.0 - 0.65)
+        } else {
+            0.0
+        }
+    }
+}
+
+type CycleKey = (&'static str, [u8; 16]);
+
+fn stride(world: World<'_>, api: mobs::Mobs, mob: Entity<'_>, moving: bool) -> Option<f32> {
+    static CYCLES: OnceLock<Mutex<HashMap<CycleKey, WalkCycle>>> = OnceLock::new();
+    let now = world.game_time()?;
+    let key = (world.dimension_id()?, api.uuid(mob)?);
+    let mut cycles = CYCLES
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if now % 128 == 0 {
+        cycles.retain(|(dimension, _), cycle| {
+            *dimension != key.0
+                || cycle
+                    .tick
+                    .is_some_and(|tick| now.saturating_sub(tick) < 128)
+        });
+    }
+    Some(cycles.entry(key).or_default().advance(now, moving))
 }
 
 fn steering(input: [f64; 3]) -> [f64; 3] {
@@ -190,5 +263,21 @@ mod tests {
             [-0.35_f32, 0., -0.4].map(f64::from)
         );
         assert_eq!(steering([0.; 3]), [0.; 3]);
+    }
+
+    #[test]
+    fn ridden_leg_cycle_has_waits_and_pulses_and_does_not_advance_twice() {
+        let mut cycle = WalkCycle::default();
+        let gait = (1..100)
+            .map(|tick| {
+                let speed = cycle.advance(tick, true);
+                assert_eq!(cycle.advance(tick, true), speed);
+                speed
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(gait[0], 0.0);
+        assert!(gait.iter().any(|speed| *speed > 0.95));
+        assert!(gait.iter().any(|speed| *speed == 0.0));
+        assert_eq!(cycle.advance(100, false), 0.0);
     }
 }

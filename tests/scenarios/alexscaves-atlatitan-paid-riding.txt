@@ -35,6 +35,8 @@ bot physics manual
 cmd gamemode survival guest
 cmd tp guest 20.5 150 0.5
 await 10 \[bot\] teleported to .*20\.5.*150\.0.*0\.5
+bot expect entity-within 8 minecraft:ravager near 17.5 150 0.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
 bot use-entity minecraft:ravager 17.5 150 0.5 main
 await 8 \[bot\] did: use-entity minecraft:ravager
 wait 0.45
@@ -48,9 +50,21 @@ await 8 \[bot\] expect riding ok none
 botselect guest
 bot look 0 0
 bot input forward
+wait 0.24
+await-cmd 2 entity data: 0\.5d$ && data get entity @e[tag=rideable_atlatitan,limit=1] Pos[2]
 wait 2.3
 bot input none
 await-cmd 8 entity data: (?:[3-9]|[1-2][0-9])(?:\.\d+)?d$ && data get entity @e[tag=rideable_atlatitan,limit=1] Pos[2]
+# The rider still uses native collision, including the released three-block
+# step capability, rather than being advanced by coordinate jumps.
+cmd fill 12 150 26 23 152 38 minecraft:smooth_stone
+cmd tp @e[tag=rideable_atlatitan,limit=1] 17.5 150 20.5
+wait 0.4
+bot look 0 0
+bot input forward
+wait 3.2
+bot input none
+await-cmd 6 entity data: 153(?:\.0+)?d$ && data get entity @e[tag=rideable_atlatitan,limit=1] Pos[1]
 bot input sneak
 wait 0.45
 bot expect riding none
@@ -62,12 +76,20 @@ botselect feeder
 bot quit
 stop
 start
+await-cmd 30 paid-atlatitan-survived-cold$ && execute if entity @e[tag=rideable_atlatitan,type=alexscaves:atlatitan] if data entity @e[tag=rideable_atlatitan,limit=1] data."alexscaves:atlatitan_rideable_time" run say paid-atlatitan-survived-cold
+# Reposition the already verified saved adult before the next client's first
+# sighting. Retained momentum from the climbed deck is not the remount test.
+cmd tp @e[tag=rideable_atlatitan,limit=1] 17.5 150 0.5
+cmd data merge entity @e[tag=rideable_atlatitan,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+await-cmd 5 entity data: \[17\.5d, 150(?:\.0+)?d, 0\.5d\]$ && data get entity @e[tag=rideable_atlatitan,limit=1] Pos
 botstart guest
 await 25 \[bot\] joined as guest
 bot physics manual
 cmd gamemode survival guest
 cmd tp guest 20.5 150 0.5
 await 10 \[bot\] teleported to .*20\.5.*150\.0.*0\.5
+bot expect entity-within 8 minecraft:ravager near 17.5 150 0.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
 bot use-entity minecraft:ravager 17.5 150 0.5 main
 wait 0.4
 bot expect riding minecraft:ravager

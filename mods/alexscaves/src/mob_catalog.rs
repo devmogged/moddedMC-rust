@@ -122,7 +122,7 @@ pub(crate) fn turn(yaw: f32, target: f32, limit: f32) -> f32 {
 }
 
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
-    crate::atlatitan::require()?;
+    crate::atlatitan::require(content)?;
     crate::dinosaur_breeding::require(content)?;
     crate::tremorsaurus_hunt::require()?;
     crate::tremorsaurus_taming::require()?;
