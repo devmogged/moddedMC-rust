@@ -72,6 +72,9 @@ client-step 12 slot_click {"slot":36,"button":0}
 cmd execute if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:custom_data":{HeldKey:807}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"
 expect ^Test passed$
 client-step 12 slot_click {"slot":36,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"sophisticatedcore:ender_linker"}
 client-step 16 slot_click {"slot":43,"button":1}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}

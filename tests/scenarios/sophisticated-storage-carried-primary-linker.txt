@@ -54,9 +54,13 @@ bot inventory-click 41 right
 bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
 bot inventory-click 36 left
 await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:0b,components:{"minecraft:custom_data":{HeldKey:807}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity linker Inventory[{Slot:5b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"
-bot inventory-click 36 left
-bot inventory-click 43 right
-bot expect inventory-within 10 cursor minecraft:air 0
+bot inventory-click 43 left
+bot expect inventory-within 10 cursor sophisticatedstorage:limited_copper_barrel_2 1
+await 10 expect inventory ok cursor .*limited_copper_barrel_2 1
+bot inventory-click 36 right
+bot expect inventory-within 10 slot 36 minecraft:air 0
+await 10 expect inventory ok slot 36 air 0
+bot inventory-click 43 left
 await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:7b,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:4L,Member:5L}}}}}] unless data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}]
 bot quit
 stop
@@ -84,13 +88,14 @@ bot place 1032 99 1028 up
 await-cmd 12 ^Test passed$ && execute if data block 1032 100 1028 {"sophisticatedstorage:shared_bank":{Group:4L,Member:5L}} unless data entity linker Inventory[{Slot:7b}] if data entity linker Inventory[{Slot:4b,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:4L,Member:4L}}}}}]
 # Only the shared upgraded canonical limit can accept eight more above 1,024.
 cmd item replace entity linker hotbar.7 with minecraft:emerald[minecraft:custom_data={HeldCargo:810}] 8
+await-cmd 10 CARRIED_LIMITED_INPUT_READY$ && execute if data entity linker Inventory[{Slot:7b,id:"minecraft:emerald",count:8,components:{"minecraft:custom_data":{HeldCargo:810}}}] run say CARRIED_LIMITED_INPUT_READY
 bot hotbar 7
 bot use 1032 100 1028 north main 0.5 0.75 0.0
-await-cmd 10 ^Test passed$ && execute unless data entity linker Inventory[{Slot:7b}]
+await-cmd 10 CARRIED_LIMITED_INPUT_PAID$ && execute unless data entity linker Inventory[{Slot:7b}] run say CARRIED_LIMITED_INPUT_PAID
 bot hotbar 8
 bot look 0 19.2
 bot dig start 1032 100 1028 north
-await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{HeldCargo:810}}}] if block 1032 100 1028 sophisticatedstorage:limited_copper_barrel_2
+await-cmd 10 CARRIED_LIMITED_PAYOUT$ && execute if data entity linker Inventory[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{HeldCargo:810}}}] if block 1032 100 1028 sophisticatedstorage:limited_copper_barrel_2 run say CARRIED_LIMITED_PAYOUT
 bot quit
 stop
 start
