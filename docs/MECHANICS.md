@@ -416,7 +416,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] A Mechanical Arm accepts glowstone at a Respawn Anchor only as an output, charges it one level, and leaves surplus material untouched once the anchor is full.
   - Proof: [stock Survival](../tests/client/create-arm-vanilla-endpoints.txt) and [two native boots](../tests/scenarios/create-arm-vanilla-endpoints.txt). A configured radius of eight admits the composter at six, rejects the endpoint at eight, and actually moves compost, bone meal and a single glowstone.
 - [ ] A Mechanical Arm feeds available Campfire slots using the active cooking recipe and leaves incompatible food or an occupied slot alone.
-- [ ] A Mechanical Arm can insert a playable record into an empty Jukebox, and extract its actual disc when configured as an input.
+- [x] A Mechanical Arm can insert a playable record into an empty Jukebox, and extract its actual disc when configured as an input.
+  [Two native Survival boots](../tests/scenarios/create-arm-native-jukebox.txt) keep the exact playable singleton and refuse both paper and the extra disc at an occupied Jukebox. The [stock Java session](../tests/client/create-arm-native-jukebox.txt) hears that Cat record start and stop, sees comparator power 2 then 0, and collects the same marked disc from the second Arm's Depot.
 - [x] A Mechanical Arm can use the release's Packager interaction point.
 - [x] When placing a Mechanical Arm, the player gets the released warning with the number of selected points removed for being outside its configured reach.
 - [x] A placed Mechanical Arm reports its retained input and output counts when every selected valid point is in range.
