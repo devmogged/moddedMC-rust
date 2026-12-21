@@ -1976,6 +1976,24 @@ continue to work. The direct `NativeFluidPlacement::place` operation uses the sa
 bucket and dispenser placement. Simulation validates the target and callback result without
 changing blocks, inventory, sounds or entities.
 
+## Resident fluid reactions (`moddedmc:fluid_reactions` v1)
+
+`fluid_world::require_reactions()` registers a directional
+`(resident source ID, neighboring source ID, product block ID)` rule.
+At least one entry must be the package's registered native fluid; the other
+can be another of its native fluids or vanilla water/lava. The same family
+matches source and flowing states. Placement and neighbor updates inspect
+loaded neighbors above, north, south, west and east, in that order. The
+first matched rule replaces only the resident with the product's default block
+state and emits the native mix effect. The existing vanilla lava rules take
+precedence on each face. A waterlogged solid can be a neighbor, never a
+resident. Nothing is scanned or changed when no package registers a rule or callback.
+
+A package can also register `ResidentFluid::after_update` for its own fluid.
+That callback receives the original loaded position even if the fluid was
+consumed by a reaction, so Acid can corrode the same horizontal neighbors
+after mixing. It does not intercept bucket payment or world loading.
+
 ## Paired player slots (`moddedmc:player_pair_slots` v1)
 
 `compare(world, first, first_edit, second, second_edit)` compares and replaces one main-inventory or offhand slot for each of two distinct players in the same world. Each edit supplies the exact saved stack before and after the change. Both replacements share one journal decision. The SDK entry point is `player_transactions::require_player_pair_slots`.
