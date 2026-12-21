@@ -11,6 +11,13 @@
       },
       "sha256": "21001ecc131fa00a85c0d1626939585333d901e724baeb9bb6aaec50469407b9"
     },
+    "comparator": {
+      "path": "src/release_comparators.rs",
+      "rules": {
+        "comparator-rules.json": "8f430961777886ec54b677146dd90b9213339f060b948efc9f66ddbad82ae14e"
+      },
+      "sha256": "920b9d36b1e613897bff202f9ee263fb8ca5ae03f509a2d1a4c0749815520144"
+    },
     "fluids": {
       "path": "src/release_fluids.rs",
       "rules": {

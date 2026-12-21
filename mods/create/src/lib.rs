@@ -115,6 +115,7 @@ mod redstone_memory;
 mod release_armor;
 mod release_block_components;
 mod release_catalog;
+mod release_comparators;
 mod release_factories;
 mod release_fluids;
 mod release_item_maps;
@@ -314,6 +315,7 @@ impl Mod for Create {
         content.require_block_itemless()?;
         content.require_block_entityless()?;
         content.require_comparator_output()?;
+        content.require_dynamic_comparator_output()?;
         content.require_extension(WorldExtension::CompareTransition)?;
         decor::require()?;
         food::require()?;
@@ -631,12 +633,17 @@ impl Mod for Create {
             basin::ID,
             item_vault::ID,
             trains::station::ID,
+            fluids::tank_runtime::ID,
+            fluids::tank_runtime::CREATIVE_ID,
         ]
         .into_iter()
         .chain(logistics_port::blocks())
         .chain(toolbox::blocks())
         .collect();
         content.on_comparator_output(registry, &comparator_blocks, |world, pos, state| {
+            if fluids::runtime::is_tank(state) {
+                return fluids::tank_runtime::comparator_output(world, pos);
+            }
             if CONTENT
                 .get()
                 .is_some_and(|&content| trains::station::is_station_state(content, state))

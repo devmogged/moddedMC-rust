@@ -52,6 +52,50 @@ class ReleasedPlacement(unittest.TestCase):
             b.enum_switch_assignments({**methods,code:ops[:9]+[("POP",)]+ops[10:]},owner)
 
 
+class ReleasedComparator(unittest.TestCase):
+    def test_fraction_recipient_precision_and_same_storage(self):
+        b = port_blocks
+        block, entity, tank = "pack/Block", "pack/Entity", "pack/FluidInventory"
+        ratio = (entity, "getFillState", "()F")
+        handler = (block, "getAnalogOutputSignal", b._SIGNAL_DESCRIPTOR)
+        boxed = f"(L{entity};)Ljava/lang/Integer;"
+        lift = (block, "lambda$analogue$8", boxed)
+        receiver = ("GETFIELD", entity, "tank", f"L{tank};")
+        code = {
+            handler: [
+                ("INSTANCE",), ("LOAD", "0"), ("LOAD", "2"), ("LOAD", "3"),
+                ("INVOKEVIRTUAL", block, "getBlockEntityOptional", b._SIGNAL_ENTITY_LOOKUP),
+                (*b._SIGNAL_LAMBDA, "VIRTUAL", entity, "getControllerBE", f"()L{entity};"), b._SIGNAL_MAP,
+                (*b._SIGNAL_LAMBDA, "STATIC", *lift), b._SIGNAL_MAP, ("INT", "0"), b._SIGNAL_BOX,
+                ("INVOKEVIRTUAL", "java/util/Optional", "orElse", "(Ljava/lang/Object;)Ljava/lang/Object;"),
+                ("CHECKCAST", "java/lang/Integer"), ("INVOKEVIRTUAL", "java/lang/Integer", "intValue", "()I"),
+                ("IRETURN",),
+            ],
+            lift: [
+                ("STATIC",), ("LOAD", "0"), ("INVOKEVIRTUAL", *ratio), ("F2D",),
+                ("INVOKESTATIC", b._SIGNAL_RATIO, "fractionToRedstoneLevel", "(D)I"), b._SIGNAL_BOX, ("ARETURN",),
+            ],
+            ratio: [
+                ("INSTANCE",), ("LOAD", "0"), receiver, ("INVOKEVIRTUAL", tank, "getFluidAmount", "()I"),
+                ("I2F",), ("LOAD", "0"), receiver, ("INVOKEVIRTUAL", tank, "getCapacity", "()I"),
+                ("I2F",), ("FDIV",), ("FRETURN",),
+            ],
+        }
+        self.assertEqual(b.fraction_comparator(code, block, handler[1]), entity)
+        for method, index, substitute in (
+            (handler, 5, (*b._SIGNAL_LAMBDA, "VIRTUAL", entity, "getControllerIfUnloaded", f"()L{entity};")),
+            (handler, 9, ("INT", "15")),
+            (lift, 3, ("I2D",)),
+            (ratio, 6, ("GETFIELD", entity, "displayTank", f"L{tank};")),
+            (ratio, 7, ("INVOKEVIRTUAL", tank, "getFluidAmount", "()I")),
+        ):
+            changed = dict(code)
+            changed[method] = original = list(code[method])
+            original[index] = substitute
+            with self.assertRaises(ValueError):
+                b.fraction_comparator(changed, block, handler[1])
+
+
 class ReleasedFuels(unittest.TestCase):
     def test_registered_delegate_preserves_actual_item_stack_and_furnace_recipe(self):
         from port_registrate import ENTRY, constant_burn
