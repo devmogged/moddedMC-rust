@@ -1,0 +1,43 @@
+# A paid Hose outlet in the Nether plays the fluid cue and hiss but does not earn Industrial Spillage.
+mods target/mods/create.mmc
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd execute in minecraft:the_nether run tp tester 3.5 104 3.5 0 0
+await 12 \[bot\] teleported
+await-cmd 35 ^Test passed$ && execute in minecraft:the_nether if loaded -2 100 3 if loaded 5 104 8
+cmd execute in minecraft:the_nether run fill -3 100 2 7 111 9 minecraft:air
+cmd execute in minecraft:the_nether run fill -3 99 2 7 99 9 minecraft:smooth_stone
+cmd execute in minecraft:the_nether run fill -2 104 3 2 104 4 minecraft:smooth_stone
+cmd execute in minecraft:the_nether run setblock 3 103 6 minecraft:smooth_stone
+cmd execute in minecraft:the_nether run setblock 4 104 6 create:creative_motor[facing=west]
+cmd execute in minecraft:the_nether run setblock -1 102 5 create:creative_motor[facing=east]
+cmd execute in minecraft:the_nether run setblock 0 102 5 create:shaft[axis=x,waterlogged=false]
+cmd execute in minecraft:the_nether run setblock 1 102 5 create:large_cogwheel[axis=x,waterlogged=false]
+cmd execute in minecraft:the_nether run setblock 1 103 6 create:cogwheel[axis=x,waterlogged=false]
+cmd execute in minecraft:the_nether run setblock 1 104 6 create:mechanical_pump[facing=east,waterlogged=false]
+cmd execute in minecraft:the_nether run setblock 0 104 6 create:item_drain
+cmd execute in minecraft:the_nether run setblock 2 104 6 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd execute in minecraft:the_nether run kinetics -1 102 5 0
+cmd execute in minecraft:the_nether run kinetics 4 104 6 0
+cmd item replace entity tester hotbar.0 with create:hose_pulley
+await 10 Replaced a slot on tester
+bot use 3 103 6 up
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if block 3 104 6 create:hose_pulley[facing=north] if data block 3 104 6 Owner
+cmd execute in minecraft:the_nether run setblock 3 103 6 minecraft:air
+cmd execute in minecraft:the_nether run kinetics 4 104 6 -64
+await-cmd 15 block data: 4f$ && execute in minecraft:the_nether run data get block 3 104 6 Offset.Value
+cmd execute in minecraft:the_nether run tp tester 0.5 105 4.5 0 38
+await 12 \[bot\] teleported
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+await 10 Replaced a slot on tester
+bot use 0 104 6 up main 0.5 0.8 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:bucket 0
+cmd execute in minecraft:the_nether run kinetics -1 102 5 64
+await-all 15 \[bot\] sound: item\.bucket\.empty && \[bot\] sound: block\.fire\.extinguish
+await-cmd 15 ^Test passed$ && execute in minecraft:the_nether if block 3 100 6 minecraft:air unless data block 0 104 6 Tanks[0].TankContent.Fluid unless data block 3 104 6 Tank.Fluid
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={create:hose_pulley=false,create:hose_pulley_lava=false}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
