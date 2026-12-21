@@ -82,7 +82,6 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         mobs::MobsExtension::CombatHistory,
         mobs::MobsExtension::DeathSource,
         mobs::MobsExtension::ProjectileImpactActions,
-        mobs::MobsExtension::FallingBlockPreflight,
     ] {
         types.require_extension(ext)?;
     }
@@ -93,6 +92,15 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
+    let types = mobs::require().map_err(missing)?;
+    // Older hosts can still load every other Cave mechanic. Never activate
+    // paid formation on a host that could consume a limb but not return it.
+    if types
+        .require_extension(mobs::MobsExtension::FallingBlockPreflight)
+        .is_err()
+    {
+        return Ok(());
+    }
     let api = mob_ai::require().map_err(missing)?;
     api.replace_goals(reg, ID)?;
     api.on_hurt(reg, ID, crate::mob_catalog::before_hurt)?;
@@ -147,7 +155,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         Some(crate::mob_catalog::tick),
         None,
     )?;
-    mobs::require().map_err(missing)?.on_death(reg, ID, die)
+    types.on_death(reg, ID, die)
 }
 
 fn zig(n: i32) -> impl Iterator<Item = i32> {
