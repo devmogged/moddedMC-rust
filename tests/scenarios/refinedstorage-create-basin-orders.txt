@@ -61,3 +61,9 @@ cmd setblock 2 150 1 refinedstorage:importer[facing=north]
 await-cmd 20 \bRS_MIXER_RECEIPT_PAID$ && execute unless data block 2 150 0 OutputItems.Items[0] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"create:dough"},amount:1L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] run say RS_MIXER_RECEIPT_PAID
 bot quit
 stop
+
+# The fulfilled receipt must not pay the same order again on a fresh boot.
+start
+await 30 moddedmc: loaded refinedstorage
+await-cmd 15 \bRS_BASIN_COMPLETE_COLD$ && execute if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"create:dough"},amount:1L}] unless data block 2 150 0 OutputItems.Items[0] unless data block 2 150 0 InputItems.Items[0] unless data block 2 150 0 InputTanks[0].TankContent.Fluid unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] run say RS_BASIN_COMPLETE_COLD
+stop

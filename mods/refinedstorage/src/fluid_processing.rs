@@ -349,18 +349,17 @@ fn registered_mixed_inputs(
                     return None;
                 }
                 staged.nbt = next;
-                if empty
-                    && fastnbt::from_bytes::<crate::settings::Compound>(&plans.plan(
-                        world,
-                        (target.pos, target.face, &staged),
-                        &key,
-                        n,
-                        false,
-                    )?)
-                    .ok()?
-                        != original
-                {
-                    return None;
+                if empty {
+                    // A voiding provider may accept a fill without retaining it.
+                    // The exact drain must succeed; its postimage may normalize
+                    // empty slots, so it need not have the original NBT encoding.
+                    let drained =
+                        plans.plan(world, (target.pos, target.face, &staged), &key, n, false)?;
+                    if fastnbt::from_bytes::<crate::settings::Compound>(&drained).ok()?
+                        == fastnbt::from_bytes::<crate::settings::Compound>(&staged.nbt).ok()?
+                    {
+                        return None;
+                    }
                 }
             }
         }

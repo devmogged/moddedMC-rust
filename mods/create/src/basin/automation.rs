@@ -67,6 +67,11 @@ pub(crate) fn offer(offer: Offer<'_>, transfer: Option<&HopperTransfer<'_>>) -> 
             .world
             .entity_snapshot(offer.position)
             .filter(|e| e.state == offer.state)?;
+        // ItemInput (including Hopper/Dropper settlement) promises one item.
+        let offered = BasinStack::from_nbt(&fastnbt::from_bytes(offer.stack).ok()?)?;
+        if offered.amount != 1 {
+            return None;
+        }
         let mut basin = Basin::from_bytes(&before.nbt)?;
         credit(&mut basin, offer.stack)?;
         if !offer.simulate {

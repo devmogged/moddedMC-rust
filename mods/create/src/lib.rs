@@ -590,6 +590,7 @@ impl Mod for Create {
         funnel::register(*content, registry)?;
         press::register(*content, registry)?;
         saw::register(*content, registry)?;
+        basin::register(*content, registry)?;
         mixer::register(*content, registry)?;
         blaze_burner::register(*content, registry)?;
         // WS-2 Create fluids
@@ -664,7 +665,6 @@ impl Mod for Create {
         steam_engine::register(*content, registry)?;
         steam_whistle::register(*content, registry)?;
         millstone::register(*content, registry)?;
-        basin::register(*content, registry)?;
         let machine_io = ITEM_INPUT
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;
