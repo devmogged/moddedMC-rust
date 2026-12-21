@@ -1,0 +1,89 @@
+# An actual charged Survival melee hit wears the dagger and summons the orbit.
+# A delayed stab isn't a second player input, ordinary hurt cooldown, or pickup.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 35 ^Test passed$ && execute if loaded 1040 150 1040
+cmd fill 1033 149 1034 1049 149 1049 minecraft:smooth_stone
+cmd fill 1033 150 1034 1049 155 1049 minecraft:air
+cmd summon minecraft:cow 1040.5 150 1040.5 {PersistenceRequired:1b,NoAI:1b,Tags:["dagger_target"]}
+cmd attribute @e[tag=dagger_target,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=dagger_target,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=dagger_target,limit=1] {Health:80f}
+botstart duelist
+await 25 \[bot\] joined as duelist
+bot physics manual
+cmd gamemode survival duelist
+cmd tp duelist 1038.5 150 1040.5 -90 7
+await 10 \[bot\] teleported to .*1038\.5.*1040\.5
+cmd item replace entity duelist hotbar.0 with alexscaves:desolate_dagger[minecraft:custom_data={StabWitness:71}]
+bot hotbar 0
+bot look -90 7
+wait 1.25
+bot attack minecraft:cow 1040.5 150 1040.5
+await-cmd 5 paid-one-melee$ && execute if data entity duelist Inventory[{Slot:0b,id:"alexscaves:desolate_dagger",components:{"minecraft:damage":1,"minecraft:custom_data":{StabWitness:71}}}] if entity @e[tag=dagger_target,nbt={Health:76f}] run say paid-one-melee
+await-cmd 2 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:desolate_dagger]
+cmd item replace entity duelist hotbar.1 with minecraft:stick
+bot hotbar 1
+await-cmd 8 delayed-two-without-another-swing$ && execute if entity @e[tag=dagger_target,nbt={Health:74f}] unless entity @e[type=alexscaves:desolate_dagger] run say delayed-two-without-another-swing
+# Invulnerability makes the original melee fail: no wear and no apparition.
+cmd summon minecraft:cow 1040.5 150 1044.5 {PersistenceRequired:1b,NoAI:1b,Invulnerable:1b,Tags:["dagger_denied"]}
+cmd tp duelist 1038.5 150 1044.5 -90 7
+await 10 \[bot\] teleported to .*1038\.5.*1044\.5
+bot hotbar 0
+wait 1.25
+bot attack minecraft:cow 1040.5 150 1044.5
+wait 0.35
+await-cmd 8 rejected-melee-stays-unpaid$ && execute if data entity duelist Inventory[{Slot:0b,id:"alexscaves:desolate_dagger",components:{"minecraft:damage":1,"minecraft:custom_data":{StabWitness:71}}}] unless entity @e[type=alexscaves:desolate_dagger] run say rejected-melee-stays-unpaid
+# Double Stab is independent of the incompatible Impending Stab. Each
+# real blade finishes once and bypasses the other's ordinary hurt cooldown.
+cmd summon minecraft:cow 1040.5 150 1046.5 {PersistenceRequired:1b,NoAI:1b,Tags:["double_target"]}
+cmd attribute @e[tag=double_target,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=double_target,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=double_target,limit=1] {Health:80f}
+cmd tp duelist 1038.5 150 1046.5 -90 7
+await 10 \[bot\] teleported to .*1038\.5.*1046\.5
+cmd item replace entity duelist hotbar.0 with alexscaves:desolate_dagger[minecraft:custom_data={DoubleWitness:79},minecraft:enchantments={"alexscaves:double_stab":1}]
+bot look -90 7
+wait 1.25
+bot attack minecraft:cow 1040.5 150 1046.5
+await-cmd 3 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:desolate_dagger]
+await-cmd 8 one-wear-with-two-late-hits$ && execute if data entity duelist Inventory[{Slot:0b,id:"alexscaves:desolate_dagger",components:{"minecraft:damage":1,"minecraft:custom_data":{DoubleWitness:79}}}] if entity @e[tag=double_target,nbt={Health:72f}] unless entity @e[type=alexscaves:desolate_dagger] run say one-wear-with-two-late-hits
+# Impending level two alone pays one normal hit, waits the slower released
+# schedule, then removes exactly six health from the same still-alive target.
+cmd summon minecraft:cow 1040.5 150 1037.5 {PersistenceRequired:1b,NoAI:1b,Tags:["impending_target"]}
+cmd attribute @e[tag=impending_target,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=impending_target,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=impending_target,limit=1] {Health:80f}
+cmd tp duelist 1038.5 150 1037.5 -90 7
+await 10 \[bot\] teleported to .*1038\.5.*1037\.5
+cmd item replace entity duelist hotbar.0 with alexscaves:desolate_dagger[minecraft:custom_data={ImpendingWitness:86},minecraft:enchantments={"alexscaves:impending_stab":2}]
+bot look -90 7
+wait 1.25
+bot attack minecraft:cow 1040.5 150 1037.5
+await-cmd 4 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:desolate_dagger]
+wait 1.55
+await-cmd 3 impending-waits-past-ordinary$ && execute if entity @e[tag=impending_target,nbt={Health:76f}] if entity @e[type=alexscaves:desolate_dagger] run say impending-waits-past-ordinary
+await-cmd 8 impending-level-two-hits-for-six$ && execute if entity @e[tag=impending_target,nbt={Health:70f}] unless entity @e[type=alexscaves:desolate_dagger] run say impending-level-two-hits-for-six
+# Stop while a real (paid) different blade is visibly waiting. Its old Forge
+# save methods have no combat state, so a cold world must not replay it.
+wait 1.25
+bot attack minecraft:cow 1040.5 150 1037.5
+await-cmd 3 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:desolate_dagger]
+cmd tick freeze
+await-cmd 3 cold-source-was-paid-but-not-stabbed$ && execute if entity @e[tag=impending_target,nbt={Health:66f}] if data entity duelist Inventory[{Slot:0b,id:"alexscaves:desolate_dagger",components:{"minecraft:damage":2,"minecraft:custom_data":{ImpendingWitness:86}}}] run say cold-source-was-paid-but-not-stabbed
+bot quit
+stop
+start
+cmd tick unfreeze
+botstart duelist
+await 25 \[bot\] joined as duelist
+await-cmd 35 ^Test passed$ && execute if loaded 1040 150 1037
+wait 3
+await-cmd 8 cold-does-not-replay-stab$ && execute if entity @e[tag=impending_target,nbt={Health:66f}] if data entity duelist Inventory[{Slot:0b,id:"alexscaves:desolate_dagger",components:{"minecraft:damage":2,"minecraft:custom_data":{ImpendingWitness:86}}}] unless entity @e[type=alexscaves:desolate_dagger] unless entity @e[type=minecraft:item_display,x=1037,y=150,z=1034,dx=7,dy=7,dz=7] run say cold-does-not-replay-stab
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
