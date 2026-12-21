@@ -172,8 +172,18 @@ client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
 # group's secondary. Check that its physical primary is now empty.
 client close_screen
 client-step 12 key_press {"mapping":"key.inventory","ticks":1}
-client-step 12 slot_click {"slot":9,"button":2,"mode":"swap"}
-client-step 12 slot_click {"slot":10,"button":3,"mode":"swap"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/9/properties/name","equals":"Home bag"}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Away bag"}
+client-step 12 slot_click {"slot":9,"button":0}
+client-step 12 slot_click {"slot":38,"button":0}
+client-step 12 slot_click {"slot":9,"button":0}
+client-step 12 slot_click {"slot":10,"button":0}
+client-step 12 slot_click {"slot":39,"button":0}
+client-step 12 slot_click {"slot":10,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/38/properties/name","equals":"Home bag"}
+client assert_result {"pointer":"/slots/39/properties/name","equals":"Away bag"}
 client close_screen
 client camera {"pos":[5.5,150,8.5],"yaw":0,"pitch":-82}
 client hotbar_select {"slot":3}

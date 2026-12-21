@@ -24,6 +24,10 @@ bot inventory-click 40 right
 bot inventory-click 42 left
 await-cmd 10 \bHELD_FUNDED$ && execute if data entity traveler Inventory[{Slot:4b,components:{"minecraft:custom_name":"Home bag","minecraft:custom_data":{Home:841}}}].components."minecraft:custom_data"."moddedmc:data" if data entity traveler Inventory[{Slot:6b,count:1,components:{"minecraft:custom_name":"Road key","minecraft:custom_data":{Trip:843}}}].components."minecraft:custom_data"."moddedmc:data" run say HELD_FUNDED
 bot inventory-click 42 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot expect inventory-within 10 slot 42 minecraft:air 0
+await 10 expect inventory ok slot 42 air 0
 bot inventory-click 41 right
 await-cmd 10 \bROAD_ENROLLED$ && execute if data entity traveler Inventory[{Slot:5b,components:{"minecraft:custom_name":"Road bag","minecraft:custom_data":{Away:842}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity traveler Inventory[{id:"sophisticatedcore:ender_linker"}] run say ROAD_ENROLLED
 bot hotbar 4
