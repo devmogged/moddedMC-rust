@@ -134,6 +134,12 @@ client hotbar_select {"slot":8}
 client-step 20 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/45/item","equals":"sophisticatedstorage:filter_upgrade"}
+client-step 16 slot_click {"slot":45,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:air"}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{HeldUpgrade:804}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{HeldCargo:803}}}]
+expect ^Test passed$
 client close_screen
 client assert_no_render_errors
 client disconnect

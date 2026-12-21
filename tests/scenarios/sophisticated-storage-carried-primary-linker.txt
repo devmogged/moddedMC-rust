@@ -106,6 +106,13 @@ bot hotbar 8
 bot use 1026 100 1028 north
 bot expect inventory-within 10 slot 0 minecraft:air 0
 await 10 expect inventory ok slot 0 air 0
+# Recover the exact paid Filter while the original Shulker is back in the world.
+bot expect inventory-within 10 slot 45 sophisticatedstorage:filter_upgrade 1
+await 12 expect inventory ok slot 45 (?:sophisticatedstorage:)?filter_upgrade 1
+bot inventory-click 45 shift-left
+await-cmd 12 ^Test passed$ && execute if data entity linker Inventory[{id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{HeldUpgrade:804}}}] if data entity linker Inventory[{Slot:6b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{HeldCargo:803}}}]
+bot expect inventory-within 10 slot 45 minecraft:air 0
+await 12 expect inventory ok slot 45 air 0
 bot inventory-close
 bot quit
 reject-log (?i)panicked|failed.*recovery|\[bot\] error:
