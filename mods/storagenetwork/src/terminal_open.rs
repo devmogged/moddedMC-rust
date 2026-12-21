@@ -1,6 +1,6 @@
 //! A physical catalogue queries registered neighbors from this mod's serial
 //! world tick. Borrow no packet pointers and recheck the same player and view.
-use crate::{Runtime, apply_action, craft, search, show_catalogue, within_reach};
+use crate::{Runtime, apply_action, craft, drawer, search, show_catalogue, within_reach};
 use moddedmc_api::{
     Player, Pos,
     abi::MAX_STACK_BYTES,
@@ -27,6 +27,7 @@ struct Request {
 
 enum Intent {
     Open,
+    Drawer(drawer::Deferred),
     Action {
         inventory: u64,
         tag: u64,
@@ -51,6 +52,15 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn open(player: &Player<'_>, world: World<'_>, site: Pos) -> Option<()> {
     enqueue(player, world, site, Intent::Open)
+}
+
+pub(crate) fn drawer(
+    player: &Player<'_>,
+    world: World<'_>,
+    site: Pos,
+    request: drawer::Deferred,
+) -> Option<()> {
+    enqueue(player, world, site, Intent::Drawer(request))
 }
 
 pub(crate) fn action(ctx: &Action<'_>, site: Pos, click: Option<&GhostClick<'_>>) -> Option<()> {
@@ -145,11 +155,12 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64) {
             if before.incarnation != request.incarnation || before.state != request.state {
                 return None;
             }
-            if crate::blocks::kind(api.content, request.state)?.0.id != "storagenetwork:inventory" {
-                return None;
-            }
+            let id = crate::blocks::kind(api.content, request.state)?.0.id;
             match &request.intent {
-                Intent::Open => {
+                Intent::Drawer(gesture) if id == drawer::ID => {
+                    gesture.run(api, world, request.site, actor)?;
+                }
+                Intent::Open if id == "storagenetwork:inventory" => {
                     if !show_catalogue(
                         &player,
                         world,
@@ -167,7 +178,7 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64) {
                     tag,
                     quick_move,
                     click,
-                } => {
+                } if id == "storagenetwork:inventory" => {
                     let (managed, kind) = craft::managed()?;
                     if !managed.is_open(world, kind, *inventory) {
                         return None;
@@ -194,6 +205,7 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64) {
                     });
                     apply_action(action, click, true);
                 }
+                _ => return None,
             }
             Some(())
         });
