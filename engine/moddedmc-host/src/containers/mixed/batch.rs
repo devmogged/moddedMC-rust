@@ -173,7 +173,7 @@ fn compare_pair(
                 server,
                 dimension,
                 std::slice::from_ref(right_checkpoint),
-                &ItemStack::EMPTY,
+                ItemStack::EMPTY,
                 NativeDelta::Batch(&right.1, require_empty),
                 content,
                 |first, first_storage| {
@@ -182,7 +182,7 @@ fn compare_pair(
                         server,
                         dimension,
                         std::slice::from_ref(left_checkpoint),
-                        &ItemStack::EMPTY,
+                        ItemStack::EMPTY,
                         NativeDelta::Batch(&left.1, require_empty),
                         first_storage,
                         |second, storage| {
