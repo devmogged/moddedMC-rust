@@ -178,7 +178,7 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 evidence = port_settings.scan(entry["jar"], expected=entry["sha256"])
                 proof = port_settings.provider.load(port) if isinstance(policy, dict) and "provider" in policy else None
                 chosen = port_settings.select(evidence, policy, proof=proof)
-                expected = port_settings.module(chosen)
+                expected = port_settings.module(chosen, startup_bindings=policy.get("startup_bindings"))
                 if "sections" in policy:
                     owners = sorted({section["owner"] for section in policy["sections"]})
                     row.update(owners=owners, source={k: evidence["owners"][k] for k in owners})

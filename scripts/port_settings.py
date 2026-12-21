@@ -5,13 +5,14 @@ import argparse
 import json
 import math
 import re
+import zipfile
 from collections import Counter
 from pathlib import Path
 
 import port_config_static
 import port_settings_probe
 import port_settings_provider as provider
-from port_items import Registrations, method_groups
+from port_items import Registrations, method_groups, nested_methods
 from port_jar import Release, changed_files, decode, safe_path, write_files
 
 OUTPUT = "src/release_settings.rs"
@@ -22,6 +23,7 @@ STRING = "Ljava/lang/String;"
 MAX_FORWARDED = 255 - 4
 CATNIP = "net/createmod/catnip/config/ConfigBase"
 CATNIP_BOOL = f"L{CATNIP}$ConfigBool;"
+CATNIP_INT = f"L{CATNIP}$ConfigInt;"
 
 
 def catnip_bools(methods, owner, writes):
@@ -55,6 +57,99 @@ def catnip_bools(methods, owner, writes):
                 continue
             values[field] = (operands[3][1], operands[2][1] == "1")
             break
+    return values
+
+
+def catnip_int_helper(jar):
+    """Prove the embedded min-only overload forwards unchanged operands to a real range."""
+    with zipfile.ZipFile(jar) as archive:
+        matches = [name for name in archive.namelist()
+                   if re.fullmatch(r"META-INF/jarjar/ponder-[A-Za-z0-9.+_-]+\.jar", name)]
+    if len(matches) != 1:
+        raise ValueError("expected one embedded Catnip provider")
+    member = matches[0]
+    methods = nested_methods(jar, member, CATNIP)
+    numeric = f"(III{STRING}[{STRING}){CATNIP_INT}"
+    direct, lower = (methods.get((CATNIP, "i", desc), [])
+                     for desc in (numeric, f"(II{STRING}[{STRING}){CATNIP_INT}"))
+    owner = CATNIP + "$ConfigInt"
+    init = f"(L{CATNIP};{STRING}III[{STRING})V"
+    if direct != [
+        ("INSTANCE",), ("NEW", owner), ("DUP",), ("LOAD", "0"), ("LOAD", "4"),
+        ("LOAD", "1"), ("LOAD", "2"), ("LOAD", "3"), ("LOAD", "5"),
+        ("INVOKESPECIAL", owner, "<init>", init), ("ARETURN",),
+    ] or lower != [
+        ("INSTANCE",), ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "2"), ("INT", "2147483647"),
+        ("LOAD", "3"), ("LOAD", "4"), ("INVOKEVIRTUAL", CATNIP, "i", numeric), ("ARETURN",),
+    ]:
+        raise ValueError("unproved Catnip integer bounds or operand forwarding")
+    options = nested_methods(jar, member, owner)
+    definition = options.get((owner, "<init>", init), [])
+    if len(definition) != 12 or len(definition[8]) != 7:
+        raise ValueError("unproved Catnip range definition")
+    leaf = definition[8][5]
+    builder = "net/neoforged/neoforge/common/ModConfigSpec$Builder"
+    descriptor = f"({STRING}IIIL{builder};)Lnet/neoforged/neoforge/common/ModConfigSpec$IntValue;"
+    delegate = f"(L{CATNIP};{STRING}L{CATNIP}$IValueProvider;[{STRING})V"
+    if definition != [
+        ("INSTANCE",), ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "2"), ("LOAD", "2"),
+        ("LOAD", "3"), ("LOAD", "4"), ("LOAD", "5"),
+        ("LAMBDA", "apply", f"({STRING}III)L{CATNIP}$IValueProvider;", "STATIC", owner, leaf, descriptor),
+        ("LOAD", "6"), ("INVOKESPECIAL", CATNIP + "$CValue", "<init>", delegate), ("RETURN",),
+    ] or options.get((owner, leaf, descriptor)) != [
+        ("STATIC",), ("LOAD", "4"), ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "2"), ("LOAD", "3"),
+        ("INVOKEVIRTUAL", builder, "defineInRange", f"({STRING}III)Lnet/neoforged/neoforge/common/ModConfigSpec$IntValue;"),
+        ("ARETURN",),
+    ]:
+        raise ValueError("Catnip config meaning is no longer a direct integer range")
+
+
+def catnip_ints(methods, owner, writes):
+    section = methods.get((owner, "getName", f"(){STRING}"), [])
+    if (len(section) != 3 or len(section[1]) != 2 or section != [
+        ("INSTANCE",), ("STRING", section[1][1]), ("ARETURN",)
+    ] or not port_config_static.ID.fullmatch(section[1][1])):
+        return {}
+    code, fields = constructor(methods, owner, "()V")
+    if (code[1:3] != [("LOAD", "0"), ("INVOKESPECIAL", CATNIP, "<init>", "()V")]
+            or any(name == "<init>" and desc != "()V" or name == "i"
+                   for declaring, name, desc in methods if declaring == owner)):
+        return {}
+    values = {}
+    for i, op in enumerate(code):
+        if op[:2] != ("PUTFIELD", owner) or op[3] != CATNIP_INT or i < 9:
+            continue
+        field = op[2]
+        if fields.get(field) != CATNIP_INT or writes[(field, CATNIP_INT)] != 1:
+            continue
+        for argc in (2, 3):
+            sig = "(" + "I" * argc + f"{STRING}[{STRING}){CATNIP_INT}"
+            if code[i-1] != ("INVOKEVIRTUAL", owner, "i", sig):
+                continue
+            for count in range(17):
+                start = i - (6 + argc + 4 * count)
+                if start < 3:
+                    break
+                operands = code[start:i-1]
+                offset = 2 + argc
+                if (operands[:2] != [("LOAD", "0"), ("LOAD", "0")]
+                        or any(token[0] != "INT" for token in operands[2:offset])
+                        or operands[offset][0] != "STRING"
+                        or operands[offset+1:offset+3] != [("INT", str(count)), ("ARRAY", "java/lang/String")]
+                        or any(operands[offset+3+4*n:offset+5+4*n] != [("DUP",), ("INT", str(n))]
+                               or (operands[offset+5+4*n][0] not in ("TEXT", "STRING")
+                                   and not (operands[offset+5+4*n][:2] == ("GETSTATIC", owner + "$Comments")
+                                            and operands[offset+5+4*n][-1] == STRING))
+                               or operands[offset+6+4*n] != ("AASTORE",) for n in range(count))):
+                    continue
+                key = operands[offset][1]
+                default, low, *high = [int(token[1]) for token in operands[2:offset]]
+                high = high[0] if high else 2147483647  # verified embedded overload
+                if not (port_config_static.ID.fullmatch(key) and low <= default <= high):
+                    raise ValueError("invalid Catnip integer default or bounds")
+                values[field] = dict(key=key, operand=default, bounds=[low, high], path=[section[1][1], key],
+                                     builder=f"ConfigBase.i/{argc}", spec=CATNIP, signature="INSTANCE:" + CATNIP_INT)
+                break
     return values
 
 
@@ -454,7 +549,7 @@ def scan(jar, expected=None, *, source_facades=False):
     reg = Registrations()
     reg.markers = tuple((spec + suffix).encode() for spec in SPECS
                         for suffix in ("$Builder", "$IntValue;", "$BooleanValue;", "$DoubleValue;", "$ConfigValue;")) + (
-                            CATNIP_BOOL.encode(),)
+                            CATNIP_BOOL.encode(), CATNIP_INT.encode())
 
     def visit(kind, name, raw):
         if kind != "class":
@@ -499,6 +594,7 @@ def scan(jar, expected=None, *, source_facades=False):
             raise ValueError(f"{owner}: ambiguous builder and annotated settings")
         owners[owner] = config
     port_config_static.attach(owners, jar, release.sha256, reg, methods, definition)
+    catnip_ranges = None
     for declaring, name, desc in methods:
         if name != "<init>" or desc != "()V" or declaring in owners:
             continue
@@ -506,8 +602,21 @@ def scan(jar, expected=None, *, source_facades=False):
             literals = catnip_bools(methods, declaring, writes)
         except ValueError:
             continue
-        if literals:
-            owners[declaring] = dict(descriptor=desc, review={}, catnip_bools=literals)
+        integers, review = {}, None
+        try:
+            integers = catnip_ints(methods, declaring, writes)
+        except ValueError as error:
+            review = str(error)
+        if integers and catnip_ranges is None:
+            try:
+                catnip_int_helper(jar)
+                catnip_ranges = True
+            except ValueError as error:
+                catnip_ranges = str(error)
+        if literals or integers:
+            owners[declaring] = dict(descriptor=desc, review={}, catnip_bools=literals,
+                                     startup_scalars=integers if catnip_ranges is True else {},
+                                     startup_review=review or (catnip_ranges if isinstance(catnip_ranges, str) else None))
     blockstates = sorted(f"{m[1]}:{m[2]}" for kind, path in release.hashes
                          if kind == "assets" and (m := re.fullmatch(r"assets/([^/]+)/blockstates/(.+)\.json", path)))
     report = dict(sha256=release.sha256, owners=owners, blockstates=blockstates)
@@ -586,6 +695,11 @@ def select_forwarded(row, child, schema):
 def select(report, policy, *, proof=None):
     import port_config_fields
 
+    if isinstance(policy, dict) and "startup_bindings" in policy:
+        chosen = select(report, {k: v for k, v in policy.items() if k != "startup_bindings"}, proof=proof)
+        startup_fields(chosen, policy["startup_bindings"])
+        return chosen
+
     # A native package can consume settings from independent upstream config
     # classes. Each part keeps its own constructor/field verifier; never flatten
     # two different owners onto one Rust key.
@@ -621,7 +735,7 @@ def select(report, policy, *, proof=None):
     owner = policy["owner"]
     row = builder(owner)
     chosen = {}
-    if "catnip_bools" in row:
+    if "catnip_bools" in row and "catnip_bools" in policy:
         if set(policy) != {"owner", "catnip_bools"} or not policy["catnip_bools"]:
             raise ValueError(f"{owner}: select exact Catnip field and key pairs")
         keys = [key for key, _ in row["catnip_bools"].values()]
@@ -728,7 +842,85 @@ def check_update(before, after):
             raise ValueError(f"review saved data before reducing {name}")
 
 
-def module(chosen):
+def rust_setting(field):
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", field).upper()
+
+
+def startup_fields(chosen, bindings):
+    """Validate field names, scalar conversions and finite tier-array order."""
+    reserved = set("as async await become box break const continue crate do dyn else enum extern false final fn "
+                   "for gen if impl in let loop macro match mod move mut override priv pub ref return self "
+                   "static struct super trait true try type typeof union unsafe unsized use virtual where "
+                   "while yield".split())
+    if not isinstance(bindings, dict) or not 1 <= len(bindings) <= 256:
+        raise ValueError("expected a bounded nonempty startup binding map")
+    selected, seen = {}, set()
+    for name, row in bindings.items():
+        if (not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", name) or name in reserved
+                or not isinstance(row, dict) or not {"type", "source"} <= row.keys()
+                or row.keys() - {"type", "source", "optional"}
+                or type(row.get("optional", False)) is not bool):
+            raise ValueError(f"invalid native startup field {name}")
+        sources = row["source"]
+        scalar = isinstance(sources, str)
+        if scalar:
+            sources = [sources]
+        if (not isinstance(sources, list) or not 1 <= len(sources) <= 16
+                or any(not isinstance(s, str) for s in sources)
+                or len(set(sources)) != len(sources) or seen.intersection(sources)):
+            raise ValueError(f"{name}: expected unique, ordered startup settings")
+        native = row["type"]
+        if not isinstance(native, str):
+            raise ValueError(f"{name}: expected a native numeric or boolean type")
+        kinds = set()
+        for source in sources:
+            if not (evidence := chosen.get(source)) or evidence.get("startup_reader") != "toml":
+                raise ValueError(f"{name}: not a selected TOML startup scalar: {source}")
+            kind, = evidence["types"]
+            kinds.add(kind)
+            low, high = evidence.get("bounds", (0, 0))
+            if not (kind == native or (kind, native) in {("i32", "i64"), ("f64", "i32")}
+                    or (kind == "i32" and native in ("u16", "u32", "usize") and 0 <= low <= high <= LIMITS[native])
+                    or (kind, native) == ("f64", "f32") and 0 <= low
+                    and evidence["defaults"][0] <= 3.4028234663852886e38):
+                raise ValueError(f"{name}: unreviewed conversion from {kind} to {native}")
+        if len(kinds) != 1:
+            raise ValueError(f"{name}: interleaved release scalar types")
+        seen.update(sources)
+        selected[name] = (sources, next(iter(kinds)), native, scalar, row.get("optional", False))
+    return selected
+
+
+def binding_module(chosen, bindings):
+    fields = startup_fields(chosen, bindings)
+    lines = ["", "#[derive(Clone, Copy, Debug, PartialEq)]", "pub(crate) struct StartupSettings {"]
+    for name, (sources, _, native, scalar, optional) in fields.items():
+        if optional:
+            lines.append("    #[allow(dead_code)] // Optional release integration.")
+        ty = native if scalar else f"[{native}; {len(sources)}]"
+        lines.append(f"    pub(crate) {name}: {ty},")
+    lines.extend(["}", "", "impl StartupSettings {", "    pub(crate) const DEFAULT: Self = Self {"])
+    for is_default in (True, False):
+        indent = "        " if is_default else "            "
+        for name, (sources, kind, native, scalar, _) in fields.items():
+            values = []
+            for source in sources:
+                value = rust_setting(source) + (".default" if is_default else ".or_default(root)")
+                if (kind, native) == ("f64", "f32") and not is_default:
+                    value += ".min(f64::from(f32::MAX))"
+                if kind != native:
+                    value += f" as {native}"
+                values.append(value)
+            if scalar:
+                lines.append(f"{indent}{name}: {values[0]},")
+            else:
+                lines.extend([f"{indent}{name}: [", *(f"{indent}    {value}," for value in values), f"{indent}],"])
+        if is_default:
+            lines.extend(["    };", "", "    pub(crate) fn read(root: &toml::Table) -> Self {", "        Self {"])
+    return [*lines, "        }", "    }", "}"]
+
+
+def module(chosen, *, startup_bindings=None):
     lines = ["// Generated by scripts/port_settings.py from reviewed release defaults."]
     if any(row.get("startup_reader") for row in chosen.values()):
         lines.extend(("", "pub(crate) use moddedmc_startup_settings::StartupScalar;", ""))
@@ -747,7 +939,7 @@ def module(chosen):
     names = set()
     previous = None
     for field, row in sorted(chosen.items(), key=lambda pair: (pair[1]["group"] or "", pair[0])):
-        name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", field).upper()
+        name = rust_setting(field)
         emitted = {name, name + "_MIN", name + "_MAX"} if "bounds" in row and not row.get("startup") else {name}
         if not re.fullmatch(r"[A-Z][A-Z0-9_]*", name) or emitted & names:
             raise ValueError(f"invalid or ambiguous settings identifier {field}")
@@ -784,6 +976,8 @@ def module(chosen):
             low, high = row["bounds"]
             lines.extend((f"pub(crate) const {name}_MIN: {kind} = {low};",
                           f"pub(crate) const {name}_MAX: {kind} = {high};"))
+    if startup_bindings is not None:
+        lines.extend(binding_module(chosen, startup_bindings))
     return ("\n".join(lines) + "\n").encode()
 
 
@@ -823,7 +1017,7 @@ def main():
         elif isinstance(policy, dict) and "provider" in policy:
             proof = provider.load(args.port)
         chosen = select(report, policy, proof=proof)
-        outputs[args.port / OUTPUT] = module(chosen)
+        outputs[args.port / OUTPUT] = module(chosen, startup_bindings=policy.get("startup_bindings"))
         changes = changed_files(outputs, {}, args.write)
         if args.write:
             write_files(changes)

@@ -845,7 +845,10 @@ class ReadRegistrations {
                     && !method.flags().has(java.lang.reflect.AccessFlag.STATIC)
                     && !method.flags().has(java.lang.reflect.AccessFlag.BRIDGE))
                 emitGoal(new StringBuilder(owner).append("\t<private>\t").append(name).append(type));
-            if (settings && !name.equals("<init>") && !(method.flags().has(java.lang.reflect.AccessFlag.STATIC)
+            boolean catnipSection = name.equals("getName") && type.equals("()Ljava/lang/String;")
+                    && model.superclass().map(parent -> parent.asInternalName()
+                        .equals("net/createmod/catnip/config/ConfigBase")).orElse(false);
+            if (settings && !name.equals("<init>") && !catnipSection && !(method.flags().has(java.lang.reflect.AccessFlag.STATIC)
                     && (type.contains("$Builder;Ljava/lang/String;Ljava/lang/String;")
                     || (stringLists && type.equals("()Ljava/util/List;"))))) continue;
             tableMethod(owner, method, name, type, settings, intArrays, settings || typedTests);
