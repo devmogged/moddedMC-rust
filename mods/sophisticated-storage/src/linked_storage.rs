@@ -698,6 +698,9 @@ pub(crate) fn remove_shulker_member(
         // Older orphaned shells remain removable without making a second bank.
         return BreakDecision::Pass;
     };
+    if mode != 1 && block_drops_enabled(event.world) == Some(false) {
+        return settle_shulker_drops(event.world, event.position, cell, &[], None);
+    }
     let Some(drop) = crate::shulkers::portable(storage, &cell.nbt, cell.state) else {
         return BreakDecision::Denied;
     };
@@ -715,9 +718,7 @@ pub(crate) fn destroy_shulker_member(
     };
     // The event's drop flag represents the native break flags. The world
     // gamerule independently disables block drops, as in native split output.
-    let rule = mobs::require()
-        .ok()
-        .and_then(|mobs| mobs.boolean_gamerule(event.world, "minecraft:block_drops"));
+    let rule = block_drops_enabled(event.world);
     if !event.drop_items || rule == Some(false) {
         return settle_shulker_drops(event.world, event.position, cell, &[], None);
     }
@@ -760,6 +761,12 @@ pub(crate) fn destroy_shulker_member(
         &drops,
         paid.then_some(bank),
     )
+}
+
+fn block_drops_enabled(world: World<'_>) -> Option<bool> {
+    mobs::require()
+        .ok()?
+        .boolean_gamerule(world, "minecraft:block_drops")
 }
 
 fn shulker_pickup_bank(

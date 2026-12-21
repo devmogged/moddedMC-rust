@@ -118,6 +118,7 @@ bot expect inventory-within 10 slot 1 minecraft:air 0
 bot inventory-close
 # The original also returns a linked shell on Creative destruction, even when
 # its physical inventory is empty. This is not a second copy of its bank.
+cmd gamerule minecraft:block_drops false
 cmd gamemode creative mover
 bot dig start 1035 100 1028 north
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1035.5,y=100.5,z=1028.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1}}]
@@ -127,6 +128,13 @@ await-cmd 12 ^Test passed$ && execute if block 1035 100 1028 minecraft:air if da
 bot hotbar 0
 bot place 1035 99 1028 up
 await-cmd 12 ^Test passed$ && execute if data block 1035 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:4L}} unless data block 1035 100 1028 Items[0] unless data entity mover Inventory[{id:"sophisticatedstorage:iron_shulker_box"}]
+# With the same gamerule off an actual Survival break gives no physical shell.
+bot hotbar 7
+bot dig start 1035 100 1028 north
+wait 3
+bot dig finish
+await-cmd 12 \bSURVIVAL_SHULKER_NOT_PAID$ && execute if block 1035 100 1028 minecraft:air unless entity @e[type=minecraft:item,x=1035.5,y=100.5,z=1028.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box"}}] run say SURVIVAL_SHULKER_NOT_PAID
+cmd gamerule minecraft:block_drops true
 bot quit
 reject-log (?i)panicked|failed.*recovery|\[bot\] error:
 stop
