@@ -77,7 +77,6 @@ cmd execute if data block -1 100 -2 Items[{Slot:0b,id:"minecraft:emerald",count:
 expect ^Test passed$
 cmd item replace block -1 100 -2 container.0 with minecraft:emerald[minecraft:custom_data={RemoteExport:4450}] 1
 cmd setblock 0 101 -1 minecraft:redstone_block
-cmd setblock -1 101 -1 minecraft:redstone_block
 tick 105
 cmd execute if data block -1 100 -2 Items[{Slot:0b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{RemoteExport:4450}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"},amount:4L}] if data block 0 100 -2 Items[{Slot:0b,id:"minecraft:emerald",count:7}] unless data block 0 100 -2 Items[{Slot:1b}] in minecraft:the_nether if data block 2 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PaidImport:4450}}},amount:5L}] unless data block 2 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"}}] if data block -1 100 0 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]
 expect ^Test passed$
