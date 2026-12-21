@@ -136,7 +136,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:actor_projectile_contact](#actor-projectile-contacts-moddedmcactor_projectile_contact-v1) | v1 | `block`, `entity`, `sweep` |
 | [moddedmc:actor_rider_transaction](#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
-| [moddedmc:admitted_cell_placement](#explicit-admitted-cell-placement-moddedmcadmitted_cell_placement) | v1, v2 | `remove_archived` |
+| [moddedmc:admitted_cell_placement](#explicit-admitted-cell-placement-moddedmcadmitted_cell_placement) | v1, v2, v3 | `place_plain` |
 | [moddedmc:anvil_recipes](#anvil-recipes-moddedmcanvil_recipes-v1) | v1 | `register` |
 | [moddedmc:anvil_rules](#anvil-rules-moddedmcanvil_rules) | v1 | `repair_material`, `prevent_wear` |
 | [moddedmc:archive_bucket](#funded-vanilla-bucket-cells-moddedmcarchive_bucket-v1) | v1 | `compare` |
@@ -1597,6 +1597,18 @@ cell. The server checks player reach, build limits, protection, state, block
 entity incarnation and NBT. Each cell returns to air or its water source.
 The mod accounts for returned stacks. No world drops are produced.
 Archive-free removal still refuses protected cells.
+
+V3 adds `multi_entity_cas::require_plain_placement()?.place(...)` for a
+single plain vanilla destination. Supply loaded before and exact after
+states and a native face hint. Normal native player admission and block
+item planning must produce that exact one-cell plan. The result must be a
+dry vanilla full cube with no block entity; fluids, slabs, protected or
+nonreplaceable cells, and different native results are refused. In Survival
+the matching block item is paid exactly once from main inventory and any
+guard is a separate unchanged hotbar item. In Creative the unchanged
+hotbar guard is required and no payment is taken. Native collision and
+world-border checks hold through settlement. This is not an arbitrary
+block-state writer and does not re-invoke the player click observer.
 
 The Rust SDK exposes them through `moddedmc_api::content`, `moddedmc_api::items`, `moddedmc_api::stacks`, `moddedmc_api::interaction`, `moddedmc_api::effects`, `moddedmc_api::mobs` and `moddedmc_api::mob_ai`. See `mods/create` for registration, placement, loading saved NBT and processing batches, and `mods/saints-dragons` for mob types.
 
