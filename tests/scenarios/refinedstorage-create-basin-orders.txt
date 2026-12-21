@@ -48,13 +48,16 @@ cmd tp tester 2.5 150 3.5 180 30
 await-cmd 12 \bRS_BASIN_ORDER_COLD$ && execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"create:wheat_flour"},amount:1L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] if data block 2 150 0 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 2 150 0 InputItems.Items[0] if data block 2 150 0 {BasinOrderMarker:73} run say RS_BASIN_ORDER_COLD
 cmd item replace entity tester hotbar.0 with minecraft:bucket
 bot hotbar 0
-bot use 2 150 0 south main 0.5 0.75 1.0
+# Hit the wall below the recipe filter plate, not the centered value box.
+bot use 2 150 0 south main 0.2 0.4 1.0
 await-cmd 15 \bRS_BASIN_WATER_RETURNED$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] run say RS_BASIN_WATER_RETURNED
 await-cmd 12 \bRS_BASIN_BOTH_ACTUAL_INGREDIENTS$ && execute if data block 2 150 0 InputItems.Items[{id:"create:wheat_flour",count:1}] if data block 2 150 0 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 2 150 0 InputTanks[1].TankContent.Fluid unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{id:"create:dough"},amount:1L}] if data block 2 150 0 {BasinOrderMarker:73} run say RS_BASIN_BOTH_ACTUAL_INGREDIENTS
 cmd setblock 2 152 0 create:mechanical_mixer
 cmd setblock 1 151 0 create:creative_motor[facing=up]
 cmd setblock 1 152 0 create:cogwheel[axis=y,waterlogged=false]
+wait 1
 cmd kinetics 1 151 0 64
+await 8 create:creative_motor.*Speed=64
 await-cmd 25 \bRS_MIXER_MADE_DOUGH$ && execute if data block 2 150 0 OutputItems.Items[{id:"create:dough",count:1}] unless data block 2 150 0 InputItems.Items[0] unless data block 2 150 0 InputTanks[0].TankContent.Fluid run say RS_MIXER_MADE_DOUGH
 cmd setblock 1 150 1 refinedstorage:cable
 cmd setblock 2 150 1 refinedstorage:importer[facing=north]

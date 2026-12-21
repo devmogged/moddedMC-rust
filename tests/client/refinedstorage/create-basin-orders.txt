@@ -38,8 +38,8 @@ client-step 10 use {"ticks":1}
 cmd execute if data block 1 150 0 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}]
 expect ^Test passed$
 client-step 10 use {"ticks":1}
-client read_screen
-client assert_result {"pointer":"/slots/0/item","equals":"create:dough"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"create:dough"}
 client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
 client-step 5 close_screen
 tick 50
@@ -55,7 +55,8 @@ expect ^Test passed$
 client camera {"pos":[2.5,150,3.5],"yaw":180,"pitch":22}
 cmd item replace entity TestClient hotbar.0 with minecraft:bucket
 client hotbar_select {"slot":0}
-client look_at {"pos":[2.5,150.75,0.5]}
+# Off-centre on the Basin wall, clear of the recipe filter value box.
+client look_at {"pos":[2.18,150.37,0.97]}
 client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
 client-step 10 use {"ticks":1}
 tick 50
@@ -79,8 +80,8 @@ client hotbar_select {"slot":8}
 client look_at {"pos":[-0.5,150.5,1.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[-1,150,1]}
 client-step 10 use {"ticks":1}
-client read_screen
-client assert_result {"pointer":"/slots/0/item","equals":"create:dough"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"create:dough"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
 client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 client-step 5 close_screen
