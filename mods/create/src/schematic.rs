@@ -1,4 +1,5 @@
 //! Ordinary Survival schematic capture and placement using the existing native world and inventory APIs.
+pub(crate) mod cannon;
 mod deployment;
 mod quill;
 mod template;
