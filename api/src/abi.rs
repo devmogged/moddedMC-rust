@@ -1236,6 +1236,7 @@ pub type InventoryArchiveSplitClickFn = unsafe extern "C" fn(
 pub type InventoryArchiveSplitEmitFn =
     unsafe extern "C" fn(*mut c_void, Str, Str, Str, Str) -> bool;
 
+/// Publishes one paid singleton from an owned ordinary-inventory stack split.
 #[repr(C)]
 pub struct StackInteractionsV6 {
     pub v5: StackInteractionsV5,
