@@ -784,6 +784,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::PLACED_CONSUMABLE, 2) => {
             ptr::from_ref(&crate::interaction::PLACED_CONSUMABLE_V2).cast()
         }
+        (abi::PLACED_CONSUMABLE, 3) => {
+            ptr::from_ref(&crate::interaction::PLACED_CONSUMABLE_V3).cast()
+        }
         (abi::STUCK_MOVEMENT, 1) => ptr::from_ref(&crate::content::STUCK_MOVEMENT).cast(),
         (abi::PLAYER_EXPERIENCE, 1) => ptr::from_ref(&crate::interaction::PLAYER_EXPERIENCE).cast(),
         (abi::WORLD, 1) => ptr::from_ref(&WORLD).cast(),

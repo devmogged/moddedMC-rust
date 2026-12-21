@@ -18,8 +18,9 @@ use crate::{
     processing_recipes::item_id,
 };
 
+mod vanilla;
+
 pub(crate) const ID: &str = "create:mechanical_arm";
-const RANGE: i32 = 5;
 const UP: u8 = 1;
 const LAZY_TICKS: u64 = 10;
 const SETTINGS: &str = "CreateArm";
@@ -98,12 +99,14 @@ pub(crate) enum PointType {
     Belt,
     BlazeBurner,
     Chute,
+    Composter,
     Crafter,
     CrushingWheels,
     Deployer,
     Depot,
     Funnel,
     Millstone,
+    RespawnAnchor,
     Addon(String),
 }
 
@@ -114,12 +117,14 @@ impl From<PointType> for String {
             PointType::Belt => "belt",
             PointType::BlazeBurner => "blaze_burner",
             PointType::Chute => "chute",
+            PointType::Composter => "composter",
             PointType::Crafter => "crafter",
             PointType::CrushingWheels => "crushing_wheels",
             PointType::Deployer => "deployer",
             PointType::Depot => "depot",
             PointType::Funnel => "funnel",
             PointType::Millstone => "millstone",
+            PointType::RespawnAnchor => "respawn_anchor",
             PointType::Addon(name) => return name,
         }
         .to_owned()
@@ -135,12 +140,14 @@ impl TryFrom<String> for PointType {
             "belt" => Self::Belt,
             "blaze_burner" => Self::BlazeBurner,
             "chute" => Self::Chute,
+            "composter" => Self::Composter,
             "crafter" => Self::Crafter,
             "crushing_wheels" => Self::CrushingWheels,
             "deployer" => Self::Deployer,
             "depot" => Self::Depot,
             "funnel" => Self::Funnel,
             "millstone" => Self::Millstone,
+            "respawn_anchor" => Self::RespawnAnchor,
             _ if name
                 .split_once(':')
                 .is_some_and(|(namespace, path)| !namespace.is_empty() && !path.is_empty()) =>
@@ -155,6 +162,12 @@ impl TryFrom<String> for PointType {
 impl PointType {
     fn at(world: World<'_>, states: &StateIds, pos: Pos) -> Option<Self> {
         let state = crate::belt_tunnel::read(world, pos);
+        if let Some(point) = vanilla::at(state) {
+            return Some(match point {
+                vanilla::Endpoint::Composter => Self::Composter,
+                vanilla::Endpoint::Anchor => Self::RespawnAnchor,
+            });
+        }
         if crate::blaze_burner::is_burner(state) {
             return Some(Self::BlazeBurner);
         }
@@ -194,6 +207,7 @@ impl PointType {
                 | Self::Crafter
                 | Self::CrushingWheels
                 | Self::BlazeBurner
+                | Self::RespawnAnchor
                 | Self::Addon(_)
         )
     }
@@ -225,6 +239,18 @@ impl PointType {
                     .unwrap_or((0, None));
             }
             return crate::addon_arm::insert(world, pos, name, item, simulate).unwrap_or((0, None));
+        }
+        if *self == Self::Composter {
+            return (
+                vanilla::put_compost(world, pos, item, simulate).unwrap_or(0),
+                None,
+            );
+        }
+        if *self == Self::RespawnAnchor {
+            return (
+                vanilla::charge(world, pos, item, simulate).unwrap_or(0),
+                None,
+            );
         }
         if *self == Self::BlazeBurner {
             return crate::blaze_burner::insert_from_arm(
@@ -260,12 +286,14 @@ pub(crate) struct Selection {
 impl Selection {
     fn target(&self, anchor: Pos) -> Option<Pos> {
         let [x, y, z] = self.pos;
-        (i64::from(x)
-            .pow(2)
-            .saturating_add(i64::from(y).pow(2))
-            .saturating_add(i64::from(z).pow(2))
-            < i64::from(RANGE * RANGE))
-        .then(|| offset(anchor, self.pos))
+        if !in_range(self.pos, crate::server_settings::mechanical_arm_range()) {
+            return None;
+        }
+        Some(Pos {
+            x: anchor.x.checked_add(x)?,
+            y: anchor.y.checked_add(y)?,
+            z: anchor.z.checked_add(z)?,
+        })
     }
 
     fn position(&self) -> Pos {
@@ -280,7 +308,17 @@ struct Setup {
     points: Vec<Selection>,
 }
 
-const MAX_POINTS: usize = (RANGE * 2 + 1).pow(3) as usize;
+fn in_range([x, y, z]: [i32; 3], range: i32) -> bool {
+    i64::from(x)
+        .pow(2)
+        .saturating_add(i64::from(y).pow(2))
+        .saturating_add(i64::from(z).pow(2))
+        < i64::from(range).pow(2)
+}
+
+// Keep settings-backed reach separate from the serialized point-count budget.
+const MAX_POINTS: usize =
+    (crate::release_settings::MECHANICAL_ARM_RANGE.default * 2 + 1).pow(3) as usize;
 
 fn load_setup(item: &Value, dimension: &str) -> Setup {
     filtering::settings(item, SETTINGS)
@@ -336,9 +374,11 @@ fn edit_point(
 }
 
 pub(crate) fn pre_use(context: &UseOnBlock<'_>) -> Option<UseResult> {
-    (context.item == ID
-        && addon_name(crate::belt_tunnel::read(context.world, context.position)).is_some())
-    .then_some(UseResult::SkipBlockUse)
+    if context.item != ID {
+        return None;
+    }
+    let state = crate::belt_tunnel::read(context.world, context.position);
+    (vanilla::at(state).is_some() || addon_name(state).is_some()).then_some(UseResult::SkipBlockUse)
 }
 
 pub(crate) fn select_custom(
@@ -734,6 +774,9 @@ fn extract(
     simulate: bool,
     expected: Option<&Value>,
 ) -> Option<Value> {
+    if *kind == PointType::Composter {
+        return vanilla::take_compost(world, pos, amount, simulate, expected);
+    }
     if let PointType::Addon(name) = kind {
         let state = crate::belt_tunnel::read(world, pos);
         return if crate::addon_arm_io::name(state) == Some(name.as_str()) {
@@ -834,5 +877,36 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics,
             let center = [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) + 0.5);
             stacks.spawn(world, center, [0.0; 3], &bytes);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn released_arm_range_is_a_strict_three_dimensional_distance() {
+        let config = crate::release_settings::StartupSettings::read(
+            &"[logistics]\nmechanicalArmRange = 8".parse().unwrap(),
+        );
+        let default = crate::release_settings::StartupSettings::DEFAULT.mechanical_arm_range;
+        assert_eq!(default, 5);
+        assert_eq!(config.mechanical_arm_range, 8);
+        assert!(in_range([4, 0, 0], default));
+        assert!(!in_range([5, 0, 0], default));
+        assert!(!in_range([3, 4, 0], default));
+        assert!(in_range([6, 0, 0], config.mechanical_arm_range));
+        assert!(!in_range([8, 0, 0], config.mechanical_arm_range));
+        assert!(!in_range([i32::MIN, i32::MAX, 1024], i32::MAX));
+    }
+
+    #[test]
+    fn vanilla_composting_is_bidirectional_but_an_anchor_is_not_an_input() {
+        let composter = PointType::try_from("composter".to_owned()).unwrap();
+        let anchor = PointType::try_from("respawn_anchor".to_owned()).unwrap();
+        assert!(composter.can_take());
+        assert!(!anchor.can_take());
+        assert_eq!(String::from(composter), "composter");
+        assert_eq!(String::from(anchor), "respawn_anchor");
     }
 }
