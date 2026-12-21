@@ -1,7 +1,7 @@
 //! Managed results backed by content entities or one player's exact save image.
 
 use super::{
-    Arc, EntityBase, EntityRef, Image, Player, TransferEdit, World, WorldRef, abi,
+    Arc, Edit, EntityBase, EntityRef, Image, ItemStack, Player, TransferEdit, World, WorldRef, abi,
     apply_archive_slot_edits, menu_checkpoint, menu_checkpoint::transfer::block, parse_edits,
     parse_stack, player_drop, prepare, projected_player_checkpoint, same, saved_data,
     sync_slot_edits,
@@ -66,6 +66,65 @@ fn cells_belong_to(owner: &str, cells: &[block::ContentEntitySettlement]) -> boo
         .all(|cell| crate::content::block_owner(cell.expected.state.to_block()) == Some(owner))
 }
 
+struct MenuInputs<'a> {
+    slots: Vec<Edit>,
+    cells: Vec<block::ContentEntitySettlement>,
+    expected: ItemStack,
+    replacement: ItemStack,
+    archive: Option<&'a abi::OutputArchiveEdit>,
+    drops: &'a [abi::Str],
+}
+
+unsafe fn decode_menu_inputs(edit: &abi::MenuCellEdit, mode: Mode) -> Option<MenuInputs<'_>> {
+    // SAFETY: the caller lends bounded initialized arrays and an optional archive.
+    let (slots, cells, archive, drops) = unsafe {
+        (
+            std::slice::from_raw_parts(edit.slots, edit.slot_count),
+            if edit.cell_count == 0 {
+                &[][..]
+            } else {
+                std::slice::from_raw_parts(edit.cells, edit.cell_count)
+            },
+            edit.archive.as_ref(),
+            if edit.drop_count == 0 {
+                &[][..]
+            } else {
+                std::slice::from_raw_parts(edit.drops, edit.drop_count)
+            },
+        )
+    };
+    let slots = parse_edits(slots, mode != Mode::Overflow)?;
+    let cells = cells
+        .iter()
+        .map(block::decode_participant)
+        .collect::<Option<_>>()?;
+    let expected = parse_stack(edit.cursor.expected)?;
+    let replacement = parse_stack(edit.cursor.replacement)?;
+    if !slots
+        .iter()
+        .any(|slot| slot.slot == usize::from(edit.selected))
+        || (!replacement.is_empty() && replacement.item_count > replacement.get_max_stack_size())
+    {
+        return None;
+    }
+    if mode == Mode::Overflow
+        && same(&expected, &replacement)
+        && slots
+            .iter()
+            .all(|slot| same(&slot.expected, &slot.replacement))
+    {
+        return None;
+    }
+    Some(MenuInputs {
+        slots,
+        cells,
+        expected,
+        replacement,
+        archive,
+        drops,
+    })
+}
+
 unsafe fn compare_menu_as(
     raw: WorldRef,
     actor: EntityRef,
@@ -93,56 +152,25 @@ unsafe fn compare_menu_as(
     {
         return false;
     }
-    // SAFETY: the caller lends bounded initialized arrays and an optional archive.
-    let (slots, cells, archive, drops) = unsafe {
-        (
-            std::slice::from_raw_parts(edit.slots, edit.slot_count),
-            if edit.cell_count == 0 {
-                &[][..]
-            } else {
-                std::slice::from_raw_parts(edit.cells, edit.cell_count)
-            },
-            edit.archive.as_ref(),
-            if edit.drop_count == 0 {
-                &[][..]
-            } else {
-                std::slice::from_raw_parts(edit.drops, edit.drop_count)
-            },
-        )
-    };
-    let (Some(slots), Some(cells), Some(expected), Some(replacement)) = (
-        parse_edits(slots, mode != Mode::Overflow),
-        cells
-            .iter()
-            .map(block::decode_participant)
-            .collect::<Option<Vec<_>>>(),
-        parse_stack(edit.cursor.expected),
-        parse_stack(edit.cursor.replacement),
-    ) else {
+    // SAFETY: the validated descriptor lends its bounded buffers through return.
+    let Some(MenuInputs {
+        slots,
+        cells,
+        expected,
+        replacement,
+        archive,
+        drops,
+    }) = (unsafe { decode_menu_inputs(edit, mode) })
+    else {
         return false;
     };
-    if !slots
-        .iter()
-        .any(|slot| slot.slot == usize::from(edit.selected))
-        || (!replacement.is_empty() && replacement.item_count > replacement.get_max_stack_size())
-    {
-        return false;
-    }
-    if mode == Mode::Overflow
-        && same(&expected, &replacement)
-        && slots
-            .iter()
-            .all(|slot| same(&slot.expected, &slot.replacement))
-    {
-        return false;
-    }
     let menu = (edit.kind, edit.inventory);
-    let view = if mode != Mode::Legacy {
+    let view = if mode == Mode::Legacy {
+        crate::inventory_menu::withdrawal_view(player, menu, true)
+    } else {
         crate::inventory_menu::catalogue_result_view_if(player, menu, |owner| {
             cells_belong_to(owner, &cells)
         })
-    } else {
-        crate::inventory_menu::withdrawal_view(player, menu, true)
     };
     let Some(view) = view else {
         return false;
