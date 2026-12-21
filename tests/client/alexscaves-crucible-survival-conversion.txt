@@ -8,7 +8,7 @@ gamerules deterministic
 start
 cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false
-cmd gamerule minecraft:natural_regeneration false
+cmd gamerule minecraft:natural_health_regeneration false
 cmd fill 17 149 -5 31 149 8 minecraft:smooth_stone
 cmd fill 17 150 -5 31 158 8 minecraft:air
 cmd fill 33 149 -1 44 149 8 minecraft:smooth_stone

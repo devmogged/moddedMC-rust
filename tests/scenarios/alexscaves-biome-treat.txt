@@ -4,7 +4,7 @@ mods target/mods/alexscaves.mmc
 start
 cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false
-cmd gamerule minecraft:natural_regeneration false
+cmd gamerule minecraft:natural_health_regeneration false
 cmd forceload add 16 0 31 15
 await-cmd 35 ^Test passed$ && execute if loaded 20 150 4
 cmd fill 18 149 2 23 149 8 minecraft:smooth_stone
