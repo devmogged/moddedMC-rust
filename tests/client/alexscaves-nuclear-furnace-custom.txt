@@ -49,7 +49,11 @@ cmd clear TestClient minecraft:potato 0
 expect Found 2 matching item
 client-step 8 slot_click {"slot":39,"button":0,"mode":"quick_move"}
 tick 40
-cmd execute if data block 1039 105 1026 Items[{Slot:3b,id:"minecraft:gold_ingot",count:2}] if data block 1039 105 1026 Items[{Slot:4b,id:"alexscaves:waste_drum",count:1}] unless data block 1039 105 1026 Items[{Slot:1b}]
+cmd execute if data block 1039 105 1026 Items[{Slot:3b,id:"minecraft:gold_ingot",count:2}] unless data block 1039 105 1026 Items[{Slot:1b}]
+expect Test passed
+# The barrel empties the waste buffer on a separate released 100-tick timer.
+tick 100
+cmd execute if data block 1039 105 1026 Items[{Slot:4b,id:"alexscaves:waste_drum",count:1}]
 expect Test passed
 client close_screen
 client disconnect
