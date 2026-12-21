@@ -12,18 +12,24 @@ cmd gamerule minecraft:natural_health_regeneration false
 cmd fill 1027 149 1035 1063 149 1047 minecraft:smooth_stone
 cmd fill 1027 150 1035 1063 159 1047 minecraft:air
 cmd fill 1047 150 1038 1047 154 1044 minecraft:polished_andesite
-cmd setblock 1031 150 1039 minecraft:crafting_table
+cmd setblock 1030 150 1040 minecraft:crafting_table
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-cmd tp TestClient 1032.5 150 1040.5 135 25
-client wait_position {"pos":[1032.5,150,1040.5],"tolerance":0.2}
+# Load the authored floor before enabling Survival gravity and any paid action.
+cmd gamemode spectator TestClient
+client camera {"pos":[1032.5,150,1040.5],"yaw":90,"pitch":25}
 client wait_chunks
+cmd tp TestClient 1032.5 150 1040.5 90 25
+client wait_position {"pos":[1032.5,150,1040.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+tick 3
+client wait_position {"pos":[1032.5,150,1040.5],"tolerance":0.2}
 cmd item replace entity TestClient hotbar.0 with alexscaves:polymer_plate 4
 cmd item replace entity TestClient hotbar.1 with alexscaves:uranium_rod 2
 cmd item replace entity TestClient hotbar.2 with alexscaves:fissile_core
 client hotbar_select {"slot":3}
-client look_at {"pos":[1031.5,150.6,1039.5]}
-client assert_result {"pointer":"/target/block_pos","equals":[1031,150,1039]}
+client look_at {"pos":[1030.99,150.6,1040.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,150,1040]}
 client-step 6 use {"phase":"tap"}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Crafting"}
