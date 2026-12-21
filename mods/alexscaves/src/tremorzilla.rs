@@ -1,5 +1,6 @@
 //! Paid Waste Drum taming and owner access of the released Tremorzilla.
 
+mod beam;
 mod combat;
 mod riding;
 
@@ -49,6 +50,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mobs::require_lifecycle()?;
     riding::require()?;
     combat::require()?;
+    beam::require(content)?;
     interaction::require()?.require_extension(InteractionExtension::BlockUse)
 }
 
@@ -62,7 +64,8 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             Some(crate::mob_catalog::tick),
             Some(crate::mob_catalog::travel),
         )?;
-    combat::register(registry)
+    combat::register(registry)?;
+    beam::register(registry)
 }
 
 pub(crate) use riding::travel;
@@ -167,6 +170,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     let Some((key, tick, age)) = location(world, mob, api) else {
         return;
     };
+    beam::tick(world, mob, key, tick);
     combat::tick(world, mob, key, tick);
     let feeder = {
         let mut all = CHEWING.lock().unwrap_or_else(PoisonError::into_inner);

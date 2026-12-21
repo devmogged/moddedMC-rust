@@ -124,7 +124,7 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         )
 }
 
-fn controlling(mob: Entity<'_>, player: Entity<'_>) -> Option<EntityView> {
+pub(super) fn controlling(mob: Entity<'_>, player: Entity<'_>) -> Option<EntityView> {
     let api = mobs::require().ok()?;
     if api.kind(mob) != Some(ID)
         || mob.flags() & ENTITY_ALIVE == 0
@@ -137,6 +137,14 @@ fn controlling(mob: Entity<'_>, player: Entity<'_>) -> Option<EntityView> {
     }
     let owner = api.pet_owner(mob)?;
     (api.uuid(player) == Some(owner)).then(|| player.view())?
+}
+
+pub(super) fn melee_in_progress(key: Key, now: i64) -> bool {
+    LIVE.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&key)
+        .and_then(|combat| combat.strike)
+        .is_some_and(|strike| (0..strike.what.duration()).contains(&(now - strike.began)))
 }
 
 fn reset_after_gap(state: &mut Combat, now: i64) {
@@ -236,6 +244,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
                 && let Some(Some(view)) =
                     entities.with_entity(world, held.rider, |player| controlling(mob, player))
                 && !super::chewing(key, mob)
+                && !super::beam::has_animation(key)
             {
                 state.strike = begin(mob, view, now);
             } else {
@@ -270,7 +279,7 @@ fn centre(view: EntityView, local: [f64; 3]) -> [f64; 3] {
     ]
 }
 
-const fn is_kaiju(id: &str) -> bool {
+pub(super) const fn is_kaiju(id: &str) -> bool {
     // These release classes implement KaijuMob directly or via SauropodBase.
     matches!(
         id.as_bytes(),
@@ -334,7 +343,7 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack) {
     }
 }
 
-fn protected(
+pub(super) fn protected(
     world: World<'_>,
     entities: entities::Entities,
     api: Mobs,
@@ -383,7 +392,7 @@ fn in_reach(centre: [f64; 3], target: [f64; 3], radius: f64, horizontal: bool) -
     dx * dx + dz * dz + if horizontal { 0. } else { dy * dy } <= radius * radius
 }
 
-fn knockback(view: EntityView, target: [f64; 3], strength: f64) -> Option<[f64; 3]> {
+pub(super) fn knockback(view: EntityView, target: [f64; 3], strength: f64) -> Option<[f64; 3]> {
     if strength <= 0. {
         return None;
     }
