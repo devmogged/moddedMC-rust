@@ -58,8 +58,12 @@ wait 1.25
 bot release-item
 await-cmd 8 lodged-before-tephra$ && execute if entity @e[type=alexscaves:extinction_spear,x=15,y=149,z=2,dx=1,dy=5,dz=3] if entity @e[tag=extinction_blast,nbt={Health:60f}] unless data entity bearer Inventory[{id:"alexscaves:extinction_spear"}] run say lodged-before-tephra
 cmd execute at @e[type=alexscaves:extinction_spear,limit=1] run tp guest ~ ~ ~
+await-cmd 3 ^Test passed\. Count: 1$ && execute at guest if entity @e[type=alexscaves:extinction_spear,distance=..0.3]
 await-cmd 8 ext-return-is-never-guests-loot$ && execute unless data entity guest Inventory[{id:"alexscaves:extinction_spear"}] run say ext-return-is-never-guests-loot
+cmd give bearer minecraft:cobblestone 2240
 await-cmd 10 tephra-damages-without-removing-wall$ && execute if block 16 151 3 minecraft:stone unless entity @e[tag=extinction_blast,nbt={Health:60f}] run say tephra-damages-without-removing-wall
+await-cmd 12 full-owner-rejects-return-at-contact$ && execute positioned 6.5 151.6 3.5 if entity @e[type=alexscaves:extinction_spear,distance=..0.65] if data entity bearer Inventory[{Slot:0b,id:"minecraft:cobblestone",count:64}] unless data entity bearer Inventory[{id:"alexscaves:extinction_spear"}] run say full-owner-rejects-return-at-contact
+cmd item replace entity bearer hotbar.0 with minecraft:air
 await-cmd 18 owner-gets-same-wear-and-marker$ && execute if data entity bearer Inventory[{id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{ExtinctionWitness:49}}}] unless data entity guest Inventory[{id:"alexscaves:extinction_spear"}] unless entity @e[type=alexscaves:extinction_spear] unless entity @e[type=alexscaves:dinosaur_spirit] run say owner-gets-same-wear-and-marker
 # A real target on the next flight is carried by a different spirit. Its
 # neighbor at the same height does not get lifted or damaged.
