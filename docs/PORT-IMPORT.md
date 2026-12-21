@@ -2518,7 +2518,7 @@ The suite also checks the selected machine inputs and outputs against available 
 
 ## Import sequenced assembly recipes
 
-Select the released `create:sequenced_assembly` serializer, not just a directory name. The recipe importer translates the old `transitionalItem` and nested `{item: ...}` result spellings along with modern stacks. It keeps weighted final outputs (for example 120, not a 100% roll), stage order, whole item predicates, the source's tool-retention flag, fluid units and the declared external stage parameters. Unknown processors, ambiguous field aliases, unsupported item NBT and empty final pools stay in review; empty-pool consumption is not implemented. Ordinary loader conditions still apply; optional track materials are not made unconditional.
+Select the released `create:sequenced_assembly` serializer, not just a directory name. The recipe importer translates the old `transitionalItem` and nested `{item: ...}` result spellings along with modern stacks. It keeps weighted final outputs (for example 120, not a 100% roll), stage order, whole item predicates, the source's tool-retention flag, fluid units and the declared external stage parameters. An explicitly empty final `results: []` is preserved for a successful no-product completion in Create, Crafts & Additions charging and New Age energising. A missing or invalid final list, unknown processors, ambiguous field aliases and unsupported item NBT still go to review. External machines must opt in to the empty finish contract at load; a legacy add-on does not start a recipe it cannot complete. Ordinary loader conditions still apply; optional track materials are not made unconditional.
 
 For example, run against an existing exact local archive:
 

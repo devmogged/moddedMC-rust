@@ -12,7 +12,7 @@ use moddedmc_api::{
         ShapeBox, State, World,
     },
     effects::{self, Effects},
-    services::create_assembly::{self, Assemblies},
+    services::create_assembly::{self, Assemblies, Completion},
     services::create_kinetics::{self, Drive, Kinetics},
     services::create_transport::{self, Offer, Proposal, Transport},
     services::item_energy::{self, Energy},
@@ -171,7 +171,7 @@ pub fn register(
     if !ASSEMBLIES
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?
-        .declare(ASSEMBLY_PROCESSOR)
+        .declare_with_empty_completion(ASSEMBLY_PROCESSOR)
     {
         return Err(RegistrationError::InvalidDefinition);
     }
@@ -515,11 +515,14 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
                 quote: None,
             },
             |count| {
-                let (actual, output) = service.query(ASSEMBLY_PROCESSOR, offer.stack, true)?;
+                let (actual, completion) = service.finish(ASSEMBLY_PROCESSOR, offer.stack)?;
                 if actual != metadata {
                     return None;
                 }
-                let mut output: Tag = fastnbt::from_bytes(&output?).ok()?;
+                let Completion::Product(output) = completion else {
+                    return Some(Vec::new());
+                };
+                let mut output: Tag = fastnbt::from_bytes(&output).ok()?;
                 let Value::Int(result_count) = output.get_mut("count")? else {
                     return None;
                 };

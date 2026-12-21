@@ -104,11 +104,15 @@ impl Assembly {
             })
             .collect::<Option<_>>()?;
         let total_weight: f32 = results.iter().map(|(_, weight)| weight).sum();
-        // Do not start a paid chain whose final processor still requires a
-        // product stack. In particular, the existing addon service treats an
-        // absent finish payload as refusal, not an empty successful payment.
+        // Do not start a paid chain if the final consumer only understands
+        // product stacks. An older or missing addon never opts into empty completion.
         if !total_weight.is_finite()
-            || (results.is_empty() && matches!(steps.last(), Some(Step::External { .. })))
+            || (results.is_empty()
+                && matches!(
+                    steps.last(),
+                    Some(Step::External { kind, .. })
+                        if !crate::addon_assembly::accepts_empty_completion(kind)
+                ))
         {
             return None;
         }
