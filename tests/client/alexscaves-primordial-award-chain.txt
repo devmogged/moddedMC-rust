@@ -216,8 +216,14 @@ expect ^Test passed
 cmd fill 804 11 596 804 11 606 minecraft:stone
 cmd fill 804 12 596 804 13 606 minecraft:air
 cmd setblock 804 12 595 minecraft:stone
+cmd execute if block 804 11 606 minecraft:stone if block 804 12 606 minecraft:air
+expect ^Test passed
+# Avoid predicting gravity before the distant floor packet arrives. The
+# outside control and the entrance itself are both exercised in Survival.
+cmd gamemode spectator TestClient
 client camera {"pos":[804.5,12,606.5],"yaw":180,"pitch":0}
 client wait_chunks
+cmd gamemode survival TestClient
 tick 48
 cmd execute if entity @a[name=TestClient,gamemode=survival,x=804,y=12,z=606,dx=0,dy=1,dz=0,advancements={alexscaves:alexscaves/root=false}]
 expect ^Test passed
