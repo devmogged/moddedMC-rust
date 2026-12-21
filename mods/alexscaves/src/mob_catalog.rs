@@ -148,6 +148,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::gumbeeper::require(content)?;
     crate::candy_spawns::require(content)?;
     crate::licowitch::require(content)?;
+    crate::worldgen::licowitch_tower::require_population(content)?;
     crate::luxtructosaurus::require(content)?;
     crate::underzealot::require(content)?;
     crate::forlorn_spawns::require(content)?;
@@ -182,6 +183,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::forlorn_spawns::register(registry, natural_spawn)?;
     crate::release_spawns::register(registry, natural_spawn)?;
     crate::worldgen::abyssal_ruins::register_guardian_spawns(registry, natural_spawn)?;
+    crate::worldgen::licowitch_tower::register_population(registry, natural_spawn)?;
     // Discard the ravager's default goals; the Tremorsaurus has its own targeting.
     crate::release_goals::register_replacements(registry)
 }
@@ -189,6 +191,8 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 fn natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {
     if check.kind == crate::worldgen::abyssal_ruins::MINE_GUARDIAN {
         crate::worldgen::abyssal_ruins::guardian_spawn(world, check.position)
+    } else if check.kind == crate::licowitch::ID {
+        crate::worldgen::licowitch_tower::licowitch_spawn(world, check.position)
     } else if crate::candy_spawns::owns(check.kind) {
         crate::candy_spawns::allows(world, check)
     } else if check.kind == crate::gammaroach::ID {
