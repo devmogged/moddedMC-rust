@@ -146,7 +146,12 @@ pub(crate) fn spawn_bolt(world: World<'_>, mage: Entity<'_>, victim: Entity<'_>)
     fastnbt::to_bytes(&state).is_ok_and(|data| named.spawn(world, ID, uuid, origin, &data))
 }
 
-fn segment_box(from: [f64; 3], next: [f64; 3], min: [f64; 3], max: [f64; 3]) -> Option<f64> {
+pub(crate) fn segment_box(
+    from: [f64; 3],
+    next: [f64; 3],
+    min: [f64; 3],
+    max: [f64; 3],
+) -> Option<f64> {
     let mut near = 0.0_f64;
     let mut far = 1.0_f64;
     for i in 0..3 {

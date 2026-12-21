@@ -2068,6 +2068,9 @@ pub struct ContentV1 {
         unsafe extern "C" fn(reg: Reg, sign: Str, front: bool, dye: Str) -> i32,
     /// Opt a staged block out of chunk-load and tick-event observation tracking.
     pub skip_tick_events: unsafe extern "C" fn(reg: Reg, block: Str) -> i32,
+    /// Publish exact-state player collision prediction for the client companion only.
+    pub set_client_player_collision:
+        unsafe extern "C" fn(reg: Reg, state: Str, boxes: *const CollisionBox, count: usize) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);

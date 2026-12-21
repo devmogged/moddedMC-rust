@@ -83,8 +83,16 @@ bot expect inventory-within 8 slot 9 minecraft:redstone_torch 1
 # Never -> Always only after a real second gesture. The guest's own Poison stays.
 bot inventory-click 9 left
 wait 1
-bot inventory-close
 await-cmd 15 ^Test passed$ && execute unless data entity tester active_effects[{id:"minecraft:poison"}] if data entity helper active_effects[{id:"minecraft:poison"}] if data entity helper Inventory[{Slot:1b,id:"minecraft:honey_bottle",count:3,components:{"minecraft:custom_data":{Med:41}}}]
+# The editor was open when the medicine took effect. Its cargo parent shows the real remainder.
+bot expect inventory-within 8 slot 9 minecraft:redstone_torch 1
+await 10 expect inventory ok slot 9 redstone_torch 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 20 minecraft:comparator 1
+await 10 expect inventory ok slot 20 comparator 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 0 minecraft:glass_bottle 1
+await 10 expect inventory ok slot 0 glass_bottle 1
 bot quit
 botselect tester
 bot quit
@@ -125,5 +133,22 @@ await 10 expect inventory ok slot 0 air 0
 await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{Slot:102b}] if data entity helper Inventory[{id:"minecraft:glass_bottle",count:1}] if data entity helper Inventory[{Slot:1b,id:"minecraft:honey_bottle",count:3,components:{"minecraft:custom_data":{Med:41}}}]
 bot quit
 botselect tester
+# The same ordinary bag also pays in the owner's own cargo view.
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 smithing_table 1
+cmd item replace entity tester hotbar.2 with minecraft:honey_bottle[minecraft:custom_data={Med:41}]
+bot expect inventory-within 8 slot 83 minecraft:honey_bottle 1
+await 10 expect inventory ok slot 83 honey_bottle 1
+bot inventory-click 83 shift-left
+bot expect inventory-within 8 slot 0 minecraft:honey_bottle 1
+await 10 expect inventory ok slot 0 honey_bottle 1
+cmd effect give tester minecraft:poison 60 0 true
+await-cmd 10 ^Test passed$ && execute if data entity tester active_effects[{id:"minecraft:poison"}]
+await-cmd 15 ^Test passed$ && execute unless data entity tester active_effects[{id:"minecraft:poison"}] unless data entity tester Inventory[{id:"minecraft:honey_bottle"}]
+bot expect inventory-within 8 slot 0 minecraft:glass_bottle 1
+await 10 expect inventory ok slot 0 glass_bottle 1
+reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:
 bot quit
 stop
