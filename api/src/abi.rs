@@ -3208,6 +3208,8 @@ pub struct EntitiesV1 {
     pub reset_player_floating_ticks: unsafe extern "C" fn(EntityRef) -> bool,
     /// Whether any nonempty player inventory slot (0..=40) has a namespaced item ID starting with `prefix`.
     pub player_has_item_prefix: unsafe extern "C" fn(entity: EntityRef, prefix: Str) -> bool,
+    /// Native fire immunity from the entity type and its registered override; -1 if unavailable.
+    pub fire_immune: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]

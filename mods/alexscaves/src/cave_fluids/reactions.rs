@@ -254,7 +254,8 @@ fn vaporize(world: World<'_>, position: Pos, product: &str, particle: &str) -> b
 }
 
 fn fluid_contact(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
-    if crate::muck::inside(world, pos, state, entity) {
+    if crate::volcanic_core::inside(state, entity) || crate::muck::inside(world, pos, state, entity)
+    {
         return;
     }
     match world.fluid_id(pos).as_deref() {
