@@ -80,9 +80,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "ca23317b9237bc7e6e4780b13e5e1a502716804193f45c771760e56da5d05f78"
+        "settings-rules.json": "9d2451c2752ca01cc597ab39914a5e8d3506bb895745576e7e644a385c70b5b4"
       },
-      "sha256": "079aca74a5bcd46cdf224785dc0a18d87ef8f4b5044e39da5b23c51fca7388c3"
+      "sha256": "100d1257ee9d8cd692d9b124e10c614fd468bbdede4378557720bcbfea47c000"
     },
     "sound": {
       "path": "src/release_sounds.rs",
