@@ -75,6 +75,7 @@ live 14000
 client wait_ticks {"ticks":16}
 cmd execute if entity @e[type=alexscaves:atlatitan,x=6084,y=149,z=-4699,dx=20,dy=2,dz=20]
 expect ^Test passed\. Count: 2$
+client assert_sound {"id":"alexscaves:amber_monolith_summon","since_tick":0}
 client assert_no_render_errors
 freeze
 client disconnect
