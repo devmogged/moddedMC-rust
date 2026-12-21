@@ -45,6 +45,8 @@
   "caniac_idle",
   "nucleeper_charge",
   "conversion_crucible_add",
+  "conversion_crucible_activate",
+  "conversion_crucible_convert",
   "corrodent_death",
   "corrodent_hurt",
   "corrodent_idle",

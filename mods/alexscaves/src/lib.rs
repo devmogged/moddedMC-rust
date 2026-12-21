@@ -404,6 +404,7 @@ fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResul
     discovery::spelunkery::use_block(args)
         .or_else(|| paintings::carve(args))
         .or_else(|| abyssal_altar::use_block(args))
+        .or_else(|| licowitch::crucible::use_block(args))
         .or_else(|| nuclear_furnace::use_block(args))
         .or_else(|| barrels::use_block(args))
         .unwrap_or_else(|| magnet::use_block(args))
