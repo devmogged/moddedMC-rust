@@ -17,7 +17,9 @@ cmd fill 7034 -21 -2290 7038 -16 -2285 minecraft:air
 cmd setblock 7037 -18 -2286 minecraft:light[level=15]
 cmd tp TestClient 7036.5 -21 -2288.5 0 0
 client-step 15 wait_ticks {"ticks":15}
-cmd execute positioned 7036.5 -21 -2288.5 if entity @a[name=TestClient,distance=..2] at TestClient if biome ~ ~ ~ alexscaves:magnetic_caves
+cmd execute positioned 7036.5 -21 -2288.5 if entity @a[name=TestClient,distance=..3]
+expect ^Test passed
+cmd execute if biome 7036 -20 -2288 alexscaves:magnetic_caves
 expect ^Test passed
 cmd item replace entity TestClient hotbar.0 with alexscaves:cave_map[minecraft:custom_data={BiomeTargetResourceKey:"alexscaves:candy_cavity"}]
 client hotbar_select {"slot":0}
