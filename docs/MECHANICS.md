@@ -318,8 +318,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Real-client checks
 
 ## Create
-- [ ] In water, worn Copper and Netherite Diving Helmets spend one air unit per second from a worn pressurized source and keep the diver's natural air full; carrying the gear does not qualify, and the player's natural air runs down again when the pressure runs out.
-- [ ] Backtank charging and air consumers use the released server air capacity and per-level Capacity enchantment bonus.
+- [x] In water, worn Copper and Netherite Diving Helmets spend one air unit per second from a worn pressurized source and keep the diver's natural air full; carrying the gear does not qualify, and the player's natural air runs down again when the pressure runs out.
+  [Native Copper](../tests/scenarios/create-diving-helmet-paid-air.txt) and [stock Survival Netherite](../tests/client/create-diving-helmet-paid-air.txt) keep the wet diver at full natural air while pressure remains, conserve pressure with dry eyes or Water Breathing, and cold-read the same marked empty tank.
+- [x] Backtank charging and air consumers use the released server air capacity and per-level Capacity enchantment bonus.
+  The [stock configured charge](../tests/client/create-diving-helmet-paid-air.txt) fills a paid Netherite Backtank to 4 + 3 per Capacity level and spends two of those units in two submerged seconds.
+- [x] A player who starts breathing from a worn Backtank underwater earns Ready for the Depths; a Water Breathing effect alone does not grant it. The released title and earned state survive the [stock client restart](../tests/client/create-diving-helmet-paid-air.txt).
 - [ ] Diving Helmets intrinsically grant Aqua Affinity at level one without accepting a redundant Aqua Affinity enchantment.
 - [ ] The worn Diving Helmet HUD shows the total available backtank time underwater; the released low-air and depleted warnings use their timed subtitle and sound cues.
 - [ ] Netherite Diving Helmet lava exposure consumes a valid pressure source only when a fire-resistant source is present and awards the released first-lava diving advancement.

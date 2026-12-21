@@ -66,7 +66,7 @@ tick 40
 cmd data get entity TestClient equipment.chest.components."minecraft:custom_data"."create:banktank_air"
 expect following entity data: 5$
 cmd execute if entity @a[name=TestClient,advancements={create:diving_suit=true}]
-expect ^Test passed$
+expect ^Test passed[.] Count: 1$
 cmd data get entity TestClient Air
 expect following entity data: 300s$
 cmd execute unless data entity TestClient active_effects[{id:"minecraft:water_breathing"}]
@@ -88,6 +88,11 @@ expect following entity data: 0$
 cmd data get entity TestClient equipment.chest.components."minecraft:custom_data".DiveSerial
 expect following entity data: 88$
 cmd execute if entity @a[name=TestClient,advancements={create:diving_suit=true}]
-expect ^Test passed$
+expect ^Test passed[.] Count: 1$
+client open_screen {"screen":"advancements","tab":"create:root"}
+client read_screen {"advancement":"create:diving_suit"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client assert_result {"pointer":"/advancement_title","equals":"Ready for the Depths"}
+client close_screen
 client assert_no_render_errors
 stop
