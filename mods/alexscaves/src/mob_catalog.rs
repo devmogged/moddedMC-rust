@@ -12,10 +12,11 @@ pub(crate) fn logical_entity_id(entity: Entity<'_>) -> &'static str {
 }
 
 // This SDK slot is module-wide, even though each kind registers it separately.
-pub(crate) fn before_hurt(_: World<'_>, mob: Entity<'_>, source: &str, _: f32) -> bool {
+pub(crate) fn before_hurt(world: World<'_>, mob: Entity<'_>, source: &str, amount: f32) -> bool {
     match logical_entity_id(mob) {
         crate::ferrouslime::ID | crate::watcher::ID => source != "minecraft:fall",
         crate::forsaken::ID => crate::forsaken::before_hurt(mob, source),
+        crate::luxtructosaurus::ID => crate::luxtructosaurus::mitigate(world, mob, source, amount),
         _ => true,
     }
 }
@@ -252,6 +253,7 @@ pub(crate) fn accepted_hurt(
         }
         crate::gammaroach::ID => crate::gammaroach::accepted_hit(world, mob),
         crate::nucleeper::ID => crate::nucleeper::accepted_lightning(mob, source),
+        crate::luxtructosaurus::ID => crate::luxtructosaurus::brace_after_hit(world, mob),
         _ => {}
     }
 }

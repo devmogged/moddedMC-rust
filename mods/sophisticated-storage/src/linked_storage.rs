@@ -1035,6 +1035,39 @@ impl SharedBank {
         })
     }
 
+    /// Controller deposits can name any real player slot. Pay it and edit
+    /// the canonical bank under the same guarded physical member snapshot.
+    pub(crate) fn commit_controller_deposit(
+        &self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        container: &Container,
+        inventory: Inventory,
+        slots: &[SlotEdit<'_>],
+    ) -> Option<bool> {
+        self.commit_using(world, container.position, inventory, |archive| {
+            let mut cells = vec![multi_entity_cas::Participant {
+                position: container.position,
+                expected: &container.snapshot,
+                replacement: &container.snapshot.nbt,
+            }];
+            if let Some((position, expected)) = &container.other {
+                cells.push(multi_entity_cas::Participant {
+                    position: *position,
+                    expected,
+                    replacement: &expected.nbt,
+                });
+            }
+            Some(multi_entity_cas::require_player().ok()?.compare_player(
+                world,
+                actor,
+                slots,
+                &cells,
+                Some(archive),
+            ))
+        })
+    }
+
     pub(crate) fn commit_front(
         &self,
         world: World<'_>,

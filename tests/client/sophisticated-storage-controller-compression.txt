@@ -1,0 +1,103 @@
+# The Controller and both direction ports share the actual linked Compression reserve.
+seed 5309
+area -6 145 -6 14 158 8
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -6 148 -6 14 148 8 minecraft:smooth_stone
+cmd fill -6 149 -6 14 155 8 minecraft:air
+cmd setblock 0 149 0 sophisticatedstorage:iron_barrel[facing=north]
+cmd setblock 5 149 0 sophisticatedstorage:iron_barrel[facing=north]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[0.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={ControllerBank:861}]
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{ControllerBank:861}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}]
+expect ^Test passed$
+cmd setblock 0 150 0 minecraft:hopper[facing=down]
+cmd item replace block 0 150 0 container.0 with minecraft:blue_ice
+tick 20
+cmd execute if data block 0 149 0 Items[{id:"minecraft:blue_ice",count:1}]
+expect ^Test passed$
+cmd setblock 0 150 0 minecraft:air
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={ControllerBank:862}]
+client-step 20 use {"ticks":1}
+cmd execute if data block 0 149 0 "sophisticatedstorage:shared_bank" if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client camera {"pos":[5.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[5.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,0]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 5 149 0 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data block 5 149 0 Items[0] unless data block 5 149 0 UpgradeItems[0]
+expect ^Test passed$
+
+cmd setblock 6 149 0 sophisticatedstorage:controller[opaque=true]
+tick 12
+client camera {"pos":[6.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[6.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,149,0]}
+cmd item replace entity TestClient hotbar.4 with minecraft:blue_ice 2
+client hotbar_select {"slot":4}
+client-step 20 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:blue_ice"}] unless data block 5 149 0 Items[0]
+expect ^Test passed$
+cmd setblock 6 149 -1 sophisticatedstorage:storage_input[opaque=true]
+cmd setblock 6 149 1 sophisticatedstorage:storage_output[opaque=true]
+cmd setblock 6 150 -1 minecraft:hopper[facing=down]
+cmd item replace block 6 150 -1 container.0 with minecraft:packed_ice
+tick 24
+cmd execute unless data block 6 150 -1 Items[0] unless data block 5 149 0 Items[0]
+expect ^Test passed$
+cmd setblock 6 147 1 minecraft:smooth_stone
+cmd setblock 7 148 1 minecraft:redstone_block
+cmd setblock 6 148 1 minecraft:hopper[facing=down,enabled=false]
+cmd item replace block 6 148 1 container.0 with minecraft:packed_ice 62
+cmd item replace block 6 148 1 container.1 with minecraft:dirt 64
+cmd item replace block 6 148 1 container.2 with minecraft:dirt 64
+cmd item replace block 6 148 1 container.3 with minecraft:dirt 64
+cmd item replace block 6 148 1 container.4 with minecraft:dirt 64
+cmd setblock 7 148 1 minecraft:smooth_stone
+tick 36
+cmd execute if data block 6 148 1 Items[{Slot:0b,id:"minecraft:packed_ice",count:64}] unless data block 5 149 0 Items[0]
+expect ^Test passed$
+client camera {"pos":[5.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[5.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,0]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/1/count","equals":26}
+client close_screen
+client disconnect
+
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[0.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":26}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/cursor/count","equals":26}
+client-step 16 slot_click {"slot":87,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:26}] if data block 6 148 1 Items[{Slot:0b,id:"minecraft:packed_ice",count:64}] unless data block 0 149 0 Items[0] unless data block 5 149 0 Items[0]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop
