@@ -29,6 +29,19 @@ pub(crate) fn record_placer(world: World<'_>, pos: Pos, player: Entity<'_>) {
     write_block_data(world, pos, &data);
 }
 
+pub(crate) fn record_machine_placer(world: World<'_>, pos: Pos, player: Entity<'_>) {
+    if !player.is_simulated_player() {
+        record_placer(world, pos, player);
+    }
+}
+
+/// Trigger on committed work only, with no pending award when the placer is absent.
+pub(crate) fn award_machine(world: World<'_>, pos: Pos, advancement: &str) {
+    if let Some(placer) = block_data(world, pos).as_ref().and_then(owner) {
+        award(world, placer, advancement);
+    }
+}
+
 pub(crate) fn owner(data: &Tag) -> Option<[u8; 16]> {
     let Value::IntArray(words) = data.get(OWNER)? else {
         return None;
