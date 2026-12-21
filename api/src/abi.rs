@@ -6326,6 +6326,21 @@ const _: () = {
     assert!(std::mem::size_of::<ContentInventoryTransferV2>() == 6 * word);
 };
 
+pub const JUKEBOX_RECORDS: &str = "moddedmc:jukebox_records";
+
+/// A typed native record slot and one participating owned content cell.
+#[repr(C)]
+pub struct JukeboxRecordsV1 {
+    pub size: usize,
+    /// Read the exact record; a nonempty offer tests whether this loaded box accepts it.
+    pub inspect: unsafe extern "C" fn(WorldRef, Pos, u32, Str, Sink) -> bool,
+    /// Insert or withdraw one exact physical record with the owned cell's payment.
+    pub compare:
+        unsafe extern "C" fn(WorldRef, Pos, u32, Str, Str, *const ContentEntityEdit) -> bool,
+}
+
+const _: () = assert!(size_of::<JukeboxRecordsV1>() == 3 * size_of::<usize>());
+
 pub const NATIVE_INVENTORY_TRANSFER: &str = "moddedmc:native_inventory_transfer";
 
 /// Transfer between a native slot and player inventory, optionally updating
