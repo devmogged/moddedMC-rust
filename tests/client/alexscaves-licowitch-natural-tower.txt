@@ -35,11 +35,12 @@ expect ^Test passed\. Count: 1$
 cmd data merge entity @e[tag=wild_tower_licowitch,limit=1] {NoAI:1b,PersistenceRequired:1b}
 cmd execute at @e[tag=wild_tower_licowitch,limit=1] run fill ~1 ~ ~-1 ~3 ~2 ~1 minecraft:air
 cmd execute at @e[tag=wild_tower_licowitch,limit=1] run setblock ~2 ~-1 ~ minecraft:stone
-cmd execute at @e[tag=wild_tower_licowitch,limit=1] run tp TestClient ~2.3 ~ ~ facing entity @e[tag=wild_tower_licowitch,limit=1] eyes
+cmd execute at @e[tag=wild_tower_licowitch,limit=1] run tp TestClient ~2.3 ~ ~ 90 14
 client wait_chunks
 client-step 20 wait_ticks {"ticks":15}
 cmd item replace entity TestClient hotbar.0 with minecraft:stone_sword
 client hotbar_select {"slot":0}
+client-step 27 wait_ticks {"ticks":24}
 client assert_pick {"expected":{"type":"entity"}}
 client-step 5 attack {"ticks":1}
 cmd data get entity @e[tag=wild_tower_licowitch,limit=1] Health

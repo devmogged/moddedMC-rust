@@ -66,7 +66,7 @@ stop
 
 start
 cmd forceload add -2672 -1296 -2609 -1249
-await-cmd 75 ^Test passed$ && execute if block -2655 18 -1271 minecraft:glowstone if block -2648 20 -1265 minecraft:stone if entity @e[type=minecraft:witch,tag=vanilla_resident]
+await-cmd 75 ^Test passed$ && execute if entity @e[type=minecraft:witch,tag=vanilla_resident] if block -2655 18 -1271 minecraft:glowstone if block -2648 20 -1265 minecraft:stone
 await-cmd 12 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:licowitch,tag=tower_resident]
 await-cmd 12 ^Test passed$ && execute unless entity @e[type=alexscaves:licowitch,tag=!tower_resident]
 botstart visitor
