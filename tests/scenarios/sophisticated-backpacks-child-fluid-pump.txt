@@ -28,6 +28,7 @@ await 10 expect inventory ok slot 45 arrow 1
 bot inventory-click 82 shift-left
 bot expect inventory-within 10 slot 0 minecraft:paper 1
 await 10 expect inventory ok slot 0 paper 1
+wait 0.5
 bot inventory-click 45 left
 bot expect inventory-within 10 slot 47 minecraft:bundle 1
 await 10 expect inventory ok slot 47 bundle 1
