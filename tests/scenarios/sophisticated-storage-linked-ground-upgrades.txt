@@ -1,0 +1,67 @@
+# Exact release role: a linked primary can take ground items; a secondary may not. -Seed 491 -ViewDistance 3 -SimulationDistance 3
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024 1055 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028 if loaded 1044 100 1028
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1024 99 1024 1055 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1055 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:iron_barrel[facing=north]
+cmd setblock 1044 100 1028 sophisticatedstorage:iron_barrel[facing=north]
+botstart collector
+await 25 \[bot\] joined as collector
+cmd gamemode survival collector
+cmd tp collector 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity collector hotbar.0 with sophisticatedstorage:advanced_magnet_upgrade[minecraft:custom_data={GroundBank:491,"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"0":{id:"minecraft:iron_ingot",count:1}}}}]
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_magnet_upgrade",count:1,components:{"minecraft:custom_data":{GroundBank:491}}}] unless data entity collector Inventory[{id:"sophisticatedstorage:advanced_magnet_upgrade"}]
+cmd item replace entity collector hotbar.0 with sophisticatedstorage:advanced_pickup_upgrade[minecraft:custom_data={GroundBank:492,"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"0":{id:"minecraft:gold_ingot",count:1}}}}]
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_pickup_upgrade",count:1,components:{"minecraft:custom_data":{GroundBank:492}}}] unless data entity collector Inventory[{id:"sophisticatedstorage:advanced_pickup_upgrade"}]
+cmd item replace entity collector hotbar.0 with sophisticatedcore:ender_linker
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 1028 100 1028 UpgradeItems[0]
+cmd tp collector 1044.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1044\.5.*1025\.5
+bot use 1044 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1044 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data entity collector Inventory[{id:"sophisticatedcore:ender_linker"}]
+cmd summon minecraft:item 1030.5 100.5 1028.5 {NoGravity:1b,PickupDelay:2000s,Tags:["magnet_owned"],Item:{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{GroundBank:493}}}}
+await-cmd 15 \bMAGNET_PAID$ && execute unless entity @e[type=minecraft:item,tag=magnet_owned] unless data block 1028 100 1028 Items[0] run say MAGNET_PAID
+cmd summon minecraft:item 1028.5 101.2 1028.5 {PickupDelay:32767s,Tags:["contact_owned","PreventRemoteMovement"],Item:{id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{GroundBank:494}}}}
+await-cmd 15 \bCONTACT_PAID$ && execute unless entity @e[type=minecraft:item,tag=contact_owned] unless data block 1028 100 1028 Items[0] run say CONTACT_PAID
+cmd summon minecraft:item 1045.5 100.5 1028.5 {NoGravity:1b,PickupDelay:2000s,Tags:["magnet_alias"],Item:{id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{GroundBank:495}}}}
+cmd summon minecraft:item 1044.5 101.2 1028.5 {PickupDelay:32767s,Tags:["contact_alias","PreventRemoteMovement"],Item:{id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{GroundBank:496}}}}
+cmd summon minecraft:item 1029.5 100.5 1028.5 {NoGravity:1b,PickupDelay:2000s,Tags:["magnet_denied","PreventRemoteMovement"],Item:{id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{GroundBank:497}}}}
+wait 3
+await-cmd 15 \bGROUND_REFUSED$ && execute if entity @e[type=minecraft:item,tag=magnet_alias,nbt={Item:{count:5}}] if entity @e[type=minecraft:item,tag=contact_alias,nbt={Item:{count:3}}] if entity @e[type=minecraft:item,tag=magnet_denied,nbt={Item:{count:7}}] unless data block 1044 100 1028 Items[0] run say GROUND_REFUSED
+bot hotbar 8
+bot use 1044 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 6
+await 10 expect inventory ok slot 0 iron_ingot 6
+bot expect inventory-within 10 slot 1 minecraft:gold_ingot 4
+await 10 expect inventory ok slot 1 gold_ingot 4
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart collector
+await 25 \[bot\] joined as collector
+cmd tp collector 1044.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1044\.5.*1025\.5
+bot hotbar 8
+bot use 1044 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 6
+await 10 expect inventory ok slot 0 iron_ingot 6
+bot expect inventory-within 10 slot 1 minecraft:gold_ingot 4
+await 10 expect inventory ok slot 1 gold_ingot 4
+bot inventory-click 0 swap-5
+bot inventory-click 1 swap-6
+await-cmd 20 \bGROUND_COLD_PAID$ && execute if data entity collector Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{GroundBank:493}}}] if data entity collector Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{GroundBank:494}}}] if entity @e[type=minecraft:item,tag=magnet_alias,nbt={Item:{count:5}}] if entity @e[type=minecraft:item,tag=contact_alias,nbt={Item:{count:3}}] unless data block 1028 100 1028 Items[0] unless data block 1044 100 1028 Items[0] run say GROUND_COLD_PAID
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop
