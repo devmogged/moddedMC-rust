@@ -1,5 +1,5 @@
 # Exercise the companion's managed recipe selector without requiring an optional JEI installation.
-# One ordered tag: its sixth item cannot be extracted at the configured minimum of five.
+# One ordered ingredient: its sixth item cannot be extracted at the configured minimum of five.
 seed 47
 area -8 145 -8 8 158 8
 properties gamemode=survival
@@ -7,7 +7,6 @@ gamerules deterministic
 config-file ../fixtures/storagenetwork-recipe-limit/limited.toml storagenetwork/server.toml
 world-file ../scenarios/polymorph-fixtures/conflicts/pack.mcmeta datapacks/limit/pack.mcmeta
 world-file fixtures/jei/alternatives.json datapacks/limit/data/ssn_limit/recipe/alternatives.json
-world-file fixtures/jei/alternatives-tag.json datapacks/limit/data/ssn_limit/tags/item/alternatives.json
 start
 cmd datapack enable "file/limit" last
 restart
