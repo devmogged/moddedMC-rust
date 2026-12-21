@@ -1,0 +1,55 @@
+# Stock Survival directs a real marked opposite-hand sword beyond reach.
+# Released hold/release moves that item, not an unpayable display or copy.
+seed 12345
+area 1028 147 1034 1059 160 1049
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill 1031 149 1036 1055 149 1047 minecraft:smooth_stone
+cmd fill 1031 150 1036 1055 155 1047 minecraft:air
+cmd summon minecraft:cow 1045.5 150 1040.5 {PersistenceRequired:1b,NoAI:1b,Tags:["stock_galena_target"]}
+cmd attribute @e[tag=stock_galena_target,limit=1] minecraft:max_health base set 100
+cmd attribute @e[tag=stock_galena_target,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=stock_galena_target,limit=1] {Health:100f}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1037.5,150,1040.5],"yaw":-90,"pitch":4}
+client wait_chunks
+cmd tp TestClient 1037.5 150 1040.5 -90 4
+client wait_position {"pos":[1037.5,150,1040.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+tick 3
+cmd item replace entity TestClient hotbar.0 with alexscaves:galena_gauntlet[minecraft:custom_data={GauntletStock:21}]
+cmd item replace entity TestClient weapon.offhand with minecraft:apple[minecraft:custom_data={Ineligible:32}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[1045.5,151.25,1040.5]}
+client-step 9 use {"phase":"hold","ticks":7}
+client-step 4 use {"phase":"release"}
+cmd execute if entity @a[name=TestClient,nbt={equipment:{offhand:{id:"minecraft:apple"}}}] unless data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":1}}] unless entity @e[type=alexscaves:magnetic_weapon]
+expect ^Test passed$
+cmd item replace entity TestClient weapon.offhand with minecraft:iron_sword[minecraft:damage=2,minecraft:custom_data={StockMagnetSword:574}]
+client-step 17 use {"phase":"hold","ticks":15}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",components:{"minecraft:damage":1,"minecraft:custom_data":{GauntletStock:21}}}] unless entity @a[name=TestClient,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] if entity @e[type=alexscaves:magnetic_weapon]
+expect ^Test passed. Count: 1$
+tick 40
+cmd data get entity @e[tag=stock_galena_target,limit=1] Health
+expect following entity data: (?:[1-9][0-9]|[1-9])(?:.[0-9]+)?f$
+client-step 6 use {"phase":"release"}
+client assert_sound {"id":"alexscaves:galena_gauntlet_stop","since_tick":0}
+tick 50
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{StockMagnetSword:574}}}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_sword"}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{StockMagnetSword:574}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",components:{"minecraft:damage":1}}] unless entity @e[type=alexscaves:magnetic_weapon]
+expect ^Test passed$
+client disconnect
+stop
