@@ -15,6 +15,7 @@ pub fn require_reactions() -> Result<FluidReactions, InterfaceUnavailable> {
     unsafe { require_interface(abi::FLUID_REACTIONS, 1) }.map(FluidReactions)
 }
 
+/// Registration for reactions with different products at source and flowing residents.
 #[derive(Clone, Copy)]
 pub struct FluidReactionVariants(&'static abi::FluidReactionsV2);
 

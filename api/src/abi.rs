@@ -2825,6 +2825,7 @@ pub struct FluidReactionsV1 {
     pub after_update: unsafe extern "C" fn(Reg, Str, FluidResidentAfterUpdate) -> i32,
 }
 
+/// Append source-versus-flowing products while preserving the complete v1 prefix.
 #[repr(C)]
 pub struct FluidReactionsV2 {
     pub base: FluidReactionsV1,

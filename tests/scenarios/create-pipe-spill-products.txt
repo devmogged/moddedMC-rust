@@ -10,6 +10,8 @@ cmd fill -5 100 -4 8 112 22 minecraft:air
 cmd fill -5 99 -4 8 99 22 minecraft:smooth_stone
 cmd fill -2 104 -4 2 104 -2 minecraft:smooth_stone
 cmd fill -2 104 3 2 104 4 minecraft:smooth_stone
+cmd fill -2 104 9 2 104 10 minecraft:smooth_stone
+cmd fill -2 104 15 2 104 16 minecraft:smooth_stone
 cmd setblock 3 103 0 minecraft:smooth_stone
 cmd setblock 3 104 -1 minecraft:smooth_stone
 cmd setblock 3 104 1 minecraft:smooth_stone
