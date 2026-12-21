@@ -1,5 +1,7 @@
 //! The five furnace slots and the released paid production cycle.
 
+mod automation;
+
 use std::collections::BTreeMap;
 
 use fastnbt::Value;
@@ -131,6 +133,7 @@ pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         crafting::require()?.require_cooking()?;
     }
     block_ticks::require()?;
+    automation::require()?;
     content.require_content_block_loot()
 }
 
@@ -142,6 +145,7 @@ pub(super) fn register(
     block_ticks::require()
         .map_err(missing)?
         .register::<Cooking>(registry, CORE)?;
+    automation::register(registry)?;
     content.on_content_block_loot(registry, drops)
 }
 
