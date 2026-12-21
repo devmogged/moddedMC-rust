@@ -54,6 +54,11 @@ impl Gear {
         self
     }
 
+    const fn enchantable(mut self, value: i32) -> Self {
+        self.enchantment = Some(value);
+        self
+    }
+
     const fn rarity(mut self, rarity: &'static str) -> Self {
         self.rarity = rarity;
         self
@@ -99,7 +104,7 @@ const GEAR: &[Gear] = &[
         .rarity("dark_red")
         .model("extinction_spear_inventory"),
     Gear::new("remote_detonator", "Remote Detonator", 1),
-    Gear::new("raygun", "Raygun", 1),
+    Gear::new("raygun", "Raygun", 1).enchantable(1),
     Gear::new("depth_charge", "Depth Charge", 64),
     Gear::new("ink_bomb", "Ink Bomb", 64),
     Gear::new("glow_ink_bomb", "Glow Ink Bomb", 64),
