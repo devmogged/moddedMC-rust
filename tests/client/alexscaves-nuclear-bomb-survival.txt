@@ -12,7 +12,6 @@ cmd gamerule minecraft:mob_griefing true
 cmd fill 1025 149 1025 1062 149 1040 minecraft:bedrock
 cmd fill 1025 150 1025 1062 155 1040 minecraft:air
 cmd setblock 1028 150 1032 minecraft:crafting_table
-cmd setblock 1032 150 1030 alexscaves:nuclear_siren
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd gamemode spectator TestClient
@@ -21,6 +20,9 @@ client wait_chunks
 cmd tp TestClient 1030.5 150 1033.5 180 25
 client wait_position {"pos":[1030.5,150,1033.5],"tolerance":0.2}
 cmd gamemode survival TestClient
+cmd setblock 1032 150 1030 alexscaves:nuclear_siren[powered=false,waterlogged=false]
+cmd setblock 1032 150 1031 minecraft:comparator[facing=north]
+cmd setblock 1032 150 1032 minecraft:redstone_wire
 tick 4
 cmd item replace entity TestClient hotbar.0 with minecraft:iron_block 4
 cmd item replace entity TestClient hotbar.1 with alexscaves:fissile_core 2
@@ -67,7 +69,11 @@ client-step 9 use {"phase":"tap"}
 cmd execute if block 1030 150 1030 minecraft:air if entity @e[type=alexscaves:nuclear_bomb] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:flint_and_steel",components:{"minecraft:damage":1}}]
 expect ^Test passed$
 client assert_sound {"id":"minecraft:entity.tnt.primed","since_tick":0}
-client-step 26 assert_sound {"id":"alexscaves:nuclear_siren","timeout_ms":12000}
+tick 32
+cmd execute if block 1032 150 1030 alexscaves:nuclear_siren[powered=false,waterlogged=false] if block 1032 150 1032 minecraft:redstone_wire[power=15]
+expect ^Test passed$
+client look_at {"pos":[1032.5,150.75,1030.5]}
+client-step 24 assert_sound {"id":"alexscaves:nuclear_siren","timeout_ms":12000}
 client-step 36 assert_particle {"id":"alexscaves:nuclear_siren_sonar"}
 cmd item replace entity TestClient hotbar.1 with minecraft:shears
 client hotbar_select {"slot":1}
@@ -77,7 +83,10 @@ client-step 7 use {"phase":"tap"}
 cmd execute unless entity @e[type=alexscaves:nuclear_bomb] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:shears",components:{"minecraft:damage":1}}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/defuse_nuclear_bomb=true}]
 expect ^Test passed. Count: 1$
 client assert_sound {"id":"alexscaves:nuclear_bomb_defuse","since_tick":0}
-client-step 16 assert_sound {"id":"alexscaves:nuclear_siren","stopped":true,"timeout_ms":12000}
+tick 16
+cmd execute if block 1032 150 1032 minecraft:redstone_wire[power=0]
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:nuclear_siren","stopped":true,"timeout_ms":12000}
 cmd tp TestClient 1030.5 150 1030.5 180 25
 client wait_position {"pos":[1030.5,150,1030.5],"tolerance":0.2}
 tick 15
