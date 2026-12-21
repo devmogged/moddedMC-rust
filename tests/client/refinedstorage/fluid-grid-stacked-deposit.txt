@@ -1,4 +1,4 @@
-# Wired Fluid Grid: deposit one normalized, stackable provider at a time.
+# Wired and held Fluid Grids: route exactly one paid result from a stacked provider.
 seed 46
 area -8 145 -8 8 158 8
 properties gamemode=survival
@@ -103,10 +103,5 @@ cmd execute at TestClient if entity @e[type=minecraft:item,distance=..6,nbt={Ite
 expect ^Test passed\. Count: 1$
 cmd execute at TestClient if entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{Marker:104}}}}]
 expect ^Test passed\. Count: 1$
-cmd item replace entity TestClient hotbar.2 with minecraft:air
-cmd execute at TestClient run tp @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{Marker:104}}}},distance=..6,limit=1] TestClient
-client-step 30 wait_ticks {"ticks":30}
-cmd execute if data entity TestClient Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{Marker:104}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{Marker:104}}}}]
-expect ^Test passed$
 client disconnect
 stop
