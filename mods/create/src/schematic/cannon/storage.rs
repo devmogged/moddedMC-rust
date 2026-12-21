@@ -154,11 +154,26 @@ impl Machine {
 #[serde(default)]
 pub(super) struct Feed {
     pub index: u32,
+    pub finishing: bool,
     pub fuel: u32,
     pub pending: Vec<ByteArray>,
 }
 
 impl Feed {
+    pub(super) fn in_progress(&self) -> bool {
+        self.finishing || self.index != 0
+    }
+
+    pub(super) fn start_finishing(&mut self) {
+        self.index = 0;
+        self.finishing = true;
+    }
+
+    pub(super) fn finish(&mut self) {
+        self.index = 0;
+        self.finishing = false;
+    }
+
     pub(super) fn reserved(&self) -> Option<u32> {
         self.pending.iter().try_fold(0u32, |total, stack| {
             let bytes: Vec<u8> = stack.iter().copied().map(i8::cast_unsigned).collect();
@@ -204,7 +219,7 @@ impl SavedFeed {
         self.values.get(&self.id).cloned().unwrap_or_default()
     }
     pub(super) fn set(&mut self, feed: Feed) {
-        if feed.index == 0 && feed.fuel == 0 && feed.pending.is_empty() {
+        if !feed.in_progress() && feed.fuel == 0 && feed.pending.is_empty() {
             self.values.remove(&self.id);
         } else {
             self.values.insert(self.id.clone(), feed);

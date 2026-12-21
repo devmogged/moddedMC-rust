@@ -318,10 +318,11 @@ fn run(world: World<'_>, pos: Pos) -> Option<()> {
         return None;
     }
     let content = *crate::CONTENT.get()?;
+    let tags = moddedmc_api::tags::require().ok()?;
     let start = usize::try_from(feed.index).ok()?;
     let end = plan.size().min(start.saturating_add(SEARCH_LIMIT));
     for index in start..end {
-        let shot = plan.shot(content, index);
+        let shot = plan.shot_in_phase(content, index, tags, feed.finishing);
         let choice = shot
             .as_ref()
             .and_then(|shot| target(world, pos, shot, machine.data.replace))
@@ -400,8 +401,11 @@ fn run(world: World<'_>, pos: Pos) -> Option<()> {
     }
     if end != plan.size() {
         commit_progress(world, pos, &machine, &mut saved, feed)?;
+    } else if !feed.finishing && plan.has_finishing_blocks(tags) {
+        feed.start_finishing();
+        commit_progress(world, pos, &machine, &mut saved, feed)?;
     } else if machine.data.empty_schematics < 64 {
-        feed.index = 0;
+        feed.finish();
         machine.data.empty_schematics += 1;
         machine.data.schematic = None;
         machine.data.checklist_due = 0;
