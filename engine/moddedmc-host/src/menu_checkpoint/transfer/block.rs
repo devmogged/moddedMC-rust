@@ -285,6 +285,41 @@ pub struct ContentEntitySettlement {
     pub replacement: NbtCompound,
 }
 
+/// A placed consumable uses physical edits or an archive debit with read-only cells.
+pub(crate) struct ConsumableSource {
+    pub cells: Vec<ContentEntitySettlement>,
+    pub archive: Option<Edit>,
+}
+
+impl ConsumableSource {
+    pub(crate) fn with_fenced(
+        self,
+        world: &World,
+        gate: &tokio::sync::MutexGuard<'_, ()>,
+        operation: impl FnOnce(&Server, Vec<Edit>, &mut dyn Storage) -> bool,
+    ) -> bool {
+        let destination = if self.archive.is_some() {
+            MixedDestination::GuardedEntities(&self.cells)
+        } else {
+            MixedDestination::Entities(&self.cells)
+        };
+        with_fenced_destination(
+            world,
+            gate,
+            &[],
+            destination,
+            |server, _, _, _, mut edits, storage| {
+                edits.extend(self.archive);
+                operation(server, edits, storage)
+            },
+        )
+        .is_some_and(|(applied, changes)| {
+            debug_assert!(changes.is_empty());
+            applied
+        })
+    }
+}
+
 pub static MULTI_ENTITY_CAS: abi::MultiEntityCasV1Archive = abi::MultiEntityCasV1Archive {
     base: abi::MultiEntityCasV1 {
         size: size_of::<abi::MultiEntityCasV1Archive>(),

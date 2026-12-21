@@ -3902,7 +3902,7 @@ unsafe extern "C" fn food_archive_record(ctx: *mut std::ffi::c_void, key: u64, v
 
 enum FoodSource {
     Archive(TransferEdit),
-    Placed(Vec<menu_checkpoint::transfer::block::ContentEntitySettlement>),
+    Placed(menu_checkpoint::transfer::block::ConsumableSource),
 }
 
 pub unsafe extern "C" fn finish_food_archive(
@@ -3955,10 +3955,10 @@ pub fn finish_placed_food(
     world: &World,
     player: &Player,
     stack: &ItemStack,
-    cells: Vec<menu_checkpoint::transfer::block::ContentEntitySettlement>,
+    source: menu_checkpoint::transfer::block::ConsumableSource,
 ) -> bool {
     finish_food(world, player, stack, |remainder| {
-        (!remainder.is_empty()).then_some((FoodSource::Placed(cells), true))
+        (!remainder.is_empty()).then_some((FoodSource::Placed(source), true))
     }) == 1
 }
 
@@ -4177,13 +4177,11 @@ fn commit_food(
             };
             match source {
                 FoodSource::Archive(archive) => commit(vec![archive], &mut PlayerStorage(storage)),
-                FoodSource::Placed(cells) => menu_checkpoint::transfer::block::with_fenced_content(
-                    world,
-                    gate.as_ref()?,
-                    &[],
-                    &cells,
-                    |_, _, _, _, participants, target| commit(participants, target),
-                ),
+                FoodSource::Placed(source) => {
+                    source.with_fenced(world, gate.as_ref()?, |_, participants, target| {
+                        commit(participants, target)
+                    })
+                }
             }
             .then_some(())?;
             player.menu_checkpoint.store(metadata);
