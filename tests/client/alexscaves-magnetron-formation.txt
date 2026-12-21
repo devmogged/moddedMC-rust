@@ -75,6 +75,17 @@ expect ^Test passed\. Count: 1$
 tick 32
 cmd execute if block 1040 150 1040 alexscaves:heart_of_iron
 expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe
+client hotbar_select {"slot":0}
+client look_at {"pos":[1040.5,150.5,1040.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1040,150,1040]}
+client-step 45 attack {"ticks":40}
+cmd execute if block 1040 150 1040 minecraft:air
+expect ^Test passed$
+cmd tp TestClient 1040.5 150 1040.5
+tick 24
+cmd clear TestClient alexscaves:heart_of_iron 0
+expect Found 1 matching item
 client assert_no_render_errors
 client disconnect
 stop
