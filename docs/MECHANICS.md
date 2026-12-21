@@ -316,6 +316,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Sequenced assembly matches the complete starting stack and the Deployer tool, and preserves the declared workpiece components alongside assembly progress.
   [Native survival and restart](../tests/scenarios/assembly-workpieces.txt) · [Stock Java Survival](../tests/client/assembly-workpieces.txt).
 - [ ] A sequenced assembly with an empty declared result pool consumes the completed workpiece without emitting a replacement.
+  The [paid native case](../tests/scenarios/create-sequenced-completion.txt) keeps a marked intermediate through restart, then spends only the matching Deployer tool. Bulk Presses on a Depot and the ground, a Saw and a Spout also accept a declared empty result without producing a placeholder. The Spout refuses 249 mB, then pays exactly 250 mB; the same Saw subsequently makes its ordinary six shafts. An invalid result still leaves its unworked input in place.
+- [ ] When charging or energising completes a sequence whose declared result pool is empty, the correctly paid workpiece is consumed without emitting a replacement or spending more energy after completion.
 - [x] A Hand Crank keeps the released stripped-spruce mining and blast properties independently of its waterlogged shape; shafts, gearboxes, fans, presses, mixers and cranks use their released map colors.
 - [x] Kinetics: shafts, cogs, gearboxes, motors
   - [Hand Crank effort](../tests/scenarios/create-hand-crank-grip.txt): the interacting Extendo Grip turns the crank without charging exhaustion. Holding it only in the unused hand still charges the ordinary cost.

@@ -164,7 +164,9 @@ fn add_product_count(
 fn assembly_products(advance: &Advance<'_>, inputs: i32, slots: usize) -> Option<Vec<Value>> {
     let mut products = Vec::new();
     for _ in 0..inputs.clamp(0, 99) {
-        let output = advance.finish();
+        let Some(output) = advance.finish_output() else {
+            continue;
+        };
         let max = fastnbt::to_bytes(&with_count(&output, 1))
             .ok()
             .and_then(|bytes| STACKS.get()?.info(&bytes))?
@@ -246,10 +248,10 @@ pub enum FillingResult<'a> {
 }
 
 impl FillingResult<'_> {
-    pub fn finish(self) -> Value {
+    pub fn finish(self) -> Option<Value> {
         match self {
-            Self::Item(item) => item,
-            Self::Assembly(step) => step.finish(),
+            Self::Item(item) => Some(item),
+            Self::Assembly(step) => step.finish_output(),
         }
     }
 }
@@ -564,7 +566,7 @@ impl Deployment<'_> {
 
     pub fn finish(self) -> Vec<Value> {
         match self {
-            Self::Assembly(step, _) => vec![step.finish()],
+            Self::Assembly(step, _) => step.finish_output().into_iter().collect(),
             Self::Recipe(recipe, _) | Self::Polishing(recipe) => recipe.roll_results(1),
             Self::Application(application) => vec![Value::Compound(HashMap::from([
                 ("id".to_owned(), Value::String(application.result.clone())),
@@ -1118,7 +1120,7 @@ impl RecipeBook {
         }
         if let Some(step) = self.assembly_press(item) {
             if inputs == 1 {
-                return Some(vec![step.finish()]);
+                return Some(step.finish_output().into_iter().collect());
             }
             return assembly_products(&step, inputs, usize::MAX);
         }
@@ -1148,7 +1150,7 @@ impl RecipeBook {
             }
             let metadata = advance.metadata(parameters);
             let output = if finish {
-                Some(fastnbt::to_bytes(&advance.finish()).ok()?)
+                Some(fastnbt::to_bytes(&advance.finish_output()?).ok()?)
             } else {
                 None
             };
