@@ -1,0 +1,37 @@
+{
+  "type": "create:sequenced_assembly",
+  "ingredient": {
+    "item": "minecraft:prismarine_crystals"
+  },
+  "loops": 1,
+  "transitional_item": {
+    "id": "create:incomplete_track",
+    "components": {
+      "minecraft:custom_data": {
+        "serial": 426
+      }
+    }
+  },
+  "sequence": [
+    {
+      "type": "create:pressing",
+      "ingredients": [
+        {
+          "item": "create:incomplete_track"
+        }
+      ],
+      "results": [
+        {
+          "id": "create:incomplete_track",
+          "count": 1
+        }
+      ]
+    }
+  ],
+  "results": [
+    {
+      "id": "assembly_test:unregistered_product",
+      "count": 1
+    }
+  ]
+}

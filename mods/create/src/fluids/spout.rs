@@ -155,7 +155,7 @@ impl Spout {
         }
         let output = output.finish();
         let placer = crate::advancements::owner(&data);
-        if let Some(id) = placer.and_then(|_| item_id(&output))
+        if let Some(id) = placer.and_then(|_| output.as_ref().and_then(item_id))
             && let Some((_, marker)) = FOOD_MARKERS.iter().find(|(food, _)| *food == id)
         {
             data.insert((*marker).to_owned(), Value::Byte(1));
@@ -175,7 +175,7 @@ impl Spout {
         self.filled_this_tick = true;
         Convert {
             consumed: 1,
-            outputs: vec![output],
+            outputs: output.into_iter().collect(),
             lock_belt_outputs: false,
             hold_remainder: false,
         }
