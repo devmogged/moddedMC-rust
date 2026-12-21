@@ -1213,6 +1213,95 @@ pub(crate) fn settle_basin_arrival(
     }
 }
 
+pub(crate) fn supports_centered(kinetics: &Kinetics, pos: Pos) -> bool {
+    insertion_segment(kinetics, pos).is_some()
+}
+
+pub(crate) fn centered_candidate(
+    kinetics: &Kinetics,
+    pos: Pos,
+    eligible: impl Fn(&TransportedItemStack) -> bool,
+) -> Option<(usize, &TransportedItemStack)> {
+    let (chain, index) = insertion_segment(kinetics, pos)?;
+    let center = index as f32 + 0.5;
+    kinetics
+        .get(chain.pos)?
+        .inventory
+        .as_ref()?
+        .items
+        .iter()
+        .enumerate()
+        .find(|(_, stack)| (stack.pos - center).abs() < 0.5 && eligible(stack))
+}
+
+pub(crate) fn take_centered(
+    world: World<'_>,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    slot: usize,
+    receiver: Participant<'_>,
+) -> Option<()> {
+    let (chain, index) = insertion_segment(kinetics, pos)?;
+    if !(0..chain.length).contains(&index) || chain.position_for_offset(index) != pos {
+        return None;
+    }
+    let expected = world.entity_snapshot(chain.pos)?;
+    let states = crate::states()?;
+    if states.kind(expected.state) != Some(Kind::Belt(chain.belt)) {
+        return None;
+    }
+    let Value::Compound(mut data) = fastnbt::from_bytes(&expected.nbt).ok()? else {
+        return None;
+    };
+    let be = kinetics.get_mut(chain.pos)?;
+    let live = be.inventory.as_mut()?;
+    let saved: BeltInventory = fastnbt::from_value(data.get("Inventory")?).ok()?;
+    if !matches!(data.get("IsController"), Some(Value::Byte(1)))
+        || data.get("Length") != Some(&Value::Int(chain.length))
+        || !live.to_insert.is_empty()
+        || saved.items.len() != live.items.len()
+        || saved
+            .items
+            .iter()
+            .zip(&live.items)
+            .any(|(a, b)| a.item != b.item)
+        || (live.items.get(slot)?.pos - (index as f32 + 0.5)).abs() >= 0.5
+    {
+        return None;
+    }
+    let mut next = live.captured();
+    next.items.remove(slot);
+    data.insert("Inventory".into(), fastnbt::to_value(next).ok()?);
+    let replacement = fastnbt::to_bytes(&data).ok()?;
+    let source = Participant {
+        position: chain.pos,
+        expected: &expected,
+        replacement: &replacement,
+    };
+    let cas = multi_entity_cas::require().ok()?;
+    let committed = if pos == chain.pos {
+        cas.compare(world, &[source, receiver])
+    } else {
+        let segment = world.entity_snapshot(pos)?;
+        if !matches!(states.kind(segment.state), Some(Kind::Belt(_))) {
+            return None;
+        }
+        let guard = Participant {
+            position: pos,
+            expected: &segment,
+            replacement: &segment.nbt,
+        };
+        cas.compare(world, &[source, receiver, guard])
+    };
+    if !committed {
+        return None;
+    }
+    let removed = live.items.remove(slot);
+    remove_display(world, &removed);
+    be.dirty = true;
+    Some(())
+}
+
 pub(crate) fn stack_at_segment(kinetics: &Kinetics, pos: Pos) -> Option<&TransportedItemStack> {
     let segment = kinetics.get(pos)?;
     let start = segment.belt_index as f32;

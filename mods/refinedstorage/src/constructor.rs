@@ -1,13 +1,17 @@
 //! v3.2.1 Constructor configuration, scheduling, digital item drops and
 //! journaled native block placement, including supported multi-cell plans.
 use crate::{
-    Runtime, decorated, indicator,
+    Runtime,
+    autocrafting::Resource,
+    decorated,
+    fluid_storage::{self, Resource as Fluid},
+    indicator,
     network::{self, Network},
     player_storage,
     settings::{self, Compound, Settings},
     stack::Stack,
     storage_policy::{self, Redstone},
-    transfer::Filters,
+    transfer::{self, FILTER_SLOTS, Filters},
 };
 use fastnbt::Value;
 use moddedmc_api::{
@@ -53,37 +57,75 @@ impl ResultIndicator {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Filter<'a> {
+    Item(&'a Stack),
+    Fluid(&'a Fluid),
+}
+
+impl Filter<'_> {
+    fn matches(self, saved: &Resource) -> bool {
+        match (self, saved) {
+            (Self::Item(item), Resource::Item(saved)) => item.same_item(saved),
+            (Self::Fluid(fluid), Resource::Fluid(saved)) => fluid == saved,
+            _ => false,
+        }
+    }
+
+    fn owned(self) -> Resource {
+        match self {
+            Self::Item(item) => Resource::Item(item.clone()),
+            Self::Fluid(fluid) => Resource::Fluid(fluid.clone()),
+        }
+    }
+
+    fn icon(self) -> Option<Vec<u8>> {
+        match self {
+            Self::Item(item) => item.with_count(1),
+            Self::Fluid(fluid) => {
+                let icon = fluid_storage::bucket_item(fluid);
+                decorated(
+                    &Stack::of(icon.as_deref().unwrap_or("minecraft:bucket"))?,
+                    Some(&format!("Fluid: {}", fluid.id)),
+                    &[],
+                    false,
+                )
+            }
+        }
+    }
+}
+
 /// The release retains the last result at an unchanged compact task index,
 /// never serializes it, and displays NONE for empty ghost slots.
 #[derive(Default)]
 struct WorkHistory {
     incarnation: u64,
-    tasks: Vec<(Stack, ResultIndicator)>,
+    tasks: Vec<(Resource, ResultIndicator)>,
 }
 
 impl WorkHistory {
-    fn reconcile(&mut self, incarnation: u64, filters: &Filters) {
+    fn reconcile(&mut self, incarnation: u64, config: &Constructor) {
         if self.incarnation == incarnation
-            && self.tasks.len() == filters.iter().flatten().count()
+            && self.tasks.len() == config.resources().flatten().count()
             && self
                 .tasks
                 .iter()
-                .zip(filters.iter().flatten())
-                .all(|((old, _), new)| old.same_item(new))
+                .zip(config.resources().flatten())
+                .all(|((old, _), new)| new.matches(old))
         {
             return;
         }
         let old = std::mem::take(&mut self.tasks);
-        self.tasks = filters
-            .iter()
+        self.tasks = config
+            .resources()
             .flatten()
             .enumerate()
-            .map(|(index, item)| {
+            .map(|(index, filter)| {
                 let previous = old
                     .get(index)
-                    .filter(|(prior, _)| self.incarnation == incarnation && prior.same_item(item));
+                    .filter(|(prior, _)| self.incarnation == incarnation && filter.matches(prior));
                 (
-                    item.clone(),
+                    filter.owned(),
                     previous.map_or(ResultIndicator::None, |(_, result)| *result),
                 )
             })
@@ -91,10 +133,11 @@ impl WorkHistory {
         self.incarnation = incarnation;
     }
 
-    fn indicators(&self, filters: &Filters) -> [ResultIndicator; 9] {
+    fn indicators(&self, config: &Constructor) -> [ResultIndicator; FILTER_SLOTS] {
         let mut compact = self.tasks.iter();
-        std::array::from_fn(|slot| {
-            if filters.iter().nth(slot).is_some_and(Option::is_some) {
+        let mut filters = config.resources();
+        std::array::from_fn(|_| {
+            if filters.next().flatten().is_some() {
                 compact
                     .next()
                     .map_or(ResultIndicator::None, |(_, result)| *result)
@@ -132,7 +175,7 @@ fn with_history<R>(
     world: World<'_>,
     site: Pos,
     incarnation: u64,
-    filters: &Filters,
+    config: &Constructor,
     visit: impl FnOnce(&mut WorkHistory) -> R,
 ) -> Option<R> {
     let dimension = world.dimension_id()?;
@@ -143,7 +186,7 @@ fn with_history<R>(
         all.entry(dimension.to_owned()).or_default()
     };
     let history = by_site.entry(site).or_default();
-    history.reconcile(incarnation, filters);
+    history.reconcile(incarnation, config);
     Some(visit(history))
 }
 
@@ -151,11 +194,11 @@ fn display_indicators(
     world: World<'_>,
     site: Pos,
     incarnation: u64,
-    filters: &Filters,
+    config: &Constructor,
     slots: &mut [Option<Vec<u8>>],
 ) {
-    let indicators = with_history(world, site, incarnation, filters, |history| {
-        history.indicators(filters)
+    let indicators = with_history(world, site, incarnation, config, |history| {
+        history.indicators(config)
     })
     .unwrap_or_default();
     for (slot, result) in slots[9..18].iter_mut().zip(indicators) {
@@ -237,6 +280,8 @@ impl Scheduling {
 #[derive(Clone, Debug, Default)]
 pub struct Constructor {
     pub filters: Filters,
+    pub fluid_filters: [Option<Fluid>; FILTER_SLOTS],
+    pub fluid_edit: bool,
     pub upgrades: Vec<Stack>,
     pub redstone: Redstone,
     pub fuzzy: bool,
@@ -246,6 +291,18 @@ pub struct Constructor {
 }
 
 impl Constructor {
+    fn resources(&self) -> impl Iterator<Item = Option<Filter<'_>>> {
+        self.filters
+            .iter()
+            .zip(&self.fluid_filters)
+            .map(|(item, fluid)| {
+                fluid
+                    .as_ref()
+                    .map(Filter::Fluid)
+                    .or_else(|| item.as_ref().map(Filter::Item))
+            })
+    }
+
     pub fn install_item(&mut self, item: &Stack) -> bool {
         let limit = match item.id.as_str() {
             SPEED => 4,
@@ -276,10 +333,14 @@ impl Constructor {
     /// Default and random stop at the first success. Round robin scans only
     /// the suffix from its persisted index, increments the *old* index on
     /// success, and resets on failure, as in the released Java implementation.
-    fn execute(&mut self, seed: u64, mut run: impl FnMut(usize, &Stack) -> bool) -> bool {
-        let tasks: Vec<_> = self.filters.iter().flatten().collect();
-        self.scheduling
-            .execute(&mut self.index, tasks.len(), seed, |i| run(i, tasks[i]))
+    fn execute(&mut self, seed: u64, mut run: impl FnMut(usize, Filter<'_>) -> bool) -> bool {
+        let mut index = self.index;
+        let tasks: Vec<_> = self.resources().flatten().collect();
+        let success = self
+            .scheduling
+            .execute(&mut index, tasks.len(), seed, |i| run(i, tasks[i]));
+        self.index = index;
+        success
     }
 }
 
@@ -312,13 +373,16 @@ impl Settings for Constructor {
         else {
             return None;
         };
+        let filters = Filters::decode(filters)?;
         let mut state = Self {
             redstone: Redstone::from_id(*signal)?,
             fuzzy: flag("fuzzy")?,
             drop_items: flag("drop")?,
             scheduling: Scheduling::from_id(*scheduling)?,
             index: usize::try_from(*index).ok()?,
-            filters: Filters::decode(filters)?,
+            fluid_filters: transfer::decode_fluid_filters(raw, &filters)?,
+            fluid_edit: transfer::fluid_edit(raw)?,
+            filters,
             upgrades: Vec::new(),
         };
         for entry in upgrades {
@@ -339,6 +403,11 @@ impl Settings for Constructor {
                 ("schedule".into(), Value::Byte(self.scheduling as i8)),
                 ("index".into(), Value::Int(i32::try_from(self.index).ok()?)),
                 ("filters".into(), Value::List(self.filters.encode())),
+                (
+                    "fluid_filters".into(),
+                    transfer::encode_fluid_filters(&self.fluid_filters)?,
+                ),
+                ("fluid_edit".into(), Value::Byte(i8::from(self.fluid_edit))),
                 (
                     "upgrades".into(),
                     Value::List(
@@ -389,14 +458,14 @@ pub fn render(
 ) -> Option<String> {
     let snapshot = world.entity_snapshot(site)?;
     let state = Constructor::decode(&fastnbt::from_bytes(&snapshot.nbt).ok()?)?;
-    for (index, item) in state.filters.iter().enumerate() {
-        slots[index] = item.as_ref().and_then(|item| item.with_count(1));
+    for (index, filter) in state.resources().enumerate() {
+        slots[index] = filter.and_then(Filter::icon);
         controls.push(Control {
             slot: index as u8,
             tag: crate::REMOVE_FILTER + index as u64,
         });
     }
-    display_indicators(world, site, snapshot.incarnation, &state.filters, slots);
+    display_indicators(world, site, snapshot.incarnation, &state, slots);
     for (index, item) in state.upgrades.iter().enumerate() {
         slots[18 + index] = Some(item.raw.clone());
         controls.push(Control {
@@ -421,6 +490,20 @@ pub fn render(
             crate::PORT_POWER,
             state.redstone.icon(),
             state.redstone.name(),
+        ),
+        (
+            52,
+            crate::PORT_RESOURCE,
+            if state.fluid_edit {
+                "minecraft:water_bucket"
+            } else {
+                "minecraft:chest"
+            },
+            if state.fluid_edit {
+                "Sample fluids"
+            } else {
+                "Sample items"
+            },
         ),
         (
             51,
@@ -448,14 +531,18 @@ pub fn render(
 }
 
 pub fn menu_action(api: Runtime, ctx: &Action<'_>, site: Pos) -> bool {
-    if (crate::REMOVE_FILTER..crate::REMOVE_FILTER + 9).contains(&ctx.tag) {
+    if (crate::REMOVE_FILTER..crate::REMOVE_FILTER + FILTER_SLOTS as u64).contains(&ctx.tag) {
         let Some(item) = crate::cursor_ghost(&api, ctx) else {
             return false;
         };
         return settings::update::<Constructor>(ctx.world, site, |state| {
-            state
-                .filters
-                .set((ctx.tag - crate::REMOVE_FILTER) as usize, item.as_ref())
+            transfer::set_resource_filter(
+                &mut state.filters,
+                &mut state.fluid_filters,
+                state.fluid_edit,
+                (ctx.tag - crate::REMOVE_FILTER) as usize,
+                item.as_ref(),
+            )
         });
     }
     if (crate::REMOVE_UPGRADE..crate::REMOVE_UPGRADE + 4).contains(&ctx.tag) {
@@ -484,7 +571,13 @@ pub fn menu_action(api: Runtime, ctx: &Action<'_>, site: Pos) -> bool {
             DROP => state.drop_items = !state.drop_items,
             crate::PORT_POWER => state.redstone = state.redstone.next(),
             crate::PORT_FUZZY => state.fuzzy = !state.fuzzy,
-            crate::PORT_CLEAR => return state.filters.clear(),
+            crate::PORT_RESOURCE => state.fluid_edit = !state.fluid_edit,
+            crate::PORT_CLEAR => {
+                return transfer::clear_resource_filters(
+                    &mut state.filters,
+                    &mut state.fluid_filters,
+                );
+            }
             _ => return false,
         }
         true
@@ -701,46 +794,86 @@ fn place(
     DropResult::Missing
 }
 
-/// The Constructor's autocrafting upgrade asks for one missing resource,
-/// not the stack-upgrade quota. An existing live task suffices.
+/// Refined Storage's Fabric placement strategy requires one whole source.
+/// The host couples every planned debit to native placement and flow; no
+/// preimage is changed if either the destination or any source disagrees.
+fn place_fluid(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    destination: (Pos, u32),
+    fluid: &Fluid,
+) -> DropResult {
+    if !fluid.components.is_empty() {
+        return DropResult::Skipped;
+    }
+    let cue = match fluid.id.as_str() {
+        "minecraft:water" => "minecraft:item.bucket.empty",
+        "minecraft:lava" => "minecraft:item.bucket.empty_lava",
+        _ => return DropResult::Skipped,
+    };
+    let Ok(placement) = moddedmc_api::fluid_world::require_machine_source_placement()
+        .or_else(|_| moddedmc_api::fluid_world::require_source_placement())
+    else {
+        return DropResult::Skipped;
+    };
+    let Some(sources) = fluid_storage::BucketTargets::network(api, world, net, false) else {
+        return DropResult::Skipped;
+    };
+    let Some(edits) = sources.prepare(
+        world,
+        fluid,
+        false,
+        Some("com.refinedmods.refinedstorage.common.constructordestructor.ConstructorNetworkNode"),
+    ) else {
+        return DropResult::Missing;
+    };
+    let participants: Vec<_> = edits
+        .iter()
+        .map(|cell| Participant {
+            position: cell.site,
+            expected: &cell.before,
+            replacement: &cell.replacement,
+        })
+        .collect();
+    if !placement.place(world, destination, &fluid.id, &participants) {
+        return DropResult::Skipped;
+    }
+    let at = center(destination.0);
+    api.effects
+        .play_sound(world, at, cue, moddedmc_api::abi::SOUND_BLOCKS, 1.0, 1.0);
+    api.effects
+        .emit_game_event(world, "minecraft:fluid_place", at, None);
+    DropResult::Success
+}
+
+/// The released autocrafting upgrade asks for one unit of the typed missing
+/// resource: one item or a whole bucket, independent of placement upgrades.
 fn ensure_one(
     api: Runtime,
     world: World<'_>,
     site: Pos,
     net: &Network,
-    filter: &Stack,
+    filter: Filter<'_>,
 ) -> ResultIndicator {
-    let resource = crate::autocrafting::Item(filter.clone());
+    use crate::request::EnsureResult;
+
+    let required = match filter {
+        Filter::Item(_) => 1,
+        Filter::Fluid(_) => fluid_storage::BUCKET,
+    };
+    let resource = filter.owned();
     let Some(stored) = (crate::Digital { api, world, net }).stored() else {
         return ResultIndicator::Missing;
     };
-    if stored.get(&resource) > 0 {
+    // An unavailable storage endpoint is not a reason to make more stock.
+    if stored.get(&resource) >= required {
         return ResultIndicator::Missing;
     }
-    for provider in crate::autocrafters(net) {
-        let Some(state) = crate::autocrafting::load(world, provider) else {
-            return ResultIndicator::Missing;
-        };
-        if state.tasks.iter().any(|task| {
-            !task.cancelled
-                && task.state != crate::task::TaskState::Completed
-                && task.resource == resource
-        }) {
-            return ResultIndicator::Crafting;
-        }
-    }
-    if !crate::craftable(api, world, net)
-        .iter()
-        .any(|item| item.same_item(filter))
-    {
-        return ResultIndicator::Missing;
-    }
-    // The same released calculator used by a Grid request chooses the
-    // provider and persists the task before the Constructor can retry it.
-    if crate::request::start(api, world, site, filter, 1).is_ok() {
-        ResultIndicator::Crafting
-    } else {
-        ResultIndicator::CraftingMissing
+    match crate::request::ensure_resource(api, world, site, net, &resource, required) {
+        EnsureResult::Unavailable => ResultIndicator::Missing,
+        EnsureResult::Active => ResultIndicator::Crafting,
+        EnsureResult::MissingResources => ResultIndicator::CraftingMissing,
     }
 }
 
@@ -753,7 +886,8 @@ pub fn work(
     mut state: Constructor,
     now: u64,
 ) {
-    if crate::transfer::has_unplanned_external(world, net) {
+    let unplanned_items = transfer::has_unplanned_external(world, net);
+    if unplanned_items && state.fluid_filters.iter().all(Option::is_none) {
         return;
     }
     let Some(target) = network::neighbor(site, face) else {
@@ -775,10 +909,16 @@ pub fn work(
     };
     let mut attempted = Vec::new();
     state.execute(seed, |index, filter| {
-        let result = if drop_items {
-            dispense(api, world, net, &mut motion, filter, quota)
-        } else {
-            place(api, world, net, target, face, filter)
+        let result = match filter {
+            Filter::Fluid(fluid) => place_fluid(api, world, net, (target, loaded[0]), fluid),
+            Filter::Item(_) if unplanned_items => DropResult::Skipped,
+            Filter::Item(filter) => {
+                if drop_items {
+                    dispense(api, world, net, &mut motion, filter, quota)
+                } else {
+                    place(api, world, net, target, face, filter)
+                }
+            }
         };
         let indicator = match result {
             DropResult::Success | DropResult::Skipped => ResultIndicator::None,
@@ -788,19 +928,13 @@ pub fn work(
         attempted.push((index, indicator));
         result == DropResult::Success
     });
-    with_history(
-        world,
-        site,
-        snapshot.incarnation,
-        &state.filters,
-        |history| {
-            for (index, indicator) in attempted {
-                if let Some((_, result)) = history.tasks.get_mut(index) {
-                    *result = indicator;
-                }
+    with_history(world, site, snapshot.incarnation, &state, |history| {
+        for (index, indicator) in attempted {
+            if let Some((_, result)) = history.tasks.get_mut(index) {
+                *result = indicator;
             }
-        },
-    );
+        }
+    });
     if index != state.index {
         settings::update::<Constructor>(world, site, |current| {
             if current.scheduling != Scheduling::RoundRobin || current.index != index {
@@ -809,5 +943,77 @@ pub fn work(
             current.index = state.index;
             true
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn constructor_keeps_old_bucket_items_and_compacts_new_typed_filters() {
+        let old = fastnbt::to_bytes(&Compound::from([(
+            KEY.into(),
+            Value::Compound(Compound::from([
+                ("signal".into(), Value::Byte(0)),
+                ("fuzzy".into(), Value::Byte(0)),
+                ("drop".into(), Value::Byte(0)),
+                ("schedule".into(), Value::Byte(1)),
+                ("index".into(), Value::Int(0)),
+                (
+                    "filters".into(),
+                    Value::List(vec![Value::Compound(Compound::from([
+                        ("id".into(), Value::String("minecraft:water_bucket".into())),
+                        ("count".into(), Value::Int(1)),
+                    ]))]),
+                ),
+                ("upgrades".into(), Value::List(Vec::new())),
+            ])),
+        )]))
+        .unwrap();
+        let mut config = Constructor::decode(&fastnbt::from_bytes(&old).unwrap()).unwrap();
+        assert!(matches!(
+            config.resources().next(),
+            Some(Some(Filter::Item(item))) if item.id == "minecraft:water_bucket"
+        ));
+
+        // A water icon is not itself a fluid key. Convert only the new sample
+        // explicitly selected by the player, leaving other saved item filters.
+        let water_bucket = Stack::of("minecraft:water_bucket").unwrap();
+        assert!(transfer::set_resource_filter(
+            &mut config.filters,
+            &mut config.fluid_filters,
+            true,
+            3,
+            Some(&water_bucket),
+        ));
+        let mut saved = Compound::new();
+        config.encode(&mut saved).unwrap();
+        let mut config = Constructor::decode(&saved).unwrap();
+        assert!(config.execute(0, |index, resource| {
+            index == 0 && matches!(resource, Filter::Item(_))
+        }));
+        assert_eq!(config.index, 1);
+        assert!(config.execute(0, |index, resource| {
+            index == 1 && matches!(resource, Filter::Fluid(fluid) if fluid.id == "minecraft:water")
+        }));
+        assert_eq!(config.index, 0);
+
+        let mut history = WorkHistory::default();
+        history.reconcile(17, &config);
+        history.tasks[0].1 = ResultIndicator::Crafting;
+        history.tasks[1].1 = ResultIndicator::Missing;
+        assert_eq!(history.indicators(&config)[0], ResultIndicator::Crafting);
+        assert_eq!(history.indicators(&config)[3], ResultIndicator::Missing);
+        assert!(transfer::set_resource_filter(
+            &mut config.filters,
+            &mut config.fluid_filters,
+            true,
+            0,
+            Some(&water_bucket),
+        ));
+        history.reconcile(17, &config);
+        assert_eq!(history.indicators(&config)[0], ResultIndicator::None);
+        assert_eq!(history.indicators(&config)[3], ResultIndicator::Missing);
     }
 }

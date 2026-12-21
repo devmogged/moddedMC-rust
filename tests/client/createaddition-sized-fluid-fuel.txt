@@ -1,0 +1,107 @@
+# Paid datapack fuel: oversized selector rejected, sized direct and default-sized tag accepted.
+seed 12345
+area -8 96 -8 12 112 12
+properties gamemode=survival
+gamerules deterministic
+# The Survival hand and burner are settled together against a real saved player.
+properties save-player-data=true
+world-file ../fixtures/sized-fluid-inputs/data/createaddition/recipe/liquid_burning/lava.json datapacks/sized-inputs/data/createaddition/recipe/liquid_burning/lava.json
+world-file ../fixtures/sized-fluid-inputs/data/fluid_test/recipe/player_fuels/lava.json datapacks/sized-inputs/data/fluid_test/recipe/player_fuels/lava.json
+world-file ../fixtures/sized-fluid-inputs/pack.mcmeta datapacks/sized-inputs/pack.mcmeta
+world-file ../fixtures/sized-fluid-over/data/fluid_test/recipe/player_fuels/lava.json datapacks/sized-over/data/fluid_test/recipe/player_fuels/lava.json
+world-file ../fixtures/sized-fluid-over/pack.mcmeta datapacks/sized-over/pack.mcmeta
+world-file ../fixtures/sized-fluid-tag/data/fluid_test/recipe/player_fuels/lava.json datapacks/sized-tag/data/fluid_test/recipe/player_fuels/lava.json
+world-file ../fixtures/sized-fluid-tag/data/fluid_test/tags/fluid/hot.json datapacks/sized-tag/data/fluid_test/tags/fluid/hot.json
+world-file ../fixtures/sized-fluid-tag/pack.mcmeta datapacks/sized-tag/pack.mcmeta
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 99 -8 12 99 12 minecraft:smooth_stone
+cmd fill -8 100 -8 12 110 12 minecraft:air
+cmd datapack disable "file/sized-tag"
+cmd datapack disable "file/sized-over"
+tick 30
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd setblock 0 100 1 create:blaze_burner[blaze=smouldering,facing=north]
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":16}
+client-step 8 wait_ticks {"ticks":8}
+client look_at {"pos":[0.5,100.55,1.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,1]}
+cmd item replace entity TestClient weapon.mainhand with createaddition:straw
+client-step 4 wait_ticks {"ticks":4}
+client-step 5 use {"ticks":1}
+cmd execute if block 0 100 1 createaddition:liquid_blaze_burner[blaze=smouldering]
+expect ^Test passed$
+cmd item replace entity TestClient weapon.mainhand with minecraft:lava_bucket
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,100.55,1.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,1]}
+client-step 5 use {"ticks":1}
+client-step 15 wait_ticks {"ticks":15}
+cmd data get block 0 100 1
+cmd execute if block 0 100 1 createaddition:liquid_blaze_burner[blaze=seething]
+expect ^Test passed$
+cmd data get block 0 100 1 TankContent.Fluid.amount
+expect block data: 900$
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:lava_bucket 0
+expect No items were found
+cmd datapack enable "file/sized-over" last
+tick 30
+cmd setblock 3 100 1 create:blaze_burner[blaze=smouldering,facing=north]
+client camera {"pos":[3.5,100,-1.5],"yaw":0,"pitch":16}
+client-step 8 wait_ticks {"ticks":8}
+client look_at {"pos":[3.5,100.55,1.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,100,1]}
+cmd item replace entity TestClient weapon.mainhand with createaddition:straw
+client-step 4 wait_ticks {"ticks":4}
+client-step 5 use {"ticks":1}
+cmd execute if block 3 100 1 createaddition:liquid_blaze_burner[blaze=smouldering]
+expect ^Test passed$
+cmd item replace entity TestClient weapon.mainhand with minecraft:lava_bucket
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[3.5,100.55,1.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,100,1]}
+client-step 5 use {"ticks":1}
+client-step 15 wait_ticks {"ticks":15}
+cmd data get block 3 100 1
+cmd execute if block 3 100 1 createaddition:liquid_blaze_burner[blaze=kindled] unless data block 3 100 1 TankContent.Fluid
+expect ^Test passed$
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:lava_bucket 0
+expect No items were found
+cmd datapack enable "file/sized-tag" last
+tick 30
+cmd setblock 6 100 1 create:blaze_burner[blaze=smouldering,facing=north]
+client camera {"pos":[6.5,100,-1.5],"yaw":0,"pitch":16}
+client-step 8 wait_ticks {"ticks":8}
+client look_at {"pos":[6.5,100.55,1.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,100,1]}
+cmd item replace entity TestClient weapon.mainhand with createaddition:straw
+client-step 4 wait_ticks {"ticks":4}
+client-step 5 use {"ticks":1}
+cmd execute if block 6 100 1 createaddition:liquid_blaze_burner[blaze=smouldering]
+expect ^Test passed$
+cmd item replace entity TestClient weapon.mainhand with minecraft:lava_bucket
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[6.5,100.55,1.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,100,1]}
+client-step 5 use {"ticks":1}
+client-step 15 wait_ticks {"ticks":15}
+cmd data get block 6 100 1
+cmd execute if block 6 100 1 createaddition:liquid_blaze_burner[blaze=seething]
+expect ^Test passed$
+cmd data get block 6 100 1 TankContent.Fluid.amount
+expect block data: 900$
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:lava_bucket 0
+expect No items were found
+client disconnect
+stop

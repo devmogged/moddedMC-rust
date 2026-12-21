@@ -1,0 +1,50 @@
+# One real bucket; the original uses a virtual 1,000 mB sample to select the recipe but pays 100 mB per burn.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+datapack tests/fixtures/sized-fluid-inputs sized-fluid-inputs
+datapack tests/fixtures/sized-fluid-over sized-over
+datapack tests/fixtures/sized-fluid-tag sized-tag
+start
+cmd datapack disable "file/sized-tag"
+await 15 Disabling data pack
+cmd datapack disable "file/sized-over"
+await 15 Disabling data pack
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2319.5 100 2317.5 0 0
+await-cmd 30 Test passed && execute if loaded 2316 99 2316 if loaded 2324 104 2324
+cmd fill 2316 99 2316 2324 99 2324 minecraft:stone
+cmd fill 2316 100 2316 2324 104 2324 minecraft:air
+cmd setblock 2319 100 2319 create:blaze_burner[blaze=smouldering,facing=north]
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with createaddition:straw
+bot use 2319 100 2319 north
+await-cmd 8 Test passed && execute if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+cmd item replace entity tester weapon.mainhand with minecraft:lava_bucket
+wait 0.5
+bot use 2319 100 2319 north
+wait 2
+await-cmd 8 Test passed && execute if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=seething,facing=north]
+await-cmd 8 block data: 900$ && data get block 2319 100 2319 TankContent.Fluid.amount
+await-cmd 8 Found 1 matching item && clear tester minecraft:bucket 0
+await-cmd 8 No items were found && clear tester minecraft:lava_bucket 0
+# Replace the same recipe ID. If a 1,001 mB predicate incorrectly qualifies on
+# one virtual bucket, the mod would put lava in its tank rather than use solid fuel.
+cmd datapack enable "file/sized-over" last
+await 15 Enabling data pack
+cmd setblock 2320 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+cmd item replace entity tester weapon.mainhand with minecraft:lava_bucket
+wait 0.5
+bot use 2320 100 2319 north
+await-cmd 8 Test passed && execute if block 2320 100 2319 createaddition:liquid_blaze_burner[blaze=kindled] unless data block 2320 100 2319 TankContent.Fluid
+cmd datapack enable "file/sized-tag" last
+await 15 Enabling data pack
+cmd setblock 2321 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+cmd item replace entity tester weapon.mainhand with minecraft:lava_bucket
+wait 0.5
+bot use 2321 100 2319 north
+await-cmd 8 Test passed && execute if block 2321 100 2319 createaddition:liquid_blaze_burner[blaze=seething]
+await-cmd 8 block data: 900$ && data get block 2321 100 2319 TankContent.Fluid.amount
+bot quit
+stop

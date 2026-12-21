@@ -1,0 +1,73 @@
+# Cold recovery for a single paid Constructor source: the existing transaction
+# decides both 500 mB reads and the world state together or changes neither.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1030 100 1025
+cmd fill 1024 99 1024 1031 99 1031 minecraft:stone
+cmd fill 1024 100 1024 1031 104 1031 minecraft:air
+cmd fill 1027 100 1024 1030 100 1024 minecraft:stone
+cmd fill 1027 100 1026 1030 100 1026 minecraft:stone
+cmd setblock 1030 100 1025 minecraft:stone
+cmd setblock 1027 100 1025 minecraft:stone
+cmd setblock 1024 100 1025 refinedstorage:64b_fluid_storage_block
+cmd setblock 1025 100 1024 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:500L}]}}
+cmd data merge block 1025 100 1024 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:500L},{id:"minecraft:lava",amount:1000L}]}}
+cmd setblock 1026 100 1025 refinedstorage:constructor[facing=east]
+cmd data merge block 1026 100 1025 {refinedstorage_constructor:{signal:0b,fuzzy:0b,drop:0b,schedule:0b,index:0,filters:[],fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],fluid_edit:1b,upgrades:[]}}
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await-cmd 8 ^Test passed$ && execute if block 1027 100 1025 minecraft:stone if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}]
+stop
+
+start-crash host_after_transfer_commit
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 30 ^Test passed$ && execute if loaded 1027 100 1025
+cmd setblock 1027 100 1025 minecraft:air
+cmd save-all flush
+await 30 Saved the game
+cmd tick unfreeze
+await-crash
+expect injected process termination at host_after_transfer_commit
+
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1027 100 1025
+await-cmd 15 \bRS_RECOVERED_PAID_SOURCE_FLOW$ && execute if block 1027 100 1025 minecraft:water[level=0] if block 1028 100 1025 minecraft:water unless block 1028 100 1025 minecraft:water[level=0] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] run say RS_RECOVERED_PAID_SOURCE_FLOW
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1000L}]}}
+wait 1.5
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1025 minecraft:water[level=0] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]
+reject-log (?i)panicked|trapped|failed to register
+stop
+
+# Repeat a paid decision on the native container branch, not on a plain source.
+start-crash host_after_transfer_commit
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 30 ^Test passed$ && execute if loaded 1027 100 1025
+cmd setblock 1028 100 1025 minecraft:stone
+cmd setblock 1027 100 1025 minecraft:oak_trapdoor[facing=south,half=top,open=true,powered=false,waterlogged=false]
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:2200L}]}}
+cmd save-all flush
+await 30 Saved the game
+cmd tick unfreeze
+await-crash
+expect injected process termination at host_after_transfer_commit
+
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1027 100 1025
+await-cmd 12 ^Test passed$ && execute if block 1027 100 1025 minecraft:oak_trapdoor[facing=south,half=top,open=true,powered=false,waterlogged=true] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1200L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+wait 1.4
+await-cmd 8 ^Test passed$ && execute if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1200L}]
+reject-log (?i)panicked|trapped|failed to register
+stop

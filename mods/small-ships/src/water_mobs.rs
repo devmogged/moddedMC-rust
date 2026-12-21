@@ -4,16 +4,17 @@ use moddedmc_api::{content::World, entities::Entity};
 // Ship.java:2302-2320. Entity tags let drop-in mods register other aquatic
 // mobs for the same boarding exclusion and flee behavior.
 pub(crate) fn water_animal(kind: &str) -> bool {
+    // The host's carrier type name may be bare; registered mod IDs are qualified.
     matches!(
-        kind,
-        "minecraft:cod"
-            | "minecraft:salmon"
-            | "minecraft:tropical_fish"
-            | "minecraft:pufferfish"
-            | "minecraft:tadpole"
-            | "minecraft:squid"
-            | "minecraft:glow_squid"
-            | "minecraft:dolphin"
+        kind.strip_prefix("minecraft:").unwrap_or(kind),
+        "cod"
+            | "salmon"
+            | "tropical_fish"
+            | "pufferfish"
+            | "tadpole"
+            | "squid"
+            | "glow_squid"
+            | "dolphin"
     ) || crate::API.get().is_some_and(|api| {
         api.tags
             .contains("entity_type", "smallships:water_animals", kind)
@@ -67,5 +68,53 @@ pub(crate) fn tick(api: &Interfaces, world: World<'_>, ship: Entity<'_>) {
                 );
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::water_animal;
+    use crate::{admit_mob, config::Config};
+
+    #[test]
+    fn water_animals_accept_bare_and_qualified_minecraft_ids() {
+        for kind in [
+            "cod",
+            "salmon",
+            "tropical_fish",
+            "pufferfish",
+            "tadpole",
+            "squid",
+            "glow_squid",
+            "dolphin",
+        ] {
+            assert!(water_animal(kind), "bare host ID {kind}");
+            assert!(water_animal(&format!("minecraft:{kind}")));
+        }
+    }
+
+    #[test]
+    fn the_boarding_filter_rejects_bare_vanilla_water_animals() {
+        let config = Config::default();
+        assert!(
+            config.may_board("cod"),
+            "the mount blacklist is not the witness"
+        );
+        assert!(!admit_mob("cod", 0.5, 2., &config));
+        assert!(!admit_mob("minecraft:cod", 0.5, 2., &config));
+    }
+
+    #[test]
+    fn ordinary_and_same_named_foreign_mobs_are_not_builtin_water_animals() {
+        let config = Config::default();
+        for kind in [
+            "chicken",
+            "minecraft:chicken",
+            "example:cod",
+            "example:squid",
+        ] {
+            assert!(!water_animal(kind));
+            assert!(admit_mob(kind, 0.5, 2., &config));
+        }
     }
 }

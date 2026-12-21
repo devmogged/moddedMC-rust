@@ -1,0 +1,102 @@
+# Ordinary Hoppers feed the two release mills but cannot pull their unprocessed inputs.
+# The same release reader recognizes the tagged *shared* bank in New Age: that Hopper can reclaim its marked fuel.
+seed 12345
+area 0 146 0 16 157 12
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill 1 148 1 15 155 9 minecraft:air
+cmd fill 1 148 1 15 148 9 minecraft:stone
+cmd setblock 4 150 4 create:millstone
+cmd setblock 10 150 4 createaddition:rolling_mill[facing=east]
+cmd setblock 14 150 4 create_new_age:reactor_fuel_acceptor[facing=east]
+cmd setblock 4 149 5 minecraft:chest
+cmd setblock 4 149 4 minecraft:hopper[facing=south]
+cmd setblock 10 149 5 minecraft:chest
+cmd setblock 10 149 4 minecraft:hopper[facing=south]
+cmd setblock 4 151 4 minecraft:hopper[facing=down]
+cmd setblock 10 151 4 minecraft:hopper[facing=down]
+cmd setblock 14 151 4 minecraft:hopper[facing=down]
+cmd item replace block 4 151 4 container.0 with minecraft:bedrock 1
+cmd item replace block 10 151 4 container.0 with minecraft:bedrock 1
+cmd item replace block 14 151 4 container.0 with minecraft:bedrock 1
+cmd item replace block 10 151 4 container.1 with minecraft:copper_ingot[minecraft:custom_data={lot:10}] 1
+cmd item replace block 14 151 4 container.1 with create_new_age:nuclear_fuel[minecraft:custom_data={lot:14}] 1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:clay[minecraft:custom_data={lot:4}] 2
+client hotbar_select {"slot":8}
+cmd setblock 4 150 2 minecraft:stone
+cmd tp TestClient 4.5 151 2.5
+client look_at {"pos":[4.5,151.55,4.4]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,4]}
+client-step 5 use
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/32/item","equals":"minecraft:clay"}
+client assert_result {"pointer":"/slots/32/count","equals":2}
+client-step 6 slot_click {"slot":32,"button":0,"mode":"quick_move"}
+client-step 5 close_screen
+tick 50
+cmd execute if data block 4 150 4 {InputInventory:{Items:[{id:"minecraft:clay",count:2,components:{"minecraft:custom_data":{lot:4}}}]}} unless data block 4 149 4 Items[0] unless data block 4 149 5 Items[0]
+expect ^Test passed
+cmd execute if data block 10 150 4 {InputInventory:{Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{lot:10}}}]}} unless data block 10 149 5 Items[0]
+expect ^Test passed
+cmd execute if data block 14 150 4 {contents:[{id:"create_new_age:nuclear_fuel",count:1,components:{"minecraft:custom_data":{lot:14}}}]}
+expect ^Test passed
+cmd execute if data block 4 151 4 {Items:[{id:"minecraft:bedrock",count:1}]} unless data block 4 151 4 Items[1]
+expect ^Test passed
+cmd execute if data block 10 151 4 {Items:[{id:"minecraft:bedrock",count:1}]} unless data block 10 151 4 Items[1]
+expect ^Test passed
+cmd execute if data block 14 151 4 {Items:[{id:"minecraft:bedrock",count:1}]} unless data block 14 151 4 Items[1]
+expect ^Test passed
+cmd clear TestClient minecraft:clay 0
+expect No items were found
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 20
+cmd execute if data block 4 150 4 {InputInventory:{Items:[{id:"minecraft:clay",count:2,components:{"minecraft:custom_data":{lot:4}}}]}} unless data block 4 149 4 Items[0] unless data block 4 149 5 Items[0]
+expect ^Test passed
+cmd execute if data block 10 150 4 {InputInventory:{Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{lot:10}}}]}} unless data block 10 149 5 Items[0]
+expect ^Test passed
+cmd execute if data block 14 150 4 {contents:[{id:"create_new_age:nuclear_fuel",count:1,components:{"minecraft:custom_data":{lot:14}}}]}
+expect ^Test passed
+cmd setblock 3 150 4 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 3 149 4 create:creative_motor[facing=up]
+cmd setblock 9 150 4 create:creative_motor[facing=east]
+tick 20
+cmd kinetics 3 149 4 128
+expect Speed=128
+cmd kinetics 9 150 4 128
+cmd setblock 14 149 5 minecraft:chest
+cmd setblock 14 149 4 minecraft:hopper[facing=south]
+tick 640
+cmd execute if data block 4 149 5 {Items:[{id:"minecraft:clay_ball",count:8}]} unless data block 4 149 5 Items[1] unless data block 4 149 4 Items[0]
+expect ^Test passed
+cmd execute if data block 10 149 5 {Items:[{id:"createaddition:copper_rod",count:2}]} unless data block 10 149 5 Items[1] unless data block 10 149 4 Items[0]
+expect ^Test passed
+cmd execute if data block 14 149 5 {Items:[{id:"create_new_age:nuclear_fuel",count:1,components:{"minecraft:custom_data":{lot:14}}}]} unless data block 14 149 5 Items[1] unless data block 14 149 4 Items[0]
+expect ^Test passed
+cmd execute unless data block 4 150 4 InputInventory.Items[0] unless data block 4 150 4 OutputInventory.Items[0] unless data block 10 150 4 InputInventory.Items[0] unless data block 10 150 4 OutputInventory.Items[0]
+expect ^Test passed
+cmd execute unless data block 14 150 4 contents[{id:"create_new_age:nuclear_fuel"}]
+expect ^Test passed
+cmd tp TestClient 4.5 149 7.5
+client look_at {"pos":[4.5,149.55,5.4]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,5]}
+client-step 5 use
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:clay_ball"}
+client assert_result {"pointer":"/slots/0/count","equals":8}
+client-step 6 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 5 close_screen
+cmd clear TestClient minecraft:clay_ball 0
+expect ^Found 8 matching item\(s\) on player TestClient$
+cmd execute unless data block 4 149 5 Items[0]
+expect ^Test passed
+client assert_no_render_errors
+stop

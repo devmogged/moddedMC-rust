@@ -1,0 +1,67 @@
+# Genuine Java Survival: Brainiac extends its tongue across an uncrossable gap,
+# leaves its own Irradiated HUD effect, and separately uses its close attack.
+seed 12345
+area 0 163 -8 23 185 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set midnight
+cmd forceload add 0 -8 23 7
+tick 30
+cmd execute if loaded 4 180 0 if loaded 18 180 0
+expect ^Test passed$
+cmd fill 0 163 -6 23 184 6 minecraft:air
+cmd fill 0 179 -5 5 179 5 minecraft:smooth_stone
+cmd fill 14 179 -5 23 179 5 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 18.5 180 0.5 90 0
+client wait_position {"pos":[18.5,180,0.5],"tolerance":0.2}
+client camera {"pos":[18.5,180,0.5],"yaw":90,"pitch":0}
+client wait_chunks
+cmd execute at TestClient if block ~ ~-1 ~ minecraft:smooth_stone
+expect ^Test passed$
+# Keep an observer alive through repeated genuine hits, without giving resistance or radiation.
+cmd attribute TestClient minecraft:max_health base set 60
+cmd effect give TestClient minecraft:instant_health 1 6 true
+tick 4
+cmd data get entity TestClient Health
+expect data: 60(?:\.0)?f$
+cmd execute unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}] if block 10 179 0 minecraft:air
+expect ^Test passed$
+cmd summon alexscaves:brainiac 4.5 180 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_brainiac_tongue"]}
+cmd data merge entity @e[tag=stock_brainiac_tongue,limit=1] {NoAI:0b}
+tick 160
+cmd data get entity TestClient Health
+expect data: (?:56|52|48|44|40|36|32|28|24)(?:\.0)?f$
+cmd execute if data entity TestClient active_effects[{id:"alexscaves:irradiated"}] unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}].amplifier if block 10 179 0 minecraft:air
+expect ^Test passed$
+cmd data get entity TestClient Pos[0]
+expect data: (?:1[4-7](?:\.[0-9]+)?|18\.[0-4][0-9]*)d$
+client assert_sound {"id":"alexscaves:brainiac_lick","since_tick":0}
+client screenshot {"name":"brainiac-ranged-irradiated-at-the-real-gap"}
+cmd kill @e[tag=stock_brainiac_tongue]
+cmd effect clear TestClient alexscaves:irradiated
+cmd effect give TestClient minecraft:instant_health 1 6 true
+tick 4
+cmd data get entity TestClient Health
+expect data: 60(?:\.0)?f$
+cmd tp TestClient 17.5 180 0.5 270 0
+client wait_position {"pos":[17.5,180,0.5],"tolerance":0.2}
+client camera {"pos":[17.5,180,0.5],"yaw":270,"pitch":0}
+cmd summon alexscaves:brainiac 20.0 180 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_brainiac_close"]}
+cmd data merge entity @e[tag=stock_brainiac_close,limit=1] {NoAI:0b}
+tick 45
+cmd data get entity TestClient Health
+expect data: (?:55|50|45|40|35)(?:\.0)?f$
+cmd execute if data entity TestClient active_effects[{id:"alexscaves:irradiated"}] unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:brainiac_attack","since_tick":0}
+client screenshot {"name":"brainiac-close-irradiated-after-windup"}
+cmd kill @e[tag=stock_brainiac_close]
+client assert_no_render_errors
+stop

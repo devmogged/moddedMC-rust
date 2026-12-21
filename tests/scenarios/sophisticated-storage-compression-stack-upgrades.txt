@@ -1,0 +1,155 @@
+# Paid Stack and Compression upgrades share the same real ordinary bank.
+mods target/mods/sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:smooth_stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity tester hotbar.5 with sophisticatedstorage:iron_chest
+bot hotbar 5
+bot look 0 25
+bot place 1025 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:iron_chest[facing=north,type=single]
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:stack_upgrade_tier_1[minecraft:custom_data={StackCompression:61}]
+cmd item replace entity tester hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={StackCompression:62}]
+bot hotbar 8
+bot use 1025 100 1025 north
+bot expect inventory-within 10 slot 81 sophisticatedstorage:stack_upgrade_tier_1 1
+await 10 expect inventory ok slot 81 sophisticatedstorage:stack_upgrade_tier_1 1
+bot inventory-click 81 left
+bot expect inventory-within 10 cursor sophisticatedstorage:stack_upgrade_tier_1 1
+await 10 expect inventory ok cursor sophisticatedstorage:stack_upgrade_tier_1 1
+bot inventory-click 45 left
+await-cmd 8 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{StackCompression:61}}}] unless data entity tester Inventory[{id:"sophisticatedstorage:stack_upgrade_tier_1"}]
+wait 1
+bot use 1025 100 1025 north
+bot expect inventory-within 10 slot 82 sophisticatedstorage:compression_upgrade 1
+await 10 expect inventory ok slot 82 sophisticatedstorage:compression_upgrade 1
+bot inventory-click 82 left
+bot expect inventory-within 10 cursor sophisticatedstorage:compression_upgrade 1
+await 10 expect inventory ok cursor sophisticatedstorage:compression_upgrade 1
+bot inventory-click 46 left
+await-cmd 8 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{StackCompression:61}}}] if data block 1025 100 1025 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{StackCompression:62}}}] if data block 1025 100 1025 {"sophisticatedstorage:compression_bank_size":5b} unless data entity tester Inventory[{id:"sophisticatedstorage:compression_upgrade"}]
+
+# Two normal cursor deposits fill enlarged coarse storage, not a fake 128-item cursor.
+bot expect inventory-within 10 slot 45 sophisticatedstorage:stack_upgrade_tier_1 1
+await 10 expect inventory ok slot 45 sophisticatedstorage:stack_upgrade_tier_1 1
+cmd item replace entity tester hotbar.2 with minecraft:blue_ice 64
+cmd item replace entity tester hotbar.4 with minecraft:blue_ice 64
+cmd item replace entity tester hotbar.3 with minecraft:gold_ingot[minecraft:custom_data={StackCompression:63}] 7
+bot inventory-click 83 left
+bot expect inventory-within 10 cursor minecraft:blue_ice 64
+await 10 expect inventory ok cursor (?:minecraft:)?blue_ice 64
+bot inventory-click 0 left
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:blue_ice",count:64}]
+bot inventory-click 85 left
+bot expect inventory-within 10 cursor minecraft:blue_ice 64
+await 10 expect inventory ok cursor (?:minecraft:)?blue_ice 64
+bot inventory-click 0 left
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:blue_ice",count:128}] unless data entity tester Inventory[{id:"minecraft:blue_ice"}]
+bot inventory-click 84 left
+bot inventory-click 6 left
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 Items[{Slot:6b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{StackCompression:63}}}]
+cmd item replace entity tester hotbar.6 with minecraft:blue_ice
+bot inventory-click 87 left
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:blue_ice 1
+await 10 expect inventory ok cursor (?:minecraft:)?blue_ice 1
+bot inventory-click 87 left
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 45 sophisticatedstorage:stack_upgrade_tier_1 1
+await 10 expect inventory ok slot 45 sophisticatedstorage:stack_upgrade_tier_1 1
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:blue_ice",count:128}] if data block 1025 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:blue_ice",count:1}] unless data entity tester Inventory[{id:"sophisticatedstorage:stack_upgrade_tier_1"}]
+bot inventory-close
+
+# Actual reverse install order in the second chest. A third incompatible family is not this capability.
+cmd tp tester 1028.5 100 1023.5
+await 10 \[bot\] teleported to .*1028\.5.*1023\.5
+cmd item replace entity tester hotbar.5 with sophisticatedstorage:iron_chest
+bot hotbar 5
+bot look 0 25
+bot place 1028 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1025 sophisticatedstorage:iron_chest[facing=north,type=single]
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={StackCompression:64}]
+cmd item replace entity tester hotbar.1 with sophisticatedstorage:stack_upgrade_tier_1[minecraft:custom_data={StackCompression:65}]
+bot hotbar 8
+bot use 1028 100 1025 north
+bot expect inventory-within 10 slot 81 sophisticatedstorage:compression_upgrade 1
+await 10 expect inventory ok slot 81 sophisticatedstorage:compression_upgrade 1
+bot inventory-click 81 shift-left
+bot expect inventory-within 10 slot 45 sophisticatedstorage:compression_upgrade 1
+await 10 expect inventory ok slot 45 sophisticatedstorage:compression_upgrade 1
+bot inventory-close
+wait 1
+bot use 1028 100 1025 north
+bot expect inventory-within 10 slot 82 sophisticatedstorage:stack_upgrade_tier_1 1
+await 10 expect inventory ok slot 82 sophisticatedstorage:stack_upgrade_tier_1 1
+wait 1
+bot inventory-click 82 left
+bot expect inventory-within 10 cursor sophisticatedstorage:stack_upgrade_tier_1 1
+await 10 expect inventory ok cursor sophisticatedstorage:stack_upgrade_tier_1 1
+bot inventory-click 46 left
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{StackCompression:64}}}] if data block 1028 100 1025 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{StackCompression:65}}}] unless data entity tester Inventory[{id:"sophisticatedstorage:stack_upgrade_tier_1"}]
+wait 1
+bot use 1028 100 1025 north
+bot expect inventory-within 10 slot 46 sophisticatedstorage:stack_upgrade_tier_1 1
+await 10 expect inventory ok slot 46 sophisticatedstorage:stack_upgrade_tier_1 1
+bot inventory-click 45 shift-left
+await-cmd 10 ^Test passed$ && execute unless data block 1028 100 1025 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade"}] unless data block 1028 100 1025 {"sophisticatedstorage:compression_bank_size":5b} if data block 1028 100 1025 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{StackCompression:65}}}] if data entity tester Inventory[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{StackCompression:64}}}]
+bot quit
+stop
+
+# Restart with both paid upgrades on the full chest; one normal cursor withdrawal
+# makes the underlying physical bank fit so the exact marked Tier 1 may be removed.
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:blue_ice",count:128}] if data block 1025 100 1025 Items[{Slot:6b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{StackCompression:63}}}] if data block 1028 100 1025 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{StackCompression:65}}}]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+bot hotbar 8
+bot use 1025 100 1025 north
+bot expect inventory-within 10 slot 45 sophisticatedstorage:stack_upgrade_tier_1 1
+await 10 expect inventory ok slot 45 sophisticatedstorage:stack_upgrade_tier_1 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:blue_ice 64
+await 10 expect inventory ok cursor (?:minecraft:)?blue_ice 64
+bot inventory-click 83 left
+await-cmd 10 \[Server\] Paid cold ice withdrawal$ && execute if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:blue_ice",count:64}] if data entity tester Inventory[{Slot:2b,id:"minecraft:blue_ice",count:64}] run say Paid cold ice withdrawal
+bot inventory-click 45 shift-left
+await-cmd 10 ^Test passed$ && execute unless data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:stack_upgrade_tier_1"}] if data block 1025 100 1025 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{StackCompression:62}}}] if data entity tester Inventory[{id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{StackCompression:61}}}]
+wait 1
+bot use 1025 100 1025 north
+wait 1
+bot expect inventory-within 10 slot 0 minecraft:blue_ice 64
+await 10 expect inventory ok slot 0 (?:minecraft:)?blue_ice 64
+# A front-held installation follows the same cap and leaves unsupported
+# families in the hand instead of making the active partition inaccessible.
+bot inventory-close
+cmd tp tester 1030.5 100 1023.5
+await 10 \[bot\] teleported to .*1030\.5.*1023\.5
+cmd setblock 1030 100 1025 sophisticatedstorage:iron_barrel[facing=north]
+await-cmd 10 ^Test passed$ && execute if block 1030 100 1025 sophisticatedstorage:iron_barrel[facing=north]
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:stack_upgrade_tier_1[minecraft:custom_data={StackCompression:66}]
+cmd item replace entity tester hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={StackCompression:67}]
+bot hotbar 0
+bot use 1030 100 1025 north
+await-cmd 10 \[Server\] Paid front Stack$ && execute if data block 1030 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{StackCompression:66}}}] unless data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1"}] run say Paid front Stack
+bot hotbar 1
+bot use 1030 100 1025 north
+await-cmd 10 \[Server\] Paid front Compression$ && execute if data block 1030 100 1025 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{StackCompression:67}}}] if data block 1030 100 1025 {"sophisticatedstorage:compression_bank_size":5b} unless data entity tester Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade"}] run say Paid front Compression
+cmd item replace entity tester hotbar.1 with sophisticatedstorage:filter_upgrade[minecraft:custom_data={StackCompression:68}]
+bot use 1030 100 1025 north
+await-cmd 10 \[Server\] Unsupported Filter still in hand$ && execute unless data block 1030 100 1025 UpgradeItems[{id:"sophisticatedstorage:filter_upgrade"}] if data block 1030 100 1025 {"sophisticatedstorage:compression_bank_size":5b} if data entity tester Inventory[{Slot:1b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{StackCompression:68}}}] run say Unsupported Filter still in hand
+reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:
+bot quit
+stop

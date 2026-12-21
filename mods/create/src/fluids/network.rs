@@ -14,8 +14,9 @@ pub trait FluidHandler {
     fn fill(&mut self, offered: &FluidStack, simulate: bool) -> u32;
     /// Identifies the underlying handler, not an adapter or queried face.
     /// All faces of one tank must share this ID for the duration of a tick;
-    /// distinct tanks must have distinct IDs. The eventual host adapter must
-    /// obtain this from the host (TODO(abi): #42), not its wrapper address.
+    /// distinct tanks must have distinct IDs. A sided host adapter must
+    /// use the underlying controller's identity, not its wrapper address.
+    /// [`TankInventory`](super::tank::TankInventory) is the in-process implementation.
     fn handler_identity(&self) -> u64;
 }
 

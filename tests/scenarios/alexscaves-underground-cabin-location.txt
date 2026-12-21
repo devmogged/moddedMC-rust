@@ -1,0 +1,42 @@
+# Cold and fresh structure advancement, Alex's Caves 2.0.2, seed 12345.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 800 592
+await-cmd 45 ^Test passed$ && execute if block 801 12 596 alexscaves:spelunkery_table if block 805 12 599 minecraft:barrel
+cmd fill 813 12 605 815 14 607 minecraft:air
+cmd setblock 814 11 606 minecraft:stone
+botstart caver
+await 30 \[bot\] joined as caver
+bot physics manual
+cmd gamemode survival caver
+cmd tp caver 814.5 12 606.5
+await 12 \[bot\] teleported to .*814\.5.*606\.5
+wait 2
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @a[name=caver,advancements={alexscaves:alexscaves/root=false}]
+cmd tp caver 804.5 12 596.5
+await 12 \[bot\] teleported to .*804\.5.*596\.5
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @a[name=caver,advancements={alexscaves:alexscaves/root=true}]
+stop
+
+start
+cmd forceload add 800 592
+await-cmd 45 ^Test passed$ && execute if block 801 12 596 alexscaves:spelunkery_table if block 805 12 599 minecraft:barrel
+botstart visitor
+await 30 \[bot\] joined as visitor
+bot physics manual
+cmd gamemode survival visitor
+cmd tp visitor 814.5 12 606.5
+await 12 \[bot\] teleported to .*814\.5.*606\.5
+wait 2
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @a[name=visitor,advancements={alexscaves:alexscaves/root=false}]
+cmd tp visitor 804.5 12 596.5
+await 12 \[bot\] teleported to .*804\.5.*596\.5
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @a[name=visitor,advancements={alexscaves:alexscaves/root=true}]
+# Built-in ID follows the same piece resolver without any native-mod geometry override.
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @a[name=visitor,advancements={minecraft:nether/find_fortress=false}]
+cmd effect give visitor minecraft:fire_resistance 90 0 true
+cmd execute in minecraft:the_nether run tp visitor 114.5 76 679.5
+await-cmd 50 ^Test passed$ && execute in minecraft:the_nether if block 117 75 681 minecraft:spawner
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @a[name=visitor,advancements={minecraft:nether/find_fortress=true}]
+stop

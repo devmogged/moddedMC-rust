@@ -312,6 +312,44 @@ impl DepotBehaviour {
         result
     }
 
+    pub(crate) fn take_centered(
+        &mut self,
+        world: World<'_>,
+        pos: Pos,
+        receiver: Participant<'_>,
+    ) -> Option<()> {
+        let expected = world.entity_snapshot(pos)?;
+        if self.dirty || !is_depot(crate::states()?, expected.state) {
+            return None;
+        }
+        let Value::Compound(mut saved) = fastnbt::from_bytes(&expected.nbt).ok()? else {
+            return None;
+        };
+        let held: TransportedItemStack = fastnbt::from_value(saved.get("HeldItem")?).ok()?;
+        if held.item != self.held_item.as_ref()?.item {
+            return None;
+        }
+        // Only the transported display slot participates, not the output buffer.
+        saved.remove("HeldItem");
+        let replacement = fastnbt::to_bytes(&saved).ok()?;
+        let source = Participant {
+            position: pos,
+            expected: &expected,
+            replacement: &replacement,
+        };
+        if !multi_entity_cas::require()
+            .ok()?
+            .compare(world, &[source, receiver])
+        {
+            return None;
+        }
+        if let Some(item) = self.held_item.take() {
+            remove_display(world, &item);
+        }
+        self.saved(world, pos);
+        Some(())
+    }
+
     /// `DepotBehaviour.handleBeltFunnelOutput`: output slots first, then the held item.
     pub fn export_to_funnel(
         &mut self,

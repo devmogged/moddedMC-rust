@@ -67,6 +67,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_public_no_sort_preset_does_not_change_the_bags_other_settings() {
+        let mut bag = super::super::Bag::new(0);
+        bag.settings.another_player_can_open = false;
+        bag.settings.display.slot = Some(1);
+        bag.settings.ignore_components = false;
+        let template = sophisticated_template_data::Template {
+            memory: None,
+            no_sort: Some(vec![2, 99]),
+        };
+        let saved = pack_settings(&bag, &template).unwrap();
+        let mut expected = bag.settings.clone();
+        expected.no_sort.insert(2);
+        assert_eq!(saved, expected);
+    }
+
+    #[test]
     fn numbered_templates_advance_contiguously_and_named_keys_are_exact() {
         let mut templates = PlayerTemplates::default();
         let first = Settings::default();
@@ -134,6 +150,12 @@ const LOAD: u64 = 7620;
 const SAVE: u64 = 7680;
 const NAMED_PER_PAGE: usize = 18;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct PackChoice {
+    generation: u64,
+    index: usize,
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum View {
     List(usize),
@@ -141,6 +163,7 @@ pub(super) enum View {
         list: usize,
         index: usize,
         page: usize,
+        pack: Option<PackChoice>,
     },
 }
 
@@ -148,6 +171,32 @@ pub(super) enum View {
 enum Key {
     Number(usize),
     Name(String),
+    Pack(PackChoice, String),
+}
+
+fn pack_settings(
+    bag: &super::Bag,
+    template: &sophisticated_template_data::Template,
+) -> Option<Settings> {
+    let mut setting = bag.settings.clone();
+    if let Some(memory) = &template.memory {
+        let stacks = super::HOST.get()?.stacks;
+        setting.ignore_components = memory.ignore_components;
+        setting.memory = memory
+            .applicable(bag.items.len(), stacks, |slot| {
+                bag.items.get(slot).cloned().flatten()
+            })
+            .map(|(slot, sample)| (slot, sample.raw.clone()))
+            .collect();
+    }
+    if let Some(slots) = &template.no_sort {
+        setting.no_sort = slots
+            .iter()
+            .copied()
+            .filter(|&slot| slot < bag.items.len())
+            .collect();
+    }
+    Some(setting)
 }
 
 #[derive(Clone)]
@@ -160,7 +209,8 @@ pub(super) struct Screen {
 }
 
 impl Screen {
-    pub(super) fn new(view: View, source: &PlayerTemplates, capacity: usize) -> Self {
+    pub(super) fn new(view: View, source: &PlayerTemplates, bag: &super::Bag) -> Option<Self> {
+        let capacity = bag.items.len();
         let list = match view {
             View::List(n) | View::Preview { list: n, .. } => n,
         };
@@ -174,21 +224,54 @@ impl Screen {
                     .map(|s| (Key::Number(i), s))
             })
             .collect();
+        let catalog = sophisticated_template_data::current();
+        let public = catalog.iter().flat_map(|(generation, entries)| {
+            entries.iter().enumerate().map(|(index, entry)| {
+                Some((
+                    Key::Pack(
+                        PackChoice {
+                            generation: *generation,
+                            index,
+                        },
+                        entry.label.clone(),
+                    ),
+                    // A catalog row has no pending update until selected.
+                    Settings::default(),
+                ))
+            })
+        });
         rows.extend(
             source
                 .named()
                 .iter()
+                .map(|(name, s)| Some((Key::Name(name.clone()), s.clone())))
+                .chain(public)
                 .skip(offset)
-                .take(NAMED_PER_PAGE)
-                .map(|(name, s)| Some((Key::Name(name.clone()), s.clone()))),
+                .take(NAMED_PER_PAGE),
         );
-        let next = source.named().len().saturating_sub(offset) > NAMED_PER_PAGE;
-        Self {
+        if let View::Preview { index, pack, .. } = view {
+            if let Some(key) = pack {
+                let (generation, entries) = catalog.as_ref()?;
+                if key.generation != *generation || index >= NUMBERED_SLOTS + NAMED_PER_PAGE {
+                    return None;
+                }
+                let entry = entries.get(key.index)?;
+                rows.resize_with(rows.len().max(index + 1), || None);
+                rows[index] = Some((
+                    Key::Pack(key, entry.label.clone()),
+                    pack_settings(bag, &entry.template)?,
+                ));
+            } else if matches!(rows.get(index), Some(Some((Key::Pack(..), _)))) {
+                return None;
+            }
+        }
+        let total = source.named().len() + catalog.as_ref().map_or(0, |(_, entries)| entries.len());
+        Some(Self {
             view,
             rows,
-            next,
+            next: total.saturating_sub(offset) > NAMED_PER_PAGE,
             capacity,
-        }
+        })
     }
 
     fn selected(&self) -> Option<&(Key, Settings)> {
@@ -202,6 +285,7 @@ impl Screen {
         match self.selected().map(|(key, _)| key) {
             Some(Key::Number(n)) => format!("Preview template {}", n + 1),
             Some(Key::Name(name)) => format!("Preview: {name}"),
+            Some(Key::Pack(_, name)) => sophisticated_template_data::preview_title(name),
             None => "Personal settings templates".into(),
         }
     }
@@ -252,8 +336,17 @@ impl Screen {
                     }
                 }
                 for (i, row) in self.rows.iter().enumerate().skip(NUMBERED_SLOTS) {
-                    if let Some((Key::Name(name), _)) = row {
-                        control(18 + i, LOAD + i as u64, "minecraft:book", name);
+                    match row {
+                        Some((Key::Name(name), _)) => {
+                            control(18 + i, LOAD + i as u64, "minecraft:book", name)
+                        }
+                        Some((Key::Pack(_, name), _)) => control(
+                            18 + i,
+                            LOAD + i as u64,
+                            "minecraft:enchanted_book",
+                            &format!("Datapack: {name}"),
+                        ),
+                        _ => (),
                     }
                 }
                 control(
@@ -368,15 +461,22 @@ fn edit(world: super::World<'_>, ctx: super::Context, edit: Edit<'_>) -> Option<
             }
         }
         Edit::Apply(key, settings) => {
-            let source = store.templates.get(&player)?;
             let current = match key {
-                Key::Number(n) => source.numbered().get(*n)?,
-                Key::Name(name) => source.named().get(name)?,
+                Key::Number(n) => store.templates.get(&player)?.numbered().get(*n)?.clone(),
+                Key::Name(name) => store.templates.get(&player)?.named().get(name)?.clone(),
+                Key::Pack(key, _) => {
+                    let selected = sophisticated_template_data::get(key.generation, key.index)?;
+                    pack_settings(bag, &selected)?
+                }
             };
-            if settings != current {
+            if *settings != current {
                 return None;
             }
-            bag.settings = fit(current.clone(), bag.items.len());
+            bag.settings = if matches!(key, Key::Pack(..)) {
+                current
+            } else {
+                fit(current, bag.items.len())
+            };
         }
     }
     super::write(world, &store).then_some(())
@@ -402,7 +502,11 @@ pub(super) fn action(event: &super::Action<'_>, ctx: super::Context) {
             if (LOAD..LOAD + (NAMED_PER_PAGE + NUMBERED_SLOTS) as u64).contains(&tag) =>
         {
             let index = (tag - LOAD) as usize;
-            if screen.rows.get(index).is_some_and(Option::is_some) {
+            if let Some(Some((key, _))) = screen.rows.get(index) {
+                let pack = match key {
+                    Key::Pack(selection, _) => Some(*selection),
+                    _ => None,
+                };
                 navigate(
                     world,
                     ctx,
@@ -410,6 +514,7 @@ pub(super) fn action(event: &super::Action<'_>, ctx: super::Context) {
                         list,
                         index,
                         page: 0,
+                        pack,
                     },
                 );
             }
@@ -420,7 +525,15 @@ pub(super) fn action(event: &super::Action<'_>, ctx: super::Context) {
             }
         }
         (View::Preview { list, .. }, BACK) => navigate(world, ctx, View::List(list)),
-        (View::Preview { list, index, page }, PREV) if page > 0 => {
+        (
+            View::Preview {
+                list,
+                index,
+                page,
+                pack,
+            },
+            PREV,
+        ) if page > 0 => {
             navigate(
                 world,
                 ctx,
@@ -428,12 +541,19 @@ pub(super) fn action(event: &super::Action<'_>, ctx: super::Context) {
                     list,
                     index,
                     page: page - 1,
+                    pack,
                 },
             );
         }
-        (View::Preview { list, index, page }, NEXT)
-            if (page + 1) * super::PAGE_SIZE < screen.capacity =>
-        {
+        (
+            View::Preview {
+                list,
+                index,
+                page,
+                pack,
+            },
+            NEXT,
+        ) if (page + 1) * super::PAGE_SIZE < screen.capacity => {
             navigate(
                 world,
                 ctx,
@@ -441,6 +561,7 @@ pub(super) fn action(event: &super::Action<'_>, ctx: super::Context) {
                     list,
                     index,
                     page: page + 1,
+                    pack,
                 },
             );
         }

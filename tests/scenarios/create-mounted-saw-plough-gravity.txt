@@ -1,0 +1,73 @@
+# Create 6.0.10: both actors choose the supported falling column after admitting their own aim.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2603.5 100 2600.5
+cmd forceload add 2576 2576 2634 2629
+await-cmd 24 ^Test passed$ && execute if loaded 2576 100 2576 if loaded 2634 104 2629
+cmd fill 2576 98 2576 2592 98 2585 minecraft:stone
+cmd fill 2576 99 2576 2592 107 2585 minecraft:air
+cmd fill 2615 98 2616 2630 98 2628 minecraft:stone
+cmd fill 2615 99 2616 2630 107 2628 minecraft:air
+cmd setblock 2580 100 2580 create:creative_motor[facing=up]
+await-cmd 10 Speed=0 Stress= && kinetics 2580 100 2580 0
+cmd setblock 2580 101 2580 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2577 101 2580 2579 101 2580 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2581 101 2580 minecraft:slime_block
+cmd setblock 2581 102 2580 create:mechanical_saw[facing=east]
+cmd setblock 2581 101 2579 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd setblock 2583 102 2580 minecraft:oak_log[axis=y]
+cmd setblock 2583 103 2580 minecraft:sand
+cmd setblock 2583 104 2580 minecraft:red_sand
+cmd setblock 2583 105 2580 minecraft:sandstone
+await-cmd 10 \bsaw_column_ready$ && execute if block 2583 102 2580 minecraft:oak_log if block 2583 103 2580 minecraft:sand if block 2583 104 2580 minecraft:red_sand if block 2583 105 2580 minecraft:sandstone run say saw_column_ready
+
+cmd setblock 2620 100 2620 create:creative_motor[facing=up]
+await-cmd 10 Speed=0 Stress= && kinetics 2620 100 2620 0
+cmd setblock 2620 101 2620 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2615 101 2620 2619 101 2620 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2621 101 2620 minecraft:slime_block
+cmd setblock 2621 101 2621 minecraft:slime_block
+cmd setblock 2621 102 2620 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd setblock 2622 101 2621 create:mechanical_plough[facing=east,waterlogged=false]
+cmd setblock 2624 100 2621 minecraft:stone
+cmd setblock 2624 101 2621 minecraft:rail[shape=east_west,waterlogged=false]
+cmd setblock 2624 102 2621 minecraft:sand
+cmd setblock 2625 100 2621 minecraft:farmland[moisture=7]
+cmd setblock 2625 101 2621 minecraft:wheat[age=7]
+await-cmd 12 \bplough_column_ready$ && execute if block 2624 101 2621 minecraft:rail if block 2624 102 2621 minecraft:sand if block 2625 101 2621 minecraft:wheat run say plough_column_ready
+
+# Saw does not invoke the parent's gravity pause from its tree callback.
+cmd tick rate 5
+cmd kinetics 2580 100 2580 -128
+await-cmd 30 \bsaw_selects_top$ && execute if block 2583 102 2580 minecraft:oak_log if block 2583 103 2580 minecraft:sand if block 2583 104 2580 minecraft:air if block 2583 105 2580 minecraft:sandstone unless data block 2580 101 2580 Piston.Contraption.Blocks.Actors[{SettlingColumn:{LastPos:[2583,102,2580]}}] run say saw_selects_top
+await-cmd 30 \bsaw_pays_red_sand$ && execute if data block 2584 101 2579 Items[{id:"minecraft:red_sand",count:1}] unless data block 2584 101 2579 Items[{id:"minecraft:oak_log"}] run say saw_pays_red_sand
+
+# Plough's own target remains in place during the parent callback's settling pause.
+cmd kinetics 2620 100 2620 -128
+await-cmd 35 \bplough_selects_top$ && execute if block 2624 101 2621 minecraft:rail if block 2624 102 2621 minecraft:air if data block 2620 101 2620 Piston.Contraption.Blocks.Actors[{SettlingColumn:{LastPos:[2624,101,2621]}}] run say plough_selects_top
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 8 \bplough_retains_first_payout$ && execute if data block 2620 101 2620 Piston.Contraption.Blocks.BlockList[{Data:{Items:[{id:"minecraft:sand",count:1}]}}] if block 2624 101 2621 minecraft:rail run say plough_retains_first_payout
+cmd forceload remove 2576 2576 2634 2629
+bot quit
+stop
+
+start
+cmd tick freeze
+await 8 The game is frozen
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2625.5 100 2624.5
+await-cmd 25 \bplough_cold_pause$ && execute if loaded 2624 101 2621 if block 2624 101 2621 minecraft:rail if data block 2620 101 2620 Piston.Contraption.Blocks.Actors[{SettlingColumn:{LastPos:[2624,101,2621]}}] run say plough_cold_pause
+cmd tick rate 20
+cmd tick unfreeze
+await-cmd 24 \bplough_reaches_end$ && execute if block 2620 101 2620 create:sticky_mechanical_piston[state=extended] run say plough_reaches_end
+await-cmd 8 \bplough_clears_only_allowed_cells$ && execute if block 2624 101 2621 minecraft:air if block 2624 102 2621 minecraft:air if block 2625 101 2621 minecraft:wheat run say plough_clears_only_allowed_cells
+await-cmd 8 \bplough_pays_both_once$ && execute if data block 2626 102 2620 Items[{id:"minecraft:sand",count:1}] if data block 2626 102 2620 Items[{id:"minecraft:rail",count:1}] unless entity @e[type=minecraft:item,x=2624.5,y=101.5,z=2621.5,distance=..5] run say plough_pays_both_once
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop

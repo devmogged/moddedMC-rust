@@ -1,0 +1,69 @@
+# A paid display keeps its exact roll as its network turns on/off, is dyed and reopens after cold.
+mods target/mods/refinedstorage.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1028 1028
+await-cmd 20 ^Test passed && execute if loaded 1025 99 1025
+cmd fill 1022 99 1022 1029 99 1029 stone
+cmd fill 1022 100 1022 1029 104 1029 air
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5 0 80
+cmd item replace entity tester hotbar.0 with refinedstorage:grid
+bot hotbar 0
+bot use 1025 99 1025 up
+await-cmd 8 ^Test passed && execute if block 1025 100 1025 refinedstorage:grid[active=false,direction=up_south] unless data entity tester Inventory[{id:"refinedstorage:grid"}]
+cmd setblock 1025 100 1026 refinedstorage:creative_controller
+cmd setblock 1025 100 1027 refinedstorage:1k_storage_block
+cmd data merge block 1025 100 1027 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1},amount:7L}]}}
+await-cmd 10 ^Test passed && execute if block 1025 100 1025 refinedstorage:grid[active=true,direction=up_south]
+cmd item replace entity tester hotbar.0 with refinedstorage:wrench
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed && execute if block 1025 100 1025 refinedstorage:grid[active=true,direction=up_west]
+# A real dye spends one, keeps the exact orientation and stored data, and changes color connectivity.
+cmd item replace entity tester hotbar.0 with minecraft:red_dye
+bot input sneak
+await 8 did: input sneak
+wait 0.3
+bot use 1025 100 1025 north
+await-cmd 12 ^Test passed && execute if block 1025 100 1025 refinedstorage:red_grid[direction=up_west] unless data entity tester Inventory[{id:"minecraft:red_dye"}]
+bot input none
+await 8 did: input none
+cmd setblock 1025 100 1026 air
+await-cmd 10 ^Test passed && execute if block 1025 100 1025 refinedstorage:red_grid[active=false,direction=up_west]
+cmd setblock 1025 100 1026 refinedstorage:red_creative_controller
+await-cmd 10 ^Test passed && execute if block 1025 100 1025 refinedstorage:red_grid[active=true,direction=up_west]
+# A preexisting facing-only save keeps its east direction upon first network refresh.
+cmd setblock 1026 100 1026 refinedstorage:red_crafting_grid[facing=east]
+await-cmd 12 ^Test passed && execute if block 1026 100 1026 refinedstorage:red_crafting_grid[active=true,direction=east]
+# The east-facing Crafting Grid cannot pass network power through its front.
+cmd setblock 1026 100 1027 refinedstorage:red_cable
+cmd setblock 1027 100 1027 refinedstorage:red_cable
+cmd tp tester 1027.5 100 1024.5 90 -79
+await 10 \[bot\] teleported to .*1027
+cmd item replace entity tester hotbar.0 with refinedstorage:red_pattern_grid
+bot use 1027 99 1026 up
+await-cmd 10 ^Test passed && execute if block 1027 100 1026 refinedstorage:red_pattern_grid[direction=down_east]
+await-cmd 12 ^Test passed && execute if block 1027 100 1026 refinedstorage:red_pattern_grid[active=true,direction=down_east] unless data entity tester Inventory[{id:"refinedstorage:red_pattern_grid"}]
+cmd save-all flush
+await 90 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1023.5 0 30
+await-cmd 15 ^Test passed && execute if block 1025 100 1025 refinedstorage:red_grid[active=true,direction=up_west] if block 1026 100 1026 refinedstorage:red_crafting_grid[active=true,direction=east] if block 1027 100 1026 refinedstorage:red_pattern_grid[active=true,direction=down_east]
+bot hotbar 0
+bot use 1025 100 1025 north
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+await 10 expect inventory ok slot 0 diamond 7
+bot inventory-click 0 left
+await-cmd 10 ^Test passed && execute unless data block 1025 100 1027 refinedstorage_storage_block.items[0]
+bot expect inventory-within 8 cursor minecraft:diamond 7
+await 10 expect inventory ok cursor diamond 7
+bot inventory-close
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{id:"minecraft:diamond",count:7}]
+bot quit
+stop

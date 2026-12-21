@@ -1,0 +1,90 @@
+# Survival supplies both centered handlers; the fan pulls each paid stack over the same four-block gap.
+seed 4058
+area -4 145 -4 20 163 13
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -4 148 -4 20 148 13 minecraft:smooth_stone
+cmd fill -4 149 -4 20 162 13 minecraft:air
+cmd setblock 4 149 4 create:depot
+cmd setblock 4 153 4 create:chute[facing=down,shape=window,waterlogged=false]
+cmd setblock 4 154 4 create:encased_fan[facing=down]
+cmd setblock 4 155 4 create:creative_motor[facing=down]
+cmd setblock 5 154 4 create:chute[facing=east,shape=normal,waterlogged=false]
+cmd setblock 5 155 4 create:chute
+cmd setblock 5 156 4 minecraft:barrel[facing=up,open=false]
+cmd setblock 9 149 2 create:creative_motor[facing=east]
+cmd setblock 10 149 2 create:shaft[axis=x,waterlogged=false]
+cmd setblock 10 149 6 create:shaft[axis=x,waterlogged=false]
+cmd setblock 10 153 4 create:chute[facing=down,shape=window,waterlogged=false]
+cmd setblock 10 154 4 create:encased_fan[facing=down]
+cmd setblock 10 155 4 create:creative_motor[facing=down]
+cmd setblock 11 154 4 create:chute[facing=east,shape=normal,waterlogged=false]
+cmd setblock 11 155 4 create:chute
+cmd setblock 11 156 4 minecraft:barrel[facing=up,open=false]
+tick 20
+cmd kinetics 4 155 4 -64
+cmd kinetics 10 155 4 0
+cmd kinetics 9 149 2 1
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 149 2.5
+client camera {"pos":[4.5,149,2.5],"yaw":0,"pitch":20}
+client look_at {"pos":[4.5,149.78,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,4]}
+cmd item replace entity TestClient hotbar.0 with minecraft:amethyst_shard[minecraft:custom_data={centered_stock:1}] 4
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+tick 35
+cmd execute if data block 4 149 4 HeldItem.Item{id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{centered_stock:1}}} unless data block 4 153 4 Item.id
+expect ^Test passed$
+cmd clear TestClient minecraft:amethyst_shard 0
+expect No items were found
+cmd tp TestClient 8.5 149 4.5
+client camera {"pos":[8.5,149,4.5],"yaw":-90,"pitch":20}
+cmd item replace entity TestClient hotbar.0 with create:belt_connector
+client look_at {"pos":[10.5,149.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,149,2]}
+client-step 8 use {"ticks":1}
+client-step 8 wait_ticks {"ticks":8}
+client look_at {"pos":[10.5,149.5,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,149,6]}
+client-step 8 use {"ticks":1}
+tick 16
+cmd execute if data block 10 149 2 {IsController:1b,Length:5} if block 10 149 4 create:belt
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:flint[minecraft:custom_data={centered_stock:2}]
+cmd tp TestClient 10.5 150 4.5 0 90
+client-step 8 wait_ticks {"ticks":6}
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 8.5 149 4.5
+tick 24
+cmd execute if data block 10 149 2 Inventory.Items[{Item:{id:"minecraft:flint",count:1,components:{"minecraft:custom_data":{centered_stock:2}}}}] unless data block 10 153 4 Item.id
+expect ^Test passed$
+cmd kinetics 10 155 4 -64
+tick 35
+cmd execute if data block 10 149 2 Inventory.Items[{Item:{id:"minecraft:flint",count:1,components:{"minecraft:custom_data":{centered_stock:2}}}}] unless data block 10 153 4 Item.id
+expect ^Test passed$
+cmd kinetics 4 155 4 -128
+cmd kinetics 10 155 4 -128
+tick 100
+cmd execute unless data block 4 149 4 HeldItem.Item if data block 4 153 4 Item{id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{centered_stock:1}}} unless data block 10 149 2 Inventory.Items[0] if data block 10 153 4 Item{id:"minecraft:flint",count:1,components:{"minecraft:custom_data":{centered_stock:2}}}
+expect ^Test passed$
+cmd tp TestClient 7.5 149 -0.5 0 -25
+client camera {"pos":[7.5,149,-0.5],"yaw":0,"pitch":-25}
+client screenshot {"name":"centered-chute-stock-at-windows","hide_hud":true}
+cmd setblock 5 152 4 create:creative_motor[facing=up]
+cmd setblock 5 153 4 create:encased_fan[facing=up]
+cmd setblock 11 152 4 create:creative_motor[facing=up]
+cmd setblock 11 153 4 create:encased_fan[facing=up]
+cmd kinetics 5 152 4 128
+cmd kinetics 11 152 4 128
+tick 180
+cmd execute if data block 5 156 4 Items[{id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{centered_stock:1}}}] unless data block 5 156 4 Items[1] if data block 11 156 4 Items[{id:"minecraft:flint",count:1,components:{"minecraft:custom_data":{centered_stock:2}}}] unless data block 11 156 4 Items[1] unless data block 4 153 4 Item.id unless data block 10 153 4 Item.id
+expect ^Test passed$
+client assert_no_render_errors
+stop

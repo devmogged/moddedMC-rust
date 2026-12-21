@@ -1,0 +1,135 @@
+# Real 2.0.2 Toxic chain: received from mined ore, paid ignition and kill,
+# real 3x3 Uranium Rod craft, then a player kill of the logical Brainiac.
+seed 12345
+area 2512 -35 2208 2550 -23 2240
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 2512 2208 2550 2240
+cmd fill 2521 -34 2220 2540 -27 2237 minecraft:smooth_stone
+cmd fill 2522 -32 2221 2539 -28 2236 minecraft:air
+cmd fill 2525 -28 2223 2532 -28 2223 minecraft:glowstone
+cmd setblock 2530 -28 2228 minecraft:glowstone
+cmd setblock 2531 -31 2223 minecraft:glowstone
+cmd setblock 2531 -31 2226 minecraft:glowstone
+# A recessed collection bed below the one real ore keeps the drop exposed.
+cmd fill 2526 -33 2223 2529 -33 2225 minecraft:air
+cmd setblock 2527 -32 2224 alexscaves:radrock_uranium_ore
+cmd setblock 2530 -32 2227 minecraft:crafting_table
+cmd setblock 2528 -32 2229 alexscaves:nuclear_siren[powered=false,waterlogged=false]
+cmd setblock 2528 -32 2230 minecraft:comparator[facing=north]
+cmd setblock 2528 -32 2231 minecraft:redstone_wire
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 2524.5 -32 2224.5 -90 0
+client wait_position {"pos":[2524.5,-32,2224.5],"tolerance":0.2}
+client wait_chunks
+tick 34
+cmd execute if biome 2524 -32 2224 alexscaves:toxic_caves if entity @a[name=TestClient,advancements={alexscaves:alexscaves/discover_toxic_caves=true,alexscaves:alexscaves/uranium=false,alexscaves:alexscaves/defeat_nucleeper=false,alexscaves:alexscaves/uranium_rod=false,alexscaves:alexscaves/defeat_brainiac=false}]
+expect ^Test passed\. Count: 1$
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:efficiency":5}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[2527.5,-31.55,2224.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2527,-32,2224]}
+client-step 36 attack {"ticks":34}
+cmd execute if block 2527 -32 2224 minecraft:air
+expect ^Test passed$
+cmd execute positioned 2527.5 -32 2224.5 if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:uranium",count:1}},distance=..4]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 2527.5 -32 2224.5 at @e[type=minecraft:item,nbt={Item:{id:"alexscaves:uranium",count:1}},distance=..4,sort=nearest,limit=1] run tp TestClient ~ ~ ~ -90 0
+expect ^Teleported TestClient
+tick 30
+cmd clear TestClient alexscaves:uranium 0
+expect ^Found 1 matching item
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/uranium=true,alexscaves:alexscaves/defeat_nucleeper=false}]
+expect ^Test passed\. Count: 1$
+cmd item replace entity TestClient hotbar.4 with minecraft:flint_and_steel
+cmd item replace entity TestClient hotbar.5 with minecraft:diamond_sword
+cmd tp TestClient 2527.5 -32 2226.5 -90 0
+client wait_position {"pos":[2527.5,-32,2226.5],"tolerance":0.2}
+cmd summon alexscaves:nucleeper 2529.5 -32 2226.5 {Health:3f,NoAI:1b,PersistenceRequired:1b,Tags:["stock_nucleeper"]}
+client hotbar_select {"slot":4}
+tick 6
+client look_at {"pos":[2529.5,-30.6,2226.5]}
+live 15000
+client use {"ticks":1}
+client assert_sound {"id":"alexscaves:nucleeper_charge","since_tick":0,"timeout_ms":8000}
+freeze
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",components:{"minecraft:damage":1}}]
+expect ^Test passed$
+client-step 44 assert_sound {"id":"alexscaves:nuclear_siren","timeout_ms":12000}
+cmd execute if block 2528 -32 2229 alexscaves:nuclear_siren[powered=false] if block 2528 -32 2231 minecraft:redstone_wire[power=15]
+expect ^Test passed$
+client screenshot {"name":"toxic-nucleeper-ignited-the-live-siren"}
+client hotbar_select {"slot":5}
+client look_at {"pos":[2529.5,-30.6,2226.5]}
+live 12000
+client attack {"ticks":1}
+client wait_ticks {"ticks":4}
+freeze
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/defeat_nucleeper=true,alexscaves:alexscaves/uranium_rod=false}]
+expect ^Test passed\. Count: 1$
+client-step 31 assert_sound {"id":"alexscaves:nuclear_siren","stopped":true,"timeout_ms":12000}
+cmd execute if block 2528 -32 2231 minecraft:redstone_wire[power=0] unless entity @e[tag=stock_nucleeper] unless entity @e[type=alexscaves:nuclear_explosion]
+expect ^Test passed$
+# Keep the mined uranium and add only the remaining real recipe inputs.
+cmd give TestClient alexscaves:uranium 5
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_ingot 2
+cmd item replace entity TestClient hotbar.3 with minecraft:blaze_rod
+cmd tp TestClient 2530.5 -32 2225.5 0 0
+client wait_position {"pos":[2530.5,-32,2225.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+client look_at {"pos":[2530.5,-31.55,2227.5]}
+live 30000
+client use {"ticks":1}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":7,"button":1}
+client slot_click {"slot":9,"button":1}
+client slot_click {"slot":39,"button":0}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":8,"button":1}
+client slot_click {"slot":40,"button":0}
+client slot_click {"slot":5,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Uranium Rod"}
+client screenshot {"name":"toxic-player-crafted-a-real-uranium-rod"}
+client slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+client wait_ticks {"ticks":8}
+freeze
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:uranium_rod",count:1}] unless data entity TestClient Inventory[{id:"alexscaves:uranium"}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/uranium_rod=true,alexscaves:alexscaves/defeat_brainiac=false}]
+expect ^Test passed\. Count: 1$
+cmd summon alexscaves:brainiac 2532.5 -32 2225.5 {Health:3f,NoAI:1b,PersistenceRequired:1b,Tags:["stock_toxic_brainiac"]}
+client hotbar_select {"slot":5}
+tick 7
+client look_at {"pos":[2532.5,-30.7,2225.5]}
+live 12000
+client attack {"ticks":1}
+client wait_ticks {"ticks":4}
+freeze
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/discover_toxic_caves=true,alexscaves:alexscaves/uranium=true,alexscaves:alexscaves/defeat_nucleeper=true,alexscaves:alexscaves/uranium_rod=true,alexscaves:alexscaves/defeat_brainiac=true}]
+expect ^Test passed\. Count: 1$
+tick 26
+cmd execute unless entity @e[tag=stock_toxic_brainiac]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:uranium_rod",count:1}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/uranium=true,alexscaves:alexscaves/defeat_nucleeper=true,alexscaves:alexscaves/uranium_rod=true,alexscaves:alexscaves/defeat_brainiac=true}]
+expect ^Test passed\. Count: 1$
+client assert_no_render_errors
+stop

@@ -1,0 +1,22 @@
+# A paid wildcard itinerary selects the farther clear station around a forced signal; there is no other train.
+mods target/mods/create.mmc
+start
+botstart tester
+steps create-train-fork-stations
+cmd item replace entity tester weapon.mainhand with create:track_signal
+cmd tp tester 2441.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2441\.5.*2447\.5
+bot use 2441 100 2449
+wait 0.5
+bot use 2441 99 2451
+await-cmd 8 Train Signal targets 2441 100 2449 Entry Green Powered=false$ && trainsignal 2441 100 2451
+cmd setblock 2441 100 2452 minecraft:redstone_block
+await-cmd 8 Train Signal targets 2441 100 2449 Entry Red Powered=true$ && trainsignal 2441 100 2451
+await-cmd 8 No items were found && clear tester create:track_signal 0
+steps create-train-fork-service
+await-cmd 35 ^Fork Far targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2438
+await-cmd 8 ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
+await-cmd 8 Train Signal targets 2441 100 2449 Entry Red Powered=true$ && trainsignal 2441 100 2451
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:

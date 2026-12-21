@@ -7,6 +7,46 @@ pub use abi::{
     NativeFluidPropertiesV2,
 };
 
+/// An ordinary vanilla bucket action paid by an existing archive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ArchiveBucketAction {
+    EmptyWater = 0,
+    EmptyLava = 1,
+    FillWater = 2,
+    FillLava = 3,
+}
+
+#[derive(Clone, Copy)]
+pub struct ArchiveBucket(&'static abi::ArchiveBucketV1);
+
+/// Optional. Older hosts do not enlist the archive or change the fluid cell.
+pub fn require_archive_bucket() -> Result<ArchiveBucket, InterfaceUnavailable> {
+    // SAFETY: the versioned table has the complete v1 signature.
+    unsafe { require_interface(abi::ARCHIVE_BUCKET, 1) }.map(ArchiveBucket)
+}
+
+impl ArchiveBucket {
+    /// Settle the archive and one exact loaded native cell together. The owner
+    /// encodes a single bucket and remainder in its archive; the host selects
+    /// the allowed state transition. Do not retry a refusal as a separate
+    /// world action or archive debit.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        target: (Pos, u32),
+        action: ArchiveBucketAction,
+        edit: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        if edit.expected.is_none() {
+            return false;
+        }
+        let raw = crate::block_output::raw_archive(edit);
+        // SAFETY: the world and bounded archive slices are borrowed for this call.
+        unsafe { (self.0.compare)(world.raw(), target.0, target.1, action as u8, &raw) }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct MixedFluidTransfer(&'static abi::MixedFluidTransferV1);
 
@@ -29,6 +69,61 @@ pub struct PlayerFluidTransfer(&'static abi::MixedFluidTransferV3);
 pub fn require_player_transfer() -> Result<PlayerFluidTransfer, InterfaceUnavailable> {
     // SAFETY: this is the published complete v3 table.
     unsafe { require_interface(abi::MIXED_FLUID_TRANSFER, 3) }.map(PlayerFluidTransfer)
+}
+
+/// A single world-fluid source paid by exact content-entity edits.
+#[derive(Clone, Copy)]
+pub struct SourcePlacement(abi::PlaceFluidSource);
+
+/// Require the separate machine source-placement route; v1-v3 stay unchanged.
+pub fn require_source_placement() -> Result<SourcePlacement, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v4 table.
+    unsafe { require_interface::<abi::MixedFluidTransferV4>(abi::MIXED_FLUID_TRANSFER, 4) }
+        .map(|table| SourcePlacement(table.place_source))
+}
+
+/// Machine placement can fill a supported native liquid container without
+/// replacing its block. Selection of any older route must happen before acting,
+/// never as a retry after a refused placement.
+pub fn require_machine_source_placement() -> Result<SourcePlacement, InterfaceUnavailable> {
+    // SAFETY: v5 appends a single typed native machine placement function.
+    unsafe { require_interface::<abi::MixedFluidTransferV5>(abi::MIXED_FLUID_TRANSFER, 5) }
+        .map(|table| SourcePlacement(table.place_machine_source))
+}
+
+impl SourcePlacement {
+    /// Place one whole supported fluid source and debit these participant images.
+    /// The mod must account for a full bucket; component-bearing fluids cannot be
+    /// represented by this operation. Rejection leaves the exact cell and debits alone.
+    pub fn place(
+        self,
+        world: World<'_>,
+        target: (Pos, u32),
+        fluid: &str,
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        let cells = participants
+            .iter()
+            .map(|cell| abi::ContentEntityEdit {
+                position: cell.position,
+                state: cell.expected.state,
+                incarnation: cell.expected.incarnation,
+                expected: abi::Str::new(&cell.expected.nbt),
+                replacement: abi::Str::new(cell.replacement),
+            })
+            .collect::<Vec<_>>();
+        // SAFETY: the world, name and expected participant images live through the call.
+        unsafe {
+            (self.0)(
+                world.raw(),
+                target.0,
+                target.1,
+                fluid.into(),
+                cells.as_ptr(),
+                cells.len(),
+            )
+        }
+    }
 }
 
 impl PlayerFluidTransfer {

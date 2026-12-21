@@ -1,3 +1,4 @@
+use crate::release_tool_properties as released;
 use std::collections::HashMap;
 
 use fastnbt::{Value, nbt};
@@ -67,13 +68,17 @@ const GEAR: &[Gear] = &[
     Gear::new("quarry_smasher", "Quarry Smasher", 1),
     Gear::new("seeking_arrow", "Seeking Arrow", 64),
     Gear::new("galena_gauntlet", "Galena Gauntlet", 1)
-        .durable(400, Some(1), Some("#alexscaves:repair_galena_gauntlet"))
+        .durable(400, Some(1), Some(crate::release_repair::GALENA_GAUNTLET))
         .rarity("uncommon"),
     Gear::new("resistor_shield", "Resistor Shield", 1)
         .durable(1000, Some(1), Some("#alexscaves:repair_resistor_shield"))
         .rarity("uncommon"),
     Gear::new("primitive_club", "Primitive Club", 1)
-        .durable(120, Some(1), Some("#alexscaves:repair_primitive_club"))
+        .durable(
+            released::PRIMITIVE_CLUB as i32,
+            Some(1),
+            Some(crate::release_repair::PRIMITIVE_CLUB),
+        )
         .melee(8.0, -3.75)
         .model("primitive_club_inventory"),
     Gear::new("limestone_spear", "Limestone Spear", 16)
@@ -93,14 +98,14 @@ const GEAR: &[Gear] = &[
     Gear::new("floater", "Floater", 64),
     Gear::new("gazing_pearl", "Gazing Pearl", 1).rarity("uncommon"),
     Gear::new("magic_conch", "Magic Conch", 1)
-        .durable(5, None, None)
+        .durable(released::MAGIC_CONCH as i32, None, None)
         .rarity("uncommon"),
     Gear::new("sea_staff", "Sea Staff", 1)
-        .durable(850, Some(1), None)
+        .durable(released::SEA_STAFF as i32, Some(1), None)
         .rarity("uncommon")
         .model("sea_staff_inventory"),
     Gear::new("ortholance", "Ortholance", 1)
-        .durable(340, Some(1), None)
+        .durable(released::ORTHOLANCE as i32, Some(1), None)
         .melee(5.0, -2.4)
         .rarity("uncommon")
         .model("ortholance_inventory"),
@@ -109,7 +114,7 @@ const GEAR: &[Gear] = &[
         .melee(2.0, -2.4)
         .rarity("uncommon"),
     Gear::new("desolate_dagger", "Desolate Dagger", 1)
-        .durable(1561, Some(10), Some("#alexscaves:repair_desolate_dagger"))
+        .durable(1561, Some(10), Some(crate::release_repair::DESOLATE_DAGGER))
         .melee(3.0, -2.0)
         .rarity("dark_red"),
     Gear::new("burrowing_arrow", "Burrowing Arrow", 64),
@@ -121,7 +126,7 @@ const GEAR: &[Gear] = &[
     Gear::new("candy_cane_hook", "Candy Cane Hook", 1).durable(200, Some(1), None),
     Gear::new("sack_of_sating", "Sack of Sating", 1).rarity("#ff8acd"),
     Gear::new("sugar_staff", "Sugar Staff", 1)
-        .durable(100, Some(1), None)
+        .durable(released::SUGAR_STAFF as i32, Some(1), None)
         .rarity("uncommon")
         .model("sugar_staff_inventory"),
     Gear::new("frostmint_spear", "Frostmint Spear", 16)
@@ -131,6 +136,7 @@ const GEAR: &[Gear] = &[
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let defaults = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let anvil = moddedmc_api::anvil::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for item in GEAR {
         let id = format!("alexscaves:{}", item.path);
         let mut components = HashMap::from([("minecraft:max_stack_size", Value::Int(item.stack))]);
@@ -141,7 +147,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if let Some(enchantment) = item.enchantment {
             components.insert("minecraft:enchantable", nbt!({"value": enchantment}));
         }
-        if let Some(repair) = item.repair {
+        if let Some(repair) = item.repair
+            && !anvil.defer_mod_material(registry, &id, repair)?
+        {
             components.insert("minecraft:repairable", nbt!({"items": repair}));
         }
         if matches!(item.rarity, "dark_red" | "#ff8acd") {
@@ -161,12 +169,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 ]),
             );
         }
-        if item.path == "extinction_spear" {
-            components.insert(
-                "minecraft:damage_resistant",
-                nbt!({"types": "#minecraft:is_fire"}),
-            );
-        }
+        components.extend(crate::static_materials::released_fire_component(&id));
         let carrier = "minecraft:paper";
         let stack =
             fastnbt::to_bytes(&nbt!({"id": carrier, "count": 1i32, "components": components}))

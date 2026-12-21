@@ -320,6 +320,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     snowing_at,
     ring_bell,
     entity_ticking,
+    state_light_emission,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -2092,6 +2093,7 @@ pub struct Registration {
     material: Option<BlockMaterial>,
     falling: bool,
     falling_landing: Option<abi::FallingLandingFn>,
+    native_rail_pass: Option<abi::NativeRailPassFn>,
     mining_experience: Option<pumpkin_util::math::experience::Experience>,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
@@ -2291,6 +2293,7 @@ fn apply_shape_template(
 
 struct RuntimeBlockCallbacks {
     falling_landing: Option<abi::FallingLandingFn>,
+    native_rail_pass: Option<abi::NativeRailPassFn>,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
     sign_wall: Option<Box<str>>,
@@ -2319,6 +2322,7 @@ struct RuntimeBlockCallbacks {
 impl RuntimeBlockCallbacks {
     fn is_empty(&self) -> bool {
         self.falling_landing.is_none()
+            && self.native_rail_pass.is_none()
             && self.placement.is_none()
             && self.native_placement.is_none()
             && self.sign_wall.is_none()
@@ -2404,6 +2408,7 @@ impl RuntimeBlock {
         }
         let raw_callbacks = RuntimeBlockCallbacks {
             falling_landing: block.falling_landing,
+            native_rail_pass: block.native_rail_pass,
             placement: block.placement,
             native_placement: block.native_placement,
             sign_wall: block.sign_wall.take().map(String::into_boxed_str),
@@ -2884,6 +2889,38 @@ fn staging_block_mut<'a>(
     staging.content.get_mut(index)
 }
 
+/// Register this module's own straight rail and retain its observe-only passage callback.
+pub unsafe extern "C" fn register_straight_rail(
+    reg: Reg,
+    block: Str,
+    callback: abi::NativeRailPassFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: native registration arguments remain borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), block.str()) };
+    let Some(block) = staging_block_mut(staging, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.native_rail_pass.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    if block.entity.is_empty()
+        || block.states.is_empty()
+        || block.states.iter().any(|state| {
+            !matches!(
+                state.properties.get("shape").map(String::as_str),
+                Some("east_west" | "north_south")
+            )
+        })
+    {
+        return code::INVALID_DEFINITION;
+    }
+    block.native_rail_pass = Some(callback);
+    code::OK
+}
+
 fn staging_item_mut<'a>(
     staging: &'a mut crate::Staging<'_>,
     id: &str,
@@ -3099,7 +3136,7 @@ pub const fn block_pos(pos: Pos) -> BlockPos {
     BlockPos(Vector3::new(pos.x, pos.y, pos.z))
 }
 
-const fn abi_pos(pos: BlockPos) -> Pos {
+pub const fn abi_pos(pos: BlockPos) -> Pos {
     Pos {
         x: pos.0.x,
         y: pos.0.y,
@@ -3486,6 +3523,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         sign_text_colors: [None; 2],
         falling: false,
         falling_landing: None,
+        native_rail_pass: None,
         mining_experience: None,
         random_tick: None,
         active_entity_tick_end: None,
@@ -6428,6 +6466,19 @@ pub unsafe extern "C" fn native_fluid_definition_v2(
         unsafe { (out.put)(out.ctx, key, Str::from(value.as_str())) };
     }
     true
+}
+
+pub fn filled_source_bucket(fluid: &str) -> Option<&'static Item> {
+    match fluid {
+        "minecraft:water" => Some(&Item::WATER_BUCKET),
+        "minecraft:lava" => Some(&Item::LAVA_BUCKET),
+        _ => {
+            let pair = fluid_identity_by(fluid, false)?;
+            (pair.source == fluid && !pair.bucket.is_empty())
+                .then(|| Item::from_registry_key(&pair.bucket))
+                .flatten()
+        }
+    }
 }
 
 fn fluid_identity_by(id: &str, by_bucket: bool) -> Option<&'static FluidIdentity> {
@@ -9471,6 +9522,11 @@ pub fn item_stack_access(
     runtime_block(block.id)?.callbacks()?.item_stack_access
 }
 
+/// Passage observer for this exact frozen registered block (unregistered IDs have none).
+pub fn native_rail_callback(block: &Block) -> Option<abi::NativeRailPassFn> {
+    runtime_block(block.id)?.callbacks()?.native_rail_pass
+}
+
 fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
     RUNTIME.get()?.blocks.get(id.as_u16())
 }
@@ -10833,7 +10889,7 @@ fn wants_tick_events(id: BlockStateId) -> bool {
     })
 }
 
-fn owner(id: BlockStateId) -> Option<usize> {
+pub fn owner(id: BlockStateId) -> Option<usize> {
     let entry = content::state(id.as_u32())?;
     Some(RUNTIME.get()?.blocks.get(entry.block.id.as_u16())?.owner())
 }
@@ -10954,18 +11010,22 @@ pub fn player_break_output(
         return PlayerBreakOutcome::Pass;
     };
     let player: &dyn EntityBase = args.player;
-    // SAFETY: world and player handles are borrowed through the synchronous callback.
-    match unsafe {
-        callback(
-            ptr::from_ref(args.world).cast(),
-            ptr::from_ref(&player).cast(),
-            abi_pos(args.position),
-            args.state.as_u32(),
-            args.allowed,
-            args.drop,
-            args.player.get_entity().is_sneaking(),
-        )
-    } {
+    let actor = ptr::from_ref(&player).cast();
+    let decision = crate::block_output::player_split::scoped(args, actor, || {
+        // SAFETY: world and player handles are borrowed through this synchronous callback.
+        unsafe {
+            callback(
+                ptr::from_ref(args.world).cast(),
+                actor,
+                abi_pos(args.position),
+                args.state.as_u32(),
+                args.allowed,
+                args.drop,
+                args.player.get_entity().is_sneaking(),
+            )
+        }
+    });
+    match decision {
         abi::PLAYER_BREAK_COMMITTED if args.allowed => PlayerBreakOutcome::Broken,
         abi::PLAYER_BREAK_PASS => PlayerBreakOutcome::Pass,
         _ => PlayerBreakOutcome::Denied,
@@ -11005,7 +11065,10 @@ unsafe extern "C" fn non_player_break_loot_at(
     out: Sink,
 ) -> bool {
     use pumpkin_core::world::NonPlayerBreakRequest;
-    // SAFETY: SDK borrows the original request only for its active callback.
+    if !crate::block_output::secondary::preview(context) {
+        return false;
+    }
+    // SAFETY: the current callback owns this exact request for its scope.
     let (Some(request), Some(state)) = (
         unsafe { context.cast::<NonPlayerBreakRequest<'_>>().as_ref() },
         BlockStateId::from_runtime_id(state),
@@ -11047,8 +11110,11 @@ pub fn non_player_break_output(
         loot_context: ptr::from_ref(request).cast(),
         loot_at: non_player_break_loot_at,
     };
-    // SAFETY: request, world and context live for the synchronous callback.
-    match unsafe { callback(&raw const context) } {
+    let decision = crate::block_output::secondary::scoped(&context, || {
+        // SAFETY: request, world and context live for the synchronous callback.
+        unsafe { callback(&raw const context) }
+    });
+    match decision {
         abi::PLAYER_BREAK_COMMITTED => NonPlayerBreakOutcome::Broken,
         abi::PLAYER_BREAK_PASS => NonPlayerBreakOutcome::Pass,
         _ => NonPlayerBreakOutcome::Denied,
@@ -11207,6 +11273,11 @@ thread_local! {
 /// Whether this thread is dispatching the serial content tick for this world.
 pub fn in_world_tick(world: WorldRef) -> bool {
     TICK_WORLD.with(|current| current.get() == world && !world.is_null())
+}
+
+/// True only for this module's ordinary serial callback in the exact world.
+pub fn in_owned_tick(world: WorldRef, owner: usize) -> bool {
+    in_world_tick(world) && TICK_OWNER.with(|current| current.get() == Some(owner))
 }
 
 /// A saved archive is shared by dimensions in one save. This does not grant
@@ -13376,6 +13447,25 @@ unsafe extern "C" fn can_support_center(raw: WorldRef, pos: Pos, face: u8) -> i3
         .map_or(-1, i32::from)
 }
 
+extern "C" fn state_light_emission(state: u32) -> i32 {
+    BlockStateId::from_runtime_id(state).map_or(-1, |id| i32::from(id.to_state().luminance))
+}
+
+#[test]
+fn native_emission_distinguishes_states_of_the_same_block() {
+    // SAFETY: the static selectors are readable for the whole call.
+    let unlit = unsafe { state("minecraft:redstone_lamp[lit=false]".into()) };
+    // SAFETY: the static selector is readable for the whole call.
+    let lit = unsafe { state("minecraft:redstone_lamp[lit=true]".into()) };
+    // SAFETY: the static selector is readable for the whole call.
+    let stone = unsafe { state("minecraft:stone".into()) };
+    assert_ne!(unlit, lit);
+    assert_eq!(state_light_emission(unlit), 0);
+    assert_eq!(state_light_emission(lit), 15);
+    assert_eq!(state_light_emission(stone), 0);
+    assert_eq!(state_light_emission(u32::MAX), -1);
+}
+
 /// Writes the selector `state` parses back: content properties in their stored order, vanilla
 /// ones in the block's definition order.
 unsafe extern "C" fn describe_state(state: u32, out: Sink) -> bool {
@@ -13634,12 +13724,17 @@ unsafe extern "C" fn fluid_id(raw: WorldRef, pos: Pos, out: Sink) -> bool {
         return false;
     };
     let pos = block_pos(pos);
-    if world.get_block_state_id_if_loaded(&pos).is_none() {
+    let Some(state_id) = world.get_block_state_id_if_loaded(&pos) else {
         return false;
+    };
+    if state_id == BlockStateId::AIR {
+        // SAFETY: the id is live until the synchronous sink returns.
+        unsafe { (out.put)(out.ctx, 0, Str::new(b"minecraft:empty")) };
+        return true;
     }
     // Pumpkin reports fluid families by their flowing member; vanilla's type is the source one
     // for source states, waterlogged blocks included.
-    let (fluid, state) = world.get_fluid_and_fluid_state(&pos);
+    let (fluid, state) = Fluid::fluid_state_of(state_id);
     let id = if fluid.matches_type(&Fluid::WATER) {
         if state.is_source {
             "minecraft:water"
@@ -14696,6 +14791,7 @@ mod carrier_tests {
                 sign_text_colors: [None; 2],
                 falling: false,
                 falling_landing: None,
+                native_rail_pass: None,
                 mining_experience: None,
                 random_tick: None,
                 active_entity_tick_end: None,

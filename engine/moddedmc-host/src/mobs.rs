@@ -2588,9 +2588,6 @@ unsafe extern "C" fn configure_lifecycle(
 ) -> i32 {
     // SAFETY: staging and kind belong to the registration call.
     let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
-    if suppress & !abi::carrier_behavior::SUPPORTED != 0 {
-        return code::INVALID_DEFINITION;
-    }
     let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
         return code::INVALID_DEFINITION;
     };
@@ -2953,6 +2950,10 @@ fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
         (
             config.suppress & abi::carrier_behavior::WATER_TRAVEL != 0,
             native_flags::WATER_TRAVEL,
+        ),
+        (
+            config.suppress & abi::carrier_behavior::NON_CONTROLLING_MOB_RIDERS != 0,
+            native_flags::NON_CONTROLLING_MOB_RIDERS,
         ),
         (config.tick.is_some(), native_flags::TICK),
         (config.travel.is_some(), native_flags::TRAVEL),
@@ -4623,6 +4624,49 @@ unsafe extern "C" fn spawn_pool_weight(
             .sum::<i64>()
 }
 
+static BIOME_FULL_IDS: OnceLock<std::sync::Mutex<HashMap<&'static str, &'static str>>> =
+    OnceLock::new();
+static VANILLA_SPAWN_WEIGHTS: OnceLock<[[std::sync::atomic::AtomicI32; 8]; 256]> = OnceLock::new();
+
+fn cached_biome_full_id(registry_id: &'static str) -> &'static str {
+    if registry_id.contains(':') {
+        return registry_id;
+    }
+    let map = BIOME_FULL_IDS.get_or_init(|| std::sync::Mutex::new(HashMap::new()));
+    let mut guard = map.lock().unwrap_or_else(PoisonError::into_inner);
+    guard
+        .entry(registry_id)
+        .or_insert_with(|| Box::leak(full_id(registry_id).into_boxed_str()))
+}
+
+fn cached_vanilla_weight(biome: &'static Biome, category: &'static MobCategory) -> i32 {
+    let table = VANILLA_SPAWN_WEIGHTS.get_or_init(|| {
+        std::array::from_fn(|_| std::array::from_fn(|_| std::sync::atomic::AtomicI32::new(-1)))
+    });
+    let biome_idx = usize::from(biome.id);
+    let cat_idx = category.id;
+    if biome_idx < 256 && cat_idx < 8 {
+        let slot = &table[biome_idx][cat_idx];
+        let cached = slot.load(Ordering::Relaxed);
+        if cached >= 0 {
+            return cached;
+        }
+        let computed: i32 = pool(biome, category)
+            .iter()
+            .filter(|entry| entry.max_count > 0)
+            .map(|entry| entry.weight.max(0))
+            .sum();
+        slot.store(computed, Ordering::Relaxed);
+        computed
+    } else {
+        pool(biome, category)
+            .iter()
+            .filter(|entry| entry.max_count > 0)
+            .map(|entry| entry.weight.max(0))
+            .sum()
+    }
+}
+
 fn spawn_check(
     world: &Arc<World>,
     spawn: &EmbedderSpawn,
@@ -4647,12 +4691,8 @@ fn spawn_check(
     {
         return false;
     }
-    let name = full_id(biome.registry_id);
-    let vanilla_weight = pool(biome, spawn.category)
-        .iter()
-        .filter(|entry| entry.max_count > 0)
-        .map(|entry| entry.weight.max(0))
-        .sum();
+    let name = cached_biome_full_id(biome.registry_id);
+    let vanilla_weight = cached_vanilla_weight(biome, spawn.category);
     let check_data = abi::SpawnCheck {
         kind: Str::new(spawn.id.as_bytes()),
         position: abi::Pos {
@@ -4849,12 +4889,24 @@ unsafe extern "C" fn state(raw: EntityRef, out: Sink) -> bool {
     let Some(base) = (unsafe { entity(raw) }).filter(|b| registered_kind(*b).is_some()) else {
         return false;
     };
-    let bytes: Vec<u8> = match base.get_entity().get_custom_data(NAMESPACE, STATE_KEY) {
-        Some(NbtTag::ByteArray(bytes)) => bytes.iter().map(|&b| b as u8).collect(),
-        _ => Vec::new(),
-    };
-    // SAFETY: the sink is valid for this call.
-    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    let emitted = base
+        .get_entity()
+        .with_custom_data(NAMESPACE, STATE_KEY, |tag| {
+            let slice: &[u8] = match tag {
+                NbtTag::ByteArray(bytes) => {
+                    // SAFETY: `i8` and `u8` have identical size and alignment (1).
+                    unsafe { std::slice::from_raw_parts(bytes.as_ptr().cast::<u8>(), bytes.len()) }
+                }
+                _ => &[],
+            };
+            // SAFETY: the sink is valid for this call and copies synchronously.
+            unsafe { (out.put)(out.ctx, 0, Str::new(slice)) };
+        })
+        .is_some();
+    if !emitted {
+        // SAFETY: the sink is valid for this call.
+        unsafe { (out.put)(out.ctx, 0, Str::new(&[])) };
+    }
     true
 }
 
@@ -4866,9 +4918,24 @@ unsafe extern "C" fn set_state(raw: EntityRef, state: Str) -> bool {
     if bytes.len() > MAX_STATE_BYTES || registered_kind(base).is_none() {
         return false;
     }
+    let entity = base.get_entity();
+    let unchanged = entity
+        .with_custom_data(NAMESPACE, STATE_KEY, |tag| match tag {
+            NbtTag::ByteArray(existing) => {
+                // SAFETY: `i8` and `u8` have identical size and alignment (1).
+                let existing_u8 = unsafe {
+                    std::slice::from_raw_parts(existing.as_ptr().cast::<u8>(), existing.len())
+                };
+                existing_u8 == bytes
+            }
+            _ => false,
+        })
+        .unwrap_or(false);
+    if unchanged {
+        return true;
+    }
     let bytes: Box<[i8]> = bytes.iter().map(|&b| b as i8).collect();
-    base.get_entity()
-        .set_custom_data(NAMESPACE, STATE_KEY, NbtTag::ByteArray(bytes));
+    entity.set_custom_data_preserving_host_tag(NAMESPACE, STATE_KEY, NbtTag::ByteArray(bytes));
     true
 }
 

@@ -7,6 +7,8 @@ description = "Development pack server: Pumpkin with the content host (drop-in m
 publish = false
 
 [features]
+default = ["pump-legacy-group-writes"]
+pump-legacy-group-writes = ["moddedmc-host/pump-legacy-group-writes"]
 perf-allocations = ["moddedmc-host/perf-allocations"]
 
 [dependencies]

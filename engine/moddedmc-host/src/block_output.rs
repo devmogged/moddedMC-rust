@@ -23,6 +23,8 @@ use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 use uuid::Uuid;
 
 mod archive_drops;
+pub mod player_split;
+pub mod secondary;
 pub use archive_drops::TABLE as ARCHIVE_DROPS;
 pub use archive_drops::TABLE_V2 as ARCHIVE_DROPS_V2;
 pub use archive_drops::TABLE_V3 as ARCHIVE_DROPS_V3;
@@ -367,30 +369,57 @@ pub fn ground_drop_plans_with(
     stacks: &[Str],
     read: fn(Str) -> Option<ItemStack>,
 ) -> Option<Vec<DropPlan>> {
-    if stacks.len() > abi::MAX_BLOCK_BREAK_DROPS
-        || ![position.x, position.y, position.z]
-            .into_iter()
-            .all(f64::is_finite)
+    if ![position.x, position.y, position.z]
+        .into_iter()
+        .all(f64::is_finite)
     {
+        return None;
+    }
+    let items = stacks.iter().map(|&stack| {
+        if stack.len == 0 || stack.len > abi::MAX_STACK_BYTES || stack.ptr.is_null() {
+            return None;
+        }
+        Some((position, read(stack)?))
+    });
+    plan_ground_items(world, stacks.len(), items)
+}
+
+/// Native block loot already consists of exact item stacks. Preserve its
+/// components and native per-stack pop position; never round-trip through an
+/// item ID or ask a port to supply what the displaced block should drop.
+pub fn native_block_drops(
+    world: &World,
+    pos: &BlockPos,
+    stacks: Vec<ItemStack>,
+) -> Option<Vec<DropPlan>> {
+    let count = stacks.len();
+    let items = stacks
+        .into_iter()
+        .map(|stack| Some((World::block_drop_position(pos), stack)));
+    plan_ground_items(world, count, items)
+}
+
+fn plan_ground_items(
+    world: &World,
+    count: usize,
+    items: impl Iterator<Item = Option<(Vector3<f64>, ItemStack)>>,
+) -> Option<Vec<DropPlan>> {
+    if count > abi::MAX_BLOCK_BREAK_DROPS {
         return None;
     }
     let shared = content::shared(world)?;
     let server = world.server.upgrade()?;
     // Cancellable plugin spawn handlers cannot be replayed after source debit.
-    if !stacks.is_empty()
+    if count != 0
         && (server.plugin_manager.has_handlers::<EntitySpawnEvent>()
             || server.plugin_manager.has_handlers::<ItemSpawnEvent>())
     {
         return None;
     }
     let dimension = menu_checkpoint::dimension_key(world)?;
-    stacks
-        .iter()
-        .map(|&stack| {
-            if stack.len == 0 || stack.len > abi::MAX_STACK_BYTES || stack.ptr.is_null() {
-                return None;
-            }
-            let stack = read(stack)?;
+    items
+        .map(|entry| {
+            let (position, stack) = entry?;
             if stack.is_empty() || stack.item_count > stack.get_max_stack_size() {
                 return None;
             }

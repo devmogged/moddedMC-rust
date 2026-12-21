@@ -34,6 +34,7 @@ dependencies = [
  "fastnbt",
  "flate2",
  "moddedmc-api",
+ "moddedmc-startup-settings",
  "serde",
  "serde_json",
  "sha2",
@@ -271,6 +272,11 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "moddedmc-block-components",
+ "moddedmc-processing-ingredients",
+ "moddedmc-processing-results",
+ "moddedmc-recipe-conditions",
+ "moddedmc-startup-settings",
  "rustc-hash",
  "serde",
  "serde_json",
@@ -318,6 +324,7 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "moddedmc-processing-ingredients",
  "serde",
  "serde_json",
 ]
@@ -328,6 +335,10 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "moddedmc-processing-ingredients",
+ "moddedmc-processing-results",
+ "moddedmc-recipe-conditions",
+ "moddedmc-startup-settings",
  "rand 0.9.5",
  "serde_json",
  "toml",
@@ -345,6 +356,7 @@ name = "create-ultimate-factory"
 version = "0.1.0"
 dependencies = [
  "moddedmc-api",
+ "moddedmc-recipe-conditions",
 ]
 
 [[package]]
@@ -353,6 +365,10 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "moddedmc-processing-ingredients",
+ "moddedmc-processing-results",
+ "moddedmc-recipe-conditions",
+ "moddedmc-startup-settings",
  "serde",
  "serde_json",
  "toml",
@@ -1048,6 +1064,13 @@ name = "moddedmc-api"
 version = "1.0.0"
 
 [[package]]
+name = "moddedmc-block-components"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+]
+
+[[package]]
 name = "moddedmc-pack"
 version = "0.1.0"
 dependencies = [
@@ -1056,6 +1079,39 @@ dependencies = [
  "sha2",
  "toml",
  "zip",
+]
+
+[[package]]
+name = "moddedmc-processing-ingredients"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
+ "serde_json",
+]
+
+[[package]]
+name = "moddedmc-processing-results"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "serde_json",
+]
+
+[[package]]
+name = "moddedmc-recipe-conditions"
+version = "0.1.0"
+dependencies = [
+ "moddedmc-api",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "moddedmc-startup-settings"
+version = "0.1.0"
+dependencies = [
+ "toml",
 ]
 
 [[package]]
@@ -1406,6 +1462,8 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "moddedmc-block-components",
+ "rand 0.9.5",
  "toml",
 ]
 
@@ -1733,6 +1791,16 @@ dependencies = [
  "moddedmc-api",
  "serde",
  "serde_json",
+ "sophisticated-consumable-data",
+ "sophisticated-template-data",
+]
+
+[[package]]
+name = "sophisticated-consumable-data"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
 ]
 
 [[package]]
@@ -1741,7 +1809,19 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "moddedmc-block-components",
+ "moddedmc-recipe-conditions",
  "serde_json",
+ "sophisticated-consumable-data",
+ "sophisticated-template-data",
+]
+
+[[package]]
+name = "sophisticated-template-data"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
 ]
 
 [[package]]
@@ -1756,6 +1836,7 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "moddedmc-startup-settings",
  "toml",
 ]
 

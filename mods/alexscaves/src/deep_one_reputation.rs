@@ -48,6 +48,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         api.on_damage_accepted(registry, id, crate::mob_catalog::accepted_hurt)?;
         target.register_active_filter(registry, id, proactive_target)?;
     }
+    target.register_active_filter(registry, crate::watcher::ID, proactive_target)?;
     Ok(())
 }
 
@@ -202,6 +203,12 @@ fn proactive_target(
     candidate: entities::Entity<'_>,
     reason: u32,
 ) -> bool {
+    if crate::mob_catalog::logical_entity_id(mob) == crate::watcher::ID {
+        return !matches!(
+            reason,
+            target_reason::RETALIATION | target_reason::ALLY_RETALIATION
+        ) || crate::watcher::accepts_retaliation(candidate);
+    }
     if friendly_to(world, mob, candidate) {
         return false;
     }
@@ -252,12 +259,11 @@ pub(crate) fn accepted_hit(
     _: f32,
     _: f32,
 ) {
-    let (Ok(ai), Ok(entities), Ok(tags), Ok(mobs), Ok(output), Some(view)) = (
+    let (Ok(ai), Ok(entities), Ok(tags), Ok(mobs), Some(view)) = (
         mob_ai::require(),
         entities::require(),
         tags::require(),
         mobs::require(),
-        block_output::require_archive_drops(),
         mob.view(),
     ) else {
         return;
@@ -278,12 +284,18 @@ pub(crate) fn accepted_hit(
     } else {
         -15
     };
-    let Some(change) = DonorCredit::prepare_delta(world, uuid, amount) else {
+    apply_delta(world, view.position, uuid, amount);
+}
+
+pub(crate) fn apply_delta(world: World<'_>, at: [f64; 3], uuid: [u8; 16], amount: i32) {
+    let (Ok(output), Some(change)) = (
+        block_output::require_archive_drops(),
+        DonorCredit::prepare_delta(world, uuid, amount),
+    ) else {
         return;
     };
-    // A zero-output archive transaction is an exact durable CAS. This is not
-    // a claim that damage and archive writes share a crash transaction.
-    if output.spawn(world, view.position, &[], change.archive(), None) {
+    // Only publish client feedback after the existing exact archive CAS.
+    if output.spawn(world, at, &[], change.archive(), None) {
         change.notify(world);
     }
 }

@@ -1,0 +1,120 @@
+# Paid, typed, partial Fluid Grid exchanges with a real component-bearing provider.
+mods target/mods/create.mmc target/mods/railways.mmc target/mods/refinedstorage.mmc
+start
+cmd forceload add 0 0
+await-cmd 20 ^Test passed && execute if loaded 0 150 0
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 1 refinedstorage:grid
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:63607L},{id:"railways:paint",components:{Color:"red"},amount:375L}]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 3.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,Marker:71}]
+cmd item replace entity tester hotbar.1 with railways:empty_paint_pitcher[minecraft:custom_data={Marker:72}]
+cmd item replace entity tester hotbar.2 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:2,Marker:73}]
+cmd item replace entity tester hotbar.5 with railways:empty_paint_pitcher[minecraft:custom_data={Marker:75}]
+bot hotbar 8
+bot use 0 150 1 south
+bot expect inventory-within 10 slot 48 minecraft:water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 10 slot 0 minecraft:bucket 1
+bot inventory-click 86 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+bot inventory-click 0 right
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await-cmd 8 ^Test passed && execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:250L}]
+# The live 375 mB half offers 187.5 mB, so the Pitcher takes one real 125 mB level.
+# A normal withdrawal then pays the remaining two levels into the same marked pitcher.
+bot inventory-click 0 left
+await 8 Extracted 250 mB from fluid storage
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+bot inventory-click 86 left
+bot expect inventory-within 8 slot 86 railways:red_paint_pitcher 1
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:5b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:3,Marker:75}}}] unless data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint"}]
+bot expect inventory-within 10 slot 0 minecraft:lava_bucket 1
+# Exact physical hotbar.0: 500 ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ 125; no whole-bucket rounding.
+bot inventory-click 81 shift-left
+await-cmd 8 ^Test passed && execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:375L}] if data entity tester Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:1,Marker:71}}}]
+# The remaining 18 mB cannot hold one level of the second color.
+bot inventory-click 83 shift-left
+wait 0.5
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,Marker:73}}}] unless data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"}}]
+# Fill the exact cursor container, keeping its marker through replacement.
+bot inventory-click 82 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+bot expect inventory-within 8 slot 0 minecraft:bucket 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+bot inventory-click 82 left
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:3,Marker:72}}}] unless data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"}}]
+# Two same-id colors remain distinct; ordinary cursor deposit works in an empty cell.
+cmd data modify block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].amount set value 63000L
+bot inventory-click 82 left
+bot inventory-click 4 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+bot inventory-click 82 left
+bot inventory-click 83 left
+bot inventory-click 4 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+bot inventory-click 83 left
+await-cmd 8 ^Test passed && execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:375L}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}]
+# A vanilla cursor still moves exactly one whole bucket, not the same partial allowance.
+cmd item replace entity tester hotbar.3 with minecraft:water_bucket
+bot inventory-click 84 left
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+bot inventory-click 4 left
+wait 0.5
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await-cmd 8 ^Test passed && execute unless data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}]
+cmd data modify block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].amount set value 62000L
+await-cmd 8 ^Test passed && execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:62000L}]
+bot inventory-click 4 left
+bot expect inventory-within 8 cursor minecraft:bucket 1
+await-cmd 8 ^Test passed && execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]
+bot expect inventory-within 8 slot 2 minecraft:water_bucket 1
+bot inventory-click 2 left
+await 8 Extracted 1000 mB from fluid storage
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 expect inventory ok cursor water_bucket 1
+bot inventory-click 84 left
+bot expect inventory-within 8 slot 84 minecraft:water_bucket 1
+await-cmd 8 ^Test passed && execute unless data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}]
+bot inventory-close
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 ^Test passed && execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:375L}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data entity tester Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:1,Marker:71}}}] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{Marker:72}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{Marker:73}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] unless data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}]
+# The same paid-capable visible row must not touch newly foreign storage or
+# debit the cursor when an External Storage endpoint joins the open network.
+cmd data merge block 1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"railways:paint",components:{Color:"red"},amount:375L}]}}
+bot hotbar 8
+bot use 0 150 1 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:bucket 1
+bot inventory-click 82 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 8 expect inventory ok cursor railways:empty_paint_pitcher 1
+cmd setblock 3 150 0 minecraft:barrel
+cmd setblock 2 150 0 refinedstorage:external_storage[facing=east]
+await-cmd 8 ^Test passed && execute if block 3 150 0 minecraft:barrel if block 2 150 0 refinedstorage:external_storage[facing=east]
+bot inventory-click 0 right
+wait 0.6
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 8 expect inventory ok cursor railways:empty_paint_pitcher 1
+bot inventory-click 82 left
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{Marker:72}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:375L}] unless data block 3 150 0 Items[0]
+bot inventory-close
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop

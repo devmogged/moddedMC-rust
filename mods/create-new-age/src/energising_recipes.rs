@@ -21,23 +21,11 @@ struct Output {
 impl Output {
     fn decode(result: &Value) -> Option<Self> {
         let (id, count, chance) = crate::release_machine_recipes::result_fields(result)?;
-        let id = if id.contains(':') {
-            id.to_owned()
-        } else {
-            format!("minecraft:{id}")
-        };
-        if id == "minecraft:air" {
-            return None;
-        }
         // Create's ProcessingOutput codec uses intRange(1, 99) and POSITIVE_FLOAT.
         if !(1..=99).contains(&count) || !chance.is_finite() || chance <= 0. {
             return None;
         }
-        let mut stack = HashMap::from([("id".into(), Nbt::String(id))]);
-        if let Some(patch) = result.get("components") {
-            patch.as_object()?;
-            stack.insert("components".into(), json_nbt(patch)?);
-        }
+        let stack = crate::release_machine_recipes::result_template(id, result.get("components"))?;
         Some(Self {
             stack,
             count,
@@ -45,34 +33,11 @@ impl Output {
         })
     }
 
-    fn encode(&self, input_count: i32) -> Option<Vec<u8>> {
+    fn encode(&self, count: i32) -> Option<Vec<u8>> {
         let mut stack = self.stack.clone();
-        stack.insert(
-            "count".into(),
-            Nbt::Int(self.count.checked_mul(input_count)?),
-        );
+        stack.insert("count".into(), Nbt::Int(count));
         fastnbt::to_bytes(&stack).ok()
     }
-}
-
-fn json_nbt(value: &Value) -> Option<Nbt> {
-    Some(match value {
-        Value::Null => return None,
-        Value::Bool(value) => Nbt::Byte(i8::from(*value)),
-        Value::Number(value) if value.is_f64() => Nbt::Double(value.as_f64()?),
-        Value::Number(value) => {
-            let number = value.as_i64()?;
-            i32::try_from(number).map_or(Nbt::Long(number), Nbt::Int)
-        }
-        Value::String(value) => Nbt::String(value.clone()),
-        Value::Array(values) => Nbt::List(values.iter().map(json_nbt).collect::<Option<_>>()?),
-        Value::Object(values) => Nbt::Compound(
-            values
-                .iter()
-                .map(|(key, value)| Some((key.clone(), json_nbt(value)?)))
-                .collect::<Option<_>>()?,
-        ),
-    })
 }
 
 pub fn required_energy(energy: i32, count: i32) -> i64 {
@@ -140,16 +105,21 @@ impl Recipe {
         })
     }
 
-    /// The released energiser rolls each result once, then multiplies its
-    /// count by the entire transported input stack. Preserve components.
+    /// Roll one recipe's result units, then multiply the winnings (not the number
+    /// of trials) by the entire paid input stack, as the released energiser does.
     pub fn roll_stack(&self, count: i32, mut roll: impl FnMut() -> f32) -> Option<Vec<Vec<u8>>> {
         if count <= 0 {
             return None;
         }
         let mut outputs = Vec::new();
         for result in &self.results {
-            if result.chance >= 1. || roll() < result.chance {
-                outputs.push(result.encode(count)?);
+            let units = crate::release_machine_recipes::roll_processing_count(
+                result.count,
+                result.chance,
+                &mut roll,
+            );
+            if units != 0 {
+                outputs.push(result.encode(units.checked_mul(count)?)?);
             }
         }
         Some(outputs)
@@ -157,7 +127,7 @@ impl Recipe {
 }
 
 #[derive(Default)]
-pub struct Book(HashMap<String, Vec<Arc<Recipe>>>);
+pub struct Book(moddedmc_processing_ingredients::Candidates<Recipe>);
 
 impl Book {
     pub fn add(
@@ -170,32 +140,29 @@ impl Book {
         let raw: Value = serde_json::from_slice(bytes).ok()?;
         let envelope = crate::release_machine_recipes::RecipeEnvelope::decode(&raw)?;
         let energy = envelope.energy()?;
-        let mut items =
-            crate::release_machine_recipes::ingredient_items(envelope.input()?, &mut tags)?;
-        items.sort_unstable();
-        items.dedup();
+        let input = crate::release_machine_recipes::recipe_input(envelope.input()?, &mut tags)?;
         let results = envelope.results()?;
         let results = results
             .iter()
             .map(|result| {
                 let result = Output::decode(result)?;
                 // Validate even chance-based outputs before a machine can reserve FE.
-                validate_stack(&result.encode(1)?).then_some(result)
+                validate_stack(&result.encode(result.count)?).then_some(result)
             })
             .collect::<Option<_>>()?;
-        let recipe = Arc::new(Recipe {
-            id,
-            energy,
-            results,
-        });
-        for item in items {
-            self.0.entry(item).or_default().push(Arc::clone(&recipe));
-        }
+        self.0.insert(
+            input,
+            Recipe {
+                id,
+                energy,
+                results,
+            },
+        );
         Some(())
     }
 
-    pub fn matching(&self, item: &str) -> Option<&Recipe> {
-        self.0.get(item)?.first().map(Arc::as_ref)
+    pub fn matching(&self, item: &str, saved: &[u8]) -> Option<&Recipe> {
+        self.0.matching(item, || Some(saved.into())).next()
     }
 }
 
@@ -222,7 +189,7 @@ mod result_tests {
             |stack| !stack.is_empty(),
         )
         .unwrap();
-        let recipe = book.matching("minecraft:diamond").unwrap();
+        let recipe = book.matching("minecraft:diamond", &[]).unwrap();
         assert_eq!(required_energy(recipe.energy, 3), 30_000);
         let output = recipe
             .roll_stack(3, || panic!("certain output must not roll"))
@@ -247,6 +214,15 @@ mod result_tests {
             "ingredients": [{"item":"minecraft:diamond"}],
             "results": vec![result.clone(); 4]
         });
+        let stage = serde_json::json!({"parameters":{}});
+        assert_eq!(RecipeEnvelope::assembly(&stage).unwrap().energy(), Some(0));
+        let malformed = serde_json::json!({"parameters":{"energy_needed":"500"}});
+        assert!(
+            RecipeEnvelope::assembly(&malformed)
+                .unwrap()
+                .energy()
+                .is_none()
+        );
         let parsed = RecipeEnvelope::decode(&raw).unwrap();
         assert_eq!(parsed.energy(), Some(0));
         assert_eq!(parsed.results().unwrap().len(), 4);
@@ -254,6 +230,36 @@ mod result_tests {
         assert!(RecipeEnvelope::decode(&raw).unwrap().results().is_none());
         raw["energy_needed"] = serde_json::Value::Null;
         assert!(RecipeEnvelope::decode(&raw).unwrap().energy().is_none());
+    }
+
+    #[test]
+    fn energiser_scales_only_the_rolled_units_including_after_reservation() {
+        let mut book = Book::default();
+        let data = serde_json::json!({"type":"create_new_age:energising","ingredients":[{"item":"minecraft:diamond"}],
+            "energy_needed":250,"results":[{"id":"minecraft:quartz","count":4,"chance":0.5,
+            "components":{"minecraft:custom_data":{"Marker":17}}}]});
+        book.add(
+            "test:mixed".into(),
+            data.to_string().as_bytes(),
+            |_| vec![],
+            |_| true,
+        )
+        .unwrap();
+        let live = book.matching("minecraft:diamond", &[]).unwrap();
+        let recovered = Recipe::from_reservation(&live.reservation()).unwrap();
+        for recipe in [live, &recovered] {
+            let mut draws = [0.9, 0.5, 0.1, 0.8].into_iter();
+            let out = recipe.roll_stack(3, || draws.next().unwrap()).unwrap();
+            assert_eq!(draws.next(), None);
+            assert_eq!(required_energy(recipe.energy, 3), 750);
+            assert_eq!(out.len(), 1);
+            assert_eq!(
+                fastnbt::from_bytes::<Nbt>(&out[0]).unwrap(),
+                fastnbt::nbt!({
+                "id":"minecraft:quartz","count":6i32,"components":{"minecraft:custom_data":{"Marker":17i32}}})
+            );
+            assert!(recipe.roll_stack(3, || 0.99).unwrap().is_empty());
+        }
     }
 
     #[test]
@@ -275,7 +281,7 @@ mod result_tests {
             |encoded| !encoded.is_empty(),
         )
         .unwrap();
-        let recipe = book.matching("minecraft:diamond").unwrap();
+        let recipe = book.matching("minecraft:diamond", &[]).unwrap();
         assert_eq!(required_energy(recipe.energy, 3), 30_000);
         let outputs = recipe
             .roll_stack(3, || panic!("certain result must not roll"))
@@ -312,7 +318,7 @@ mod reservation_tests {
                 |_| true,
             )
             .unwrap();
-            book.matching("minecraft:amethyst_shard")
+            book.matching("minecraft:amethyst_shard", &[])
                 .unwrap()
                 .reservation()
         };

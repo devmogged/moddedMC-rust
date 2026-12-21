@@ -1,0 +1,64 @@
+# Release 3.2.1: a real installed Processing Pattern makes an unstored typed fluid craftable.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add -7 -7 7 7
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock 2 150 0 minecraft:cauldron
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:1000L}]}}
+cmd setblock -1 150 1 refinedstorage:grid
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:lava",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],outputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 3.5 180 25
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 0 150 1 south
+await 8 Refined Storage processing Pattern encoded
+bot use 1 150 0 south
+await 8 Autocrafter Pattern installed
+bot use -1 150 1 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+bot expect inventory-within 8 slot 1 minecraft:lava_bucket 1
+await 10 \[bot\] expect inventory ok slot 1 lava_bucket 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 4 minecraft:water_bucket 1
+bot expect inventory-within 8 slot 49 minecraft:lime_dye 1
+await 8 \[bot\] expect inventory ok slot 49 lime_dye 1
+await-cmd 8 ^Test passed$ && execute if block 2 150 0 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+bot inventory-click 6 left
+bot expect inventory-within 8 slot 49 minecraft:barrier 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 49 minecraft:lime_dye 1
+bot inventory-click 49 left
+await 8 Autocrafting task started
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+bot inventory-close
+await-cmd 20 ^Test passed$ && execute if block 2 150 0 minecraft:lava_cauldron unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0]
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 2 150 0 if block 2 150 0 minecraft:lava_cauldron if data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data block -1 150 0 refinedstorage_storage_block.fluids[0]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd setblock -2 150 1 minecraft:cauldron
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot hotbar 0
+bot use -2 150 1 south
+await-cmd 9 ^Test passed$ && execute if block -2 150 1 minecraft:water_cauldron[level=3] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+cmd setblock -2 150 0 refinedstorage:importer[facing=south]
+await-cmd 20 ^Test passed$ && execute if block -2 150 1 minecraft:cauldron if block 2 150 0 minecraft:lava_cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error

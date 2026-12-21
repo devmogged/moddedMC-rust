@@ -228,13 +228,13 @@ pub fn require_placed_consumable_cells() -> Result<PlacedConsumableCells, Interf
 }
 
 impl PlacedConsumableCells {
-    /// Consume a single detached item for a player. Debit the source in the
-    /// replacements. Either account for its remainder there or, for food,
-    /// set `return_food_container` to give the whole remainder to the player.
+    /// Consume a single detached item for a live target in this world's tick.
+    /// Debit the source and account for its remainder in the replacements.
+    /// The food fallback gives a remainder to a player only.
     pub fn finish(
         self,
         world: World<'_>,
-        player: Entity<'_>,
+        target: Entity<'_>,
         stack: &[u8],
         cells: &[crate::multi_entity_cas::Participant<'_>],
         return_food_container: bool,
@@ -246,7 +246,7 @@ impl PlacedConsumableCells {
         unsafe {
             (self.0.finish_cells)(
                 world.raw(),
-                player.raw(),
+                target.raw(),
                 abi::Str::new(stack),
                 cells.as_ptr(),
                 cells.len(),
@@ -1403,6 +1403,25 @@ pub struct UseMob<'a> {
     api: InterfacePrefix<abi::InteractionV1>,
 }
 
+impl UseMob<'_> {
+    /// The exact entity-relative hit and native target facing for this click.
+    pub fn hit(&self) -> Option<abi::EntityUseHit> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::InteractionV1, entity_use_hit))?;
+        let mut result = abi::EntityUseHit::default();
+        // SAFETY: the target, hand and output are borrowed for this callback.
+        unsafe {
+            ((&raw const (*api).entity_use_hit).read())(
+                self.raw_mob,
+                self.stack.raw,
+                &raw mut result,
+            )
+        }
+        .then_some(result)
+    }
+}
+
 /// Vanilla `Mob.mobInteract`; anything but `Pass` ends the click there.
 pub type UseMobCallback = fn(&mut UseMob<'_>) -> UseResult;
 static USE_MOB: OnceLock<UseMobCallback> = OnceLock::new();
@@ -1867,6 +1886,30 @@ pub struct UseBlock<'a> {
 }
 
 pub type UseBlockCallback = fn(&mut UseBlock<'_>) -> BlockUseResult;
+
+#[derive(Clone, Copy)]
+pub struct HeldFacePattern(&'static abi::HeldFacePatternV1);
+
+pub fn require_held_face_pattern() -> Result<HeldFacePattern, InterfaceUnavailable> {
+    // SAFETY: v1 publishes this entire table.
+    unsafe { crate::require_interface(abi::HELD_FACE_PATTERN, 1) }.map(HeldFacePattern)
+}
+
+impl HeldFacePattern {
+    /// Replace a full face-aligned 3 by 3 plane centered on this real block use. Order is
+    /// irrelevant: each position names its resulting state. All nine source states must be
+    /// the same actual entityless clicked state and all destinations must belong to its owner.
+    /// Success spends one unit of the original held stack unless the actor is in Creative.
+    /// Refusal leaves both hand and world alone; it does not authorize a second operation.
+    pub fn replace(self, event: &UseBlock<'_>, cells: [(Pos, u32); 9]) -> bool {
+        if !event.with_item || event.player.is_none() {
+            return false;
+        }
+        let cells = cells.map(|(position, state)| abi::FacePatternCell { position, state });
+        // SAFETY: the active event and fixed-size array outlive the synchronous call.
+        unsafe { (self.0.replace)(event.raw_player, event.stack.raw, &raw const cells) }
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct BlockReplacementSelection(&'static abi::BlockReplacementSelectionV1);

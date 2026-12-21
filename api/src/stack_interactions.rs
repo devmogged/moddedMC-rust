@@ -82,3 +82,132 @@ impl StackInteractions {
         })
     }
 }
+
+/// A read-only proposal for the ordinary player-inventory secondary gesture.
+/// No world write is allowed here, including on a declined or stale transfer.
+pub struct ArchivePress<'a> {
+    pub player: [u8; 16],
+    pub physical_slot: u32,
+    pub cursor: &'a [u8],
+    pub slot: &'a [u8],
+    pub registered_on_cursor: bool,
+    pub archive: Option<&'a [u8]>,
+}
+
+pub enum ArchiveDecision {
+    /// The item did not handle this gesture. Preserve ordinary vanilla handling.
+    Pass,
+    /// Suppress a recognized gesture without changing any participant.
+    Refuse,
+    /// Atomically publish the paid cursor, physical slot and registered archive.
+    Commit {
+        cursor: Vec<u8>,
+        slot: Vec<u8>,
+        archive: Vec<u8>,
+    },
+}
+
+pub trait ArchiveInteraction {
+    fn secondary(press: ArchivePress<'_>) -> ArchiveDecision;
+}
+
+/// Negotiate the full ordinary-inventory archive capability before registering an optional adopter.
+pub fn archive_available() -> bool {
+    // SAFETY: version 2 publishes this complete append-only table, or is absent.
+    unsafe { require_interface::<abi::StackInteractionsV2>(abi::STACK_INTERACTIONS, 2) }.is_ok()
+}
+
+/// Register only an item and a saved key declared by this same module. Absent on older hosts.
+pub fn register_archive<T: ArchiveInteraction>(
+    reg: &mut Registry<'_>,
+    item: &str,
+    key: crate::saved_data::Key,
+) -> Result<(), RegistrationError> {
+    // SAFETY: the separately negotiated V2 version contains the whole append-only prefix.
+    let table: &abi::StackInteractionsV2 = unsafe { require_interface(abi::STACK_INTERACTIONS, 2) }
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: registration owns this handle, and the function has static lifetime.
+    RegistrationError::from_code(unsafe {
+        (table.register_archive)(reg.reg, s(item), key.0, proposal::<T>)
+    })
+}
+
+unsafe extern "C" fn proposal<T: ArchiveInteraction>(
+    player: abi::Str,
+    physical_slot: u32,
+    cursor: abi::Str,
+    slot: abi::Str,
+    registered_on_cursor: bool,
+    present: bool,
+    archive: abi::Str,
+    ctx: *mut std::ffi::c_void,
+    emit: abi::InventoryArchiveEmitFn,
+) -> u8 {
+    guard("inventory archive secondary click", 1, || {
+        // SAFETY: all slices are borrowed only for this synchronous proposal.
+        let (player, cursor, slot, archive) = unsafe {
+            (
+                player.bytes(),
+                cursor.bytes(),
+                slot.bytes(),
+                archive.bytes(),
+            )
+        };
+        let Ok(player) = player.try_into() else {
+            return 1;
+        };
+        match T::secondary(ArchivePress {
+            player,
+            physical_slot,
+            cursor,
+            slot,
+            registered_on_cursor,
+            archive: present.then_some(archive),
+        }) {
+            ArchiveDecision::Pass => 0,
+            ArchiveDecision::Refuse => 1,
+            ArchiveDecision::Commit {
+                cursor,
+                slot,
+                archive,
+            } => {
+                // SAFETY: the receiver copies all three arrays before this call returns.
+                if unsafe {
+                    emit(
+                        ctx,
+                        abi::Str::new(&cursor),
+                        abi::Str::new(&slot),
+                        abi::Str::new(&archive),
+                    )
+                } {
+                    2
+                } else {
+                    1
+                }
+            }
+        }
+    })
+}
+
+/// Optional V3: both ordered items and the saved key must be declared by this registrar.
+pub fn fresh_pair_available() -> bool {
+    // SAFETY: V3 includes the complete append-only table.
+    unsafe { require_interface::<abi::StackInteractionsV3>(abi::STACK_INTERACTIONS, 3) }.is_ok()
+}
+
+/// Only an absent mod payload may be added to each singleton; other components and counts stay exact.
+/// Return Pass to defer to the ordinary cursor item and slot item's other handlers.
+pub fn register_fresh_pair<T: ArchiveInteraction>(
+    reg: &mut Registry<'_>,
+    cursor: &str,
+    slot: &str,
+    key: crate::saved_data::Key,
+) -> Result<(), RegistrationError> {
+    // SAFETY: request the exact optional V3 table and keep the borrowed IDs within registration.
+    let table: &abi::StackInteractionsV3 = unsafe { require_interface(abi::STACK_INTERACTIONS, 3) }
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: registration owns the handle and the pure callback has process lifetime.
+    RegistrationError::from_code(unsafe {
+        (table.register_fresh_pair)(reg.reg, s(cursor), s(slot), key.0, proposal::<T>)
+    })
+}

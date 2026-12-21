@@ -25,6 +25,20 @@ impl CheckedSavedData {
     }
 }
 
+/// Flush the current nonempty image of a registered record without replacing it.
+/// A later spend must still compare this exact preimage in its own transaction.
+/// Missing extension, stale image, or another pending owner returns false.
+pub fn flush_funded(world: World<'_>, key: Key, expected: &[u8]) -> bool {
+    // SAFETY: lookup checks the complete optional tail, not just the v1 prefix.
+    let Ok(api) = (unsafe {
+        crate::require_interface::<abi::CheckedSavedDataV1Flush>(abi::CHECKED_SAVED_DATA, 1)
+    }) else {
+        return false;
+    };
+    // SAFETY: the world and expected bytes are borrowed only for this call.
+    unsafe { (api.flush_funded)(world.raw(), key.0, abi::Str::new(expected)) }
+}
+
 /// Opaque runtime key, obtained during a successful mod registration. Re-register after restart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Key(pub(crate) u64);

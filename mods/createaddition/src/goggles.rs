@@ -11,6 +11,7 @@ use std::{
 };
 
 static TOOLTIPS: OnceLock<BlockTooltips> = OnceLock::new();
+static STRESS_ENABLED: OnceLock<bool> = OnceLock::new();
 const WHITE: u32 = 0xffffff;
 const GRAY: u32 = 0xaaaaaa;
 const AQUA: u32 = 0x55ffff;
@@ -18,6 +19,9 @@ const DARK: u32 = 0x555555;
 const GOLD: u32 = 0xffaa00;
 
 pub(crate) fn start() -> Result<(), InterfaceUnavailable> {
+    // An older Create provider always enforced stress.
+    let _ = STRESS_ENABLED
+        .set(moddedmc_api::services::create_kinetics::stress_enabled().unwrap_or(true));
     let _ = TOOLTIPS.set(block_tooltips::require()?);
     Ok(())
 }
@@ -125,7 +129,7 @@ fn power_rows(machine: crate::machines::PowerReadout) -> Value {
     let mut rows = Vec::new();
     let (production, rate) = match machine {
         PowerReadout::Motor { capacity, rate } => {
-            if crate::config::get().max_stress != 0 {
+            if *STRESS_ENABLED.get().unwrap_or(&true) && crate::config::get().max_stress != 0 {
                 rows.push(label(
                     "create.gui.goggles.generator_stats",
                     "Generator Stats:",
@@ -141,7 +145,7 @@ fn power_rows(machine: crate::machines::PowerReadout) -> Value {
             (false, rate)
         }
         PowerReadout::Alternator { impact, rate } => {
-            if crate::config::get().max_stress != 0 {
+            if *STRESS_ENABLED.get().unwrap_or(&true) && crate::config::get().max_stress != 0 {
                 rows.push(label(
                     "create.gui.goggles.kinetic_stats",
                     "Kinetic Stats:",

@@ -1,0 +1,115 @@
+# A real Survival player authors the pattern and pays the Constructor upgrade.
+# No Grid or Autocrafter request click is sent; the missing whole fluid starts it.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setworldspawn 0 150 3
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:999L},{id:"minecraft:lava",amount:1000L}]}}
+cmd setblock -2 150 0 refinedstorage:constructor[facing=west]
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock 1 150 -1 refinedstorage:cable
+cmd setblock 2 150 -1 refinedstorage:cable
+cmd setblock 3 150 -1 refinedstorage:cable
+cmd setblock 2 150 0 minecraft:cauldron
+cmd fill -6 150 -1 -3 150 -1 minecraft:stone
+cmd fill -6 150 1 -3 150 1 minecraft:stone
+cmd setblock -6 150 0 minecraft:stone
+tick 40
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":28}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.1 with minecraft:lava_bucket
+cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":44,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 10 close_screen
+cmd execute if data block 0 150 1 refinedstorage_processing_editor.inputs[{amount:81000L,resource:{fluid:"minecraft:lava"}}] if data block 0 150 1 refinedstorage_processing_editor.outputs[{amount:81000L,resource:{fluid:"minecraft:water"}}]
+expect Test passed
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}]
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client-step 10 use {"ticks":1}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[-1.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[-1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2,150,0]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 10 close_screen
+cmd item replace entity TestClient hotbar.1 with minecraft:air
+cmd item replace entity TestClient hotbar.2 with minecraft:air
+tick 45
+cmd execute if block -3 150 0 minecraft:air if block 2 150 0 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:999L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with refinedstorage:autocrafting_upgrade
+client-step 10 use {"ticks":1}
+tick 70
+cmd execute if block -3 150 0 minecraft:air if block 2 150 0 minecraft:lava_cauldron if data block -2 150 0 refinedstorage_constructor.upgrades[{id:"refinedstorage:autocrafting_upgrade"}] unless data entity TestClient Inventory[{id:"refinedstorage:autocrafting_upgrade"}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[1] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:999L}]
+expect Test passed
+client-step 10 use {"ticks":1}
+client read_screen {"tooltip_slot":9}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:crafting_table"}
+client screenshot {"name":"constructor-missing-water-task-running"}
+client-step 10 close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,150,3.5],"yaw":180,"pitch":26}
+client wait_chunks
+cmd execute if block -3 150 0 minecraft:air if block 2 150 0 minecraft:lava_cauldron if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[1]
+expect Test passed
+cmd setblock 3 150 0 refinedstorage:cable
+cmd setblock 2 150 1 minecraft:cauldron
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client hotbar_select {"slot":0}
+client look_at {"pos":[2.5,150.6,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,1]}
+client-step 10 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if block 2 150 1 minecraft:water_cauldron[level=3] if block 2 150 2 minecraft:air
+expect Test passed
+cmd setblock 3 150 1 refinedstorage:importer[facing=west]
+tick 70
+cmd execute if block -3 150 0 minecraft:water[level=0] if block -4 150 0 minecraft:water unless block -4 150 0 minecraft:water[level=0] if block 2 150 1 minecraft:cauldron if block 2 150 0 minecraft:lava_cauldron if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:999L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0]
+expect Test passed
+client camera {"pos":[-1.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[-1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2,150,0]}
+client hotbar_select {"slot":1}
+client-step 10 use {"ticks":1}
+client read_screen {"tooltip_slot":9}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:yellow_stained_glass_pane"}
+client-step 10 close_screen
+client camera {"pos":[-3.5,151,1.5],"yaw":180,"pitch":50}
+client look_at {"pos":[-3.4,150.6,0.5]}
+client screenshot {"name":"constructor-placed-water-from-completed-task"}
+client assert_no_render_errors
+client disconnect
+stop

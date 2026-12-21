@@ -1,5 +1,7 @@
 //! Default-rate heat transport and thermal machines from the published 1.2.0 release.
 use crate::machines::{FACES, face_axis, look_face, orientation, preferred, relative};
+use crate::release_layouts::{FUEL_ITEM_TAG, FUEL_OUTPUT, FUEL_SLOTS};
+use crate::release_models::Blaze;
 use crate::stirling_visual::Flywheel;
 use crate::thermal_model::{self, PumpState};
 use fastnbt::Value;
@@ -48,7 +50,6 @@ const STIRLING: &str = "create_new_age:stirling_engine";
 const PUMP: &str = "create_new_age:heat_pump";
 const BASIC_SOLAR: &str = "create_new_age:basic_solar_heating_plate";
 const ADVANCED_SOLAR: &str = "create_new_age:advanced_solar_heating_plate";
-const LEVELS: [&str; 5] = ["none", "smouldering", "fading", "kindled", "seething"];
 const AXES: [&str; 3] = ["x", "y", "z"];
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static HEAT_SOURCES: OnceLock<HeatSources> = OnceLock::new();
@@ -59,7 +60,7 @@ type Tag = HashMap<String, Value>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
     Pipe(u8),
-    Heater(u8),
+    Heater(Blaze),
     Stirling(u8),
     Rod(u8, bool),
     Vent(u8),
@@ -80,7 +81,7 @@ impl Kind {
                     .join(",");
                 format!("{PIPE}[{properties}]")
             }
-            Self::Heater(level) => format!("{HEATER}[blaze={}]", LEVELS[usize::from(level)]),
+            Self::Heater(level) => format!("{HEATER}[{}]", level.property()),
             Self::Stirling(axis) => format!("{STIRLING}[axis={}]", AXES[usize::from(axis)]),
             Self::Rod(axis, lit) => format!("{ROD}[axis={},lit={lit}]", AXES[usize::from(axis)]),
             Self::Vent(face) => format!("{VENT}[facing={}]", FACES[usize::from(face)]),
@@ -131,11 +132,12 @@ impl Kind {
         let Self::Stirling(axis) = self else {
             return None;
         };
+        let (axis, mask) = crate::release_stress::STIRLING_ENGINE_SHAFT[usize::from(axis)];
         Some(Drive::generator(
             axis,
-            [0b110000, 0b000011, 0b001100][usize::from(axis)],
+            mask,
             rpm,
-            32.,
+            crate::release_stress::STIRLING_ENGINE_CAPACITY,
         ))
     }
     fn same_type(self, other: Self) -> bool {
@@ -152,7 +154,7 @@ impl Kind {
 fn kinds() -> impl Iterator<Item = Kind> {
     (0..64)
         .map(Kind::Pipe)
-        .chain((0..5).map(Kind::Heater))
+        .chain(Blaze::ALL.into_iter().map(Kind::Heater))
         .chain((0..3).map(Kind::Stirling))
         .chain(
             [1, 0, 2]
@@ -351,7 +353,7 @@ pub fn register(
             .zip(&props)
             .map(|(k, properties)| {
                 Some(match k {
-                    Kind::Pipe(mask) => format!("create_new_age:block/heat_pipe/native_{mask}"),
+                    Kind::Pipe(_) => crate::release_models::local_multipart_model(PIPE)?.into(),
                     Kind::Heater(_) => crate::release_models::model(HEATER, properties)?.into(),
                     Kind::Stirling(_) => "create_new_age:block/stirling_engine".into(),
                     Kind::Rod(_, lit) => format!(
@@ -453,7 +455,7 @@ pub fn register(
         )?;
         for variant in &variants {
             if let Kind::Heater(level) = variant {
-                light.set_emission(registry, &variant.selector(), *level)?;
+                light.set_emission(registry, &variant.selector(), *level as u8)?;
             }
             if let Kind::Rod(axis, lit) = variant {
                 let exact = [rod_shape(*axis)];
@@ -478,11 +480,12 @@ pub fn register(
     let boiler_heat = BOILER_HEAT
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
-    for level in 0..5 {
-        let heat = Heat::from_raw(level).ok_or(RegistrationError::InvalidDefinition)?;
+    for level in Blaze::ALL {
+        let ordinal = level as u8;
+        let heat = Heat::from_raw(ordinal).ok_or(RegistrationError::InvalidDefinition)?;
         let selector = Kind::Heater(level).selector();
         if !heat_sources.declare_state(&selector, heat)
-            || !boiler_heat.declare_state(&selector, i32::from(level) - 1)
+            || !boiler_heat.declare_state(&selector, i32::from(ordinal) - 1)
         {
             return Err(RegistrationError::InvalidDefinition);
         }
@@ -541,7 +544,8 @@ pub fn register(
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
     automation.register(registry, &[FUEL], offer_fuel)?;
-    automation.register_output(registry, FUEL, FUEL_SLOTS as u32, take_fuel)?;
+    automation.register_output(registry, FUEL, FUEL_OUTPUT.advertised(), take_fuel)?;
+    crate::release_models::register_local_multipart(content, registry)?;
     Ok(())
 }
 fn pipe_mask(content: Content, world: World<'_>, pos: Pos, old: u8) -> u8 {
@@ -613,14 +617,19 @@ fn pipe_generation_with_loss(heat: f32, source: f32, loss: f64) -> (f32, f32) {
         .max(0.) as f32;
     (heat + generated, generated - loss as f32)
 }
-fn heater_step(heat: f32) -> (f32, u8) {
-    for (level, amount) in [(4, 500.), (3, 400.), (2, 100.), (1, 50.)] {
+fn heater_step(heat: f32) -> (f32, Blaze) {
+    for (level, amount) in [
+        (Blaze::Seething, 500.),
+        (Blaze::Kindled, 400.),
+        (Blaze::Fading, 100.),
+        (Blaze::Smouldering, 50.),
+    ] {
         let amount = amount * crate::config::get().heater_heat;
         if f64::from(heat) > amount {
             return (heat - amount as f32, level);
         }
     }
-    (heat, 0)
+    (heat, Blaze::None)
 }
 fn stirling_step(heat: f32) -> (f32, f32) {
     if heat > 100. {
@@ -790,7 +799,6 @@ fn rollback(content: Content, world: World<'_>, peers: &[&Saved], expected: f32)
 }
 // Release 1.2.0 builds a three-slot SimpleContainer. Existing one-stack
 // native and compact release saves both fill the slots in list order.
-const FUEL_SLOTS: usize = 3;
 type FuelSlots = [Option<Tag>; FUEL_SLOTS];
 
 fn fuel_slots(tag: &Tag) -> Option<FuelSlots> {
@@ -861,7 +869,7 @@ fn fuel_insert_slot(slots: &FuelSlots, one: &Tag, max: i32) -> Option<usize> {
 fn accepted_fuel(stack: &Tag) -> bool {
     item_id(stack).is_some_and(|id| {
         TAGS.get()
-            .is_some_and(|t| t.contains("item", "create_new_age:nuclear/fuel", id))
+            .is_some_and(|t| t.contains("item", FUEL_ITEM_TAG, id))
     })
 }
 fn offer_fuel(offer: Offer<'_>) -> u32 {
@@ -904,23 +912,16 @@ fn take_fuel(take: Take<'_>) -> Option<Vec<u8>> {
     let me = Saved::get(content, take.world, take.position)
         .filter(|s| matches!(s.kind, Kind::Fuel(_)) && s.snapshot.state == take.state)?;
     let mut slots = fuel_slots(&me.tag)?;
-    let slot = slots.get_mut(usize::try_from(take.slot).ok()?)?;
-    let stack = slot.as_ref()?;
-    let one = with_count(stack.clone(), 1);
-    let bytes = fastnbt::to_bytes(&one).ok()?;
-    if let Some(expected) = take.expected {
-        if fastnbt::from_bytes::<Tag>(expected).ok()? != one {
-            return None;
-        }
+    let proposal = FUEL_OUTPUT.quote(take.slot, &slots, take.expected)?;
+    if let Some((index, rest)) = proposal.debit {
         let mut tag = me.tag.clone();
-        let n = count(stack) - 1;
-        *slot = (n > 0).then(|| with_count(stack.clone(), n));
+        slots[index] = rest;
         put_fuel_slots(&mut tag, slots);
         if !me.save(take.world, &tag) {
             return None;
         }
     }
-    Some(bytes)
+    Some(proposal.item)
 }
 fn fuel_ticks(tag: &Tag) -> i32 {
     match tag.get("fuel") {
@@ -1842,7 +1843,7 @@ mod saved_heat_tests {
         assert!(!Kind::Stirling(0).same_loaded_kind(Kind::Stirling(2)));
         assert!(!Kind::Stirling(0).same_loaded_kind(Kind::Pipe(0)));
         assert!(Kind::Pipe(0).same_loaded_kind(Kind::Pipe(1)));
-        assert!(Kind::Heater(0).same_loaded_kind(Kind::Heater(3)));
+        assert!(Kind::Heater(Blaze::None).same_loaded_kind(Kind::Heater(Blaze::Kindled)));
     }
 
     #[test]

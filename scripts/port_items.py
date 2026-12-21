@@ -2,6 +2,7 @@
 
 import re
 import struct
+from collections import Counter
 
 import port_registrate
 import port_wrappers
@@ -50,6 +51,35 @@ class Registrations:
         return next(method_groups([self]))
 
 
+def nested_methods(jar, member, owner, *, expected=None):
+    """Read just one named class of an embedded jar from its pinned outer release."""
+    import hashlib
+    import io
+    import zipfile
+    from port_jar import MAX_ENTRIES, MAX_MEMBER
+    if not isinstance(member, str) or not re.fullmatch(r"META-INF/jarjar/[\w+.-]+\.jar", member):
+        raise ValueError("invalid nested library member name")
+    def read(archive, path):
+        entries = archive.infolist()
+        if len(entries) > MAX_ENTRIES:
+            raise ValueError("oversized nested library index")
+        found = [entry for entry in entries if entry.filename == path]
+        if len(found) != 1 or found[0].file_size > MAX_MEMBER:
+            raise ValueError("missing, ambiguous or oversized nested library member")
+        return archive.read(found[0])
+    with zipfile.ZipFile(jar) as archive:
+        if owner + ".class" in archive.NameToInfo:
+            raise ValueError("nested class shadowed in outer release: " + owner)
+        raw = read(archive, member)
+    if expected is not None and hashlib.sha256(raw).hexdigest() != expected:
+        raise ValueError("nested library changed; review its contract")
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        bytecode = read(archive, owner + ".class")
+    reg = Registrations()
+    reg.classes.extend(struct.pack(">I", len(bytecode)) + bytecode)
+    return next(method_groups([reg], "--tables"))
+
+
 def method_groups(registries, *options):
     """One bounded reader per batch. Names are only unique inside a release."""
     if not any(reg.classes for reg in registries):
@@ -82,11 +112,14 @@ def method_groups(registries, *options):
 
 
 def registries(methods, kind):
-    """Resolve a reference to a loader registry and a literal namespace."""
+    """Resolve a literal loader namespace only for a uniquely stored holder in the observed initializers."""
     result = {}
-    for code in initializers(methods):
+    static = list(initializers(methods))
+    writes = Counter(op[1:] for code in static for op in code if op[0] == "PUTSTATIC")
+    for code in static:
         for index, op in enumerate(code):
-            if index < 2 or op[0] != "PUTSTATIC" or code[index - 2][0] != "STRING":
+            if (index < 2 or op[0] != "PUTSTATIC" or writes[op[1:]] != 1
+                    or code[index - 2][0] != "STRING"):
                 continue
             call = code[index - 1]
             if call[0] != "INVOKESTATIC" or call[1] not in REGISTERS:
@@ -174,10 +207,15 @@ def property_chain(code, methods, values, *, holders=None):
             code = [*body[:3], code[0], *body[4:-1]]
     if code[:3] != constructor(PROPS):
         raise ValueError("custom item properties")
+    return property_updates(code[3:], methods, values, holders=holders)
+
+
+def property_updates(code, methods, values, *, holders=None):
+    """Mutations on the exact properties object established by the caller."""
     components = {}
     meat = False
     remainder = None
-    i = 3
+    i = 0
     while i < len(code):
         op = code[i]
         if builder_call(op, PROPS, {"fireResistant", "m_41486_"}):
@@ -194,7 +232,7 @@ def property_chain(code, methods, values, *, holders=None):
             components["minecraft:max_stack_size"] = int(op[1])
             i += 1
         elif (i + 1 < len(code) and (target := named_remainder(op))
-              and builder_call(code[i + 1], PROPS, {"craftRemainder"}, f"L{ITEM};")):
+              and builder_call(code[i + 1], PROPS, {"craftRemainder", "m_41495_"}, f"L{ITEM};")):
             if remainder is not None:
                 raise ValueError("repeated crafting remainder")
             remainder = target

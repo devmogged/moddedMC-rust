@@ -111,7 +111,7 @@ enum Change {
     Evaporate,
 }
 
-pub(super) fn waterlogged_state(cell: &FluidCell, wet: bool) -> Option<u32> {
+pub(crate) fn waterlogged_state(cell: &FluidCell, wet: bool) -> Option<u32> {
     let content = CONTENT.get()?;
     let state = content.describe_state(cell.state)?;
     let selector = if wet {

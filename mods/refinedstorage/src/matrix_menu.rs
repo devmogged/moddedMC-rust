@@ -114,7 +114,7 @@ pub fn valid(validity: Validity<'_>) -> bool {
                 session.site,
                 session.block,
                 &validity.player,
-            ) && (session.role != Role::Monitor
+            ) && ((session.role != Role::Monitor && session.request.is_none())
                 || super::security_manager::allowed(
                     api,
                     validity.world,
@@ -125,21 +125,26 @@ pub fn valid(validity: Validity<'_>) -> bool {
         })
         && if session.opened.wireless() {
             RUNTIME.get().copied().is_some_and(|api| {
-                wireless_access(api, validity.world, &validity.player, session.site)
-                    && (session
-                        .opened
-                        .remote()
-                        .is_some_and(|(remote, _)| remote.is_opening())
-                        || session.opened.valid_with_energy(
-                            &validity.player,
-                            &session.dimension,
-                            session.site,
-                            // A Grid may spend its last FE on the first of several
-                            // slot edits. Each new action checks power separately.
-                            session.grid.is_none()
-                                && !session.opened.monitor()
-                                && crate::energy::required(),
-                        ))
+                wireless_access(
+                    api,
+                    validity.world,
+                    &validity.player,
+                    session.site,
+                    session.opened,
+                ) && (session
+                    .opened
+                    .remote()
+                    .is_some_and(|(remote, _)| remote.is_opening())
+                    || session.opened.valid_with_energy(
+                        &validity.player,
+                        &session.dimension,
+                        session.site,
+                        // A Grid may spend its last FE on the first of several
+                        // slot edits. Each new action checks power separately.
+                        session.grid.is_none()
+                            && !session.opened.monitor()
+                            && crate::energy::required(),
+                    ))
             })
         } else {
             within_reach(&validity.player, &session.dimension, session.site)
@@ -150,7 +155,9 @@ pub fn accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
     session_id(context).is_some_and(|id| {
         SESSIONS.lock().ok().is_some_and(|sessions| {
             sessions.get(&id).is_some_and(|session| {
-                if session.manager.is_some() {
+                if session.station {
+                    crate::pattern_station::accepts(slot, bytes)
+                } else if session.manager.is_some() {
                     crate::manager::accepts(slot, bytes)
                 } else if session.role == Role::Interface {
                     crate::interface::menu::accepts(slot, bytes)
@@ -165,6 +172,14 @@ pub fn accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
 }
 
 pub fn route(context: &[u8], bytes: &[u8]) -> u64 {
+    if session_id(context).is_some_and(|id| {
+        SESSIONS
+            .lock()
+            .ok()
+            .is_some_and(|sessions| sessions.get(&id).is_some_and(|s| s.station))
+    }) {
+        return crate::pattern_station::route(bytes);
+    }
     if session_id(context).is_some_and(|id| {
         SESSIONS
             .lock()
@@ -204,6 +219,10 @@ pub fn changed(mut event: ManagedChange<'_>) {
         return;
     };
     if event.change.inventory != id || event.change.overflow().len() != 0 {
+        return;
+    }
+    if session.station {
+        let _ = crate::pattern_station::changed(event, api, &session);
         return;
     }
     if session.role == Role::Interface {
@@ -312,7 +331,9 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str) {
         due
     };
     for site in due {
-        if current_block(api, world, site, Role::Interface) {
+        if current_block(api, world, site, Role::PatternGrid) {
+            crate::pattern_station::refresh(api, world, dimension, site);
+        } else if current_block(api, world, site, Role::Interface) {
             crate::interface::menu::refresh(api, world, dimension, site);
         } else {
             refresh(api, world, dimension, site, false);

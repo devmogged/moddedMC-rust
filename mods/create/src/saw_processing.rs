@@ -3,7 +3,7 @@
 use fastnbt::Value;
 use moddedmc_api::{
     Pos,
-    content::World,
+    content::{EntitySnapshot, World},
     entities::{ENTITY_ALIVE, ENTITY_ITEM, Entity},
     interaction::{BlockUseResult, UseBlock},
 };
@@ -339,13 +339,7 @@ pub(crate) fn insert(
     {
         return Some(0);
     }
-    let taken = if processing_recipes::bulk_cutting() {
-        count(item)
-            .min(crate::millstone::max_count(item))
-            .clamp(0, 99)
-    } else {
-        1
-    };
+    let taken = admission_count(item);
     if taken == 0 {
         return Some(0);
     }
@@ -356,6 +350,53 @@ pub(crate) fn insert(
         be.dirty = true;
     }
     Some(taken)
+}
+
+fn admission_count(item: &Value) -> i32 {
+    if processing_recipes::bulk_cutting() {
+        count(item)
+            .min(crate::millstone::max_count(item))
+            .clamp(0, 99)
+    } else {
+        count(item).clamp(0, 1)
+    }
+}
+
+fn packed_data(data: &SawData) -> Option<Value> {
+    // Match the ordinary kinetic save writer. FastNBT's direct Value
+    // serializer does not support the idle timer's None.
+    fastnbt::from_bytes(&fastnbt::to_bytes(data).ok()?).ok()
+}
+
+pub(crate) fn prepare_basin_arrival(
+    live: Option<&Processing>,
+    before: &EntitySnapshot,
+    item: &Value,
+) -> Option<(i32, Vec<u8>, Processing)> {
+    let mut fields =
+        fastnbt::from_bytes::<std::collections::HashMap<String, Value>>(&before.nbt).ok()?;
+    let saved = fields.get("SawProcessing").map_or_else(
+        || Some(SawData::default()),
+        |value| fastnbt::from_value::<SawData>(value).ok(),
+    )?;
+    let taken = admission_count(item);
+    if taken == 0 || !saved.items.is_empty() {
+        return None;
+    }
+    let mut next = if let Some(live) = live {
+        // A player or another transport can have modified the slot or filter
+        // before the next kinetic save. Never overwrite that live change.
+        if !live.data.items.is_empty() || packed_data(&live.data)? != packed_data(&saved)? {
+            return None;
+        }
+        live.clone()
+    } else {
+        Processing::load(saved)
+    };
+    next.reset_cycle();
+    next.data.items.push(with_count(item, taken));
+    fields.insert("SawProcessing".into(), packed_data(&next.data)?);
+    Some((taken, fastnbt::to_bytes(&fields).ok()?, next))
 }
 
 pub(crate) fn entity_inside(world: World<'_>, pos: Pos, block: SawBlock, entity: Entity<'_>) {

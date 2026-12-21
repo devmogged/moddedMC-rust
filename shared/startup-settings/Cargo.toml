@@ -1,0 +1,9 @@
+[package]
+name = "moddedmc-startup-settings"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Read release-derived native port configuration from a TOML boot snapshot"
+
+[dependencies]
+toml = "1.2.1"

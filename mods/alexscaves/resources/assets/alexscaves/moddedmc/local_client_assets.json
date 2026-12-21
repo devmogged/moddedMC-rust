@@ -1,10 +1,36 @@
 {
+  "atlas_sprites": {
+    "blocks": [
+      "entity/gumball/gumball_0",
+      "entity/gumball/gumball_1",
+      "entity/gumball/gumball_2",
+      "entity/gumball/gumball_3",
+      "entity/gumball/gumball_4",
+      "entity/gumball/gumball_5",
+      "entity/gumball/gumball_6",
+      "entity/gumball/gumball_7",
+      "entity/gumball/gumball_8",
+      "entity/gumball/gumball_9",
+      "entity/gumball/gumball_10"
+    ]
+  },
   "equipment_overlays": true,
   "legacy_signs": ["pewen", "thornwood"],
   "texture_aliases": {
     "textures/mob_effect/heart_overlay/irradiated.png": "textures/misc/potion_effect_hud_overlays.png"
   },
   "textures": [
+    "textures/entity/gumball/gumball_0.png",
+    "textures/entity/gumball/gumball_1.png",
+    "textures/entity/gumball/gumball_2.png",
+    "textures/entity/gumball/gumball_3.png",
+    "textures/entity/gumball/gumball_4.png",
+    "textures/entity/gumball/gumball_5.png",
+    "textures/entity/gumball/gumball_6.png",
+    "textures/entity/gumball/gumball_7.png",
+    "textures/entity/gumball/gumball_8.png",
+    "textures/entity/gumball/gumball_9.png",
+    "textures/entity/gumball/gumball_10.png",
     "textures/entity/submarine/submarine.png",
     "textures/entity/submarine/submarine_exposed.png",
     "textures/entity/submarine/submarine_weathered.png",
@@ -45,6 +71,7 @@
     "textures/misc/map/forlorn_hollows_background.png",
     "textures/misc/map/candy_cavity_background.png",
     "textures/misc/map/cave_map_player.png",
+    "textures/gui/nuclear_furnace.png",
     "textures/gui/spelunkery_table.png",
     "textures/gui/spelunkery_table_widgets.png",
     "textures/gui/spelunkery_table_tablet.png"

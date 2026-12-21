@@ -21,6 +21,143 @@ from port_jar import Release
 from port_test_fixture import JavaFixture
 
 
+class ReleasedPlacement(unittest.TestCase):
+    def test_property_receives_actual_direction_from_the_only_returning_path(self):
+        b=port_blocks; side=("port/Barrel","FACING")
+        m=(*side[:1],"place",f"(L{b._PCTX};)L{b.STATE};")
+        prop=("GETSTATIC",*side,f"L{b._PPROP}EnumProperty;")
+        get=("INVOKEVIRTUAL",b._PCTX,"getNearestLookingDirection",f"()L{b._PDIR};")
+        direct=[("INSTANCE",),("LOAD","0"),("INVOKEVIRTUAL",side[0],"defaultBlockState",f"()L{b.STATE};"),
+                prop,("LOAD","1"),get,b._OPPOSITE,b._PSET,("CHECKCAST",b.STATE),("ARETURN",)]
+        policy={"property":side}
+        self.assertEqual(b.placement_write({},m,direct,policy),"NearestOpposite")
+        for divergent in (direct[:1]+[("GOTO","6")]+direct[1:],direct[:3]+[prop]+direct[3:],
+                          direct[:4]+[("LOAD","2")]+direct[5:],direct[:6]+direct[7:],
+                          direct[:-1]+[("POP",),("LOAD","0"),("ARETURN",)],
+                          direct[:5]+[("INVOKEVIRTUAL","port/Other",*get[2:])]+direct[6:]):
+            with self.assertRaises(ValueError): b.placement_write({},m,divergent,policy)
+        with self.assertRaises(ValueError): b.placement_write({},(*m[:2],"()V"),direct,policy)
+
+    def test_compiler_switch_rejects_unguarded_or_redirected_missing_field_writes(self):
+        b=port_blocks; owner="port/Mode$1"; cls="port/Mode"
+        ops=[("STATIC",),("INVOKESTATIC",cls,"values",f"()[L{cls};"),("ARRAYLENGTH",),("INT_ARRAY",),
+             ("PUTSTATIC",owner,"cases","[I"),("GETSTATIC",owner,"cases","[I"),("GETSTATIC",cls,"WEST",f"L{cls};"),
+             ("INVOKEVIRTUAL",cls,"ordinal","()I"),("INT","3"),("IASTORE",),("GOTO","11"),("STORE","0"),("RETURN",)]
+        code=(owner,"<enum-switch-init>","()V"); guards=(owner,"<enum-switch-guards>","()V")
+        methods={code:ops,guards:[("MISSING","4","9","10")]}
+        self.assertEqual(b.enum_switch_assignments(methods,owner),{"cases":{"3":"WEST"}})
+        for rest in ([],[("MISSING","3","9","10")],[("MISSING","4","9","11")]):
+            with self.assertRaises(ValueError): b.enum_switch_assignments({**methods,guards:rest},owner)
+        with self.assertRaises(ValueError):
+            b.enum_switch_assignments({**methods,code:ops[:9]+[("POP",)]+ops[10:]},owner)
+
+
+class ReleasedComparator(unittest.TestCase):
+    def test_fraction_recipient_precision_and_same_storage(self):
+        b = port_blocks
+        block, entity, tank = "pack/Block", "pack/Entity", "pack/FluidInventory"
+        ratio = (entity, "getFillState", "()F")
+        handler = (block, "getAnalogOutputSignal", b._SIGNAL_DESCRIPTOR)
+        boxed = f"(L{entity};)Ljava/lang/Integer;"
+        lift = (block, "lambda$analogue$8", boxed)
+        receiver = ("GETFIELD", entity, "tank", f"L{tank};")
+        code = {
+            handler: [
+                ("INSTANCE",), ("LOAD", "0"), ("LOAD", "2"), ("LOAD", "3"),
+                ("INVOKEVIRTUAL", block, "getBlockEntityOptional", b._SIGNAL_ENTITY_LOOKUP),
+                (*b._SIGNAL_LAMBDA, "VIRTUAL", entity, "getControllerBE", f"()L{entity};"), b._SIGNAL_MAP,
+                (*b._SIGNAL_LAMBDA, "STATIC", *lift), b._SIGNAL_MAP, ("INT", "0"), b._SIGNAL_BOX,
+                ("INVOKEVIRTUAL", "java/util/Optional", "orElse", "(Ljava/lang/Object;)Ljava/lang/Object;"),
+                ("CHECKCAST", "java/lang/Integer"), ("INVOKEVIRTUAL", "java/lang/Integer", "intValue", "()I"),
+                ("IRETURN",),
+            ],
+            lift: [
+                ("STATIC",), ("LOAD", "0"), ("INVOKEVIRTUAL", *ratio), ("F2D",),
+                ("INVOKESTATIC", b._SIGNAL_RATIO, "fractionToRedstoneLevel", "(D)I"), b._SIGNAL_BOX, ("ARETURN",),
+            ],
+            ratio: [
+                ("INSTANCE",), ("LOAD", "0"), receiver, ("INVOKEVIRTUAL", tank, "getFluidAmount", "()I"),
+                ("I2F",), ("LOAD", "0"), receiver, ("INVOKEVIRTUAL", tank, "getCapacity", "()I"),
+                ("I2F",), ("FDIV",), ("FRETURN",),
+            ],
+        }
+        self.assertEqual(b.fraction_comparator(code, block, handler[1]), entity)
+        for method, index, substitute in (
+            (handler, 5, (*b._SIGNAL_LAMBDA, "VIRTUAL", entity, "getControllerIfUnloaded", f"()L{entity};")),
+            (handler, 9, ("INT", "15")),
+            (lift, 3, ("I2D",)),
+            (ratio, 6, ("GETFIELD", entity, "displayTank", f"L{tank};")),
+            (ratio, 7, ("INVOKEVIRTUAL", tank, "getFluidAmount", "()I")),
+        ):
+            changed = dict(code)
+            changed[method] = original = list(code[method])
+            original[index] = substitute
+            with self.assertRaises(ValueError):
+                b.fraction_comparator(changed, block, handler[1])
+
+
+class ReleasedFuels(unittest.TestCase):
+    def test_registered_delegate_preserves_actual_item_stack_and_furnace_recipe(self):
+        from port_registrate import ENTRY, constant_burn
+        sig = "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/crafting/RecipeType;)I"
+        field = ("items/Registry","PELLET","L"+ENTRY+";")
+        fields = {field:("pellet","items/Pellet")}
+        pellet = [("INSTANCE",),("INT","6400"),("IRETURN",)]
+        block = [("INSTANCE",),("GETSTATIC",*field),("INVOKEVIRTUAL",ENTRY,"get","()Ljava/lang/Object;"),
+                 ("CHECKCAST","items/Pellet"),("LOAD","1"),("LOAD","2"),("INVOKEVIRTUAL","items/Pellet","getBurnTime",sig),
+                 ("INT","9"),("IMUL",),("IRETURN",)]
+        fs = {"block":block,"pellet":pellet}
+        self.assertEqual(constant_burn("block",fs,fields,sig),57600)
+        for wrong in ([*block[:4],("ACONST_NULL",),*block[5:]], [*block[:-2],("IADD",),block[-1]],
+                      [*block[:3],("CHECKCAST","items/Other"),*block[4:]], [*block[:7],("INT","500000"),*block[8:]]):
+            with self.assertRaises(ValueError):
+                constant_burn("block",dict(fs,block=wrong),fields,sig)
+        with self.assertRaisesRegex(ValueError,"cyclic"):
+            constant_burn("block",fs,{field:("block","items/Pellet")},sig)
+
+    def test_saved_range_is_unsigned_but_data_representation_is_signed(self):
+        maps = dict(compost={}, item_fuels={"demo:pellet": 6400},
+                    block_fuels={"demo:fuel_block": 57600}, excluded=[])
+        commands = list(port_item_maps.steps(maps))
+        self.assertTrue(any("lit_total_time:-7936s" in c for c in commands))
+        self.assertTrue(any("lit_total_time:6400s" in c for c in commands))
+
+    def test_fuel_sources_keep_the_original_loader_and_hold_unrepresentable_durations(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)/"fuels.jar"
+            with zipfile.ZipFile(path,"w") as z:
+                z.writestr("META-INF/neoforge.mods.toml",'modLoader="javafml"\n[[mods]]\nmodId="demo"')
+                z.writestr("data/"+port_item_maps.FUEL, json.dumps({"values":{
+                    "demo:short":{"burn_time":65535},"demo:too_long":{"burn_time":65536}}}))
+            release=Release(path)
+            policy=dict(namespace="demo",item_fuels=["demo:short","demo:too_long"],
+                        release_fuels={"neoforge_map":port_item_maps.FUEL},held_above_u16=["demo:too_long"])
+            self.assertEqual(port_item_maps.reviewed(release,policy)["item_fuels"],{"demo:short":65535})
+            with self.assertRaisesRegex(ValueError,"oversized"):
+                port_item_maps.reviewed(release,dict(policy,held_above_u16=[]))
+            with self.assertRaisesRegex(ValueError,"loader"):
+                port_item_maps.reviewed(release,dict(policy,release_fuels={"forge_1_20_1_item_tags":["wooden_doors"]}))
+
+    def test_forge_tag_fuel_never_treats_nonflammable_or_conditional_wood_as_positive(self):
+        with tempfile.TemporaryDirectory() as root:
+            path=Path(root)/"woods.jar"
+            with zipfile.ZipFile(path,"w") as z:
+                z.writestr("META-INF/mods.toml",'modLoader="javafml"\n[[mods]]\nmodId="demo"\n'
+                    '[[dependencies.demo]]\nmodId="forge"\nmandatory=true\nversionRange="[47.0,)"')
+                z.writestr("pack.mcmeta",'{"pack":{"pack_format":15}}')
+                z.writestr("data/minecraft/tags/items/wooden_doors.json",json.dumps({"values":["demo:oak","demo:warped"]}))
+                z.writestr("data/minecraft/tags/items/non_flammable_wood.json",json.dumps({"values":["demo:warped"]}))
+                z.writestr("assets/demo/blockstates/oak.json","{}")
+            release=Release(path);policy=dict(namespace="demo",release_fuels={"forge_1_20_1_item_tags":["wooden_doors"]})
+            self.assertEqual(port_item_maps.reviewed(release,policy)["block_fuels"],{"demo:oak":200})
+            for patch in ({"replace":True},{"values":["#demo:nested"]},{"forge:conditions":[]}):
+                tag="minecraft/tags/item/wooden_doors.json"
+                old=release.data[tag];release.data[tag]=(dict(old[0],**patch),b"")
+                with self.assertRaises(ValueError):
+                    port_item_maps.reviewed(release,policy)
+                release.data[tag]=old
+
+
 class ModuleUpdates(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
@@ -126,6 +263,12 @@ class ModuleUpdates(unittest.TestCase):
                 old_rust = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, old))
                 rendered = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, new))
                 self.assertTrue(rendered.startswith(old_rust))
+                # Only named release codecs adopt the shared runtime dependency.
+                self.assertNotIn(b"moddedmc_processing_results", old_rust)
+                self.assertNotIn(b"moddedmc_processing_ingredients", old_rust)
+                self.assertEqual(rendered.count(b"moddedmc_processing_ingredients::RecipeInput::compile("), 1)
+                self.assertEqual(rendered.count(b"moddedmc_processing_results::item_template("), 1)
+                self.assertIn(b"moddedmc_processing_results::predicate_component,", rendered)
                 if codec == "create_processing":
                     self.assertIn(b'#[serde(alias = "heatRequirement")]', rendered)
                     self.assertIn(b'single_recipe_input(&self.ingredients, self.ingredient.as_ref())', rendered)
@@ -318,6 +461,10 @@ class PersistedModules(JavaFixture):
 
     def fixture_jar(self, label, key="Height"):
         self.compile_fixture({
+            "net/minecraft/world/level/storage/ValueInput": """
+                public interface ValueInput { java.util.Optional<Long> getLong(String key); }""",
+            "net/minecraft/world/level/storage/ValueOutput": """
+                public interface ValueOutput { void putLong(String key, long value); }""",
             "net/minecraft/nbt/CompoundTag": """
                 public class CompoundTag {
                     public boolean getBoolean(String key) { throw new AssertionError(); }
@@ -336,6 +483,32 @@ class PersistedModules(JavaFixture):
                     CompoundTag other;
                     boolean controller() { return window; }
                     boolean secondary() { return height > 0; }
+                    void receive(long value) { seed = value; }
+                    static void optional(Machine cell, net.minecraft.world.level.storage.ValueInput tag) {
+                        tag.getLong("Stored").ifPresent(value -> cell.receive(value));
+                    }
+                    static void adjusted(Machine cell, net.minecraft.world.level.storage.ValueInput tag) {
+                        tag.getLong("Stored").ifPresent(value -> cell.receive(value + 1));
+                    }
+                    static void store(net.minecraft.world.level.storage.ValueOutput tag, long value) {
+                        tag.putLong("Stored", value);
+                    }
+                    enum Mode { EXECUTE, SIMULATE }
+                    void offer(long value, Mode mode) { if (mode == Mode.EXECUTE) seed = value; }
+                    static void probe(Machine cell, net.minecraft.world.level.storage.ValueInput tag) {
+                        tag.getLong("Stored").ifPresent(value -> cell.offer(value, Mode.SIMULATE));
+                    }
+                    void clobberScalar(CompoundTag tag) { setHeight(tag.getInt("Measure")); setHeight(0); }
+                    void overwriteScalar(CompoundTag tag) { tag.putInt("Measure", height); tag.putLong("Other", seed); }
+                    void setHeight(int value) { height = value; }
+                    void readScalar(CompoundTag tag) { setHeight(tag.getInt("Measure")); }
+                    void wrongScalarTag(CompoundTag tag) { setHeight(other.getInt("Measure")); }
+                    void discardScalar(CompoundTag tag) { tag.getInt("Measure"); }
+                    void writeScalar(CompoundTag tag) { tag.putInt("Measure", height); }
+                    void changedScalar(CompoundTag tag) { tag.putInt("Stored", height); }
+                    void branchScalar(CompoundTag tag) { if (window) tag.putInt("Measure", height); }
+                    void computedScalar(CompoundTag tag) { tag.putInt("Measure", height + 1); }
+                    void duplicateScalar(CompoundTag tag) { tag.putInt("Measure", height); tag.putInt("Other", height); }
                     void load(CompoundTag nbt) {
                         if (controller()) {
                             window = nbt.getBoolean("Window");
@@ -401,6 +574,38 @@ class PersistedModules(JavaFixture):
     @staticmethod
     def sha(path):
         return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def test_paired_scalar_load_and_save_use_one_typed_original_tag(self):
+        jar = self.fixture_jar("scalar")
+        profile = dict(owner=self.owner, read=["readScalar", self.signature], write=["writeScalar", self.signature],
+                       scalar_codec="I", map="HashMap", fields={"measure": {"name": "charge", "missing": "zero"}})
+        def source(rule):
+            chosen = port_blocks.select_saved_fields(jar, rule, expected=self.sha(jar))
+            return port_blocks.saved_module(chosen, rule)
+        module = source(profile)
+        self.assertIn(b'nbt.get("Measure")', module)
+        self.assertIn(b'nbt.insert("Measure".into(), Value::Int(self.charge))', module)
+        for side, name in (("read", "wrongScalarTag"), ("read", "discardScalar"), ("write", "changedScalar"),
+                           ("write", "branchScalar"), ("write", "computedScalar"), ("write", "duplicateScalar"),
+                           ("write", "overwriteScalar"), ("read", "clobberScalar")):
+            with self.subTest(side=side, name=name), self.assertRaises(ValueError):
+                source(dict(profile, **{side: [name, self.signature]}))
+        with self.assertRaises(ValueError):
+            source(dict(profile, scalar_codec="J"))
+
+    def test_optional_input_requires_an_unmodified_boxed_value(self):
+        jar = self.fixture_jar("optional")
+        read = "(Ltrial/Machine;Lnet/minecraft/world/level/storage/ValueInput;)V"
+        write = "(Lnet/minecraft/world/level/storage/ValueOutput;J)V"
+        rule = dict(owner=self.owner, read=["optional", read], write=["store", write], scalar_codec="J", map="HashMap",
+                    fields={"measure": {"name": "charge", "missing": "required"}})
+        selected = port_blocks.select_saved_fields(jar, rule, expected=self.sha(jar))
+        self.assertEqual((selected["charge"]["key"], selected["charge"]["kind"]), ("Stored", "J"))
+        with self.assertRaisesRegex(ValueError, "callback"):
+            port_blocks.select_saved_fields(jar, dict(rule, read=["adjusted", read]), expected=self.sha(jar))
+        with self.assertRaisesRegex(ValueError, "execution action"):
+            port_blocks.select_saved_fields(jar, dict(rule, read=["probe", read],
+                scalar_action=["trial/Machine$Mode", "EXECUTE"]), expected=self.sha(jar))
 
     def test_named_profiles_preserve_base_codec_and_reject_nested_policy(self):
         jar = self.fixture_jar("profile")

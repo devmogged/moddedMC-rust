@@ -1,0 +1,49 @@
+# Refined and Sophisticated Storage: ordinary solid ingredients and products cross a real registered barrel.
+mods target/mods/sophisticated-storage.mmc
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add -5 -5 5 5
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 -2
+cmd difficulty peaceful
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 154 5 minecraft:air
+cmd setworldspawn 0 150 3
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock -1 150 1 refinedstorage:grid
+cmd setblock 0 150 -1 refinedstorage:external_storage[facing=north]
+cmd setblock 0 150 -2 sophisticatedstorage:barrel
+cmd data merge block 0 150 -2 {Items:[{Slot:7b,id:"minecraft:oak_log",count:2},{Slot:13b,id:"minecraft:oak_planks",count:60}]}
+cmd data merge block 0 150 1 {refinedstorage_grid:{cursor:9,slots:[{id:"minecraft:oak_log",count:1},{},{},{},{},{},{},{},{}]}}
+await-cmd 10 ^Test passed$ && execute if block 0 150 -2 sophisticatedstorage:barrel if data block 0 150 -2 Items[{Slot:7b,count:2}] if data block 0 150 -2 Items[{Slot:13b,count:60}]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 2.5
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 0 150 1 south
+await 8 Pattern encoded with actual recipe identity and output
+bot use 1 150 0 south
+await 8 Autocrafter Pattern installed
+bot use 1 150 0 south
+bot expect inventory-within 8 slot 0 minecraft:oak_planks 4
+await 8 \[bot\] expect inventory ok slot 0 oak_planks 4
+bot inventory-click 0 left
+bot inventory-close
+await-cmd 15 ^Test passed$ && execute if data block 0 150 -2 Items[{Slot:7b,id:"minecraft:oak_log",count:1}] if data block 0 150 -2 Items[{Slot:13b,id:"minecraft:oak_planks",count:64}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0]
+# A separate change after opening the pattern list invalidates the quote;
+# it cannot spend a log that has been removed, or pay four more planks.
+bot use 1 150 0 south
+bot expect inventory-within 8 slot 0 minecraft:oak_planks 4
+await 8 \[bot\] expect inventory ok slot 0 oak_planks 4
+cmd data remove block 0 150 -2 Items[{Slot:7b}]
+bot inventory-click 0 left
+await 8 (Updating external inventory|Missing resources for this craft)
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute unless data block 0 150 -2 Items[{Slot:7b}] if data block 0 150 -2 Items[{Slot:13b,count:64}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0]
+bot quit
+stop

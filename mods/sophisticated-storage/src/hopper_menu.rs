@@ -105,7 +105,7 @@ pub(crate) fn render(
             let picker = &pickers[row / ROW];
             slots[row] = picker.icon();
             picker.render(filter, slots, &sample_slots[1..], row + 8)?;
-        } else {
+        } else if policy.list != filters::ListMode::Storage {
             let samples = filters::compound(filter, "filter_items");
             for (slot, projected) in sample_slots.into_iter().enumerate().take(count) {
                 if let Some(sample) =
@@ -218,7 +218,8 @@ pub(crate) fn change(
     ] {
         if let Some(index) = sample_slots.iter().position(|&projected| projected == slot) {
             let filter = filters::make_compound(settings, key)?;
-            if hopper.is_advanced() && filters::Primary::read(filter) == filters::Primary::Tags {
+            let policy = filters::FilterKind::Contents.resolve(filter);
+            if hopper.is_advanced() && policy.primary == filters::Primary::Tags {
                 if !cursor.is_empty() {
                     return None;
                 }
@@ -230,7 +231,7 @@ pub(crate) fn change(
                 filter.insert("tag_keys".into(), value);
                 return Some(());
             }
-            if index >= count {
+            if index >= count || policy.list == filters::ListMode::Storage {
                 return None;
             }
             let items = filters::make_compound(filter, "filter_items")?;

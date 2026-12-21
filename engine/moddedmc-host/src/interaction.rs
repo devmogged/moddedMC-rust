@@ -1,5 +1,6 @@
 //! `moddedmc:interaction`: item uses on blocks.
 
+pub mod face_pattern;
 pub mod stored_placement;
 
 use std::{
@@ -125,6 +126,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     restore_held_mob,
     block_use_hand_side,
     block_use_allowed,
+    entity_use_hit,
 };
 
 pub static HOTBAR_PLACEMENT: abi::HotbarPlacementV1 = abi::HotbarPlacementV1 {
@@ -173,6 +175,7 @@ pub struct PreActions {
     pre_use_ray: Option<abi::PreUseRayFn>,
     pub(crate) native_item_uses: Vec<(u16, abi::NativeItemUseFn)>,
     pub(crate) stack_interactions: Vec<crate::stack_interactions::Rule>,
+    pub(crate) archive_clicks: Vec<crate::stack_interactions::archived::Rule>,
     global_block_permission: Option<abi::GlobalBlockPermissionFn>,
     entity_block_placement: Option<abi::EntityBlockPlacementFn>,
     explosion_blocks: Option<abi::ExplosionBlocksFn>,
@@ -893,6 +896,7 @@ fn register_mined_loot(actions: &PreActions) {
 pub fn register_pre_actions(actions: &PreActions) {
     crate::native_item_use::commit(&actions.native_item_uses);
     crate::stack_interactions::commit(&actions.stack_interactions);
+    crate::stack_interactions::archived::commit(&actions.archive_clicks);
     register_recipe_actions(actions);
     register_mined_loot(actions);
     if let Some(callback) = actions.explosion_resistance
@@ -2287,6 +2291,7 @@ struct HandUse {
     hand: Hand,
     stack: *mut ItemStack,
     original: Option<*const ItemStack>,
+    face: Option<u8>,
     transaction: Option<TransactionHand>,
     held_block_ticks: u32,
 }
@@ -2311,6 +2316,54 @@ unsafe extern "C" fn block_use_hand_side(stack: abi::StackRef) -> i32 {
     let player = unsafe { &*used.player };
     let main_is_right = player.config.load().main_hand == Hand::Right;
     i32::from(main_is_right == (used.hand == Hand::Right))
+}
+
+unsafe extern "C" fn entity_use_hit(
+    target: abi::EntityRef,
+    stack: abi::StackRef,
+    out: *mut abi::EntityUseHit,
+) -> bool {
+    if out.is_null() {
+        return false;
+    }
+    let Some(hand) = HAND_USE
+        .get()
+        .filter(|hand| ptr::eq(hand.stack.cast(), stack))
+    else {
+        return false;
+    };
+    let Some(HandTarget::Entity(expected)) = hand.transaction.map(|edit| edit.target) else {
+        return false;
+    };
+    // SAFETY: the target handle is borrowed for the same native callback.
+    let Some(target) = (unsafe { crate::content::entity(target) })
+        .filter(|target| ptr::eq(target.get_entity(), expected))
+    else {
+        return false;
+    };
+    let entity = target.get_entity();
+    let Some(relative) = crate::native_entity::clicked_hit_for(entity.entity_id) else {
+        return false;
+    };
+    // Player tracking uses the replicated player yaw; nonplayers have explicitly
+    // controlled body rotation separate from their look direction.
+    let target_yaw = if target.get_player().is_some() {
+        entity.yaw.load()
+    } else {
+        entity.body_yaw.load()
+    };
+    let target_pitch = entity.pitch.load();
+    if !target_yaw.is_finite() || !target_pitch.is_finite() {
+        return false;
+    }
+    let hit = abi::EntityUseHit {
+        relative: abi::Vec3(relative),
+        target_yaw,
+        target_pitch,
+    };
+    // SAFETY: the SDK supplied a non-null output for this call.
+    unsafe { out.write(hit) };
+    true
 }
 
 unsafe extern "C" fn block_use_allowed(
@@ -2603,6 +2656,11 @@ impl ItemPlacementClick {
 }
 
 impl ItemHands {
+    pub(crate) fn clicked_rail(self, world: &World) -> Option<BlockPos> {
+        self.placement_click
+            .filter(|click| ptr::eq(click.world, world))
+            .map(|click| click.position)
+    }
     pub const fn held_slot(self) -> usize {
         self.held.slot
     }
@@ -3601,6 +3659,7 @@ pub fn use_block(
         hand,
         stack,
         original: original.as_ref().map(ptr::from_ref),
+        face: context.with_item.then_some(context.face),
         held_block_ticks,
         transaction: Some(TransactionHand {
             slot: match hand {
@@ -3650,6 +3709,7 @@ pub fn use_mob(
         hand,
         stack,
         original: None,
+        face: None,
         held_block_ticks: 0,
         transaction: slot.map(|slot| TransactionHand {
             slot,

@@ -70,6 +70,8 @@ cargo build -p moddedmc --release
 
 Put mods in `myserver\mods`. Link Playit once with `playit` or use `--tunnel tailscale` for the tailnet address. The console prints the join address. Telemetry starts off in new server folders.
 
+`--tunnel playit` forwards the Java game port, not the separate HTTP resource-pack listener (game port plus one by default). For a modded server, ensure both ports are reachable over Tailscale, or point `MODDEDMC_PACK_URL` at an already reachable endpoint that serves [the ZIP, manifest and assets](COMPANION.md#asset-delivery). An address in the console only confirms the game route.
+
 For desktop development, start the local agent from the repository root.
 
 ```powershell
@@ -81,12 +83,24 @@ In a second terminal with Node.js installed, run `cd app`, `npm install` and `np
 
 ## Install
 
-The app installs the agent:
+### This PC
 
-- Local: the desktop app starts its installed moddedMC agent. The Windows installer includes the signed Playit daemon, which starts when needed for a tunnel. Playit still requires the user's sign-in and approval.
-- Over SSH (`app/src-tauri/src/install.rs`, offered when Add device can't reach an agent): it reads `uname -sm`, copies the agent built for that target (`aarch64-unknown-linux-gnu` on the Pi; from `MODDEDMC_AGENT_DIR/<triple>/` or the checkout's `target/<triple>/release/`), writes `agent.toml` with the owner set to the app user's Tailscale login unless one exists, runs `loginctl enable-linger` so it runs without a login session, and enables the `moddedmc-agent` systemd user service. Linux only. The script was run under WSL with systemd stubbed; it hasn't run against a real Pi yet.
+The desktop app starts the agent installed on this PC. The Windows installer includes the signed Playit daemon, which starts when needed for a tunnel. Playit still requires the user's sign-in and approval.
 
-Nothing else is installed on the device. Pack builds are made on the laptop and pushed.
+### Another Linux machine over SSH
+
+**Settings → Devices → Add** saves a connection to an existing agent. It does not copy or start the agent, even if the device is unreachable. The source tree has a Linux SSH installer command in `app/src-tauri/src/install.rs`, but Settings does not offer it. Linux release binaries are tracked in [#2636](https://github.com/devmogged/moddedMC-rust/issues/2636).
+
+For a first connection, build and start the agent from the source checkout on the Linux machine:
+
+```sh
+cargo build --release -p moddedmc-agent
+./target/release/moddedmc-agent
+```
+
+Keep that process running while connecting. In the desktop app, open **Settings → Devices**, enter a name, select **SSH**, enter `user@host` (or an SSH config alias), and choose **Add**. The connection requires working non-interactive SSH login and expects the agent on the remote machine's loopback port `25599` by default. You do not need to expose the agent port to the network.
+
+Pack builds are made on the laptop and pushed.
 
 After a local runtime update, the app restarts the replaced agent if none of its managed servers are active. At launch it also compares the running agent's version with the installed release and restarts an older idle agent. If managed servers are starting, running or stopping, or the app cannot confirm their state, it leaves the agent running and retries at the next launch.
 
@@ -100,7 +114,7 @@ Freeze the previous stable release and the draft or prerelease candidate in sepa
 node .github/scripts/release-assets.mjs cache/previous.json cache/previous cache/candidate.json cache/candidate > cache/assets.json
 ```
 
-With only the first two arguments this checks the previous stable release alone. Check the exit status before using the output. The check compares every file to GitHub's SHA-256 and byte count, matches the installer and signature sidecar to the updater URLs and signatures, and verifies both Windows programs against `runtime.json`. It expands gzip downloads and reconstructs any candidate deltas against the previous executables (requires `zstd` on PATH). Only the v0.1.0 baseline may omit the companion and gzip copies. The bundle ID binds the release ID, tag and sorted file names, sizes and hashes. Recheck the same inputs after testing; a changed ID needs a new run.
+With only the first two arguments this checks the previous stable release alone. Check the exit status before using the output. The check compares every file to GitHub's SHA-256 and byte count, matches the installer and signature sidecar to the updater URLs and signatures, and verifies both Windows programs against `runtime.json`. It expands gzip downloads and reconstructs any candidate deltas against the previous executables (requires `zstd` on PATH). Only the v0.1.0 baseline may omit the companion and gzip copies. If a Companion is present, the preflight uses Python 3 (`python` on PATH) to read its packaged Fabric manifest and client entrypoint header without unpacking or running the JAR. This is a structural check, not a Fabric install or join. The bundle ID binds the release ID, tag and sorted file names, sizes and hashes. Recheck the same inputs after testing; a changed ID needs a new run.
 
 This checks **assets only**. It neither verifies the installer signature cryptographically nor installs, launches or promotes a release. Keep the normal updater signature checks. Record both bundle IDs, hashes, build and test run IDs alongside the following evidence for [#2894](https://github.com/devmogged/moddedMC-rust/issues/2894):
 

@@ -1,0 +1,115 @@
+# Stock Java Survival: pay the original Taxing alternative on the physically selected
+# marked Conch and see/hear the actual longer-lived, Charting-modified Deep One escort.
+seed 12345
+area 3754 127 3754 3781 140 3781
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 3744 3744 3791 3791
+cmd fill 3754 128 3754 3781 128 3781 minecraft:stone
+cmd fill 3754 129 3754 3781 138 3781 minecraft:air
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 3768.5 129 3768.5 0 0
+client wait_position {"pos":[3768.5,129,3768.5],"tolerance":0.4}
+client wait_chunks
+client hotbar_select {"slot":1}
+client-step 8 wait_ticks {"ticks":8}
+cmd data get entity TestClient SelectedItemSlot
+expect data: 1$
+cmd item replace entity TestClient weapon.mainhand with alexscaves:magic_conch[minecraft:damage=17,minecraft:custom_data={Marker:6711},minecraft:enchantments={"alexscaves:charting_call":4,"alexscaves:lasting_morale":2,"alexscaves:taxing_bellow":1}]
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".Marker
+expect data: 6711$
+client-step 9 use {"phase":"hold","ticks":6}
+client-step 4 use {"phase":"release"}
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:damage"
+expect data: 17$
+cmd execute unless entity @e[type=alexscaves:deep_one] unless entity @e[type=alexscaves:deep_one_knight] unless entity @e[type=alexscaves:deep_one_mage]
+expect ^Test passed$
+client-step 36 use {"phase":"hold","ticks":32}
+client-step 9 use {"phase":"release"}
+client assert_sound {"id":"alexscaves:magic_conch_cast","since_tick":0}
+client assert_sound {"id":"alexscaves:magic_conch_summon","since_tick":0}
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: [3-5]$
+cmd execute if entity @e[type=alexscaves:deep_one_knight]
+expect ^Test passed\. Count: [23]$
+cmd execute if entity @e[type=alexscaves:deep_one_mage]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:damage"
+expect (?:data: 0$|Found no elements matching .*damage)
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".Marker
+expect data: 6711$
+cmd data get entity @e[type=alexscaves:deep_one_mage,limit=1] data."alexscaves:conch".ConchTime
+expect data: (?:19[0-9]{2}|2000)s?$
+# Test actual Survival anvil admission, not just the administrator /enchant path.
+cmd setblock 3768 129 3768 minecraft:anvil[facing=north]
+cmd tp TestClient 3768.5 129 3771.5 180 24
+client wait_position {"pos":[3768.5,129,3771.5],"tolerance":0.4}
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":5}
+cmd experience set TestClient 35 levels
+cmd item replace entity TestClient hotbar.2 with alexscaves:magic_conch[minecraft:enchantments={"minecraft:unbreaking":1}]
+cmd item replace entity TestClient hotbar.3 with alexscaves:magic_conch[minecraft:enchantments={"minecraft:mending":1}]
+cmd item replace entity TestClient hotbar.4 with alexscaves:magic_conch
+cmd item replace entity TestClient hotbar.5 with minecraft:enchanted_book[minecraft:stored_enchantments={"alexscaves:taxing_bellow":1}]
+client look_at {"pos":[3768.5,129.6,3768.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3768,129,3768]}
+client-step 8 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":32,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":35,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":32,"button":0}
+client-step 5 slot_click {"slot":33,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+cmd experience query TestClient levels
+expect TestClient has 35 experience levels
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":33,"button":0}
+client-step 5 slot_click {"slot":34,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client screenshot {"name":"magic-conch-compatible-taxing-bellow-anvil"}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":36,"button":0}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:enchantments"."alexscaves:taxing_bellow"
+expect data: 1$
+cmd experience query TestClient levels
+expect TestClient has (?:[0-9]|[12][0-9]|3[0-4]) experience levels
+cmd execute unless entity @a[name=TestClient,nbt={Inventory:[{id:"minecraft:enchanted_book"}]}]
+expect ^Test passed$
+# Frame the same proved summoned Mage in a dry readable spot, after all actual cast receipts.
+cmd fill 3760 129 3770 3775 134 3776 minecraft:air
+cmd fill 3760 128 3770 3775 128 3776 minecraft:smooth_stone
+cmd tp @e[type=alexscaves:deep_one_mage,limit=1] 3767.5 129 3771.5 0 0
+cmd effect give TestClient minecraft:night_vision 60 0 true
+cmd tp TestClient 3767.5 129 3774.5 180 14
+client wait_position {"pos":[3767.5,129,3774.5],"tolerance":0.4}
+client camera {"pos":[3767.5,129,3774.5],"yaw":180,"pitch":14}
+client wait_chunks
+tick 2
+client-step 5 wait_ticks {"ticks":5}
+cmd execute if entity @e[type=alexscaves:deep_one_mage,x=3767,y=129,z=3771,dx=1,dy=1,dz=1]
+expect ^Test passed\. Count: 1$
+cmd execute at TestClient if block ~ ~ ~ minecraft:air
+expect ^Test passed$
+client look_at {"pos":[3767.5,130.2,3771.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client screenshot {"name":"magic-conch-enchanted-survival-escort"}
+client assert_no_render_errors
+stop

@@ -1,0 +1,37 @@
+# A real secondary of a paid double chest: one clicked native roll, not another member.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+start
+steps sophisticated-storage-pay-secondary-chests
+cmd setblock 1030 100 1025 minecraft:air destroy
+await-cmd 10 ^Test passed$ && execute if block 1030 100 1025 minecraft:air if block 1029 100 1025 sophisticatedstorage:iron_chest[wood=spruce,type=single] if data block 1029 100 1025 "sophisticatedstorage:shared_bank" unless data block 1029 100 1025 "sophisticatedstorage:paired_bank_side"
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1030,y=100,z=1025,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_chest"}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1030,y=100,z=1025,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_chest",count:1,components:{"minecraft:custom_name":"Copper Vault","minecraft:custom_data":{"sophisticatedstorage:wood":"spruce","sophisticatedstorage:decoration_tints":[I;12345,67890]}}}}]
+await-cmd 10 ^Test passed$ && execute unless data entity @e[type=minecraft:item,x=1030,y=100,z=1025,distance=..3,limit=1,nbt={Item:{id:"sophisticatedstorage:iron_chest"}}] Item.components."minecraft:custom_data"."pumpkin:portable_block_entity" unless data entity @e[type=minecraft:item,x=1030,y=100,z=1025,distance=..3,limit=1,nbt={Item:{id:"sophisticatedstorage:iron_chest"}}] Item.components."minecraft:custom_data"."sophisticatedstorage:packed_group" unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}]
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart linker
+await 20 joined as linker
+cmd tp linker 1029.5 100 1022.5
+await 10 teleported to .*1029
+bot hotbar 8
+bot use 1029 100 1025 north
+bot expect inventory-within 10 slot 2 minecraft:diamond 8
+bot inventory-click 2 swap-6
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:6b,id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{PairLink:2}}}]
+bot inventory-close
+await 10 did: inventory-close
+cmd tp linker 1025.5 100 1023.5
+await 10 teleported to .*1025
+bot use 1026 100 1025 north
+bot expect inventory-within 10 slot 2 minecraft:air 0
+bot expect inventory-within 10 slot 53 minecraft:arrow 1
+bot inventory-click 53 left
+bot expect inventory-within 10 slot 9 minecraft:gold_ingot 6
+bot inventory-close
+await 10 did: inventory-close
+reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:
+bot quit
+stop

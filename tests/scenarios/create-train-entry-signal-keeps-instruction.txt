@@ -1,0 +1,49 @@
+# The same paid wildcard and alternate remain reachable behind a powered ordinary entry. Long waits must not select a different destination here.
+mods target/mods/create.mmc
+start
+botstart tester
+steps create-train-long-fork-stations
+steps create-train-perpendicular-freight
+steps create-train-long-fork-service
+cmd setblock 2447 100 2452 minecraft:redstone_block
+await-cmd 10 Train Signal targets 2447 100 2449 Entry Red Powered=true$ && trainsignal 2447 100 2451
+cmd item replace entity tester weapon.mainhand with create:schedule 1
+bot use-item main
+await 8 Destination name -> create:mail_schedule/1/station_filter$
+bot click create:mail_schedule/1/station_filter/Fork *
+await 8 Destination name saved
+bot use-item main
+await 8 Run itinerary once -> create:mail_schedule/[1-9][0-9]*/one_shot$
+bot click-label Run itinerary once
+await 8 Schedule will run once
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await 8 Named destination schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 8 ^Track Station targets 2449 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450
+await-cmd 10 \bordinary_service_held_before_junction$ && execute if entity @e[type=minecraft:item_display,x=2447.65,y=99.5,z=2449,dx=1.75,dy=1.5,dz=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say ordinary_service_held_before_junction
+cmd tick freeze
+await 5 The game is frozen
+cmd tick sprint 180t
+await 10 \[bot\].*commands.tick.sprint.report
+await-cmd 8 Train Signal targets 2447 100 2449 Entry Red Powered=true$ && trainsignal 2447 100 2451
+await-cmd 8 ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
+await-cmd 8 ^Fork Long targets .*Connected at [0-9.]+/[0-9.]+$ && station 2438 100 2408
+# Reclaim the paid perpendicular carriage at its own station before lifting the common stop. If the ordinary entry had rerouted after 50 or 150 ticks this train would now go Long.
+cmd tick unfreeze
+cmd tp tester 2436.7 101 2454.5 90 35
+await 8 \[bot\] teleported to .*2436\.7.*2454\.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2435 100 2454
+await-cmd 8 ^Test passed$ && execute if block 2434 101 2453 create:small_bogey[axis=z]
+bot input none
+await-cmd 8 Train Signal targets 2442 100 2449 Entry Green Powered=false$ && trainsignal 2443 100 2451
+cmd setblock 2447 100 2452 minecraft:air
+await-cmd 24 ^Fork Near targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 8 ^Fork Long targets .*Connected at [0-9.]+/[0-9.]+$ && station 2438 100 2408
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:

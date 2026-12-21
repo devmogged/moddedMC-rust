@@ -1,0 +1,133 @@
+# Two actual paid Cart Assemblers, one released movement board and two different cargo orientations.
+seed 20261210
+area -8 149 -6 14 157 28
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 151 -6 14 157 28 minecraft:air
+cmd fill -8 150 -6 14 150 28 minecraft:smooth_stone
+cmd fill -4 151 1 5 151 1 minecraft:rail[shape=east_west]
+cmd fill 6 151 2 6 151 9 minecraft:rail[shape=north_south]
+cmd setblock 6 151 1 minecraft:rail[shape=south_west]
+cmd setblock 2 150 1 minecraft:redstone_block
+cmd setblock 2 151 1 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 4 150 1 minecraft:redstone_block
+cmd setblock 4 151 1 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 6 150 3 minecraft:redstone_block
+cmd setblock 6 151 3 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 6 150 5 minecraft:redstone_block
+cmd setblock 6 151 5 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 6 151 8 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 6 151 9 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 6 151 10 minecraft:stone
+cmd fill -4 151 14 5 151 14 minecraft:rail[shape=east_west]
+cmd fill 6 151 15 6 151 22 minecraft:rail[shape=north_south]
+cmd setblock 6 151 14 minecraft:rail[shape=south_west]
+cmd setblock 2 150 14 minecraft:redstone_block
+cmd setblock 2 151 14 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 4 150 14 minecraft:redstone_block
+cmd setblock 4 151 14 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 6 150 16 minecraft:redstone_block
+cmd setblock 6 151 16 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 6 150 18 minecraft:redstone_block
+cmd setblock 6 151 18 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 6 151 21 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 6 151 22 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 6 151 23 minecraft:stone
+tick 10
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:cart_assembler 2
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 151 1 create:cart_assembler[shape=east_west,backwards=true]
+expect ^Test passed$
+client camera {"pos":[0.5,151,12.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.05,14.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,14]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 151 14 create:cart_assembler[shape=east_west,backwards=true]
+expect ^Test passed$
+cmd clear TestClient create:cart_assembler 0
+expect No items were found
+client look_at {"pos":[0.5,151.4375,13.875]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,14]}
+client-step 20 use {"phase":"hold","ticks":12}
+client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
+client assert_result {"pointer":"/title","equals":"Cart Movement Mode"}
+client screenshot {"name":"cart-movement-board-side","hide_hud":false}
+client screen_move {"dx":160,"dy":0}
+client-step 8 use {"phase":"release"}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get block 0 151 14 ScrollValue
+expect block data: 2$
+client camera {"pos":[3.5,151,11.5],"yaw":180,"pitch":5}
+cmd setblock 0 150 1 minecraft:redstone_block
+cmd setblock 0 152 1 minecraft:slime_block
+cmd setblock 0 152 0 minecraft:barrel[facing=north]{Items:[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartBend:41}}}]}
+cmd summon minecraft:minecart -1.5 151.0625 1.5 {Tags:["turn_body"],Motion:[0.4d,0d,0d]}
+cmd setblock 0 150 14 minecraft:redstone_block
+cmd setblock 0 152 14 minecraft:slime_block
+cmd setblock 0 152 13 minecraft:barrel[facing=north]{Items:[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{CartBend:41}}}]}
+cmd summon minecraft:minecart -1.5 151.0625 14.5 {Tags:["lock_body"],Motion:[0.4d,0d,0d]}
+tick 100
+cmd execute if block 0 152 1 minecraft:air if block 0 152 0 minecraft:air if entity @e[type=minecraft:minecart,tag=turn_body,x=5.5,y=151,z=7,dx=1.5,dy=1,dz=3]
+expect ^Test passed\. Count: 1$
+cmd execute if block 0 152 14 minecraft:air if block 0 152 13 minecraft:air if entity @e[type=minecraft:minecart,tag=lock_body,x=5.5,y=151,z=20,dx=1.5,dy=1,dz=3]
+expect ^Test passed\. Count: 1$
+client camera {"pos":[9.5,151,6.5],"yaw":55,"pitch":0}
+client look_at {"pos":[6.5,152.5,8.5]}
+client screenshot {"name":"rotating-cargo-after-bend"}
+client camera {"pos":[9.5,151,19.5],"yaw":55,"pitch":0}
+client look_at {"pos":[6.5,152.5,21.5]}
+client screenshot {"name":"locked-cargo-after-bend"}
+# Reboot before delivery; a sword aimed at the resolved native cart must open up the same freight arrangement seen riding.
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with minecraft:netherite_sword
+client hotbar_select {"slot":1}
+client camera {"pos":[8.5,151,8.48],"yaw":90,"pitch":30}
+client look_at {"pos":[6.5,151.32,8.48]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 attack {"ticks":1}
+cmd execute if block 6 152 8 minecraft:slime_block if block 7 152 8 minecraft:barrel[facing=east] if data block 7 152 8 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartBend:41}}}] unless entity @e[type=minecraft:minecart,tag=turn_body]
+expect ^Test passed$
+client camera {"pos":[9.6,151,8.5],"yaw":90,"pitch":14}
+client look_at {"pos":[7.53,152.4,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,152,8]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:copper_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client close_screen
+client camera {"pos":[8.5,151,21.48],"yaw":90,"pitch":30}
+client look_at {"pos":[6.5,151.32,21.48]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 attack {"ticks":1}
+cmd execute if block 6 152 21 minecraft:slime_block if block 6 152 20 minecraft:barrel[facing=north] if data block 6 152 20 Items[{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{CartBend:41}}}] unless entity @e[type=minecraft:minecart,tag=lock_body]
+expect ^Test passed$
+client camera {"pos":[8.6,151,20.5],"yaw":90,"pitch":14}
+client look_at {"pos":[6.53,152.4,20.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,152,20]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client close_screen
+client assert_no_render_errors
+stop

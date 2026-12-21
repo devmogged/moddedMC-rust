@@ -395,8 +395,8 @@ pub struct Pending {
     pub before_order: u64,
     pub order: u64,
     pub predecessor: (i64, [u8; 32]),
-    pub before: Vec<u8>,
-    pub after: Vec<u8>,
+    pub before: bytes::Bytes,
+    pub after: bytes::Bytes,
     pub nbt: NbtCompound,
     pub before_nbt: Option<NbtCompound>,
     pub trial: Trial,
@@ -548,6 +548,13 @@ impl DropPlan {
                     .record
                     .get_float("height")
                     .is_some_and(|height| (0.001..=16.0).contains(&height));
+        }
+        if self.record.get_string("id") == Some("minecraft:minecart") {
+            return expected.is_none()
+                && pumpkin_core::entity::vehicle::minecart::mounted::matches_record(
+                    &self.record,
+                    None,
+                );
         }
         if self.is_experience()
             || pumpkin_core::world::is_durable_controlled_projectile(&self.record)
@@ -1034,8 +1041,8 @@ impl Pending {
             before_order: save.before_order,
             order: save.order,
             predecessor,
-            before: before.encode()?,
-            after: after.encode()?,
+            before: before.encode()?.into(),
+            after: after.encode()?.into(),
             nbt,
             before_nbt: Some(save.nbt.clone()),
             trial,
@@ -1207,8 +1214,8 @@ impl Journal {
                 before_order: 0,
                 order: 0,
                 predecessor,
-                before,
-                after,
+                before: before.into(),
+                after: after.into(),
                 nbt: player_nbt,
                 before_nbt: None,
                 trial,

@@ -2,6 +2,7 @@
 
 import json
 import zipfile
+import unittest
 
 import port_modules
 import port_settings
@@ -51,6 +52,187 @@ RULES = dict(owner="demo/Server", values={"radius": ["u8", 1, 10], "enabled": ["
              blocks=dict(namespace="demo", tokens={}, groups={BOX: {"size": "slots:int", "upgrades": "max:byte"}}))
 
 
+class StressRegistrationsTest(unittest.TestCase):
+    def test_stationary_constructor_tracks_properties_through_typed_literal_arguments(self):
+        import port_registrate as r
+        props = "Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;"
+        block = "fixture/Clock"
+        sig = f"({props})L{block};"
+        make = ("LAMBDA","apply","-", "STATIC",block,"make",sig)
+        for types, operands in [("Z"+props, [("INT","0"),("LOAD","0")]),
+                                (props+"I", [("LOAD","0"),("INT","9")])]:
+            body = [("STATIC",),("NEW",block),("DUP",),*operands,
+                    ("INVOKESPECIAL",block,"<init>",f"({types})V"),("ARETURN",)]
+            self.assertEqual(r.kinetic_factory({(block,"make",sig):body},make),block)
+        for operand in [("INT","2"),("LOAD","1"),("GETSTATIC","fixture/Clock","flag","Z")]:
+            body = [("STATIC",),("NEW",block),("DUP",),operand,("LOAD","0"),
+                    ("INVOKESPECIAL",block,"<init>",f"(Z{props})V"),("ARETURN",)]
+            with self.assertRaises(ValueError):
+                r.kinetic_factory({(block,"make",sig):body},make)
+
+    def test_placement_cannot_treat_a_different_getter_or_branch_as_a_motor(self):
+        import port_registrate as r
+        cls = "fixture/Directional"
+        pref = ("INVOKEVIRTUAL",cls,"getPreferredFacing",r._PREF)
+        self.assertEqual(r.placement_words([pref,("IFNULL","9")],cls,r._OWN,"FACING"),
+                         "preferred IFNULL:9")
+        for bad in [(pref[0],cls,"getPreferredFacing","()V"),
+                    (pref[0],"fixture/Foreign",*pref[2:]),
+                    ("INVOKESPECIAL",*pref[1:])]:
+            self.assertNotEqual(r.placement_words([bad],cls,r._OWN,"FACING"),"preferred")
+        with self.assertRaisesRegex(ValueError, "neighbor query"):
+            r.preferred_source({(r._OWN,"getPreferredFacing",r._PREF):
+                                [("INSTANCE",),("ACONST_NULL",),("ARETURN",)]},
+                               r._OWN,"getPreferredFacing","directions")
+
+    def test_stationary_shaft_keeps_signed_faces_and_refuses_opaque_state(self):
+        import port_registrate as r
+        cls, base = "fixture/Crank", r._KBASE + "DirectionalKineticBlock"
+        field_type = f"L{r._PROPS}DirectionProperty;"
+        f = ("GETSTATIC",cls,"FACING",field_type)
+        axis_key, face_key = (cls,"getRotationAxis",r._AXIS_DESC), (cls,"hasShaftTowards",r._FACE_DESC)
+        methods = {(cls,"<type>",base): [], (base,"<fields>","-"): [("STATIC","FACING",field_type)],
+                   (base,"<clinit>","()V"): [("STATIC",),("GETSTATIC",r._PROPS+"BlockStateProperties","FACING",field_type),
+                                            ("PUTSTATIC",base,"FACING",field_type),("RETURN",)],
+                   axis_key: [("INSTANCE",),("LOAD","1"),f,r._GET_VALUE,("CHECKCAST",r._DIR),r._GET_AXIS,("ARETURN",)]}
+        def predicate(operands):
+            n = len(operands)
+            return [("INSTANCE",),*operands,("IF_ACMPNE",str(n+3)),("INT","1"),("GOTO",str(n+4)),("INT","0"),("IRETURN",)]
+        read = [("LOAD","3"),f,r._GET_VALUE]
+        both = [("LOAD","4"),r._GET_AXIS,*read,("CHECKCAST",r._DIR),r._GET_AXIS]
+        only = [("LOAD","4"),*read]
+        back = [*only,("CHECKCAST",r._DIR),("INVOKEVIRTUAL",r._DIR,"getOpposite",f"()L{r._DIR};")]
+        for ops, expected in ((only,[1,2,4,8,16,32]),(back,[2,1,8,4,32,16]),(both,[3,3,12,12,48,48])):
+            prop, profile = r.shaft_profile({**methods,face_key:predicate(ops)},cls)
+            self.assertEqual(prop,"FACING")
+            self.assertEqual(list(profile),list(zip([1,1,2,2,0,0],expected)))
+        front = predicate(only)
+        for changed in ({face_key:predicate([("LOAD","1"),*read])},
+                        {face_key:[*front[:-5],("IF_ACMPNE","5"),*front[-4:]]},
+                        {(cls,"<mutable-properties>","-"):[("MUTABLE","FACING",field_type)]},
+                        {(cls,"<fields>","-"):[("STATIC","FACING",field_type)]},
+                        {(base,"<clinit>","()V"):[("STATIC",),("RETURN",)]}):
+            with self.subTest(delta=changed), self.assertRaises(ValueError):
+                r.shaft_profile({**methods,face_key:front,**changed},cls)
+
+    def test_stationary_factory_follows_single_allocated_variant(self):
+        import port_registrate as r
+        block, owner = "fixture/Device", "fixture/Registration"
+        p = "Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;"
+        k = (owner,"variant",f"({p})L{block};")
+        factory = ("LAMBDA","apply","()LFactory;","STATIC",*k)
+        body = [("STATIC",),("NEW",block),("DUP",),("LOAD","0"),("INT","2"),
+                ("INVOKESPECIAL",block,"<init>",f"({p}I)V"),("ARETURN",)]
+        self.assertEqual(r.kinetic_factory({k:body},factory),block)
+        for bad in (body[:4]+[("GOTO","5")]+body[4:], body[:1]+[("NEW","fixture/Other")]+body[2:],
+                    body[:-1]+[("POP",),("ACONST_NULL",),("ARETURN",)]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                r.kinetic_factory({k:bad},factory)
+
+    def test_one_registered_machine_and_no_nearby_or_computed_defaults(self):
+        import port_registrate as r
+        owner = "fixtures/Blocks"
+        block = ("INVOKEVIRTUAL", r.REGISTRATE, "block",
+                 f"(Ljava/lang/String;L{r.API}/util/nullness/NonNullFunction;)L{r.BLOCK_BUILDER};")
+        ctor = ("LAMBDA", "apply", f"()L{r.API}/util/nullness/NonNullFunction;", "CONSTRUCTOR",
+                "fixtures/Machine", "<init>", "()V")
+        transform = ("INVOKESTATIC", r.STRESS_SETTINGS, "setImpact", f"(D)L{r.API}/util/nullness/NonNullUnaryOperator;")
+        start = [("STATIC",), ("STRING", "press"), ctor, block]
+        end = [r.BLOCK_TRANSFORM, ("CHECKCAST", r.BLOCK_BUILDER), r.BLOCK_REGISTER,
+               ("PUTSTATIC", owner, "PRESS", r.BLOCK_ENTRY), ("RETURN",)]
+        def read(middle):
+            return r.stress_rows({(owner, "<clinit>", "()V"): start + middle + end},
+                                 {"owner":owner, "source":"create_settings", "blocks":["press"]})
+        self.assertEqual(read([("DOUBLE","8.0"), transform]), {"press":("impact",8.0)})
+        for body in [[("DOUBLE","8.0"), ("INVOKESTATIC",owner,"dynamic","()D"), transform],
+                     [("DOUBLE","4.0"), transform, r.BLOCK_TRANSFORM, ("DOUBLE","8.0"), transform],
+                     [("POP",), ("DOUBLE","8.0"), transform], [("DOUBLE","8.0"), transform, ("POP",)],
+                     [("GETSTATIC",owner,"OTHER",f"L{r.BLOCK_BUILDER};"), ("DOUBLE","8.0"), transform]]:
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                read(body)
+
+    def test_nested_helper_binds_only_its_real_returned_builder(self):
+        import port_registrate as r
+        head, helper = "fixture/Registry", "fixture/Shared"
+        bb = f"L{r.BLOCK_BUILDER};"
+        operator = f"L{r.API}/util/nullness/NonNullUnaryOperator;"
+        function = f"L{r.API}/util/nullness/NonNullFunction;"
+        ctor = ("LAMBDA","apply","()"+function,"CONSTRUCTOR","fixture/Press","<init>","()V")
+        factory = (helper,"modelled","()"+operator)
+        callback = (helper,"apply",f"({bb}){bb}")
+        nested = (helper,"shared",f"({bb}){bb}")
+        room = { (head,"<clinit>","()V"): [
+            ("STATIC",),("STRING","press"),ctor,("INVOKEVIRTUAL",r.REGISTRATE,"block",
+             f"(Ljava/lang/String;{function}){bb}"),("INVOKESTATIC",*factory),r.BLOCK_TRANSFORM,
+            ("CHECKCAST",r.BLOCK_BUILDER),r.BLOCK_REGISTER,("PUTSTATIC",head,"PRESS",r.BLOCK_ENTRY),("RETURN",)],
+            factory:[("STATIC",),("LAMBDA","apply","()"+operator,"STATIC",*callback),("ARETURN",)],
+            callback:[("STATIC",),("LOAD","0"),("INVOKESTATIC",*nested),("ARETURN",)]}
+        rule = {"owner":head,"source":"create_settings","helpers":{helper:["modelled"]},"blocks":["press"]}
+        zero = ("INVOKESTATIC",r.STRESS_SETTINGS,"setNoImpact","()"+operator)
+        def read(body):
+            room[nested]=[("STATIC",),*body,("ARETURN",)]
+            return r.stress_rows(room,rule)
+        ok = [("LOAD","0"),zero,r.BLOCK_TRANSFORM,("CHECKCAST",r.BLOCK_BUILDER)]
+        self.assertEqual(read(ok),{"press":("impact",0.0)})
+        for ops in [[("GOTO","20"),*ok], [*ok,("LOAD","0")],
+                    [("LOAD","0"),("POP",),("GETSTATIC",head,"OTHER",bb),*ok[1:]],
+                    [("LOAD","0"),("INVOKESTATIC",*nested)],
+                    [("LOAD","0"),("INVOKESTATIC",helper,"replace",f"({bb}){bb}"),*ok[1:]]]:
+            with self.subTest(ops=ops), self.assertRaises(ValueError):
+                read(ops)
+
+    def test_supplier_preserves_own_field_and_float_divisor(self):
+        import port_registrate as r
+        owner, machine = "fixtures/Blocks", "fixtures/Mill"
+        cb = ("LAMBDA","accept",f"()L{r.API}/util/nullness/NonNullConsumer;","STATIC",owner,"install",f"(L{machine};)V")
+        fn = ("LAMBDA","getAsDouble","()"+r.SUPPLIER,"STATIC",owner,"value","()D")
+        spec = "net/neoforged/neoforge/common/ModConfigSpec$IntValue"
+        impl = [("STATIC",),("GETSTATIC",r.STRESS_API,"IMPACTS",f"L{r.REGISTRY};"),("LOAD","0"),fn,
+                ("INVOKEINTERFACE",r.REGISTRY,"register","(Ljava/lang/Object;Ljava/lang/Object;)V"),("RETURN",)]
+        read = [("STATIC",),("GETSTATIC","fixtures/Settings","MAX",f"L{spec};"),
+                ("INVOKEVIRTUAL",spec,"get","()Ljava/lang/Object;"),("CHECKCAST","java/lang/Integer"),
+                ("INVOKEVIRTUAL","java/lang/Integer","intValue","()I")]
+        methods = {cb[4:]:impl}
+        def apply(ops):
+            methods[fn[4:]] = read+ops+[("DRETURN",)]
+            return r.stress_callback(methods,owner,cb,machine)
+        self.assertEqual(apply([("I2D",)]), ("impact",("fixtures/Settings","MAX",None)))
+        self.assertEqual(apply([("I2F",),("FLOAT","256.0"),("FDIV",),("F2D",)]),
+                         ("impact",("fixtures/Settings","MAX",256.0)))
+        with self.assertRaises(ValueError):
+            apply([("I2F",),("FLOAT","0.0"),("FDIV",),("F2D",)])
+        impl[2] = ("LOAD","1")
+        self.assertIsNone(apply([("I2D",)]))
+
+
+class StartupBindingTest(unittest.TestCase):
+    def test_native_fields_prove_scalar_sources_order_and_safe_conversion(self):
+        def option(kind, default, bounds):
+            return dict(group=None, types=[kind], defaults=[default], bounds=bounds,
+                        keys=["capacity"], startup=True, startup_reader="toml", config_path=["fluids", "capacity"])
+        chosen = {"firstTier": option("i32", 1, [1, 2147483647]),
+                  "secondTier": option("i32", 2, [1, 2147483647]),
+                  "signed": option("i32", 0, [-1, 2147483647]),
+                  "double": option("f64", 1.5, [0., 1.7976931348623157e308])}
+        policies = {
+            "tier_capacity": {"type": "i64", "source": ["firstTier", "secondTier"]},
+            "scale": {"type": "f32", "source": "double"},
+        }
+        rust = port_settings.module(chosen, startup_bindings=policies)
+        self.assertIn(b"tier_capacity: [i64; 2]", rust)
+        self.assertLess(rust.index(b"FIRST_TIER.or_default"), rust.index(b"SECOND_TIER.or_default"))
+        self.assertIn(b"DOUBLE.or_default(root).min(f64::from(f32::MAX)) as f32", rust)
+        for bad in (
+            {"type": "usize", "source": "signed"},
+            {"type": "i32", "source": "typo"},
+            {"type": "u16", "source": "firstTier"},
+            {"type": "i64", "source": ["firstTier", "double"]},
+            {"type": "i32", "source": ["firstTier", "firstTier"]},
+        ):
+            with self.assertRaises(ValueError):
+                port_settings.module(chosen, startup_bindings={"field": bad})
+
+
 class SettingsTest(JavaFixture):
     def test_catnip_bool_requires_literal_key_direct_receiver_and_single_write(self):
         base = """
@@ -68,12 +250,35 @@ class Recipe extends ConfigBase {
     void replace() { reassigned = null; }
 }"""
         owner = "demo/Recipe"
-        self.compile_fixture({port_settings.CATNIP: base, owner: source})
+        other_owner = "demo/Network"
+        network = """
+import net.createmod.catnip.config.ConfigBase;
+class Network extends ConfigBase {
+    final ConfigBool stopNetworks = b(false, "disableStress", "comment");
+}"""
+        override = """
+import net.createmod.catnip.config.ConfigBase;
+class Redirected extends ConfigBase {
+    final ConfigBool option = b(false, "option");
+    public ConfigBool b(boolean enabled, String key, String... notes) { return super.b(!enabled, key, notes); }
+}"""
+        self.compile_fixture({port_settings.CATNIP: base, owner: source, other_owner: network,
+                              "demo/Redirected": override})
         archive = self.root / "recipe.jar"
         with zipfile.ZipFile(archive, "w") as jar:
             jar.writestr("fabric.mod.json", '{"id":"demo"}')
-            jar.write(self.root / (owner + ".class"), owner + ".class")
+            for compiled in (owner, other_owner, "demo/Redirected"):
+                jar.write(self.root / (compiled + ".class"), compiled + ".class")
         report = port_settings.scan(archive)
+        self.assertNotIn("demo/Redirected", report["owners"])
+        recipe = {"owner": owner, "catnip_bools": {"fieldAlias": "gameVisibleKey"}}
+        network = {"owner": other_owner, "catnip_bools": {"stopNetworks": "disableStress"}}
+        self.assertEqual(set(port_settings.select(report, {"sections": [recipe, network]})),
+                         {"gameVisibleKey", "disableStress"})
+        for bad in ([recipe, recipe], [recipe, {"sections": [network]}],
+                    [recipe, {"owner": other_owner, "catnip_bools": {"stopNetworks": "gameVisibleKey"}}]):
+            with self.assertRaises(ValueError):
+                port_settings.select(report, {"sections": bad})
         pick = lambda fields: port_settings.select(report, {"owner": owner, "catnip_bools": fields})
         selected = pick({"fieldAlias": "gameVisibleKey", "muted": "muted"})
         self.assertIn(b"const GAME_VISIBLE_KEY: bool = true;", port_settings.module(selected))

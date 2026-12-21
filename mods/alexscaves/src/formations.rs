@@ -1,11 +1,11 @@
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    abi::{CollisionBox, UNLOADED_STATE},
+    abi::{CollisionBox, SOUND_PLAYERS, UNLOADED_STATE},
     block_light::BlockLight,
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
     block_ticks::{self, ScheduledBlock},
     content::{Content, World, placement},
-    fluid_world,
+    effects, fluid_world,
     interaction::{self, InteractionExtension, PreUseRay},
     items, loaded_volume, tags,
 };
@@ -115,7 +115,9 @@ pub(crate) fn register(
             material,
         )?;
         let id = format!("alexscaves:{path}");
-        content.set_block_entityless(registry, &id)?;
+        if id != crate::volcanic_core::CORE {
+            content.set_block_entityless(registry, &id)?;
+        }
         if emission > 0 {
             for variant in variants {
                 let selector = if variant.properties.is_empty() {
@@ -188,7 +190,20 @@ fn bottle_radon(ray: &PreUseRay<'_>) -> bool {
     };
     // The release attempts inventory insertion before shrinking the bottle.
     // The host performs that order with the exact wire hand and clicked state.
-    ray.exchange(pos, state[0], &result)
+    if !ray.exchange(pos, state[0], &result) {
+        return false;
+    }
+    if let (Ok(effects), Some(actor)) = (effects::require(), ray.player.view()) {
+        effects.play_sound(
+            ray.world,
+            actor.position,
+            "minecraft:item.bottle.fill",
+            SOUND_PLAYERS,
+            1.0,
+            1.0,
+        );
+    }
+    true
 }
 
 fn register_vents(

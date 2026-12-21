@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:radon_bottle"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.radon_bottle.title",
+      "fallback": "Gassed Up"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.radon_bottle.desc",
+      "fallback": "Collect Radon from a vent spewing green gas."
+    }
+  },
+  "parent": "alexscaves:alexscaves/enter_acid_with_armor",
+  "criteria": {
+    "radon_bottle": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexscaves:radon_bottle"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

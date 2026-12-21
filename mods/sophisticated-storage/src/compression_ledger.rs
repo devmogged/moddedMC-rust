@@ -70,6 +70,23 @@ pub(crate) fn insert(chain: &[Rung], slot: usize, amount: u32) -> Option<Quote> 
     (moved > 0).then_some(Quote { moved, counts })
 }
 
+/// Compact existing physical quantities toward the coarsest available rung
+/// without offering or withdrawing any items.
+pub(crate) fn repack(chain: &[Rung]) -> Option<Vec<u32>> {
+    valid(chain)?;
+    let mut chain = chain.to_vec();
+    let mut counts = chain.iter().map(|rung| rung.count).collect::<Vec<_>>();
+    for slot in (1..chain.len()).rev() {
+        if carry(&chain, &mut counts, slot, 0)? != 0 {
+            return None;
+        }
+        for (rung, &count) in chain.iter_mut().zip(&counts) {
+            rung.count = count;
+        }
+    }
+    Some(counts)
+}
+
 fn carry(chain: &[Rung], counts: &mut [u32], at: usize, incoming: u64) -> Option<u64> {
     let rung = chain[at];
     let mut total = incoming.checked_add(u64::from(rung.count))?;
@@ -389,6 +406,25 @@ mod tests {
         assert!(inventory.preview(1).is_none());
         assert!(inventory.preview(2).is_none());
     }
+    #[test]
+    fn capacity_change_compacts_existing_stock_without_creating_supply() {
+        let expanded = [r(64, 128, 1), r(18, 128, 9), r(19, 128, 9)];
+        let counts = repack(&expanded).unwrap();
+        assert_eq!(counts, [66, 2, 1]);
+        let compacted = [
+            r(counts[0], 128, 1),
+            r(counts[1], 128, 9),
+            r(counts[2], 128, 9),
+        ];
+        assert_eq!(
+            projected(&expanded).unwrap().last(),
+            projected(&compacted).unwrap().last()
+        );
+
+        let still_full = [r(64, 64, 1), r(64, 64, 9), r(63, 64, 9)];
+        assert_eq!(repack(&still_full).unwrap(), [64, 64, 63]);
+    }
+
     #[test]
     fn mass_witness_rejects_one_extra_coarse_or_fine_item() {
         let chain = [r(1, 64, 1), r(0, 64, 9), r(0, 64, 9)];

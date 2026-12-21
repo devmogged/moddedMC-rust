@@ -1,9 +1,10 @@
-"""Survey local NeoForge add_table definitions and separate listed from unlisted loot."""
+"""Read local additive loot definitions or generate native component transfers for released block self-drops."""
 
 import argparse
 import hashlib
 import json
 import re
+import zipfile
 from pathlib import Path
 
 from port_crafting import item
@@ -186,13 +187,139 @@ def check_native(report, data_dir):
             raise ValueError(f"{name}: review changed native modifier target, gate or rolls")
 
 
+def selected_components(table, block, fields, native_functions):
+    """Select after the pool rolls: only one literal same-block item, no alternatives or
+    conditional component copy. Other reviewed functions stay with their native owners."""
+    if not object_keys(table, ("type", "pools"), ("random_sequence", "functions")) or table["type"] != "minecraft:block":
+        raise ValueError("review non-block, conditional, or unsupported loot table")
+    pools = table["pools"]
+    if not isinstance(pools, list) or len(pools) != 1:
+        raise ValueError("review multiple or missing loot pools")
+    pool = pools[0]
+    if not object_keys(pool, ("rolls", "entries"), ("name", "bonus_rolls", "conditions", "functions", "modifier")):
+        raise ValueError("review conditional or unsupported loot pool")
+    rolls = pool["rolls"]
+    one = type(rolls) in (float, int) and rolls == 1
+    if (not one and not (isinstance(rolls, dict) and object_keys(rolls, ("type", "min", "max"))
+            and rolls["type"] == "minecraft:uniform" and type(rolls["min"]) is int
+            and type(rolls["max"]) is int and rolls["min"] == rolls["max"] == 1)):
+        raise ValueError("review non-unit block roll")
+    if (type(pool.get("bonus_rolls", 0)) not in (float, int) or pool.get("bonus_rolls", 0) != 0
+            or pool.get("conditions", []) not in ([], [{"condition": "minecraft:survives_explosion"}])):
+        raise ValueError("review pool conditions or bonus rolls")
+    entries = pool["entries"]
+    if not isinstance(entries, list) or len(entries) != 1 or not object_keys(entries[0], ("type", "name"), ("functions",)):
+        raise ValueError("review ambiguous or conditional output")
+    entry = entries[0]
+    if entry["type"] != "minecraft:item" or key(entry["name"]) != block:
+        raise ValueError("expected this block's own item")
+    found = set()
+    for container, slot, discriminator in ((entry, "functions", "function"), (pool, "functions", "function"),
+                                           (pool, "modifier", "type"), (table, "functions", "function")):
+        if not isinstance(container.get(slot, []), list):
+            raise ValueError("review malformed loot function list")
+        for op in container.get(slot, []):
+            if not isinstance(op, dict) or discriminator not in op:
+                raise ValueError("review unknown loot function dialect")
+            tag = op[discriminator]
+            if tag == "minecraft:copy_name" and op == {discriminator: tag, "source": "block_entity"}:
+                components = ["minecraft:custom_name"]
+            elif (tag == "minecraft:copy_components" and object_keys(op, (discriminator, "source", "include"))
+                  and op["source"] == "block_entity" and isinstance(op["include"], list) and op["include"]):
+                components = [key(c) for c in op["include"]]
+            elif op in native_functions:
+                continue
+            else:
+                raise ValueError("review conditional, unknown or non-block component copy")
+            for component in components:
+                if component not in fields:
+                    if op in native_functions:
+                        continue
+                    raise ValueError(f"no native owner for {component}")
+                if component in found:
+                    raise ValueError(f"duplicate component copy for {component}")
+                found.add(component)
+    if found != set(fields):
+        raise ValueError("release does not select the requested fields")
+
+
+def block_projection(jar, rules):
+    """Generate the port's positive admission set. Source hashes are release-specific:
+    upgrading or widening the saved-entity adapter requires an explicit review."""
+    if not object_keys(rules, ("sha256", "namespace", "fields", "groups", "native_functions")):
+        raise ValueError("invalid component projection policy")
+    fields = rules["fields"]
+    if (not isinstance(fields, dict) or not fields or len(fields) > 32
+            or any(key(c) != c or not isinstance(f, str) or not re.fullmatch("[A-Za-z0-9_.:-]{1,128}", f)
+                   for c, f in fields.items()) or len(set(fields.values())) != len(fields)):
+        raise ValueError("invalid component/saved field mapping")
+    ns = rules["namespace"]
+    if not isinstance(ns, str) or not re.fullmatch("[a-z0-9_.-]+", ns):
+        raise ValueError("invalid block namespace")
+    if (not isinstance(rules["groups"], list) or not 1 <= len(rules["groups"]) <= 128
+            or not isinstance(rules["native_functions"], list) or len(rules["native_functions"]) > 128
+            or any(not isinstance(op, dict) for op in rules["native_functions"])):
+        raise ValueError("invalid or oversized family/function policy")
+    ids = set()
+    for group in rules["groups"]:
+        if (not object_keys(group, ("templates", "values"))
+                or not isinstance(group["templates"], list) or not isinstance(group["values"], list)
+                or not 1 <= len(group["templates"]) <= 128 or not 1 <= len(group["values"]) <= 128):
+            raise ValueError("invalid block families")
+        for template in group["templates"]:
+            if not isinstance(template, str) or not re.fullmatch(r"[a-z0-9_]*\{\}[a-z0-9_]*", template):
+                raise ValueError("invalid block path template")
+            for v in group["values"]:
+                if not isinstance(v, str) or not re.fullmatch("[a-z0-9_]*", v):
+                    raise ValueError("invalid block path part")
+                block = key(f"{ns}:{template.replace('{}', v)}")
+                if block in ids or len(ids) >= 2048:
+                    raise ValueError("duplicate or oversized block set")
+                ids.add(block)
+    with safe_path(jar).open("rb") as f:
+        if hashlib.file_digest(f, "sha256").hexdigest() != rules["sha256"]:
+            raise ValueError("review changed release SHA-256")
+        with zipfile.ZipFile(f) as z:
+            names = z.namelist()
+            for block in sorted(ids):
+                path = location(block, "loot_table/blocks")
+                candidates = [f"data/{path}", f"data/{path.replace('/loot_table/', '/loot_tables/', 1)}"]
+                members = [p for p in candidates if p in names]
+                if len(members) != 1 or names.count(members[0]) != 1 or z.getinfo(members[0]).file_size > MAX_MEMBER:
+                    raise ValueError(f"{block}: missing, duplicated or oversized block table")
+                table, _ = decode(z.read(members[0]), members[0])
+                try:
+                    selected_components(table, block, fields, rules["native_functions"])
+                except ValueError as err:
+                    raise ValueError(f"{block}: {err}") from err
+    lines = ["//! Generated from the exact release's self-drop tables; do not edit by hand.",
+             "use moddedmc_block_components::Projection;", "", "pub(crate) const PLAN: Projection<'static> = Projection {",
+             "    blocks: &["]
+    lines += [f"        {json.dumps(b)}," for b in sorted(ids)]
+    lines.extend(["    ],", "    fields: &[" + ", ".join(f"({json.dumps(c)}, {json.dumps(fields[c])})"
+                  for c in sorted(fields)) + "],", "};", ""])
+    return "\n".join(lines)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path)
-    parser.add_argument("--check", type=Path, help="compare a reviewed source receipt")
+    parser.add_argument("--check", type=Path, help="compare a reviewed injection receipt or the generated component module")
     parser.add_argument("--native-data", type=Path, help="verify the proven shapes in a local native data tree")
+    parser.add_argument("--block-components", type=Path, help="emit native Rust for the reviewed saved-item component policy")
     args = parser.parse_args()
     try:
+        if args.block_components:
+            if args.native_data:
+                raise ValueError("choose block-component codegen or loot-injection checks")
+            rules, _ = decode(safe_path(args.block_components).read_bytes(), args.block_components)
+            rust = block_projection(args.jar, rules)
+            if args.check:
+                if safe_path(args.check).read_text(encoding="utf-8") != rust:
+                    raise ValueError("regenerate the changed block-component module")
+            else:
+                print(rust, end="")
+            return
         report = scan(args.jar)
         if args.check:
             expected, _ = decode(safe_path(args.check).read_bytes(), args.check)

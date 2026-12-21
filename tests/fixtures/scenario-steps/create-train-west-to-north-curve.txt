@@ -1,0 +1,18 @@
+# Use track items to join two level, perpendicular alignments.
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 2441.5 101 2442.5 90 35
+await-cmd 20 ^Test passed$ && execute if loaded 2432 99 2434 if loaded 2449 99 2443
+cmd fill 2432 100 2434 2442 106 2442 minecraft:air
+cmd fill 2432 99 2434 2442 99 2442 minecraft:stone
+cmd fill 2436 100 2435 2436 100 2441 create:track[shape=zo,turn=false,waterlogged=false]
+await-cmd 10 Create railway: Graphs=2 && railway 2444 100 2449
+cmd item replace entity tester weapon.mainhand with create:track 16
+cmd tp tester 2444.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2444\.5.*2447\.5
+bot use 2444 100 2449 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2436.5 101 2443.5 180 35
+await 8 \[bot\] teleported to .*2436\.5.*2443\.5
+bot use 2436 100 2441 up
+await-cmd 10 Create railway: Graphs=1 .* Curves=1$ && railway 2444 100 2449

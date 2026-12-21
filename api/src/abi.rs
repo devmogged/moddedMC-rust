@@ -1150,6 +1150,37 @@ pub struct StackInteractionsV1 {
         unsafe extern "C" fn(Reg, Str, StackInteractionFn, StackInteractionEventFn) -> i32,
 }
 
+/// Pure archive-backed item proposal for one genuine secondary click on ordinary player storage.
+/// Inputs are the server's canonical cursor/slot and the exact archive of the registrar.
+/// Return 0 to defer to vanilla, 1 to refuse without change, or 2 after one successful emit.
+pub type InventoryArchiveClickFn = unsafe extern "C" fn(
+    Str,
+    u32,
+    Str,
+    Str,
+    bool,
+    bool,
+    Str,
+    *mut c_void,
+    InventoryArchiveEmitFn,
+) -> u8;
+pub type InventoryArchiveEmitFn = unsafe extern "C" fn(*mut c_void, Str, Str, Str) -> bool;
+
+/// Registers an ordinary player-inventory proposal against an item and archive owned by the same module.
+#[repr(C)]
+pub struct StackInteractionsV2 {
+    pub v1: StackInteractionsV1,
+    pub register_archive: unsafe extern "C" fn(Reg, Str, u64, InventoryArchiveClickFn) -> i32,
+}
+
+/// Binds two declared fresh singleton items on an ordered ordinary cursor/slot press.
+#[repr(C)]
+pub struct StackInteractionsV3 {
+    pub v2: StackInteractionsV2,
+    pub register_fresh_pair:
+        unsafe extern "C" fn(Reg, Str, Str, u64, InventoryArchiveClickFn) -> i32,
+}
+
 #[test]
 fn stack_interactions_v1_layout() {
     assert_eq!(std::mem::offset_of!(StackInteractionsV1, size), 0);
@@ -2376,6 +2407,9 @@ pub struct BlockWorldV1 {
     pub ring_bell: unsafe extern "C" fn(WorldRef, Pos, u32, u8) -> bool,
     /// Whether the chunk is both loaded and active for entity simulation. Does not load chunks.
     pub entity_ticking: unsafe extern "C" fn(WorldRef, Pos) -> bool,
+    /// Light emitted by the registered logical block state, before any propagation.
+    /// Returns 0..=15, or -1 for an invalid or unavailable state id.
+    pub state_light_emission: unsafe extern "C" fn(u32) -> i32,
 }
 
 #[test]
@@ -3249,7 +3283,74 @@ pub struct NativeMinecartsV1 {
     pub place: unsafe extern "C" fn(WorldRef, EntityRef, Pos, Str, Str) -> bool,
     /// Opt in to the displayed crafting table or jukebox's native interaction.
     pub enable_block_use: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Observe real native cart passage on an owned straight content rail.
+    pub register_straight_rail: unsafe extern "C" fn(Reg, Str, NativeRailPassFn) -> i32,
+    /// Register the owner of an exact persisted cart marker and cargo archive.
+    pub register_pre_destroy: unsafe extern "C" fn(Reg, Str, u64, NativeCartPreDestroyFn) -> i32,
+    /// Apply the marked owner's bounded cargo cells and archive as one transfer.
+    pub settle_mounted_cells: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        Pos,
+        u8,
+        *const OutputCellEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+    /// Install the pre-ride pickup planner for an existing cargo archive owner.
+    pub register_portable: unsafe extern "C" fn(Reg, Str, Str, NativeCartPortableFn) -> i32,
+    /// Use only from the portable item's genuine on-block interaction on a loaded rail.
+    pub place_portable: unsafe extern "C" fn(EntityRef) -> bool,
 }
+
+/// A byte-only proposal: the host owns the player, both entities, the item and the registered key.
+#[repr(C)]
+pub struct NativePortableCart {
+    pub placing: bool,
+    pub creative: bool,
+    /// Authoritative cardinal placement yaw, vanilla quarter turns (0 south, 1 west, 2 north, 3 east).
+    pub facing: u8,
+    pub cart: [u8; 16],
+    pub dimension: Str,
+    pub position: Pos,
+    pub archive_present: bool,
+    pub archive: Str,
+    /// Empty at pickup; the physical portable item's registered data at placement.
+    pub payload: Str,
+}
+
+/// Result 0 refuses; result 1 supplies the new archive (field 0) and, on pickup, the payload (1).
+pub type NativeCartPortableFn = unsafe extern "C" fn(*const NativePortableCart, Sink) -> bool;
+/// The marked owner's final decision before accepted ordinary native minecart removal.
+pub type NativeCartPreDestroyFn = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
+
+/// Capture nonempty cells into the already reserved native cart archive.
+pub const NATIVE_CART_CAPTURE: u8 = 0;
+/// Replace clear loaded cells as the native cart archive releases ownership.
+pub const NATIVE_CART_PLACE: u8 = 1;
+
+/// Read-only witness valid for queuing work on an ordinary later world tick.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct NativeRailPass {
+    /// Session-local identity, equal to the borrowed world's SDK `World::id()`.
+    pub world: usize,
+    pub pos: Pos,
+    pub state: u32,
+    pub incarnation: u64,
+    pub cart: [u8; 16],
+    pub axis: u8,
+    /// Negative/zero/positive actual displacement along the rail's axis.
+    pub direction: i8,
+}
+
+/// East-west straight rail axis; positive passage goes east.
+pub const NATIVE_RAIL_X: u8 = 0;
+/// North-south straight rail axis; positive passage goes south.
+pub const NATIVE_RAIL_Z: u8 = 1;
+
+/// Borrowed passage; copy the record if needed, with no world mutations during the callback.
+pub type NativeRailPassFn = unsafe extern "C" fn(*const NativeRailPass);
 
 /// Largest compound `EntitiesV1::set_data` accepts.
 pub const MAX_ENTITY_DATA_BYTES: usize = 64 << 10;
@@ -3291,6 +3392,13 @@ pub const ENTITY_IS_PLAYER: u32 = 8192;
 pub const ENTITY_NO_EQUIPMENT: u32 = 16384;
 /// A non-player living entity whose equipment contains no non-vanilla (modded) items.
 pub const ENTITY_NO_MOD_EQUIPMENT: u32 = 32768;
+/// A live vanilla zombie villager ready to begin curing (weak and not already
+/// converting). Older hosts leave the bit clear; this check never starts a cure.
+pub const ENTITY_ZOMBIE_CURE_READY: u32 = 1 << 16;
+/// A live native non-player living entity in its own burning state.
+pub const ENTITY_NONPLAYER_BURNING: u32 = 1 << 17;
+/// A live native non-player living entity in its own sprinting state.
+pub const ENTITY_NONPLAYER_SPRINTING: u32 = 1 << 18;
 
 pub const INTERACTION: &str = "moddedmc:interaction";
 
@@ -3538,6 +3646,8 @@ pub struct InteractionV1 {
     pub block_use_hand_side: unsafe extern "C" fn(StackRef) -> i32,
     /// Block use requires the world border and normally spawn protection admission.
     pub block_use_allowed: unsafe extern "C" fn(WorldRef, EntityRef, Pos, bool) -> bool,
+    /// Relative hit and native target facing of this authenticated interact-at callback only.
+    pub entity_use_hit: unsafe extern "C" fn(EntityRef, StackRef, *mut EntityUseHit) -> bool,
 }
 
 pub const HOTBAR_PLACEMENT: &str = "moddedmc:hotbar_placement";
@@ -3614,6 +3724,26 @@ fn stored_item_placement_v1_layout() {
     assert_eq!(std::mem::offset_of!(StoredItemPlacement, hand_after), 48);
     assert_eq!(std::mem::offset_of!(StoredItemPlacement, hand_count), 56);
     assert_eq!(std::mem::size_of::<StoredItemPlacement>(), 64);
+}
+
+/// Replace one 3 by 3 plane of identical entityless owned states during a real block use.
+pub const HELD_FACE_PATTERN: &str = "moddedmc:held_face_pattern";
+
+/// One destination of a bounded face-aligned replacement.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct FacePatternCell {
+    pub position: Pos,
+    pub state: u32,
+}
+
+/// Atomically pay the current held item and replace the actual clicked plane.
+#[repr(C)]
+pub struct HeldFacePatternV1 {
+    pub size: usize,
+    /// Exactly nine destination states on the plane centered on the actual clicked face.
+    /// The active hand is debited by one on success (unchanged in Creative).
+    pub replace: unsafe extern "C" fn(EntityRef, StackRef, *const [FacePatternCell; 9]) -> bool,
 }
 
 pub const BLOCK_REPLACEMENT_SELECTION: &str = "moddedmc:block_replacement_selection";
@@ -3761,6 +3891,15 @@ pub struct UseMob {
     pub sneaking: bool,
     pub creative: bool,
     pub main_hand: bool,
+}
+
+/// The active InteractAt hit and target rotation, sampled from the native carrier.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EntityUseHit {
+    pub relative: Vec3,
+    pub target_yaw: f32,
+    pub target_pitch: f32,
 }
 
 /// Returns a `USE_*` code. `stack` is the stack in the hand used, possibly empty.
@@ -4293,6 +4432,23 @@ pub struct EffectsV1 {
     pub custom_effect_policy: unsafe extern "C" fn(Reg, Str, CustomEffectHealFn, bool) -> i32,
     /// Directly set a live living entity's positive health, bypassing heal admission.
     pub set_living_health: unsafe extern "C" fn(EntityRef, f32) -> bool,
+    /// Publish a cloud applying a registered effect, never loading an absent chunk.
+    pub spawn_registered_cloud:
+        unsafe extern "C" fn(WorldRef, Vec3, Str, *const RegisteredCloudSpec) -> bool,
+    /// Direct living mob, bounded power, and a block tag that stops the rays.
+    pub fluid_transparent_mob_explosion: unsafe extern "C" fn(EntityRef, f32, Str) -> bool,
+}
+
+/// Bounded lifetime, radius and timed status for one native registered-effect cloud.
+#[repr(C)]
+pub struct RegisteredCloudSpec {
+    pub color: u32,
+    pub effect_ticks: i32,
+    pub lifetime: i32,
+    pub radius: f32,
+    pub wait: i32,
+    pub reapply: i32,
+    pub amplifier: u8,
 }
 
 /// A null pointer with zero length inherits the carrier or ordinary hurt cue.
@@ -5040,6 +5196,8 @@ pub const RESOURCES: &str = "moddedmc:resources";
 
 /// The largest datapack file `ResourcesV1::read` returns.
 pub const MAX_RESOURCE_BYTES: usize = 4 << 20;
+/// Largest source accepted by the data-only SNBT compound decoder.
+pub const MAX_RESOURCE_SNBT_BYTES: usize = 32 << 10;
 /// Maximum entries and total payload bytes in one ordered resource stack.
 pub const MAX_RESOURCE_STACK_ENTRIES: usize = 256;
 pub const MAX_RESOURCE_STACK_BYTES: usize = 16 << 20;
@@ -5072,6 +5230,9 @@ pub struct ResourcesV1 {
     pub disable_pack_resource: unsafe extern "C" fn(Reg, Str) -> i32,
     /// Whether native mod discovery found a valid package manifest with this ID.
     pub packaged_mod_present: unsafe extern "C" fn(Str) -> bool,
+    /// Parse one entire UTF-8 SNBT compound to ordinary binary NBT, with
+    /// source and nesting bounds. It cannot read files or execute commands.
+    pub parse_snbt_compound: unsafe extern "C" fn(source: Str, out: Sink) -> bool,
 }
 
 pub const CONTAINERS: &str = "moddedmc:containers";
@@ -6059,6 +6220,63 @@ const _: () = {
     assert!(size_of::<NativeInventoryTransferV2>() == 4 * word);
 };
 
+/// Extends v2 with a physical carried-source deposit without an open menu.
+#[repr(C)]
+pub struct NativeInventoryTransferV3 {
+    pub base: NativeInventoryTransferV2,
+    /// Supply one loaded storage endpoint in the same save, an exact carried
+    /// slot (0..=35 or offhand 40) and its full preimage.
+    pub deposit_carried: unsafe extern "C" fn(
+        world: WorldRef,
+        player: PlayerRef,
+        native: *const LinkedItemSlot,
+        cell: *const ContentEntityEdit,
+        moved: Str,
+        source_slot: u8,
+        source: Str,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(NativeInventoryTransferV3, base) == 0);
+    assert!(std::mem::offset_of!(NativeInventoryTransferV3, deposit_carried) == 4 * word);
+    assert!(size_of::<NativeInventoryTransferV3>() == 5 * word);
+};
+
+/// One genuine managed result can fill a plain sided bucket from the same owner's storage cells.
+#[repr(C)]
+pub struct NativeInventoryTransferV4 {
+    pub base: NativeInventoryTransferV3,
+    pub fill_catalogue_bucket: unsafe extern "C" fn(
+        world: WorldRef,
+        player: PlayerRef,
+        kind: u64,
+        inventory: u64,
+        source: *const LinkedItemSlot,
+        cells: *const ContentEntityEdit,
+        cell_count: usize,
+        fluid: Str,
+        into_inventory: bool,
+        device: *const PlayerSlotEdit,
+    ) -> bool,
+    /// Check the currently loaded native container without triggering its loot table.
+    pub can_inspect_native:
+        unsafe extern "C" fn(world: WorldRef, position: Pos, state: u32) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV4, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV4, fill_catalogue_bucket)
+            == size_of::<NativeInventoryTransferV3>()
+    );
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV4, can_inspect_native)
+            == size_of::<NativeInventoryTransferV3>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
@@ -6225,6 +6443,77 @@ const _: () = {
     assert!(size_of::<MixedItemTransferV3>() == size_of::<MixedItemTransferV2>());
 };
 
+/// The exact selected native automation vehicle, in one loaded neighbouring cell.
+/// The identity is rechecked against that cell before either simulation or commit.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct AdjacentItemInventory {
+    pub entity: [u8; 16],
+    pub state: u32,
+    pub slots: u32,
+}
+
+/// Adds the vanilla automation-vehicle alternative to a missing sided block handler.
+#[repr(C)]
+pub struct MixedItemTransferV4 {
+    pub base: MixedItemTransferV3,
+    /// Select one eligible vehicle intersecting this exact cell, and emit occupied slots.
+    /// Returns false for unloaded cells and whenever a sided block handler exists.
+    pub adjacent: unsafe extern "C" fn(WorldRef, Pos, u8, *mut AdjacentItemInventory, Sink) -> bool,
+    /// Simulate crediting one slot of the selected vehicle, returning the accepted count.
+    pub adjacent_accepts:
+        unsafe extern "C" fn(WorldRef, Pos, *const AdjacentItemInventory, u32, Str) -> u32,
+    /// Settle the exact vehicle stack and the registered content preimages in one decision.
+    pub compare_adjacent: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u8,
+        *const AdjacentItemInventory,
+        u32,
+        Str,
+        Str,
+        bool,
+        *const ContentEntityEdit,
+        usize,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(MixedItemTransferV4, base) == 0);
+    assert!(
+        std::mem::offset_of!(MixedItemTransferV4, adjacent) == size_of::<MixedItemTransferV3>()
+    );
+};
+/// Credit several real slots of a single passive inventory from its contacting face.
+pub const MIXED_ITEM_BATCH: &str = "moddedmc:mixed_item_batch";
+
+/// A positive, exact item stack to credit to one previously observed logical slot.
+#[repr(C)]
+pub struct MixedItemCredit {
+    pub slot: u32,
+    pub expected: Str,
+    pub offered: Str,
+}
+
+/// Credits-only full input batch paired with a real neighboring content transaction.
+#[repr(C)]
+pub struct MixedItemBatchV1 {
+    pub size: usize,
+    /// In the serial world tick, add every slot credit and compare the connected content
+    /// participants in one decision. No extraction, replacement, compound or deferred receiver.
+    pub compare: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u8,
+        u32,
+        bool,
+        *const MixedItemCredit,
+        usize,
+        *const ContentEntityEdit,
+        usize,
+    ) -> bool,
+}
+
 pub const GUARDED_ARCHIVE_TRANSFER: &str = "moddedmc:guarded_archive_transfer";
 
 /// Settle one native inventory slot and a saved archive under a loaded carrier guard.
@@ -6249,6 +6538,31 @@ const _: () = {
     assert!(size_of::<GuardedArchiveTransferV1>() == 2 * word);
 };
 
+/// V2 extends V1 with one unmodified, reciprocal pair of registered chest
+/// halves guarding the same native inventory delta and existing archive edit.
+#[repr(C)]
+pub struct GuardedArchiveTransferV2 {
+    pub base: GuardedArchiveTransferV1,
+    pub compare_pair: unsafe extern "C" fn(
+        WorldRef,
+        *const LinkedItemSlot,
+        Str,
+        bool,
+        *const OutputCellGuard,
+        *const OutputCellGuard,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(GuardedArchiveTransferV2, base) == 0);
+    assert!(
+        std::mem::offset_of!(GuardedArchiveTransferV2, compare_pair)
+            == size_of::<GuardedArchiveTransferV1>()
+    );
+    assert!(size_of::<GuardedArchiveTransferV2>() == 3 * size_of::<usize>());
+};
+
 pub const GUARDED_ITEM_DEBIT: &str = "moddedmc:guarded_item_debit";
 
 /// Consume an exact native slot stack under content block entity guards.
@@ -6267,6 +6581,18 @@ const _: () = {
 };
 
 pub const MIXED_FLUID_TRANSFER: &str = "moddedmc:mixed_fluid_transfer";
+
+/// A loaded vanilla bucket transition and an exact, already-funded mod archive.
+pub const ARCHIVE_BUCKET: &str = "moddedmc:archive_bucket";
+
+/// The Host selects and journals one native bucket state with a funded archive.
+#[repr(C)]
+pub struct ArchiveBucketV1 {
+    pub size: usize,
+    /// Actions 0/1 empty water/lava; 2/3 fill water/lava. The caller cannot
+    /// supply a block postimage. Invalid, unchanged or unsupported cells refuse.
+    pub compare: unsafe extern "C" fn(WorldRef, Pos, u32, u8, *const OutputArchiveEdit) -> bool,
+}
 
 #[repr(C)]
 pub struct MixedFluidTransferV1 {
@@ -6334,7 +6660,38 @@ pub struct MixedFluidTransferV3 {
     ) -> bool,
 }
 
+/// Pay native-selected machine fluid placement from exact digital source images.
+pub type PlaceFluidSource =
+    unsafe extern "C" fn(WorldRef, Pos, u32, Str, *const ContentEntityEdit, usize) -> bool;
+
+/// Adds opt-in ordinary fluid-source placement with exact digital source edits.
+#[repr(C)]
+pub struct MixedFluidTransferV4 {
+    pub base: MixedFluidTransferV3,
+    /// Place one whole supported bucket into this exact loaded world cell.
+    pub place_source:
+        unsafe extern "C" fn(WorldRef, Pos, u32, Str, *const ContentEntityEdit, usize) -> bool,
+}
+
+/// Appends released machine placement into native water containers; older
+/// operations keep their original source-only and evaporation rules.
+#[repr(C)]
+pub struct MixedFluidTransferV5 {
+    pub base: MixedFluidTransferV4,
+    pub place_machine_source: PlaceFluidSource,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(MixedFluidTransferV5, base) == 0);
+    assert!(
+        std::mem::offset_of!(MixedFluidTransferV5, place_machine_source)
+            == size_of::<MixedFluidTransferV4>()
+    );
+    assert!(std::mem::offset_of!(MixedFluidTransferV4, base) == 0);
+    assert!(
+        std::mem::offset_of!(MixedFluidTransferV4, place_source)
+            == size_of::<MixedFluidTransferV3>()
+    );
     assert!(std::mem::offset_of!(MixedFluidTransferV3, base) == 0);
     assert!(
         std::mem::offset_of!(MixedFluidTransferV3, compare_player)
@@ -6475,7 +6832,40 @@ pub struct MultiEntityCasV6 {
     ) -> bool,
 }
 
+/// Exact carried stacks and cursor in one registered managed player view.
+#[repr(C)]
+pub struct MenuPlayerEdit {
+    pub kind: u64,
+    pub inventory: u64,
+    pub cursor: StackCompare,
+    pub slots: *const PlayerSlotEdit,
+    pub slot_count: usize,
+    pub selected: u8,
+}
+
+/// Adds single-player result delivery without any world participants.
+#[repr(C)]
+pub struct MultiEntityCasV7 {
+    pub base: MultiEntityCasV6,
+    pub compare_menu_player:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const MenuPlayerEdit) -> bool,
+}
+
+/// Adds one paid catalogue result backed by block entities owned by the registered menu module.
+#[repr(C)]
+pub struct MultiEntityCasV8 {
+    pub base: MultiEntityCasV7,
+    pub compare_catalogue_menu:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const MenuCellEdit) -> bool,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(MultiEntityCasV8, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV8, compare_catalogue_menu)
+            == size_of::<MultiEntityCasV7>()
+    );
+    assert!(size_of::<MultiEntityCasV8>() == size_of::<MultiEntityCasV7>() + size_of::<usize>());
     assert!(std::mem::offset_of!(MultiEntityCasV3, base) == 0);
     assert!(
         std::mem::offset_of!(MultiEntityCasV3, compare_player_output)
@@ -6495,6 +6885,17 @@ const _: () = {
         std::mem::offset_of!(MultiEntityCasV6, compare_output) == size_of::<MultiEntityCasV5>()
     );
     assert!(size_of::<MultiEntityCasV6>() == size_of::<MultiEntityCasV5>() + size_of::<usize>());
+    assert!(std::mem::offset_of!(MultiEntityCasV7, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV7, compare_menu_player)
+            == size_of::<MultiEntityCasV6>()
+    );
+    assert!(size_of::<MultiEntityCasV7>() == size_of::<MultiEntityCasV6>() + size_of::<usize>());
+    assert!(std::mem::offset_of!(MenuPlayerEdit, cursor) == 2 * size_of::<u64>());
+    assert!(
+        std::mem::offset_of!(MenuPlayerEdit, selected)
+            == 2 * size_of::<u64>() + size_of::<StackCompare>() + 2 * size_of::<usize>()
+    );
     assert!(std::mem::offset_of!(MenuCellEdit, cursor) == 2 * size_of::<u64>());
     assert!(
         std::mem::offset_of!(MenuCellEdit, selected)
@@ -6778,6 +7179,49 @@ pub struct NonPlayerBreakContext {
 pub type NonPlayerBreakOutputFn = unsafe extern "C" fn(*const NonPlayerBreakContext) -> i32;
 
 pub const BLOCK_BREAK_OUTPUT: &str = "moddedmc:block_break_output";
+
+/// Complete only the current permitted player dig in its owning callback.
+pub const PLAYER_BREAK_SPLIT: &str = "moddedmc:player_break_split";
+
+/// One exact Survival dig may remove its clicked cell and retain connected siblings.
+#[repr(C)]
+pub struct PlayerBreakSplitV1 {
+    pub size: usize,
+    pub split: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        Pos,
+        u32,
+        *const OutputCellEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(PlayerBreakSplitV1, split) == size_of::<usize>());
+    assert!(size_of::<PlayerBreakSplitV1>() == 2 * size_of::<usize>());
+};
+
+pub const NON_PLAYER_BREAK_SPLIT: &str = "moddedmc:non_player_break_split";
+
+/// A single actual non-player destruction callback may remove its clicked cell
+/// while keeping face-connected, same-block siblings. Loot is rolled by the host.
+#[repr(C)]
+pub struct NonPlayerBreakSplitV1 {
+    pub size: usize,
+    pub split: unsafe extern "C" fn(
+        *const NonPlayerBreakContext,
+        *const OutputCellEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NonPlayerBreakSplitV1, split) == size_of::<usize>());
+    assert!(size_of::<NonPlayerBreakSplitV1>() == 2 * size_of::<usize>());
+};
 
 /// Durable removal of a group of exact custom cells with a single output batch.
 #[repr(C)]
@@ -7119,6 +7563,25 @@ pub struct StructureCellsV1 {
 }
 
 pub const BREWING: &str = "moddedmc:brewing";
+
+/// Read-only native brewing result lookup, independently negotiated from registration.
+#[repr(C)]
+pub struct BrewingV2 {
+    pub size: usize,
+    pub vanilla_result: unsafe extern "C" fn(WorldRef, Str, Str, Sink) -> bool,
+}
+
+/// Read-only lookup of explicitly registered native brewing recipes.
+pub const REGISTERED_BREWING: &str = "moddedmc:registered_brewing";
+
+/// Registry-backed brewing result lookup without vanilla or dynamic fallback.
+#[repr(C)]
+pub struct RegisteredBrewingV1 {
+    pub size: usize,
+    /// Find a registered result for exact saved input and reagent stacks. It
+    /// does not consult the stock resolver or dynamic recipes.
+    pub result: unsafe extern "C" fn(WorldRef, Str, Str, Sink) -> bool,
+}
 
 /// Registration for native brewing recipes and named effects.
 #[repr(C)]
@@ -8998,6 +9461,10 @@ fn mob_steering_v1_layout() {
     assert_eq!(MobNavigator::AmphibiousSwimmer as u8, 8);
     assert_eq!(carrier_behavior::WATER_TRAVEL, 64);
     assert_eq!(carrier_behavior::ALL & carrier_behavior::WATER_TRAVEL, 0);
+    assert_eq!(
+        carrier_behavior::ALL & carrier_behavior::NON_CONTROLLING_MOB_RIDERS,
+        0
+    );
 }
 
 pub const MOB_LIFECYCLE: &str = "moddedmc:mob_lifecycle";
@@ -9014,7 +9481,9 @@ pub mod carrier_behavior {
     pub const SLIME: u8 = 32;
     /// Fall back to `LivingEntity` water movement instead of the carrier's water-specific travel.
     pub const WATER_TRAVEL: u8 = 64;
-    pub const SUPPORTED: u8 = ALL | SLIME | WATER_TRAVEL;
+    /// A mounted mob remains an ordinary passenger and does not steer this kind.
+    pub const NON_CONTROLLING_MOB_RIDERS: u8 = 128;
+    pub const SUPPORTED: u8 = ALL | SLIME | WATER_TRAVEL | NON_CONTROLLING_MOB_RIDERS;
 }
 
 /// When used as the mob step sound, play the current block's native sound.
@@ -9162,6 +9631,9 @@ pub mod goal_phase {
     pub const START: u32 = 2;
     pub const STOP: u32 = 3;
     pub const TICK: u32 = 4;
+    /// Optional pure dormancy query for `goal_control::CHECK_DORMANT` goals when not running.
+    /// Returning `true` guarantees `CAN_START` will return `false` without touching world state.
+    pub const IS_DORMANT: u32 = 5;
 }
 
 /// What a running goal takes over and how often it ticks.
@@ -9174,6 +9646,9 @@ pub mod goal_control {
     /// Tick only on full selector updates, like a vanilla goal whose
     /// requiresUpdateEveryTick returns false. This bit takes no controls.
     pub const REDUCED_TICK: u32 = 16;
+    /// Opt in to `goal_phase::IS_DORMANT` queries during entity-island reach auditing when the
+    /// goal is not running. Only valid for shared (stateless) callbacks.
+    pub const CHECK_DORMANT: u32 = 32;
 }
 
 /// A goal phase for one mob; `key` is the mod's from its `GoalDefinition`. Runs every tick the
@@ -9307,6 +9782,10 @@ pub struct MobAiV1 {
     pub move_control_has_wanted: unsafe extern "C" fn(EntityRef) -> i32,
     /// Add a transient native climbable state on a registered mob.
     pub set_climbing: unsafe extern "C" fn(EntityRef, bool) -> bool,
+    /// Native DefaultRandomPos.getPosAway using the real mob and supplied threat center.
+    pub random_ground_away: unsafe extern "C" fn(EntityRef, i32, i32, Vec3, *mut Vec3) -> bool,
+    /// Already-loaded closed wooden door selected by this actor's existing ground route.
+    pub active_wooden_door: unsafe extern "C" fn(EntityRef, *mut Pos) -> bool,
 }
 
 #[repr(u8)]
@@ -9323,6 +9802,8 @@ pub enum MobNavigator {
     RegisteredFluidSwimmer,
     /// Swimming waypoints and amphibious paths. A destination needs non-air below it.
     AmphibiousSwimmer,
+    /// Ground pathfinding that may plan through closed wooden doors; opening remains a separate action.
+    GroundWoodenDoors,
 }
 
 /// Constraints for a native path preview or follow request.
@@ -9450,6 +9931,21 @@ pub struct CheckedSavedDataV1 {
     pub write: unsafe extern "C" fn(WorldRef, *const OutputArchiveEdit) -> bool,
     pub commit_menu: unsafe extern "C" fn(*mut c_void, *const OutputArchiveEdit) -> bool,
 }
+
+/// Optional tail: sync an unchanged owned image, never replace it.
+#[repr(C)]
+pub struct CheckedSavedDataV1Flush {
+    pub base: CheckedSavedDataV1,
+    pub flush_funded: unsafe extern "C" fn(WorldRef, u64, Str) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(CheckedSavedDataV1Flush, base) == 0);
+    assert!(
+        std::mem::offset_of!(CheckedSavedDataV1Flush, flush_funded)
+            == size_of::<CheckedSavedDataV1>()
+    );
+};
 
 #[test]
 fn checked_saved_data_v1_layout() {
@@ -10247,6 +10743,16 @@ pub const MENU_GHOST_PICKUP: u8 = 0;
 pub const MENU_GHOST_QUICK_MOVE: u8 = 1;
 /// Catalogue-only single-item request, delivered as a pickup with this button.
 pub const MENU_CATALOGUE_SINGLE: i32 = 2;
+/// Emitted only to a registered catalogue which explicitly enables modified wheel input.
+pub const MENU_CATALOGUE_WHEEL_FROM_INVENTORY: i32 = 3;
+pub const MENU_CATALOGUE_WHEEL_TO_INVENTORY: i32 = 4;
+pub const MENU_CATALOGUE_WHEEL_TO_CURSOR: i32 = 5;
+/// A current catalogue row was clicked with Control/Command and an occupied cursor.
+/// Left deposits the whole offered resource; right requests the single-resource mode.
+pub const MENU_CATALOGUE_INSERT_ENTIRE: i32 = 6;
+pub const MENU_CATALOGUE_INSERT_SINGLE: i32 = 7;
+/// Empty-cursor request to preview the selected displayed craftable resource, never to start a task.
+pub const MENU_CATALOGUE_PREVIEW: i32 = 8;
 pub const MENU_GHOST_DRAG: u8 = 2;
 
 #[repr(C)]
@@ -10365,6 +10871,28 @@ const _: () = {
     assert!(
         std::mem::offset_of!(InventoryMenuV1RouteFilter, restrict_routes)
             == std::mem::size_of::<InventoryMenuV1ResultActions>()
+    );
+};
+
+/// Rich display titles for ordinary action and managed menus. This suffix adds
+/// no slot access or action; the same open request and controls are required.
+#[repr(C)]
+pub struct InventoryMenuV1DisplayNames {
+    pub base: InventoryMenuV1RouteFilter,
+    pub open_named_actions: unsafe extern "C" fn(
+        *const InventoryMenuOpen,
+        WorldRef,
+        *const InventoryMenuControl,
+        usize,
+        Str,
+    ) -> bool,
+    pub open_named_managed: unsafe extern "C" fn(*const InventoryMenuManagedOpen, Str) -> bool,
+}
+
+const _: () = {
+    assert!(
+        std::mem::offset_of!(InventoryMenuV1DisplayNames, open_named_actions)
+            == std::mem::size_of::<InventoryMenuV1RouteFilter>()
     );
 };
 
@@ -10548,6 +11076,42 @@ const _: () = {
     assert!(offset_of!(WorldPointsV1, beacon_beam) == 2 * size_of::<usize>());
     assert!(size_of::<WorldPointsV1>() == 3 * size_of::<usize>());
     assert!(size_of::<BeaconBeamSection>() == 8);
+};
+
+/// A currently loaded position and its exact registered logical block state.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoadedBlockMatch {
+    pub pos: Pos,
+    pub state: u32,
+}
+
+/// Append-only WorldPoints 1 extension; old Consumers can still read its base.
+#[repr(C)]
+pub struct WorldPointsV1LoadedBlocks {
+    pub base: WorldPointsV1,
+    /// Exact registered state ids within a loaded spherical radius <=32.
+    /// Up to 64 distinct selectors and 4096 results. False for invalid inputs,
+    /// an unavailable world or excess results; in that case no sink is called.
+    pub match_loaded_blocks: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u32,
+        *const u32,
+        usize,
+        usize,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, LoadedBlockMatch),
+    ) -> bool,
+}
+
+const _: () = {
+    use std::mem::{offset_of, size_of};
+    assert!(offset_of!(WorldPointsV1LoadedBlocks, base) == 0);
+    assert!(
+        offset_of!(WorldPointsV1LoadedBlocks, match_loaded_blocks) == size_of::<WorldPointsV1>()
+    );
+    assert!(size_of::<LoadedBlockMatch>() == 16);
 };
 
 pub const WORLDGEN_LOOKUP: &str = "moddedmc:worldgen_lookup";
@@ -11055,6 +11619,63 @@ const _: () = {
             fill_biome_sections
         ) == std::mem::size_of::<WorldgenProceduralStructuresV1>()
     );
+};
+
+/// Opt-in native structure floors prepared from immutable, bounded pre-Features terrain.
+pub const WORLDGEN_PREPARED_FLOORS: &str = "moddedmc:worldgen_prepared_floors";
+
+/// Borrowed inputs to a read-only procedural structure floor plan.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ProceduralFloorContext {
+    pub seed: u64,
+    pub bounds: [Pos; 2],
+    pub tag: u64,
+    pub payload: Str,
+}
+
+/// Resolve absolute floor Y, or return i32::MIN to skip the whole piece.
+pub type PrepareProceduralFloorFn =
+    unsafe extern "C" fn(*mut c_void, ProceduralFloorContext) -> i32;
+
+/// Preparatory structure callbacks without the authority to write any chunk.
+#[repr(C)]
+pub struct WorldgenPreparedFloorsV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(
+        Reg,
+        Str,
+        u64,
+        FindProceduralStructureFn,
+        PlaceProceduralStructureFn,
+        PrepareProceduralFloorFn,
+    ) -> i32,
+    pub add_piece: unsafe extern "C" fn(*mut c_void, Pos, Pos, i32, i32, u16, Str) -> bool,
+    pub sample: unsafe extern "C" fn(*mut c_void, Pos, *mut StructureTerrainCell) -> bool,
+    pub ocean_floor: unsafe extern "C" fn(*mut c_void, i32, i32) -> i32,
+    pub next_int: unsafe extern "C" fn(*mut c_void, i32) -> i32,
+    pub register_raw_terrain: unsafe extern "C" fn(
+        Reg,
+        Str,
+        u64,
+        FindProceduralStructureFn,
+        PlaceProceduralStructureFn,
+    ) -> i32,
+    pub add_piece_after_raw:
+        unsafe extern "C" fn(*mut c_void, Pos, Pos, i32, i32, u16, Str, Str) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, size) == 0);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, register) == word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, add_piece) == 2 * word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, sample) == 3 * word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, ocean_floor) == 4 * word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, next_int) == 5 * word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, register_raw_terrain) == 6 * word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, add_piece_after_raw) == 7 * word);
+    assert!(size_of::<WorldgenPreparedFloorsV1>() == 8 * word);
 };
 
 /// Seeded chests in local coordinates of newly generated structure pieces.
@@ -11818,6 +12439,10 @@ pub struct EquipmentV1 {
     /// Ordinary native equipment checks still apply. No profile means no player.
     pub on_player_equipment_admission:
         unsafe extern "C" fn(Reg, Str, PlayerEquipmentAdmissionFn) -> i32,
+    /// Read a live player's or mob's real nonempty equipped stack as canonical NBT.
+    pub living_slot_stack: unsafe extern "C" fn(EntityRef, i32, Sink) -> bool,
+    /// Apply native durability only to the same four-slot armor stack the caller observed.
+    pub wear_armor_slot: unsafe extern "C" fn(EntityRef, i32, Str, u32) -> bool,
 }
 
 /// Borrowed profile name, UUID, exact stack NBT and stable equipment slot index.
@@ -12015,6 +12640,30 @@ const _: () = {
     assert!(std::mem::size_of::<NativeScreenSearchV1>() == 2 * word);
 };
 
+/// The V1 search field is unchanged; V2 may additionally enable physical wheel input on this catalogue.
+#[repr(C)]
+pub struct NativeScreenSearchV2 {
+    pub v1: NativeScreenSearchV1,
+    pub register_catalogue_wheel: unsafe extern "C" fn(Reg, u64) -> i32,
+    pub enable_catalogue_wheel: unsafe extern "C" fn(PlayerRef, u64, u64) -> bool,
+}
+
+/// V3 can enroll the current view's actual result rows for carried-item insertion.
+#[repr(C)]
+pub struct NativeScreenSearchV3 {
+    pub v2: NativeScreenSearchV2,
+    pub register_catalogue_insert: unsafe extern "C" fn(Reg, u64) -> i32,
+    pub enable_catalogue_insert: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+}
+
+/// V4 enrolls a subset of the existing physical result rows for a read-only crafting preview.
+#[repr(C)]
+pub struct NativeScreenSearchV4 {
+    pub v3: NativeScreenSearchV3,
+    pub register_catalogue_preview: unsafe extern "C" fn(Reg, u64) -> i32,
+    pub enable_catalogue_preview: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+}
+
 pub const NATIVE_SCREEN_TEXT: &str = "moddedmc:native_screen_text";
 pub type NativeScreenTextFn = unsafe extern "C" fn(WorldRef, Str, Str);
 
@@ -12024,6 +12673,18 @@ pub struct NativeScreenTextV1 {
     pub size: usize,
     /// Attach one text input to an existing managed presentation token.
     pub attach: unsafe extern "C" fn(PlayerRef, u64, u64, u64, Str, NativeScreenTextFn) -> bool,
+}
+
+/// Recalculate only the displayed draft; returning true acknowledges the edit.
+pub type NativeScreenPreviewFn = unsafe extern "C" fn(WorldRef, Str, Str) -> bool;
+
+/// The v1 explicit submit and optional acknowledged, read-only live draft on the same screen.
+#[repr(C)]
+pub struct NativeScreenTextV2 {
+    pub v1: NativeScreenTextV1,
+    pub preview_available: unsafe extern "C" fn(PlayerRef) -> bool,
+    pub attach_preview:
+        unsafe extern "C" fn(PlayerRef, u64, u64, u64, Str, u8, NativeScreenPreviewFn) -> bool,
 }
 
 pub const NATIVE_SCREEN: &str = "moddedmc:native_screen";
@@ -12113,6 +12774,29 @@ pub struct NativeScreenV2 {
         *const NativeScreenTexture,
     ) -> u64,
 }
+
+/// Screen-local diagram. Each root uses zero as parent; child indices are
+/// one-based references to a preceding node. Counts are display only.
+#[repr(C)]
+pub struct ScreenTreeNode {
+    pub parent: u16,
+    pub stack: Str,
+    pub needed: u64,
+    pub available: u64,
+    pub to_craft: u64,
+    pub missing: u64,
+}
+
+/// Optional read-only tree attachment to an existing managed presentation.
+/// Empty clears the graph. It has no input, inventory or action callback.
+#[repr(C)]
+pub struct NativeScreenV3 {
+    pub v2: NativeScreenV2,
+    pub tree_available: unsafe extern "C" fn(PlayerRef) -> bool,
+    pub tree: unsafe extern "C" fn(PlayerRef, u64, u64, u64, *const ScreenTreeNode, usize) -> bool,
+}
+
+pub const MAX_SCREEN_TREE_NODES: usize = 2048;
 
 pub const CLIENT_PRESENTATION: &str = "moddedmc:client_presentation";
 

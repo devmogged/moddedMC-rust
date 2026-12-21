@@ -213,12 +213,28 @@ impl Stationary {
             return;
         }
 
-        if break_and_drop(world, target, [0.0; 3]) && saw {
-            saw::cut_tree(world, target, facing, &block);
-        }
+        finish_stationary_break(world, target, &block, saw, facing);
         self.overlay.clear(world);
         self.progress = 0;
         self.next_tick = IDLE;
+    }
+}
+
+fn finish_stationary_break(world: World<'_>, target: Pos, block: &str, saw: bool, facing: u8) {
+    if !saw && !block.starts_with("minecraft:") {
+        let Some(properties) = world.block_movement_properties(target) else {
+            // Do not roll or destroy a target that is no longer loaded.
+            return;
+        };
+        if properties.has_block_entity {
+            // The owning block may return its inventory inside the drop.
+            world.destroy(target, true);
+            return;
+        }
+    }
+    // Vanilla and ordinary mod blocks retain centered, zero-velocity hopper drops.
+    if break_and_drop(world, target, [0.0; 3]) && saw {
+        saw::cut_tree(world, target, facing, block);
     }
 }
 
@@ -322,7 +338,18 @@ impl BreakProgress {
 pub enum Tick {
     Travel,
     Stalled,
-    Broke(Vec<(Pos, Vec<Vec<u8>>)>),
+    Broke {
+        drops: Vec<(Pos, Vec<Vec<u8>>)>,
+        settling: bool,
+    },
+}
+
+/// An NBT compound, not a tuple: a list cannot mix the target list and a byte.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct ColumnSettle {
+    last_pos: [i32; 3],
+    waiting_ticks: u8,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -340,6 +367,8 @@ pub struct BlockBreakingMovementBehaviour {
     last_pos: Option<[i32; 3]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     breaking_pos: Option<[i32; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    settling_column: Option<ColumnSettle>,
     speed: f32,
     breaker: BreakProgress,
 }
@@ -367,6 +396,7 @@ impl BlockBreakingMovementBehaviour {
     fn cancel_break(&mut self, world: World<'_>) {
         self.clear_overlay(world);
         self.breaking_pos = None;
+        self.settling_column = None;
         self.breaker = BreakProgress::default();
     }
 
@@ -379,6 +409,7 @@ impl BlockBreakingMovementBehaviour {
             moving: false,
             last_pos: None,
             breaking_pos: None,
+            settling_column: None,
             speed: 0.0,
             breaker: BreakProgress::default(),
         }
@@ -430,6 +461,24 @@ impl BlockBreakingMovementBehaviour {
         }
 
         self.moving = true;
+        if let Some(mut column) = self.settling_column {
+            if column.waiting_ticks > 1 {
+                column.waiting_ticks -= 1;
+                self.settling_column = Some(column);
+                return Tick::Stalled;
+            }
+            self.settling_column = None;
+            let aim = block_pos(column.last_pos);
+            let can_resume = self.breakable(world, aim).is_some();
+            if self.plough {
+                plough::visit(world, aim, motion, speed);
+            }
+            if can_resume {
+                self.breaking_pos = Some(column.last_pos);
+                self.speed = block_breaking_speed(speed);
+                return Tick::Stalled;
+            }
+        }
         let grid = after.map(|n| n.floor() as i32);
         if self.saw {
             let center = next.to_world(self.local.map(|n| f64::from(n) + 0.5));
@@ -461,24 +510,92 @@ impl BlockBreakingMovementBehaviour {
             return Tick::Stalled;
         }
         self.breaking_pos = None;
-        let snow = if self.plough && block == "minecraft:snow" {
-            plough::snow_drops(world, target)
+        // BlockBreakingMovementBehaviour.tickBreaker (Create 6.0.10)
+        // finishes the overlay at the aim but breaks the topmost FallingBlock.
+        // The subclass callback takes the old aim and the selected block's state.
+        let (broken_pos, broken_block) = falling_column_target(world, target, block);
+        // The Saw overrides onBlockBroken without calling the superclass.
+        // Drill and Plough keep the original aim and revisit it after settling.
+        let settling = !self.saw && falling_block(&broken_block);
+        let snow = if self.plough && broken_block == "minecraft:snow" {
+            plough::snow_drops(world, broken_pos)
         } else {
             Vec::new()
         };
-        let Some(mut drops) = destroy_and_drops(world, target) else {
+        let Some(mut drops) = destroy_and_drops(world, broken_pos) else {
             return Tick::Travel;
         };
+        if settling {
+            self.settling_column = Some(ColumnSettle {
+                last_pos: [target.x, target.y, target.z],
+                waiting_ticks: 10,
+            });
+        }
         drops.extend(snow);
-        let mut broken = vec![(target, drops)];
-        if self.saw && !saw::is_leaf(&block) {
+        let mut broken = vec![(broken_pos, drops)];
+        if self.saw && !saw::is_leaf(&broken_block) {
             broken.extend(
-                saw::tree_positions(world, target, &block)
+                saw::tree_positions(world, target, &broken_block)
                     .filter_map(|pos| Some((pos, destroy_and_drops(world, pos)?))),
             );
         }
-        Tick::Broke(broken)
+        Tick::Broke {
+            drops: broken,
+            settling,
+        }
     }
+}
+
+fn falling_column_target(world: World<'_>, target: Pos, initial: String) -> (Pos, String) {
+    let (mut top, mut block) = (target, initial);
+    for _ in 0..384 {
+        let Some(y) = top.y.checked_add(1) else { break };
+        let above = Pos { y, ..top };
+        let Some((_, id)) =
+            moving_breakable(world, above, false).filter(|(_, id)| falling_block(id))
+        else {
+            break;
+        };
+        top = above;
+        block = id;
+    }
+    (top, block)
+}
+
+// Stock 26.3's vanilla FallingBlock family plus exact authored add-on descendants.
+// brushable suspicious blocks do not inherit FallingBlock in Create's source.
+fn falling_block(id: &str) -> bool {
+    let Some(path) = id.strip_prefix("minecraft:") else {
+        // Native gravity also includes non-FallingBlock behavior, such as
+        // Alex's Guano Layer. Ported packs explicitly name Java descendants.
+        return TAGS
+            .get()
+            .is_some_and(|tags| tags.contains("block", "moddedmc:java_falling_blocks", id));
+    };
+    matches!(
+        path,
+        "sand" | "red_sand" | "gravel" | "anvil" | "chipped_anvil" | "damaged_anvil" | "dragon_egg"
+    ) || path.strip_suffix("_concrete_powder").is_some_and(|color| {
+        matches!(
+            color,
+            "white"
+                | "orange"
+                | "magenta"
+                | "light_blue"
+                | "yellow"
+                | "lime"
+                | "pink"
+                | "gray"
+                | "light_gray"
+                | "cyan"
+                | "purple"
+                | "blue"
+                | "brown"
+                | "green"
+                | "red"
+                | "black"
+        )
+    })
 }
 
 fn block_breaking_speed(speed: f64) -> f32 {
@@ -488,4 +605,23 @@ fn block_breaking_speed(speed: f64) -> f32 {
         (speed * 1000.0 + 100.0) as i32 / 100 * 100
     };
     (animation_speed as f32 / 500.0).clamp(1.0 / 128.0, 16.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mounted_drill_saves_the_remaining_column_wait_and_aim() {
+        let mut drill = BlockBreakingMovementBehaviour::new([1, 1, 0], 5, false);
+        drill.settling_column = Some(ColumnSettle {
+            last_pos: [2583, 102, 2580],
+            waiting_ticks: 8,
+        });
+        let image = fastnbt::to_bytes(&drill).expect("mounted drill must save while settling");
+        let restored: BlockBreakingMovementBehaviour = fastnbt::from_bytes(&image).unwrap();
+        let column = restored.settling_column.unwrap();
+        assert_eq!(column.last_pos, [2583, 102, 2580]);
+        assert_eq!(column.waiting_ticks, 8);
+    }
 }

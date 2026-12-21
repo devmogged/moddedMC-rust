@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 import sys
 import tempfile
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 
 PREFIX = "assets/smallships/"
@@ -117,7 +117,10 @@ def stage(jar: Path, output: Path, item_art=False, rigs_source=None):
     try:
         with ZipFile(temporary, "w", compression=ZIP_DEFLATED) as target:
             for name, data in sorted(files.items()):
-                target.writestr(name, data)
+                # Keep staging bytes stable when the same pinned assets are processed later.
+                entry = ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+                entry.create_system = 3  # Use the same Unix header on every build platform.
+                target.writestr(entry, data, compress_type=ZIP_DEFLATED)
         os.replace(temporary, output)
     finally:
         if os.path.exists(temporary):

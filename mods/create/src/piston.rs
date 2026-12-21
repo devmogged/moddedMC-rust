@@ -652,7 +652,8 @@ pub struct MechanicalPiston {
 }
 
 impl MechanicalPiston {
-    pub(crate) fn clear_displays(&mut self, world: World<'_>) {
+    pub(crate) fn clear_displays(&mut self, world: World<'_>, base: Pos) {
+        crate::mounted_contacts::clear_owner(world, crate::mounted_contacts::Owner::Piston(base));
         if let Some(blocks) = self.mounted_blocks() {
             blocks.clear_break_progress(world);
         }
@@ -747,6 +748,7 @@ impl MechanicalPiston {
             return false;
         };
         let transform = StructureTransform {
+            incline: None,
             anchor: piston.at(base, current),
             axis: 0,
             angle: 0.0,
@@ -771,7 +773,7 @@ impl MechanicalPiston {
                 flags: content::UPDATE_ALL,
             }]);
         }
-        self.clear_displays(world);
+        self.clear_displays(world, base);
         self.data = PistonData::default();
         true
     }
@@ -849,6 +851,12 @@ impl MechanicalPiston {
             translation(before),
             translation(self.data.offset),
         );
+        let contacts_changed = contraption.blocks.tick_moving_contacts(
+            world,
+            crate::mounted_contacts::Owner::Piston(base),
+            collider::Frame::translated(base, translation(self.data.offset)),
+            stalled || collision,
+        );
         if !stalled
             && (collision || next == 0.0 || next == end)
             && self.disassemble(world, checks, base, piston, false)
@@ -861,6 +869,7 @@ impl MechanicalPiston {
                 world,
                 &contraption.blocks,
                 StructureTransform {
+                    incline: None,
                     anchor: base,
                     axis: 0,
                     angle: 0.0,
@@ -868,7 +877,7 @@ impl MechanicalPiston {
                 FACES[usize::from(piston.facing)].map(|axis| axis as f32 * self.data.offset),
             );
         }
-        speed != 0.0 || used || storage_changed
+        speed != 0.0 || used || storage_changed || contacts_changed
     }
 }
 
@@ -960,7 +969,7 @@ fn apply_slime(block: PistonBlock, context: &mut UseBlock<'_>, held: &[u8]) -> B
 pub fn tick(world: World<'_>, checks: &BlockMovementChecks, kinetics: &mut Kinetics) {
     for (pos, block, mut piston) in kinetics.dropped_pistons.drain(..) {
         if !piston.disassemble(world, checks, pos, block, true) {
-            piston.clear_displays(world);
+            piston.clear_displays(world, pos);
             if let Some(contraption) = piston.data.contraption {
                 contraption
                     .blocks

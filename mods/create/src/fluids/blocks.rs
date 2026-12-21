@@ -175,18 +175,21 @@ fn pipe_rows() -> Vec<RegisteredState> {
         .collect()
 }
 
-fn encased_rows() -> Vec<RegisteredState> {
-    (0..64u8)
+fn encased_rows() -> Result<Vec<RegisteredState>, RegistrationError> {
+    // Without the operator's local jar the host uses this vanilla fallback.
+    let model = crate::release_models::local_multipart_model(ENCASED_PIPE)
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    Ok((0..64u8)
         .map(|mask| RegisteredState {
             properties: PipeState::from_mask(mask, false).properties(false),
             physical: "minecraft:copper_block".into(),
-            model: format!("create:block/encased_fluid_pipe/body/{mask:02x}"),
+            model: model.into(),
             x: 0,
             y: 0,
             orientation: IDENTITY,
             shape: Vec::new(),
         })
-        .collect()
+        .collect())
 }
 
 fn glass_rows() -> Vec<RegisteredState> {
@@ -261,8 +264,9 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         ENCASED_PIPE,
         "Encased Fluid Pipe",
         "create:item/fluid_pipe",
-        &encased_rows(),
+        &encased_rows()?,
     )?;
+    crate::release_models::register_local_multipart(content, registry)?;
     register_block(
         content,
         registry,

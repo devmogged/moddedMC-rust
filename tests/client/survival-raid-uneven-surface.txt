@@ -1,0 +1,53 @@
+# Observe the real first wave on the outer terrace, above the occupied Survival village.
+seed 12345
+area 3 -61 3 8 -57 8
+properties difficulty=hard
+properties gamemode=survival
+properties save-player-data=true
+properties simulation-distance=5
+properties view-distance=6
+world-file ../fixtures/survival-raid-flat-world/pack.mcmeta datapacks/raid-flat-world/pack.mcmeta
+world-file ../fixtures/survival-raid-flat-world/data/minecraft/dimension/overworld.json datapacks/raid-flat-world/data/minecraft/dimension/overworld.json
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set 10000
+cmd forceload add -104 -104 119 119
+client join
+client wait_resource_pack {"required":false}
+cmd tp TestClient 5.5 -60 5.5 180 0
+client-step 40 wait_chunks
+cmd execute if block 5 -61 4 minecraft:grass_block
+expect Test passed
+cmd effect give TestClient minecraft:resistance infinite 4 true
+# The headless regression places the bed through a real inventory action.
+# Provision the bed here so client input latency cannot mask a raid
+# persistence or HUD defect before the raid has even started.
+# Pumpkin's bed placed callback creates the head from the foot.
+cmd setblock 5 -60 4 minecraft:red_bed[facing=north,part=foot]
+cmd execute if block 5 -60 4 minecraft:red_bed[facing=north,part=foot] if block 5 -60 3 minecraft:red_bed[facing=north,part=head]
+expect Test passed
+cmd summon minecraft:villager 5.5 -60 6.5 {Tags:["raid_villager"],PersistenceRequired:1b,Invulnerable:1b}
+tick 100
+cmd execute if entity @e[type=minecraft:villager,tag=raid_villager,nbt={Brain:{memories:{"minecraft:home":{}}}}]
+expect Test passed
+cmd tp TestClient 5.5 -60 8.5 180 0
+client wait_position {"pos":[5.5,-60,8.5]}
+# The headless regression drinks an ominous bottle; inject the resulting Bad
+# Omen here to isolate graphical raid presentation and the restart boundary.
+cmd effect give TestClient minecraft:bad_omen 90 0 true
+tick 20
+cmd execute if entity @a[name=TestClient,nbt={active_effects:[{id:"minecraft:raid_omen"}]}]
+expect Test passed
+cmd fill -104 -54 -104 7 -54 119 minecraft:stone
+expect Successfully filled 25088
+cmd fill 8 -54 -104 119 -54 119 minecraft:stone
+expect Successfully filled 25088
+tick 900
+cmd execute if entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:1},x=-104,y=-53,z=-104,dx=223,dy=3,dz=223] unless entity @e[nbt={RaidId:1,Wave:1},x=-104,y=-64,z=-104,dx=223,dy=10,dz=223]
+expect Test passed
+cmd execute at @e[type=minecraft:pillager,nbt={RaidId:1,Wave:1},limit=1] run tp TestClient ~ ~ ~5 facing entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:1},limit=1,sort=nearest] eyes
+client-step 40 wait_chunks
+client screenshot {"name":"raid-wave-above-village"}
+client assert_no_render_errors
+stop

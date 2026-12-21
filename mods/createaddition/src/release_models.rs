@@ -25,3 +25,58 @@ pub(crate) fn model(id: &str, properties: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
+
+#[rustfmt::skip]
+pub(crate) fn pose(id: &str, properties: &str) -> Option<(&'static str, i16, i16)> {
+    let (table, palette): (u16, &[&'static str]) = match id {
+        "createaddition:alternator" => (0, &["createaddition:block/alternator/block"]),
+        "createaddition:electric_motor" => (0, &["createaddition:block/electric_motor/block"]),
+        _ => return None,
+    };
+    let (index, x, y) = match (table, properties) {
+        (0, "facing=down") => (0, 270, 90),
+        (0, "facing=east") => (0, 0, 270),
+        (0, "facing=north") => (0, 0, 180),
+        (0, "facing=south") => (0, 0, 0),
+        (0, "facing=up") => (0, 90, 90),
+        (0, "facing=west") => (0, 0, 90),
+        _ => return None,
+    };
+    Some((*palette.get(index)?, x, y))
+}
+
+pub(crate) fn local_multipart_model(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "createaddition:connector" => "minecraft:block/andesite",
+        "createaddition:large_connector" => "minecraft:block/andesite",
+        "createaddition:small_light_connector" => "minecraft:block/andesite",
+        _ => return None,
+    })
+}
+
+pub(crate) fn register_local_multipart(
+    content: moddedmc_api::content::Content,
+    registry: &mut moddedmc_api::Registry<'_>,
+) -> Result<(), moddedmc_api::RegistrationError> {
+    content.set_multipart_model(registry, "createaddition:connector")?;
+    content.set_multipart_model(registry, "createaddition:large_connector")?;
+    content.set_multipart_model(registry, "createaddition:small_light_connector")?;
+    Ok(())
+}
+
+pub(crate) mod bites_domain {
+    pub(crate) const VALUES: [u8; 7] = [0, 1, 2, 3, 4, 5, 6];
+
+    pub(crate) const fn property(value: u8) -> Option<&'static str> {
+        Some(match value {
+            0 => "bites=0",
+            1 => "bites=1",
+            2 => "bites=2",
+            3 => "bites=3",
+            4 => "bites=4",
+            5 => "bites=5",
+            6 => "bites=6",
+            _ => return None,
+        })
+    }
+}

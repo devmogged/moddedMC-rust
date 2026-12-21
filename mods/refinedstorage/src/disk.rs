@@ -732,11 +732,19 @@ pub fn prepare_update<T>(
 ) -> Option<(EntitySnapshot, Vec<u8>, T)> {
     let snapshot = world.entity_snapshot(pos)?;
     let mut root: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
-    let mut drive = Drive::decode(&root)?;
-    let output = apply(&mut drive)?;
-    drive.encode(&mut root)?;
+    let output = edit_drive(&mut root, apply)?;
     let encoded = fastnbt::to_bytes(&root).ok()?;
     Some((snapshot, encoded, output))
+}
+
+pub fn edit_drive<T>(
+    root: &mut Compound,
+    apply: impl FnOnce(&mut Drive) -> Option<T>,
+) -> Option<T> {
+    let mut drive = Drive::decode(root)?;
+    let result = apply(&mut drive)?;
+    drive.encode(root)?;
+    Some(result)
 }
 
 /// A disk item's private NBT carries its contents when moved between drives.
@@ -837,16 +845,118 @@ pub(crate) fn decode_block(root: &Compound, tier: Tier) -> Option<Disk> {
     (disk.tier == tier).then_some(disk)
 }
 
-pub fn update_block<T>(
-    world: World<'_>,
-    site: Pos,
-    tier: Tier,
-    apply: impl FnOnce(&mut Disk) -> Option<T>,
-) -> Option<T> {
-    let (snapshot, encoded, result) = prepare_block(world, site, tier, apply)?;
-    world
-        .compare_entity(site, &snapshot, &encoded)
-        .then_some(result)
+/// Original StorageBlockLootItemFunction transfers this cell, not the network or block position.
+/// For the inline port, let the host attach only the exact saved cell to its matching block item.
+fn block_drop_stack(
+    api: crate::Runtime,
+    block: &str,
+    plain: &[u8],
+    saved: &[u8],
+) -> Option<Vec<u8>> {
+    let tier = Tier::from_block(block)?;
+    let fields: Compound = fastnbt::from_bytes(saved).ok()?;
+    if !matches!(fields.get("id"), Some(Value::String(id)) if id == block) {
+        return None;
+    }
+    let Some(record) = fields.get(STORAGE_BLOCK_KEY) else {
+        return Some(plain.to_vec());
+    };
+    decode_block(&fields, tier)?;
+    // Keep the serialized history exactly: mining must not shorten or regenerate it.
+    let clean = Compound::from([
+        ("id".into(), Value::String(block.to_owned())),
+        (STORAGE_BLOCK_KEY.into(), record.clone()),
+    ]);
+    api.stacks
+        .portable_block_entity(plain, &fastnbt::to_bytes(&clean).ok()?)
+}
+
+pub(crate) fn loot(ctx: moddedmc_api::content::NativeBlockDrop<'_>) -> Option<Vec<Vec<u8>>> {
+    let api = *crate::RUNTIME.get()?;
+    let (block, _) = crate::blocks::kind(api.content, ctx.state)?;
+    if block.role != crate::Role::Storage {
+        return crate::interface::drops(ctx);
+    }
+    let item = Stack::parse(ctx.stack)?;
+    if item.id != block.id || item.count != 1 {
+        return None;
+    }
+    Some(vec![block_drop_stack(
+        api,
+        block.id,
+        ctx.stack,
+        ctx.block_entity?,
+    )?])
+}
+
+pub(crate) fn can_mine(api: crate::Runtime, world: World<'_>, pos: Pos, state: u32) -> bool {
+    let Some((block, _)) = crate::blocks::kind(api.content, state) else {
+        return false;
+    };
+    if block.role != crate::Role::Storage {
+        return true;
+    }
+    let Some(saved) = world
+        .entity_snapshot(pos)
+        .filter(|snap| snap.state == state)
+    else {
+        return false;
+    };
+    let Some(stack) = Stack::of(block.id) else {
+        return false;
+    };
+    block_drop_stack(api, block.id, &stack.raw, &saved.nbt).is_some()
+}
+
+const PORTABLE: &str = "pumpkin:portable_block_entity";
+
+/// Retier just the cell on a paid physical block; source-only data is not allowed onto the
+/// new device. Host placement checks item/entity agreement and restores the cell atomically.
+pub(crate) fn upgraded_block(
+    source: &[u8],
+    base: &str,
+    target: &Stack,
+    stacks: moddedmc_api::stacks::ItemStacks,
+) -> Option<Vec<u8>> {
+    let old = Tier::from_block(base)?;
+    let new = Tier::from_block(&target.id)?;
+    if old.fluid() != new.fluid() || old.capacity() >= new.capacity() {
+        return None;
+    }
+    let fields: Compound = fastnbt::from_bytes(source).ok()?;
+    if !matches!(fields.get("id"), Some(Value::String(id)) if id == base) {
+        return None;
+    }
+    let Some(Value::Compound(components)) = fields.get("components") else {
+        return Some(target.raw.clone());
+    };
+    let Some(Value::Compound(custom)) = components.get("minecraft:custom_data") else {
+        return Some(target.raw.clone());
+    };
+    let Some(portable) = custom.get(PORTABLE) else {
+        return Some(target.raw.clone());
+    };
+    if fields.get("count") != Some(&Value::Int(1)) {
+        return None;
+    }
+    let Value::Compound(saved) = portable else {
+        return None;
+    };
+    if !matches!(saved.get("id"), Some(Value::String(id)) if id == base) {
+        return None;
+    }
+    let mut cell = decode_block(saved, old)?;
+    cell.tier = new;
+    if !cell.validate() {
+        return None;
+    }
+    let mut out = Compound::from([("id".into(), Value::String(target.id.clone()))]);
+    if let Some(Value::Compound(record)) = saved.get(STORAGE_BLOCK_KEY) {
+        let mut record = record.clone();
+        record.insert("tier".into(), Value::String(new.name().into()));
+        out.insert(STORAGE_BLOCK_KEY.into(), Value::Compound(record));
+    }
+    stacks.portable_block_entity(&target.raw, &fastnbt::to_bytes(&out).ok()?)
 }
 
 pub fn prepare_block<T>(
@@ -857,11 +967,20 @@ pub fn prepare_block<T>(
 ) -> Option<(EntitySnapshot, Vec<u8>, T)> {
     let snapshot = world.entity_snapshot(site)?;
     let mut root: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
-    let mut disk = decode_block(&root, tier)?;
-    let result = apply(&mut disk)?;
-    root.insert(STORAGE_BLOCK_KEY.into(), Value::Compound(disk.encode()?));
+    let result = edit_block(&mut root, tier, apply)?;
     let encoded = fastnbt::to_bytes(&root).ok()?;
     Some((snapshot, encoded, result))
+}
+
+pub fn edit_block<T>(
+    root: &mut Compound,
+    tier: Tier,
+    apply: impl FnOnce(&mut Disk) -> Option<T>,
+) -> Option<T> {
+    let mut disk = decode_block(root, tier)?;
+    let result = apply(&mut disk)?;
+    root.insert(STORAGE_BLOCK_KEY.into(), Value::Compound(disk.encode()?));
+    Some(result)
 }
 
 #[cfg(test)]

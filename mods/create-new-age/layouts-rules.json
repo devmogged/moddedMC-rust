@@ -1,0 +1,35 @@
+{
+  "machine_ports": {
+    "FUEL": {
+      "registration": [
+        "org/antarcticgardens/cna/neoforge/content/nuclear/reactor/fuelacceptor/NeoForgeReactorFuelAcceptorBlockEntity",
+        "org/antarcticgardens/cna/CNABlockEntityTypes",
+        "REACTOR_FUEL_ACCEPTOR"
+      ],
+      "wrapper": "org/antarcticgardens/cna/neoforge/content/nuclear/reactor/fuelacceptor/NeoForgeReactorFuelAcceptorBlockEntity$FuelAcceptorInventoryHandler",
+      "banks": [
+        "FUEL_SLOTS"
+      ],
+      "item_tag_enum": "org/antarcticgardens/cna/CNATags$Item"
+    }
+  },
+  "scroll_boards": {
+    "MOTOR_SCROLL": {
+      "owner": "org/antarcticgardens/cna/content/motor/MotorBlockEntity",
+      "field": "speedBehavior",
+      "behaviour": "org/antarcticgardens/cna/content/motor/MotorScrollValueBehaviour",
+      "limit": "owner",
+      "title": "kinetics.creative_motor.rotation_speed"
+    }
+  },
+  "constructor_widths": {
+    "FUEL_SLOTS": {
+      "field": [
+        "org/antarcticgardens/cna/content/nuclear/reactor/fuelacceptor/ReactorFuelAcceptorBlockEntity",
+        "container"
+      ],
+      "kind": "forwarded_container",
+      "delegate": "org/antarcticgardens/cna/content/nuclear/reactor/fuelacceptor/ReactorFuelAcceptorBlockEntity$FuelAcceptorContainer"
+    }
+  }
+}

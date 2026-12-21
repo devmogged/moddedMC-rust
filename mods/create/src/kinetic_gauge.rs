@@ -222,6 +222,9 @@ pub(crate) fn speed_level(speed: f32) -> usize {
 }
 
 fn stress_dial(be: &Be) -> (f32, Option<i32>) {
+    if !crate::server_settings::stress_enabled() {
+        return (0.0, None);
+    }
     if be.overstressed {
         return (MAX_DIAL, Some(0xff0000));
     }

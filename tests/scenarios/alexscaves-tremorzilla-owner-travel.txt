@@ -1,0 +1,99 @@
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 -16 47 47
+await-cmd 45 ^Test passed$ && execute if loaded 18 150 10
+cmd fill 3 149 -8 34 149 25 minecraft:smooth_stone
+cmd fill 3 150 -8 34 162 25 minecraft:air
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 12.5 150 0.5 0 0
+await 10 \[bot\] teleported to .*12\.5.*150\.0.*0\.5
+cmd summon alexscaves:tremorzilla 15.5 150 0.5 {PersistenceRequired:1b,Tags:["steering_tremor"],"moddedmc:PetOwner":[I;-1261719165,-973326754,-1588483595,1320720137],"moddedmc:PetSitting":1b}
+bot expect entity-within 8 minecraft:ravager near 15.5 150 0.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+wait 0.5
+bot expect riding minecraft:ravager
+await 8 \[bot\] expect riding ok minecraft:ravager
+bot look 0 0
+bot input forward
+wait 2.0
+bot input none
+await-cmd 5 entity data: .* && data get entity @e[tag=steering_tremor,limit=1] Pos
+await-cmd 8 entity data: (?:[3-9]|[1-3][0-9])(?:\.\d+)?d$ && data get entity @e[tag=steering_tremor,limit=1] Pos[2]
+cmd tp @e[tag=steering_tremor,limit=1] 15.5 150 10.5
+wait 0.4
+bot expect riding minecraft:ravager
+await 8 \[bot\] expect riding ok minecraft:ravager
+bot look 0 0
+bot input back
+wait 1.8
+bot input none
+await-cmd 8 entity data: (?:-?[0-7])(?:\.\d+)?d$ && data get entity @e[tag=steering_tremor,limit=1] Pos[2]
+# Lateral owner input moves the same body on ground, without a fake position edit.
+cmd tp @e[tag=steering_tremor,limit=1] 15.5 150 6.5
+wait 0.45
+bot look 0 0
+bot input left
+wait 1.6
+bot input none
+await-cmd 7 entity data: (?:1[8-9]|2[0-9])(?:\.\d+)?d$ && data get entity @e[tag=steering_tremor,limit=1] Pos[0]
+# The existing native mover collides with real terrain; it is not a teleport.
+cmd fill 7 150 15 24 162 15 minecraft:smooth_stone
+cmd tp @e[tag=steering_tremor,limit=1] 15.5 150 3.5
+wait 0.45
+bot look 0 0
+bot input forward
+wait 2.2
+bot input none
+await-cmd 7 entity data: (?:[7-9]|1[0-3])(?:\.\d+)?d$ && data get entity @e[tag=steering_tremor,limit=1] Pos[2]
+cmd fill 5 144 -4 31 144 20 minecraft:smooth_stone
+cmd fill 5 145 -4 31 156 20 minecraft:water
+cmd tp @e[tag=steering_tremor,limit=1] 15.5 148 8.5
+wait 0.35
+bot look 0 -65
+wait 2.4
+await-cmd 8 entity data: 1(?:5[0-9]|6[0-4])(?:\.\d+)?d$ && data get entity @e[tag=steering_tremor,limit=1] Pos[1]
+cmd tp @e[tag=steering_tremor,limit=1] 15.5 149 8.5
+bot look 0 65
+wait 2.1
+await-cmd 8 entity data: 14[4-7](?:\.\d+)?d$ && data get entity @e[tag=steering_tremor,limit=1] Pos[1]
+bot expect riding minecraft:ravager
+await 8 \[bot\] expect riding ok minecraft:ravager
+# Release the real rider, save its owner and return to the same mounted input
+# path on a higher dry deck after a genuine cold server restart.
+bot input sneak
+wait 0.45
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+bot input none
+cmd fill 4 166 -6 27 166 24 minecraft:smooth_stone
+cmd tp @e[tag=steering_tremor,limit=1] 15.5 167 0.5
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 12.5 167 0.5
+await 10 \[bot\] teleported to .*12\.5.*167\.0.*0\.5
+bot expect entity-within 8 minecraft:ravager near 15.5 167 0.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
+bot use-entity minecraft:ravager 15.5 167 0.5 main
+wait 0.5
+bot expect riding minecraft:ravager
+await 8 \[bot\] expect riding ok minecraft:ravager
+bot look 0 0
+bot input forward
+wait 1.6
+bot input none
+await-cmd 8 entity data: (?:[3-9]|[1-2][0-9])(?:\.\d+)?d$ && data get entity @e[tag=steering_tremor,limit=1] Pos[2]
+bot quit
+stop

@@ -23,13 +23,13 @@ fn dot(left: [f64; 3], right: [f64; 3]) -> f64 {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Rotation {
+struct AxisTurn {
     axis: usize,
     sin: f64,
     cos: f64,
 }
 
-impl Rotation {
+impl AxisTurn {
     const IDENTITY: Self = Self {
         axis: 1,
         sin: 0.0,
@@ -60,6 +60,50 @@ impl Rotation {
         position[v] = first * self.sin + second * self.cos;
         position
     }
+}
+
+/// Keep the common single-axis bearing/cart path; only an inclined carriage
+/// composes a local pitch and a world heading. The inverse reverses both turns.
+#[derive(Clone, Copy, Debug)]
+enum Rotation {
+    Single(AxisTurn),
+    Pair(AxisTurn, AxisTurn),
+}
+
+impl Rotation {
+    const IDENTITY: Self = Self::Single(AxisTurn::IDENTITY);
+
+    fn new(axis: u8, angle: f32) -> Self {
+        Self::Single(AxisTurn::new(axis, angle))
+    }
+
+    fn before_yaw(axis: u8, angle: f32, yaw: f32) -> Self {
+        if angle == 0.0 {
+            return Self::new(1, yaw);
+        }
+        if yaw == 0.0 {
+            return Self::new(axis, angle);
+        }
+        Self::Pair(AxisTurn::new(axis, angle), AxisTurn::new(1, yaw))
+    }
+
+    fn inverse(self) -> Self {
+        match self {
+            Self::Single(a) => Self::Single(a.inverse()),
+            Self::Pair(a, b) => Self::Pair(b.inverse(), a.inverse()),
+        }
+    }
+
+    fn transform(self, point: [f64; 3]) -> [f64; 3] {
+        match self {
+            Self::Single(a) => a.transform(point),
+            Self::Pair(a, b) => b.transform(a.transform(point)),
+        }
+    }
+
+    fn identity(self) -> bool {
+        matches!(self, Self::Single(turn) if turn.sin == 0.0 && turn.cos == 1.0)
+    }
 
     fn project_extents(self, extents: [f64; 3]) -> [f64; 3] {
         std::array::from_fn(|i| {
@@ -71,7 +115,10 @@ impl Rotation {
     }
 
     fn vertical(self) -> bool {
-        self.axis != 1 && (self.sin != 0.0 || self.cos != 1.0)
+        match self {
+            Self::Single(a) => a.axis != 1 && (a.sin != 0.0 || a.cos != 1.0),
+            Self::Pair(_, _) => true,
+        }
     }
 }
 
@@ -98,6 +145,10 @@ impl Frame {
         Self::new(anchor, [0.0; 3], Rotation::new(axis, angle))
     }
 
+    pub(crate) fn inclined(anchor: Pos, axis: u8, pitch: f32, yaw: f32) -> Self {
+        Self::new(anchor, [0.0; 3], Rotation::before_yaw(axis, pitch, yaw))
+    }
+
     pub fn with_offset(mut self, offset: [f64; 3]) -> Self {
         for (origin, shift) in self.origin.iter_mut().zip(offset) {
             *origin += shift;
@@ -118,11 +169,19 @@ impl Frame {
         std::array::from_fn(|i| from_pivot[i] + self.origin[i] + 0.5)
     }
 
+    pub(crate) fn to_world_direction(self, direction: [f64; 3]) -> [f64; 3] {
+        self.rotation.transform(direction)
+    }
+
     fn bounds(self, collider: Collider) -> Collider {
         Collider::from_center(
             self.to_world(collider.center()),
             self.rotation.project_extents(collider.extents()),
         )
+    }
+
+    pub(crate) fn displacement_to(self, after: Self) -> [f64; 3] {
+        std::array::from_fn(|i| after.origin[i] - self.origin[i])
     }
 }
 
@@ -192,6 +251,13 @@ impl Collider {
         Self {
             min: self.min.map(|n| n - by),
             max: self.max.map(|n| n + by),
+        }
+    }
+
+    fn union(self, other: Self) -> Self {
+        Self {
+            min: std::array::from_fn(|i| self.min[i].min(other.min[i])),
+            max: std::array::from_fn(|i| self.max[i].max(other.max[i])),
         }
     }
 }
@@ -378,6 +444,73 @@ fn supported_in_frame(body: Collider, frame: Frame, colliders: &[Collider]) -> b
     })
 }
 
+/// Visit grounded living bodies hit during one real carriage step. Reuse the
+/// contraption shapes and continuous contact solver, not the rendered model or
+/// the broad-phase bounds as a hit test. Position confirmation comes from the
+/// host for both players and mobs.
+pub(crate) fn grounded_train_contacts(
+    world: World<'_>,
+    blocks: &Blocks,
+    before: Frame,
+    after: Frame,
+    mut contact: impl FnMut(moddedmc_api::entities::Entity<'_>),
+) {
+    let Some(entities) = ENTITIES.get() else {
+        return;
+    };
+    let colliders: Vec<_> = blocks.colliders().collect();
+    let Some(local) = colliders.iter().copied().reduce(Collider::union) else {
+        return;
+    };
+    let query = before.bounds(local).union(after.bounds(local)).inflate(2.0);
+    for id in entities.entities_matching(
+        world,
+        query.min,
+        query.max,
+        -1,
+        ENTITY_HANGING | ENTITY_NO_PHYSICS | ENTITY_PUSH_IGNORED | ENTITY_PASSENGER,
+    ) {
+        entities.with_entity(world, id, |entity| {
+            let Some(view) = entity.view() else { return };
+            if !view.on_ground
+                || view.kind & ENTITY_LIVING == 0
+                || entity.flags() & ENTITY_ALIVE == 0
+            {
+                return;
+            }
+            let Some(body) = entity.body() else { return };
+            let body = Collider {
+                min: body.min,
+                max: body.max,
+            };
+            let center = body.center();
+            let start = before.to_local(center);
+            let end = after.to_local(std::array::from_fn(|i| center[i] + view.motion[i]));
+            let contact_at = |frame: Frame, center, motion| {
+                collide_many(
+                    Collider::from_center(center, body.extents()).inflate(ENTITY_BOUNDS_EPSILON),
+                    frame.rotation.inverse(),
+                    &colliders,
+                    motion,
+                    0.0,
+                )
+            };
+            let swept = contact_at(before, start, std::array::from_fn(|i| end[i] - start[i]));
+            let final_overlap = contact_at(after, end, [0.0; 3]);
+            let standing = supported_in_frame(body, before, &colliders);
+            let horizontal =
+                |displacement: [f64; 3]| displacement[0] != 0.0 || displacement[2] != 0.0;
+            if !standing
+                && (swept.time < 1.0
+                    || horizontal(swept.displacement)
+                    || horizontal(final_overlap.displacement))
+            {
+                contact(entity);
+            }
+        });
+    }
+}
+
 pub fn collide_entities(
     world: World<'_>,
     blocks: &mut Blocks,
@@ -422,6 +555,7 @@ pub fn collide_rotating(
 
 fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
     blocks.harvest(world, before, after);
+    blocks.tick_dispensing(world, before, after);
     for local in blocks.seats() {
         let point = seat::position(local);
         seat::move_carrier(world, before.to_world(point), after.to_world(point));
@@ -499,8 +633,7 @@ fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
                 && movement != [0.0; 3]
                 && movement[1] == 0.0
                 && view.motion[1] <= 0.0
-                && before.rotation.sin == 0.0
-                && before.rotation.cos == 1.0
+                && before.rotation.identity()
             {
                 // The separation slop leaves a resting body just above the previous top face.
                 response.surface = supported_in_frame(body, before, &colliders);

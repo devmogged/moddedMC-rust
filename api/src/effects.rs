@@ -94,6 +94,44 @@ pub mod boss_bar_flags {
 #[derive(Clone, Copy)]
 pub struct Effects(InterfacePrefix<abi::EffectsV1>);
 
+pub use abi::RegisteredCloudSpec;
+
+impl Effects {
+    pub fn require_registered_cloud(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, spawn_registered_cloud))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.spawn_registered_cloud",
+                version: 1,
+            })
+    }
+
+    /// Publish a bounded native cloud with a registered timed effect and a stock color cue.
+    /// This does not grant dropped-item destruction authority or an original custom particle.
+    pub fn spawn_registered_cloud(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        effect: &str,
+        spec: &RegisteredCloudSpec,
+    ) -> bool {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, spawn_registered_cloud))
+            .is_some_and(|api| {
+                // SAFETY: checked field and synchronous borrows.
+                unsafe {
+                    ((&raw const (*api).spawn_registered_cloud).read())(
+                        world.raw(),
+                        abi::Vec3(position),
+                        s(effect),
+                        spec,
+                    )
+                }
+            })
+    }
+}
+
 pub use abi::EffectInstance;
 
 #[derive(Clone, Copy)]
@@ -768,6 +806,42 @@ impl Effects {
                 power,
                 fire,
                 source.unwrap_or(-1),
+            )
+        }
+    }
+
+    /// Require the opt-in fluid-transparent, directly attributed mob blast.
+    pub fn require_fluid_transparent_mob_explosion(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, fluid_transparent_mob_explosion))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.fluid_transparent_mob_explosion",
+                version: 1,
+            })
+    }
+
+    /// Dispatch at the loaded living mob's midpoint. Honors the world's mob
+    /// griefing and drop-decay rules; never creates fire, credits a supplied
+    /// owner, or removes fluid-bearing cells. No fallback on older hosts.
+    pub fn fluid_transparent_mob_explosion(
+        self,
+        source: Entity<'_>,
+        power: f32,
+        stop_block_tag: &str,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, fluid_transparent_mob_explosion))
+        else {
+            return false;
+        };
+        // SAFETY: the borrowed actor and tag live for the synchronous call.
+        unsafe {
+            ((&raw const (*api).fluid_transparent_mob_explosion).read())(
+                source.raw(),
+                power,
+                s(stop_block_tag),
             )
         }
     }

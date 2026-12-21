@@ -1,0 +1,161 @@
+# A placed partition is still upgradeable, directly and through its Controller.
+mods target/mods/sophisticated-backpacks.mmc
+mods target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1035 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1025 101 1025
+cmd fill 1020 99 1020 1035 99 1033 minecraft:smooth_stone
+cmd fill 1020 100 1020 1035 105 1033 minecraft:air
+cmd setblock 1025 101 1025 sophisticatedstorage:copper_barrel[facing=north]
+cmd data merge block 1025 101 1025 {Items:[{Slot:1b,id:"minecraft:packed_ice",count:2},{Slot:2b,id:"minecraft:ice",count:9},{Slot:5b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{BeyondBank:1}}}],"sophisticatedstorage:memorySlots":{"2":"minecraft:ice"}}
+botstart Porter
+await 20 \[bot\] joined as Porter
+cmd gamemode survival Porter
+cmd tp Porter 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5
+cmd item replace entity Porter hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Installed:1}]
+bot hotbar 1
+bot use 1025 101 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 101 1025 {"sophisticatedstorage:compression_bank_size":5b} if data block 1025 101 1025 Items[{Slot:1b,id:"minecraft:packed_ice",count:2}] unless data entity Porter Inventory[{Slot:1b}]
+cmd item replace entity Porter hotbar.2 with sophisticatedstorage:copper_to_iron_tier_upgrade[minecraft:custom_data={Paid:1}]
+bot hotbar 2
+bot use 1025 101 1025 north
+await-cmd 8 ^Test passed$ && execute if block 1025 101 1025 sophisticatedstorage:iron_barrel[facing=north] if data block 1025 101 1025 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Installed:1}}}] if data block 1025 101 1025 Items[{Slot:1b,id:"minecraft:packed_ice",count:2}] unless data entity Porter Inventory[{Slot:2b}]
+cmd setblock 1024 101 1025 sophisticatedstorage:controller[opaque=true]
+cmd item replace entity Porter hotbar.2 with sophisticatedstorage:iron_to_gold_tier_upgrade[minecraft:custom_data={Paid:2}]
+bot use 1024 101 1025 north
+await-cmd 8 ^Test passed$ && execute if block 1025 101 1025 sophisticatedstorage:gold_barrel[facing=north] if data block 1025 101 1025 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:memorySlots":{"2":"minecraft:ice"}} if data block 1025 101 1025 Items[{Slot:5b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{BeyondBank:1}}}] unless data entity Porter Inventory[{Slot:2b}]
+# Both linked physical halves cost a kit. Their cargo is in one paid bank,
+# not either shell, and a secondary endpoint must keep its own physical tier.
+cmd tp Porter 1029.5 100 1028.5
+await 10 \[bot\] teleported to .*1029\.5
+cmd item replace entity Porter hotbar.5 with sophisticatedstorage:copper_chest 3
+bot hotbar 5
+bot look 0 25
+bot place 1029 99 1030 up
+bot place 1030 99 1030 up
+await-cmd 10 ^Test passed$ && execute if block 1029 100 1030 sophisticatedstorage:copper_chest[facing=north,type=left] if block 1030 100 1030 sophisticatedstorage:copper_chest[facing=north,type=right] if data entity Porter Inventory[{Slot:5b,id:"sophisticatedstorage:copper_chest",count:1}]
+cmd data merge block 1030 100 1030 {Items:[{Slot:2b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{SharedCargo:1}}}]}
+cmd data merge block 1029 100 1030 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:6,components:{"minecraft:custom_data":{OtherHalf:1}}}]}
+cmd item replace entity Porter hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={PaidLinker:1}]
+bot hotbar 0
+bot use 1029 100 1030 north
+await-cmd 10 ^Test passed$ && execute if data block 1030 100 1030 "sophisticatedstorage:shared_bank" unless data block 1030 100 1030 Items[0] unless data block 1029 100 1030 Items[0] if data entity Porter Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp Porter 1026.5 100 1028.5
+await 10 \[bot\] teleported to .*1026\.5
+bot hotbar 5
+bot place 1026 99 1030 up
+await-cmd 10 ^Test passed$ && execute if block 1026 100 1030 sophisticatedstorage:copper_chest[type=single] unless data entity Porter Inventory[{Slot:5b}]
+bot hotbar 0
+bot use 1026 100 1030 north
+await-cmd 10 ^Test passed$ && execute if data block 1026 100 1030 "sophisticatedstorage:shared_bank" unless data entity Porter Inventory[{Slot:0b}]
+# A secondary endpoint is never an upgrade target. One kit is not enough
+# for the linked primary's two chest halves either.
+cmd item replace entity Porter hotbar.2 with sophisticatedstorage:copper_to_iron_tier_upgrade[minecraft:custom_data={PairKit:1}]
+bot hotbar 2
+bot use 1026 100 1030 north
+await 10 \[bot\] did: use 1026 100 1030 north
+cmd tp Porter 1029.5 100 1028.5
+await 10 \[bot\] teleported to .*1029\.5
+bot use 1029 100 1030 north
+await 10 \[bot\] did: use 1029 100 1030 north
+wait 1
+await-cmd 8 ^Test passed$ && execute if block 1026 100 1030 sophisticatedstorage:copper_chest[type=single] if block 1029 100 1030 sophisticatedstorage:copper_chest[type=left] if block 1030 100 1030 sophisticatedstorage:copper_chest[type=right] if data entity Porter Inventory[{Slot:2b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:1}]
+cmd item replace entity Porter hotbar.2 with sophisticatedstorage:copper_to_iron_tier_upgrade[minecraft:custom_data={PairKit:1}] 2
+bot use 1029 100 1030 north
+await-cmd 10 ^Test passed$ && execute if block 1029 100 1030 sophisticatedstorage:iron_chest[type=left] if block 1030 100 1030 sophisticatedstorage:iron_chest[type=right] if block 1026 100 1030 sophisticatedstorage:copper_chest[type=single] unless data entity Porter Inventory[{Slot:2b}]
+cmd setblock 1031 100 1030 sophisticatedstorage:controller[opaque=true]
+cmd item replace entity Porter hotbar.2 with sophisticatedstorage:iron_to_gold_tier_upgrade[minecraft:custom_data={PairKit:2}] 2
+bot use 1031 100 1030 north
+await-cmd 10 ^Test passed$ && execute if block 1029 100 1030 sophisticatedstorage:gold_chest[type=left] if block 1030 100 1030 sophisticatedstorage:gold_chest[type=right] if block 1026 100 1030 sophisticatedstorage:copper_chest[type=single] unless data entity Porter Inventory[{Slot:2b}] unless data block 1030 100 1030 Items[0] unless data block 1029 100 1030 Items[0]
+# The archive grows to both complete upper-tier halves. One kit still cannot
+# buy a Diamond pair. Neither physical shell becomes a second copy of the bank.
+cmd item replace entity Porter hotbar.2 with sophisticatedstorage:gold_to_diamond_tier_upgrade[minecraft:custom_data={PairKit:3}]
+bot use 1030 100 1030 north
+await 10 \[bot\] did: use 1030 100 1030 north
+wait 1
+await-cmd 8 ^Test passed$ && execute if block 1029 100 1030 sophisticatedstorage:gold_chest[type=left] if block 1030 100 1030 sophisticatedstorage:gold_chest[type=right] if data entity Porter Inventory[{Slot:2b,id:"sophisticatedstorage:gold_to_diamond_tier_upgrade",count:1}]
+cmd item replace entity Porter hotbar.2 with sophisticatedstorage:gold_to_diamond_tier_upgrade[minecraft:custom_data={PairKit:3}] 2
+bot use 1030 100 1030 north
+await-cmd 8 ^Test passed$ && execute if block 1029 100 1030 sophisticatedstorage:diamond_chest[type=left] if block 1030 100 1030 sophisticatedstorage:diamond_chest[type=right] unless data entity Porter Inventory[{Slot:2b}]
+cmd item replace entity Porter hotbar.2 with sophisticatedstorage:diamond_to_netherite_tier_upgrade[minecraft:custom_data={PairKit:4}] 2
+bot use 1031 100 1030 north
+await-cmd 8 ^Test passed$ && execute if block 1029 100 1030 sophisticatedstorage:netherite_chest[type=left] if block 1030 100 1030 sophisticatedstorage:netherite_chest[type=right] unless data entity Porter Inventory[{Slot:2b}] unless data block 1029 100 1030 Items[0] unless data block 1030 100 1030 Items[0]
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1026 100 1030 if block 1030 100 1030 sophisticatedstorage:netherite_chest[type=right]
+botstart Porter
+await 20 \[bot\] joined as Porter
+cmd tp Porter 1026.5 100 1028.5
+await 10 \[bot\] teleported to .*1026\.5
+bot hotbar 8
+bot use 1026 100 1030 north
+bot expect inventory-within 10 slot 2 minecraft:emerald 13
+bot inventory-click 2 swap-6
+await-cmd 10 ^Test passed$ && execute if data entity Porter Inventory[{Slot:6b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{SharedCargo:1}}}] unless data block 1026 100 1030 Items[0] if data block 1025 101 1025 Items[{Slot:5b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{BeyondBank:1}}}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd tp Porter 1031.5 100 1022.5
+await 10 \[bot\] teleported to .*1031\.5
+cmd item replace entity Porter hotbar.5 with sophisticatedstorage:netherite_chest 2
+bot hotbar 5
+bot look 0 25
+bot place 1031 99 1024 up
+bot place 1032 99 1024 up
+await-cmd 10 ^Test passed$ && execute if block 1031 100 1024 sophisticatedstorage:netherite_chest[type=left] if block 1032 100 1024 sophisticatedstorage:netherite_chest[type=right] unless data entity Porter Inventory[{Slot:5b}]
+cmd data merge block 1031 100 1024 {Items:[{Slot:-125b,id:"minecraft:echo_shard",count:7,components:{"minecraft:custom_data":{BeforeLink:263}}}]}
+cmd item replace entity Porter hotbar.0 with sophisticatedcore:ender_linker
+bot hotbar 0
+bot use 1031 100 1024 north
+await-cmd 8 ^Test passed$ && execute if data block 1032 100 1024 "sophisticatedstorage:shared_bank" unless data block 1032 100 1024 Items[0] unless data block 1031 100 1024 Items[0] if data entity Porter Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+# Bind an ordinary empty Copper endpoint, then an environmental change removes
+# the paired side. The orphan cannot be turned into, or paid as, a local bank.
+cmd tp Porter 1027.5 100 1022.5
+await 10 \[bot\] teleported to .*1027\.5
+cmd item replace entity Porter hotbar.5 with sophisticatedstorage:copper_chest
+bot hotbar 5
+bot place 1027 99 1024 up
+await-cmd 8 ^Test passed$ && execute if block 1027 100 1024 sophisticatedstorage:copper_chest[type=single] unless data entity Porter Inventory[{Slot:5b}]
+bot hotbar 0
+bot use 1027 100 1024 north
+await-cmd 8 ^Test passed$ && execute if data block 1027 100 1024 "sophisticatedstorage:shared_bank" unless data entity Porter Inventory[{Slot:0b}]
+cmd setblock 1031 100 1024 air replace
+cmd tp Porter 1032.5 100 1022.5
+await 10 \[bot\] teleported to .*1032\.5
+cmd item replace entity Porter hotbar.7 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK"}]
+bot hotbar 7
+bot use 1032 100 1024 north
+await 8 \[bot\] did: use 1032 100 1024 north
+wait 1
+await-cmd 8 ^Test passed$ && execute if data block 1032 100 1024 "sophisticatedstorage:shared_bank" unless data block 1032 100 1024 {locked:1b} unless data block 1032 100 1024 Items[0]
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart Porter
+await 20 \[bot\] joined as Porter
+cmd tp Porter 1027.5 100 1022.5
+await 10 \[bot\] teleported to .*1027\.5
+bot hotbar 8
+bot use 1027 100 1024 north
+bot expect inventory-within 10 slot 53 minecraft:arrow 1
+bot inventory-click 53 left
+wait 1
+bot inventory-click 53 left
+wait 1
+bot inventory-click 53 left
+wait 1
+bot inventory-click 53 left
+wait 1
+bot inventory-click 53 left
+wait 1
+bot expect inventory-within 10 slot 38 minecraft:echo_shard 7
+bot inventory-click 38 swap-4
+await-cmd 8 ^Test passed$ && execute if data entity Porter Inventory[{Slot:4b,id:"minecraft:echo_shard",count:7,components:{"minecraft:custom_data":{BeforeLink:263}}}] unless data block 1027 100 1024 Items[0] unless data block 1032 100 1024 Items[0]
+bot expect inventory-within 10 slot 38 minecraft:air 0
+bot quit
+stop

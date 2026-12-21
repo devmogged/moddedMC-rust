@@ -1,0 +1,86 @@
+# Stock Survival: a player-authored Memory admits a configured reverse without becoming stock.
+seed 2091
+area 1 148 0 12 156 12
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 2
+cmd setblock 5 150 4 sophisticatedstorage:copper_barrel[facing=north]
+cmd data merge block 5 150 4 {Items:[{Slot:1b,id:"minecraft:honeycomb",count:1},{Slot:4b,id:"minecraft:redstone",count:7,components:{"minecraft:custom_data":{ReverseWitness:61}}}]}
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.15}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={ReverseWitness:62}] 2
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.48,4.01]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 14 use {"ticks":1}
+client-step 14 slot_click {"slot":51,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client-step 14 slot_click {"slot":1,"button":0,"mode":"pickup"}
+cmd execute if data block 5 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:honeycomb"}}
+expect ^Test passed$
+client-step 14 slot_click {"slot":53,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+cmd execute unless data block 5 150 4 Items[{Slot:1b}] if data entity TestClient Inventory[{id:"minecraft:honeycomb",count:1}]
+expect ^Test passed$
+client close_screen
+client hotbar_select {"slot":0}
+client-step 18 use {"ticks":1}
+cmd execute if data block 5 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{ReverseWitness:62}}}] if data block 5 150 4 {"sophisticatedstorage:compression_bank_size":3b} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.2 with minecraft:honeycomb 9
+client hotbar_select {"slot":8}
+client-step 14 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Compression Upgrade"}
+client-step 14 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":9}
+client-step 14 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/1/count","equals":9}
+client assert_result {"pointer":"/slots/4/count","equals":7}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+cmd execute if data block 5 150 4 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:2}] if data block 5 150 4 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] if data block 5 150 4 Items[{Slot:4b,id:"minecraft:redstone",count:7,components:{"minecraft:custom_data":{ReverseWitness:61}}}]
+expect ^Test passed$
+client screenshot {"name":"compression-configured-honeycomb-stock"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.15}
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.48,4.01]}
+client-step 14 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/1/count","equals":9}
+client-step 14 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":9}
+cmd execute unless data block 5 150 4 Items[{Slot:0b}] unless data block 5 150 4 Items[{Slot:1b}] if data block 5 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:honeycomb"}} if data block 5 150 4 Items[{Slot:4b,id:"minecraft:redstone",count:7,components:{"minecraft:custom_data":{ReverseWitness:61}}}]
+expect ^Test passed$
+client-step 14 slot_click {"slot":85,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:honeycomb",count:9}] unless data block 5 150 4 Items[{Slot:0b}] unless data block 5 150 4 Items[{Slot:1b}]
+expect ^Test passed$
+client screenshot {"name":"compression-configured-honeycomb-cold"}
+client-step 14 slot_click {"slot":45,"button":0,"mode":"quick_move"}
+cmd execute unless data block 5 150 4 UpgradeItems[0] unless data block 5 150 4 "sophisticatedstorage:compression_bank_size" if data block 5 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:honeycomb"}} if data block 5 150 4 Items[{Slot:4b,id:"minecraft:redstone",count:7,components:{"minecraft:custom_data":{ReverseWitness:61}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

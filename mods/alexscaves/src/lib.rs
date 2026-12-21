@@ -9,9 +9,12 @@ mod aquatic_life;
 mod attached_plants;
 mod barrels;
 mod bone;
+mod brainiac;
 mod candicorn;
 mod candy_decor;
 mod candy_shapes;
+mod candy_spawns;
+mod caniac;
 mod caramel_cube;
 mod catalog;
 mod cave_armor;
@@ -32,6 +35,7 @@ mod cave_tubes;
 mod cave_vines;
 mod cave_wood_controls;
 mod cave_wood_doors;
+mod corrodent;
 mod deep_one_barter;
 mod deep_one_combat;
 mod deep_one_knight;
@@ -45,42 +49,60 @@ mod diving_helmet;
 mod drowned_diving_gear;
 mod face_decor;
 mod ferrouslime;
+mod forlorn_light;
+mod forlorn_spawns;
 mod formations;
 mod forsaken;
 mod galena;
+mod gammaroach;
+mod gloomoth_light;
+mod grottoceratops;
+mod gumbeeper;
 mod heart;
 mod hullbreaker;
 mod lanternfish_school;
 mod licoroot_growth;
+mod licowitch;
+mod luxtructosaurus;
 mod magic_conch;
 mod magnet;
 mod magnetic_light;
 mod magnetic_nodes;
 mod marine_snow;
 mod melted_caramel;
+mod mine_guardian;
 mod mob_catalog;
 mod muck;
 mod neodymium;
 mod nuclear_furnace;
 mod nuclear_siren;
+mod nucleeper;
 mod ores;
 mod paintings;
 mod pet_commands;
 mod pewen_branch;
+mod pewen_tree;
 mod plants;
 mod primordial_flora;
 mod primordial_materials;
 mod primordial_plants;
 mod radiation;
+mod raycat;
 mod release_book;
 mod release_diets;
 mod release_entities;
+mod release_fluids;
 mod release_goals;
 mod release_item_catalog;
+mod release_item_maps;
+mod release_layouts;
+mod release_repair;
 mod release_saved_fields;
 mod release_settings;
 mod release_sounds;
 mod release_spawns;
+mod release_tool_properties;
+mod release_triggers;
 mod sea_pig;
 mod sea_staff;
 mod spire;
@@ -92,8 +114,14 @@ mod sugar_staff;
 mod sweets;
 mod tesla_bulb;
 mod toxic_materials;
+mod tremorsaurus_hunt;
+mod tremorzilla;
 mod tripodfish_perch;
+mod underzealot;
+mod vesper;
 mod vessels;
+mod volcanic_core;
+mod watcher;
 mod wood_fixtures;
 mod workstations;
 mod worldgen;
@@ -128,6 +156,7 @@ struct AlexsCaves;
 
 impl Mod for AlexsCaves {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        release_item_maps::start()?;
         let content = content::require()?;
         content.require_block_entityless()?;
         content.require_axe_stripping()?;
@@ -146,6 +175,8 @@ impl Mod for AlexsCaves {
         content.require_multipart_model()?;
         content::placement::require()?;
         primordial_flora::require(content)?;
+        cave_vines::require(content)?;
+        pewen_tree::require(content)?;
         content.require_extension(WorldExtension::CompareState)?;
         content.require_extension(WorldExtension::CompareTransition)?;
         moddedmc_api::loaded_volume::require_cell_replace()?;
@@ -162,9 +193,11 @@ impl Mod for AlexsCaves {
         ferrouslime::require(content)?;
         sea_pig::require(content)?;
         caramel_cube::require(content)?;
+        caniac::require(content)?;
         candicorn::require()?;
         aquatic_life::require(content)?;
         actor_catalog::require()?;
+        mine_guardian::require(content)?;
         vessels::require()?;
         submarine::require()?;
         submarine_assembly::require(content)?;
@@ -179,6 +212,7 @@ impl Mod for AlexsCaves {
         discovery::require(content)?;
         sweets::require()?;
         radiation::require()?;
+        raycat::require(content)?;
         items::require_defaults()?;
         moddedmc_api::tags::require()?;
         items::require()?.require_crafting_remainder()?;
@@ -248,7 +282,8 @@ impl Mod for AlexsCaves {
         drowned_diving_gear::register(registry)?;
         cave_foods::register(registry)?;
         cave_gear::register(registry)?;
-        cave_fluids::register(items, registry)?;
+        sea_staff::register(registry)?;
+        cave_fluids::register(registry)?;
         primordial_materials::register(registry)?;
         sweets::register(registry)?;
         content.on_can_survive(registry, can_survive)?;
@@ -283,20 +318,25 @@ impl Mod for AlexsCaves {
         cave_hardware::register(content, physics, light, registry)?;
         cave_scaffolding::register(content, physics, registry)?;
         cave_wood_controls::register(content, physics, registry)?;
+        release_item_maps::register(registry)?;
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
         magic_conch::register(registry)?;
         caramel_cube::register(registry)?;
+        caniac::register(registry)?;
         candicorn::register(registry)?;
         release_sounds::register(registry)?;
         ferrouslime::register(registry)?;
         sea_pig::register(registry)?;
         aquatic_life::register(registry)?;
         actor_catalog::register(registry)?;
+        mine_guardian::register(registry)?;
         vessels::register(registry)?;
+        volcanic_core::register(registry)?;
         submarine::register(registry)?;
         submarine_assembly::register(registry)?;
         radiation::register(registry)?;
+        raycat::register(registry)?;
         content.on_tick(registry, tick)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -336,13 +376,16 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     nuclear_furnace::on_changes(world, events);
     abyssal_altar::on_changes(world, events);
     nuclear_siren::tick(world, events);
+    volcanic_core::tick(world, events);
     discovery::tick(world);
     diving_helmet::tick(world);
     submarine_assembly::on_changes(world, events);
+    licowitch::crucible::tick(world, events);
 }
 
 fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
     discovery::spelunkery::use_block(args)
+        .or_else(|| paintings::carve(args))
         .or_else(|| abyssal_altar::use_block(args))
         .or_else(|| nuclear_furnace::use_block(args))
         .or_else(|| barrels::use_block(args))

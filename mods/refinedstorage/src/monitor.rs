@@ -46,7 +46,11 @@ static CURRENT: LazyLock<Mutex<HashMap<String, Selection>>> =
 pub type Listed = (Pos, u64);
 
 /// `AutocraftingNetworkComponentImpl.getStatuses`: every provider's tasks in order.
-fn tasks(api: Runtime, world: World<'_>, site: Pos) -> Vec<(Pos, task::Task<autocrafting::Item>)> {
+fn tasks(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+) -> Vec<(Pos, task::Task<autocrafting::Resource>)> {
     let Ok(net) = graph(api, world, site) else {
         return Vec::new();
     };
@@ -235,7 +239,7 @@ fn extend_list(listed: &mut Vec<Listed>, current: impl IntoIterator<Item = Liste
 }
 
 fn render(
-    tasks: &[(Pos, task::Task<autocrafting::Item>)],
+    tasks: &[(Pos, task::Task<autocrafting::Resource>)],
     listed: &[Listed],
     current: Option<Listed>,
     player: &str,
@@ -263,12 +267,14 @@ fn render(
             state_name(status.state).to_owned(),
             format!("Running for {}", running_time(task.started)),
         ];
-        slots[slot] = shown(
-            &task.resource.0,
-            task.amount,
-            &lore,
-            current == Some((*provider, task.id)),
-        );
+        slots[slot] = task.resource.icon(task.amount).and_then(|icon| {
+            shown(
+                &icon,
+                task.amount,
+                &lore,
+                current == Some((*provider, task.id)),
+            )
+        });
     }
     if let Some(task) = current
         .and_then(|current| {
@@ -313,7 +319,10 @@ fn render(
             .into_iter()
             .max()
             .unwrap_or(1);
-            slots[slot] = shown(&item.resource.0, count, &lines, error.is_some());
+            slots[slot] = item
+                .resource
+                .icon(count)
+                .and_then(|icon| shown(&icon, count, &lines, error.is_some()));
         }
         slots[CANCEL_SLOT] = button("minecraft:barrier", "Cancel");
         if item_page > 0 {

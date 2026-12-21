@@ -136,15 +136,29 @@ fn refresh(world: World<'_>, position: Pos) {
         if packing::is_packed_bytes(&snapshot.nbt) {
             return None;
         }
-        let inventory = Inventory::read(&snapshot.nbt, storage.slots)?;
+        let physical = if crate::linked_storage::has_marker(&snapshot.nbt) {
+            Some(fastnbt::from_bytes(&snapshot.nbt).ok()?)
+        } else {
+            None
+        };
+        let state = snapshot.state;
+        let (inventory, profile) = if physical.is_some() {
+            let container =
+                crate::double_chests::Container::from_snapshot(world, position, snapshot)?;
+            (container.inventory()?, container.storage)
+        } else {
+            (Inventory::read(&snapshot.nbt, storage.slots)?, storage)
+        };
         Some((
-            snapshot.state,
-            storage,
-            Direction::read(snapshot.state)?,
+            state,
+            storage.slots,
+            Direction::read(state)?,
             inventory,
+            profile,
+            physical,
         ))
     };
-    let Some((state, storage, direction, inventory)) = after() else {
+    let Some((state, capacity, direction, inventory, profile, physical)) = after() else {
         if let Some(face) = before {
             face.remove(world);
         }
@@ -163,9 +177,10 @@ fn refresh(world: World<'_>, position: Pos) {
             }
         }
     };
-    let capacity = storage.slots;
-    let show_fill = crate::locking::shows_fill_levels(inventory.entity_data());
-    let base_limit = stack_upgrades::base_limit(storage, inventory.entity_data());
+    let shell = physical.as_ref().unwrap_or_else(|| inventory.entity_data());
+    let show_fill = crate::locking::shows_fill_levels(shell);
+    let show_counts = crate::locking::shows_counts(shell);
+    let base_limit = stack_upgrades::base_limit(profile, inventory.entity_data());
     let block_displays = block_displays::require().ok();
     for (slot, previous) in face.slots.iter_mut().enumerate() {
         let actual = inventory.preview(slot);
@@ -202,8 +217,8 @@ fn refresh(world: World<'_>, position: Pos) {
                 capacity,
                 slot,
                 count,
-                crate::locking::shows_counts(inventory.entity_data()),
-                slot_color(inventory.entity_data(), slot),
+                show_counts,
+                slot_color(shell, slot),
                 &template,
                 previous.take(),
             ),

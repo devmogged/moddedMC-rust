@@ -1,0 +1,21 @@
+{
+  "namespace": "createaddition",
+  "owner": "com/mrh0/createaddition/index/CABlocks",
+  "blocks": [
+    "barbed_wire",
+    "biomass_pellet_block",
+    "electrum_block",
+    "electric_pump"
+  ],
+  "dependency": {
+    "jar": "create-1.21.1-6.0.10.jar",
+    "sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a",
+    "classes": [
+      "com/simibubi/create/content/fluids/pump/PumpBlock",
+      "com/simibubi/create/content/kinetics/base/DirectionalKineticBlock",
+      "com/simibubi/create/content/kinetics/base/KineticBlock",
+      "com/simibubi/create/foundation/data/SharedProperties",
+      "com/simibubi/create/foundation/data/TagGen"
+    ]
+  }
+}

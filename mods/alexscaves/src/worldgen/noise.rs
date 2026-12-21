@@ -147,10 +147,106 @@ fn simplex_3d(pos @ [x, y, z]: [f64; 3]) -> f64 {
 }
 
 pub(super) fn surface_noise(pos: [i32; 3], scale: f32) -> f32 {
-    simplex_3d(pos.map(|coord| f64::from((coord as f32 + scale) / scale))) as f32
+    surface_noise_fractional(pos.map(|coord| coord as f32), scale)
+}
+
+pub(super) fn surface_noise_fractional(pos: [f32; 3], scale: f32) -> f32 {
+    simplex_3d(pos.map(|coord| f64::from((coord + scale) / scale))) as f32
 }
 
 pub(super) fn surface_noise_2d(pos: [i32; 2], scale: f32) -> f32 {
     let [x, z] = pos.map(|coord| f64::from((coord as f32 + scale) / scale));
     simplex_2d(&SURFACE_PERMUTATION, x, z) as f32
+}
+
+pub(super) fn cellular_spacing_2d(seed: i64, x: f64, z: f64) -> f64 {
+    use super::noise_tables::CELL_VECTORS;
+
+    // Candy's road colors use the Euclidean nearest site, not its hash or
+    // the runner-up. Round the search cell like Java Math.round.
+    let rx = (x + 0.5).floor() as i32;
+    let rz = (z + 0.5).floor() as i32;
+    let jitter = f64::from(0.437_015_95_f32);
+    let mut nearest = f64::INFINITY;
+    for sx in (rx - 1)..=(rx + 1) {
+        let px = sx.wrapping_mul(501_125_321);
+        for sz in (rz - 1)..=(rz + 1) {
+            let pz = sz.wrapping_mul(1_720_413_743);
+            let index = ((seed as i32 ^ px ^ pz).wrapping_mul(0x27d4_eb2d) as usize) & 510;
+            let dx = f64::from(sx) - x + f64::from(CELL_VECTORS[index / 2][0]) * jitter;
+            let dz = f64::from(sz) - z + f64::from(CELL_VECTORS[index / 2][1]) * jitter;
+            nearest = nearest.min(dx * dx + dz * dz);
+        }
+    }
+    nearest.sqrt()
+}
+
+/// Non-cryptographic LegacyRandomSource stream seeded like WorldgenRandom's
+/// setLargeFeatureSeed. The Donut placement explicitly starts a fresh stream.
+pub(super) struct FeatureRandom(u64);
+
+impl FeatureRandom {
+    const MULTIPLIER: u64 = 0x5_deec_e66d;
+    const MASK: u64 = (1 << 48) - 1;
+
+    pub(super) fn new(seed: u64, chunk_x: i32, chunk_z: i32) -> Self {
+        let mut source = Self((seed ^ Self::MULTIPLIER) & Self::MASK);
+        let x = source.next_long().wrapping_mul(i64::from(chunk_x));
+        let z = source.next_long().wrapping_mul(i64::from(chunk_z));
+        Self((x.cast_unsigned() ^ z.cast_unsigned() ^ seed ^ Self::MULTIPLIER) & Self::MASK)
+    }
+
+    fn next_bits(&mut self, bits: u32) -> u32 {
+        self.0 = self.0.wrapping_mul(Self::MULTIPLIER).wrapping_add(11) & Self::MASK;
+        (self.0 >> (48 - bits)) as u32
+    }
+
+    fn next_long(&mut self) -> i64 {
+        let hi = i64::from(self.next_bits(32) as i32);
+        let lo = i64::from(self.next_bits(32) as i32);
+        (hi << 32).wrapping_add(lo)
+    }
+
+    pub(super) fn next_int(&mut self, positive: i32) -> i32 {
+        debug_assert!(positive > 0);
+        if positive.count_ones() == 1 {
+            return ((i64::from(positive) * i64::from(self.next_bits(31))) >> 31) as i32;
+        }
+        loop {
+            let raw = self.next_bits(31) as i32;
+            let value = raw % positive;
+            if (raw - value).wrapping_add(positive - 1) >= 0 {
+                return value;
+            }
+        }
+    }
+}
+
+pub(super) fn cellular_point_3d(seed: u64, [x, y, z]: [f64; 3]) -> (f64, f64) {
+    use super::noise_tables::CELL_VECTORS_3D;
+
+    let [rx, ry, rz] = [x, y, z].map(|coord| (coord + 0.5).floor() as i32);
+    let jitter = f64::from(0.396_143_53_f32);
+    let mut closest = f64::INFINITY;
+    let mut selected = 0;
+    for sx in (rx - 1)..=(rx + 1) {
+        let px = sx.wrapping_mul(501_125_321);
+        for sy in (ry - 1)..=(ry + 1) {
+            let py = sy.wrapping_mul(1_136_930_381);
+            for sz in (rz - 1)..=(rz + 1) {
+                let pz = sz.wrapping_mul(1_720_413_743);
+                let hash = (seed as i32 ^ px ^ py ^ pz).wrapping_mul(0x27d4_eb2d);
+                let [vx, vy, vz] = CELL_VECTORS_3D[((hash as usize) & 1020) / 4];
+                let dx = f64::from(sx) - x + f64::from(vx) * jitter;
+                let dy = f64::from(sy) - y + f64::from(vy) * jitter;
+                let dz = f64::from(sz) - z + f64::from(vz) * jitter;
+                let distance = dx * dx + dy * dy + dz * dz;
+                if distance < closest {
+                    closest = distance;
+                    selected = hash;
+                }
+            }
+        }
+    }
+    (closest.sqrt(), f64::from(selected) / 2_147_483_648.)
 }

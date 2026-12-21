@@ -1,0 +1,6 @@
+{
+  "block": "com/mrh0/createaddition/blocks/modular_accumulator/ModularAccumulatorBlock",
+  "entity": "com/mrh0/createaddition/blocks/modular_accumulator/ModularAccumulatorBlockEntity",
+  "signal": "getAnalogOutputSignal",
+  "shape": "fraction-addon"
+}
