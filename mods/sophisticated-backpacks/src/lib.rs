@@ -8095,6 +8095,17 @@ impl Mod for Backpacks {
                     model: "minecraft:item/ender_eye",
                 },
             )?;
+        if moddedmc_api::stack_interactions::archive_binding_available() {
+            // The shared Linker is native Backpacks content. Storage may add only its blank
+            // link payload; the Backpack state, names and unrelated components remain intact.
+            moddedmc_api::stack_interactions::allow_archive_binding(
+                reg,
+                linked::LINKER,
+                "sophisticated-storage",
+                *b"SSB1",
+                12,
+            )?;
+        }
         let base_defaults = fastnbt::to_bytes(&HashMap::from([
             ("id", Value::String("minecraft:paper".into())),
             (

@@ -12,26 +12,54 @@ use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use super::{decode, register};
 use crate::{crafting::saved_stack, native, player_transactions, saved_data};
 
+#[derive(Clone, PartialEq, Eq)]
+enum Match {
+    Single,
+    FreshPair(String),
+    Binding(String),
+}
+
 #[derive(Clone)]
 pub struct Rule {
     owner: &'static str,
     item: String,
-    slot_item: Option<String>,
+    kind: Match,
     key: u64,
     callback: abi::InventoryArchiveClickFn,
 }
 
+#[derive(Clone, Copy)]
+struct BindingDomain {
+    prefix: [i8; 4],
+    payload_bytes: usize,
+}
+
+#[derive(Clone)]
+pub struct PeerGrant {
+    item: String,
+    archive_owner: String,
+    domain: BindingDomain,
+}
+
 static RULES: native::HookList<Rule> = native::HookList::new();
-pub static TABLE: abi::StackInteractionsV3 = abi::StackInteractionsV3 {
-    v2: abi::StackInteractionsV2 {
-        v1: abi::StackInteractionsV1 {
-            size: size_of::<abi::StackInteractionsV3>(),
-            register,
-        },
-        register_archive: stage,
-    },
-    register_fresh_pair: stage_pair,
+static GRANTS: native::HookList<PeerGrant> = native::HookList::new();
+
+pub static TABLE: abi::StackInteractionsV3 = table_v3(size_of::<abi::StackInteractionsV3>());
+pub static BINDING_TABLE: abi::StackInteractionsV4 = abi::StackInteractionsV4 {
+    v3: table_v3(size_of::<abi::StackInteractionsV4>()),
+    allow_archive_binding: stage_grant,
+    register_archive_binding: stage_binding,
 };
+
+const fn table_v3(size: usize) -> abi::StackInteractionsV3 {
+    abi::StackInteractionsV3 {
+        v2: abi::StackInteractionsV2 {
+            v1: abi::StackInteractionsV1 { size, register },
+            register_archive: stage,
+        },
+        register_fresh_pair: stage_pair,
+    }
+}
 
 unsafe extern "C" fn stage(
     reg: Reg,
@@ -43,7 +71,7 @@ unsafe extern "C" fn stage(
     add(
         unsafe { native::staging(reg) },
         unsafe { item.str() },
-        None,
+        Match::Single,
         key,
         callback,
     )
@@ -61,13 +89,75 @@ unsafe extern "C" fn stage_pair(
     if cursor == slot || !crate::content::staged_owns_item(staging, slot) {
         return code::INVALID_DEFINITION;
     }
-    add(staging, cursor, Some(slot), key, callback)
+    add(
+        staging,
+        cursor,
+        Match::FreshPair(slot.to_owned()),
+        key,
+        callback,
+    )
+}
+
+unsafe extern "C" fn stage_grant(
+    reg: Reg,
+    peer: Str,
+    archive_owner: Str,
+    prefix: u32,
+    payload_bytes: u32,
+) -> i32 {
+    // SAFETY: the registrar lends these exact ownership identifiers through registration.
+    let (staging, peer, archive_owner) =
+        unsafe { (native::staging(reg), peer.str(), archive_owner.str()) };
+    let payload_bytes = payload_bytes as usize;
+    if !(5..=abi::MAX_STACK_DATA).contains(&payload_bytes)
+        || !crate::valid_mod_id(archive_owner)
+        || !crate::content::staged_owns_item(staging, peer)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let grants = &mut staging.pre_actions.archive_binding_grants;
+    if grants
+        .iter()
+        .any(|g| g.item == peer && g.archive_owner == archive_owner)
+    {
+        return code::DUPLICATE_ID;
+    }
+    grants.push(PeerGrant {
+        item: peer.to_owned(),
+        archive_owner: archive_owner.to_owned(),
+        domain: BindingDomain {
+            prefix: prefix.to_le_bytes().map(|byte| i8::from_ne_bytes([byte])),
+            payload_bytes,
+        },
+    });
+    code::OK
+}
+
+unsafe extern "C" fn stage_binding(
+    reg: Reg,
+    carrier: Str,
+    peer: Str,
+    key: u64,
+    callback: abi::InventoryArchiveClickFn,
+) -> i32 {
+    // SAFETY: the registrar lends both exact logical item IDs through this call.
+    let (staging, carrier, peer) = unsafe { (native::staging(reg), carrier.str(), peer.str()) };
+    if carrier == peer || !crate::valid_resource_id(peer) {
+        return code::INVALID_DEFINITION;
+    }
+    add(
+        staging,
+        carrier,
+        Match::Binding(peer.to_owned()),
+        key,
+        callback,
+    )
 }
 
 fn add(
     staging: &mut crate::Staging<'_>,
     item: &str,
-    slot: Option<&str>,
+    kind: Match,
     key: u64,
     callback: abi::InventoryArchiveClickFn,
 ) -> i32 {
@@ -80,23 +170,23 @@ fn add(
         return code::INVALID_DEFINITION;
     }
     let rules = &mut staging.pre_actions.archive_clicks;
-    if rules
-        .iter()
-        .any(|r| r.item == item && r.slot_item.as_deref() == slot)
-    {
+    if rules.iter().any(|r| r.item == item && r.kind == kind) {
         return code::DUPLICATE_ID;
     }
     rules.push(Rule {
         owner: owner.id,
         item: item.to_owned(),
-        slot_item: slot.map(str::to_owned),
+        kind,
         key,
         callback,
     });
     code::OK
 }
 
-pub fn commit(rules: &[Rule]) {
+pub fn commit(rules: &[Rule], grants: &[PeerGrant]) {
+    for grant in grants {
+        GRANTS.push(grant.clone());
+    }
     for rule in rules {
         if !RULES.push_if_installed(rule.clone(), || {
             secondary_inventory::install(SecondaryInventoryHook { interested, settle })
@@ -108,11 +198,10 @@ pub fn commit(rules: &[Rule]) {
 
 fn interested(cursor: &ItemStack, slot: &ItemStack) -> bool {
     RULES.snapshot().is_some_and(|rules| {
-        rules.iter().any(|r| {
-            r.slot_item.as_ref().map_or_else(
-                || cursor.item.has_id(&r.item) || slot.item.has_id(&r.item),
-                |other| cursor.item.has_id(&r.item) && slot.item.has_id(other),
-            )
+        rules.iter().any(|r| match &r.kind {
+            Match::Single => cursor.item.has_id(&r.item) || slot.item.has_id(&r.item),
+            Match::FreshPair(other) => cursor.item.has_id(&r.item) && slot.item.has_id(other),
+            Match::Binding(peer) => binding_side(r, peer, cursor.into(), slot.into()).is_some(),
         })
     })
 }
@@ -166,30 +255,101 @@ fn paid_remainder(before: &ItemStack, after: &ItemStack) -> bool {
 
 // Reconstruct from the actual stack, not from caller-supplied decoration. The only new
 // component permitted is the registered item's bounded, previously absent native payload.
+const BINDING_DATA: &str = "moddedmc:data";
+
+fn has_binding_data(stack: &ItemStack) -> bool {
+    stack
+        .get_data_component::<CustomDataImpl>()
+        .is_some_and(|v| v.data.child_tags.contains_key(BINDING_DATA))
+}
+
 fn newly_bound(before: &ItemStack, after: &ItemStack) -> bool {
-    const KEY: &str = "moddedmc:data";
+    adds_binding(before, after, |_| true)
+}
+
+fn adds_binding(
+    before: &ItemStack,
+    after: &ItemStack,
+    accepts_payload: impl FnOnce(&[i8]) -> bool,
+) -> bool {
     if before.item_count != 1 || after.item_count != 1 || before.item.id != after.item.id {
         return false;
     }
     let mut custom = before
         .get_data_component::<CustomDataImpl>()
         .map_or_else(NbtCompound::new, |v| v.data.clone());
-    if custom.child_tags.contains_key(KEY) {
+    if custom.child_tags.contains_key(BINDING_DATA) {
         return false;
     }
     let Some(raw) = after
         .get_data_component::<CustomDataImpl>()
-        .and_then(|v| v.data.get_byte_array(KEY))
+        .and_then(|v| v.data.get_byte_array(BINDING_DATA))
     else {
         return false;
     };
-    if raw.is_empty() || raw.len() > abi::MAX_STACK_DATA {
+    if raw.is_empty() || raw.len() > abi::MAX_STACK_DATA || !accepts_payload(raw) {
         return false;
     }
-    custom.put(KEY, NbtTag::ByteArray(raw.to_vec().into_boxed_slice()));
+    custom.put(
+        BINDING_DATA,
+        NbtTag::ByteArray(raw.to_vec().into_boxed_slice()),
+    );
     let mut expected = before.clone();
     expected.set_data_component(CustomDataImpl::new(custom));
     expected.are_equal(after)
+}
+
+#[derive(Clone, Copy)]
+struct BindingInput {
+    item: &'static pumpkin_data::item::Item,
+    singleton: bool,
+    fresh: bool,
+}
+
+impl From<&ItemStack> for BindingInput {
+    fn from(stack: &ItemStack) -> Self {
+        Self {
+            item: stack.item,
+            singleton: stack.item_count == 1,
+            fresh: !has_binding_data(stack),
+        }
+    }
+}
+
+fn binding_side(rule: &Rule, peer: &str, cursor: BindingInput, slot: BindingInput) -> Option<bool> {
+    if !cursor.singleton || !slot.singleton {
+        return None;
+    }
+    if cursor.item.has_id(&rule.item) && slot.item.has_id(peer) && slot.fresh {
+        Some(true)
+    } else if slot.item.has_id(&rule.item) && cursor.item.has_id(peer) && cursor.fresh {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+fn granted_binding(before: &ItemStack, after: &ItemStack, domain: BindingDomain) -> bool {
+    adds_binding(before, after, |raw| {
+        raw.len() == domain.payload_bytes && raw.starts_with(&domain.prefix)
+    })
+}
+
+fn valid_binding(
+    before: (&ItemStack, &ItemStack),
+    after: (&ItemStack, &ItemStack),
+    on_cursor: bool,
+    domain: BindingDomain,
+) -> bool {
+    let (carrier, peer, carrier_after, peer_after) = if on_cursor {
+        (before.0, before.1, after.0, after.1)
+    } else {
+        (before.1, before.0, after.1, after.0)
+    };
+    carrier.item_count == 1
+        && carrier_after.item_count == 1
+        && carrier.item.id == carrier_after.item.id
+        && granted_binding(peer, peer_after, domain)
 }
 
 fn settle(player: &Player, mut press: SecondaryInventoryPress<'_, '_, '_>) -> bool {
@@ -203,23 +363,34 @@ fn settle(player: &Player, mut press: SecondaryInventoryPress<'_, '_, '_>) -> bo
         return true;
     };
     let (cursor_item, slot_item) = (press.cursor.item, press.clicked.item);
-    let pair = rules
-        .iter()
-        .filter(|r| {
-            r.slot_item
-                .as_ref()
-                .is_some_and(|id| cursor_item.has_id(&r.item) && slot_item.has_id(id))
-        })
-        .map(|r| (r, true));
+    let pair = rules.iter().filter_map(|r| {
+        matches!(&r.kind, Match::FreshPair(id) if cursor_item.has_id(&r.item) && slot_item.has_id(id))
+            .then_some((r, true, None))
+    });
+    let (cursor_binding, slot_binding) = (
+        BindingInput::from(&*press.cursor),
+        BindingInput::from(press.clicked),
+    );
+    let bindings = rules.iter().filter_map(|r| {
+        let Match::Binding(peer) = &r.kind else {
+            return None;
+        };
+        let on_cursor = binding_side(r, peer, cursor_binding, slot_binding)?;
+        let grants = GRANTS.snapshot()?;
+        let grant = grants
+            .iter()
+            .find(|g| g.item == *peer && g.archive_owner == r.owner)?;
+        Some((r, on_cursor, Some(grant.domain)))
+    });
     let singles = [(press.cursor.item, true), (press.clicked.item, false)]
         .into_iter()
         .flat_map(|(item, on_cursor)| {
             rules
                 .iter()
-                .filter(move |r| r.slot_item.is_none() && item.has_id(&r.item))
-                .map(move |r| (r, on_cursor))
+                .filter(move |r| matches!(r.kind, Match::Single) && item.has_id(&r.item))
+                .map(move |r| (r, on_cursor, None))
         });
-    for (rule, on_cursor) in pair.chain(singles) {
+    for (rule, on_cursor, domain) in pair.chain(bindings).chain(singles) {
         let Some((key, prior)) =
             saved_data::owned_archive_image(&player.world(), rule.owner, rule.key)
         else {
@@ -247,12 +418,19 @@ fn settle(player: &Player, mut press: SecondaryInventoryPress<'_, '_, '_>) -> bo
             decision == 2
                 && retained(press.cursor, &c.cursor)
                 && retained(press.clicked, &c.slot)
-                && if rule.slot_item.is_some() {
-                    newly_bound(press.cursor, &c.cursor) && newly_bound(press.clicked, &c.slot)
-                } else if on_cursor {
-                    paid_remainder(press.clicked, &c.slot)
-                } else {
-                    paid_remainder(press.cursor, &c.cursor)
+                && match (&rule.kind, domain) {
+                    (Match::FreshPair(_), _) => {
+                        newly_bound(press.cursor, &c.cursor) && newly_bound(press.clicked, &c.slot)
+                    }
+                    (Match::Binding(_), Some(domain)) => valid_binding(
+                        (press.cursor, press.clicked),
+                        (&c.cursor, &c.slot),
+                        on_cursor,
+                        domain,
+                    ),
+                    (Match::Single, _) if on_cursor => paid_remainder(press.clicked, &c.slot),
+                    (Match::Single, _) => paid_remainder(press.cursor, &c.cursor),
+                    _ => false,
                 }
                 && prior.as_ref() != Some(&c.archive)
                 && !(press.cursor.are_equal(&c.cursor) && press.clicked.are_equal(&c.slot))
@@ -305,6 +483,71 @@ mod tests {
         wrong = bound;
         wrong.set_data_component(CustomDataImpl::new(different_tag));
         assert!(!newly_bound(&offered, &wrong));
+    }
+
+    #[test]
+    fn owner_grant_changes_only_the_blank_peers_exact_payload() {
+        let domain = BindingDomain {
+            prefix: [83, 83, 66, 49],
+            payload_bytes: 6,
+        };
+        let mut carrier = ItemStack::new(1, &Item::PAPER);
+        carrier.set_custom_name("held carrier".into());
+        let mut canonical = carrier.clone();
+        canonical.set_custom_name("same identity, rewritten body".into());
+        let mut peer = ItemStack::new(1, &Item::STICK);
+        peer.set_custom_name("peer name stays".into());
+        let bind = |bytes: &[i8]| {
+            let mut result = peer.clone();
+            let mut data = NbtCompound::new();
+            data.put(
+                BINDING_DATA,
+                NbtTag::ByteArray(bytes.to_vec().into_boxed_slice()),
+            );
+            result.set_data_component(CustomDataImpl::new(data));
+            result
+        };
+        let bound = bind(&[83, 83, 66, 49, 0, 1]);
+        assert!(valid_binding(
+            (&carrier, &peer),
+            (&canonical, &bound),
+            true,
+            domain
+        ));
+        assert!(valid_binding(
+            (&peer, &carrier),
+            (&bound, &canonical),
+            false,
+            domain
+        ));
+        assert!(valid_binding(
+            (&carrier, &peer),
+            (&carrier, &bound),
+            true,
+            domain
+        ));
+        assert!(!valid_binding(
+            (&carrier, &bound),
+            (&canonical, &bound),
+            true,
+            domain
+        ));
+        assert!(!granted_binding(&peer, &bind(&[83, 83, 66, 49, 1]), domain));
+        assert!(!granted_binding(
+            &peer,
+            &bind(&[83, 83, 84, 49, 0, 1]),
+            domain
+        ));
+        let mut wrong_name = bound.clone();
+        wrong_name.set_custom_name("replaced".into());
+        assert!(!granted_binding(&peer, &wrong_name, domain));
+        canonical.item_count = 2;
+        assert!(!valid_binding(
+            (&carrier, &peer),
+            (&canonical, &bound),
+            true,
+            domain
+        ));
     }
 
     #[test]
