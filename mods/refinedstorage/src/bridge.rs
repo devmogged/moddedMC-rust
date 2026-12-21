@@ -192,8 +192,31 @@ pub(crate) struct WiredGrid {
     sender: Pos,
     sender_incarnation: u64,
     receiver: Pos,
+    receiver_world: WorldKey,
     receiver_incarnation: u64,
     controller: Pos,
+    controller_incarnation: u64,
+}
+
+impl WiredGrid {
+    pub(crate) fn receiver_targets(self, api: Runtime) -> Option<Vec<OutboundTarget>> {
+        let link = Outbound {
+            sender: self.sender,
+            controller: self.controller,
+            controller_incarnation: self.controller_incarnation,
+            world: self.receiver_world,
+            receiver: self.receiver,
+            sender_incarnation: self.sender_incarnation,
+            receiver_incarnation: self.receiver_incarnation,
+        };
+        link.observe(|local| {
+            if local.entity_snapshot(self.receiver)?.incarnation != self.receiver_incarnation {
+                return None;
+            }
+            let nodes = receiver_leaf(api, local, self.receiver, true)?;
+            collect_leaf_targets(api, local, nodes, link)
+        })?
+    }
 }
 
 /// Resolve a receiver-only Grid branch from its loaded, powered sender.
@@ -237,7 +260,7 @@ pub(crate) fn with_receiver_device<R>(
         .iter()
         .filter_map(|(&at, node)| (node.role == Role::NetworkReceiver).then_some(at));
     let receiver = receivers.next()?;
-    if receivers.next().is_some() || access_branch(api, local, receiver).is_none() {
+    if receivers.next().is_some() || receiver_leaf(api, local, receiver, true).is_none() {
         return None;
     }
     let target = Location {
@@ -279,8 +302,10 @@ pub(crate) fn with_receiver_device<R>(
             sender,
             sender_incarnation: world.entity_snapshot(sender)?.incarnation,
             receiver,
+            receiver_world: WorldKey::find(dimension)?,
             receiver_incarnation,
             controller: net.controller,
+            controller_incarnation: world.entity_snapshot(net.controller)?.incarnation,
         };
         if expected.is_some_and(|bound| bound != link) {
             return None;
@@ -457,32 +482,41 @@ pub(crate) fn outbound_targets(
                 sender_incarnation: sender_entity.incarnation,
                 receiver_incarnation: remote.entity_snapshot(destination.position)?.incarnation,
             };
-            let mut sites = nodes
-                .into_iter()
-                .filter(|(_, node)| matches!(node.role, Role::Drive | Role::Storage))
-                .collect::<Vec<_>>();
-            sites.sort_by_key(|(at, node)| (node.role != Role::Drive, at.x, at.y, at.z));
-            for (site, node) in sites {
-                let tier = match node.role {
-                    Role::Drive => None,
-                    Role::Storage => Some(crate::storage_block_tier(api, remote, site)?),
-                    _ => return None,
-                };
-                targets.push(OutboundTarget {
-                    link,
-                    target: crate::storage_policy::Target::at(remote, site, tier)?,
-                });
-                if targets.len() > crate::network::LIMIT {
-                    return None;
-                }
-            }
-            Some(())
+            targets.extend(collect_leaf_targets(api, remote, nodes, link)?);
+            (targets.len() <= crate::network::LIMIT).then_some(())
         });
         if matches!(read, Some(None)) {
             return None;
         }
     }
     Some(targets)
+}
+
+fn collect_leaf_targets(
+    api: Runtime,
+    world: World<'_>,
+    nodes: HashMap<Pos, crate::network::Node>,
+    link: Outbound,
+) -> Option<Vec<OutboundTarget>> {
+    let mut sites = nodes
+        .into_iter()
+        .filter(|(_, node)| matches!(node.role, Role::Drive | Role::Storage))
+        .collect::<Vec<_>>();
+    sites.sort_by_key(|(at, node)| (node.role != Role::Drive, at.x, at.y, at.z));
+    sites
+        .into_iter()
+        .map(|(site, node)| {
+            let tier = match node.role {
+                Role::Drive => None,
+                Role::Storage => Some(crate::storage_block_tier(api, world, site)?),
+                _ => return None,
+            };
+            Some(OutboundTarget {
+                link,
+                target: crate::storage_policy::Target::at(world, site, tier)?,
+            })
+        })
+        .collect()
 }
 
 /// Follow the actual card into the named world, never the corresponding local
