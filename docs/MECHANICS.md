@@ -367,9 +367,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   - Proof: [stock Survival](../tests/client/create-arm-vanilla-endpoints.txt) and [two native boots](../tests/scenarios/create-arm-vanilla-endpoints.txt). A configured radius of eight admits the composter at six, rejects the endpoint at eight, and actually moves compost, bone meal and a single glowstone.
 - [ ] A Mechanical Arm feeds available Campfire slots using the active cooking recipe and leaves incompatible food or an occupied slot alone.
 - [ ] A Mechanical Arm can insert a playable record into an empty Jukebox, and extract its actual disc when configured as an input.
-- [ ] A Mechanical Arm can use the release's Packager interaction point.
-- [ ] When placing a Mechanical Arm, the player gets the released warning with the number of selected points removed for being outside its configured reach.
-- [ ] A placed Mechanical Arm reports its retained input and output counts when every selected valid point is in range.
+- [x] A Mechanical Arm can use the release's Packager interaction point.
+- [x] When placing a Mechanical Arm, the player gets the released warning with the number of selected points removed for being outside its configured reach.
+- [x] A placed Mechanical Arm reports its retained input and output counts when every selected valid point is in range.
+  The [Java Survival route](../tests/client/create-arm-routed-packages.txt) shows the red one-point rejection and white one-input/one-output summary. The [native case](../tests/scenarios/create-arm-routed-packages.txt) preserves the named parcel and all eleven marked Emeralds through restart, then delivers them once and exercises the reverse sealed-package route.
 - [x] Sequenced assembly matches the complete starting stack and the Deployer tool, and preserves the declared workpiece components alongside assembly progress.
   [Native survival and restart](../tests/scenarios/assembly-workpieces.txt) · [Stock Java Survival](../tests/client/assembly-workpieces.txt).
 - [x] A sequenced assembly with an empty declared result pool consumes the completed workpiece without emitting a replacement.
