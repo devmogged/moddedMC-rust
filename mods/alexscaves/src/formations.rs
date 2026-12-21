@@ -115,7 +115,10 @@ pub(crate) fn register(
             material,
         )?;
         let id = format!("alexscaves:{path}");
-        if id != crate::volcanic_core::CORE {
+        if !matches!(
+            id.as_str(),
+            crate::volcanic_core::CORE | crate::amber_monolith::ID
+        ) {
             content.set_block_entityless(registry, &id)?;
         }
         if emission > 0 {
