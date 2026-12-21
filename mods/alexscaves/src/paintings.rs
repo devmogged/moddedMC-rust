@@ -13,6 +13,7 @@ use moddedmc_api::{
 use crate::{
     abyssal_altar::Nbt,
     galena::{Material, facing_away_from_view, register_block, whole_block},
+    release_triggers::{CAVE_PAINTING, MYSTERY_CAVE_PAINTING},
 };
 use fastnbt::Value;
 
@@ -72,9 +73,6 @@ pub(crate) fn register(
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    let trigger = mobs::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    trigger.register_criterion_trigger(registry, CAVE_PAINTING)?;
-    trigger.register_criterion_trigger(registry, MYSTERY_PAINTING)?;
     let defaults =
         items::require_block_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
     for &(design, lore) in PAINTINGS {
@@ -128,8 +126,6 @@ pub(crate) fn place(placement: &Placement<'_>) -> Option<u32> {
 const SMOOTH_LIMESTONE: &str = "alexscaves:smooth_limestone";
 const CARVABLE: &str = "alexscaves:turns_into_cave_paintings";
 const CHARCOAL: &str = "minecraft:charcoal";
-const CAVE_PAINTING: &str = "alexscaves:cave_painting";
-const MYSTERY_PAINTING: &str = "alexscaves:mystery_cave_painting";
 const ORDINARY_DESIGNS: usize = 20;
 const OFF_HAND: u32 = 40;
 
@@ -196,7 +192,7 @@ fn apply_carving(content: Content, event: &UseBlock<'_>, hand: &[u8], stack: Nbt
         return Some(false);
     }
     let criterion = if mystery {
-        MYSTERY_PAINTING
+        MYSTERY_CAVE_PAINTING
     } else {
         CAVE_PAINTING
     };
