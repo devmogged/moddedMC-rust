@@ -1178,7 +1178,11 @@ impl RecipeBook {
             }
             let metadata = advance.metadata(parameters);
             let output = if finish {
-                Some(fastnbt::to_bytes(&advance.finish_output()?).ok()?)
+                match advance.finish_output() {
+                    Some(stack) => Some(fastnbt::to_bytes(&stack).ok()?),
+                    None if crate::addon_assembly::accepts_empty_completion(kind) => None,
+                    None => return None,
+                }
             } else {
                 None
             };

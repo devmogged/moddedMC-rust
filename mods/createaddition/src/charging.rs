@@ -298,8 +298,8 @@ pub fn process(offer: Offer<'_>, mut tag: Tag, stack: Tag, stored: i32) -> Propo
                 if let Some(service) = ASSEMBLIES.get()
                     && let Some((expected, _)) = service.query(PROCESSOR, input, false)
                 {
-                    let (actual, output) = service.query(PROCESSOR, input, true)?;
-                    return (actual == expected).then_some(vec![output?]);
+                    let (actual, completion) = service.finish(PROCESSOR, input)?;
+                    return (actual == expected).then(|| completion.outputs());
                 }
                 finish_standalone(&book, &item, input, &cached, || charge_random(position))
             },
@@ -323,8 +323,8 @@ pub fn process(offer: Offer<'_>, mut tag: Tag, stack: Tag, stored: i32) -> Propo
             plan,
             ChargeContract::LiveAssembly(generation),
             || {
-                let (actual, output) = service.query(PROCESSOR, input, true)?;
-                (actual == metadata).then_some(vec![output?])
+                let (actual, completion) = service.finish(PROCESSOR, input)?;
+                (actual == metadata).then(|| completion.outputs())
             },
         );
     }
@@ -512,7 +512,7 @@ pub fn register() -> Result<(), RegistrationError> {
     if !ASSEMBLIES
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?
-        .declare(PROCESSOR)
+        .declare_with_empty_completion(PROCESSOR)
     {
         return Err(RegistrationError::InvalidDefinition);
     }
