@@ -1018,6 +1018,33 @@ impl SharedBank {
         })
     }
 
+    /// The chosen adjacent vehicle slot and canonical bank pay together. The
+    /// actual primary cells are only guards, including the far half of a pair.
+    pub(crate) fn commit_adjacent_inventory(
+        &self,
+        world: World<'_>,
+        container: &Container,
+        inventory: Inventory,
+        transfer: containers::AdjacentArchiveTransfer,
+        vehicle: &containers::AdjacentInventory<'_>,
+        movement: NativeMove<'_>,
+    ) -> Option<bool> {
+        if !self.is_primary() {
+            return None;
+        }
+        let cells = container.unchanged_participants();
+        self.commit_using(world, container.position, inventory, |archive| {
+            Some(transfer.compare(
+                vehicle,
+                movement.slot,
+                movement.expected,
+                movement.moved,
+                movement.insert,
+                &cells,
+                archive,
+            ))
+        })
+    }
     /// Exchange a projected cargo slot through the same archive and native
     /// menu transaction as the player's cursor. The shell remains unchanged.
     pub(crate) fn commit_menu_cursor(
@@ -1570,6 +1597,7 @@ pub(crate) fn tick(world: World<'_>) {
                     && source.is_tick_owner()
                 {
                     sustenance_changed(world, source.position);
+                    crate::cooking::changed(world, source.position);
                 }
                 if completed && matches!(gesture, Gesture::Linker) {
                     crate::magnets::changed(world, clicked);

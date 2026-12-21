@@ -583,6 +583,19 @@ pub(crate) fn refresh(world: World<'_>, pos: Pos) {
 
 /// Refresh already-open record panels on peer endpoints without scanning chunks.
 pub(crate) fn refresh_transport(world: World<'_>, pos: Pos, bank: Option<u64>) {
+    refresh_matching(world, pos, bank, |kind| matches!(kind, Kind::Jukebox(_)));
+}
+
+pub(crate) fn refresh_cooking(world: World<'_>, pos: Pos, bank: Option<u64>) {
+    refresh_matching(world, pos, bank, |kind| matches!(kind, Kind::Cooking(_)));
+}
+
+fn refresh_matching(
+    world: World<'_>,
+    pos: Pos,
+    bank: Option<u64>,
+    peer_panel: impl Fn(Kind) -> bool,
+) {
     let (Some(api), Some(&menu)) = (API.get(), MENU.get()) else {
         return;
     };
@@ -593,9 +606,7 @@ pub(crate) fn refresh_transport(world: World<'_>, pos: Pos, bank: Option<u64>) {
                 .values()
                 .filter(|s| {
                     (s.world == world.id() && s.editor.view.position == pos)
-                        || (bank.is_some()
-                            && s.bank == bank
-                            && matches!(s.editor.kind, Kind::Jukebox(_)))
+                        || (bank.is_some() && s.bank == bank && peer_panel(s.editor.kind))
                 })
                 .cloned()
                 .collect::<Vec<_>>()

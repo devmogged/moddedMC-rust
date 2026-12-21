@@ -31,6 +31,36 @@ class ScreenLayoutTest {
         assertNull(RangeBoard.parse(state));
     }
 
+    @Test
+    void standaloneFormsKeepTheLegacyChoiceAndValidateIndependentChoices() {
+        var panel = """
+            {"edit":{"version":2,"title":"Placement","width":180,"height":90,
+              "texture":"textures/gui/demo.png","textureWidth":256,"textureHeight":256,
+              "tabs":[],"lists":[],"labels":[],"layers":[],
+              "atlases":{"confirm":{"texture":"textures/gui/demo.png","width":16,"height":16}},
+              "controls":[{"atlas":"confirm","x":160,"y":70,"label":"Confirm","action":"apply"}],
+              "form":{"action":"apply","applyOnClose":true,
+                "fields":[{"name":"x","label":"X","x":5,"y":5,"width":34,"height":12,"maxLength":11}],
+                "choices":[
+                  {"name":"rotation","label":"Rotation","x":5,"y":30,"width":70,"height":16,
+                   "options":["None","90","180","270"]},
+                  {"name":"mirror","label":"Mirror","x":80,"y":30,"width":70,"height":16,
+                   "options":["None","Left-Right","Front-Back"]}]}}}
+            """;
+        var layout = StandaloneLayout.parse(panel, "edit");
+        assertNotNull(layout);
+        assertTrue(layout.form().applyOnClose());
+        assertEquals(java.util.List.of("rotation", "mirror"),
+                layout.form().choices().stream().map(StandaloneLayout.Choice::name).toList());
+        assertNull(StandaloneLayout.parse(panel.replace("\"name\":\"mirror\"", "\"name\":\"rotation\""), "edit"));
+        var legacy = com.google.gson.JsonParser.parseString(panel).getAsJsonObject();
+        var form = legacy.getAsJsonObject("edit").getAsJsonObject("form");
+        form.add("choice", form.remove("choices").getAsJsonArray().get(0));
+        var older = StandaloneLayout.parse(legacy.toString(), "edit");
+        assertNotNull(older);
+        assertEquals("rotation", older.form().choices().getFirst().name());
+    }
+
     private static ScreenLayout hint(String value) {
         return ScreenLayout.parse("""
             {"demo":{"version":1,"title":"Demo","width":176,"height":166,
