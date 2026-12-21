@@ -144,6 +144,20 @@ pub(crate) fn has_mode(data: &Compound) -> bool {
     data.contains_key(PHYSICAL_MODE) || data.contains_key(floor::PARTS)
 }
 
+/// Moving physical owned stock into a linked bank leaves no slot-mode
+/// metadata on its placed shell. The encoded bank retains the full layout.
+pub(crate) fn clear_shell_mode(data: &mut Compound) {
+    for key in [
+        PHYSICAL_MODE,
+        BANK_SIZE,
+        floor::PARTS,
+        DOUBLE,
+        PAIRED_CAPACITY,
+    ] {
+        data.remove(key);
+    }
+}
+
 /// Unrecognized forward ranges never become ordinary slots.
 pub(crate) fn has_ranges(data: &Compound) -> bool {
     data.get(PHYSICAL_MODE) == Some(&Value::Byte(2)) || data.contains_key(floor::PARTS)
@@ -186,7 +200,7 @@ fn layout(data: &Compound) -> Option<partitions::Layout> {
     if slots
         .iter()
         .flatten()
-        .any(|item| item.get("count") != Some(&Value::Int(1)) || !stack_or_compression(item))
+        .any(|item| item.get("count") != Some(&Value::Int(1)) || !compatible_upgrade(item))
     {
         return None;
     }
@@ -238,16 +252,25 @@ pub(crate) fn accepts(view: crate::View, stack: &Compound) -> bool {
 }
 
 pub(crate) fn routes(view: crate::View, stack: &Compound) -> Option<u64> {
-    (accepts(view, stack) || view.compression && stack_upgrades::factor(stack).is_some()).then(
-        || {
-            view.upgrade_range()
-                .fold(0, |mask, slot| mask | (1 << slot))
-        },
+    (accepts(view, stack) || view.compression && accepts_beside_partition(stack)).then(|| {
+        view.upgrade_range()
+            .fold(0, |mask, slot| mask | (1 << slot))
+    })
+}
+
+fn io_filter(stack: &Compound) -> bool {
+    matches!(
+        crate::filters::item_id(stack),
+        Some(crate::filters::FILTER | crate::filters::ADVANCED_FILTER)
     )
 }
 
-fn stack_or_compression(stack: &Compound) -> bool {
-    is_upgrade(stack) || stack_upgrades::factor(stack).is_some()
+pub(crate) fn accepts_beside_partition(stack: &Compound) -> bool {
+    stack_upgrades::factor(stack).is_some() || io_filter(stack)
+}
+
+fn compatible_upgrade(stack: &Compound) -> bool {
+    is_upgrade(stack) || accepts_beside_partition(stack)
 }
 
 /// The physical stack in each upgrade slot owns its range until removed.
@@ -263,7 +286,7 @@ fn prepare(
         || after
             .iter()
             .flatten()
-            .any(|s| s.get("count") != Some(&Value::Int(1)) || !stack_or_compression(s))
+            .any(|s| s.get("count") != Some(&Value::Int(1)) || !compatible_upgrade(s))
         || !crate::upgrade_limits::allows_transition(
             crate::upgrade_limits::Kind::of(storage).name(),
             before,
@@ -283,7 +306,7 @@ fn prepare(
         if before
             .iter()
             .flatten()
-            .any(|s| stack_upgrades::factor(s).is_none())
+            .any(|s| !accepts_beside_partition(s))
         {
             return None;
         }
@@ -398,7 +421,7 @@ pub(crate) fn rebind_on_join(
 
 /// The paid wrapper lives on an ordinary primary, but its inventory view spans both halves.
 fn owns_partition(container: &crate::double_chests::Container, width: usize) -> bool {
-    container.shared_bank().is_none()
+    (container.shared_bank().is_none() || container.other.is_none())
         && container.slots() >= width
         && crate::links::controller_of(&container.snapshot.nbt).is_none()
         && match &container.other {
@@ -455,7 +478,7 @@ pub(crate) fn install(
     }
     let hand = event.stack.read()?;
     let mut upgrade = decode_stack(&hand)?;
-    if !is_upgrade(&upgrade) {
+    if !(is_upgrade(&upgrade) || io_filter(&upgrade) && blocks_fallback(&snapshot.nbt)) {
         return None;
     }
     let install = || {
@@ -495,7 +518,7 @@ pub(crate) fn install(
 }
 
 /// Apply an ordinary-slot edit without treating a compressed quote as stock.
-/// Only Stack upgrades may share this partition. Upgrade and cargo remain one paid edit.
+/// Supported compatible upgrades and cargo remain one paid edit.
 pub(crate) fn change(
     event: &mut moddedmc_api::inventory_menu::ManagedChange<'_>,
     container: &crate::double_chests::Container,
@@ -545,7 +568,7 @@ pub(crate) fn change(
             .slots()
             .skip(usize::from(view.upgrade_start))
             .take(slots),
-        stack_or_compression,
+        compatible_upgrade,
     )?;
     let world = event.change.world;
     let mut changed_view = false;
@@ -724,29 +747,31 @@ pub(crate) fn exchange_cursor(
         )?
     };
     let selected = before.slots.get(usize::from(before.selected))?;
-    let cas = multi_entity_cas::require_menu().ok()?;
-    if !container.commit_with(inventory, |cells| {
-        cas.compare(
-            world,
-            actor,
-            multi_entity_cas::MenuEdit {
-                menu: (menu, view.menu_id()),
-                selected: before.selected,
-                cursor: player_transactions::StackEdit {
-                    expected: &cursor,
-                    replacement: &after,
-                },
-                slots: &[player_transactions::SlotEdit {
-                    slot: u32::from(before.selected),
-                    expected: selected,
-                    replacement: selected,
-                }],
-                cells,
-                archive: None,
-                drops: &[],
-            },
-        )
-    }) {
+    let edit = multi_entity_cas::MenuEdit {
+        menu: (menu, view.menu_id()),
+        selected: before.selected,
+        cursor: player_transactions::StackEdit {
+            expected: &cursor,
+            replacement: &after,
+        },
+        slots: &[player_transactions::SlotEdit {
+            slot: u32::from(before.selected),
+            expected: selected,
+            replacement: selected,
+        }],
+        cells: &[],
+        archive: None,
+        drops: &[],
+    };
+    let committed = if let Some(bank) = container.shared_bank() {
+        bank.commit_menu_cursor(world, actor, container, inventory, edit)?
+    } else {
+        let cas = multi_entity_cas::require_menu().ok()?;
+        container.commit_with(inventory, |cells| {
+            cas.compare(world, actor, multi_entity_cas::MenuEdit { cells, ..edit })
+        })
+    };
+    if !committed {
         return None;
     }
     container.update_comparators(world);

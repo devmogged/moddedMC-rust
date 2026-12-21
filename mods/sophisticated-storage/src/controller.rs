@@ -387,7 +387,7 @@ fn load_offer(
     stack: &[u8],
 ) -> Option<(Container, crate::inventory::Inventory)> {
     let container = Container::load(world, position)?;
-    if crate::compression::blocks_fallback(&container.snapshot.nbt)
+    if crate::compression::blocks_fallback(container.data())
         || !shulkers::accepts(container.storage, stack)
     {
         return None;

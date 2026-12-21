@@ -176,7 +176,10 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
             return None;
         }
         let mut inventory = container.inventory()?;
-        if compression::blocks_fallback(&container.snapshot.nbt) {
+        if !filters::allows(&inventory, offer.stack, Transfer::Input) {
+            return None;
+        }
+        if compression::has_mode(inventory.entity_data()) {
             if !compression::active_for_capacity(
                 storage,
                 inventory.entity_data(),
@@ -200,9 +203,6 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
                     || hopper.is_some()
                         && persist(offer.world, &container, inventory, slot, hopper, false)?,
             );
-        }
-        if !filters::allows(&inventory, offer.stack, Transfer::Input) {
-            return None;
         }
         let base_limit = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
         let limit = stack_limit(base_limit, offer.stack, info.max_count);
@@ -230,7 +230,7 @@ fn extract(take: Take<'_>, hopper: Option<&HopperTransfer<'_>>) -> Option<Vec<u8
         (container(take.world, take.position, take.state)?, slot)
     };
     let mut inventory = container.inventory()?;
-    if compression::blocks_fallback(&container.snapshot.nbt) {
+    if compression::has_mode(inventory.entity_data()) {
         if !compression::active_for_capacity(
             container.storage,
             inventory.entity_data(),
@@ -256,6 +256,9 @@ fn extract(take: Take<'_>, hopper: Option<&HopperTransfer<'_>>) -> Option<Vec<u8
                     &preview
                 }
             };
+            if !filters::allows(&inventory, expected, Transfer::Output) {
+                return None;
+            }
             let item = compression::quote_take(take.world, &mut inventory, base, slot, expected)?;
             return (take.expected.is_none()
                 || hopper.is_some()
@@ -414,7 +417,7 @@ fn controller_containers(
         .into_iter()
         .filter_map(move |position| Container::load(world, position))
         .filter(move |container| {
-            !compression::blocks_fallback(&container.snapshot.nbt)
+            !compression::blocks_fallback(container.data())
                 && container
                     .shared_bank_id()
                     .is_none_or(|id| shared_banks.insert(id))
