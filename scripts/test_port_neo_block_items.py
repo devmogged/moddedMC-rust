@@ -1,5 +1,6 @@
 """A matching resource path alone does not prove which registered block the item consumes."""
 
+import json
 import unittest
 
 import port_neo_block_items as neo
@@ -73,6 +74,25 @@ class NeoForgeBlockItems(unittest.TestCase):
                 else:
                     self.assertEqual("new", pair["property_input"])
                 self.assertNotIn("block_properties", pair)
+
+    def test_repeated_property_setters_remain_ordered_evidence_only(self):
+        rows, methods, hashes, _ = fixture()
+        item = rows[1]["factory"]
+        props = f"L{neo.PROPS};"
+        size = ("INVOKEVIRTUAL", neo.PROPS, "stacksTo", f"(I){props}")
+        fire = ("INVOKEVIRTUAL", neo.PROPS, "fireResistant", f"(){props}")
+        updates = [("INT", "16"), size, fire, ("INT", "32"), size]
+        for base in (methods[item][6:7], neo.constructor(neo.PROPS)):
+            prefix = [*methods[item][:6], *base]
+            suffix = methods[item][-2:]
+            unchanged, = neo.links(rows, {**methods, item: [*prefix, *suffix]}, hashes)
+            changed, = neo.links(rows, {**methods, item: [*prefix, *updates, *suffix]}, hashes)
+            with self.subTest(base=base):
+                self.assertNotIn("property_calls", unchanged)
+                self.assertEqual(updates, changed.pop("property_calls"))
+                # The rest of the exact link keeps the same serialized values and key order.
+                self.assertEqual(json.dumps(unchanged, separators=(",", ":")),
+                                 json.dumps(changed, separators=(",", ":")))
 
     def test_opaque_or_invalid_property_update_does_not_link_a_block_item(self):
         rows, methods, hashes, _ = fixture()
