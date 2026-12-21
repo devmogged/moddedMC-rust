@@ -1,0 +1,141 @@
+# Survival: pay the XP Pump in a placed Inception child, then collect through the carried parent. -Seed 540 -ViewDistance 3 -SimulationDistance 3
+mods target/mods/sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1024 101 1024
+cmd fill 1022 100 1022 1028 100 1029 minecraft:stone
+cmd fill 1022 101 1022 1028 105 1029 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1024.5 101 1026.5 180 25
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:gold_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:inception_upgrade[minecraft:custom_data={CampParent:5}]
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity tester hotbar.3 with minecraft:diamond[minecraft:custom_data={CampChild:3}] 3
+cmd item replace entity tester inventory.16 with sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={CampStation:1}]
+cmd item replace entity tester inventory.17 with sophisticatedbackpacks:xp_pump_upgrade[minecraft:custom_data={CampStation:2}]
+cmd experience set tester 4 levels
+cmd experience set tester 3 points
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 menu 90
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+await 10 expect inventory ok slot 0 paper 1
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 47 minecraft:bundle 1
+bot inventory-click 83 shift-left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+await 10 expect inventory ok slot 0 paper 1
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot inventory-click 84 shift-left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 10 expect inventory ok slot 0 diamond 3
+bot inventory-close
+await 10 did: inventory-close
+bot input sneak
+await 10 did: input sneak
+bot place 1024 100 1024 up
+await 10 did: place 1024 100 1024 up
+bot input none
+await-cmd 15 ^Test passed$ && execute if block 1024 101 1024 sophisticatedbackpacks:gold_backpack_block unless data entity tester Inventory[{id:"sophisticatedbackpacks:gold_backpack"}]
+bot use 1024 101 1024 south
+bot expect inventory-within 10 slot 47 minecraft:bundle 1
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 10 expect inventory ok slot 0 diamond 3
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 70 shift-left
+bot expect inventory-within 10 slot 10 minecraft:bucket 1
+await 10 expect inventory ok slot 10 bucket 1
+bot inventory-click 71 shift-left
+bot expect inventory-within 10 slot 1 sophisticatedbackpacks:xp_pump_upgrade 1
+await 10 expect inventory ok slot 1 (?:sophisticatedbackpacks:)?xp_pump_upgrade 1
+await-cmd 12 ^Test passed$ && execute unless data entity tester Inventory[{id:"sophisticatedbackpacks:xp_pump_upgrade"}]
+bot expect inventory-within 10 slot 11 minecraft:experience_bottle 1
+await 10 expect inventory ok slot 11 experience_bottle 1
+bot inventory-click 11 left
+bot expect inventory-within 10 slot 29 minecraft:hopper 1
+await 10 expect inventory ok slot 29 hopper 1
+bot inventory-click 29 left
+await-cmd 12 tester has 0 experience levels && experience query tester levels
+await-cmd 12 tester has 0 experience points && experience query tester points
+bot inventory-close
+bot quit
+stop
+
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 1024.5 101 1026.5 180 25
+await 10 \[bot\] teleported to .*1024\.5.*1026\.5
+await-cmd 12 ^Test passed$ && execute if block 1024 101 1024 sophisticatedbackpacks:gold_backpack_block unless data entity tester Inventory[{Slot:7b}]
+await-cmd 12 tester has 0 experience levels && experience query tester levels
+bot hotbar 7
+bot input sneak
+await 10 did: input sneak
+wait 0.7
+bot use 1024 101 1024 south
+await-cmd 12 \bCHILD_XP_CARRIED$ && execute if block 1024 101 1024 minecraft:air if data entity tester Inventory[{Slot:7b,id:"sophisticatedbackpacks:gold_backpack",count:1}] run say CHILD_XP_CARRIED
+bot input none
+wait 0.8
+bot use-item main
+bot expect inventory-within 10 slot 47 minecraft:bundle 1
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 10 expect inventory ok slot 0 diamond 3
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 11 minecraft:experience_bottle 1
+await 10 expect inventory ok slot 11 experience_bottle 1
+bot inventory-click 11 left
+bot expect inventory-within 10 slot 34 minecraft:chest 1
+bot inventory-click 34 left
+await-cmd 12 tester has 4 experience levels && experience query tester levels
+await-cmd 12 tester has 3 experience points && experience query tester points
+bot inventory-click 34 left
+wait 1
+await-cmd 12 tester has 4 experience levels && experience query tester levels
+await-cmd 12 tester has 3 experience points && experience query tester points
+# Place the same parent at a new position. Its child is now empty of XP; its marked
+# regular cargo and both installed upgrades are still available.
+bot inventory-close
+bot input sneak
+await 10 did: input sneak
+bot place 1025 100 1024 up
+await-cmd 12 \bCHILD_XP_REPLACED$ && execute if block 1025 101 1024 sophisticatedbackpacks:gold_backpack_block unless data entity tester Inventory[{id:"sophisticatedbackpacks:gold_backpack"}] run say CHILD_XP_REPLACED
+bot input none
+cmd tp tester 1025.5 101 1026.5 180 25
+await 10 \[bot\] teleported to .*1025\.5.*1026\.5
+bot use 1025 101 1024 south
+bot expect inventory-within 10 slot 47 minecraft:bundle 1
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 10 minecraft:bucket 1
+bot expect inventory-within 10 slot 11 minecraft:experience_bottle 1
+bot inventory-click 11 left
+bot expect inventory-within 10 slot 34 minecraft:chest 1
+bot inventory-click 34 left
+wait 1
+await-cmd 12 tester has 4 experience levels && experience query tester levels
+await-cmd 12 tester has 3 experience points && experience query tester points
+bot inventory-close
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop
