@@ -799,6 +799,7 @@ impl Mod for Create {
         sandpaper::register(registry)?;
         list_filter::register(registry)?;
         linked_controller::register(registry)?;
+        trains::register_cab_instruments(registry)?;
         attribute_filter::register(registry)?;
         logistics_package::register(registry)?;
         logistics_package_entity::register(registry)?;

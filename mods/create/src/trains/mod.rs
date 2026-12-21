@@ -4,6 +4,7 @@ pub(super) mod bogey;
 mod bogey_visuals;
 mod buffer;
 mod build_limits;
+mod cab_instruments;
 mod carriage;
 pub(super) mod controls;
 mod couplers;
@@ -54,6 +55,7 @@ mod travelling_point;
 mod visual;
 mod world_graph;
 
+pub(super) use cab_instruments::register as register_cab_instruments;
 pub(crate) use driving::TrainRuntime;
 pub(crate) use item::use_on_block;
 pub(crate) use railway::{

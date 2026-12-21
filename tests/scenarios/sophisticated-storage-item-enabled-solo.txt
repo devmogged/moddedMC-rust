@@ -1,0 +1,14 @@
+# Core's Storage setting takes effect even when Backpacks is absent.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-core-recipe-conditions/core-common.toml sophisticatedcore-local.toml
+start
+botstart crafter
+await 25 \[bot\] joined as crafter
+cmd recipe give crafter sophisticatedstorage:filter_upgrade
+await 8 Unknown recipe
+cmd recipe give crafter sophisticatedstorage:backpack_filter_upgrade_from_storage_filter_upgrade
+await 8 Unknown recipe
+cmd recipe give crafter sophisticatedstorage:storage_link_from_controller
+await 8 Unlocked 1 recipe
+bot quit
+stop

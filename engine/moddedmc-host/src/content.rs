@@ -14101,6 +14101,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     set_mob_collision_disabled: crate::entities::set_mob_collision_disabled,
     reset_player_floating_ticks: crate::entities::reset_player_floating_ticks,
     player_has_item_prefix: crate::entities::player_has_item_prefix,
+    fire_immune: crate::entities::fire_immune,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

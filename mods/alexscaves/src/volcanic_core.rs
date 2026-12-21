@@ -3,7 +3,7 @@
 use std::{
     collections::{HashMap, HashSet},
     sync::{
-        Mutex, PoisonError,
+        Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -11,7 +11,7 @@ use std::{
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{BlockUpdate, EntityChange, SET_MOTION, UNLOADED_STATE, UPDATE_CLIENTS},
+    abi::{BlockUpdate, ENTITY_LIVING, EntityChange, SET_MOTION, UNLOADED_STATE, UPDATE_CLIENTS},
     block_ticks::{self, ScheduledBlock},
     containers,
     content::{
@@ -19,6 +19,7 @@ use moddedmc_api::{
         UNLOADED, World, WorldExtension,
     },
     entities::{self, Entity},
+    equipment::{self, Slot},
     mobs,
     player_transactions::BlockEntityEdit,
     stacks::{self, GroundItemTick},
@@ -135,6 +136,50 @@ fn lava_support(world: World<'_>, pos: Pos) -> Option<bool> {
     } else {
         None
     }
+}
+
+/// Released entityInside: the resident Core never burns native fire-immune
+/// creatures, Frost Walker's wearer, or an actor that is not living.
+pub(crate) fn inside(state: u32, entity: Entity<'_>) -> bool {
+    static CORE_STATE: OnceLock<u32> = OnceLock::new();
+    let core = CORE_STATE.get_or_init(|| {
+        CONTENT
+            .get()
+            .and_then(|content| content.state(CORE))
+            .unwrap_or(UNLOADED_STATE)
+    });
+    if state != *core || state == UNLOADED_STATE {
+        return false;
+    }
+    // A host that cannot report true native immunity keeps the old safe no-contact behavior.
+    if entity.fire_immune() == Some(false)
+        && entity
+            .view()
+            .is_some_and(|view| view.kind & ENTITY_LIVING != 0)
+        && let (Ok(gear), Ok(mobs)) = (equipment::require(), mobs::require())
+        && gear.require_living_slot_wear().is_ok()
+        && !gear
+            .living_slot_stack(entity, Slot::Feet)
+            .as_deref()
+            .is_some_and(frost_walker)
+    {
+        entity.hurt("minecraft:hot_floor", 1.0);
+        mobs.set_on_fire(entity, 60);
+    }
+    true
+}
+
+fn frost_walker(boots: &[u8]) -> bool {
+    let Ok(nbt) = fastnbt::from_bytes::<Nbt>(boots) else {
+        return false;
+    };
+    let Some(Value::Compound(components)) = nbt.get("components") else {
+        return false;
+    };
+    let Some(Value::Compound(levels)) = components.get("minecraft:enchantments") else {
+        return false;
+    };
+    matches!(levels.get("minecraft:frost_walker"), Some(Value::Int(level)) if *level > 0)
 }
 
 fn schedule(world: World<'_>, f: impl FnOnce(&mut Pending)) {

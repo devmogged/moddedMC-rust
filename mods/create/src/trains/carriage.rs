@@ -1518,6 +1518,20 @@ impl Carriage {
         transform.physical_frame(translation)
     }
 
+    /// Minecraft yaw for the control block's forward side, using its live carriage pose.
+    pub(super) fn cab_heading(&self, cab: Option<MountedCab>) -> f32 {
+        let direction = self.assembly_direction.unwrap_or(5);
+        let face = direction ^ u8::from(cab.is_some_and(|cab| cab.reversed));
+        let Some(&[x, _, z]) = FACES.get(usize::from(face)) else {
+            return 0.0;
+        };
+        let (transform, shift) = self.transform();
+        let frame = transform.physical_frame(shift);
+        let start = frame.to_world([0.0; 3]);
+        let end = frame.to_world([f64::from(x), 0.0, f64::from(z)]);
+        (-(end[0] - start[0]).atan2(end[2] - start[2]).to_degrees()) as f32
+    }
+
     pub(super) fn driver_position(&self) -> [f64; 3] {
         self.driver_position_for(None)
     }

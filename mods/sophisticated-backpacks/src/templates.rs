@@ -75,6 +75,7 @@ mod tests {
         let template = sophisticated_template_data::Template {
             memory: None,
             no_sort: Some(vec![2, 99]),
+            item_display: None,
         };
         let saved = pack_settings(&bag, &template).unwrap();
         let mut expected = bag.settings.clone();
@@ -195,6 +196,20 @@ fn pack_settings(
             .copied()
             .filter(|&slot| slot < bag.items.len())
             .collect();
+    }
+    if let Some(display) = &template.item_display {
+        // BackpackBlockEntityRenderer projects the first in-range slot
+        // on its pouch anchor, regardless of the shared DisplaySide field.
+        let slot = display
+            .slots
+            .iter()
+            .find(|slot| slot.index < bag.items.len());
+        setting.display = super::settings::Display {
+            slot: slot.map(|slot| slot.index),
+            rotation: slot.map_or(0, |slot| slot.rotation),
+            depth: slot.map_or(0, |slot| slot.depth),
+            color: display.color,
+        };
     }
     Some(setting)
 }

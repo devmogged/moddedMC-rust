@@ -1,0 +1,89 @@
+# A released public preset labels a placed Backpack with a remembered item, not stock.
+properties save-player-data=true
+seed 621
+area -3 145 -4 8 158 8
+gamerules deterministic
+world-file ../fixtures/sophisticated-backpack-display/pack.mcmeta datapacks/backpack_display/pack.mcmeta
+world-file ../fixtures/sophisticated-backpack-display/data/backpack_display/sophisticated_settingstemplates/display_only.snbt datapacks/backpack_display/data/backpack_display/sophisticated_settingstemplates/display_only.snbt
+world-file ../fixtures/sophisticated-backpack-display/data/backpack_display/sophisticated_settingstemplates/trail_marker.snbt datapacks/backpack_display/data/backpack_display/sophisticated_settingstemplates/trail_marker.snbt
+start
+cmd datapack enable "file/backpack_display" last
+expect Enabling data pack|already enabled
+cmd difficulty peaceful
+cmd fill -3 149 -4 8 149 8 minecraft:smooth_stone
+cmd fill -3 150 -4 8 156 8 minecraft:air
+cmd setworldspawn 1 150 5
+cmd setblock 5 150 3 sophisticatedstorage:copper_barrel[facing=south]
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[1.5,150,5.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+# A Storage menu still lists only the mixed fixture (it has real Memory settings).
+client camera {"pos":[5.5,150,5.5],"yaw":180,"pitch":26}
+client look_at {"pos":[5.5,150.5,3.99]}
+client-step 16 use {"ticks":1}
+client-step 14 slot_click {"slot":51,"button":0,"mode":"quick_move"}
+client-step 14 slot_click {"slot":47,"button":0}
+client read_screen {"tooltip_slot":27}
+client assert_result {"pointer":"/slots/27/tooltip/0","equals":"Datapack: backpack_display: Trail Marker"}
+client assert_result {"pointer":"/slots/28/count","equals":0}
+client close_screen
+# Backpacks expose both sets and can apply display without creating an item.
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:backpack
+client hotbar_select {"slot":3}
+client look_at {"pos":[5.5,156,5.5]}
+client-step 16 use {"ticks":1}
+client-step 14 slot_click {"slot":50,"button":0}
+client-step 14 slot_click {"slot":48,"button":0}
+client read_screen {"tooltip_slot":27}
+client assert_result {"pointer":"/slots/27/tooltip/0","equals":"Datapack: backpack_display: Display Only"}
+client read_screen {"tooltip_slot":28}
+client assert_result {"pointer":"/slots/28/tooltip/0","equals":"Datapack: backpack_display: Trail Marker"}
+client-step 14 slot_click {"slot":27,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:item_frame"}
+client-step 14 slot_click {"slot":45,"button":0}
+client-step 14 slot_click {"slot":28,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client-step 14 slot_click {"slot":49,"button":0}
+client-step 14 slot_click {"slot":52,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Display | slot 2 | 90 degrees | depth 3 | color 4"}
+client close_screen
+# Place the same paid carrier as a player at the entrance and see its real label.
+client camera {"pos":[1.5,150,5.5],"yaw":180,"pitch":30}
+client look_at {"pos":[1.5,149.99,3.5]}
+client hotbar_select {"slot":3}
+client-step 18 use {"ticks":1,"sneaking":true}
+cmd execute if block 1 150 3 sophisticatedbackpacks:backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:backpack"}]
+expect ^Test passed$
+client-step 18 wait_ticks {"ticks":18}
+cmd execute positioned 1.5 150 3.5 if entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:871}}}}]
+expect ^Test passed\. Count: 1$
+client hotbar_select {"slot":8}
+client look_at {"pos":[1.5,150.5,3.99]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+cmd execute positioned 1.5 150 3.5 if entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:871}}}}]
+expect ^Test passed\. Count: 1$
+client camera {"pos":[1.5,150,5.5],"yaw":180,"pitch":26}
+client look_at {"pos":[1.5,150.5,3.99]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:emerald"}] positioned 1.5 150 3.5 unless entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:emerald"}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

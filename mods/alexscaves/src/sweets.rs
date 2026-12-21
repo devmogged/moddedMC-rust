@@ -144,7 +144,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 }
 
 fn use_control(context: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -> ItemUseControl {
-    if context.item == crate::spears::LIMESTONE {
+    if crate::spears::Kind::of(context.item).is_some() {
         return crate::spears::use_spear(context, elapsed);
     }
     use_stage(context, elapsed.min(u32::from(u16::MAX)) as u16).into()

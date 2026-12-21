@@ -79,7 +79,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::submarine::register_kind(kind)?;
     crate::spears::register_kind(kind)?;
     for definition in catalog {
-        if definition.id == crate::spears::LIMESTONE {
+        if crate::spears::Kind::of(&definition.id).is_some() {
             projectile_world::require_named_commands()
                 .map_err(missing)?
                 .register::<crate::spears::Factory>(

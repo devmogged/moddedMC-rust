@@ -2014,6 +2014,19 @@ fn namespaced_key_starts_with(key: &str, prefix: &str) -> bool {
     )
 }
 
+pub unsafe extern "C" fn fire_immune(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for this synchronous, read-only query.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return -1;
+    };
+    let entity = base.get_entity();
+    if entity.is_removed() {
+        -1
+    } else {
+        i32::from(entity.is_fire_immune())
+    }
+}
+
 pub unsafe extern "C" fn player_has_item_prefix(raw: abi::EntityRef, prefix: Str) -> bool {
     // SAFETY: the entity and prefix string are borrowed for this synchronous call.
     let (Some(player), prefix) = (
