@@ -6479,6 +6479,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         return;
     };
     disk::oversized_block::tick(api, world, now);
+    storage_monitor::tick_attacks(api, world, now);
     fluid_processing::observe_requested(api, world, events);
     pattern_station::tick(api, world);
     portable_grid::tick(api, world, now, events);
