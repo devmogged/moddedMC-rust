@@ -9,11 +9,11 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable,
+    InterfaceUnavailable, RegistrationError, Registry,
     content::{Content, World, WorldExtension},
     entities::Entity,
     equipment::{self, Slot},
-    mobs,
+    mob_ai, mobs,
 };
 
 const EAT_DURATION: i32 = 100;
@@ -26,6 +26,7 @@ const POSE_TAG: &str = "moddedmc:licowitch_held_pose";
 type ActorKey = (&'static str, i32);
 static STATES: LazyLock<Mutex<HashMap<ActorKey, Body>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static ENABLED: AtomicBool = AtomicBool::new(false);
 static HAS_BODIES: AtomicBool = AtomicBool::new(false);
 static CANDY_STACK: OnceLock<Option<Vec<u8>>> = OnceLock::new();
 static STAFF_STACK: OnceLock<Option<Vec<u8>>> = OnceLock::new();
@@ -140,11 +141,29 @@ fn show(body: &mut Body, actor: Entity<'_>, desired: Option<Hand>) {
 }
 
 pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    if mobs::require_witch_carrier().is_err() {
+        return Ok(());
+    }
     content.require_extension(WorldExtension::GameTime)?;
     equipment::require()?.require_living_actions()
 }
 
+pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    // The native Witch consumes and rewrites its hand while self-drinking.
+    // Never publish a competing body action when that unowned controller
+    // cannot be disabled. Other Licowitch gameplay still loads on older hosts.
+    let Ok(carrier) = mobs::require_witch_carrier() else {
+        return Ok(());
+    };
+    carrier.suppress_self_drink(reg, super::ID)?;
+    ENABLED.store(true, Ordering::Relaxed);
+    Ok(())
+}
+
 pub(super) fn casting(world: World<'_>, actor: Entity<'_>, active: bool) {
+    if !ENABLED.load(Ordering::Relaxed) {
+        return;
+    }
     let Some((key, now)) = key(world, actor) else {
         return;
     };
@@ -187,6 +206,9 @@ pub(super) fn recovering(world: World<'_>, actor: Entity<'_>) -> (bool, bool) {
 }
 
 pub(super) fn tick(world: World<'_>, actor: Entity<'_>) {
+    if !ENABLED.load(Ordering::Relaxed) {
+        return;
+    }
     let Some(age) = actor.age() else { return };
     let is_candidate = age.rem_euclid(20) == 8;
     if age > 2 && !is_candidate && !HAS_BODIES.load(Ordering::Relaxed) {
@@ -235,16 +257,23 @@ pub(super) fn tick(world: World<'_>, actor: Entity<'_>) {
         None
     };
     show(body, actor, desired);
+    let hold_movement = body.recovery.movement_locked(age);
     if !casting && body.recovery.frame(age).is_none() && age >= body.recovery.next {
         bodies.remove(&key);
     }
     drop(bodies);
+    if hold_movement && let Ok(ai) = mob_ai::require() {
+        ai.stop(actor);
+    }
     if heal {
         api.heal(actor, 5.);
     }
 }
 
 pub(super) fn death(world: World<'_>, actor: Entity<'_>) {
+    if !HAS_BODIES.load(Ordering::Relaxed) {
+        return;
+    }
     if let Some((key, _)) = key(world, actor) {
         STATES
             .lock()

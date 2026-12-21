@@ -35,6 +35,7 @@ expect ^Test passed. Count: 1$
 tick 35
 cmd execute if entity @e[tag=stock_candy_recovery,nbt={Health:34f,equipment:{mainhand:{id:"alexscaves:candy_cane"}}}]
 expect ^Test passed. Count: 1$
+client screenshot {"name":"licowitch-real-candy-cane-recovery"}
 tick 58
 cmd execute if entity @e[tag=stock_candy_recovery,nbt={Health:39f}] if entity @e[tag=stock_healthy_control,nbt={Health:40f}] unless data entity @e[tag=stock_candy_recovery,limit=1] equipment.mainhand
 expect ^Test passed$

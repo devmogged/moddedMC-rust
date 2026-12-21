@@ -54,6 +54,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
 }
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    body::register(reg)?;
     let missing = |_| RegistrationError::InvalidDefinition;
     mob_ai::require().map_err(missing)?.replace_goals(reg, ID)?;
     let goals = mob_ai::require_goals().map_err(missing)?;
