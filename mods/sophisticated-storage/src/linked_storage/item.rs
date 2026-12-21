@@ -1,4 +1,4 @@
-//! The released funded Ender Linker can enroll an unplaced Storage block item.
+//! Storage item clicks can start, target or enroll a carried shared-bank member.
 use super::*;
 use moddedmc_api::stack_interactions::{self, ArchiveDecision, ArchiveInteraction, ArchivePress};
 
@@ -111,36 +111,13 @@ fn enroll(
     paid: &Compound,
     prior: Option<&[u8]>,
 ) -> Option<(Vec<u8>, Vec<u8>, Vec<u8>)> {
-    let Linker::Bank(group) = linker(paid)? else {
-        return None;
-    };
+    let kind = linker(paid)?;
     let mut end = decode_stack(raw)?;
     let id = filters::item_id(&end)?;
     let storage = STORAGE.iter().find(|s| s.id == id)?;
     // A stack of compatible endpoints needs a third physical destination:
     // never bulk-bind the stack or consume a paid Linker without delivering it.
     if count(&end)? != 1 {
-        return None;
-    }
-
-    let mut archive = Archive::<&Storage>::decode(prior?)?;
-    let bank = archive.banks.get(&group)?;
-    if !compatible(bank.profile, storage) {
-        return None;
-    }
-    let primary = bank.endpoints.get(&group)?;
-    let carried = Endpoint {
-        carried: true,
-        dimension: primary.dimension.clone(),
-        position: primary.position,
-        partner: None,
-        height: 1,
-    };
-    if bank
-        .endpoints
-        .values()
-        .any(|ep| ep.blocks_enrollment(&carried))
-    {
         return None;
     }
 
@@ -171,21 +148,88 @@ fn enroll(
     }) else {
         return None;
     };
-    if filters::string(shell, "id", "") != storage.id
-        || !body_is_empty(shell)
-        || is_marked(shell)
+    if filters::item_id(shell) != Some(storage.id)
         || is_pair_primary(shell)
         || belongs_to_pair(shell)
+        || compatibility(storage).is_none()
     {
         return None;
     }
-    let member = archive.allocate()?;
-    Mark { group, member }.write(shell)?;
-    archive
-        .banks
-        .get_mut(&group)?
-        .endpoints
-        .insert(member, carried);
-    let left = counted(paid, count(paid)?.checked_sub(1)?)?;
-    Some((fastnbt::to_bytes(&end).ok()?, left, archive.encode()?))
+
+    let mut archive = match prior {
+        Some(raw) => Archive::<&Storage>::decode(raw)?,
+        None => Archive::default(),
+    };
+    let existing = if is_marked(shell) {
+        Some(Mark::read(shell)?)
+    } else {
+        None
+    };
+    let mark = match (kind, existing) {
+        (Linker::Blank, Some(mark)) => {
+            let bank = archive.banks.get(&mark.group)?;
+            if !body_is_empty(shell)
+                || !compatible(bank.profile, storage)
+                || !bank.endpoints.get(&mark.member)?.carried
+            {
+                return None;
+            }
+            archive.allocate()?;
+            mark
+        }
+        (Linker::Blank, None) => {
+            let mut inventory =
+                Inventory::read_storage(&fastnbt::to_bytes(&*shell).ok()?, storage)?;
+            let slots = inventory.capacity();
+            crate::upgrade_slots::save_inventory(storage, inventory.entity_data_mut(), slots);
+            let canonical = inventory.encode_bank(storage)?;
+            // No address is owned until this carried primary is placed.
+            let carried = Endpoint {
+                carried: true,
+                dimension: "minecraft:overworld".into(),
+                position: [0; 3],
+                partner: None,
+                height: 1,
+            };
+            archive.add(storage, canonical, carried)?
+        }
+        (Linker::Bank(group), None) => {
+            let bank = archive.banks.get(&group)?;
+            if !body_is_empty(shell) || !compatible(bank.profile, storage) {
+                return None;
+            }
+            let primary = bank.endpoints.get(&group)?;
+            let carried = Endpoint {
+                carried: true,
+                dimension: primary.dimension.clone(),
+                position: primary.position,
+                partner: None,
+                height: 1,
+            };
+            if bank
+                .endpoints
+                .values()
+                .any(|ep| ep.blocks_enrollment(&carried))
+            {
+                return None;
+            }
+            let member = archive.allocate()?;
+            archive
+                .banks
+                .get_mut(&group)?
+                .endpoints
+                .insert(member, carried);
+            Mark { group, member }
+        }
+        (Linker::Bank(_), Some(_)) => return None,
+    };
+    let paid = pay(paid, kind, mark.group, WIRE)?;
+    // This gesture owns exactly two slots; a split linker needs a third.
+    if paid.additional.is_some() {
+        return None;
+    }
+    shell.remove("Items");
+    shell.remove("UpgradeItems");
+    mark.write(shell)?;
+    Some((fastnbt::to_bytes(&end).ok()?, paid.hand, archive.encode()?))
 }
