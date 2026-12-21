@@ -93,7 +93,8 @@ client open_screen {"screen":"advancements","tab":"alexscaves:alexscaves/root"}
 client read_screen {"advancement":"alexscaves:alexscaves/discover_toxic_caves"}
 client assert_result {"pointer":"/advancement_done","equals":true}
 client assert_result {"pointer":"/advancement_title","equals":"Radiation Vibe"}
-client assert_result {"pointer":"/advancement_description","equals":"Enter the Toxic Caves."}
+# The original local language translation has no period; the authored fallback has one.
+client assert_result {"pointer":"/advancement_description","equals":"Enter the Toxic Caves"}
 client close_screen
 client open_screen {"screen":"inventory"}
 client screenshot {"name":"toxic-caves-earned-radon-after-rejoin"}
