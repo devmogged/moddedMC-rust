@@ -1221,6 +1221,36 @@ const _: () = {
     );
 };
 
+/// Like an archive press, also carrying one computed singleton of the owned item.
+pub type InventoryArchiveSplitClickFn = unsafe extern "C" fn(
+    Str,
+    u32,
+    Str,
+    Str,
+    bool,
+    bool,
+    Str,
+    *mut c_void,
+    InventoryArchiveSplitEmitFn,
+) -> u8;
+pub type InventoryArchiveSplitEmitFn =
+    unsafe extern "C" fn(*mut c_void, Str, Str, Str, Str) -> bool;
+
+#[repr(C)]
+pub struct StackInteractionsV6 {
+    pub v5: StackInteractionsV5,
+    pub register_archive_split:
+        unsafe extern "C" fn(Reg, Str, Str, u64, InventoryArchiveSplitClickFn) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(StackInteractionsV6, v5) == 0);
+    assert!(
+        std::mem::offset_of!(StackInteractionsV6, register_archive_split)
+            == size_of::<StackInteractionsV5>()
+    );
+};
+
 #[test]
 fn stack_interactions_v1_layout() {
     assert_eq!(std::mem::offset_of!(StackInteractionsV1, size), 0);
