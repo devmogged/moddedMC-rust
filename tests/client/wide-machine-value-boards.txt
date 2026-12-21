@@ -32,7 +32,7 @@ client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
 client-step 20 use {"phase":"hold","ticks":12}
 client read_screen
 client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
-client assert_result {"pointer":"/title","equals":"Settings"}
+client assert_result {"pointer":"/title","equals":"Speed"}
 client scroll {"amount":-1,"screen_offset":[0,0]}
 client-step 8 use {"phase":"release"}
 cmd createaddition_energy 0 149 0
