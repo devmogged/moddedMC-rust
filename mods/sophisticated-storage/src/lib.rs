@@ -41,6 +41,7 @@ mod release_block_components;
 mod release_catalog;
 mod release_comparators;
 mod release_conditions;
+mod release_item_conditions;
 mod release_finishers;
 mod release_placement;
 mod release_settings;

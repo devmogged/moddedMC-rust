@@ -1,3 +1,2 @@
-# Sophisticated Core has a single setting shared by both packages.
-configVersion = 1
-disabledItems = ["sophisticatedstorage:filter_upgrade", "sophisticatedbackpacks:pickup_upgrade"]
+# Core 26.3-1.5.40.2492 uses this shared format and defaults absent IDs to true.
+enabledItems = ["sophisticatedstorage:filter_upgrade|false", "sophisticatedbackpacks:pickup_upgrade|false"]

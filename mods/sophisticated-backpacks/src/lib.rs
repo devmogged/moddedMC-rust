@@ -28,6 +28,7 @@ mod recovery;
 mod release_factories;
 mod release_finishers;
 mod release_placement;
+mod release_item_conditions;
 mod release_settings;
 mod release_tool_properties;
 mod restock;
@@ -7996,6 +7997,11 @@ impl Mod for Backpacks {
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         use moddedmc_api::commands::{self, Argument, Node};
+        moddedmc_recipe_conditions::sophisticated::register(
+            reg,
+            "sophisticatedbackpacks",
+            release_item_conditions::ITEM_ENABLED,
+        )?;
         recovery::register(reg)?;
         storage_config::register(reg)?;
         if let Ok(lifecycle) =

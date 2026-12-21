@@ -1,0 +1,117 @@
+//! Sophisticated Core 26.3-1.5.40.2492's shared item-enabled recipe condition.
+use moddedmc_api::{RegistrationError, Registry, resources};
+use std::{
+    collections::BTreeSet,
+    fs::File,
+    io::{self, Read},
+    path::Path,
+};
+
+const CONFIG: &str = "sophisticatedcore-local.toml";
+const MAX_CONFIG_BYTES: u64 = 256 * 1024;
+
+fn disabled(config: &str) -> Result<BTreeSet<String>, toml::de::Error> {
+    let values = toml::from_str::<toml::Table>(config)?;
+    let mut disabled = BTreeSet::new();
+    for item in values
+        .get("enabledItems")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.as_str()?.split_once('|'))
+    {
+        let (id, state) = item;
+        if !id.contains(':') || !super::tag_id(id) {
+            continue;
+        }
+        match state {
+            "false" => {
+                disabled.insert(id.to_owned());
+            }
+            "true" => {
+                disabled.remove(id);
+            }
+            _ => {}
+        }
+    }
+    Ok(disabled)
+}
+
+fn read(path: &Path) -> io::Result<BTreeSet<String>> {
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(BTreeSet::new()),
+        Err(error) => return Err(error),
+    };
+    let mut source = String::new();
+    if file
+        .take(MAX_CONFIG_BYTES + 1)
+        .read_to_string(&mut source)? as u64
+        > MAX_CONFIG_BYTES
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "config too large",
+        ));
+    }
+    disabled(&source).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.message()))
+}
+
+/// Exclude only recipes whose original condition names a disabled item. A
+/// different recipe may still use that item as an ingredient, and previously
+/// paid items, loot, tags, and registries are left alone.
+pub fn register(
+    registry: &mut Registry<'_>,
+    namespace: &str,
+    gates: &[(&str, &[&str])],
+) -> Result<(), RegistrationError> {
+    let dir = moddedmc_api::data_dir()
+        .parent()
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    let disabled = match read(&dir.join(CONFIG)) {
+        Ok(disabled) => disabled,
+        Err(error) => {
+            moddedmc_api::warn(&format!("Ignoring malformed {CONFIG}: {error}"));
+            return Ok(());
+        }
+    };
+    if disabled.is_empty() {
+        return Ok(());
+    }
+    let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for &(item, names) in gates {
+        if disabled.contains(item) {
+            for &name in names {
+                resources
+                    .disable_pack_resource(registry, &format!("{namespace}:recipe/{name}.json"))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_core_option_is_per_item_last_wins_and_defaults_enabled() {
+        assert!(disabled("").unwrap().is_empty());
+        let configured = disabled(
+            r#"enabledItems = [
+                "sophisticatedstorage:filter_upgrade|false",
+                "sophisticatedbackpacks:filter_upgrade|false",
+                "sophisticatedstorage:filter_upgrade|true",
+                "sophisticatedstorage:bad|maybe",
+                "bad|false",
+                "sophisticatedstorage:bad|false|true",
+                12,
+            ]"#,
+        )
+        .unwrap();
+        assert_eq!(
+            configured,
+            BTreeSet::from(["sophisticatedbackpacks:filter_upgrade".to_owned()])
+        );
+    }
+}
