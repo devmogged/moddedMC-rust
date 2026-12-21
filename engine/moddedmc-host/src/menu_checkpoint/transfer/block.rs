@@ -312,10 +312,20 @@ pub static MULTI_ENTITY_CAS_V6: abi::MultiEntityCasV6 =
 
 pub static MULTI_ENTITY_CAS_V7: abi::MultiEntityCasV7 =
     multi_entity_cas_v7(size_of::<abi::MultiEntityCasV7>());
-pub static MULTI_ENTITY_CAS_V8: abi::MultiEntityCasV8 = abi::MultiEntityCasV8 {
-    base: multi_entity_cas_v7(size_of::<abi::MultiEntityCasV8>()),
-    compare_catalogue_menu: crate::player_transactions::menu_cells::compare_catalogue_menu,
+pub static MULTI_ENTITY_CAS_V8: abi::MultiEntityCasV8 =
+    multi_entity_cas_v8(size_of::<abi::MultiEntityCasV8>());
+
+pub static MULTI_ENTITY_CAS_V9: abi::MultiEntityCasV9 = abi::MultiEntityCasV9 {
+    base: multi_entity_cas_v8(size_of::<abi::MultiEntityCasV9>()),
+    compare_catalogue_overflow: crate::player_transactions::menu_cells::compare_catalogue_overflow,
 };
+
+const fn multi_entity_cas_v8(size: usize) -> abi::MultiEntityCasV8 {
+    abi::MultiEntityCasV8 {
+        base: multi_entity_cas_v7(size),
+        compare_catalogue_menu: crate::player_transactions::menu_cells::compare_catalogue_menu,
+    }
+}
 
 const fn multi_entity_cas_v7(size: usize) -> abi::MultiEntityCasV7 {
     abi::MultiEntityCasV7 {
@@ -1197,6 +1207,26 @@ pub fn settle_menu_result(
     )
 }
 
+/// One paid catalogue gesture with exactly one ground output. The carried
+/// form has no block participants but still needs the existing entity fence.
+pub fn settle_catalogue_overflow(
+    world: &World,
+    cells: &[ContentEntitySettlement],
+    output: Edit,
+    player: &Player,
+    checkpoint: crate::saved_data::ExternalCheckpoint,
+    publish: impl FnOnce(),
+) -> Result<(), ReplayError> {
+    settle_content_entities_with(
+        world,
+        cells,
+        [output],
+        Some((player, checkpoint)),
+        Settlement::CatalogueOverflow,
+        publish,
+    )
+}
+
 fn settle_content_entities_with(
     world: &World,
     cells: &[ContentEntitySettlement],
@@ -1206,7 +1236,11 @@ fn settle_content_entities_with(
     publish: impl FnOnce(),
 ) -> Result<(), ReplayError> {
     let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
-    let mut edits = settlement_edits(&dimension, cells)?;
+    let mut edits = if cells.is_empty() && matches!(mode, Settlement::CatalogueOverflow) {
+        Vec::new()
+    } else {
+        settlement_edits(&dimension, cells)?
+    };
     edits.extend(outputs);
     let cells = cells
         .iter()
@@ -1910,6 +1944,7 @@ enum Settlement<'a> {
     BreakOutput,
     PlayerBreak(MiningHand<'a>),
     MenuResult,
+    CatalogueOverflow,
     ArchiveBucket {
         water_fill: bool,
     },
@@ -1951,6 +1986,10 @@ fn with_settlement_checkpoints(
                 player.get_entity().is_removed() || !std::ptr::eq(world, player.world().as_ref())
             }) {
                 return Err(ReplayError::Stale);
+            }
+            if positions.is_empty() && matches!(mode, Settlement::CatalogueOverflow) {
+                let operation = settle.take().ok_or(ReplayError::Unavailable)?;
+                return operation(&mut []).map(|()| Vec::new());
             }
             let mut commit = || {
                 world.with_block_checkpoints(&gate, positions, |checkpoints| {
@@ -2150,7 +2189,10 @@ fn settle_cells(
             };
             let outcome = if matches!(
                 mode,
-                Settlement::BreakOutput | Settlement::PlayerBreak(_) | Settlement::MenuResult
+                Settlement::BreakOutput
+                    | Settlement::PlayerBreak(_)
+                    | Settlement::MenuResult
+                    | Settlement::CatalogueOverflow
             ) {
                 // Like single-cell block output, an absent archive preimage
                 // may be created as part of this decision. The publication
