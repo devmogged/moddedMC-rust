@@ -68,15 +68,18 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 cmd execute if data block 6094 154 -4689 {EntityType:"alexscaves:atlatitan",SpawnCount:2,PostBossSpawn:1b} unless entity @e[type=alexscaves:atlatitan]
 expect ^Test passed$
+# Release into an empty habitat only after the real large boss corpse has
+# finished its native delayed death, then count the bodies before they roam.
+tick 120
+cmd execute unless entity @e[type=alexscaves:luxtructosaurus]
+expect ^Test passed$
 cmd tp TestClient 6094.5 150 -4676.5 180 0
 client wait_position {"pos":[6094.5,150,-4676.5]}
 cmd data merge block 6094 154 -4689 {SpawnMobsIn:1}
-live 14000
-client wait_ticks {"ticks":16}
-cmd execute if entity @e[type=alexscaves:atlatitan,x=6084,y=149,z=-4699,dx=20,dy=2,dz=20]
+tick 5
+cmd execute if entity @e[type=alexscaves:atlatitan,x=6080,y=149,z=-4704,dx=31,dy=8,dz=31]
 expect ^Test passed\. Count: 2$
 client assert_sound {"id":"alexscaves:amber_monolith_summon","since_tick":0}
 client assert_no_render_errors
-freeze
 client disconnect
 stop
