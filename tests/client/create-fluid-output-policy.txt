@@ -1,7 +1,7 @@
 # Paid Survival deposits with world placement switched off for two different Create endpoints.
 seed 12345
 area -5 98 -4 10 112 13
-properties gamemode=survival
+properties gamemode=survival save-player-data=true
 gamerules deterministic
 config-file ../fixtures/create-fluid-output-policy/server.toml create/server.toml
 start
@@ -87,7 +87,6 @@ expect Found 3 matching item
 tick 120
 cmd execute if block 3 104 0 minecraft:smooth_stone if data block 0 104 0 Tanks[0].TankContent.Fluid{amount:1000}
 expect ^Test passed$
-cmd save-all flush
 client disconnect
 restart
 client reconnect
