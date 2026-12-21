@@ -91,6 +91,7 @@ unsafe extern "C" fn query(kind: abi::Str, input: abi::Str, finish: bool, sink: 
         } else if finish {
             // A successful lookup intentionally produced no item. A failed
             // lookup returns false before publishing metadata or this marker.
+            // SAFETY: the caller lends the sink; the empty slice is valid for this call.
             unsafe { (sink.put)(sink.ctx, EMPTY_COMPLETION_KEY, abi::Str::new(&[])) };
         }
         true
