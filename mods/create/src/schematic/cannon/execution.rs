@@ -53,28 +53,69 @@ impl Debit {
     }
 }
 
-fn attached(world: World<'_>, cannon: Pos, item: &str, mut remaining: u32) -> Option<Vec<Debit>> {
-    let api = *crate::CONTAINERS.get()?;
-    let mut debits = Vec::new();
-    for (face, delta) in crate::kinetics::FACES.iter().enumerate() {
-        let face = face as u8 ^ 1;
-        let position = crate::offset(cannon, *delta);
-        let Some(state) = world.block_state(position) else {
-            continue;
-        };
-        // Use the actual touching face. Opaque mod inventories are
-        // not part of the native slot settlement; they cannot mask a later Barrel.
-        if !crate::CONTENT
-            .get()
-            .and_then(|content| content.describe_state(state))
-            .is_some_and(|id| id.starts_with("minecraft:"))
-            || world.block_entity(position).is_none()
-        {
-            continue;
+struct Source<'a> {
+    position: Pos,
+    face: u8,
+    state: u32,
+    container: containers::Container<'a>,
+}
+
+fn sources(world: World<'_>, cannon: Pos) -> impl Iterator<Item = Source<'_>> {
+    crate::kinetics::FACES
+        .into_iter()
+        .enumerate()
+        .filter_map(move |(face, delta)| {
+            let api = *crate::CONTAINERS.get()?;
+            let face = face as u8 ^ 1;
+            let position = crate::offset(cannon, delta);
+            let state = world.block_state(position)?;
+            // Foreign opaque mod inventories are not part of this native path.
+            if !crate::CONTENT
+                .get()?
+                .describe_state(state)?
+                .starts_with("minecraft:")
+                || world.block_entity(position).is_none()
+            {
+                return None;
+            }
+            let container = api.at(world, position, face)?;
+            Some(Source {
+                position,
+                face,
+                state,
+                container,
+            })
+        })
+}
+
+pub(super) fn inspect_attached(
+    world: World<'_>,
+    cannon: Pos,
+    mut visit: impl FnMut(&containers::Container<'_>, u32, &[u8]),
+) {
+    for source in sources(world, cannon) {
+        let mut start = 0;
+        while let Some(page) = source.container.page(start, 27) {
+            for (slot, stack) in page.stacks {
+                visit(&source.container, slot, &stack);
+            }
+            if page.next <= start {
+                break;
+            }
+            start = page.next;
         }
-        let Some(container) = api.at(world, position, face) else {
-            continue;
-        };
+    }
+}
+
+fn attached(world: World<'_>, cannon: Pos, item: &str, mut remaining: u32) -> Option<Vec<Debit>> {
+    let mut debits = Vec::new();
+    for Source {
+        position,
+        face,
+        state,
+        container,
+    } in sources(world, cannon)
+    {
         // ItemHelper.extract(UPTO) takes one stack-equivalence group per
         // handler, but the Cannon adds those group counts across handlers.
         let mut sample = None;
@@ -202,13 +243,18 @@ pub(super) fn tick(world: World<'_>, pos: Pos) {
     let _ = run(world, pos);
 }
 
-enum Choice {
+pub(super) enum Choice {
     Skip,
     Wait,
     Shoot(u32),
 }
 
-fn target(world: World<'_>, pos: Pos, shot: &plan::Shot, mode: plan::Replace) -> Option<Choice> {
+pub(super) fn target(
+    world: World<'_>,
+    pos: Pos,
+    shot: &plan::Shot,
+    mode: plan::Replace,
+) -> Option<Choice> {
     let Some(before) = world.block_state(shot.at) else {
         return Some(Choice::Wait);
     };
@@ -358,10 +404,13 @@ fn run(world: World<'_>, pos: Pos) -> Option<()> {
         feed.index = 0;
         machine.data.empty_schematics += 1;
         machine.data.schematic = None;
+        machine.data.checklist_due = 0;
         machine.data.running = false;
         machine.data.finished = true;
         saved.set(feed);
-        machine.with_feed(world, pos, &saved)?;
+        if machine.with_feed(world, pos, &saved)? {
+            super::watch_checklist(world, pos, 0);
+        }
     }
     Some(())
 }
