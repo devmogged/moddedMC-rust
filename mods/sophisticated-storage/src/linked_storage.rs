@@ -873,6 +873,17 @@ impl SharedBank {
         &self.archive.banks[&self.id]
     }
 
+    /// A paired view may mutate its archive only from the two positions
+    /// enrolled together, not a surviving alias joined to a new shell.
+    pub(crate) fn owns_pair(&self, main: Pos, side: Pos) -> bool {
+        self.bank().endpoints.get(&self.member).is_some_and(|ep| {
+            !ep.carried
+                && ep.height == 1
+                && ep.position == [main.x, main.y, main.z]
+                && ep.partner == Some([side.x, side.y, side.z])
+        })
+    }
+
     pub(crate) fn id(&self) -> u64 {
         self.id
     }
@@ -1018,11 +1029,7 @@ impl SharedBank {
         edit: multi_entity_cas::MenuEdit<'_>,
     ) -> Option<bool> {
         self.commit_using(world, container.position, inventory, |archive| {
-            let cells = [multi_entity_cas::Participant {
-                position: container.position,
-                expected: &container.snapshot,
-                replacement: &container.snapshot.nbt,
-            }];
+            let cells = container.unchanged_participants();
             Some(multi_entity_cas::require_menu().ok()?.compare(
                 world,
                 actor,
@@ -1046,18 +1053,7 @@ impl SharedBank {
         slots: &[SlotEdit<'_>],
     ) -> Option<bool> {
         self.commit_using(world, container.position, inventory, |archive| {
-            let mut cells = vec![multi_entity_cas::Participant {
-                position: container.position,
-                expected: &container.snapshot,
-                replacement: &container.snapshot.nbt,
-            }];
-            if let Some((position, expected)) = &container.other {
-                cells.push(multi_entity_cas::Participant {
-                    position: *position,
-                    expected,
-                    replacement: &expected.nbt,
-                });
-            }
+            let cells = container.unchanged_participants();
             Some(multi_entity_cas::require_player().ok()?.compare_player(
                 world,
                 actor,
@@ -1666,7 +1662,6 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             };
             if TierTarget::from(&container).as_ref() != Some(&target)
                 || !container.shared_bank().is_some_and(SharedBank::is_primary)
-                || crate::compression::blocks_fallback(container.data())
                 || tiers::has_viewer(world, &container)
             {
                 continue;
@@ -1697,11 +1692,14 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
         || clicked.incarnation != incarnation
         || compatibility(container.storage).is_none()
         || (crate::compression::blocks_fallback(container.data())
-            && (!matches!(gesture, Gesture::Linker)
-                || container.other.is_some()
-                || !container
+            && !match gesture {
+                Gesture::Linker => container
                     .inventory()
-                    .is_some_and(|i| crate::compression::admits_view(&container, &i))))
+                    .is_some_and(|i| crate::compression::admits_view(&container, &i)),
+                // grow validates the paid ranges before it edits the archive.
+                Gesture::Tier => true,
+                _ => false,
+            })
         || (container.other.is_some() && !matches!(gesture, Gesture::Linker | Gesture::Tier))
     {
         return None;
@@ -1793,10 +1791,6 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             let member = archive.allocate()?;
             let bank = archive.banks.get_mut(&id)?;
             if !compatible(bank.profile, container.storage)
-                || (other.is_some()
-                    && crate::compression::blocks_fallback(
-                        crate::inventory::bank_payload(&bank.data).0,
-                    ))
                 || bank
                     .endpoints
                     .values()
@@ -1946,11 +1940,30 @@ fn grow(
     // The shared inventory grows separately from the empty physical shell.
     // Both receive the new profile, but only the bank ever owns the cargo.
     let mut canonical = bank.inventory()?;
+    let old_limit = if crate::compression::has_mode(canonical.entity_data()) {
+        if !crate::compression::admits_view(container, &canonical) {
+            return None;
+        }
+        Some(crate::stack_upgrades::base_limit(
+            current,
+            canonical.entity_data(),
+        ))
+    } else {
+        None
+    };
     let per_cell = tiers::resize_inventory(&mut canonical, current, next, cells)?;
     // The bank has one contiguous slot space, while each body retains only its
     // local profile. Never reopen a truncated bank under a saved one-cell width.
     let total = per_cell.checked_mul(cells)?;
     crate::upgrade_slots::save_inventory(next, canonical.entity_data_mut(), total);
+    if let Some(old) = old_limit {
+        let data = canonical.entity_data();
+        if !crate::compression::active_for_capacity(next, data, total) {
+            return None;
+        }
+        let new = crate::stack_upgrades::base_limit(next, data);
+        crate::compression::resize(world, &mut canonical, old, new)?;
+    }
     let mut archive = bank.archive.clone();
     let stored = archive.banks.get_mut(&bank.id)?;
     stored.profile = next;

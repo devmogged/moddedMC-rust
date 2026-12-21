@@ -570,6 +570,17 @@ impl Container {
         )
     }
 
+    pub(crate) fn unchanged_participants(&self) -> Vec<Participant<'_>> {
+        std::iter::once((self.position, &self.snapshot))
+            .chain(self.other.as_ref().map(|(pos, cell)| (*pos, cell)))
+            .map(|(position, expected)| Participant {
+                position,
+                expected,
+                replacement: &expected.nbt,
+            })
+            .collect()
+    }
+
     pub(crate) fn unchanged(&self, world: World<'_>) -> bool {
         let matches = |position, expected: &EntitySnapshot| {
             world.entity_snapshot(position).is_some_and(|current| {
