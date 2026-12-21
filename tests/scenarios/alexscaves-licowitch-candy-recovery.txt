@@ -33,5 +33,14 @@ cmd damage @e[tag=injured_candy_witch,limit=1] 10 minecraft:generic
 await-cmd 11 ^Test passed. Count: 1$ && execute if entity @e[tag=injured_candy_witch,nbt={Health:30f,equipment:{mainhand:{id:"alexscaves:candy_cane"}}}]
 cmd damage @e[tag=injured_candy_witch,limit=1] 100 minecraft:generic
 await-cmd 6 ^Test passed$ && execute unless entity @e[tag=injured_candy_witch] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane",components:{"minecraft:custom_data":{"moddedmc:licowitch_held_pose":1b}}}}]
-reject (?i)panicked
+# The same normal world still runs ordinary Witch self-drinking. Place and
+# injure a genuinely native Witch independently of the registered sibling.
+cmd summon minecraft:witch 1221.5 120 1222.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ordinary_potion_witch"]}
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[tag=ordinary_potion_witch,nbt={Health:26f}]
+cmd damage @e[tag=ordinary_potion_witch,limit=1] 10 minecraft:generic
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[tag=ordinary_potion_witch,nbt={Health:16f}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:witch,tag=ordinary_potion_witch,nbt={Health:16f,equipment:{mainhand:{id:"minecraft:potion"}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[tag=ordinary_potion_witch,nbt={Health:20f}]
+reject-log (?i)panicked
+bot quit
 stop
