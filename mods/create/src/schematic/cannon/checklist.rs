@@ -256,6 +256,11 @@ pub(super) fn finish(world: World<'_>, pos: Pos, machine: &mut Machine) -> Optio
     } else {
         output
     };
+    // Keep the original medium if the completed document could not fit in a
+    // native player stack. Never consume the paper and strand its output.
+    if fastnbt::to_bytes(&produced).ok()?.len() > moddedmc_api::abi::MAX_STACK_DATA {
+        return None;
+    }
     let remaining = count(input).checked_sub(1)?;
     machine.data.checklist_in = (remaining > 0).then(|| with_count(input, remaining));
     machine.data.checklist_out = Some(produced);

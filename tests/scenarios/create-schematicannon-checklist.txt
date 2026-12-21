@@ -62,7 +62,8 @@ bot use 378 100 383 north
 await 8 Load Held Book or Clipboard
 bot click-label Load Held Book or Clipboard
 await-cmd 30 ^378, 100, 383 has the following block data: "Oak Planks"$ && execute if block 376 100 381 minecraft:polished_andesite if data block 379 100 383 Items[{Slot:1b,id:"minecraft:oak_slab",count:2}] unless data entity tester Inventory[{id:"create:clipboard"}] run data get block 378 100 383 Schematicannon.ChecklistOut.components."minecraft:custom_data"."create:clipboard_content".pages[0][0].text.text
-await-cmd 8 ^378, 100, 383 has the following block data: 1b$ && data get block 378 100 383 Schematicannon.ChecklistOut.components."minecraft:custom_data"."create:clipboard_content".pages[0][1].checked
+await-cmd 8 ^378, 100, 383 has the following block data: 1$ && data get block 378 100 383 Schematicannon.ChecklistOut.components."minecraft:custom_data"."create:clipboard_content".pages[0][0].item_amount
+await-cmd 8 ^378, 100, 383 has the following block data: 1b$ && execute unless data block 378 100 383 Schematicannon.ChecklistOut.components."minecraft:custom_data"."create:clipboard_content".pages[0][2] run data get block 378 100 383 Schematicannon.ChecklistOut.components."minecraft:custom_data"."create:clipboard_content".pages[0][1].checked
 bot quit
 stop
 start
