@@ -75,18 +75,27 @@ await 10 \[bot\] teleported to .*1030\.5.*1025\.5
 bot hotbar 2
 bot place 1030 99 1028 up
 await-cmd 15 ^Test passed$ && execute if data block 1030 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity linker Inventory[{Slot:2b,id:"sophisticatedstorage:iron_shulker_box"}]
+cmd tp linker 1026.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1026\.5.*1025\.5
 bot hotbar 1
-bot place 1029 99 1028 up
-await-cmd 15 ^Test passed$ && execute if data block 1029 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:4L}} unless data entity linker Inventory[{Slot:1b,id:"sophisticatedstorage:copper_barrel"}]
+bot place 1026 99 1028 up
+await-cmd 15 ^Test passed$ && execute if data block 1026 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:4L}} unless data entity linker Inventory[{Slot:1b,id:"sophisticatedstorage:copper_barrel"}]
+cmd tp linker 1030.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1030\.5.*1025\.5
 bot hotbar 8
 bot use 1030 100 1028 north
 bot expect inventory-within 10 slot 0 minecraft:diamond 7
 await 10 expect inventory ok slot 0 diamond 7
-bot inventory-click 0 shift-left
-await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_name":"Founder's bank","minecraft:custom_data":{HeldBank:610}}}]
+bot inventory-click 0 swap-6
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:6b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_name":"Founder's bank","minecraft:custom_data":{HeldBank:610}}}]
 bot inventory-close
 await 10 \[bot\] did: inventory-close
-bot use 1029 100 1028 north
+cmd tp linker 1026.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1026\.5.*1025\.5
+bot hotbar 8
+bot use 1026 100 1028 north
+bot expect inventory-within 10 menu 72
+await 10 expect inventory ok menu 72
 bot expect inventory-within 10 slot 0 minecraft:air 0
 await 10 expect inventory ok slot 0 air 0
 bot inventory-close
@@ -94,6 +103,8 @@ await 10 \[bot\] did: inventory-close
 cmd tp linker 1028.5 100 1025.5 0 25
 await 10 \[bot\] teleported to .*1028\.5.*1025\.5
 bot use 1028 100 1028 north
+bot expect inventory-within 10 menu 72
+await 10 expect inventory ok menu 72
 bot expect inventory-within 10 slot 0 minecraft:air 0
 await 10 expect inventory ok slot 0 air 0
 bot inventory-close
