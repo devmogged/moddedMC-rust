@@ -1,0 +1,83 @@
+# The exact ordinary Dreadbow converts a paid shot into a top-down volley.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set day
+cmd weather clear
+cmd forceload add 1024 1024 1071 1055
+await-cmd 35 ^Test passed$ && execute if loaded 1032 150 1040 if loaded 1047 174 1040
+cmd fill 1027 149 1035 1060 149 1048 minecraft:smooth_stone
+cmd fill 1027 150 1035 1060 195 1048 minecraft:air
+cmd setblock 1041 149 1040 minecraft:polished_andesite
+cmd summon minecraft:cow 1041.5 150 1040.5 {PersistenceRequired:1b,NoAI:1b,Tags:["dreadbow_target"]}
+cmd attribute @e[tag=dreadbow_target,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=dreadbow_target,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=dreadbow_target,limit=1] {Health:80f}
+botstart bowman
+await 25 \[bot\] joined as bowman
+bot physics manual
+cmd gamemode survival bowman
+cmd tp bowman 1032.5 150 1040.5 -90 10
+await 10 \[bot\] teleported to .*1032\.5.*1040\.5
+cmd item replace entity bowman hotbar.0 with alexscaves:dreadbow[minecraft:custom_data={ReleasedBowWitness:219}]
+cmd item replace entity bowman hotbar.1 with minecraft:arrow[minecraft:custom_data={VolleyWitness:421}] 2
+bot hotbar 0
+bot look -90 10
+bot use-item main
+bot release-item
+await-cmd 8 underdraw-preserves-ammunition$ && execute if data entity bowman Inventory[{Slot:1b,id:"minecraft:arrow",count:2,components:{"minecraft:custom_data":{VolleyWitness:421}}}] unless data entity bowman Inventory[{Slot:0b,components:{"minecraft:damage":1}}] run say underdraw-preserves-ammunition
+bot use-item main
+wait 2.3
+bot release-item
+await-cmd 8 paid-one-dreadbow-shot$ && execute if data entity bowman Inventory[{Slot:1b,id:"minecraft:arrow",count:1,components:{"minecraft:custom_data":{VolleyWitness:421}}}] if data entity bowman Inventory[{Slot:0b,id:"alexscaves:dreadbow",components:{"minecraft:damage":1,"minecraft:custom_data":{ReleasedBowWitness:219}}}] run say paid-one-dreadbow-shot
+await-cmd 12 following entity data: (?:[1-7][0-9]|[1-9])(?:\.[0-9]+)?f$ && data get entity @e[tag=dreadbow_target,limit=1] Health
+# Removing the charge's ordinary wear must not make a real bag debit disappear.
+cmd summon minecraft:cow 1041.5 150 1043.5 {PersistenceRequired:1b,NoAI:1b,Tags:["unworn_target"]}
+cmd attribute @e[tag=unworn_target,limit=1] minecraft:max_health base set 80
+cmd data merge entity @e[tag=unworn_target,limit=1] {Health:80f}
+cmd tp bowman 1032.5 150 1043.5 -90 10
+await 10 \[bot\] teleported to .*1032\.5.*1043\.5
+cmd item replace entity bowman hotbar.0 with alexscaves:dreadbow[minecraft:unbreakable={},minecraft:custom_data={Unworn:28},minecraft:enchantments={"alexscaves:precise_volley":1}]
+bot look -90 10
+bot use-item main
+wait 2.3
+bot release-item
+await-cmd 8 unworn-still-pays$ && execute unless data entity bowman Inventory[{id:"minecraft:arrow"}] if data entity bowman Inventory[{Slot:0b,id:"alexscaves:dreadbow",components:{"minecraft:custom_data":{Unworn:28}}}] unless data entity bowman Inventory[{Slot:0b,components:{"minecraft:damage":1}}] run say unworn-still-pays
+await-cmd 10 following entity data: (?:[1-7][0-9]|[1-9])(?:\.[0-9]+)?f$ && data get entity @e[tag=unworn_target,limit=1] Health
+# Creative can draw without borrowing ammo or adding wear. Dark arrows never
+# publish a pickup stack; after landing no item entity can mint that arrow.
+cmd gamemode creative bowman
+cmd item replace entity bowman hotbar.0 with alexscaves:dreadbow[minecraft:custom_data={CreativeControl:38}]
+bot use-item main
+wait 2.3
+bot release-item
+await-cmd 6 creative-dark-volley$ && execute if entity @e[type=alexscaves:dark_arrow] if data entity bowman Inventory[{Slot:0b,components:{"minecraft:custom_data":{CreativeControl:38}}}] unless data entity bowman Inventory[{Slot:0b,components:{"minecraft:damage":1}}] run say creative-dark-volley
+wait 2
+await-cmd 6 no-recoverable-dark-arrow$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:arrow"}}] unless entity @e[type=alexscaves:dark_arrow] run say no-recoverable-dark-arrow
+# Relentless Darkness is a held forward volley, not a replacement rain
+# on release. Shaded Respite retains ordinary ammo and wear in actual cover.
+cmd gamemode survival bowman
+cmd fill 1030 153 1045 1034 153 1047 minecraft:stone
+cmd fill 1057 148 1035 1057 160 1055 minecraft:stone
+cmd summon minecraft:cow 1041.5 150 1046.5 {PersistenceRequired:1b,NoAI:1b,Tags:["relentless_target"]}
+cmd attribute @e[tag=relentless_target,limit=1] minecraft:max_health base set 100
+cmd data merge entity @e[tag=relentless_target,limit=1] {Health:100f}
+cmd tp bowman 1032.5 150 1046.5 -90 2
+await 10 \[bot\] teleported to .*1032\.5.*1046\.5
+cmd item replace entity bowman hotbar.0 with alexscaves:dreadbow[minecraft:custom_data={RelentlessWitness:48},minecraft:enchantments={"alexscaves:relentless_darkness":1,"alexscaves:shaded_respite":1}]
+cmd item replace entity bowman hotbar.1 with minecraft:arrow[minecraft:custom_data={ShadeWitness:47}] 2
+bot look -90 2
+bot use-item main
+await-cmd 8 held-darkness-hits-before-release$ && execute unless entity @e[tag=relentless_target,nbt={Health:100f}] if data entity bowman Inventory[{Slot:1b,id:"minecraft:arrow",count:2,components:{"minecraft:custom_data":{ShadeWitness:47}}}] unless data entity bowman Inventory[{Slot:0b,components:{"minecraft:damage":1}}] run say held-darkness-hits-before-release
+bot release-item
+wait 2
+await-cmd 8 no-lingering-automatic-volley$ && execute positioned 1041.5 150 1046.5 unless entity @e[type=alexscaves:dark_arrow,distance=..13] if data entity bowman Inventory[{Slot:1b,id:"minecraft:arrow",count:2}] run say no-lingering-automatic-volley
+cmd fill 1030 153 1045 1034 153 1047 minecraft:air
+bot use-item main
+await-cmd 8 daylight-spends-the-marked-arrows$ && execute unless data entity bowman Inventory[{id:"minecraft:arrow"}] if data entity bowman Inventory[{Slot:0b,components:{"minecraft:damage":2,"minecraft:custom_data":{RelentlessWitness:48}}}] run say daylight-spends-the-marked-arrows
+bot release-item
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
