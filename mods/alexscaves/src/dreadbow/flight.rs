@@ -69,7 +69,7 @@ pub(super) fn aim(
     crate::abyssal_water_bolt::shot_velocity(world, direction, speed, inaccuracy)
 }
 
-pub(super) fn nearest(
+pub(crate) fn nearest(
     world: World<'_>,
     excluded: i32,
     from: [f64; 3],

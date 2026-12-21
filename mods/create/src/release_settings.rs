@@ -35,6 +35,12 @@ pub(crate) const HOSE_PULLEY_RANGE: StartupScalar<i32> = StartupScalar {
     default: 128,
     bounds: Some((1, 2147483647)),
 };
+pub(crate) const MAX_SYMMETRY_WAND_RANGE: StartupScalar<i32> = StartupScalar {
+    section: &["equipment"],
+    key: "maxSymmetryWandRange",
+    default: 50,
+    bounds: Some((10, 2147483647)),
+};
 pub(crate) const MECHANICAL_ARM_RANGE: StartupScalar<i32> = StartupScalar {
     section: &["logistics"],
     key: "mechanicalArmRange",
@@ -54,6 +60,7 @@ pub(crate) struct StartupSettings {
     pub(crate) fluid_tank_max_height: i32,
     pub(crate) mechanical_pump_range: u32,
     pub(crate) mechanical_arm_range: i32,
+    pub(crate) symmetry_wand_range: u32,
     pub(crate) hose_pulley_range: u32,
     pub(crate) hose_pulley_block_threshold: i32,
 }
@@ -65,6 +72,7 @@ impl StartupSettings {
         fluid_tank_max_height: FLUID_TANK_MAX_HEIGHT.default,
         mechanical_pump_range: MECHANICAL_PUMP_RANGE.default as u32,
         mechanical_arm_range: MECHANICAL_ARM_RANGE.default,
+        symmetry_wand_range: MAX_SYMMETRY_WAND_RANGE.default as u32,
         hose_pulley_range: HOSE_PULLEY_RANGE.default as u32,
         hose_pulley_block_threshold: HOSE_PULLEY_BLOCK_THRESHOLD.default,
     };
@@ -75,6 +83,7 @@ impl StartupSettings {
             fluid_tank_max_height: FLUID_TANK_MAX_HEIGHT.or_default(root),
             mechanical_pump_range: MECHANICAL_PUMP_RANGE.or_default(root) as u32,
             mechanical_arm_range: MECHANICAL_ARM_RANGE.or_default(root),
+            symmetry_wand_range: MAX_SYMMETRY_WAND_RANGE.or_default(root) as u32,
             hose_pulley_range: HOSE_PULLEY_RANGE.or_default(root) as u32,
             hose_pulley_block_threshold: HOSE_PULLEY_BLOCK_THRESHOLD.or_default(root),
         }
