@@ -61,7 +61,6 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         WorldExtension::GameTime,
         WorldExtension::DescribeState,
         WorldExtension::Survival,
-        WorldExtension::BlockEntities,
         WorldExtension::EntityBlockBreak,
         WorldExtension::CollisionShape,
         WorldExtension::DimensionMinimumY,
@@ -83,6 +82,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         mobs::MobsExtension::CombatHistory,
         mobs::MobsExtension::DeathSource,
         mobs::MobsExtension::ProjectileImpactActions,
+        mobs::MobsExtension::FallingBlockPreflight,
     ] {
         types.require_extension(ext)?;
     }
@@ -255,34 +255,6 @@ fn classify(
     Some((kind, selector))
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct VisualMarker {
-    id: String,
-    x: i32,
-    y: i32,
-    z: i32,
-}
-
-fn plain_cell(world: World<'_>, pos: Pos, selector: &str) -> bool {
-    let Some(nbt) = world.block_entity(pos) else {
-        return true;
-    };
-    let Some(name) = selector.split('[').next() else {
-        return false;
-    };
-    // The host synthesizes the registered block's own ID and coordinates for
-    // lazy default content. It has no machine or inventory payload. Never
-    // admit a vanilla block entity, malformed records, or any extra data.
-    empty_visual_marker(name, pos, &nbt)
-}
-
-fn empty_visual_marker(name: &str, pos: Pos, nbt: &[u8]) -> bool {
-    !name.starts_with("minecraft:")
-        && fastnbt::from_bytes::<VisualMarker>(nbt)
-            .is_ok_and(|m| m.id == name && (m.x, m.y, m.z) == (pos.x, pos.y, pos.z))
-}
-
 fn form(world: World<'_>, mob: Entity<'_>) -> Option<Formation> {
     if let Some(current) = Formation::load(mob) {
         return Some(current);
@@ -310,7 +282,7 @@ fn form(world: World<'_>, mob: Entity<'_>) -> Option<Formation> {
                 .as_ref()?;
             // Do not steal block entities (and everything a real player stored in them).
             // The final protected native transition rechecks the same state and world.
-            if !plain_cell(world, pos, selector) {
+            if mobs.can_spawn_falling_block(world, state, Some(pos)) != Some(true) {
                 return None;
             }
             Some((*kind, state, selector.clone()))
@@ -328,7 +300,7 @@ fn form(world: World<'_>, mob: Entity<'_>) -> Option<Formation> {
         let grief = mobs.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true);
         for (slot, block) in frame.parts.iter_mut().zip(cells) {
             let taken = grief
-                && plain_cell(world, block.pos, &block.selector)
+                && mobs.can_spawn_falling_block(world, block.state, Some(block.pos)) == Some(true)
                 && world.break_block_as_entity(mob, block.pos, block.state, false) == Some(true);
             *slot = Some(Part {
                 state: block.selector,
@@ -599,7 +571,9 @@ fn die(world: World<'_>, mob: Entity<'_>) {
     } else {
         "alexscaves:heart_of_iron[axis=x]"
     };
-    if let Some(state) = content.state(heart).or_else(|| content.state(HEART)) {
+    if let Some(state) = content.state(heart).or_else(|| content.state(HEART))
+        && mobs.can_spawn_falling_block(world, state, None) == Some(true)
+    {
         let at = Pos::from_coords(view.position);
         mobs.spawn_falling_block(
             world,
@@ -622,6 +596,9 @@ fn die(world: World<'_>, mob: Entity<'_>) {
             let Some(state) = content.state(&part.state) else {
                 continue;
             };
+            if mobs.can_spawn_falling_block(world, state, None) != Some(true) {
+                continue;
+            }
             let side = if slot % 2 == 0 { 1. } else { -1. };
             let angle = f64::from(view.body_yaw).to_radians();
             let out = side * if slot < 2 { 1.15 } else { 0.65 };
@@ -659,34 +636,6 @@ mod tests {
             y: CENTER.y + dy,
             z: CENTER.z + dz,
         }
-    }
-
-    #[test]
-    fn a_lazy_default_marker_is_not_a_player_owned_container() {
-        use fastnbt::Value;
-        let id = "alexscaves:scrap_metal";
-        let mut nbt = HashMap::from([
-            ("id", Value::String(id.into())),
-            ("x", Value::Int(CENTER.x)),
-            ("y", Value::Int(CENTER.y)),
-            ("z", Value::Int(CENTER.z)),
-        ]);
-        assert!(empty_visual_marker(
-            id,
-            CENTER,
-            &fastnbt::to_bytes(&nbt).unwrap()
-        ));
-        assert!(!empty_visual_marker(
-            id,
-            at(1, 0, 0),
-            &fastnbt::to_bytes(&nbt).unwrap()
-        ));
-        nbt.insert("Items", Value::List(vec![]));
-        assert!(!empty_visual_marker(
-            id,
-            CENTER,
-            &fastnbt::to_bytes(&nbt).unwrap()
-        ));
     }
 
     #[test]
