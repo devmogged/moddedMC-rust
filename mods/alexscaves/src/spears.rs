@@ -1,4 +1,4 @@
-//! The released charged Limestone Spear: physical flight, one hit, and one recovery.
+//! Shared charged-spear flight, typed contacts, and paid pickup from 2.0.2.
 use std::{
     collections::HashMap,
     num::NonZeroU32,
@@ -21,10 +21,46 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
-pub(crate) const LIMESTONE: &str = "alexscaves:limestone_spear";
 const START_TICKS: u32 = 72_000;
-const THROW: &str = "alexscaves:limestone_spear_throw";
-const HIT: &str = "alexscaves:limestone_spear_hit";
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(crate) enum Kind {
+    Limestone,
+    Frostmint,
+}
+
+impl Kind {
+    pub(crate) fn of(id: &str) -> Option<Self> {
+        match id {
+            "alexscaves:limestone_spear" => Some(Self::Limestone),
+            crate::frostmint_spear::ID => Some(Self::Frostmint),
+            _ => None,
+        }
+    }
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Limestone => "alexscaves:limestone_spear",
+            Self::Frostmint => crate::frostmint_spear::ID,
+        }
+    }
+
+    fn sound(self, throwing: bool) -> &'static str {
+        match (self, throwing) {
+            (Self::Limestone, true) => "alexscaves:limestone_spear_throw",
+            (Self::Limestone, false) => "alexscaves:limestone_spear_hit",
+            (Self::Frostmint, true) => "alexscaves:frostmint_spear_throw",
+            (Self::Frostmint, false) => "alexscaves:frostmint_spear_hit",
+        }
+    }
+
+    fn damage(self) -> f32 {
+        match self {
+            Self::Limestone => 4.,
+            Self::Frostmint => 6.,
+        }
+    }
+}
 
 static KIND: OnceLock<ActorKind> = OnceLock::new();
 static DISPLAYS: LazyLock<Mutex<HashMap<[u8; 16], i32>>> = LazyLock::new(Mutex::default);
@@ -39,6 +75,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     projectile_world::require_named_commands()?;
     player_transactions::require_durable_give()?;
     stacks::require_displays()?;
+    crate::frostmint_spear::require()?;
     Ok(())
 }
 
@@ -50,13 +87,17 @@ pub(crate) struct Factory;
 
 impl ProjectileFactory for Factory {
     fn default_payload(kind: &str, _: [f64; 3]) -> Option<Vec<u8>> {
-        (kind == LIMESTONE).then_some(())?;
-        Spear::new(None, [0.; 3], false).save()
+        Spear::new(Kind::of(kind)?, None, [0.; 3], false).save()
     }
 
     fn summon_payload(kind: &str, summon: Summon<'_>) -> Option<Vec<u8>> {
-        (kind == LIMESTONE).then_some(())?;
-        Spear::new(summon.uuid("Owner"), summon.motion(), false).save()
+        Spear::new(
+            Kind::of(kind)?,
+            summon.uuid("Owner"),
+            summon.motion(),
+            false,
+        )
+        .save()
     }
 }
 
@@ -73,12 +114,16 @@ struct Spear {
     struck: bool,
     pickup: u8,
     claimed: bool,
+    #[serde(default)]
+    age: u16,
+    #[serde(default)]
+    burst: bool,
 }
 
 impl Spear {
-    fn new(owner: Option<[u8; 16]>, motion: [f64; 3], creative: bool) -> Self {
+    fn new(kind: Kind, owner: Option<[u8; 16]>, motion: [f64; 3], creative: bool) -> Self {
         Self {
-            actor: LIMESTONE.into(),
+            actor: kind.id().into(),
             owner: owner.map(|uuid| uuid.map(u8::cast_signed)),
             motion,
             heading: motion,
@@ -92,11 +137,26 @@ impl Spear {
                 u8::from(owner.is_some())
             },
             claimed: false,
+            age: 0,
+            burst: false,
         }
     }
 
     fn save(&self) -> Option<Vec<u8>> {
         fastnbt::to_bytes(self).ok()
+    }
+
+    fn contact(&mut self, event: &Event<'_>, kind: Kind, from: [f64; 3], owner: Option<i32>) {
+        if kind == Kind::Frostmint && !self.burst && self.age > 1 {
+            self.burst = true;
+            let [x, y, z] = from;
+            crate::frostmint_spear::explode(
+                event.world,
+                event.actor.entity,
+                owner,
+                [x, y + 0.25, z],
+            );
+        }
     }
 }
 
@@ -107,6 +167,9 @@ fn speed(elapsed: u32) -> Option<f64> {
 }
 
 pub(crate) fn use_spear(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -> ItemUseControl {
+    let Some(spear) = Kind::of(ctx.item) else {
+        return ItemUseControl::Pass;
+    };
     match ctx.phase {
         ItemUseStagePhase::Start if ctx.player.is_some() => {
             return ItemUseControl::Start(NonZeroU32::new(START_TICKS).unwrap());
@@ -142,7 +205,7 @@ pub(crate) fn use_spear(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) 
     });
     let [x, y, z] = view.position;
     let position = [x, y + eye - 0.1, z];
-    if let Some(data) = Spear::new(Some(owner), motion, ctx.creative).save() {
+    if let Some(data) = Spear::new(spear, Some(owner), motion, ctx.creative).save() {
         // The publication history is durable; a seeded world RNG can repeat
         // after boot and must not supply the identity of a newly paid actor.
         let mut uuid = rand::random::<[u8; 16]>();
@@ -157,7 +220,7 @@ pub(crate) fn use_spear(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) 
             data: &data,
         };
         if debit.spawn(ctx.world, player, &mut ctx.stack, kind, &settings) {
-            sound(ctx.world, position, THROW);
+            sound(ctx.world, position, spear.sound(true));
         }
     }
     ItemUseControl::Handled
@@ -169,11 +232,11 @@ fn sound(world: World<'_>, position: [f64; 3], id: &str) {
     }
 }
 
-fn plain_stack() -> Option<Vec<u8>> {
-    fastnbt::to_bytes(&nbt!({"id": LIMESTONE, "count": 1i32})).ok()
+fn plain_stack(kind: Kind) -> Option<Vec<u8>> {
+    fastnbt::to_bytes(&nbt!({"id": kind.id(), "count": 1i32})).ok()
 }
 
-fn draw(event: &Event<'_>, position: [f64; 3], heading: [f64; 3]) {
+fn draw(event: &Event<'_>, kind: Kind, position: [f64; 3], heading: [f64; 3]) {
     let Ok(displays) = stacks::require_displays() else {
         return;
     };
@@ -194,7 +257,7 @@ fn draw(event: &Event<'_>, position: [f64; 3], heading: [f64; 3]) {
     {
         return;
     }
-    if let Some(stack) = plain_stack()
+    if let Some(stack) = plain_stack(kind)
         && let Some(id) = displays.spawn_item(event.world, &stack, &shown)
     {
         visible.insert(event.actor.uuid, id);
@@ -211,12 +274,12 @@ fn hide(event: &Event<'_>) {
     }
 }
 
-fn recover(event: &Event<'_>, spear: &Spear, expected: &[u8], point: [f64; 3]) -> bool {
+fn recover(event: &Event<'_>, kind: Kind, spear: &Spear, expected: &[u8], point: [f64; 3]) -> bool {
     if spear.pickup == 0 {
         return false;
     }
     let (Some(stack), Ok(entities), Ok(mobs), Ok(give)) = (
-        plain_stack(),
+        plain_stack(kind),
         entities::require(),
         mobs::require(),
         player_transactions::require_durable_give(),
@@ -323,7 +386,7 @@ fn target(
         .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
 }
 
-fn step(event: &Event<'_>, spear: &mut Spear, expected: &[u8]) -> bool {
+fn step(event: &Event<'_>, kind: Kind, spear: &mut Spear, expected: &[u8]) -> bool {
     let (world, actor) = (event.world, event.actor.entity);
     let (Some(view), Ok(contact), Ok(entities), Ok(mobs)) = (
         actor.view(),
@@ -336,12 +399,13 @@ fn step(event: &Event<'_>, spear: &mut Spear, expected: &[u8]) -> bool {
     if spear.claimed || !spear.motion.iter().all(|v| v.is_finite()) {
         return false;
     }
+    spear.age = spear.age.saturating_add(1);
     let from = view.position;
     if let Some([x, y, z]) = spear.lodged {
         match world.block_state(Pos { x, y, z }) {
             None => return true,
             Some(state) if spear.lodged_state == Some(state) => {
-                if recover(event, spear, expected, from) {
+                if recover(event, kind, spear, expected, from) {
                     return false;
                 }
                 spear.grounded_ticks = spear.grounded_ticks.saturating_add(1);
@@ -361,7 +425,8 @@ fn step(event: &Event<'_>, spear: &mut Spear, expected: &[u8]) -> bool {
     let owner = spear
         .owner
         .and_then(|owner| mobs.by_uuid(world, &owner.map(i8::cast_unsigned)));
-    let point = |fraction| std::array::from_fn(|i| from[i] + spear.motion[i] * fraction);
+    let incoming = spear.motion;
+    let point = |fraction| std::array::from_fn(|i| from[i] + incoming[i] * fraction);
     if !spear.struck
         && let Some((at, id)) = target(
             world,
@@ -373,23 +438,28 @@ fn step(event: &Event<'_>, spear: &mut Spear, expected: &[u8]) -> bool {
         )
     {
         let impact = point(at);
+        spear.contact(event, kind, from, owner);
         spear.struck = true;
         let moved_enderman = entities.with_entity(world, id, |victim| {
             let hit = owner
                 .and_then(|id| {
                     entities.with_entity(world, id, |owner| {
-                        mobs.hurt_from(victim, actor, owner, "minecraft:trident", 4.)
+                        mobs.hurt_from(victim, actor, owner, "minecraft:trident", kind.damage())
                     })
                 })
                 .flatten()
                 .unwrap_or_else(|| {
-                    mobs.hurt_from(victim, actor, actor, "minecraft:trident", 4.)
+                    mobs.hurt_from(victim, actor, actor, "minecraft:trident", kind.damage())
                         .unwrap_or(false)
                 });
-            hit && victim.type_id() == "minecraft:enderman"
+            let enderman = crate::mob_catalog::logical_entity_id(victim) == "minecraft:enderman";
+            if hit && kind == Kind::Frostmint && !enderman {
+                crate::frostmint_spear::freeze(victim);
+            }
+            hit && enderman
         }) == Some(true);
         if !moved_enderman {
-            sound(world, impact, HIT);
+            sound(world, impact, kind.sound(false));
             spear.heading = spear.motion;
             spear.motion = [
                 -0.01 * spear.motion[0],
@@ -403,8 +473,9 @@ fn step(event: &Event<'_>, spear: &mut Spear, expected: &[u8]) -> bool {
     if let Some(block) = block {
         if block.loaded {
             let impact = point(block.fraction);
+            spear.contact(event, kind, from, owner);
             contact.block(actor, owner, true, block.block, impact);
-            sound(world, impact, HIT);
+            sound(world, impact, kind.sound(false));
             spear.heading = spear.motion;
             spear.lodged = Some([block.block.x, block.block.y, block.block.z]);
             spear.lodged_state = world.block_state(block.block);
@@ -434,23 +505,23 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
     let Ok(mut spear) = fastnbt::from_bytes::<Spear>(&bytes) else {
         return false;
     };
-    if spear.actor != LIMESTONE {
+    let Some(kind) = Kind::of(&spear.actor) else {
         return false;
-    }
+    };
     match event.phase {
         Phase::Loaded => {
             if let Ok(named) = projectile_world::require_named_actors() {
-                named.assign(event.actor.entity, LIMESTONE);
+                named.assign(event.actor.entity, kind.id());
             }
         }
         Phase::Tick => {
-            if !step(event, &mut spear, &bytes) {
+            if !step(event, kind, &mut spear, &bytes) {
                 hide(event);
                 event.actor.entity.discard();
             } else if let Some(data) = spear.save() {
                 event.actor.set_data(&data);
                 if let Some(view) = event.actor.entity.view() {
-                    draw(event, view.position, spear.heading);
+                    draw(event, kind, view.position, spear.heading);
                 }
             }
         }
@@ -474,16 +545,20 @@ mod tests {
 
     #[test]
     fn release_launch_policy_does_not_mint_items_for_command_or_creative() {
-        assert_eq!(Spear::new(None, [0.; 3], false).pickup, 0);
-        assert_eq!(Spear::new(Some([1; 16]), [0.; 3], true).pickup, 2);
-        assert_eq!(Spear::new(Some([1; 16]), [0.; 3], false).pickup, 1);
+        for kind in [Kind::Limestone, Kind::Frostmint] {
+            assert_eq!(Spear::new(kind, None, [0.; 3], false).pickup, 0);
+            assert_eq!(Spear::new(kind, Some([1; 16]), [0.; 3], true).pickup, 2);
+            assert_eq!(Spear::new(kind, Some([1; 16]), [0.; 3], false).pickup, 1);
+        }
     }
 
     #[test]
     fn player_owned_spear_reads_all_uuid_bytes_on_publication_and_cold_load() {
         let mut uuid = [0; 16];
         uuid[..4].copy_from_slice(&[1, 127, 128, 255]);
-        let raw = Spear::new(Some(uuid), [2.5, 0., 0.], false).save().unwrap();
+        let raw = Spear::new(Kind::Limestone, Some(uuid), [2.5, 0., 0.], false)
+            .save()
+            .unwrap();
         let read = fastnbt::from_bytes::<Spear>(&raw).unwrap();
         assert_eq!(read.owner.unwrap().map(i8::cast_unsigned), uuid);
     }
