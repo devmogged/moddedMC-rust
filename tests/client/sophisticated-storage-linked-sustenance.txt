@@ -59,6 +59,11 @@ client close_screen
 client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":30}
 client look_at {"pos":[0.5,149.5,0.02]}
 tick 150
+cmd data get entity TestClient Pos
+cmd data get entity TestClient Health
+cmd data get entity TestClient foodLevel
+cmd data get entity TestClient active_effects
+cmd data get entity TestClient Inventory
 cmd execute if data entity TestClient {Health:14f,foodLevel:6} if data entity TestClient active_effects[{id:"minecraft:night_vision"}] unless data entity TestClient Inventory[{id:"minecraft:glass_bottle"}] unless data entity TestClient Inventory[{id:"minecraft:bowl"}] unless data block 0 149 0 Items[0] unless data block 10 149 0 Items[0]
 expect ^Test passed$
 client-step 24 use {"ticks":1}
