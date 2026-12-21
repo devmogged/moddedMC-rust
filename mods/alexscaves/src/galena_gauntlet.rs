@@ -26,7 +26,7 @@ use crate::dreadbow::nearest_projectile_target;
 
 pub(crate) const ID: &str = "alexscaves:galena_gauntlet";
 pub(crate) const WEAPON: &str = "alexscaves:magnetic_weapon";
-const MAGNETIC: &str = "alexscaves:magnetic_items";
+const MAGNETIC: &str = "alexscaves:ferromagnetic_items";
 const CRYSTALS: &str = "alexscaves:galena_gauntlet_crystallization_items";
 const CRYSTALLIZATION: &str = "alexscaves:crystallization";
 const HASTE: &str = "alexscaves:ferrous_haste";
@@ -153,7 +153,7 @@ fn allowed(gauntlet: &[u8], stack: &[u8]) -> bool {
     } else {
         MAGNETIC
     };
-    tags.contains("minecraft:item", tag, &item)
+    tags.contains("item", tag, &item)
 }
 
 fn use_hand(owner: Entity<'_>) -> Option<bool> {
@@ -362,7 +362,8 @@ fn move_step(
 ) {
     let line = offset(to, from);
     let scale = f64::from(speed) / len(line).max(1.);
-    let next = std::array::from_fn(|i| from[i] + flight.velocity[i]);
+    let accelerated: [f64; 3] = std::array::from_fn(|i| flight.velocity[i] + line[i] * scale);
+    let next = std::array::from_fn(|i| from[i] + accelerated[i]);
     if world.block_state(Pos::from_coords(next)).is_some() {
         actor.set_position(next);
         flight.velocity =
@@ -484,7 +485,7 @@ fn control(
     let [x, y, z] = view.position;
     let eye = [x, y + eye_height, z];
     let aim = heading(view.yaw, view.pitch);
-    let reach = REACH + 5. * enchant(gauntlet, RANGE) as f32;
+    let reach = REACH + 5. * enchant(gauntlet, RANGE).min(4) as f32;
     let end = std::array::from_fn(|i| eye[i] + aim[i] * f64::from(reach));
     let Some(hit) = world.clip_colliders(eye, end) else {
         return Step::Keep;
