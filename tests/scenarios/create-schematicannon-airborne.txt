@@ -51,12 +51,22 @@ wait 0.7
 await-cmd 8 ^Test passed$ && execute if data block 379 100 383 Items[{Slot:1b,id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{CannonMaterial:14}}}] unless data block 379 100 383 Items[{Slot:0b}]
 await-cmd 8 ^Test passed$ && execute if block 374 100 411 minecraft:air
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:block_display,x=370,y=101,z=384,dx=12,dy=17,dz=16]
+# Pause admission, not flights that already paid. The marked plank still lands after restart.
+bot use 378 100 383 north
+await 8 dialog button: Pause
+bot click-label Pause
+await-cmd 8 ^378, 100, 383 has the following block data: 0b$ && data get block 378 100 383 Schematicannon.Running
 cmd save-all flush
 await 12 Saved the game
 bot quit
 stop
 start
 await-cmd 25 ^Test passed$ && execute if block 374 100 411 minecraft:oak_planks if block 376 100 411 minecraft:air if data block 379 100 383 Items[{Slot:1b,id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{CannonMaterial:14}}}]
+botstart tester
+await 18 joined as tester
+bot use 378 100 383 north
+await 8 dialog button: Play
+bot click-label Play
 # A real edit to the second paid destination while it is airborne must not lose the material.
 cmd tick freeze
 await 8 The game is frozen
@@ -68,4 +78,5 @@ cmd setblock 376 100 411 minecraft:gold_block
 cmd tick unfreeze
 await-cmd 16 ^Test passed$ && execute positioned 378 100 383 if block 376 100 411 minecraft:gold_block if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{AirborneControl:922}}}}] if data block 379 100 383 Items[{Slot:2b,id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{AirborneControl:922}}}]
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
 stop
