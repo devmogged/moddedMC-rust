@@ -518,7 +518,7 @@ fn living_state(host: &Host, entity: Entity<'_>) -> Option<LivingState> {
     {
         return None;
     }
-    let activity = entity.player_activity().unwrap_or_default();
+    let activity = sophisticated_consumable_data::living_activity(entity);
     Some(LivingState {
         health,
         max_health,
@@ -527,7 +527,6 @@ fn living_state(host: &Host, entity: Entity<'_>) -> Option<LivingState> {
         on_fire: activity.burning,
         mining: activity.mining,
         sprinting: activity.sprinting,
-        // shortcut: non-player burning and sprinting need a generic entity query.
         ..Default::default()
     })
 }

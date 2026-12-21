@@ -1,0 +1,118 @@
+# Stock Survival: configure two marked Alchemy samples, protect a burning Cow and treat a fleeing Ocelot.
+seed 891
+area -4 146 0 17 158 17
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd fill -4 149 0 17 149 17 minecraft:smooth_stone
+cmd fill -4 150 0 17 156 17 minecraft:air
+cmd setworldspawn 5 150 8
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 5.5 150 8.5 180 25
+client wait_position {"pos":[5.5,150,8.5],"tolerance":0.15}
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:advanced_alchemy_upgrade[minecraft:custom_data={CampAnimals:891}]
+cmd item replace entity TestClient hotbar.2 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:fire_resistance"},minecraft:custom_data={CampAnimals:892}]
+cmd item replace entity TestClient hotbar.3 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:swiftness"},minecraft:custom_data={CampAnimals:893}]
+client hotbar_select {"slot":0}
+client-step 18 use {"ticks":1}
+client-step 14 slot_click {"slot":49,"button":0}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client close_screen
+client look_at {"pos":[5.5,149.99,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,6]}
+client-step 16 use {"ticks":1,"sneaking":true}
+cmd execute if block 5 150 6 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_alchemy_upgrade"}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,6]}
+client-step 18 use {"ticks":1}
+client-step 14 slot_click {"slot":49,"button":0}
+client-step 16 slot_click {"slot":20,"button":0}
+client-step 16 slot_click {"slot":49,"button":0}
+client-step 12 slot_click {"slot":83,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/9/properties/name","equals":"On fire"}
+client-step 12 slot_click {"slot":83,"button":0}
+client-step 12 slot_click {"slot":84,"button":0}
+client-step 12 slot_click {"slot":1,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Sprinting"}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"Placed target: Mobs"}
+client-step 12 slot_click {"slot":84,"button":0}
+client close_screen
+client-step 18 use {"ticks":1}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:potion"}
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:potion"}]
+expect ^Test passed$
+cmd summon minecraft:cow 3.5 150 7.5 {NoAI:1b,PersistenceRequired:1b,Tags:["camp_cow"]}
+cmd summon minecraft:ocelot 7.3 150 7.5 {NoAI:1b,PersistenceRequired:1b,Trusting:0b,Tags:["camp_flee"]}
+cmd summon minecraft:ocelot 7.4 150 8.8 {NoAI:1b,PersistenceRequired:1b,Trusting:1b,Tags:["camp_idle"]}
+tick 45
+cmd execute unless data entity @e[tag=camp_cow,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity @e[tag=camp_flee,limit=1] active_effects[{id:"minecraft:speed"}]
+expect ^Test passed$
+cmd setblock 5 150 8 minecraft:fire
+tick 15
+cmd data get entity TestClient Fire
+expect following entity data: [1-9][0-9]*s$
+tick 45
+cmd execute unless data entity TestClient active_effects[{id:"minecraft:fire_resistance"}]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:potion"}
+cmd setblock 5 150 8 minecraft:air
+cmd setblock 3 150 7 minecraft:fire
+tick 15
+cmd data get entity @e[tag=camp_cow,limit=1] Fire
+expect following entity data: [1-9][0-9]*s$
+cmd setblock 3 150 7 minecraft:air
+tick 70
+cmd execute if data entity @e[tag=camp_cow,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity TestClient active_effects[{id:"minecraft:fire_resistance"}]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:potion"}
+cmd tp TestClient 5.5 150 7.5 270 0
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.15}
+cmd data merge entity @e[tag=camp_flee,limit=1] {NoAI:0b}
+tick 140
+cmd execute if data entity @e[tag=camp_flee,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity @e[tag=camp_idle,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity TestClient active_effects[{id:"minecraft:speed"}]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":25}
+client look_at {"pos":[5.5,150.23,6.97]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:2}] unless data entity TestClient Inventory[{id:"minecraft:potion"}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

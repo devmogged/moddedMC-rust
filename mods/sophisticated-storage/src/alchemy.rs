@@ -196,15 +196,15 @@ fn activity(condition: Condition, entity: Entity<'_>) -> bool {
             .ok()
             .and_then(|host| host.fall_distance(entity))
             .is_some_and(|distance| distance > 2.0),
-        Condition::OnFire => entity.player_activity().map_or_else(
-            || entity.flags() & abi::ENTITY_NONPLAYER_BURNING != 0,
-            |state| state.burning,
-        ),
-        Condition::Mining => entity.player_activity().is_some_and(|state| state.mining),
-        Condition::Sprinting => entity.player_activity().map_or_else(
-            || entity.flags() & abi::ENTITY_NONPLAYER_SPRINTING != 0,
-            |state| state.sprinting,
-        ),
+        Condition::OnFire | Condition::Mining | Condition::Sprinting => {
+            let activity = sophisticated_consumable_data::living_activity(entity);
+            match condition {
+                Condition::OnFire => activity.burning,
+                Condition::Mining => activity.mining,
+                Condition::Sprinting => activity.sprinting,
+                _ => unreachable!(),
+            }
+        }
         Condition::NegativeEffect => has_harmful_effect(entity),
         _ => false,
     }
