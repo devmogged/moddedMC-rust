@@ -77,6 +77,9 @@ public final class PlayerActions {
     private static final Map<Identifier, Definition> activeUseAttack = new HashMap<>();
     private static final String ITEM_ATTACK = "moddedmc:item_attack/";
     private static final String ITEM_SCROLL = "moddedmc:shift_scroll/";
+    private static final String ITEM_CTRL_SCROLL = "moddedmc:ctrl_scroll/";
+    private static final String ITEM_CTRL_USE = "moddedmc:ctrl_use/";
+    private static final Map<Identifier, Definition> itemCtrlUse = new HashMap<>();
     private static final String MERCHANT_KEY = "moddedmc:merchant/";
     private static final String CYCLE_TRADES = "easy_villagers:cycle_trades";
     private static final Identifier CYCLE_TEXTURE =
@@ -295,16 +298,17 @@ public final class PlayerActions {
         if (clicked) send(client, action, PRESSED);
     }
 
-    private record ItemScroll(Identifier model, boolean forward) {
+    private record ItemScroll(Identifier model, char step, boolean control) {
         static ItemScroll parse(Definition action) {
-            if (action.targeted || action.phases != PRESSED) return null;
-            String binding = action.key.substring(ITEM_SCROLL.length());
+            if (action.targeted || action.hover || action.phases != PRESSED) return null;
+            boolean control = action.key.startsWith(ITEM_CTRL_SCROLL);
+            String binding = action.key.substring((control ? ITEM_CTRL_SCROLL : ITEM_SCROLL).length());
             int suffix = binding.lastIndexOf('/');
             if (suffix <= 0 || suffix != binding.length() - 2) return null;
-            char direction = binding.charAt(suffix + 1);
-            if (direction != '+' && direction != '-') return null;
+            char step = binding.charAt(suffix + 1);
+            if (step != '+' && step != '-' && !(control && step == '~')) return null;
             var model = Identifier.tryParse(binding.substring(0, suffix));
-            return model == null ? null : new ItemScroll(model, direction == '+');
+            return model == null ? null : new ItemScroll(model, step, control);
         }
     }
 
@@ -313,10 +317,38 @@ public final class PlayerActions {
         var client = Minecraft.getInstance();
         var player = client.player;
         if (client.gui.screen() != null || client.getConnection() == null || player == null
-                || !player.isAlive() || !player.isShiftKeyDown()) return false;
+                || !player.isAlive()) return false;
         var model = player.getMainHandItem().get(DataComponents.ITEM_MODEL);
         if (model == null) return false;
-        var action = itemScroll.get(new ItemScroll(model, vertical > 0));
+        char step = vertical > 0 ? '+' : '-';
+        if (client.hasControlDown()) {
+            var action = itemScroll.get(new ItemScroll(model, step, true));
+            if (action != null && !player.isSpectator()) {
+                // Positive fractional motion means a face step, but not a
+                // distance step; the server knows which phase the tool is in.
+                double magnitude = Math.abs(vertical);
+                double steps = vertical > 0 ? Math.floor(magnitude) : Math.ceil(magnitude);
+                for (int i = 0, limit = (int) Math.min(steps, 16); i < limit; i++) send(client, action, PRESSED);
+                if (vertical > 0 && magnitude != steps && steps < 16) {
+                    var fraction = itemScroll.get(new ItemScroll(model, '~', true));
+                    if (fraction != null) send(client, fraction, PRESSED);
+                }
+                return true;
+            }
+        }
+        var action = player.isShiftKeyDown() ? itemScroll.get(new ItemScroll(model, step, false)) : null;
+        if (action == null) return false;
+        send(client, action, PRESSED);
+        return true;
+    }
+
+    public static boolean controlUseHeldItem(Minecraft client) {
+        var player = client.player;
+        if (!enabled || itemCtrlUse.isEmpty() || !client.hasControlDown()
+                || player == null || !player.isAlive() || player.isSpectator()
+                || player.isShiftKeyDown() || client.gui.screen() != null || client.getConnection() == null) return false;
+        var model = player.getMainHandItem().get(DataComponents.ITEM_MODEL);
+        var action = model == null ? null : itemCtrlUse.get(model);
         if (action == null) return false;
         send(client, action, PRESSED);
         return true;
@@ -411,7 +443,15 @@ public final class PlayerActions {
                 if (binding != null) passengerAttack.putIfAbsent(binding, action);
                 continue;
             }
-            if (action.key.startsWith(ITEM_SCROLL)) {
+            if (action.key.startsWith(ITEM_CTRL_USE)) {
+                var model = Identifier.tryParse(action.key.substring(ITEM_CTRL_USE.length()));
+                if (model != null && !model.getNamespace().equals("minecraft")
+                        && !action.targeted && !action.hover && action.phases == PRESSED) {
+                    itemCtrlUse.putIfAbsent(model, action);
+                }
+                continue;
+            }
+            if (action.key.startsWith(ITEM_SCROLL) || action.key.startsWith(ITEM_CTRL_SCROLL)) {
                 var binding = ItemScroll.parse(action);
                 if (binding != null) itemScroll.putIfAbsent(binding, action);
                 continue;
@@ -475,6 +515,7 @@ public final class PlayerActions {
         active.clear();
         inventoryButtons.clear();
         itemScroll.clear();
+        itemCtrlUse.clear();
         passengerAttack.clear();
         attackClicks.clear();
         activeUseAttack.clear();

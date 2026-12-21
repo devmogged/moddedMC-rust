@@ -1,0 +1,81 @@
+# Actual 2.0.2 craft, paid Survival linking, visible coordinates, then real air
+# use after cold reopens and a distant unbound-world control directly beside it.
+seed 12345
+area 1025 146 1025 1078 158 1046
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd fill 1025 149 1025 1078 149 1043 minecraft:bedrock
+cmd fill 1025 150 1025 1078 155 1043 minecraft:air
+cmd setblock 1028 150 1032 minecraft:crafting_table
+cmd setblock 1030 150 1030 alexscaves:nuclear_bomb
+cmd setblock 1034 150 1030 minecraft:emerald_block
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1030.5,150,1033.5],"yaw":180,"pitch":25}
+client wait_chunks
+cmd tp TestClient 1030.5 150 1033.5 180 25
+client wait_position {"pos":[1030.5,150,1033.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+tick 4
+cmd item replace entity TestClient hotbar.0 with alexscaves:fissile_core
+cmd item replace entity TestClient hotbar.1 with minecraft:redstone_block
+cmd item replace entity TestClient hotbar.2 with alexscaves:polymer_plate 3
+client hotbar_select {"slot":3}
+client look_at {"pos":[1028.99,150.55,1032.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1032]}
+client-step 6 use {"phase":"tap"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":2,"button":0}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":5,"button":0}
+client slot_click {"slot":39,"button":0}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":8,"button":1}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Remote Detonator"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":40,"button":0}
+client close_screen
+tick 5
+client hotbar_select {"slot":3}
+client look_at {"pos":[1030.5,150.65,1030.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,150,1030]}
+client-step 8 use {"phase":"tap"}
+client assert_sound {"id":"minecraft:item.lodestone_compass.lock","since_tick":0}
+cmd execute if block 1030 150 1030 alexscaves:nuclear_bomb if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active","minecraft:custom_data":{BombDimension:"minecraft:overworld",BombPos:{X:1030,Y:150,Z:1030}}}}]
+expect ^Test passed$
+client held_item_state {}
+client assert_result {"pointer":"/gui_layers","equals":1}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":39}
+client assert_result {"pointer":"/slots/39/tooltip/1","equals":"Bound to (1030, 150, 1030)"}
+client close_screen
+cmd tp TestClient 1070.5 150 1034.5 180 0
+client wait_position {"pos":[1070.5,150,1034.5],"tolerance":0.2}
+client wait_chunks
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd execute if block 1030 150 1030 alexscaves:nuclear_bomb if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{BombDimension:"minecraft:overworld",BombPos:{X:1030,Y:150,Z:1030}}}}]
+expect ^Test passed$
+client hotbar_select {"slot":3}
+client look_at {"pos":[1070.5,189,1034.5]}
+client-step 30 use {"phase":"tap"}
+cmd execute if block 1030 150 1030 minecraft:air if block 1034 150 1030 minecraft:emerald_block if entity @e[type=alexscaves:nuclear_bomb,x=1030,y=150,z=1030,distance=..3]
+expect ^Test passed. Count: 1$
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:remote_detonator",count:1}] unless data entity TestClient Inventory[{Slot:3b,components:{"minecraft:custom_data":{BombDimension:"minecraft:overworld"}}}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/remote_detonation=true}]
+expect ^Test passed. Count: 1$
+client assert_no_render_errors
+client disconnect
+stop

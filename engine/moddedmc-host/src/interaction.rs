@@ -1188,6 +1188,17 @@ pub static PLACED_CONSUMABLE_V2: abi::PlacedConsumableV2 = abi::PlacedConsumable
     finish_cells: potion_checkpoint::finish_placed_cells,
 };
 
+pub static PLACED_CONSUMABLE_V3: abi::PlacedConsumableV3 = abi::PlacedConsumableV3 {
+    base: abi::PlacedConsumableV2 {
+        base: abi::PlacedConsumableV1 {
+            size: std::mem::size_of::<abi::PlacedConsumableV3>(),
+            finish: potion_checkpoint::finish_placed,
+        },
+        finish_cells: potion_checkpoint::finish_placed_cells,
+    },
+    finish_archive_cells: potion_checkpoint::finish_placed_archive_cells,
+};
+
 pub static PLAYER_FOOD: abi::PlayerFoodV5 = abi::PlayerFoodV5 {
     base: abi::PlayerFoodV4 {
         base: abi::PlayerFoodV3 {

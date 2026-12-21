@@ -411,7 +411,7 @@ pub(super) fn edit(filter: &mut filters::Filter, tag: u64, placed: bool, advance
 #[derive(Clone, Copy)]
 enum Carrier {
     Held(Owner),
-    Placed([i32; 3]),
+    Placed(placed_transfer::Session),
 }
 
 struct Drink {
@@ -802,13 +802,6 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     }
 }
 
-fn loaded(world: World<'_>, position: [i32; 3]) -> bool {
-    let [x, y, z] = position;
-    let mut state = [content::UNLOADED_STATE];
-    world.read(&[moddedmc_api::abi::Pos { x, y, z }], &mut state)
-        && state[0] != content::UNLOADED_STATE
-}
-
 fn bounds(position: [i32; 3]) -> ([f64; 3], [f64; 3]) {
     (
         position.map(|p| f64::from(p) - 3.0),
@@ -828,15 +821,22 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         return;
     };
     for (&id, placement) in &store.placed {
-        if placement.dimension != dimension || !store.idle_upgrade_root(id) {
+        if placement.dimension != dimension || store.canonical(id) != id {
             continue;
         }
         let Some((_, tier)) = single_bag(&placement.stack) else {
             continue;
         };
-        if !loaded(world, placement.position) {
+        let Some(observed) =
+            placed_transfer::live_carrier_snapshot(world, &store, id, tier, placement.position)
+        else {
             continue;
-        }
+        };
+        let cell = placed_transfer::Session {
+            position: placement.position,
+            state: observed.state,
+            incarnation: observed.incarnation,
+        };
         let members = inception::members(&store, id);
         let (min, max) = bounds(placement.position);
         for upgrade_bag in inception::upgrade_bags(&members) {
@@ -874,7 +874,7 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
                                     &store,
                                     (id, tier),
                                     &sources,
-                                    Carrier::Placed(placement.position),
+                                    Carrier::Placed(cell),
                                     upgrade,
                                 )
                             })
@@ -912,11 +912,11 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
             return;
         };
         if store.canonical(drink.root) != drink.root
-            || matches!(drink.carrier, Carrier::Placed(_)) && !store.idle_upgrade_root(drink.root)
             || store.group_view(drink.root, drink.tier) != drink.link
         {
             return;
         }
+        let mut placed_snapshot = None;
         let members = match drink.carrier {
             Carrier::Held(_) => {
                 if store.root_lockout(drink.root, drink.tier).is_some() {
@@ -932,20 +932,23 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
                 }
                 inception::held_members(&store, drink.root, &snapshot)
             }
-            Carrier::Placed(position) => {
-                if !no_foreign_carrier(world, None, drink.root)
-                    || !store.placed.get(&drink.root).is_some_and(|p| {
-                        p.position == position
-                            && world.dimension_id() == Some(p.dimension.as_str())
-                            && single_bag(&p.stack) == Some((drink.root, drink.tier))
-                    })
-                    || placed_transfer::live_carrier_snapshot(
-                        world, &store, drink.root, drink.tier, position,
-                    )
-                    .is_none()
-                {
+            Carrier::Placed(cell) => {
+                if !no_foreign_carrier(world, None, drink.root) {
                     return;
                 }
+                let Some(observed) = placed_transfer::live_carrier_snapshot(
+                    world,
+                    &store,
+                    drink.root,
+                    drink.tier,
+                    cell.position,
+                ) else {
+                    return;
+                };
+                if observed.state != cell.state || observed.incarnation != cell.incarnation {
+                    return;
+                }
+                placed_snapshot = Some((cell.pos(), observed));
                 inception::members(&store, drink.root)
             }
         };
@@ -992,24 +995,31 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
             let Some(after) = store.encode() else { return };
             after
         };
-        // A held bag may have a live owner or guest menu. That path can hold
-        // the native player lock while acquiring STORE_LOCK. Drop our draft
-        // lock before native finish; the archive preimage is still compared
-        // in the same transaction that spends the dose and applies effects.
-        let placed = matches!(drink.carrier, Carrier::Placed(_));
-        let _placed_lock = placed.then_some(lock);
-        let committed = finish.finish(
-            world,
-            entity,
-            &consumed,
-            creative,
-            moddedmc_api::block_output::ArchiveEdit {
-                key,
-                expected: Some(&before),
-                replacement: &after,
-            },
-        );
-        if committed && !creative && !placed {
+        // Menu writes can hold the native player lock while taking STORE_LOCK.
+        // The exact archive is still compared at finish; a paid placed use
+        // also fences the same physical backpack that started the drink.
+        drop(lock);
+        let edit = moddedmc_api::block_output::ArchiveEdit {
+            key,
+            expected: Some(&before),
+            replacement: &after,
+        };
+        let committed = if let Some((position, snapshot)) = placed_snapshot
+            && !creative
+        {
+            let Ok(native) = interaction::require_placed_consumable_archive_cells() else {
+                return;
+            };
+            let cells = [moddedmc_api::multi_entity_cas::Participant {
+                position,
+                expected: &snapshot,
+                replacement: &snapshot.nbt,
+            }];
+            native.finish(world, entity, &consumed, &cells, edit, false)
+        } else {
+            finish.finish(world, entity, &consumed, creative, edit)
+        };
+        if committed && !creative {
             queue_cargo_refresh(world, &store, drink.source);
         }
     });

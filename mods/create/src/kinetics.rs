@@ -957,7 +957,7 @@ pub struct Kinetics {
     pub(crate) contraption_control_views: crate::contraption_controls::Stationary,
     pub(crate) chain_package_visuals: crate::logistics_chain::PackageVisuals,
     pub(crate) chain_riders: HashMap<i32, crate::logistics_chain::Rider>,
-    pub(crate) pending_arm_points: HashMap<(i32, Pos), Vec<crate::arm::Selection>>,
+    pub(crate) pending_arm_points: HashMap<(i32, Pos), crate::arm::PendingPoints>,
     pub(crate) placed_arm_points: Vec<(Pos, Vec<crate::arm::Selection>)>,
     pub(crate) machine_placers: HashMap<Pos, [u8; 16]>,
     pub dropped_bearings: Vec<(Pos, u8, Box<crate::bearing::MechanicalBearing>)>,

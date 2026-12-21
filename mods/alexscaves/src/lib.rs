@@ -44,12 +44,14 @@ mod deep_one_combat;
 mod deep_one_knight;
 mod deep_one_mage;
 mod deep_one_reputation;
+mod desolate_dagger;
 mod dinosaur_breeding;
 mod dinosaur_chops;
 mod discovery;
 mod discs;
 mod diving_helmet;
 mod drain;
+mod dreadbow;
 mod drowned_diving_gear;
 mod extinction_spear;
 mod face_decor;
@@ -60,6 +62,7 @@ mod formations;
 mod forsaken;
 mod frostmint_spear;
 mod galena;
+mod galena_gauntlet;
 mod gammaroach;
 mod gloomoth_light;
 mod grottoceratops;
@@ -74,12 +77,14 @@ mod magic_conch;
 mod magnet;
 mod magnetic_light;
 mod magnetic_nodes;
+mod magnetron;
 mod marine_snow;
 mod melted_caramel;
 mod mine_guardian;
 mod mob_catalog;
 mod muck;
 mod neodymium;
+mod nuclear_bomb;
 mod nuclear_furnace;
 mod nuclear_siren;
 mod nucleeper;
@@ -112,6 +117,7 @@ mod release_spawns;
 mod release_tool_properties;
 mod release_triggers;
 mod relicheirus;
+mod remote_detonator;
 mod sea_pig;
 mod sea_staff;
 mod spears;
@@ -196,12 +202,17 @@ impl Mod for AlexsCaves {
         ambersol::require(content)?;
         nuclear_furnace::require(content)?;
         nuclear_siren::require(content)?;
+        nuclear_bomb::require(content)?;
+        remote_detonator::require(content)?;
         mob_catalog::require(content)?;
+        magnetron::require(content)?;
         canopy_foragers::require(content)?;
         volcanic_core::require(content)?;
         drain::require(content)?;
         sea_staff::require(content)?;
         raygun::require(content)?;
+        dreadbow::require(content)?;
+        galena_gauntlet::require(content)?;
         quarry::require(content)?;
         sugar_staff::require(content)?;
         magic_conch::require(content)?;
@@ -242,6 +253,7 @@ impl Mod for AlexsCaves {
         moddedmc_api::tags::require()?;
         let _ = FLUIDS.set(fluid_world::require()?);
 
+        worldgen::abyssal_ruins::require_wreck(content)?;
         let _ = CONTENT.set(content);
         let physics = block_physics::require()?;
         physics.require_state_predicates()?;
@@ -299,8 +311,10 @@ impl Mod for AlexsCaves {
         drowned_diving_gear::register(registry)?;
         cave_foods::register(registry)?;
         cave_gear::register(registry)?;
+        remote_detonator::register(registry)?;
         sea_staff::register(registry)?;
         raygun::register(registry)?;
+        dreadbow::register(registry)?;
         cave_fluids::register(registry)?;
         primordial_materials::register(registry)?;
         sweets::register(registry)?;
@@ -340,6 +354,7 @@ impl Mod for AlexsCaves {
         release_item_maps::register(registry)?;
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
+        magnetron::register(registry)?;
         relicheirus::register(registry)?;
         canopy_foragers::register(registry)?;
         magic_conch::register(registry)?;
@@ -355,6 +370,12 @@ impl Mod for AlexsCaves {
         vessels::register(registry)?;
         volcanic_core::register(registry)?;
         amber_monolith::register(registry)?;
+        worldgen::abyssal_ruins::register_wreck(content, registry)?;
+        content.on_active_entity_tick_end(
+            registry,
+            &[amber_monolith::ID, worldgen::abyssal_ruins::PENDING_WRECK],
+            tick_active_block_entity,
+        )?;
         submarine::register(registry)?;
         submarine_assembly::register(registry)?;
         radiation::register(registry)?;
@@ -391,13 +412,30 @@ impl Mod for AlexsCaves {
     }
 }
 
+fn tick_active_block_entity(
+    world: World<'_>,
+    now: i64,
+    pos: moddedmc_api::Pos,
+    state: u32,
+    incarnation: u64,
+) {
+    if worldgen::abyssal_ruins::is_wreck(state) {
+        worldgen::abyssal_ruins::tick_wreck(world, now, pos, state, incarnation);
+    } else {
+        amber_monolith::tick(world, now, pos, state, incarnation);
+    }
+}
+
 fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     cave_signs::tick(world, events);
+    dreadbow::tick(world);
+    galena_gauntlet::tick(world);
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);
     nuclear_furnace::on_changes(world, events);
     abyssal_altar::on_changes(world, events);
     nuclear_siren::tick(world, events);
+    remote_detonator::tick(world);
     volcanic_core::tick(world, events);
     discovery::tick(world);
     diving_helmet::tick(world);
@@ -412,11 +450,15 @@ fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResul
         .or_else(|| abyssal_altar::use_block(args))
         .or_else(|| licowitch::crucible::use_block(args))
         .or_else(|| nuclear_furnace::use_block(args))
+        .or_else(|| nuclear_bomb::use_block(args))
         .or_else(|| barrels::use_block(args))
         .unwrap_or_else(|| magnet::use_block(args))
 }
 
 fn use_item(args: &mut interaction::UseItem<'_>) -> interaction::UseResult {
+    if args.item == remote_detonator::ID {
+        return remote_detonator::request(args);
+    }
     if args.item == quarry::SMASHER {
         return quarry::use_item(args);
     }

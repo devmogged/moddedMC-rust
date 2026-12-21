@@ -5,6 +5,75 @@ use crate::{InterfacePrefix, InterfaceUnavailable, Pos, abi, content::World};
 
 pub use abi::{FurnaceHeat, NO_FACE};
 
+#[derive(Clone, Copy)]
+pub struct JukeboxRecords(&'static abi::JukeboxRecordsV1);
+
+pub fn require_jukebox() -> Result<JukeboxRecords, InterfaceUnavailable> {
+    // SAFETY: this is the complete typed native record interface.
+    unsafe { crate::require_interface(abi::JUKEBOX_RECORDS, 1) }.map(JukeboxRecords)
+}
+
+impl JukeboxRecords {
+    /// `None` is not an admitted loaded Jukebox. An empty image is its real empty slot.
+    pub fn record(self, world: World<'_>, pos: Pos, state: u32) -> Option<Vec<u8>> {
+        let mut record = Vec::new();
+        // SAFETY: the borrowed world and result sink live for this call.
+        unsafe {
+            (self.0.inspect)(
+                world.raw(),
+                pos,
+                state,
+                abi::Str::EMPTY,
+                crate::content::sink(&mut record),
+            )
+        }
+        .then_some(record)
+    }
+
+    /// Pure admission for an exact one-count record, including its native playable component.
+    pub fn accepts(self, world: World<'_>, pos: Pos, state: u32, record: &[u8]) -> bool {
+        if record.is_empty() {
+            return false;
+        }
+        let mut ignored = Vec::new();
+        // SAFETY: the borrowed world, exact record and result sink live for this call.
+        unsafe {
+            (self.0.inspect)(
+                world.raw(),
+                pos,
+                state,
+                abi::Str::new(record),
+                crate::content::sink(&mut ignored),
+            )
+        }
+    }
+
+    /// Compare the actual record and owned source/destination together. One record image
+    /// must be empty. A refused call does not update either participant or emit any events.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        state: u32,
+        before: &[u8],
+        after: &[u8],
+        participant: crate::multi_entity_cas::Participant<'_>,
+    ) -> bool {
+        let participant = participant.raw();
+        // SAFETY: the world, stack bytes and exact participant descriptor are borrowed until return.
+        unsafe {
+            (self.0.compare)(
+                world.raw(),
+                pos,
+                state,
+                abi::Str::new(before),
+                abi::Str::new(after),
+                &raw const participant,
+            )
+        }
+    }
+}
+
 /// Two loaded ordinary or trapped chest halves, in vanilla logical slot order (right, left).
 /// Uses only block-state metadata, never opens an inventory or generates its loot.
 /// This is a read-side identity, not authorization to edit either half.
@@ -723,6 +792,69 @@ impl CatalogueBucketTransfer {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct PlayerBucketTransfer(&'static abi::NativeInventoryTransferV5);
+
+pub fn require_player_bucket() -> Result<PlayerBucketTransfer, InterfaceUnavailable> {
+    // SAFETY: require the complete table with the non-menu bucket operation.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 5) }.map(PlayerBucketTransfer)
+}
+
+pub struct PlayerBucket<'a> {
+    /// When present, this must describe a plain bucket in a native sided slot.
+    pub source: Option<LinkedItemEnd<'a>>,
+    pub cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub fluid: &'a str,
+    /// Pay the player's first main-inventory or offhand bucket instead.
+    /// False requires no carried bucket. With no native slot, pay from the cells.
+    pub carried: bool,
+}
+
+impl PlayerBucketTransfer {
+    /// During the owning mod's world tick, compare exact owned cells and fill
+    /// one bucket. The result is inserted after the debit, or dropped once at
+    /// the real player if it does not fit. A native slot also needs the mod's
+    /// unchanged adjacent bridge among the cells. No menu or cursor is used.
+    pub fn fill(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        payment: PlayerBucket<'_>,
+    ) -> bool {
+        let PlayerBucket {
+            source,
+            cells,
+            fluid,
+            carried,
+        } = payment;
+        let native = match source {
+            None => None,
+            Some(source) if !carried && cells.len() >= 2 => {
+                let (Some(native), None) = source.raw() else {
+                    return false;
+                };
+                Some(native)
+            }
+            Some(_) => return false,
+        };
+        let Some(cells) = crate::multi_entity_cas::encode_participants(cells) else {
+            return false;
+        };
+        // SAFETY: the handles, descriptors and borrowed bytes are valid through return.
+        unsafe {
+            (self.0.fill_player_bucket)(
+                world.raw(),
+                player.raw(),
+                native.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                cells.as_ptr(),
+                cells.len(),
+                abi::Str::from(fluid),
+                carried,
+            )
+        }
+    }
+}
+
 /// An exact carried-source deposit into a loaded same-save storage endpoint.
 #[derive(Clone, Copy)]
 pub struct CarriedInventoryTransfer(&'static abi::NativeInventoryTransferV3);
@@ -1105,6 +1237,63 @@ impl AdjacentInventory<'_> {
         }
     }
 }
+
+#[derive(Clone, Copy)]
+pub struct AdjacentArchiveTransfer(&'static abi::MixedItemTransferV5);
+
+pub fn require_adjacent_archive_transfer() -> Result<AdjacentArchiveTransfer, InterfaceUnavailable>
+{
+    // SAFETY: request the complete table with the archive-backed vehicle operation.
+    unsafe { crate::require_interface(abi::MIXED_ITEM_TRANSFER, 5) }.map(AdjacentArchiveTransfer)
+}
+
+impl AdjacentArchiveTransfer {
+    /// In the owning mod's tick, settle the chosen exact vehicle slot and the
+    /// mod's existing archive. At least one unchanged loaded cell must still
+    /// be adjacent on the selected face. The archive accounts for the moved
+    /// stack: `insert` credits the vehicle; otherwise the vehicle is debited.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare(
+        self,
+        vehicle: &AdjacentInventory<'_>,
+        slot: u32,
+        expected: &[u8],
+        moved: &[u8],
+        insert: bool,
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let Some(cells) = crate::multi_entity_cas::encode_participants(participants) else {
+            return false;
+        };
+        let Some(preimage) = archive.expected else {
+            return false;
+        };
+        let raw_archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: true,
+            expected: abi::Str::new(preimage),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: the selection, world, descriptors and their bytes are borrowed until return.
+        unsafe {
+            (self.0.compare_adjacent_archive)(
+                vehicle.world.raw(),
+                vehicle.position,
+                vehicle.face,
+                &raw const vehicle.selected,
+                slot,
+                abi::Str::new(expected),
+                abi::Str::new(moved),
+                insert,
+                cells.as_ptr(),
+                cells.len(),
+                &raw const raw_archive,
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct GuardedArchiveTransfer(&'static abi::GuardedArchiveTransferV1);
 

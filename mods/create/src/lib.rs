@@ -89,6 +89,7 @@ mod display_board;
 mod display_link;
 mod display_model;
 mod display_value_list;
+mod diving;
 mod door_control;
 mod drill;
 mod elevator;
@@ -194,6 +195,7 @@ mod speed_controller;
 mod steam_engine;
 mod steam_whistle;
 mod sticker;
+mod symmetry_wand;
 mod threshold_observables;
 mod threshold_switch;
 mod train_trapdoor;
@@ -322,6 +324,7 @@ impl Mod for Create {
         food::require()?;
         extendo_grip::require()?;
         release_armor::require()?;
+        diving::require()?;
         release_catalog::require()?;
         schematic::cannon::require()?;
         weighted_ejector::custody::require()?;
@@ -533,6 +536,7 @@ impl Mod for Create {
         release_item_maps::register(registry)?;
         food::register(registry)?;
         release_armor::register(registry)?;
+        diving::register(registry)?;
         release_catalog::register(*content, registry)?;
         cart_assembler_mounted::register(registry)?;
         fluids::world_liquids::register(registry)?;
@@ -590,6 +594,7 @@ impl Mod for Create {
         portable_interface::register(*content, registry)?;
         depot::register(*content, registry)?;
         weighted_ejector::custody::register(registry)?;
+        schematic::register(registry)?;
         schematic::cannon::register(registry)?;
         weighted_ejector::stack_setting::register()?;
         deployer::register(*content, registry)?;
@@ -795,6 +800,7 @@ impl Mod for Create {
                 || cart_assembler_rail::pre_use(context)
                 || logistics_chain::pre_use_ray(context)
                 || schematic::use_ray(context)
+                || symmetry_wand::use_ray(context)
                 || trains::relocation::pre_use_ray(context)
                 || trains::portable::pre_use_ray(context)
                 || trains::pre_use_cab_ray(context)
@@ -808,6 +814,7 @@ impl Mod for Create {
         logistics_package::register(registry)?;
         logistics_package_entity::register(registry)?;
         potato_cannon::register(registry)?;
+        symmetry_wand::register(registry)?;
         interaction.on_vanilla_use_on_block(registry, manual_application::use_on_block)?;
         interaction.on_use_block(registry, use_block)?;
         interaction.on_redstone(registry, redstone_signal, redstone_connects)?;
@@ -921,6 +928,7 @@ impl Mod for Create {
         contraption_controls::floors::click(&player, action);
         clipboard::click(&player, action);
         schematic::click(&player, action);
+        symmetry_wand::click(&player, action);
         schematic::cannon::click(&player, action);
         logistics_config::click(&player, action);
         trains::schedule_mail::click(&player, action);

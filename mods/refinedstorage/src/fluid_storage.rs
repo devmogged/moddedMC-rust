@@ -1049,6 +1049,8 @@ pub(super) fn monitor_withdraw(
                 let s = Stack::parse(raw)?;
                 (s.id == "minecraft:bucket").then_some((i, s))
             });
+            let paid_from_inventory = carried.is_some();
+            let mut native_payment = None;
             let mut after = snap.slots.clone();
             if let Some((i, s)) = carried {
                 after[i] = if s.count == 1 {
@@ -1067,13 +1069,63 @@ pub(super) fn monitor_withdraw(
                     PhysicalBucketProvider::Monitor,
                 ) {
                     Some(NetworkBucketPayment::Cells) => {}
-                    Some(NetworkBucketPayment::Native { .. }) => {
-                        return Some(MonitorPayout::Refused);
+                    Some(NetworkBucketPayment::Native {
+                        endpoint,
+                        state,
+                        slot,
+                        expected,
+                    }) => {
+                        native_payment = Some((endpoint, state, slot, expected));
                     }
                     None => return Some(MonitorPayout::Unavailable),
                 }
             }
             let dest = after[..36].iter().position(Vec::is_empty);
+            use moddedmc_api::containers::{self, LinkedItemEnd, PlayerBucket};
+            if (native_payment.is_some() || cells.len() > 1)
+                && matches!(resource.id.as_str(), "minecraft:water" | "minecraft:lava")
+                && cells
+                    .iter()
+                    .all(|cell| crate::blocks::kind(api.content, cell.before.state).is_some())
+                && let Ok(settlement) = containers::require_player_bucket()
+            {
+                let source = native_payment
+                    .as_ref()
+                    .map(|(endpoint, state, slot, expected)| LinkedItemEnd::Native {
+                        position: endpoint.pos,
+                        state: *state,
+                        slot: *slot,
+                        face: endpoint.face,
+                        expected,
+                    });
+                let participants = cells
+                    .iter()
+                    .map(|cell| Participant {
+                        position: cell.site,
+                        expected: &cell.before,
+                        replacement: &cell.replacement,
+                    })
+                    .collect::<Vec<_>>();
+                let paid = settlement.fill(
+                    world,
+                    entity,
+                    PlayerBucket {
+                        source,
+                        cells: &participants,
+                        fluid: &resource.id,
+                        carried: paid_from_inventory,
+                    },
+                );
+                return Some(if paid {
+                    MonitorPayout::Paid
+                } else {
+                    MonitorPayout::Refused
+                });
+            }
+            if native_payment.is_some() || (dest.is_none() && cells.len() > 1) {
+                // Older hosts, foreign cells and custom bucket pairs lack this settlement.
+                return Some(MonitorPayout::Refused);
+            }
             if let Some(i) = dest {
                 after[i].clone_from(&filled.raw);
             }
@@ -1139,47 +1191,6 @@ pub(super) fn monitor_withdraw(
         })
         .flatten()
         .unwrap_or(MonitorPayout::Refused)
-}
-
-fn withdraw_bucket_charged(
-    api: Runtime,
-    world: World<'_>,
-    site: Pos,
-    player: &Player<'_>,
-    resource: &Resource,
-    charge: Option<&crate::wireless_energy::Charge>,
-) -> bool {
-    if !security_manager::allowed(api, world, site, player, Permission::Extract) {
-        return false;
-    }
-    let Some(filled) = bucket_item(resource).as_deref().and_then(Stack::of) else {
-        return false;
-    };
-    let Some(empty) = Stack::of("minecraft:bucket") else {
-        return false;
-    };
-    let Ok(net) = crate::graph(api, world, site) else {
-        return false;
-    };
-    let Some(targets) = BucketTargets::network(api, world, &net, false) else {
-        return false;
-    };
-    player
-        .with_entity_context(|_, entity| {
-            let Some((slot, bucket)) = (0..36)
-                .filter_map(|slot| {
-                    Some((slot, Stack::parse(&entity.player_inventory_stack(slot)?)?))
-                })
-                .find(|(_, bucket)| bucket.same_item(&empty))
-            else {
-                return false;
-            };
-            let Some(cells) = targets.prepare(world, resource, false, Some(player.name())) else {
-                return false;
-            };
-            swap_bucket(api, world, entity, slot, &bucket, &filled, &cells, charge)
-        })
-        .unwrap_or(false)
 }
 
 pub fn show(api: Runtime, ctx: &Action<'_>, site: Pos, opened: crate::Opened, query: &str) {
@@ -1305,9 +1316,13 @@ impl Grid {
                     .ok()?
                     .snapshot(entity)?;
                 if !snapshot.cursor.is_empty()
-                    || snapshot.slots[..36]
-                        .iter()
-                        .any(|raw| Stack::parse(raw).is_some_and(|stack| stack.same_item(&empty)))
+                    || carried_bucket_slots().any(|slot| {
+                        snapshot
+                            .slots
+                            .get(slot)
+                            .and_then(|raw| Stack::parse(raw))
+                            .is_some_and(|stack| stack.same_item(&empty))
+                    })
                 {
                     // The released order prefers a container on the cursor, then
                     // a plain carried bucket, even if its result doesn't fit.
@@ -1394,11 +1409,7 @@ impl Grid {
                     api,
                     ctx,
                     entity,
-                    ContainerSource {
-                        cursor: &snapshot.cursor,
-                        physical: destination,
-                        bucket_payment: None,
-                    },
+                    ContainerSource::network_result(&snapshot.cursor, destination)?,
                     &filled.raw,
                     &participants,
                     charge,
@@ -1537,11 +1548,7 @@ impl Grid {
                         api,
                         ctx,
                         record,
-                        ContainerSource {
-                            cursor: &cursor,
-                            physical: None,
-                            bucket_payment: None,
-                        },
+                        ContainerSource::cursor_container(&cursor),
                         gesture,
                     );
                 }
@@ -1559,6 +1566,24 @@ impl Grid {
             ctx.player.action_bar("No permission to extract resources");
             return;
         }
+        // A carried bucket is the same paid gesture in the typed and legacy
+        // result views. Only Shift changes the destination to inventory.
+        let Some(carried) = ctx
+            .player
+            .with_entity_context(|_, entity| CarriedBucket::find(entity))
+        else {
+            return;
+        };
+        if let Some(bucket) = carried {
+            self.container_click(
+                api,
+                ctx,
+                Some(record),
+                bucket.for_gesture(ctx.quick_move),
+                gesture,
+            );
+            return;
+        }
         let charge = self.opened.charge(
             &ctx.player,
             dimension,
@@ -1568,50 +1593,7 @@ impl Grid {
         if self.opened.wireless() && charge.is_none() {
             return;
         }
-        let typed = catalogue::typed_fluids(ctx.inventory);
-        if typed {
-            let Some(carried) = ctx
-                .player
-                .with_entity_context(|_, entity| CarriedBucket::find(entity))
-            else {
-                return;
-            };
-            if let Some(bucket) = carried {
-                self.container_click(
-                    api,
-                    ctx,
-                    Some(record),
-                    bucket.for_gesture(ctx.quick_move),
-                    gesture,
-                );
-                return;
-            }
-        }
-        if !typed
-            && withdraw_bucket_charged(
-                api,
-                ctx.world,
-                self.site,
-                &ctx.player,
-                &record.resource,
-                charge.as_ref(),
-            )
-        {
-            ctx.player
-                .action_bar("Extracted 1000 mB from fluid storage");
-            if self.opened.discharged(&ctx.player, dimension, self.site) {
-                crate::show_inactive_wireless(api, &ctx.player, ctx.world, self.opened);
-                return;
-            }
-            let _ = catalogue::open(
-                api,
-                ctx.world,
-                &ctx.player,
-                Target::Fluid(self.clone()),
-                page.index,
-                &page.query,
-            );
-        } else if self
+        if self
             .withdraw_network_bucket(api, ctx, &record.resource, charge.as_ref())
             .is_none()
         {
@@ -1823,15 +1805,19 @@ fn as_provider_fluid(resource: &Resource) -> Option<item_fluid::Fluid> {
 pub(crate) struct ContainerSource<'a> {
     pub cursor: &'a [u8],
     pub physical: Option<(usize, &'a [u8])>,
-    // Ordinary inventory-supplied extraction debits a single plain bucket
-    // here and puts the paid filled container on the cursor, not in this slot.
-    pub bucket_payment: Option<BucketPayment<'a>>,
+    payment: ContainerPayment<'a>,
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct BucketPayment<'a> {
-    remaining: &'a [u8],
-    to_inventory: bool,
+enum ContainerPayment<'a> {
+    Container,
+    CarriedBucket {
+        remaining: &'a [u8],
+        to_inventory: bool,
+    },
+    // The bank edit has already reserved a bucket. The cursor or inventory
+    // slot here is an empty result destination, not an input container.
+    NetworkBucket,
 }
 
 pub(crate) struct CarriedBucket {
@@ -1840,10 +1826,16 @@ pub(crate) struct CarriedBucket {
     remainder: Vec<u8>,
 }
 
+fn carried_bucket_slots() -> impl Iterator<Item = usize> {
+    // Fabric scans the player container's normal slots before equipment.
+    // A plain bucket can also be in the offhand, never in an armor slot.
+    (0..36).chain(std::iter::once(40))
+}
+
 impl CarriedBucket {
     pub(crate) fn find(entity: Entity<'_>) -> Option<Self> {
         let empty = Stack::of("minecraft:bucket")?;
-        let (index, stack) = (0..36).find_map(|index| {
+        let (index, stack) = carried_bucket_slots().find_map(|index| {
             let stack = Stack::parse(&entity.player_inventory_stack(index as u32)?)?;
             stack.same_item(&empty).then_some((index, stack))
         })?;
@@ -1863,15 +1855,31 @@ impl CarriedBucket {
         ContainerSource {
             cursor: &[],
             physical: Some((self.index, &self.stack.raw)),
-            bucket_payment: Some(BucketPayment {
+            payment: ContainerPayment::CarriedBucket {
                 remaining: &self.remainder,
                 to_inventory,
-            }),
+            },
         }
     }
 }
 
 impl<'a> ContainerSource<'a> {
+    pub(crate) fn cursor_container(cursor: &'a [u8]) -> Self {
+        Self {
+            cursor,
+            physical: None,
+            payment: ContainerPayment::Container,
+        }
+    }
+
+    fn network_result(cursor: &'a [u8], physical: Option<(usize, &'a [u8])>) -> Option<Self> {
+        (cursor.is_empty() && physical.is_none_or(|(_, slot)| slot.is_empty())).then_some(Self {
+            cursor,
+            physical,
+            payment: ContainerPayment::NetworkBucket,
+        })
+    }
+
     pub(crate) fn shift(ctx: &'a GhostClick<'a>) -> Option<Self> {
         let (GhostClickKind::QuickMove, Some(slot @ 0..=35), Some(raw)) =
             (ctx.kind, ctx.player_slot, ctx.stack)
@@ -1881,7 +1889,7 @@ impl<'a> ContainerSource<'a> {
         Some(Self {
             cursor: ctx.cursor.unwrap_or_default(),
             physical: Some((slot, raw)),
-            bucket_payment: None,
+            payment: ContainerPayment::Container,
         })
     }
 
@@ -1890,7 +1898,10 @@ impl<'a> ContainerSource<'a> {
         record: Option<&Record>,
         gesture: FluidClick,
     ) -> Option<ContainerMove> {
-        if self.bucket_payment.is_some() {
+        if matches!(self.payment, ContainerPayment::NetworkBucket) {
+            return None;
+        }
+        if matches!(self.payment, ContainerPayment::CarriedBucket { .. }) {
             if gesture.deposit_only() {
                 return None;
             }
@@ -2191,7 +2202,7 @@ fn stacked_remainder(
     replacement: &[u8],
     device_slot: Option<u32>,
 ) -> Option<Option<StackedRemainder>> {
-    if source.bucket_payment.is_some() {
+    if !matches!(source.payment, ContainerPayment::Container) {
         return Some(None);
     }
     let original = Stack::parse(source.observed())?;
@@ -2264,10 +2275,10 @@ fn container_menu_edits<'a>(
         if raw != saved.as_slice() {
             return None;
         }
-        let (source_after, output, cursor) = if let Some(BucketPayment {
+        let (source_after, output, cursor) = if let ContainerPayment::CarriedBucket {
             remaining,
             to_inventory,
-        }) = source.bucket_payment
+        } = source.payment
         {
             if !source.cursor.is_empty() {
                 return None;

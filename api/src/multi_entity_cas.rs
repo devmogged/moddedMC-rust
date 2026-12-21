@@ -25,6 +25,9 @@ pub struct AdmittedCellPlacement(&'static abi::AdmittedCellPlacementV1);
 pub struct ArchivedCellPickup(&'static abi::AdmittedCellPlacementV2);
 
 #[derive(Clone, Copy)]
+pub struct PlainPlayerPlacement(&'static abi::AdmittedCellPlacementV3);
+
+#[derive(Clone, Copy)]
 pub struct MultiCellPlayerReplacement(&'static abi::MultiEntityCasV2Replacement);
 
 #[derive(Clone, Copy)]
@@ -250,6 +253,49 @@ pub fn require_admitted_placement() -> Result<AdmittedCellPlacement, InterfaceUn
 pub fn require_archived_pickup() -> Result<ArchivedCellPickup, InterfaceUnavailable> {
     // SAFETY: v2 includes the complete archive-backed removal operation.
     unsafe { require_interface(abi::ADMITTED_CELL_PLACEMENT, 2) }.map(ArchivedCellPickup)
+}
+
+pub fn require_plain_placement() -> Result<PlainPlayerPlacement, InterfaceUnavailable> {
+    // SAFETY: negotiate the complete version with native plain-cell settlement.
+    unsafe { require_interface(abi::ADMITTED_CELL_PLACEMENT, 3) }.map(PlainPlayerPlacement)
+}
+
+pub struct PlainPlacement<'a> {
+    pub position: abi::Pos,
+    pub before: u32,
+    pub after: u32,
+    pub face: u8,
+    pub payment: Option<crate::player_transactions::SlotEdit<'a>>,
+    pub guard: Option<crate::player_transactions::SlotEdit<'a>>,
+}
+
+impl PlainPlayerPlacement {
+    /// Place an exact native vanilla full block, not a scripted state write.
+    /// Supply the same native face that should yield the requested state.
+    /// A Survival payment must remove exactly one matching block item. A
+    /// Creative placement requires an unchanged hotbar guard instead. The
+    /// position, permissions, native result and stock must still agree.
+    pub fn place(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        placement: PlainPlacement<'_>,
+    ) -> bool {
+        let payment = placement.payment.map(|edit| edit.raw());
+        let guard = placement.guard.map(|edit| edit.raw());
+        let raw = abi::PlainPlayerPlacement {
+            position: placement.position,
+            before: placement.before,
+            after: placement.after,
+            face: placement.face,
+            payment: payment
+                .as_ref()
+                .map_or(std::ptr::null(), std::ptr::from_ref),
+            guard: guard.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+        };
+        // SAFETY: world, player and initialized descriptors are borrowed for this call.
+        unsafe { (self.0.place_plain)(world.raw(), player.raw(), &raw const raw) }
+    }
 }
 
 pub fn require_player_replacement() -> Result<MultiCellPlayerReplacement, InterfaceUnavailable> {

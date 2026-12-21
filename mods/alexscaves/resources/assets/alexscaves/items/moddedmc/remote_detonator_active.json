@@ -1,0 +1,12 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "alexscaves:item/remote_detonator",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": 16742791
+      }
+    ]
+  }
+}

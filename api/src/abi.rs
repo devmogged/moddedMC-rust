@@ -1510,6 +1510,22 @@ pub struct PlacedConsumableV2 {
     ) -> bool,
 }
 
+/// Consume from an existing owned archive while exact placed sources remain loaded.
+#[repr(C)]
+pub struct PlacedConsumableV3 {
+    pub base: PlacedConsumableV2,
+    /// Commit the archive debit and native consumption together; cells are read-only guards.
+    pub finish_archive_cells: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        Str,
+        *const ContentEntityEdit,
+        usize,
+        *const OutputArchiveEdit,
+        bool,
+    ) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(PlacedConsumableV1, size) == 0);
     assert!(std::mem::offset_of!(PlacedConsumableV1, finish) == size_of::<usize>());
@@ -1519,6 +1535,12 @@ const _: () = {
         std::mem::offset_of!(PlacedConsumableV2, finish_cells) == size_of::<PlacedConsumableV1>()
     );
     assert!(size_of::<PlacedConsumableV2>() == 3 * size_of::<usize>());
+    assert!(std::mem::offset_of!(PlacedConsumableV3, base) == 0);
+    assert!(
+        std::mem::offset_of!(PlacedConsumableV3, finish_archive_cells)
+            == size_of::<PlacedConsumableV2>()
+    );
+    assert!(size_of::<PlacedConsumableV3>() == 4 * size_of::<usize>());
 };
 
 pub const STUCK_MOVEMENT: &str = "moddedmc:stuck_movement";
@@ -4570,6 +4592,19 @@ pub struct EffectsV1 {
         unsafe extern "C" fn(WorldRef, Vec3, Str, *const RegisteredCloudSpec) -> bool,
     /// Direct living mob, bounded power, and a block tag that stops the rays.
     pub fluid_transparent_mob_explosion: unsafe extern "C" fn(EntityRef, f32, Str) -> bool,
+    /// The same blast with one positional, Blocks-category sound in place of the generic cue.
+    pub fluid_transparent_mob_explosion_sound:
+        unsafe extern "C" fn(EntityRef, f32, Str, *const ExplosionSound) -> bool,
+}
+
+/// A positional explosion's audio only. The pitch is
+/// (1 + (random - random) * pitch_spread) * base_pitch.
+#[repr(C)]
+pub struct ExplosionSound {
+    pub id: Str,
+    pub volume: f32,
+    pub base_pitch: f32,
+    pub pitch_spread: f32,
 }
 
 /// Bounded lifetime, radius and timed status for one native registered-effect cloud.
@@ -6291,6 +6326,21 @@ const _: () = {
     assert!(std::mem::size_of::<ContentInventoryTransferV2>() == 6 * word);
 };
 
+pub const JUKEBOX_RECORDS: &str = "moddedmc:jukebox_records";
+
+/// A typed native record slot and one participating owned content cell.
+#[repr(C)]
+pub struct JukeboxRecordsV1 {
+    pub size: usize,
+    /// Read the exact record; a nonempty offer tests whether this loaded box accepts it.
+    pub inspect: unsafe extern "C" fn(WorldRef, Pos, u32, Str, Sink) -> bool,
+    /// Insert or withdraw one exact physical record with the owned cell's payment.
+    pub compare:
+        unsafe extern "C" fn(WorldRef, Pos, u32, Str, Str, *const ContentEntityEdit) -> bool,
+}
+
+const _: () = assert!(size_of::<JukeboxRecordsV1>() == 3 * size_of::<usize>());
+
 pub const NATIVE_INVENTORY_TRANSFER: &str = "moddedmc:native_inventory_transfer";
 
 /// Transfer between a native slot and player inventory, optionally updating
@@ -6407,6 +6457,34 @@ const _: () = {
     assert!(
         std::mem::offset_of!(NativeInventoryTransferV4, can_inspect_native)
             == size_of::<NativeInventoryTransferV3>() + size_of::<usize>()
+    );
+};
+
+/// Fill a bucket from an owned world interaction without a managed inventory view.
+#[repr(C)]
+pub struct NativeInventoryTransferV5 {
+    pub base: NativeInventoryTransferV4,
+    /// Settle the exact bucket payer, owned fluid cells, and inventory-or-ground result together.
+    pub fill_player_bucket: unsafe extern "C" fn(
+        world: WorldRef,
+        player: EntityRef,
+        source: *const LinkedItemSlot,
+        cells: *const ContentEntityEdit,
+        cell_count: usize,
+        fluid: Str,
+        carried: bool,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV5, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV5, fill_player_bucket)
+            == size_of::<NativeInventoryTransferV4>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV5>()
+            == size_of::<NativeInventoryTransferV4>() + size_of::<usize>()
     );
 };
 
@@ -6611,10 +6689,38 @@ pub struct MixedItemTransferV4 {
     ) -> bool,
 }
 
+/// Pair a selected native vehicle transfer with an owned, placed archive.
+#[repr(C)]
+pub struct MixedItemTransferV5 {
+    pub base: MixedItemTransferV4,
+    /// Compare one exact vehicle slot and existing archive under unchanged owned cell guards.
+    pub compare_adjacent_archive: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u8,
+        *const AdjacentItemInventory,
+        u32,
+        Str,
+        Str,
+        bool,
+        *const ContentEntityEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(MixedItemTransferV4, base) == 0);
     assert!(
         std::mem::offset_of!(MixedItemTransferV4, adjacent) == size_of::<MixedItemTransferV3>()
+    );
+    assert!(std::mem::offset_of!(MixedItemTransferV5, base) == 0);
+    assert!(
+        std::mem::offset_of!(MixedItemTransferV5, compare_adjacent_archive)
+            == size_of::<MixedItemTransferV4>()
+    );
+    assert!(
+        size_of::<MixedItemTransferV5>() == size_of::<MixedItemTransferV4>() + size_of::<usize>()
     );
 };
 /// Credit several real slots of a single passive inventory from its contacting face.
@@ -7087,12 +7193,40 @@ pub struct AdmittedCellPlacementV2 {
     pub remove_archived: PlayerCellStateCompare,
 }
 
+/// One native vanilla placement chosen before paying a player's inventory.
+#[repr(C)]
+pub struct PlainPlayerPlacement {
+    pub position: Pos,
+    pub before: u32,
+    pub after: u32,
+    /// Face used when resolving the native block-item placement context.
+    pub face: u8,
+    /// One exact ordinary-inventory debit, or null for Creative with a guard.
+    pub payment: *const PlayerSlotEdit,
+    /// Optional unchanged hotbar item, such as the tool that requested placement.
+    pub guard: *const PlayerSlotEdit,
+}
+
+/// V3 adds an exact, stateless vanilla placement with ordinary admission.
+#[repr(C)]
+pub struct AdmittedCellPlacementV3 {
+    pub base: AdmittedCellPlacementV2,
+    /// Require one matching native plan and complete its exact payment or place nothing.
+    pub place_plain: unsafe extern "C" fn(WorldRef, EntityRef, *const PlainPlayerPlacement) -> bool,
+}
+
 const _: () = {
     assert!(
         std::mem::offset_of!(AdmittedCellPlacementV2, remove_archived)
             == size_of::<AdmittedCellPlacementV1>()
     );
     assert!(size_of::<AdmittedCellPlacementV2>() == 3 * size_of::<usize>());
+    assert!(std::mem::offset_of!(AdmittedCellPlacementV3, base) == 0);
+    assert!(
+        std::mem::offset_of!(AdmittedCellPlacementV3, place_plain)
+            == size_of::<AdmittedCellPlacementV2>()
+    );
+    assert!(size_of::<AdmittedCellPlacementV3>() == 4 * size_of::<usize>());
     assert!(size_of::<AdmittedCellPlacement>() == 6 * size_of::<usize>());
     assert!(std::mem::offset_of!(AdmittedCellPlacement, collision_mask) == 5 * size_of::<usize>());
     assert!(size_of::<AdmittedCellPlacementV1>() == 2 * size_of::<usize>());
@@ -8749,6 +8883,8 @@ pub struct MobsV1 {
     pub ordered_to_sit: unsafe extern "C" fn(EntityRef) -> bool,
     /// The living entity currently controlling this vehicle, or zero.
     pub controlling_passenger: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Check a stateless falling block type and optionally an exact loaded, empty source cell.
+    pub can_spawn_falling_block: unsafe extern "C" fn(WorldRef, u32, *const Pos) -> bool,
 }
 
 pub mod villager_poi_kind {

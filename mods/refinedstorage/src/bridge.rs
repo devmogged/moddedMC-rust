@@ -131,6 +131,15 @@ fn access_branch(
     world: World<'_>,
     receiver: Pos,
 ) -> Option<HashMap<Pos, crate::network::Node>> {
+    receiver_leaf(api, world, receiver, false)
+}
+
+fn receiver_leaf(
+    api: Runtime,
+    world: World<'_>,
+    receiver: Pos,
+    digital: bool,
+) -> Option<HashMap<Pos, crate::network::Node>> {
     let (nodes, controller) =
         crate::network::component(|at| crate::loaded_node(api, world, at), receiver, &[]).ok()?;
     (controller.is_none()
@@ -139,8 +148,14 @@ fn access_branch(
             *site == receiver
                 || matches!(
                     node.role,
-                    Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Cable
+                    Role::Grid
+                        | Role::CraftingGrid
+                        | Role::PatternGrid
+                        | Role::Cable
+                        | Role::Importer
+                        | Role::Exporter
                 )
+                || (digital && matches!(node.role, Role::Drive | Role::Storage))
         }))
     .then_some(nodes)
 }
@@ -177,8 +192,31 @@ pub(crate) struct WiredGrid {
     sender: Pos,
     sender_incarnation: u64,
     receiver: Pos,
+    receiver_world: WorldKey,
     receiver_incarnation: u64,
     controller: Pos,
+    controller_incarnation: u64,
+}
+
+impl WiredGrid {
+    pub(crate) fn receiver_targets(self, api: Runtime) -> Option<Vec<OutboundTarget>> {
+        let link = Outbound {
+            sender: self.sender,
+            controller: self.controller,
+            controller_incarnation: self.controller_incarnation,
+            world: self.receiver_world,
+            receiver: self.receiver,
+            sender_incarnation: self.sender_incarnation,
+            receiver_incarnation: self.receiver_incarnation,
+        };
+        link.observe(|local| {
+            if local.entity_snapshot(self.receiver)?.incarnation != self.receiver_incarnation {
+                return None;
+            }
+            let nodes = receiver_leaf(api, local, self.receiver, true)?;
+            collect_leaf_targets(api, local, nodes, link)
+        })?
+    }
 }
 
 /// Resolve a receiver-only Grid branch from its loaded, powered sender.
@@ -190,6 +228,20 @@ pub(crate) fn with_wired_grid<R>(
     expected: Option<WiredGrid>,
     visit: impl FnOnce(World<'_>, &crate::network::Network, WiredGrid) -> Option<R>,
 ) -> Option<R> {
+    with_receiver_device(api, local, grid, Role::Grid, expected, visit)
+}
+
+pub(crate) fn with_receiver_device<R>(
+    api: Runtime,
+    local: World<'_>,
+    device: Pos,
+    role: Role,
+    expected: Option<WiredGrid>,
+    visit: impl FnOnce(World<'_>, &crate::network::Network, WiredGrid) -> Option<R>,
+) -> Option<R> {
+    if !matches!(role, Role::Grid | Role::Importer | Role::Exporter) {
+        return None;
+    }
     let dimension = local.dimension_id()?;
     if !SITES
         .lock()
@@ -200,15 +252,15 @@ pub(crate) fn with_wired_grid<R>(
         return None;
     }
     let (nodes, controller) =
-        crate::network::component(|at| crate::loaded_node(api, local, at), grid, &[]).ok()?;
-    if controller.is_some() || nodes.get(&grid)?.role != Role::Grid {
+        crate::network::component(|at| crate::loaded_node(api, local, at), device, &[]).ok()?;
+    if controller.is_some() || nodes.get(&device)?.role != role {
         return None;
     }
     let mut receivers = nodes
         .iter()
         .filter_map(|(&at, node)| (node.role == Role::NetworkReceiver).then_some(at));
     let receiver = receivers.next()?;
-    if receivers.next().is_some() || access_branch(api, local, receiver).is_none() {
+    if receivers.next().is_some() || receiver_leaf(api, local, receiver, true).is_none() {
         return None;
     }
     let target = Location {
@@ -250,14 +302,221 @@ pub(crate) fn with_wired_grid<R>(
             sender,
             sender_incarnation: world.entity_snapshot(sender)?.incarnation,
             receiver,
+            receiver_world: WorldKey::find(dimension)?,
             receiver_incarnation,
             controller: net.controller,
+            controller_incarnation: world.entity_snapshot(net.controller)?.incarnation,
         };
         if expected.is_some_and(|bound| bound != link) {
             return None;
         }
         visit(world, &net, link)
     })?
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Outbound {
+    sender: Pos,
+    controller: Pos,
+    controller_incarnation: u64,
+    world: WorldKey,
+    receiver: Pos,
+    sender_incarnation: u64,
+    receiver_incarnation: u64,
+}
+
+pub(crate) struct OutboundTarget {
+    pub link: Outbound,
+    pub target: crate::storage_policy::Target,
+}
+
+/// The machine may be beside the powered Controller or at its exact Receiver.
+#[derive(Clone, Copy)]
+pub(crate) enum MachineLink {
+    Outbound(Outbound),
+    Upstream {
+        device: Pos,
+        role: Role,
+        link: WiredGrid,
+    },
+}
+
+impl MachineLink {
+    pub fn observe<R>(self, visit: impl FnOnce(World<'_>) -> R) -> Option<R> {
+        match self {
+            Self::Outbound(link) => link.observe(visit),
+            Self::Upstream { link, .. } => moddedmc_api::content::loaded_worlds::require()
+                .ok()?
+                .with_world(&link.source.name()?, visit),
+        }
+    }
+
+    pub fn with_target<R>(
+        self,
+        api: Runtime,
+        local: World<'_>,
+        target: Pos,
+        visit: impl FnOnce(World<'_>) -> Option<R>,
+    ) -> Option<R> {
+        match self {
+            Self::Outbound(link) => link.with_target(api, local, target, visit),
+            Self::Upstream { device, role, link } => {
+                with_receiver_device(api, local, device, role, Some(link), |world, net, _| {
+                    if !net
+                        .nodes
+                        .get(&target)
+                        .is_some_and(|node| matches!(node.role, Role::Drive | Role::Storage))
+                    {
+                        return None;
+                    }
+                    visit(world)
+                })
+            }
+        }
+    }
+}
+
+impl Outbound {
+    /// Read the world of an already-discovered target; writes use with_target.
+    pub fn observe<R>(self, visit: impl FnOnce(World<'_>) -> R) -> Option<R> {
+        moddedmc_api::content::loaded_worlds::require()
+            .ok()?
+            .with_world(&self.world.name()?, visit)
+    }
+
+    /// Check the same paid card and receiver again before handing off a cell.
+    pub fn with_target<R>(
+        self,
+        api: Runtime,
+        local: World<'_>,
+        target: Pos,
+        visit: impl FnOnce(World<'_>) -> Option<R>,
+    ) -> Option<R> {
+        let name = self.world.name()?;
+        let source = Location {
+            dimension: local.dimension_id()?.into(),
+            position: self.sender,
+        };
+        let destination = Location {
+            dimension: name.clone(),
+            position: self.receiver,
+        };
+        if local.entity_snapshot(self.sender)?.incarnation != self.sender_incarnation
+            || live_target(api, local, self.sender).as_ref() != Some(&destination)
+            || !only_sender(api, &source, &destination)
+            || !local
+                .entity_snapshot(self.controller)
+                .is_some_and(|before| before.incarnation == self.controller_incarnation)
+            || !crate::graph(api, local, self.sender)
+                .is_ok_and(|net| net.controller == self.controller)
+        {
+            return None;
+        }
+        moddedmc_api::content::loaded_worlds::require()
+            .ok()?
+            .with_world(&name, |remote| {
+                if remote.entity_snapshot(self.receiver)?.incarnation != self.receiver_incarnation
+                    || !receiver_leaf(api, remote, self.receiver, true)?
+                        .get(&target)
+                        .is_some_and(|node| matches!(node.role, Role::Drive | Role::Storage))
+                {
+                    return None;
+                }
+                visit(remote)
+            })?
+    }
+}
+
+/// Only owned Drive/Storage cells on loaded, receiver-only outbound leaves.
+/// Access-only Grid wiring stays separate; onward links and a second Controller are refused.
+pub(crate) fn outbound_targets(
+    api: Runtime,
+    local: World<'_>,
+    net: &crate::network::Network,
+) -> Option<Vec<OutboundTarget>> {
+    let dimension = local.dimension_id()?;
+    let mut senders: Vec<_> = net
+        .nodes
+        .iter()
+        .filter_map(|(&site, node)| (node.role == Role::NetworkTransmitter).then_some(site))
+        .collect();
+    if senders.is_empty() {
+        return Some(Vec::new());
+    }
+    senders.sort_by_key(|at| (at.x, at.y, at.z));
+    let worlds = moddedmc_api::content::loaded_worlds::require().ok()?;
+    let controller_incarnation = local.entity_snapshot(net.controller)?.incarnation;
+    let mut targets = Vec::new();
+    for sender in senders {
+        let Some(destination) =
+            live_target(api, local, sender).filter(|at| at.dimension != dimension)
+        else {
+            continue;
+        };
+        let Some(world) = WorldKey::find(&destination.dimension) else {
+            continue;
+        };
+        if !only_sender(
+            api,
+            &Location {
+                dimension: dimension.into(),
+                position: sender,
+            },
+            &destination,
+        ) {
+            continue;
+        }
+        let Some(sender_entity) = local.entity_snapshot(sender) else {
+            continue;
+        };
+        let read = worlds.with_world(&destination.dimension, |remote| {
+            let Some(nodes) = receiver_leaf(api, remote, destination.position, true) else {
+                return Some(());
+            };
+            let link = Outbound {
+                sender,
+                controller: net.controller,
+                controller_incarnation,
+                world,
+                receiver: destination.position,
+                sender_incarnation: sender_entity.incarnation,
+                receiver_incarnation: remote.entity_snapshot(destination.position)?.incarnation,
+            };
+            targets.extend(collect_leaf_targets(api, remote, nodes, link)?);
+            (targets.len() <= crate::network::LIMIT).then_some(())
+        });
+        if matches!(read, Some(None)) {
+            return None;
+        }
+    }
+    Some(targets)
+}
+
+fn collect_leaf_targets(
+    api: Runtime,
+    world: World<'_>,
+    nodes: HashMap<Pos, crate::network::Node>,
+    link: Outbound,
+) -> Option<Vec<OutboundTarget>> {
+    let mut sites = nodes
+        .into_iter()
+        .filter(|(_, node)| matches!(node.role, Role::Drive | Role::Storage))
+        .collect::<Vec<_>>();
+    sites.sort_by_key(|(at, node)| (node.role != Role::Drive, at.x, at.y, at.z));
+    sites
+        .into_iter()
+        .map(|(site, node)| {
+            let tier = match node.role {
+                Role::Drive => None,
+                Role::Storage => Some(crate::storage_block_tier(api, world, site)?),
+                _ => return None,
+            };
+            Some(OutboundTarget {
+                link,
+                target: crate::storage_policy::Target::at(world, site, tier)?,
+            })
+        })
+        .collect()
 }
 
 /// Follow the actual card into the named world, never the corresponding local
@@ -322,10 +581,17 @@ pub fn remote_usage(api: Runtime, world: World<'_>, site: Pos, target: &Location
     moddedmc_api::content::loaded_worlds::require()
         .ok()?
         .with_world(&target.dimension, |other| {
-            let nodes = access_branch(api, other, target.position)?;
-            nodes.into_iter().try_fold(0i64, |sum, (pos, node)| {
-                Some(sum.saturating_add(crate::energy::device_usage(api, other, pos, node.role)?))
-            })
+            let nodes = receiver_leaf(api, other, target.position, true)?;
+            // A redstone-disabled digital store is not a reason to erase the
+            // Receiver's usage or the cost of the other reachable devices.
+            Some(
+                nodes
+                    .into_iter()
+                    .filter_map(|(pos, node)| {
+                        crate::energy::device_usage(api, other, pos, node.role)
+                    })
+                    .fold(0i64, i64::saturating_add),
+            )
         })?
 }
 

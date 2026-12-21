@@ -673,6 +673,22 @@ pub(crate) enum Provider<'a> {
     Digital(&'a crate::storage_policy::Target),
 }
 
+impl Provider<'_> {
+    pub fn order(&self, insert: bool) -> (Reverse<i32>, bool) {
+        match self {
+            Self::Physical(_, policy) => (Reverse(policy.priority), insert),
+            Self::Digital(target) => (
+                Reverse(if insert {
+                    target.policy.insert_priority
+                } else {
+                    target.policy.extract_priority
+                }),
+                !insert,
+            ),
+        }
+    }
+}
+
 /// Share the cable order with player transfers. Ties fill disks first on
 /// insertion and drain external slots first on extraction.
 pub(crate) fn providers<'a>(
@@ -685,18 +701,38 @@ pub(crate) fn providers<'a>(
         .map(|(at, policy)| Provider::Physical(*at, policy))
         .chain(digital.iter().map(Provider::Digital))
         .collect();
-    providers.sort_by_key(|provider| match provider {
-        Provider::Physical(_, policy) => (Reverse(policy.priority), insert),
-        Provider::Digital(target) => (
-            Reverse(if insert {
-                target.policy.insert_priority
-            } else {
-                target.policy.extract_priority
-            }),
-            !insert,
-        ),
-    });
+    providers.sort_by_key(|provider| provider.order(insert));
     providers
+}
+
+/// Paid local and outbound providers share their normal priority order.
+pub(crate) struct MachineProvider<'a> {
+    pub provider: Provider<'a>,
+    pub link: Option<crate::bridge::MachineLink>,
+}
+
+pub(crate) fn machine_providers<'a>(
+    external: &'a [(Endpoint, External)],
+    digital: &'a [crate::storage_policy::Target],
+    outbound: &'a [crate::bridge::OutboundTarget],
+    insert: bool,
+) -> Vec<MachineProvider<'a>> {
+    let mut sources = providers(external, digital, insert)
+        .into_iter()
+        .map(|provider| MachineProvider {
+            provider,
+            link: None,
+        })
+        .chain(outbound.iter().map(|target| MachineProvider {
+            provider: Provider::Digital(&target.target),
+            link: Some(crate::bridge::MachineLink::Outbound(target.link)),
+        }))
+        .collect::<Vec<_>>();
+    if !outbound.is_empty() {
+        // Stable ties preserve the normal same-kind order.
+        sources.sort_by_key(|source| source.provider.order(insert));
+    }
+    sources
 }
 
 pub trait Slots {

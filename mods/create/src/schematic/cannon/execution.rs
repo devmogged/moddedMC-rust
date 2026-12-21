@@ -1,5 +1,6 @@
 use super::{
     FUEL,
+    flight::{self, Flight},
     plan::{self, Plan},
     storage::{Feed, Machine, SavedFeed, settings},
 };
@@ -11,6 +12,7 @@ use fastnbt::Value;
 use moddedmc_api::{Pos, block_output, containers, content::World, multi_entity_cas};
 
 const SEARCH_LIMIT: usize = 1_000;
+const MAX_IN_FLIGHT: usize = 32;
 
 struct Debit {
     position: Pos,
@@ -234,13 +236,83 @@ fn center(p: Pos) -> [f64; 3] {
     [p.x, p.y, p.z].map(|n| f64::from(n) + 0.5)
 }
 
+fn sound(world: World<'_>, pos: Pos, id: &str, volume: f32, pitch: f32) {
+    if let Some(effects) = crate::EFFECTS.get() {
+        effects.play_sound(
+            world,
+            center(pos),
+            id,
+            moddedmc_api::effects::SOUND_BLOCKS,
+            volume,
+            pitch,
+        );
+    }
+}
+
 fn next_cell(feed: &mut Feed, index: usize) -> Option<()> {
     feed.index = u32::try_from(index + 1).ok()?;
     Some(())
 }
 
-pub(super) fn tick(world: World<'_>, pos: Pos) {
-    let _ = run(world, pos);
+pub(super) fn tick(world: World<'_>, pos: Pos, now: i64) {
+    let _ = run(world, pos, now);
+}
+
+pub(super) fn tick_flights(world: World<'_>, pos: Pos, now: i64) -> Option<bool> {
+    let mut saved = SavedFeed::read(world, pos)?;
+    let mut feed = saved.feed();
+    flight::draw(world, pos, now, &feed.flights);
+    if feed.flights.is_empty() {
+        return Some(false);
+    }
+    let due = feed
+        .flights
+        .iter()
+        .position(|shot| shot.arrives <= now && world.block_state(shot.position()).is_some());
+    let Some(index) = due else {
+        return Some(true);
+    };
+    let machine = Machine::read(world, pos)?;
+    let shot = feed.flights.remove(index);
+    let content = crate::CONTENT.get()?;
+    let at = shot.position();
+    let before = world.block_state(at)?;
+    let after = content.state(&shot.after)?;
+    let can_place = content.describe_state(before).as_deref() == Some(shot.before.as_str())
+        && world.block_entity(at).is_none()
+        && (shot.after == "minecraft:air" || world.can_survive(at, after) == Some(true));
+    saved.set(feed);
+    let bytes = saved.bytes()?;
+    let committed = if can_place {
+        multi_entity_cas::compare_archived_cell(
+            world,
+            (pos, &machine.before),
+            (at, before, after),
+            saved.edit(&bytes),
+        )
+    } else {
+        // A player may occupy the destination after firing. Do not replace
+        // their new block or strand paid supplies in a projectile.
+        let refund: Vec<_> = shot.stacks().collect();
+        if refund.is_empty() {
+            world.compare_entity_archive(
+                pos,
+                &machine.before,
+                &machine.before.nbt,
+                saved.edit(&bytes),
+            )
+        } else {
+            let drops: Vec<_> = refund.iter().map(Vec::as_slice).collect();
+            block_output::require_archive_drops().ok()?.spawn(
+                world,
+                center(pos),
+                &drops,
+                saved.edit(&bytes),
+                Some((pos, &machine.before)),
+            )
+        }
+    };
+    Some(!committed || !saved.feed().flights.is_empty())
 }
 
 pub(super) enum Choice {
@@ -279,7 +351,7 @@ pub(super) fn target(
     Some(Choice::Shoot(before))
 }
 
-fn run(world: World<'_>, pos: Pos) -> Option<()> {
+fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
     let mut machine = Machine::read(world, pos)?;
     if !machine.data.running && machine.data.powder.is_none() {
         return None;
@@ -287,6 +359,11 @@ fn run(world: World<'_>, pos: Pos) -> Option<()> {
     let mut saved = SavedFeed::read(world, pos)?;
     let mut feed = saved.feed();
     let creative = creative(world, pos);
+    if feed.flights.len() >= MAX_IN_FLIGHT || (feed.finishing && !feed.flights.is_empty()) {
+        // The deferred phase checks attachment support, so the ordinary
+        // flights must actually arrive before starting it.
+        return None;
+    }
     if !creative && feed.fuel == 0 {
         let shots = settings().shots;
         if let Some(powder) = machine.data.powder.take() {
@@ -372,30 +449,18 @@ fn run(world: World<'_>, pos: Pos) -> Option<()> {
                 }
             }
         }
-        feed.pending.clear();
+        let materials = std::mem::take(&mut feed.pending);
+        let flight = Flight::new(pos, &shot, before, now, materials)?;
+        feed.flights.push(flight);
         next_cell(&mut feed, index)?;
         feed.fuel = if creative {
             0
         } else {
             feed.fuel.checked_sub(1)?
         };
-        saved.set(feed);
-        let bytes = saved.bytes()?;
-        if multi_entity_cas::compare_archived_cell(
-            world,
-            (pos, &machine.before),
-            (shot.at, before, shot.state),
-            saved.edit(&bytes),
-        ) && let Some(effects) = crate::EFFECTS.get()
-        {
-            effects.play_sound(
-                world,
-                center(pos),
-                "minecraft:block.dispenser.launch",
-                moddedmc_api::effects::SOUND_BLOCKS,
-                0.7,
-                1.0,
-            );
+        if commit_progress(world, pos, &machine, &mut saved, feed)? {
+            super::watch_flight(world, pos, true);
+            sound(world, pos, "minecraft:entity.generic.explode", 0.1, 1.1);
         }
         return None;
     }
@@ -404,7 +469,7 @@ fn run(world: World<'_>, pos: Pos) -> Option<()> {
     } else if !feed.finishing && plan.has_finishing_blocks(tags) {
         feed.start_finishing();
         commit_progress(world, pos, &machine, &mut saved, feed)?;
-    } else if machine.data.empty_schematics < 64 {
+    } else if feed.flights.is_empty() && machine.data.empty_schematics < 64 {
         feed.finish();
         machine.data.empty_schematics += 1;
         machine.data.schematic = None;
@@ -414,6 +479,7 @@ fn run(world: World<'_>, pos: Pos) -> Option<()> {
         saved.set(feed);
         if machine.with_feed(world, pos, &saved)? {
             super::watch_checklist(world, pos, 0);
+            sound(world, pos, "minecraft:block.note_block.bell", 1.0, 0.7);
         }
     }
     Some(())

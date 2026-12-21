@@ -11,7 +11,7 @@ use std::{
     sync::{LazyLock, OnceLock},
 };
 
-use super::{BLANK, is_cannon, plan::Replace};
+use super::{BLANK, flight::Flight, is_cannon, plan::Replace};
 const KEY: &str = "Schematicannon";
 static SAVE: OnceLock<Key> = OnceLock::new();
 
@@ -157,6 +157,8 @@ pub(super) struct Feed {
     pub finishing: bool,
     pub fuel: u32,
     pub pending: Vec<ByteArray>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub flights: Vec<Flight>,
 }
 
 impl Feed {
@@ -219,7 +221,11 @@ impl SavedFeed {
         self.values.get(&self.id).cloned().unwrap_or_default()
     }
     pub(super) fn set(&mut self, feed: Feed) {
-        if !feed.in_progress() && feed.fuel == 0 && feed.pending.is_empty() {
+        if !feed.in_progress()
+            && feed.fuel == 0
+            && feed.pending.is_empty()
+            && feed.flights.is_empty()
+        {
             self.values.remove(&self.id);
         } else {
             self.values.insert(self.id.clone(), feed);

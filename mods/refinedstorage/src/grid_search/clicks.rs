@@ -224,13 +224,11 @@ impl Gesture {
         };
         let external = transfer::external_connections(world, net);
         let providers = transfer::providers(&external, &targets, insert);
-        let route = Route {
-            api,
-            world,
-            actor: ctx.player.name(),
-            skip: (!remote).then_some(session.site),
-            providers: &providers,
-            insert,
+        let Some(other_bank) = session.grid.as_ref().map_or_else(
+            || Some(Vec::new()),
+            |grid| grid.scope.targets(api, world, net),
+        ) else {
+            return;
         };
         let key = autocrafting::Resource::Item(self.item.clone());
         let mut moved = 0;
@@ -255,17 +253,71 @@ impl Gesture {
                     true
                 },
             );
-        let completed = ready
-            && route
+        let mut apply = |current: Backend<'_, '_>, skip, providers: &[transfer::Provider<'_>]| {
+            let route = Route {
+                api,
+                world: current.world,
+                actor: ctx.player.name(),
+                skip,
+                providers,
+                insert,
+            };
+            route
                 .apply(&self.item, self.amount - moved, |change, part, _| {
-                    self.settle(backend, ctx, &mut charge, change, moved, part.accepted)
+                    self.settle(current, ctx, &mut charge, change, moved, part.accepted)
                         .then_some(())?;
                     moved += part.accepted;
-                    stored += part.stored;
+                    // Keep local task notifications about local stock. Remote
+                    // autocrafting is a separate topology/settlement surface.
+                    if current.remote == remote {
+                        stored += part.stored;
+                    }
                     voided += part.accepted - part.stored;
                     Some(())
                 })
-                .is_some();
+                .is_some()
+        };
+        let local_skip = (!remote).then_some(session.site);
+        let completed = if !ready {
+            false
+        } else if other_bank.is_empty() {
+            apply(backend, local_skip, &providers)
+        } else {
+            let mut scoped = providers
+                .into_iter()
+                .map(|provider| (None, provider))
+                .chain(other_bank.iter().map(|target| {
+                    (
+                        Some(target.link),
+                        transfer::Provider::Digital(&target.target),
+                    )
+                }))
+                .collect::<Vec<_>>();
+            // Stable ties preserve source order within the same provider kind.
+            scoped.sort_by_key(|(_, provider)| provider.order(insert));
+            scoped.into_iter().all(|(link, provider)| {
+                let one = &[provider];
+                if let (Some(link), [transfer::Provider::Digital(target)]) = (link, one.as_slice())
+                {
+                    link.with_target(api, world, target.site, |source| {
+                        Some(apply(
+                            Backend {
+                                world: source,
+                                // On a receiver-side Grid the added bank is
+                                // beside the player, not beside the Controller.
+                                remote: !remote,
+                                ..backend
+                            },
+                            None,
+                            one,
+                        ))
+                    })
+                    .unwrap_or(true)
+                } else {
+                    apply(backend, local_skip, one)
+                }
+            })
+        };
         if insert {
             notify_inserted(world, net, &key, stored);
             ctx.player

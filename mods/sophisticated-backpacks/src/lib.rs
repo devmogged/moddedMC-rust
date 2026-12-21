@@ -1341,6 +1341,7 @@ static ACTIVE: TrackedMap<u64, ActiveView> = TrackedMap::new();
 enum Destination {
     Page(u8),
     RefreshFilter(u8),
+    RefreshCargo(u8),
     Templates(templates::View),
     Child(usize),
     HoveredChild(usize, u64),
@@ -1644,6 +1645,7 @@ fn guest_destination_supported(ctx: Context, destination: Destination) -> bool {
                     }))
         }
         Destination::RefreshFilter(page) => guest_filter_page(ctx, ctx.page) && page == ctx.page,
+        Destination::RefreshCargo(page) => page == ctx.page && page < UPGRADES,
         Destination::Page(page) if (MEMORY_PAGE..NOSORT_PAGE + UPGRADES).contains(&page) => {
             ctx.page < UPGRADES
                 && (page == MEMORY_PAGE + ctx.page || page == NOSORT_PAGE + ctx.page)
@@ -1741,6 +1743,7 @@ fn guest_navigation(ctx: Context, tag: u64, quick_move: bool) -> Option<Destinat
 fn placed_destination_supported(page: u8, destination: Destination) -> bool {
     match destination {
         Destination::Page(page) | Destination::RefreshFilter(page) => placed_page_supported(page),
+        Destination::RefreshCargo(page) => page < UPGRADES,
         Destination::Templates(_) => true,
         Destination::Child(_) => (SELECTOR..SELECTOR + UPGRADES).contains(&page),
         Destination::HoveredChild(_, _) => page < UPGRADES,
@@ -1901,7 +1904,11 @@ fn refresh_capability_views(world: World<'_>, host: &Host, now: u64) {
                         context.owner,
                         OpenRequest::From {
                             context,
-                            destination: Destination::Page(context.page),
+                            destination: if context.page < UPGRADES && context.infinity == 0 {
+                                Destination::RefreshCargo(context.page)
+                            } else {
+                                Destination::Page(context.page)
+                            },
                         },
                         now,
                     );
@@ -2649,10 +2656,10 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
 fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if processing::smith_index(ctx.page).is_some() {
         return usize::from(slot) < processing::Smithing::ROLES.len()
-            && processing::safe_stack(stack);
+            && processing::workstation_vanilla_stack(stack);
     }
     if processing::stone_index(ctx.page).is_some() {
-        return slot == 0 && processing::safe_stack(stack);
+        return slot == 0 && processing::workstation_vanilla_stack(stack);
     }
     if processing::craft_index(ctx.page).is_some() {
         return processing::GRID_SLOTS.contains(&usize::from(slot))
@@ -2674,7 +2681,7 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
         return false;
     }
     if processing::cooking_page_kind(ctx.page).is_some() {
-        slot < 2 && processing::safe_stack(stack)
+        slot < 2 && processing::cooking_cargo_stack(stack)
     } else if tank::index(ctx.page).is_some() {
         tank::accepts(usize::from(slot), stack)
     } else if processing::anvil_index(ctx.page).is_some() {
@@ -2717,7 +2724,7 @@ fn route(context: &[u8], stack: &[u8]) -> u64 {
             .fold(0, |mask, slot| mask | (1 << slot));
     }
     if let Some(kind) = processing::cooking_page_kind(ctx.page)
-        && processing::safe_stack(stack)
+        && processing::cooking_cargo_stack(stack)
     {
         // Fuel has a dedicated destination; the input's recipe is checked
         // against the live world again in the managed change transaction.
@@ -3364,7 +3371,9 @@ fn open(
                     context.parent,
                     false,
                 )),
-                Destination::Page(page) | Destination::RefreshFilter(page) => Ok((
+                Destination::Page(page)
+                | Destination::RefreshFilter(page)
+                | Destination::RefreshCargo(page) => Ok((
                     context.bag,
                     context.link.map_or(context.tier, |link| link.carrier_tier),
                     page,
@@ -3916,9 +3925,6 @@ fn open(
     if selector && (parent.is_some() || !bag.has_inception()) {
         drop(store_lock);
         player.action_bar("Nested backpack selector requires a parent with Inception.");
-        return false;
-    }
-    if (xp_slot.is_some() || pump_slot.is_some()) && parent.is_some() {
         return false;
     }
     if !bag.grow(tier)
@@ -4574,13 +4580,16 @@ fn open(
                         BATTERY_OPEN + slot as u64,
                         "minecraft:redstone",
                     );
-                } else if parent.is_none() && raw.as_deref().and_then(xp::Pump::decode).is_some() {
+                } else if (parent.is_none() || link.is_none())
+                    && raw.as_deref().and_then(xp::Pump::decode).is_some()
+                {
                     control(
                         MAX_UPGRADES + slot as u8,
                         XP_OPEN + slot as u64,
                         "minecraft:experience_bottle",
                     );
-                } else if parent.is_none() && raw.as_deref().and_then(pump::Pump::decode).is_some()
+                } else if (parent.is_none() || link.is_none())
+                    && raw.as_deref().and_then(pump::Pump::decode).is_some()
                 {
                     control(
                         MAX_UPGRADES + slot as u8,
@@ -5278,13 +5287,57 @@ fn open(
         },
         bag: Some(bag.clone()),
     };
-    // Keep a crafted result or a guest's exchanged container on their cursor.
-    // The existing owner tank flow deliberately returns to inventory on reopen.
+    // Updating live cargo must not reopen the visitor or return their cursor.
+    if let OpenRequest::From {
+        context: previous,
+        destination: Destination::RefreshCargo(_),
+    } = request
+    {
+        next.context.menu = previous.menu;
+        if next.context != previous || page >= UPGRADES || ctx.infinity != 0 {
+            return false;
+        }
+        let Some(&key) = KEY.get() else { return false };
+        let Some(expected) = host.saved.read(&world, key) else {
+            return false;
+        };
+        drop(store_lock);
+        return host.menus.mutate_wide(
+            world,
+            kind,
+            previous.menu,
+            &access,
+            &stacks,
+            &[0; SLOTS],
+            || {
+                let Ok(_lock) = STORE_LOCK.try_lock() else {
+                    return false;
+                };
+                if host.saved.read(&world, key).as_deref() != Some(expected.as_slice())
+                    || !store.live_context(world, previous)
+                {
+                    return false;
+                }
+                let Ok(mut views) = ACTIVE.lock() else {
+                    return false;
+                };
+                let Some(view) = views.get_mut(&root_id).filter(|v| v.context == previous) else {
+                    return false;
+                };
+                next.screen = view.screen;
+                *view = next;
+                true
+            },
+        );
+    }
+    // Preserve real items on the cursor during fixed-layout updates, including
+    // a child Pump's borrowed sample. Owner tank exchanges still reopen.
     if let OpenRequest::From {
         context: previous, ..
     } = request
         && previous.page == page
         && let Some(index) = processing::recipe_index(page)
+            .or_else(|| previous.parent.and_then(|_| pump::index(page)))
             .or_else(|| previous.guest_holder.and_then(|_| tank::index(page)))
             .or_else(|| {
                 // A paid filter sample stays on the visitor's cursor when a

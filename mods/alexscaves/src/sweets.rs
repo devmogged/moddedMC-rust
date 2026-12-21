@@ -147,6 +147,12 @@ fn use_control(context: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -> It
     if context.item == crate::licowitch::crucible::TREAT {
         return crate::licowitch::crucible::use_treat(context);
     }
+    if context.item == crate::galena_gauntlet::ID {
+        return crate::galena_gauntlet::use_item(context);
+    }
+    if context.item == crate::dreadbow::ID {
+        return crate::dreadbow::use_item(context, elapsed);
+    }
     if context.item == crate::raygun::ID {
         return crate::raygun::use_item(context, elapsed);
     }

@@ -1,0 +1,90 @@
+# Stock Survival pays for a linked double Chest, paired Hopper and remote Barrel.
+seed 521
+area -4 145 -5 20 155 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill -3 148 -5 19 148 7 minecraft:smooth_stone
+cmd fill -3 149 -5 19 154 7 minecraft:air
+cmd setblock 14 149 0 sophisticatedstorage:iron_barrel[facing=north]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:iron_chest 2
+client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":5}
+client look_at {"pos":[3.5,148.99,0.5]}
+client-step 24 use {"ticks":1}
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,148.99,0.5]}
+client-step 24 use {"ticks":1}
+cmd execute if block 3 149 0 sophisticatedstorage:iron_chest[type=left] if block 4 149 0 sophisticatedstorage:iron_chest[type=right] unless data entity TestClient Inventory[{id:"sophisticatedstorage:iron_chest"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={LinkedCart:531,"sophisticatedstorage:filter_settings":{pull_directions:[5b],push_directions:[4b],input_filter:{is_allow_list:1b,filter_items:{"0":{id:"minecraft:gold_ingot",count:1}}},output_filter:{is_allow_list:1b,filter_items:{"0":{id:"minecraft:emerald",count:1}}}}}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,149.5,0.08]}
+client-step 24 use {"ticks":1}
+cmd execute if data block 4 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{LinkedCart:531}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_hopper_upgrade"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker
+client-step 24 use {"ticks":1}
+cmd execute if data block 4 149 0 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 3 149 0 {"sophisticatedstorage:paired_bank_side":{Group:1L,Member:1L}}
+expect ^Test passed$
+client camera {"pos":[14.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[14.5,149.5,0.02]}
+client-step 24 use {"ticks":1}
+cmd execute if data block 14 149 0 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+cmd setblock 14 150 0 minecraft:hopper[facing=down]
+cmd item replace block 14 150 0 container.0 with minecraft:emerald[minecraft:custom_data={LinkedCart:532}] 7
+tick 65
+cmd execute unless data block 14 150 0 Items[0] unless data block 14 149 0 Items[0]
+expect ^Test passed$
+cmd setblock 14 150 0 minecraft:air
+cmd setblock 2 149 0 minecraft:dropper[facing=west]
+cmd data merge block 2 149 0 {Items:[{Slot:0b,id:"minecraft:stone",count:64},{Slot:1b,id:"minecraft:stone",count:64},{Slot:2b,id:"minecraft:stone",count:64},{Slot:3b,id:"minecraft:stone",count:64},{Slot:4b,id:"minecraft:stone",count:64},{Slot:5b,id:"minecraft:stone",count:64},{Slot:6b,id:"minecraft:stone",count:64},{Slot:7b,id:"minecraft:stone",count:64},{Slot:8b,id:"minecraft:stone",count:64}]}
+cmd summon minecraft:chest_minecart 5.5 149.0625 0.5 {Tags:["stock_linked_source"],NoGravity:1b,Items:[{Slot:0b,id:"minecraft:gold_ingot",count:6,components:{"minecraft:custom_data":{LinkedCart:533}}}]}
+cmd summon minecraft:hopper_minecart 2.5 149.0625 0.5 {Tags:["stock_linked_receiver"],NoGravity:1b,Enabled:0b,Items:[{Slot:0b,id:"minecraft:emerald",count:61,components:{"minecraft:custom_data":{LinkedCart:532}}},{Slot:1b,id:"minecraft:stone",count:64},{Slot:2b,id:"minecraft:stone",count:64},{Slot:3b,id:"minecraft:stone",count:64},{Slot:4b,id:"minecraft:stone",count:64}]}
+cmd summon minecraft:chest_minecart 15.5 149.0625 0.5 {Tags:["stock_alias_source"],NoGravity:1b,Items:[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedCart:534}}}]}
+client hotbar_select {"slot":8}
+client look_at {"pos":[14.5,149.5,0.02]}
+client-step 24 use {"ticks":1}
+tick 110
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":6}
+cmd execute if data entity @e[tag=stock_linked_receiver,limit=1] Items[{Slot:0b,id:"minecraft:emerald",count:61,components:{"minecraft:custom_data":{LinkedCart:532}}}] if data block 2 149 0 Items[{Slot:8b,id:"minecraft:stone",count:64}] unless data entity @e[tag=stock_linked_source,limit=1] Items[0] if data entity @e[tag=stock_alias_source,limit=1] Items[{id:"minecraft:gold_ingot",count:5}] run say STOCK_LINKED_PULL
+expect \bSTOCK_LINKED_PULL$
+cmd setblock 2 149 0 minecraft:air
+tick 115
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/1/count","equals":6}
+cmd execute if data entity @e[tag=stock_linked_receiver,limit=1] Items[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{LinkedCart:532}}}] unless data block 3 149 0 Items[0] unless data block 4 149 0 Items[0] unless data block 14 149 0 Items[0] run say STOCK_LINKED_PARTIAL
+expect \bSTOCK_LINKED_PARTIAL$
+client close_screen
+client disconnect
+restart
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[14.5,149,-2.5],"yaw":0,"pitch":30}
+client hotbar_select {"slot":8}
+client look_at {"pos":[14.5,149.5,0.02]}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/1/count","equals":6}
+client-step 24 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 24 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedCart:532}}}] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:6,components:{"minecraft:custom_data":{LinkedCart:533}}}] if data entity @e[tag=stock_linked_receiver,limit=1] Items[{Slot:0b,id:"minecraft:emerald",count:64}] if data entity @e[tag=stock_alias_source,limit=1] Items[{id:"minecraft:gold_ingot",count:5}] run say STOCK_LINKED_CART_COLD
+expect \bSTOCK_LINKED_CART_COLD$
+client assert_no_render_errors
+client close_screen
+client disconnect
+stop

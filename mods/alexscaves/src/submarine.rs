@@ -8,15 +8,15 @@ use std::{
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{
-        EntityChange, PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD, PLAYER_INPUT_LEFT,
-        PLAYER_INPUT_RIGHT, SET_YAW, SOUND_NEUTRAL, SeatPolicy, seat_rider,
+        CollisionBox, EntityChange, PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD, PLAYER_INPUT_LEFT,
+        PLAYER_INPUT_RIGHT, RotatedBox, SET_YAW, SOUND_NEUTRAL, SeatPolicy, seat_rider,
     },
     content::World,
     effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension, Entity},
     fluid_world::{self, FluidContact, FluidGeometry},
     interaction::{self, InteractionExtension, UseItem, UseMob, UseResult},
-    loaded_volume::{self, LoadedVolume},
+    loaded_volume::{self, Contacts, LoadedVolume},
     mobs::{self, Mobs},
     native_entity::{
         self, Actor, ActorKind, ActorPlayerTransaction, Actors, Controls, Event, PayloadEdit,
@@ -62,6 +62,7 @@ struct Api {
     fluid: FluidContact,
     geometry: FluidGeometry,
     volume: LoadedVolume,
+    contacts: Contacts,
 }
 
 static API: OnceLock<Api> = OnceLock::new();
@@ -158,6 +159,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     actors.require_seat_policies()?;
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Movement)?;
+    entities.require_extension(EntitiesExtension::GlobalLookup)?;
     let interact = interaction::require()?;
     interact.require_extension(InteractionExtension::ImmediateItemUse)?;
     interact.require_extension(InteractionExtension::ActorUse)?;
@@ -179,6 +181,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
         fluid: fluid_world::require_contact()?,
         geometry: fluid_world::require_geometry()?,
         volume: loaded_volume::require()?,
+        contacts: loaded_volume::require_contacts()?,
     });
     Ok(())
 }
@@ -192,7 +195,12 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     api.named
         .register_physical::<HullFactory>(registry, ID, WIDTH, HEIGHT)?;
     let interact = interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    interact.on_use_actor(registry, maintain)?;
+    interact.on_use_actor(registry, |use_actor| {
+        match crate::nuclear_bomb::defuse(use_actor) {
+            UseResult::Pass => maintain(use_actor),
+            handled => handled,
+        }
+    })?;
     crate::submarine_visual::register(registry)?;
     for (id, label, key, phases) in [
         (
@@ -305,6 +313,76 @@ pub(crate) fn from_assembly(world: World<'_>, position: [f64; 3], yaw: f32) -> b
             data: &data,
         },
     )
+}
+
+pub(crate) fn from_ruin(world: World<'_>, marker: Pos, damaged: bool) -> bool {
+    let (Some(api), Some(kind)) = (API.get(), KIND.get()) else {
+        return false;
+    };
+    let [x0, x1, x2, x3] = marker.x.to_be_bytes();
+    let [y0, y1, y2, y3] = marker.y.to_be_bytes();
+    let [z0, z1, z2, z3] = marker.z.to_be_bytes();
+    // A marker is in the original Overworld ruin. Its assigned UUID lets the
+    // next tick retire a marker if its live hull has already been published.
+    let uuid = [
+        0xa1, 0xc5, x0, x1, x2, x3, 0x80, y0, 0x80, y1, y2, y3, z0, z1, z2, z3,
+    ];
+    if api.entities.with_entity_uuid(world, uuid, |_, actor| {
+        api.actors
+            .data(actor)
+            .is_some_and(|data| Hull::read(&data).is_some())
+    }) == Some(true)
+    {
+        return true;
+    }
+    let Some(position) = ruin_position(api, world, marker) else {
+        return false;
+    };
+    let Some(roll) = world.random_int(1 << 24) else {
+        return false;
+    };
+    let mut hull = Hull::new(Some((roll as f32) * (360.0 / (1 << 24) as f32)));
+    hull.damage = if damaged { 4 } else { 0 };
+    hull.oxidation = if damaged { 3 } else { 2 };
+    let Ok(data) = serde_json::to_vec(&hull) else {
+        return false;
+    };
+    api.actors.spawn(
+        &world,
+        *kind,
+        &Spawn {
+            uuid,
+            position,
+            width: WIDTH,
+            height: HEIGHT,
+            physics: true,
+            data: &data,
+        },
+    )
+}
+
+fn ruin_position(api: &Api, world: World<'_>, marker: Pos) -> Option<[f64; 3]> {
+    let mut p = [
+        f64::from(marker.x) + 0.5,
+        f64::from(marker.y) + 0.5,
+        f64::from(marker.z) + 0.5,
+    ];
+    loop {
+        let (min, max) = hull_box(p);
+        // The authored marker is cave air. Move upward one exact cell at a
+        // time if the native hull's body can't occupy that height. Unloaded
+        // chunks are not empty space, and the active marker retries later.
+        if !api.volume.inspect(world, min, max, &[])?.blocked {
+            let shape = RotatedBox {
+                bounds: CollisionBox { min, max },
+                yaw_degrees: 0.0,
+            };
+            if api.contacts.entities(world, shape, -1)?.is_empty() {
+                return Some(p);
+            }
+        }
+        p[1] += 1.0;
+    }
 }
 
 fn sound(api: &Api, world: World<'_>, at: [f64; 3], id: &str) {

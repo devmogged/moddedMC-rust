@@ -76,14 +76,30 @@ fn table() -> &'static toml::Table {
     &CONFIG
 }
 
-fn fluid_config() -> &'static crate::release_settings::StartupSettings {
+pub(crate) fn backtank_air() -> i32 {
+    startup_config().backtank_air
+}
+
+pub(crate) fn enchanted_backtank_capacity() -> i32 {
+    startup_config().enchanted_backtank_capacity
+}
+
+fn startup_config() -> &'static crate::release_settings::StartupSettings {
     use crate::release_settings::StartupSettings;
     static CONFIG: LazyLock<StartupSettings> = LazyLock::new(|| StartupSettings::read(table()));
     &CONFIG
 }
 
 pub(crate) fn mechanical_pump_range() -> u32 {
-    fluid_config().mechanical_pump_range
+    startup_config().mechanical_pump_range
+}
+
+pub(crate) fn mechanical_arm_range() -> i32 {
+    startup_config().mechanical_arm_range
+}
+
+pub(crate) fn symmetry_wand_range() -> u32 {
+    startup_config().symmetry_wand_range
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -153,7 +169,7 @@ pub(crate) struct HoseSearch {
 }
 
 pub(crate) fn hose_search() -> &'static HoseSearch {
-    static SETTINGS: LazyLock<HoseSearch> = LazyLock::new(|| hose_limits(fluid_config()));
+    static SETTINGS: LazyLock<HoseSearch> = LazyLock::new(|| hose_limits(startup_config()));
     &SETTINGS
 }
 
@@ -171,7 +187,7 @@ fn hose_limits(config: &crate::release_settings::StartupSettings) -> HoseSearch 
 /// The two exact upstream [fluids] settings. Limit only shapes whose native
 /// signed NBT capacity cannot represent the configured Java values.
 pub(crate) fn fluid_tank() -> (u32, u16) {
-    static SETTINGS: LazyLock<(u32, u16)> = LazyLock::new(|| tank_limits(*fluid_config()));
+    static SETTINGS: LazyLock<(u32, u16)> = LazyLock::new(|| tank_limits(*startup_config()));
     *SETTINGS
 }
 

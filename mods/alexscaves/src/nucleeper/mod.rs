@@ -18,6 +18,7 @@ use moddedmc_api::{
 };
 
 pub(crate) mod blast;
+mod egg_hatch;
 mod fuse;
 use fuse::{Live, Saved, Step};
 

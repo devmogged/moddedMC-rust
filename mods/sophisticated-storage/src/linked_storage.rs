@@ -1018,6 +1018,33 @@ impl SharedBank {
         })
     }
 
+    /// The chosen adjacent vehicle slot and canonical bank pay together. The
+    /// actual primary cells are only guards, including the far half of a pair.
+    pub(crate) fn commit_adjacent_inventory(
+        &self,
+        world: World<'_>,
+        container: &Container,
+        inventory: Inventory,
+        transfer: containers::AdjacentArchiveTransfer,
+        vehicle: &containers::AdjacentInventory<'_>,
+        movement: NativeMove<'_>,
+    ) -> Option<bool> {
+        if !self.is_primary() {
+            return None;
+        }
+        let cells = container.unchanged_participants();
+        self.commit_using(world, container.position, inventory, |archive| {
+            Some(transfer.compare(
+                vehicle,
+                movement.slot,
+                movement.expected,
+                movement.moved,
+                movement.insert,
+                &cells,
+                archive,
+            ))
+        })
+    }
     /// Exchange a projected cargo slot through the same archive and native
     /// menu transaction as the player's cursor. The shell remains unchanged.
     pub(crate) fn commit_menu_cursor(
@@ -1042,6 +1069,55 @@ impl SharedBank {
         })
     }
 
+    /// Finish a detached meal or medicine at the real primary. The shells
+    /// authorize the source but never receive a second copy of its stock.
+    pub(crate) fn commit_consumable(
+        &self,
+        world: World<'_>,
+        target: Entity<'_>,
+        container: &Container,
+        inventory: Inventory,
+        stack: &[u8],
+        return_food_container: bool,
+    ) -> Option<bool> {
+        if !self.is_primary() {
+            return None;
+        }
+        let native = moddedmc_api::interaction::require_placed_consumable_archive_cells().ok()?;
+        let cells = container.unchanged_participants();
+        self.commit_using(world, container.position, inventory, |archive| {
+            Some(native.finish(world, target, stack, &cells, archive, return_food_container))
+        })
+    }
+
+    /// Reserve both physical halves and the canonical bank while a real
+    /// ground entity pays precisely the accepted part of its stack.
+    pub(crate) fn commit_ground_item(
+        &self,
+        world: World<'_>,
+        container: &Container,
+        inventory: Inventory,
+        transfer: moddedmc_api::stacks::GroundItemCells,
+        offered: (Entity<'_>, &[u8], u32),
+    ) -> Option<bool> {
+        if !self.is_primary() {
+            return None;
+        }
+        let cells = container.unchanged_participants();
+        let (entity, bytes, count) = offered;
+        self.commit_using(world, container.position, inventory, |archive| {
+            Some(transfer.compare(
+                world,
+                entity,
+                &cells,
+                archive.key,
+                bytes,
+                count,
+                archive.expected?,
+                archive.replacement,
+            ))
+        })
+    }
     /// Controller deposits can name any real player slot. Pay it and edit
     /// the canonical bank under the same guarded physical member snapshot.
     pub(crate) fn commit_controller_deposit(
@@ -1155,6 +1231,8 @@ impl SharedBank {
         if committed {
             if upgrades_changed && self.is_primary() {
                 crate::hopper_upgrades::changed(world, pos);
+                sustenance_changed(world, pos);
+                crate::magnets::changed(world, pos);
             }
             if self.profile().is_limited() {
                 crate::limited_visual::changed(world, pos);
@@ -1194,6 +1272,8 @@ impl Bank {
                     {
                         if upgrades_changed && member == group {
                             crate::hopper_upgrades::changed(there, pos);
+                            sustenance_changed(there, pos);
+                            crate::magnets::changed(there, pos);
                         }
                         crate::pages::schedule_refresh(there, pos);
                         if self.profile.is_limited() {
@@ -1205,6 +1285,11 @@ impl Bank {
             });
         }
     }
+}
+
+fn sustenance_changed(world: World<'_>, pos: Pos) {
+    crate::feeding::changed(world, pos);
+    crate::alchemy::changed(world, pos);
 }
 
 fn live_marker(world: World<'_>, pos: Pos) -> Option<Mark> {
@@ -1504,7 +1589,19 @@ pub(crate) fn tick(world: World<'_>) {
             };
             for request in requests {
                 let gesture = request.gesture;
+                let clicked = request.position;
                 let completed = establish(world, actor, request).is_some();
+                if completed
+                    && matches!(gesture, Gesture::Linker)
+                    && let Some(source) = Container::load(world, clicked)
+                    && source.is_tick_owner()
+                {
+                    sustenance_changed(world, source.position);
+                    crate::cooking::changed(world, source.position);
+                }
+                if completed && matches!(gesture, Gesture::Linker) {
+                    crate::magnets::changed(world, clicked);
+                }
                 let message = match (gesture, completed) {
                     (
                         Gesture::Limited(_)

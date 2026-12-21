@@ -20,8 +20,12 @@
     },
     "fluids": {
       "path": "src/release_fluids.rs",
+      "resources": {
+        "resources/data/create/fluid_transfer_sound/chocolate.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+        "resources/data/create/fluid_transfer_sound/honey.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+      },
       "rules": {
-        "fluids-rules.json": "f6265e0e15d639a8e94119a3e7aba2118fa279702a1418963926648d808a9070"
+        "fluids-rules.json": "30bfd8e1f2b4dd770adbcaaca8ddf6eb2eacfb61ff8f8eeb50b8da5dc75f86ae"
       },
       "sha256": "7a46f88ad72d4de3d305b06c4edf3db44edd763ecc267217f4a5b6216395b109"
     },
@@ -92,9 +96,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "1f32e056547d4e18692eb5cf098e2fb2369e45868548832ced10dc6be6318e12"
+        "settings-rules.json": "1b19c5bc3dcfa016732f86233ca161d5549a9fa777b988417efdb897b44ffed5"
       },
-      "sha256": "be6f1a2088ea81a64a7f842eaebb1a075242e6ccb45a2bdcb6132e7fe36de71c"
+      "sha256": "949b45cc823ab02ffc72045fbf816bf14b1931dd3a0fbf982735fb4f7363091e"
     },
     "stress": {
       "path": "src/release_stress.rs",
