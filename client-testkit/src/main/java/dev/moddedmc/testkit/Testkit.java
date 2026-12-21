@@ -36,9 +36,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.Slot;
 import dev.moddedmc.testkit.mixin.ContainerScreenAccess;
+import dev.moddedmc.companion.ManagedRecipeProbe;
 import dev.moddedmc.testkit.mixin.ChatComponentAccess;
 import dev.moddedmc.testkit.mixin.HudOverlayAccess;
 import dev.moddedmc.testkit.mixin.WidgetTooltipAccess;
@@ -2177,6 +2179,16 @@ public final class Testkit implements FabricClientGameTest {
                 boolean handled = ctx.computeOnClient(mc -> {
                     Screen screen = mc.gui.screen();
                     if (screen == null) throw blocked("PREREQUISITE", "No open screen");
+                    if (a.has("managed_recipe")) {
+                        if (!FabricLoader.getInstance().isModLoaded("moddedmc-companion"))
+                            throw blocked("PREREQUISITE", "The companion is not loaded");
+                        if (!(screen instanceof AbstractContainerScreen<?> current) ||
+                                !(current.getMenu() instanceof ChestMenu menu))
+                            throw blocked("PREREQUISITE", "No open managed crafting menu");
+                        var id = Identifier.tryParse(Wire.string(a, "managed_recipe"));
+                        if (id == null) throw new IllegalArgumentException("Expected a recipe ID");
+                        return ManagedRecipeProbe.select(menu, id);
+                    }
                     if (a.has("jei_transfer")) {
                         if (!FabricLoader.getInstance().isModLoaded("jei")) throw blocked("PREREQUISITE", "JEI is not loaded");
                         JeiScreen.clickTransfer(mc, screen, Wire.string(a, "jei_transfer"));

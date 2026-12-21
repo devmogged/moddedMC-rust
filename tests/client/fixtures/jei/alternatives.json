@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [["minecraft:acacia_planks", "minecraft:birch_planks", "minecraft:cherry_planks",
+                   "minecraft:dark_oak_planks", "minecraft:oak_planks", "minecraft:spruce_planks"]],
+  "result": {"id": "minecraft:recovery_compass"}
+}
