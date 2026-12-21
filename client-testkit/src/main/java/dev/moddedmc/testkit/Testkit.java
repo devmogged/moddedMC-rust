@@ -7,6 +7,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.*;
+import net.minecraft.client.gui.components.inventory.SlotGroup;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
@@ -540,7 +542,7 @@ public final class Testkit implements FabricClientGameTest {
                     info.add("button", Wire.object("label", widget.getMessage().getString(),
                         "active", widget.active, "clickable", clickableWidget(screen, widget),
                         "text_fits", mc.font.width(widget.getMessage()) <= widget.getWidth() - 4,
-                        "tooltip", tooltip == null ? null : ((TooltipTextAccess) tooltip).testkitMessage().getString()));
+                        "tooltip", tooltip == null ? null : net.minecraft.network.chat.CommonComponents.joinLines(((TooltipTextAccess) tooltip).testkitMessages()).getString()));
                 }
             }
             if (a.has("include_registry_identity") || a.has("expected_menu_identity")) {
@@ -634,6 +636,13 @@ public final class Testkit implements FabricClientGameTest {
         if (!slot.isActive()) throw blocked("PREREQUISITE", "Slot is not active");
         return slot;
     }
+    private static SlotWidget widget(net.minecraft.client.gui.screens.Screen screen, Slot slot) {
+        for (var child : screen.children()) {
+            if (!(child instanceof SlotGroup group)) continue;
+            for (var widget : group.children()) if (widget.slot() == slot) return widget;
+        }
+        throw fail("ASSERTION", "Slot has no widget on this screen");
+    }
     private JsonObject slotClick(Wire.Request r) {
         var a = r.args();
         int index = Wire.integer(a, "slot", 0, Integer.MAX_VALUE);
@@ -649,7 +658,7 @@ public final class Testkit implements FabricClientGameTest {
         ctx.runOnClient(mc -> {
             var screen = container(mc);
             Slot slot = slot(screen, index);
-            ((ContainerScreenAccess)screen).testkitClick(slot, index, button, mode);
+            ((ContainerScreenAccess)screen).testkitClick(widget(screen, slot), index, button, mode);
         });
         waitTicks(r, 1);
         return readScreen(a);
@@ -677,7 +686,7 @@ public final class Testkit implements FabricClientGameTest {
             access.testkitClick(null, -999, AbstractContainerMenu.getQuickcraftMask(
                 AbstractContainerMenu.QUICKCRAFT_HEADER_START, type), ContainerInput.QUICK_CRAFT);
             for (Slot target : targets)
-                access.testkitClick(target, target.index, AbstractContainerMenu.getQuickcraftMask(
+                access.testkitClick(widget(screen, target), target.index, AbstractContainerMenu.getQuickcraftMask(
                     AbstractContainerMenu.QUICKCRAFT_HEADER_CONTINUE, type), ContainerInput.QUICK_CRAFT);
             access.testkitClick(null, -999, AbstractContainerMenu.getQuickcraftMask(
                 AbstractContainerMenu.QUICKCRAFT_HEADER_END, type), ContainerInput.QUICK_CRAFT);

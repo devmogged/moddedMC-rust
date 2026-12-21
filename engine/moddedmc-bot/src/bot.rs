@@ -541,7 +541,7 @@ async fn download_pack(mut payload: &[u8], host: &str) -> Result<(Uuid, u64), St
     {
         return Err("unexpected content resource-pack offer".into());
     }
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(PACKET_TIMEOUT)

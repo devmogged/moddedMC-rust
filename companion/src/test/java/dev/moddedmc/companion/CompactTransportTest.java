@@ -95,6 +95,47 @@ class CompactTransportTest {
     }
 
     @Test
+    void compactChunkReadsPerBlockBiomes() {
+        var buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            buf.writeByte(5); // version v5
+            buf.writeVarInt(1); // 1 chunk
+            buf.writeVarInt(1); // dict: [0 (air)]
+            buf.writeVarInt(0);
+            buf.writeInt(3);
+            buf.writeInt(-2);
+            buf.writeByte(1);
+            buf.writeByte(0); // mode 0, dict idx 0
+            buf.writeVarInt(0);
+            buf.writeByte(4); // 4-bit biomes, 9 of them, over 4096 blocks
+            buf.writeVarInt(9);
+            for (int id = 0; id < 9; id++) {
+                buf.writeVarInt(id);
+            }
+            buf.writeVarInt(256);
+            for (int i = 0; i < 256; i++) {
+                buf.writeLong(i);
+            }
+            buf.writeVarInt(0); // 0 block entities
+            buf.writeByte(1);
+            buf.writeByte(0);
+            buf.writeByte(0);
+            buf.writeVarInt(0); // 0 escapes, 4 zero rc bytes
+            buf.writeVarInt(4);
+            buf.writeInt(0);
+
+            byte[] payload = new byte[buf.readableBytes()];
+            buf.readBytes(payload);
+            byte[] biomes = CompactChunk.decodeBatch(payload, id -> 0).get(0).sections().get(0).biomeWireNoLen();
+            // Width, palette length, 9 ids and 256 longs: vanilla 26.4 has no array length here.
+            assertEquals(2 + 9 + 256 * 8, biomes.length);
+            assertEquals((byte) 255, biomes[biomes.length - 1]);
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     void compactChunkUniformBatchDecodesBlocksBiomesAndLight() {
         var raw = Unpooled.buffer();
         var buf = new FriendlyByteBuf(raw);

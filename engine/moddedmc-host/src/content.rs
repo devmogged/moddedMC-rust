@@ -607,28 +607,21 @@ fn send_biome_sections(
     };
     use pumpkin_world::chunk::palette::NetworkPalette;
     let mut payload = Vec::new();
-    {
-        let sections = chunk
-            .section
-            .biome_sections
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        for section in sections.iter() {
-            let network = section.convert_network();
-            payload.write_u8(network.bits_per_entry)?;
-            match network.palette {
-                NetworkPalette::Single(id) => payload.write_var_int(&i32::from(id).into())?,
-                NetworkPalette::Indirect(ids) => {
-                    payload.write_var_int(&(ids.len() as i32).into())?;
-                    for id in ids {
-                        payload.write_var_int(&i32::from(id).into())?;
-                    }
+    for section in &world.level.biome_zoom().sections(chunk) {
+        let network = section.convert_network();
+        payload.write_u8(network.bits_per_entry)?;
+        match network.palette {
+            NetworkPalette::Single(id) => payload.write_var_int(&i32::from(id).into())?,
+            NetworkPalette::Indirect(ids) => {
+                payload.write_var_int(&(ids.len() as i32).into())?;
+                for id in ids {
+                    payload.write_var_int(&i32::from(id).into())?;
                 }
-                NetworkPalette::Direct => {}
             }
-            for word in network.packed_data {
-                payload.write_i64_be(word)?;
-            }
+            NetworkPalette::Direct => {}
+        }
+        for word in network.packed_data {
+            payload.write_i64_be(word)?;
         }
     }
     let entries = [ChunkBiomeEntry {
