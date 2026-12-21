@@ -49,6 +49,7 @@ mod dinosaur_chops;
 mod discovery;
 mod discs;
 mod diving_helmet;
+mod drain;
 mod drowned_diving_gear;
 mod extinction_spear;
 mod face_decor;
@@ -196,6 +197,7 @@ impl Mod for AlexsCaves {
         mob_catalog::require(content)?;
         canopy_foragers::require(content)?;
         volcanic_core::require(content)?;
+        drain::require(content)?;
         sea_staff::require(content)?;
         sugar_staff::require(content)?;
         magic_conch::require(content)?;
@@ -309,6 +311,7 @@ impl Mod for AlexsCaves {
         discovery::register(items, registry)?;
         cave_signs::register(content, physics, registry)?;
         cave_devices::register(content, physics, light, registry)?;
+        drain::register(registry)?;
         abyssal_altar::register(registry)?;
         workstations::register(registry)?;
         nuclear_furnace::register(content, registry)?;
