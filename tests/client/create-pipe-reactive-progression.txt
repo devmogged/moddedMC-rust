@@ -1,0 +1,102 @@
+# Paid water/lava and a ripe hive earn the original two Create achievements on stock Java.
+seed 576
+area -6 146 -6 8 156 7
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 8 155 7 minecraft:air
+cmd fill -6 149 -6 8 149 7 minecraft:smooth_stone
+cmd setblock -2 150 -2 minecraft:smooth_stone
+cmd setblock 2 150 -2 minecraft:smooth_stone
+cmd setblock -3 148 -1 create:creative_motor[facing=east]
+cmd setblock -2 148 -1 create:shaft[axis=x,waterlogged=false]
+cmd setblock -1 148 -1 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock -1 149 0 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 3 152 1 create:creative_motor[facing=west]
+cmd setblock 2 152 1 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1 152 1 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 151 0 create:cogwheel[axis=x,waterlogged=false]
+cmd kinetics -3 148 -1 0
+cmd kinetics 3 152 1 0
+cmd setblock -2 150 0 create:item_drain
+cmd setblock -1 150 0 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 0 151 0 create:fluid_tank
+cmd setblock 1 150 0 create:mechanical_pump[facing=west,waterlogged=false]
+cmd setblock 2 150 0 create:item_drain
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:fluid_pipe
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
+client-step 12 wait_ticks {"ticks":12}
+client look_at {"pos":[0.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 150 0 create:fluid_pipe[up=true,west=true,east=true] if data block 0 150 0 Owner
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client camera {"pos":[-1.5,151,-1.5],"yaw":0,"pitch":35}
+client-step 12 wait_ticks {"ticks":12}
+client look_at {"pos":[-1.5,150.79,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2,150,0]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.0 with minecraft:lava_bucket
+client camera {"pos":[2.5,151,-1.5],"yaw":0,"pitch":35}
+client-step 12 wait_ticks {"ticks":12}
+client look_at {"pos":[2.5,150.79,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd kinetics -3 148 -1 64
+cmd kinetics 3 152 1 64
+tick 90
+cmd execute if block 0 150 0 minecraft:cobblestone if entity @a[name=TestClient,advancements={create:cross_streams=true,create:honey_drain=false}]
+expect ^Test passed
+client assert_chat {"text":"Don't Cross the Streams!"}
+cmd kinetics -3 148 -1 0
+cmd kinetics 3 152 1 0
+cmd setblock 0 151 0 minecraft:air
+cmd setblock 0 150 0 create:fluid_tank
+cmd setblock 1 150 0 minecraft:smooth_stone
+cmd setblock -2 150 -2 minecraft:air
+cmd setblock -2 150 0 minecraft:air
+cmd setblock -3 150 0 minecraft:beehive[facing=west,honey_level=4]
+cmd item replace entity TestClient hotbar.0 with create:fluid_pipe
+client camera {"pos":[-1.5,150,-2.5],"yaw":0,"pitch":30}
+client-step 12 wait_ticks {"ticks":12}
+client look_at {"pos":[-1.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2,149,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block -2 150 0 create:fluid_pipe if data block -2 150 0 Owner
+expect ^Test passed
+cmd kinetics -3 148 -1 64
+tick 40
+cmd execute if block -3 150 0 minecraft:beehive[honey_level=4] if entity @a[name=TestClient,advancements={create:honey_drain=false}]
+expect ^Test passed
+cmd setblock -3 150 0 minecraft:beehive[facing=west,honey_level=5]
+tick 110
+cmd fluidpipe 0 150 0
+expect Tank\(create:honey 250/8000 mB\)
+cmd execute if block -3 150 0 minecraft:beehive[honey_level=0] if entity @a[name=TestClient,advancements={create:honey_drain=true}]
+expect ^Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 20
+client open_screen {"screen":"advancements","tab":"create:root"}
+client read_screen {"advancement":"create:honey_drain"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client assert_result {"pointer":"/advancement_title","equals":"Autonomous Bee-Keeping"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

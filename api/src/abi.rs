@@ -1181,6 +1181,27 @@ pub struct StackInteractionsV3 {
         unsafe extern "C" fn(Reg, Str, Str, u64, InventoryArchiveClickFn) -> i32,
 }
 
+/// An archive owner may bind a fresh peer only inside that peer registrar's exact grant.
+#[repr(C)]
+pub struct StackInteractionsV4 {
+    pub v3: StackInteractionsV3,
+    pub allow_archive_binding: unsafe extern "C" fn(Reg, Str, Str, u32, u32) -> i32,
+    pub register_archive_binding:
+        unsafe extern "C" fn(Reg, Str, Str, u64, InventoryArchiveClickFn) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(StackInteractionsV4, v3) == 0);
+    assert!(
+        std::mem::offset_of!(StackInteractionsV4, allow_archive_binding)
+            == size_of::<StackInteractionsV3>()
+    );
+    assert!(
+        std::mem::offset_of!(StackInteractionsV4, register_archive_binding)
+            == size_of::<StackInteractionsV3>() + size_of::<usize>()
+    );
+};
+
 #[test]
 fn stack_interactions_v1_layout() {
     assert_eq!(std::mem::offset_of!(StackInteractionsV1, size), 0);

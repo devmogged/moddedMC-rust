@@ -1,3 +1,5 @@
+pub(crate) mod automatic;
+
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{LazyLock, Mutex},
@@ -7,7 +9,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::ENTITY_SNEAKING,
-    content::{Block, BlockMaterial, Content, State, World, WorldExtension},
+    content::{Block, BlockMaterial, Content, EntitySnapshot, State, World, WorldExtension},
     entities::{self, EntitiesExtension},
     interaction::{BlockUseResult, UseBlock},
     multi_entity_cas,
@@ -107,7 +109,15 @@ fn neighbors(center: Pos) -> impl Iterator<Item = (Pos, bool)> {
 }
 
 pub(crate) fn network(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<Pos> {
-    // shortcut: adjacent storage has one controller per network until automatic ownership is persisted.
+    walk_network(world, origin, saved, |_, _| {})
+}
+
+fn walk_network(
+    world: World<'_>,
+    origin: Pos,
+    saved: &[u8],
+    mut visit: impl FnMut(Pos, &EntitySnapshot),
+) -> Vec<Pos> {
     let mut seen = HashSet::from([origin]);
     let mut queue = neighbors(origin).collect::<VecDeque<_>>();
     queue.extend(links::seeds(world, origin, saved));
@@ -119,16 +129,25 @@ pub(crate) fn network(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<Pos> {
         let Some(snapshot) = world.entity_snapshot(pos) else {
             continue;
         };
+        if !automatic::admits(world, &snapshot.nbt, origin) {
+            continue;
+        }
         if connectors::is_connector(snapshot.state) {
+            visit(pos, &snapshot);
             if walk {
                 queue.extend(neighbors(pos));
             }
+            continue;
+        }
+        if crate::storage_io::is_port(snapshot.state) {
+            visit(pos, &snapshot);
             continue;
         }
         if crate::tanks::is_state(snapshot.state) {
             if !crate::packing::is_packed_bytes(&snapshot.nbt) {
                 let bound = links::controller_of(&snapshot.nbt);
                 if bound.is_none_or(|root| root == origin) {
+                    visit(pos, &snapshot);
                     stores.push(pos);
                     if walk && bound.is_none() {
                         queue.extend(neighbors(pos));
@@ -141,8 +160,18 @@ pub(crate) fn network(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<Pos> {
             continue;
         };
         let current_link = links::controller_of(&container.snapshot.nbt);
-        if current_link.is_some_and(|root| root != origin) {
+        if current_link.is_some_and(|root| root != origin)
+            || !automatic::admits(world, &container.snapshot.nbt, origin)
+            || container
+                .other
+                .as_ref()
+                .is_some_and(|(_, cell)| !automatic::admits(world, &cell.nbt, origin))
+        {
             continue;
+        }
+        visit(container.position, &container.snapshot);
+        if let Some((position, snapshot)) = &container.other {
+            visit(*position, snapshot);
         }
         let other = if pos != container.position {
             Some(container.position)
