@@ -19,6 +19,7 @@ use moddedmc_api::{
 };
 
 mod machines;
+mod registered;
 
 pub const MAX_SLOTS: usize = 65_536;
 
@@ -145,6 +146,15 @@ pub(crate) fn deliver_entry(
                         .to_inventory(source, player, edit.participant(), &stack),
                 )
                 .then_some(edit.moved);
+        }
+        if let Some(before) = source.entity_snapshot(entry.endpoint.target) {
+            let live = crate::live(api, source);
+            let (edit, paid) = registered::take(&live, entry, before, wanted)?;
+            return api
+                .linked
+                .content
+                .to_inventory(source, player, edit.at(), &paid.raw)
+                .then_some(paid.count);
         }
         let debit = native_debit(source, entry, wanted)?;
         let count = u32::from(debit.count);
@@ -323,13 +333,26 @@ pub fn insert_links_except(
 
 pub enum Credit<'a> {
     Native(NativeSlotCredit<'a>),
-    Cradle(&'a cradle::Edit),
+    Content { cell: Participant<'a>, count: u32 },
 }
-impl Credit<'_> {
+impl<'a> Credit<'a> {
     pub fn count(&self) -> u32 {
         match self {
             Self::Native(slot) => u32::from(slot.count),
-            Self::Cradle(edit) => edit.moved,
+            Self::Content { count, .. } => *count,
+        }
+    }
+
+    pub fn destination(self) -> containers::LinkedItemEnd<'a> {
+        match self {
+            Self::Content { cell, .. } => containers::LinkedItemEnd::Content(cell),
+            Self::Native(slot) => containers::LinkedItemEnd::Native {
+                position: slot.position,
+                state: slot.state,
+                face: slot.face,
+                slot: slot.slot,
+                expected: slot.expected,
+            },
         }
     }
 }
@@ -362,7 +385,15 @@ pub fn deposit(
                     && let Some(part) = item.with_count(edit.moved)
                     && edit.settle(
                         store.world,
-                        commit(world, Credit::Cradle(&edit), &part, item.count - moved),
+                        commit(
+                            world,
+                            Credit::Content {
+                                cell: edit.participant(),
+                                count: edit.moved,
+                            },
+                            &part,
+                            item.count - moved,
+                        ),
                     )
                 {
                     moved += edit.moved;
@@ -372,6 +403,24 @@ pub fn deposit(
             let Some(target) = store.container(endpoint) else {
                 return Some(());
             };
+            if let Some(before) = store.world.entity_snapshot(endpoint.target) {
+                if let Some((edit, count)) =
+                    registered::put(&target, endpoint.target, before, item, limit - moved)
+                    && let Some(part) = item.with_count(count)
+                    && commit(
+                        world,
+                        Credit::Content {
+                            cell: edit.at(),
+                            count,
+                        },
+                        &part,
+                        item.count - moved,
+                    )
+                {
+                    moved += count;
+                }
+                return Some(());
+            }
             let Some(count) = target.slots() else {
                 return Some(());
             };
@@ -496,49 +545,49 @@ pub fn withdraw(
         let Some(count) = u8::try_from(count).ok().filter(|count| *count > 0) else {
             continue;
         };
-        let next = if delivery.into_inventory {
-            None
-        } else {
-            let Some(next) = expected.with_count(held + delivered + u32::from(count)) else {
-                break;
-            };
-            Some(next)
+        let view = containers::CatalogueView {
+            player: &delivery.player,
+            menu: delivery.menu,
+            cursor: &cursor,
         };
-        let committed = with_storage(store.world, entry.dimension, |world| {
+        let paid = with_storage(store.world, entry.dimension, |world| {
             if entry.endpoint.is_cradle() {
-                let Some(edit) = cradle::plan(
+                let edit = cradle::plan(
                     world,
                     entry.endpoint.target,
                     expected,
                     u32::from(count),
                     false,
-                )
-                .filter(|edit| edit.moved == u32::from(count)) else {
-                    return false;
-                };
-                let Some(moved) = expected.with_count(edit.moved) else {
-                    return false;
-                };
-                let view = moddedmc_api::containers::CatalogueView {
-                    player: &delivery.player,
-                    menu: delivery.menu,
-                    cursor: &cursor,
-                };
-                edit.settle(
-                    world,
-                    delivery.transfer.content.withdraw(
+                )?;
+                let moved = expected.with_count(edit.moved)?;
+                return edit
+                    .settle(
                         world,
-                        view,
-                        edit.participant(),
-                        &moved,
-                        delivery.into_inventory,
-                    ),
-                )
-            } else {
-                let Some(debit) = native_debit(world, &entry, u32::from(count)) else {
-                    return false;
-                };
-                delivery.transfer.withdraw.withdraw(
+                        delivery.transfer.content.withdraw(
+                            world,
+                            view,
+                            edit.participant(),
+                            &moved,
+                            delivery.into_inventory,
+                        ),
+                    )
+                    .then_some(edit.moved);
+            }
+            if let Some(before) = world.entity_snapshot(entry.endpoint.target) {
+                let (edit, paid) =
+                    registered::take(&store.in_world(world), &entry, before, u32::from(count))?;
+                return delivery
+                    .transfer
+                    .content
+                    .withdraw(world, view, edit.at(), &paid.raw, delivery.into_inventory)
+                    .then_some(paid.count);
+            }
+            let debit = native_debit(world, &entry, u32::from(count))?;
+            let amount = u32::from(debit.count);
+            delivery
+                .transfer
+                .withdraw
+                .withdraw(
                     world,
                     &delivery.player,
                     delivery.menu,
@@ -546,16 +595,17 @@ pub fn withdraw(
                     &cursor,
                     delivery.into_inventory,
                 )
-            }
+                .then_some(amount)
         })
-        .unwrap_or(false);
-        if !committed {
-            continue;
-        }
-        if let Some(next) = next {
+        .flatten();
+        let Some(paid) = paid else { continue };
+        delivered += paid;
+        if !delivery.into_inventory {
+            let Some(next) = expected.with_count(held + delivered) else {
+                break;
+            };
             cursor = next;
         }
-        delivered += u32::from(count);
     }
     delivered
 }

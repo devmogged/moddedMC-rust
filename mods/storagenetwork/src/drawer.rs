@@ -8,7 +8,6 @@ use std::{
 use moddedmc_api::{
     Player, Pos,
     abi::SOUND_BLOCKS,
-    containers::LinkedItemEnd,
     content::{EntitySnapshot, World},
     effects,
     entities::Entity,
@@ -209,16 +208,7 @@ pub(crate) fn use_held(
                 let Some(source) = item.with_count(before) else {
                     return false;
                 };
-                let target = match credit {
-                    inventory::Credit::Native(credit) => LinkedItemEnd::Native {
-                        position: credit.position,
-                        state: credit.state,
-                        face: credit.face,
-                        slot: credit.slot,
-                        expected: credit.expected,
-                    },
-                    inventory::Credit::Cradle(edit) => LinkedItemEnd::Content(edit.participant()),
-                };
+                let target = credit.destination();
                 api.carried
                     .deposit(world, player, target, moved, (slot, &source))
             },

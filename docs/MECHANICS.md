@@ -1139,6 +1139,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Content and linked storage
 - [x] [JEI crafting transfers](../tests/client/storagenetwork-jei.txt) from player inventory and network storage into standard and expanded crafting tables and remotes
 - [x] [Search from terminals and remotes](../tests/client/storagenetwork-search.txt) across all pages while keeping the cursor and crafting matrix
+- [x] A physical Inventory Terminal can request and deposit exact item stock through a Storage Link Cable on an ordinary registered Sophisticated Barrel.
+  [Stock Survival](../tests/client/storagenetwork-registered-catalogue.txt) pays a marked half-stack to the cursor, returns it from a real player slot, and Shift-withdraws the full stack through restart. [Native Survival](../tests/scenarios/storagenetwork-registered-catalogue.txt) also proves that cutting the displayed link pays nothing before the link is repaired.
+- [ ] A Network Crafting Table or Crafting Remote can reserve and return recipe ingredients from registered linked item handlers through their owner-authorized plans.
 - [x] Automation
 - [x] [Void Upgrade for imports](../tests/scenarios/storagenetwork-void-import.txt) with filter and stock limits, guarded disposal and [restart recovery](../tests/scenarios/storagenetwork-void-import-crash.txt)
 - [x] [Filter and Operation samples](../tests/client/storagenetwork-operation-samples.txt) preserve the carried stack. [Both filter rows, the comparison, limit and redstone gating](../tests/scenarios/storagenetwork-operation-redstone-restart.txt) survive a restart.
