@@ -199,7 +199,8 @@ fn valid(r: api::Reading) -> bool {
         && r.min <= r.value
         && r.value <= r.max
         && r.step > 0
-        && i64::from(r.max) - i64::from(r.min) <= 100_000
+        // The protocol and page indexes are signed integers; their difference is not.
+        && i64::from(r.max) - i64::from(r.min) <= i64::from(i32::MAX)
 }
 
 fn context(
@@ -307,6 +308,11 @@ fn value_at(r: api::Reading, index: i32) -> i32 {
     (i64::from(r.min) + i64::from(index) * i64::from(r.step)).min(i64::from(r.max)) as i32
 }
 
+fn page_indexes(r: api::Reading, page: i32) -> std::ops::RangeInclusive<i32> {
+    let first = page * PAGE;
+    first..=first.saturating_add(PAGE - 1).min(last_index(r))
+}
+
 fn show(player: &Player<'_>, mut session: Session, provider: Provider) {
     session.nonce = NONCE.fetch_add(1, Ordering::Relaxed);
     let nonce = session.nonce;
@@ -339,8 +345,7 @@ fn show(player: &Player<'_>, mut session: Session, provider: Provider) {
             1,
         );
     }
-    let first = session.page * PAGE;
-    for index in first..=(first + PAGE - 1).min(last_index(r)) {
+    for index in page_indexes(r, session.page) {
         let value = value_at(r, index);
         let label = provider
             .options
@@ -351,7 +356,7 @@ fn show(player: &Player<'_>, mut session: Session, provider: Provider) {
     if session.page > 0 {
         button("Previous values".into(), "page", session.page - 1);
     }
-    if first + PAGE <= last_index(r) {
+    if session.page < last_index(r) / PAGE {
         button("More values".into(), "page", session.page + 1);
     }
     let board_action = format!("{PREFIX}{nonce}/board");
@@ -738,4 +743,30 @@ unsafe extern "C" fn motor_write(
         .unwrap_or(false)
     }))
     .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod wide_range_tests {
+    use super::*;
+
+    #[test]
+    fn admits_the_released_i32_pump_range_without_narrowing_selection() {
+        let reading = api::Reading {
+            row: 0,
+            value: i32::MAX - 1,
+            min: 0,
+            max: i32::MAX,
+            step: 1,
+            rows: 1,
+        };
+        assert!(valid(reading));
+        assert_eq!(last_index(reading), i32::MAX);
+        assert!(selection_valid(reading, i32::MAX - 1));
+        assert!(selection_valid(reading, i32::MAX));
+        assert_eq!(value_at(reading, i32::MAX), i32::MAX);
+        let final_page = page_indexes(reading, i32::MAX / PAGE);
+        assert_eq!(*final_page.start(), i32::MAX - (PAGE - 1));
+        assert_eq!(*final_page.end(), i32::MAX);
+        assert!(!valid(api::Reading { min: -1, ..reading }));
+    }
 }

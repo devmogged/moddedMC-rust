@@ -1,0 +1,60 @@
+# Real clipboard callbacks retain a full-range pump value and a large signed motor value.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
+config-file ../fixtures/wide-value-boards/createaddition.toml createaddition/createaddition-common.toml
+config-file ../fixtures/wide-value-boards/new-age.toml create-new-age/server.toml
+start
+cmd forceload add -7 -4 8 10
+await-cmd 35 ^Test passed$ && execute if loaded -7 149 -4 if loaded 8 149 10
+cmd fill -7 149 -4 8 156 10 minecraft:air
+cmd fill -7 148 -4 8 148 10 minecraft:smooth_stone
+cmd setblock 0 149 0 createaddition:electric_pump[facing=east,powered=false,waterlogged=false]
+cmd setblock 4 149 0 createaddition:electric_pump[facing=east,powered=false,waterlogged=false]
+cmd setblock -4 149 0 createaddition:electric_motor[facing=north,powered=false]
+cmd setblock 0 149 4 create_new_age:basic_motor[facing=north]
+cmd setblock -4 149 4 create:creative_motor[facing=north]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:clipboard
+await 10 Replaced a slot on tester
+bot hotbar 0
+cmd createaddition_energy 0 149 0 2147483646
+await-cmd 10 energy=0 active=false set_rpm=2147483646 rpm=0 && createaddition_energy 0 149 0
+cmd tp tester 0.5 150 1.5
+await 10 \[bot\] teleported
+bot use 0 149 0 south
+await-cmd 10 following entity data: 2147483646$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Settings.Value
+cmd tp tester 4.5 150 1.5
+await 10 \[bot\] teleported
+bot dig start 4 149 0 south
+await-cmd 10 energy=0 active=false set_rpm=2147483646 rpm=0 && createaddition_energy 4 149 0
+bot dig finish
+cmd createaddition_energy -4 149 0 -1000052
+await-cmd 10 energy=0 active=false set_rpm=-1000052 rpm=0 && createaddition_energy -4 149 0
+cmd tp tester -3.5 150 1.5
+await 10 \[bot\] teleported
+bot use -4 149 0 south
+await-cmd 10 following entity data: 0$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Speed.Row
+await-cmd 10 following entity data: 1000052$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Speed.Value
+cmd tp tester 0.5 150 5.5
+await 10 \[bot\] teleported
+bot dig start 0 149 4 south
+await-cmd 10 following block data: -1000052$ && data get block 0 149 4 ScrollValue
+bot dig finish
+cmd tp tester -3.5 150 5.5
+await 10 \[bot\] teleported
+bot dig start -4 149 4 south
+await-cmd 10 following block data: -256$ && data get block -4 149 4 ScrollValue
+bot dig finish
+bot quit
+stop
+start
+cmd forceload add -7 -4 8 10
+await-cmd 35 ^Test passed$ && execute if loaded -7 149 -4 if loaded 8 149 10
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 energy=0 active=false set_rpm=2147483646 rpm=0 && createaddition_energy 4 149 0
+await-cmd 10 following block data: -1000052$ && data get block 0 149 4 ScrollValue
+await-cmd 10 following block data: -256$ && data get block -4 149 4 ScrollValue
+bot quit
+stop

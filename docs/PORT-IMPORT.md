@@ -877,6 +877,8 @@ The same layout pass can bind a released motor or pump scroll control (`scroll_b
 
 Use `value_box_targets` to bind a named installed scroll and its actual Java transform. The generated Rust checks the released active face and radial/facing offsets against the real local hit. The generator follows both literal sided transforms and a capture-free centered side predicate, preserving return polarity, and reads the hit radius from one exact pinned Create sibling library. The same pass drives Create and New Age motor/extension controls and Additions motor/pump controls; live state, wrench requirements, setting application and clipboard admission stay with each owner. Non-centered vectors, unknown helper methods and changed inherited hit semantics stay in review.
 
+The common board keeps the generated owner-configured integer range separate from a fixed editor board and its clipboard value. Range endpoints and individual wheel steps stay exact through signed-int bounds. The client compresses oversized bands to the available pixels and jumps directly to distinct milestone marks; server menu paging and clipboard writes stay bounded by the actual destination.
+
 For a fixed inventory handler, bind its class and reviewed superclass in
 `handlers` as in [the cable rack](../mods/storagenetwork/layouts-rules.json).
 The generator emits `_SLOTS` and `_LIMIT` constants for a direct
