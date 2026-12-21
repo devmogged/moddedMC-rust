@@ -1507,8 +1507,8 @@ pub(super) struct InstructionStep<'a, 'g> {
 }
 
 impl InstructionStep<'_, '_> {
-    fn lacks_crew(&mut self, world: World<'_>, train: &Train) -> bool {
-        let crew = train.staffed_cabs(world);
+    fn lacks_crew(&mut self, train: &Train) -> bool {
+        let crew = train.staffed_cabs();
         let missing = crew.has_station
             && train.portable_definition().is_none()
             && crew.occupied == [false; 2];
@@ -1552,7 +1552,7 @@ impl NamedRouteTraffic<'_, '_> {
         });
         let targets: Vec<_> = stations.iter().map(|&(_, edge, at)| (edge, at)).collect();
         let Some((arrival, backwards)) = schedule_route::for_train(
-            train.staffed_cabs(world).occupied,
+            train.staffed_cabs().occupied,
             content,
             train,
             graph,
@@ -2193,7 +2193,7 @@ impl ScheduleRunner {
         }) else {
             return false;
         };
-        if step.lacks_crew(world, train) {
+        if step.lacks_crew(train) {
             return false;
         }
         let Some(candidates) = station::named_candidates(world, filter) else {
@@ -2261,7 +2261,7 @@ impl ScheduleRunner {
         } else {
             mail.program.retrieve.as_deref()
         };
-        if train.end_wheel(true).is_none() || step.lacks_crew(world, train) {
+        if train.end_wheel(true).is_none() || step.lacks_crew(train) {
             return false;
         }
         let Some(candidates) = station::mail_candidates(world, train, retrieve) else {
@@ -2417,7 +2417,7 @@ impl ScheduleRunner {
         if self.route.is_none() && time < self.retry_at {
             return (false, false);
         }
-        let crew = train.staffed_cabs(world);
+        let crew = train.staffed_cabs();
         let require_driver = crew.has_station && train.portable_definition().is_none();
         if require_driver && crew.occupied == [false; 2] {
             return self.stop_without_driver(train, time, false, status);
