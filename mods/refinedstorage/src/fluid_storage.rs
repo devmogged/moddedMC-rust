@@ -9,6 +9,7 @@ use crate::{
         catalogue::{self, Layout, Page, Target},
     },
     network::{Network, Role},
+    player_storage,
     security_manager::{self, Permission},
     settings::Compound,
     stack::{Direction, Sort},
@@ -1630,9 +1631,16 @@ impl ContainerMove {
         clicked: Option<&Record>,
         gesture: FluidClick,
     ) -> Option<Self> {
-        let item = Stack::parse(raw)?;
+        let mut item = Stack::parse(raw)?;
         if item.count != 1 {
-            return None;
+            // Extraction must return the new variant to the cursor. If the old
+            // stack would still occupy it, the released transaction refuses.
+            if clicked.is_some() && !gesture.deposit_only() {
+                return None;
+            }
+            // Player-slot and cursor insertion transform one real container at
+            // a time; the untouched part remains at the original location.
+            item = Stack::parse(&item.with_count(1)?)?;
         }
         let provider = item_fluid::for_item(&item.id);
         // The original screen bypasses extraction entirely while Command/Control is down.
@@ -1979,29 +1987,45 @@ pub(crate) fn settle_container_menu(
         expected: &charge.before,
         replacement: &charge.after,
     });
-    let (slots, cursor_after) = container_menu_edits(&snapshot, source, replacement, charge)?;
-    let settlement = if catalogue::typed_fluids(ctx.inventory) {
-        moddedmc_api::multi_entity_cas::require_catalogue_menu()
-    } else {
-        moddedmc_api::multi_entity_cas::require_menu()
+    let stacked = stacked_remainder(
+        api,
+        &snapshot,
+        source,
+        replacement,
+        charge.as_ref().map(|edit| edit.slot),
+    )?;
+    let (mut slots, cursor_after) =
+        container_menu_edits(&snapshot, source, replacement, charge, stacked.as_ref())?;
+    let overflow = stacked.as_ref().is_some_and(StackedRemainder::drops);
+    if overflow {
+        fence_overflow_inventory(&snapshot, &mut slots)?;
     }
-    .ok()?;
-    let settled = settlement.compare(
-        world,
-        entity,
-        moddedmc_api::multi_entity_cas::MenuEdit {
-            menu: (api.matrix_kind, ctx.inventory),
-            selected: snapshot.selected,
-            cursor: StackEdit {
-                expected: source.cursor,
-                replacement: cursor_after,
-            },
-            slots: &slots,
-            cells,
-            archive: None,
-            drops: &[],
+    let dropped = [replacement];
+    let edit = moddedmc_api::multi_entity_cas::MenuEdit {
+        menu: (api.matrix_kind, ctx.inventory),
+        selected: snapshot.selected,
+        cursor: StackEdit {
+            expected: source.cursor,
+            replacement: cursor_after,
         },
-    );
+        slots: &slots,
+        cells,
+        archive: None,
+        drops: if overflow { &dropped } else { &[] },
+    };
+    let settled = if overflow {
+        moddedmc_api::multi_entity_cas::require_catalogue_overflow()
+            .ok()?
+            .compare(world, entity, edit)
+    } else {
+        let settlement = if catalogue::typed_fluids(ctx.inventory) {
+            moddedmc_api::multi_entity_cas::require_catalogue_menu()
+        } else {
+            moddedmc_api::multi_entity_cas::require_menu()
+        }
+        .ok()?;
+        settlement.compare(world, entity, edit)
+    };
     if !settled {
         ctx.player
             .action_bar("Fluid transfer not committed; no fluid or container was spent");
@@ -2021,23 +2045,129 @@ pub(crate) fn settle_held_container_menu(
     let snapshot = player_transactions::require_archive_transfers()
         .ok()?
         .snapshot(entity)?;
-    let (slots, cursor_after) = container_menu_edits(&snapshot, source, replacement, Some(device))?;
+    let stacked = stacked_remainder(api, &snapshot, source, replacement, Some(device.slot))?;
+    let (mut slots, cursor_after) = container_menu_edits(
+        &snapshot,
+        source,
+        replacement,
+        Some(device),
+        stacked.as_ref(),
+    )?;
+    let menu = (api.matrix_kind, ctx.inventory);
+    let cursor = StackEdit {
+        expected: source.cursor,
+        replacement: cursor_after,
+    };
+    if stacked.as_ref().is_some_and(StackedRemainder::drops) {
+        fence_overflow_inventory(&snapshot, &mut slots)?;
+        return moddedmc_api::multi_entity_cas::require_catalogue_overflow()
+            .ok()?
+            .compare(
+                ctx.world,
+                entity,
+                moddedmc_api::multi_entity_cas::MenuEdit {
+                    menu,
+                    selected: snapshot.selected,
+                    cursor,
+                    slots: &slots,
+                    cells: &[],
+                    archive: None,
+                    drops: &[replacement],
+                },
+            )
+            .then_some(());
+    }
     moddedmc_api::multi_entity_cas::require_menu_player()
         .ok()?
         .compare(
             ctx.world,
             entity,
             moddedmc_api::multi_entity_cas::PlayerMenuEdit {
-                menu: (api.matrix_kind, ctx.inventory),
+                menu,
                 selected: snapshot.selected,
-                cursor: StackEdit {
-                    expected: source.cursor,
-                    replacement: cursor_after,
-                },
+                cursor,
                 slots: &slots,
             },
         )
         .then_some(())
+}
+
+/// A ground remainder is valid only while all possible inventory destinations
+/// still match the snapshot that found no room. Never add armor or a second copy
+/// of a source, device, or selected-slot guard.
+fn fence_overflow_inventory<'a>(
+    snapshot: &'a player_transactions::InventorySnapshot,
+    guards: &mut Vec<SlotEdit<'a>>,
+) -> Option<()> {
+    for (slot, raw) in snapshot.slots.get(..36)?.iter().enumerate() {
+        let slot = slot as u32;
+        if !guards.iter().any(|guard| guard.slot == slot) {
+            guards.push(SlotEdit {
+                slot,
+                expected: raw,
+                replacement: raw,
+            });
+        }
+    }
+    Some(())
+}
+
+struct StackedRemainder {
+    original_slot: Vec<u8>,
+    result: Option<player_storage::Edit>,
+}
+
+impl StackedRemainder {
+    fn drops(&self) -> bool {
+        self.result.is_none()
+    }
+}
+
+fn stacked_remainder(
+    api: Runtime,
+    snapshot: &player_transactions::InventorySnapshot,
+    source: ContainerSource<'_>,
+    replacement: &[u8],
+    device_slot: Option<u32>,
+) -> Option<Option<StackedRemainder>> {
+    if source.bucket_payment.is_some() {
+        return Some(None);
+    }
+    let original = Stack::parse(source.observed())?;
+    if original.count == 1 {
+        return Some(None);
+    }
+    let result = Stack::parse(replacement).filter(|stack| stack.count == 1)?;
+    let limit = api.stacks.info(replacement)?.max_count;
+    let inventory: Vec<_> = snapshot
+        .slots
+        .get(..36)?
+        .iter()
+        .enumerate()
+        .map(|(slot, raw)| {
+            if source.physical.is_some_and(|(origin, _)| origin == slot)
+                || device_slot == Some(slot as u32)
+            {
+                // A present but empty byte image is neither an empty destination
+                // nor a merge match. These two participants have separate writes.
+                Some(Vec::new())
+            } else {
+                (!raw.is_empty()).then(|| raw.clone())
+            }
+        })
+        .collect();
+    if limit == 0 {
+        return None;
+    }
+    let result = match player_storage::plan_up_to(&inventory, &result, limit) {
+        Some((mut edits, 1)) if edits.len() == 1 => edits.pop(),
+        Some(_) => return None,
+        None => None,
+    };
+    Some(Some(StackedRemainder {
+        original_slot: original.with_count(original.count.checked_sub(1)?)?,
+        result,
+    }))
 }
 
 fn container_menu_edits<'a>(
@@ -2045,6 +2175,7 @@ fn container_menu_edits<'a>(
     source: ContainerSource<'a>,
     replacement: &'a [u8],
     device: Option<SlotEdit<'a>>,
+    stacked: Option<&'a StackedRemainder>,
 ) -> Option<(Vec<SlotEdit<'a>>, &'a [u8])> {
     let selected = usize::from(snapshot.selected);
     if source.cursor != snapshot.cursor.as_slice() {
@@ -2055,6 +2186,18 @@ fn container_menu_edits<'a>(
         expected: snapshot.slots.get(selected)?,
         replacement: snapshot.slots.get(selected)?,
     }];
+    let mut set = |i: usize, before: &'a [u8], after: &'a [u8]| {
+        let edit = SlotEdit {
+            slot: i as u32,
+            expected: before,
+            replacement: after,
+        };
+        if i == selected {
+            slots[0] = edit;
+        } else {
+            slots.push(edit);
+        }
+    };
     let cursor_after = if let Some((index, raw)) = source.physical {
         let saved = snapshot.slots.get(index)?;
         if raw != saved.as_slice() {
@@ -2090,19 +2233,11 @@ fn container_menu_edits<'a>(
                 (remaining, None, replacement)
             }
         } else {
-            (replacement, None, source.cursor)
-        };
-        let mut set = |i: usize, before: &'a [u8], after: &'a [u8]| {
-            let edit = SlotEdit {
-                slot: i as u32,
-                expected: before,
-                replacement: after,
-            };
-            if i == selected {
-                slots[0] = edit;
-            } else {
-                slots.push(edit);
-            }
+            (
+                stacked.map_or(replacement, |plan| plan.original_slot.as_slice()),
+                None,
+                source.cursor,
+            )
         };
         set(index, saved, source_after);
         if let Some(dest) = output {
@@ -2110,8 +2245,11 @@ fn container_menu_edits<'a>(
         }
         cursor
     } else {
-        replacement
+        stacked.map_or(replacement, |plan| plan.original_slot.as_slice())
     };
+    if let Some(output) = stacked.and_then(|plan| plan.result.as_ref()) {
+        set(output.slot as usize, &output.before, &output.after);
+    }
     if let Some(device) = device {
         if source
             .physical
