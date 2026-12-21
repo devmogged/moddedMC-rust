@@ -3,6 +3,7 @@ mod abyssal_water_bolt;
 mod abyssal_waves;
 mod abyssmarine;
 mod actor_catalog;
+mod amber_monolith;
 mod ambersol;
 mod aquatic_goals;
 mod aquatic_life;
@@ -338,6 +339,7 @@ impl Mod for AlexsCaves {
         mine_guardian::register(registry)?;
         vessels::register(registry)?;
         volcanic_core::register(registry)?;
+        amber_monolith::register(registry)?;
         submarine::register(registry)?;
         submarine_assembly::register(registry)?;
         radiation::register(registry)?;
