@@ -279,7 +279,7 @@ impl moddedmc_api::stack_interactions::Interaction for QuickStash {
         if !secondary {
             return None;
         }
-        let shell = crate::inventory::decode_stack(stack)?;
+        let mut shell = crate::inventory::decode_stack(stack)?;
         let storage = STORAGE.iter().find(|s| {
             s.family == Family::Shulker && Some(s.id) == crate::filters::item_id(&shell)
         })?;
@@ -332,7 +332,19 @@ impl moddedmc_api::stack_interactions::Interaction for QuickStash {
             offer.insert("count".into(), Value::Int(remaining));
             fastnbt::to_bytes(&offer).ok()?
         };
-        let packed = attach(storage, stack, &inventory.encode()?)?;
+        // The host's attach operation only accepts a bare stack. Reattach
+        // precisely the validated body we just edited, leaving all other item
+        // components from the original physical Shulker intact.
+        if let Some(Value::Compound(components)) = shell.get_mut("components")
+            && let Some(Value::Compound(custom)) = components.get_mut("minecraft:custom_data")
+        {
+            custom.remove("pumpkin:portable_block_entity");
+        }
+        let packed = attach(
+            storage,
+            &fastnbt::to_bytes(&shell).ok()?,
+            &inventory.encode()?,
+        )?;
         Some(moddedmc_api::stack_interactions::Change {
             stack: packed,
             other: rest,
