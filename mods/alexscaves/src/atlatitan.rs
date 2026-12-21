@@ -277,7 +277,7 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(gait[0], 0.0);
         assert!(gait.iter().any(|speed| *speed > 0.95));
-        assert!(gait.iter().any(|speed| *speed == 0.0));
+        assert!(gait.contains(&0.0));
         assert_eq!(cycle.advance(100, false), 0.0);
     }
 }
