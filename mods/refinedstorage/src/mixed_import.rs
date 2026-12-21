@@ -8,10 +8,11 @@ use moddedmc_api::{
 
 use crate::{
     Runtime, Stack,
+    item_exchange::ExternalSlots,
     mixed_export::native_stack,
     regulator,
     storage_policy::Target,
-    transfer::{self, Endpoint, External, Live, Port, Provider},
+    transfer::{self, Endpoint, Live, MachineProvider, Port, Provider},
 };
 
 const ACTOR: &str =
@@ -21,37 +22,61 @@ pub(crate) fn import(
     api: Runtime,
     io: &mut Live<'_>,
     source: Endpoint,
-    external: &[(Endpoint, External)],
-    digital: &[Target],
+    destinations: &[MachineProvider<'_>],
     port: &Port,
 ) -> Option<(Stack, u32)> {
     let world = io.world;
     let container = api.containers.at(world, source.pos, source.face)?;
     let slots = container.slots().filter(|&count| count <= 256)?;
-    let destinations = transfer::providers(external, digital, true);
+    let native = if destinations.iter().any(|target| target.link.is_some()) {
+        ExternalSlots::open_readonly(api, world, source)
+    } else {
+        None
+    };
     for slot in 0..slots {
         let Some((item, quota)) = slot_offer(io, source, &container, port, slot) else {
             continue;
         };
         let mut moved = 0;
-        for destination in &destinations {
+        let mut local = 0;
+        for destination in destinations {
             let remaining = quota - moved;
             if remaining == 0 {
                 break;
             }
-            moved += match destination {
-                Provider::Physical(target, policy) if policy.can_insert && policy.allows(&item) => {
+            let accepted = match (&destination.provider, destination.link) {
+                (Provider::Digital(target), Some(link)) => native
+                    .as_ref()
+                    .and_then(|native| {
+                        native.move_outbound(
+                            api,
+                            (link, target),
+                            slot,
+                            (&item, remaining),
+                            true,
+                            ACTOR,
+                        )
+                    })
+                    .unwrap_or(0),
+                (Provider::Physical(target, policy), _)
+                    if policy.can_insert && policy.allows(&item) =>
+                {
                     transfer::move_to(io, source, slot, *target, &item, remaining)
                 }
-                Provider::Digital(target) => into_disk(
+                (Provider::Digital(target), None) => into_disk(
                     api, io.world, &container, source, slot, &item, remaining, target,
                 )
                 .unwrap_or(0),
                 _ => 0,
             };
+            moved += accepted;
+            if destination.link.is_none() {
+                local += accepted;
+            }
         }
         if moved > 0 {
-            return Some((item, moved));
+            // Local processing jobs cannot claim credit published in another world.
+            return Some((item, local));
         }
     }
     None

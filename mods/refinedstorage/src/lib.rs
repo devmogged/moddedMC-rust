@@ -6654,6 +6654,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         return;
     }
     let mut networks = Vec::<Network>::new();
+    let mut outbound = HashMap::new();
     for (site, block_state) in sites.into_iter().zip(states) {
         if block_state == content::UNLOADED_STATE {
             continue;
@@ -6864,6 +6865,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             destructor::work(api, world, site, face, net, config);
             // The broken block may have been part of a cached network.
             networks.clear();
+            outbound.clear();
             continue;
         }
         let Some(mut policy) = policy else {
@@ -6878,6 +6880,10 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         else {
             continue;
         };
+        let distant = outbound
+            .entry(net.controller)
+            .or_insert_with(|| bridge::outbound_targets(api, world, net));
+        let linked = distant.as_deref().unwrap_or_default();
         let mut io = transfer::Live {
             containers: api.containers,
             transactions: api.transfers,
@@ -6890,23 +6896,26 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             });
             let moved = match (claimed, waiting) {
                 (Some(settled), _) => settled,
-                (None, None) if digital.is_empty() => {
+                (None, None) if digital.is_empty() && linked.is_empty() => {
                     transfer::route_configured(&mut io, attached, &external, &policy, None) > 0
                 }
                 (None, None) => {
-                    mixed_import::import(api, &mut io, attached, &external, &digital, &policy)
-                        .is_some()
+                    let targets = transfer::machine_providers(&external, &digital, linked, true);
+                    mixed_import::import(api, &mut io, attached, &targets, &policy).is_some()
                 }
                 (None, Some(mut waiting)) if external.is_empty() => {
-                    if let Some((item, amount)) =
-                        mixed_import::import(api, &mut io, attached, &external, &digital, &policy)
+                    let targets = transfer::machine_providers(&external, &digital, linked, true);
+                    if let Some((item, local)) =
+                        mixed_import::import(api, &mut io, attached, &targets, &policy)
                     {
-                        waiting.notify(
-                            &autocrafting::Resource::Item(item),
-                            u64::from(amount),
-                            |task, item, left| task.after_insert(item, left),
-                        );
-                        waiting.save(world);
+                        if local > 0 {
+                            waiting.notify(
+                                &autocrafting::Resource::Item(item),
+                                u64::from(local),
+                                |task, item, left| task.after_insert(item, left),
+                            );
+                            waiting.save(world);
+                        }
                         true
                     } else {
                         false
@@ -6935,11 +6944,11 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 ^ site.y as u64;
             let fuzzy = policy.fuzzy;
             let missing = |filter: &Stack, amount| {
-                if network_amount(api, world, net, filter, fuzzy) == Some(0) {
+                if distant.is_some() && network_amount(api, world, net, filter, fuzzy) == Some(0) {
                     request::ensure(api, world, site, net, filter, amount);
                 }
             };
-            if digital.is_empty() {
+            if digital.is_empty() && linked.is_empty() {
                 transfer::export_with_missing(
                     &mut io,
                     &external,
@@ -6949,10 +6958,11 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                     missing,
                 );
             } else {
+                let sources = transfer::machine_providers(&external, &digital, linked, false);
                 mixed_export::export(
                     api,
                     &mut io,
-                    &external,
+                    &sources,
                     &digital,
                     attached,
                     &mut policy,

@@ -1,9 +1,11 @@
 //! Export digital and physical network stock in extraction priority order.
 //! Every digital debit and physical destination slot settle in one host journal.
 use crate::{
-    Runtime, Stack, mixed_fluid, regulator,
+    Runtime, Stack,
+    item_exchange::ExternalSlots,
+    mixed_fluid, regulator,
     storage_policy::{Access, Target},
-    transfer::{self, Endpoint, External, Live, Port, Provider, Slots, Upgrade},
+    transfer::{self, Endpoint, Live, MachineProvider, Port, Provider, Slots, Upgrade},
 };
 use moddedmc_api::{
     content::{UNLOADED_STATE, World},
@@ -112,7 +114,7 @@ struct Outcome {
 struct Route<'a, 'w> {
     api: Runtime,
     target: Endpoint,
-    sources: Vec<Provider<'a>>,
+    sources: &'a [MachineProvider<'a>],
     io: &'a mut Live<'w>,
 }
 
@@ -123,8 +125,8 @@ impl Route<'_, '_> {
             selected: None,
             complete: true,
         };
-        for source in &self.sources {
-            let candidates: Vec<(u32, Stack)> = match source {
+        for source in self.sources {
+            let candidates: Vec<(u32, Stack)> = match &source.provider {
                 Provider::Physical(endpoint, policy) => {
                     if !policy.can_extract || endpoint.pos == self.target.pos {
                         continue;
@@ -145,18 +147,17 @@ impl Route<'_, '_> {
                         .collect()
                 }
                 Provider::Digital(target) => {
-                    if target.policy.access == Access::Insert || !target.active(self.io.world) {
-                        continue;
-                    }
-                    let Some(records) = target.records(self.io.world) else {
+                    let records = if let Some(link) = source.link {
+                        link.observe(|world| digital_candidates(world, target))
+                            .flatten()
+                    } else {
+                        digital_candidates(self.io.world, target)
+                    };
+                    let Some(records) = records else {
                         outcome.complete = false;
                         continue;
                     };
                     records
-                        .into_iter()
-                        .filter(|record| record.count > 0)
-                        .map(|record| (0, record.sample))
-                        .collect()
                 }
             };
             for (slot, item) in candidates {
@@ -189,8 +190,8 @@ impl Route<'_, '_> {
                         );
                     }
                 }
-                let moved = match source {
-                    Provider::Physical(endpoint, _) => transfer::move_to(
+                let moved = match (&source.provider, source.link) {
+                    (Provider::Physical(endpoint, _), _) => transfer::move_to(
                         self.io,
                         *endpoint,
                         slot,
@@ -198,7 +199,10 @@ impl Route<'_, '_> {
                         &item,
                         remaining.min(item.count),
                     ),
-                    Provider::Digital(target) => digital_to_physical(
+                    (Provider::Digital(target), Some(link)) => {
+                        self.export_outbound((link, target), &item, remaining)
+                    }
+                    (Provider::Digital(target), None) => digital_to_physical(
                         self.api,
                         self.io.world,
                         target,
@@ -220,13 +224,52 @@ impl Route<'_, '_> {
         }
         outcome
     }
+
+    fn export_outbound(
+        &self,
+        source: (crate::bridge::Outbound, &Target),
+        item: &Stack,
+        amount: u32,
+    ) -> u32 {
+        if amount == 0 {
+            return 0;
+        }
+        let Some(target) = ExternalSlots::open_readonly(self.api, self.io.world, self.target)
+        else {
+            return 0;
+        };
+        let mut moved = 0;
+        for slot in 0..target.size {
+            moved += target
+                .move_outbound(self.api, source, slot, (item, amount - moved), false, ACTOR)
+                .unwrap_or(0);
+            if moved == amount {
+                break;
+            }
+        }
+        moved
+    }
+}
+
+fn digital_candidates(world: World<'_>, target: &Target) -> Option<Vec<(u32, Stack)>> {
+    if target.policy.access == Access::Insert || !target.active(world) {
+        return Some(Vec::new());
+    }
+    Some(
+        target
+            .records(world)?
+            .into_iter()
+            .filter(|record| record.count > 0)
+            .map(|record| (0, record.sample))
+            .collect(),
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn export(
     api: Runtime,
     io: &mut Live<'_>,
-    external: &[(Endpoint, External)],
+    sources: &[MachineProvider<'_>],
     digital: &[Target],
     target: Endpoint,
     port: &mut Port,
@@ -237,7 +280,6 @@ pub fn export(
     if !accepts_items && port.allowlist && port.fluid_filters.iter().all(Option::is_none) {
         return false;
     }
-    let sources = transfer::providers(external, digital, false);
     let mut route = Route {
         api,
         target,

@@ -705,6 +705,36 @@ pub(crate) fn providers<'a>(
     providers
 }
 
+/// Paid local and outbound providers share their normal priority order.
+pub(crate) struct MachineProvider<'a> {
+    pub provider: Provider<'a>,
+    pub link: Option<crate::bridge::Outbound>,
+}
+
+pub(crate) fn machine_providers<'a>(
+    external: &'a [(Endpoint, External)],
+    digital: &'a [crate::storage_policy::Target],
+    outbound: &'a [crate::bridge::OutboundTarget],
+    insert: bool,
+) -> Vec<MachineProvider<'a>> {
+    let mut sources = providers(external, digital, insert)
+        .into_iter()
+        .map(|provider| MachineProvider {
+            provider,
+            link: None,
+        })
+        .chain(outbound.iter().map(|target| MachineProvider {
+            provider: Provider::Digital(&target.target),
+            link: Some(target.link),
+        }))
+        .collect::<Vec<_>>();
+    if !outbound.is_empty() {
+        // Stable ties preserve the normal same-kind order.
+        sources.sort_by_key(|source| source.provider.order(insert));
+    }
+    sources
+}
+
 pub trait Slots {
     fn size(&mut self, endpoint: Endpoint) -> Option<u32>;
     fn stack(&mut self, endpoint: Endpoint, slot: u32) -> Option<Vec<u8>>;

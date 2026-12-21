@@ -169,6 +169,51 @@ impl<'w> ExternalSlots<'w> {
         Self::readable(api, world, endpoint)?;
         Self::open(api, world, endpoint)
     }
+    /// Pair the actual sided native slot with a validated remote cell. Never
+    /// withdraw first and try to compensate if the receiving world changed.
+    pub fn move_outbound(
+        &self,
+        api: Runtime,
+        remote: (crate::bridge::Outbound, &crate::storage_policy::Target),
+        slot: u32,
+        (item, amount): (&Stack, u32),
+        into_network: bool,
+        actor: &str,
+    ) -> Option<u32> {
+        let (link, target) = remote;
+        if self.world.entity_snapshot(self.endpoint.pos).is_some() {
+            return None; // Registered neighbors require their own cross-world plan.
+        }
+        let (_, capacity, slot_edit) = self.plan(
+            slot,
+            &External::default(),
+            item,
+            amount,
+            !into_network,
+            false,
+        )?;
+        let transfer = containers::require_linked_item_transfer().ok()?;
+        link.with_target(api, self.world, target.site, |world| {
+            let (before, replacement, change) =
+                target.prepare_move_as(world, item, capacity, into_network, Some(actor))?;
+            if change.accepted > capacity || (!into_network && change.stored != change.accepted) {
+                return None;
+            }
+            let disk = containers::LinkedItemEnd::Content(Participant {
+                position: target.site,
+                expected: &before,
+                replacement: &replacement,
+            });
+            let moved = native_stack(item, change.accepted)?;
+            let settled = if into_network {
+                transfer.compare(self.world, slot_edit.storage(), world, disk, &moved)
+            } else {
+                transfer.compare(world, disk, self.world, slot_edit.storage(), &moved)
+            };
+            settled.then_some(change.accepted)
+        })
+    }
+
     pub fn sample(&self, slot: u32) -> Option<Option<Stack>> {
         match self.container.stack(slot) {
             Some(raw) => Stack::parse(&raw).map(Some),
