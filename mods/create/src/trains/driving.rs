@@ -1255,6 +1255,7 @@ impl TrainRuntime {
             let Some(shown) = self.shown.get_mut(&train.id) else {
                 continue;
             };
+            let mut crew_changed = false;
             let mut used = false;
             let mut door_toggles = Vec::new();
             for (index, (carriage, display)) in train.carriages.iter_mut().zip(shown).enumerate() {
@@ -1266,6 +1267,7 @@ impl TrainRuntime {
                         used |= carriage.board_occupied_slot(world, local, player, true);
                     }
                 }
+                crew_changed |= carriage.refresh_conductors(world);
                 cab_uses.extend(
                     cabs.into_iter()
                         .map(|(local, player)| (train.id, index, local, player)),
@@ -1278,6 +1280,8 @@ impl TrainRuntime {
             }
             if used {
                 changed_blocks.push(train.id);
+            }
+            if used || crew_changed {
                 dirty.push(train.id);
             }
         }
