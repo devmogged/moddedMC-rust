@@ -39,6 +39,7 @@ pub struct PlayerCellSettlement(&'static abi::MultiEntityCasV4);
 #[derive(Clone, Copy)]
 pub struct MenuCellSettlement(
     unsafe extern "C" fn(abi::WorldRef, abi::EntityRef, *const abi::MenuCellEdit) -> bool,
+    bool,
 );
 
 #[derive(Clone, Copy)]
@@ -134,7 +135,7 @@ impl CellOutput {
 pub fn require_menu() -> Result<MenuCellSettlement, InterfaceUnavailable> {
     // SAFETY: v5 appends the registered menu settlement operation.
     unsafe { require_interface::<abi::MultiEntityCasV5>(abi::MULTI_ENTITY_CAS, 5) }
-        .map(|table| MenuCellSettlement(table.compare_menu))
+        .map(|table| MenuCellSettlement(table.compare_menu, false))
 }
 
 /// Require the distinct v8 capability before replacing legacy result slots with actual
@@ -144,7 +145,17 @@ pub fn require_menu() -> Result<MenuCellSettlement, InterfaceUnavailable> {
 pub fn require_catalogue_menu() -> Result<MenuCellSettlement, InterfaceUnavailable> {
     // SAFETY: v8 appends the named catalogue entry; older tables are never reinterpreted.
     unsafe { require_interface::<abi::MultiEntityCasV8>(abi::MULTI_ENTITY_CAS, 8) }
-        .map(|table| MenuCellSettlement(table.compare_catalogue_menu))
+        .map(|table| MenuCellSettlement(table.compare_catalogue_menu, false))
+}
+
+/// Atomically settle one paid typed catalogue gesture whose transformed item cannot fit.
+/// Supply exactly one serialized count-one drop, no archive, and either the menu owner's
+/// loaded cell preimages or no cells for storage owned by the player's exact held stack.
+/// A refusal spends nothing; never spawn an item separately or retry via an older path.
+pub fn require_catalogue_overflow() -> Result<MenuCellSettlement, InterfaceUnavailable> {
+    // SAFETY: the version check guarantees the complete appended overflow entrypoint.
+    unsafe { require_interface::<abi::MultiEntityCasV9>(abi::MULTI_ENTITY_CAS, 9) }
+        .map(|table| MenuCellSettlement(table.compare_catalogue_overflow, true))
 }
 
 pub struct MenuEdit<'a> {
@@ -170,11 +181,18 @@ impl MenuCellSettlement {
         if edit.selected > 8
             || !(1..=41).contains(&edit.slots.len())
             || edit.drops.len() > abi::MAX_MENU_CELL_DROPS
+            || (self.1
+                && (edit.slots.len() > 37 || edit.archive.is_some() || edit.drops.len() != 1))
         {
             return false;
         }
-        let Some(cells) = encode_participants(edit.cells) else {
-            return false;
+        let cells = if self.1 && edit.cells.is_empty() {
+            Vec::new()
+        } else {
+            let Some(cells) = encode_participants(edit.cells) else {
+                return false;
+            };
+            cells
         };
         let slots = encode_slots(edit.slots);
         let archive = edit.archive.map(crate::block_output::raw_archive);

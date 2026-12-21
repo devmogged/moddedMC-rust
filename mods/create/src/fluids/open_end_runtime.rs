@@ -345,6 +345,7 @@ pub struct OpenEnd {
     before: TankInventory,
     change: Change,
     pulling: bool,
+    drew_world_water: bool,
     effect: Option<OutletEffect>,
 }
 
@@ -391,12 +392,14 @@ impl OpenEnd {
     ) -> Option<(Self, TankInventory)> {
         let before = read_buffer(world, face)?;
         let mut available = before.clone();
-        let change = if before.amount() == 0 {
+        let (change, drew_world_water) = if before.amount() == 0 {
             let (fluid, change) = source_plan(world, face, cell)?;
             available.fill(&fluid, false);
-            change
+            let drew_world_water = fluid.id == "minecraft:water"
+                && !specials().is_some_and(|states| states.contains_key(&cell.state));
+            (change, drew_world_water)
         } else {
-            Change::Keep
+            (Change::Keep, false)
         };
         Some((
             Self {
@@ -405,6 +408,7 @@ impl OpenEnd {
                 before,
                 change,
                 pulling: true,
+                drew_world_water,
                 effect: None,
             },
             available,
@@ -442,6 +446,7 @@ impl OpenEnd {
                 before,
                 change,
                 pulling: false,
+                drew_world_water: false,
                 effect,
             },
             available,
@@ -470,6 +475,9 @@ impl OpenEnd {
             Change::Keep
         };
         if apply(world, self.face, self.expected, change) {
+            if self.drew_world_water {
+                crate::advancements::award_machine(world, self.face.pos, "create:water_supply");
+            }
             return true;
         }
         write_buffer(world, self.face, &self.before);

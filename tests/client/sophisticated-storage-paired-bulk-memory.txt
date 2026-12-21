@@ -29,6 +29,17 @@ cmd execute if data block 7 151 8 {"sophisticatedstorage:memorySlots":{"0":"mine
 expect Test passed
 cmd execute if data block 8 151 8 {"sophisticatedstorage:memorySlots":{"0":"minecraft:iron_ingot"}}
 expect Test passed
+# Ordinary and repeated left select never erase the already selected Primary.
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+cmd execute if data block 8 151 8 {"sophisticatedstorage:memorySlots":{"0":"minecraft:iron_ingot"}}
+expect ^Test passed$
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+cmd execute unless data block 8 151 8 "sophisticatedstorage:memorySlots"."0" if data block 7 151 8 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}}
+expect ^Test passed$
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+cmd execute unless data block 8 151 8 "sophisticatedstorage:memorySlots"."0"
+expect ^Test passed$
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
 client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
 cmd execute if data block 7 151 8 {"sophisticatedstorage:memorySlots":{"0":{components:{"minecraft:custom_data":{memory:"left"}}}}}
 expect Test passed
@@ -59,6 +70,56 @@ cmd execute if data block 7 151 8 Items[{Slot:0b,id:"minecraft:diamond",count:3,
 expect Test passed
 cmd execute if data block 8 151 8 Items[{Slot:0b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{memory:"right"}}}]
 expect Test passed
+client close_screen
+# Pay a Compression upgrade. Its zero-stock rungs have filters, not withdrawable items.
+cmd setblock 12 151 8 sophisticatedstorage:copper_barrel[facing=north]
+cmd data merge block 12 151 8 {Items:[{Slot:2b,id:"minecraft:ice",count:1}]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={MemoryShelf:203}]
+client camera {"pos":[12.5,151,5.5],"yaw":0,"pitch":20}
+client look_at {"pos":[12.5,151.5,8.01]}
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+cmd execute if data block 12 151 8 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{MemoryShelf:203}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client read_screen {"tooltip_slot":51}
+client assert_result {"pointer":"/slots/51/tooltip/0","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client-step 12 slot_click {"slot":51,"button":0,"mode":"pickup"}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:blue_ice"}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+cmd execute if data block 12 151 8 {"sophisticatedstorage:memorySlots":{"0":"minecraft:blue_ice","1":"minecraft:packed_ice","2":"minecraft:ice"}} if data block 12 151 8 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 12 151 8 Items[{Slot:0b}]
+expect ^Test passed$
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 slot_click {"slot":1,"button":1,"mode":"pickup"}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+cmd execute if data block 12 151 8 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:blue_ice",count:1},"2":{id:"minecraft:ice",count:1}}} unless data block 12 151 8 "sophisticatedstorage:memorySlots"."1"
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if data block 12 151 8 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:blue_ice",count:1},"2":{id:"minecraft:ice",count:1}}} if data block 12 151 8 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 12 151 8 Items[{Slot:0b}]
+expect ^Test passed$
+client camera {"pos":[12.5,151,5.5],"yaw":0,"pitch":20}
+client look_at {"pos":[12.5,151.5,8.01]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:ice",count:1}] unless data entity TestClient Inventory[{id:"minecraft:blue_ice"}] unless data block 12 151 8 Items[0] if data block 12 151 8 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{MemoryShelf:203}}}]
+expect ^Test passed$
+client close_screen
 client assert_no_render_errors
 client disconnect
 stop

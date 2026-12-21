@@ -681,7 +681,7 @@ pub(crate) fn remove_shulker_member(
     cell: &EntitySnapshot,
     storage: &Storage,
 ) -> moddedmc_api::block_output::BreakDecision {
-    use moddedmc_api::block_output::{self, BreakDecision, CellEdit};
+    use moddedmc_api::block_output::BreakDecision;
 
     if !event.allowed || cell.state != event.state {
         return BreakDecision::Denied;
@@ -694,17 +694,115 @@ pub(crate) fn remove_shulker_member(
     if mode != 1 && !event.drop_block {
         return BreakDecision::Pass;
     }
-    let Ok(shell): Result<Compound, _> = fastnbt::from_bytes(&cell.nbt) else {
-        return BreakDecision::Pass;
-    };
-    if is_pair_primary(&shell) || belongs_to_pair(&shell) || !body_is_empty(&shell) {
-        return BreakDecision::Pass;
-    }
-    let Some(mut bank) = SharedBank::read(event.world, event.position, storage, &shell) else {
+    let Some(bank) = shulker_pickup_bank(event.world, event.position, cell, storage) else {
         // Older orphaned shells remain removable without making a second bank.
         return BreakDecision::Pass;
     };
-    let mut settle = || {
+    if mode != 1 && block_drops_enabled(event.world) == Some(false) {
+        return settle_shulker_drops(event.world, event.position, cell, &[], None);
+    }
+    let Some(drop) = crate::shulkers::portable(storage, &cell.nbt, cell.state) else {
+        return BreakDecision::Denied;
+    };
+    settle_shulker_drops(event.world, event.position, cell, &[&drop], Some(bank))
+}
+
+pub(crate) fn destroy_shulker_member(
+    event: &moddedmc_api::block_output::NonPlayerBreak<'_>,
+    cell: &EntitySnapshot,
+    storage: &Storage,
+) -> moddedmc_api::block_output::BreakDecision {
+    use moddedmc_api::block_output::BreakDecision;
+    let Some(bank) = shulker_pickup_bank(event.world, event.position, cell, storage) else {
+        return BreakDecision::Pass;
+    };
+    // The event's drop flag represents the native break flags. The world
+    // gamerule independently disables block drops, as in native split output.
+    let rule = block_drops_enabled(event.world);
+    if !event.drop_items || rule == Some(false) {
+        return settle_shulker_drops(event.world, event.position, cell, &[], None);
+    }
+    if rule.is_none() {
+        return BreakDecision::Pass;
+    }
+    // This is the actual rolled and decorated loot, not a synthetic shell.
+    // Settle even an empty result rather than letting vanilla roll again.
+    let Some(rolled) = event.drops_at(event.position, cell.state) else {
+        return BreakDecision::Denied;
+    };
+    let mut paid = false;
+    for raw in &rolled {
+        let member = || {
+            let stack = decode_stack(raw)?;
+            if filters::item_id(&stack)? != storage.id {
+                return None;
+            }
+            let components = filters::compound(&stack, "components")?;
+            let custom = filters::compound(components, "minecraft:custom_data")?;
+            let payload = filters::compound(custom, PORTABLE)?;
+            let mark = Mark::read(payload)?;
+            if mark.group != bank.id || mark.member != bank.member {
+                return None;
+            }
+            count(&stack)
+        };
+        if let Some(rolled_count) = member() {
+            if paid || rolled_count != 1 {
+                return BreakDecision::Denied;
+            }
+            paid = true;
+        }
+    }
+    let drops: Vec<_> = rolled.iter().map(Vec::as_slice).collect();
+    settle_shulker_drops(
+        event.world,
+        event.position,
+        cell,
+        &drops,
+        paid.then_some(bank),
+    )
+}
+
+fn block_drops_enabled(world: World<'_>) -> Option<bool> {
+    mobs::require()
+        .ok()?
+        .boolean_gamerule(world, "minecraft:block_drops")
+}
+
+fn shulker_pickup_bank(
+    world: World<'_>,
+    position: Pos,
+    cell: &EntitySnapshot,
+    storage: &Storage,
+) -> Option<SharedBank> {
+    let shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
+    if is_pair_primary(&shell) || belongs_to_pair(&shell) || !body_is_empty(&shell) {
+        return None;
+    }
+    SharedBank::read(world, position, storage, &shell)
+}
+
+fn settle_shulker_drops(
+    world: World<'_>,
+    position: Pos,
+    cell: &EntitySnapshot,
+    drops: &[&[u8]],
+    bank: Option<SharedBank>,
+) -> moddedmc_api::block_output::BreakDecision {
+    use moddedmc_api::block_output::{self, BreakDecision, CellEdit};
+    let settle = || {
+        let removal = CellEdit {
+            position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+            expected: Some(&cell.nbt),
+            replacement_state: API.get()?.content.state("minecraft:air")?,
+            replacement: None,
+        };
+        let output = block_output::require().ok()?;
+        let Some(mut bank) = bank else {
+            return output.break_drops(world, removal, drops).then_some(());
+        };
         let ep = bank
             .archive
             .banks
@@ -716,21 +814,11 @@ pub(crate) fn remove_shulker_member(
         }
         ep.carried = true;
         let after = bank.archive.encode()?;
-        let drop = crate::shulkers::portable(storage, &cell.nbt, cell.state)?;
-        let removal = CellEdit {
-            position: event.position,
-            state: cell.state,
-            incarnation: cell.incarnation,
-            expected: Some(&cell.nbt),
-            replacement_state: API.get()?.content.state("minecraft:air")?,
-            replacement: None,
-        };
-        block_output::require()
-            .ok()?
+        output
             .break_drops_archive(
-                event.world,
+                world,
                 removal,
-                &[&drop],
+                drops,
                 OutputArchive {
                     key: *KEY.get()?,
                     expected: Some(&bank.before),

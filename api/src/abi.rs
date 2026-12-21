@@ -6914,7 +6914,21 @@ pub struct MultiEntityCasV8 {
         unsafe extern "C" fn(WorldRef, EntityRef, *const MenuCellEdit) -> bool,
 }
 
+/// Adds one atomic ground overflow for an actual paid catalogue gesture.
+#[repr(C)]
+pub struct MultiEntityCasV9 {
+    pub base: MultiEntityCasV8,
+    pub compare_catalogue_overflow:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const MenuCellEdit) -> bool,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(MultiEntityCasV9, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV9, compare_catalogue_overflow)
+            == size_of::<MultiEntityCasV8>()
+    );
+    assert!(size_of::<MultiEntityCasV9>() == size_of::<MultiEntityCasV8>() + size_of::<usize>());
     assert!(std::mem::offset_of!(MultiEntityCasV8, base) == 0);
     assert!(
         std::mem::offset_of!(MultiEntityCasV8, compare_catalogue_menu)

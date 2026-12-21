@@ -1,0 +1,30 @@
+{
+  "parent": "create:water_supply",
+  "criteria": {
+    "0": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "color": "#DBA213",
+      "translate": "advancement.create.hose_pulley.desc",
+      "fallback": "Lower a Hose Pulley and watch it drain or fill a body of fluid"
+    },
+    "icon": {
+      "count": 1,
+      "id": "create:hose_pulley"
+    },
+    "title": {
+      "translate": "advancement.create.hose_pulley",
+      "fallback": "Industrial Spillage"
+    }
+  },
+  "requirements": [
+    [
+      "0"
+    ]
+  ],
+  "sends_telemetry_event": true
+}
