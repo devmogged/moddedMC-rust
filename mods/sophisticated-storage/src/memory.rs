@@ -1073,6 +1073,7 @@ mod personal_preset_tests {
         let template = sophisticated_template_data::Template {
             memory: None,
             no_sort: Some(vec![2]),
+            item_display: None,
         };
         let preset = PersonalPreset {
             no_sort: vec![2],
