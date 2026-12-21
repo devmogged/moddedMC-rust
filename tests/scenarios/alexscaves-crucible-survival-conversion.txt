@@ -1,0 +1,123 @@
+# Earn the bound 2.0.2 Treat at zero food, then use a paid tossed stack.
+# The test never writes the bowl contents or the Treat's biome.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 16 -16 47 15
+await-cmd 45 ^Test passed$ && execute if loaded 20 150 0
+cmd fill 17 149 -5 28 149 5 minecraft:smooth_stone
+cmd fill 17 150 -5 28 157 5 minecraft:air
+cmd fillbiome 16 144 -8 31 156 7 minecraft:plains
+cmd fillbiome 28 148 4 28 148 4 minecraft:river
+cmd setblock 19 149 0 minecraft:bedrock
+cmd setblock 21 149 0 minecraft:chest
+cmd item replace block 21 149 0 container.0 with minecraft:gold_ingot 3
+cmd setblock 20 150 0 alexscaves:conversion_crucible
+cmd fill 33 149 0 42 149 9 minecraft:smooth_stone
+cmd fill 33 150 0 42 157 9 minecraft:air
+cmd fillbiome 32 144 0 47 159 15 alexscaves:candy_cavity
+botstart mason
+await 25 \[bot\] joined as mason
+bot physics manual
+cmd gamemode survival mason
+cmd tp mason 36.5 150 4.5 0 0
+await 10 \[bot\] teleported
+await-cmd 10 ^Test passed$ && execute at mason if biome ~ ~ ~ alexscaves:candy_cavity
+cmd effect give mason minecraft:hunger 30 255 true
+await-cmd 35 entity data: 0$ && data get entity mason foodLevel
+cmd effect clear mason minecraft:hunger
+cmd item replace entity mason weapon.mainhand with alexscaves:biome_treat
+await 10 Replaced a slot on mason with
+bot use-item main
+await-cmd 12 alexscaves:candy_cavity && data get entity mason Inventory[{Slot:0b}].components."minecraft:custom_data".CaveBiome
+cmd tp mason 20.5 151.1 0.5 0 90
+await 10 \[bot\] teleported
+bot look 0 90
+bot drop-item
+await-cmd 12 paid$ && execute unless data entity mason SelectedItem.id run say paid
+await-cmd 8 block data: 1$ && data get block 20 150 0 FilledLevel
+await-cmd 8 alexscaves:candy_cavity && data get block 20 150 0 ConvertingToBiome
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:biome_treat",components:{"minecraft:custom_data":{CaveBiome:"alexscaves:candy_cavity"}}}}]
+# Sneaking/foreign items and a requested stack on the real hand take
+# separate paths. Keep the control river quart in this very same section.
+cmd tp mason 20.5 150 2.5 180 29
+await 10 \[bot\] teleported
+bot look 180 29
+cmd item replace entity mason weapon.mainhand with minecraft:gold_ingot 3
+bot use 20 150 0 up
+await-cmd 8 block data: 1$ && data get block 20 150 0 FilledLevel
+await-cmd 8 Found 3 matching item && clear mason minecraft:gold_ingot 0
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity mason weapon.mainhand with alexscaves:block_of_frosted_chocolate 2
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity mason weapon.mainhand with alexscaves:block_of_chocolate 2
+bot use 20 150 0 up
+await-cmd 8 block data: 2$ && data get block 20 150 0 FilledLevel
+await-cmd 8 entity data: 1$ && data get entity mason Inventory[{Slot:0b}].count
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity mason weapon.mainhand with alexscaves:block_of_frosted_chocolate 2
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity mason weapon.mainhand with alexscaves:block_of_chocolate 2
+bot use 20 150 0 up
+await-cmd 8 block data: 3$ && data get block 20 150 0 FilledLevel
+await-cmd 8 entity data: 1$ && data get entity mason Inventory[{Slot:0b}].count
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity mason weapon.mainhand with alexscaves:block_of_frosted_chocolate 2
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity mason weapon.mainhand with alexscaves:block_of_chocolate 2
+bot use 20 150 0 up
+await-cmd 8 block data: 4$ && data get block 20 150 0 FilledLevel
+await-cmd 8 entity data: 1$ && data get entity mason Inventory[{Slot:0b}].count
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity mason weapon.mainhand with alexscaves:block_of_frosted_chocolate 2
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity mason weapon.mainhand with alexscaves:block_of_chocolate 2
+bot use 20 150 0 up
+await-cmd 8 block data: 5$ && data get block 20 150 0 FilledLevel
+await-cmd 8 entity data: 1$ && data get entity mason Inventory[{Slot:0b}].count
+# Freeze the checkpoint after four real ingredients and restore the same offer.
+bot quit
+stop
+start
+cmd forceload add 16 -16 47 15
+await-cmd 45 ^Test passed$ && execute if loaded 20 150 0
+await-cmd 8 block data: 5$ && data get block 20 150 0 FilledLevel
+botstart mason
+await 25 \[bot\] joined as mason
+bot physics manual
+cmd gamemode survival mason
+cmd tp mason 20.5 150 2.5 180 29
+await 10 \[bot\] teleported
+bot look 180 29
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity mason weapon.mainhand with alexscaves:block_of_frosted_chocolate 2
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity mason weapon.mainhand with alexscaves:block_of_chocolate 2
+bot use 20 150 0 up
+await-cmd 8 block data: 6$ && data get block 20 150 0 FilledLevel
+await-cmd 8 entity data: 1$ && data get entity mason Inventory[{Slot:0b}].count
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity mason weapon.mainhand with alexscaves:block_of_frosted_chocolate 2
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity mason weapon.mainhand with alexscaves:block_of_chocolate 2
+bot use 20 150 0 up
+await-cmd 8 block data: 7$ && data get block 20 150 0 FilledLevel
+await-cmd 8 entity data: 1$ && data get entity mason Inventory[{Slot:0b}].count
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity mason weapon.mainhand with alexscaves:block_of_frosted_chocolate 2
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity mason weapon.mainhand with alexscaves:block_of_chocolate 2
+bot use 20 150 0 up
+await-cmd 8 block data: 8$ && data get block 20 150 0 FilledLevel
+await-cmd 8 entity data: 1$ && data get entity mason Inventory[{Slot:0b}].count
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity mason weapon.mainhand with alexscaves:block_of_frosted_chocolate 2
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity mason weapon.mainhand with alexscaves:block_of_chocolate 2
+bot use 20 150 0 up
+await-cmd 8 block data: 9$ && data get block 20 150 0 FilledLevel
+await-cmd 8 entity data: 1$ && data get entity mason Inventory[{Slot:0b}].count
+await-cmd 8 alexscaves:sweet_tooth && data get block 20 150 0 WantStack.id
+await-cmd 8 ^Test passed$ && execute if biome 20 149 0 minecraft:plains if biome 28 148 4 minecraft:river
+cmd item replace entity mason weapon.mainhand with alexscaves:sweet_tooth
+bot use 20 150 0 up
+await-cmd 8 block data: 10$ && data get block 20 150 0 FilledLevel
+await-cmd 8 ^Test passed$ && execute unless data entity mason Inventory[{Slot:0b}] if biome 20 149 0 minecraft:plains
+await-cmd 12 ^Test passed$ && execute if biome 20 149 0 alexscaves:candy_cavity if biome 28 148 4 minecraft:river
+await-cmd 8 ^Test passed$ && execute if block 20 149 0 alexscaves:block_of_chocolate if block 19 149 0 minecraft:bedrock if block 21 149 0 minecraft:chest
+await-cmd 8 ^Test passed$ && execute if data block 21 149 0 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:3}]}
+await-cmd 8 block data: 0$ && data get block 20 150 0 FilledLevel
+bot quit
+stop
+start
+cmd forceload add 16 -16 47 15
+await-cmd 45 ^Test passed$ && execute if loaded 20 150 0
+await-cmd 8 ^Test passed$ && execute if biome 20 149 0 alexscaves:candy_cavity if biome 28 148 4 minecraft:river if block 19 149 0 minecraft:bedrock if block 21 149 0 minecraft:chest
+await-cmd 8 block data: 0$ && data get block 20 150 0 FilledLevel
+stop

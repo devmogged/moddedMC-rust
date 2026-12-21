@@ -1,0 +1,48 @@
+# The 2.0.2 Treat binds only at held-use completion on an actually starving
+# Survival player. The starting item is deliberately unbound.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 16 0 31 15
+await-cmd 35 ^Test passed$ && execute if loaded 20 150 4
+cmd fill 18 149 2 23 149 8 minecraft:smooth_stone
+cmd fill 18 150 2 23 155 8 minecraft:air
+cmd fillbiome 16 144 0 31 159 15 alexscaves:candy_cavity
+botstart mason
+await 25 \[bot\] joined as mason
+bot physics manual
+cmd gamemode survival mason
+cmd tp mason 20.5 150 4.5 0 0
+await 10 \[bot\] teleported
+await-cmd 12 ^Test passed$ && execute at mason if biome ~ ~ ~ alexscaves:candy_cavity
+cmd effect give mason minecraft:hunger 30 255 true
+await-cmd 35 entity data: 0$ && data get entity mason foodLevel
+cmd effect clear mason minecraft:hunger
+cmd item replace entity mason weapon.mainhand with alexscaves:biome_treat
+await 10 Replaced a slot on mason with
+bot use-item main
+await-cmd 12 alexscaves:candy_cavity && data get entity mason Inventory[{Slot:0b}].components."minecraft:custom_data".CaveBiome
+await-cmd 8 entity data: 0$ && data get entity mason foodLevel
+await-cmd 8 Found 1 matching item && clear mason alexscaves:biome_treat 0
+# A bound Treat is a retained key, never a second meal or binding.
+cmd fillbiome 16 144 0 31 159 15 minecraft:plains
+bot use-item main
+wait 2
+await-cmd 8 alexscaves:candy_cavity && data get entity mason Inventory[{Slot:0b}].components."minecraft:custom_data".CaveBiome
+await-cmd 8 entity data: 0$ && data get entity mason foodLevel
+
+# Normal native food moves this very player from zero to five. An ordinary
+# Treat now feeds the player rather than binding the current Plains biome.
+cmd item replace entity mason weapon.mainhand with minecraft:bread
+await 10 Replaced a slot on mason with
+bot use-item main
+await-cmd 12 entity data: 5$ && data get entity mason foodLevel
+cmd item replace entity mason weapon.mainhand with alexscaves:biome_treat
+await 10 Replaced a slot on mason with
+bot use-item main
+await-cmd 12 entity data: 20$ && data get entity mason foodLevel
+await-cmd 8 ^Test passed$ && execute unless data entity mason Inventory[{Slot:0b}]
+bot quit
+stop
