@@ -1,10 +1,18 @@
 //! Ordinary player-inventory secondary clicks involving an owned item and its saved archive.
-use std::mem::size_of;
+use std::{mem::size_of, ptr, sync::Arc};
 
 use moddedmc_api::abi::{self, Reg, Str, code};
-use pumpkin_core::entity::player::{
-    Player,
-    secondary_inventory::{self, SecondaryInventoryHook, SecondaryInventoryPress},
+use pumpkin_core::{
+    entity::{
+        EntityBase,
+        player::{
+            Player,
+            secondary_inventory::{
+                self, SecondaryInventoryHook, SecondaryInventoryOutcome, SecondaryInventoryPress,
+            },
+        },
+    },
+    world::World,
 };
 use pumpkin_data::{data_component_impl::CustomDataImpl, item_stack::ItemStack};
 use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
@@ -41,15 +49,32 @@ pub struct PeerGrant {
     domain: BindingDomain,
 }
 
+#[derive(Clone, Copy)]
+pub struct CommitObserver {
+    owner: &'static str,
+    key: u64,
+    callback: abi::InventoryArchiveCommittedFn,
+}
+
 static RULES: native::HookList<Rule> = native::HookList::new();
 static GRANTS: native::HookList<PeerGrant> = native::HookList::new();
+static OBSERVERS: native::HookList<CommitObserver> = native::HookList::new();
 
 pub static TABLE: abi::StackInteractionsV3 = table_v3(size_of::<abi::StackInteractionsV3>());
-pub static BINDING_TABLE: abi::StackInteractionsV4 = abi::StackInteractionsV4 {
-    v3: table_v3(size_of::<abi::StackInteractionsV4>()),
-    allow_archive_binding: stage_grant,
-    register_archive_binding: stage_binding,
+pub static BINDING_TABLE: abi::StackInteractionsV4 =
+    table_v4(size_of::<abi::StackInteractionsV4>());
+pub static OBSERVER_TABLE: abi::StackInteractionsV5 = abi::StackInteractionsV5 {
+    v4: table_v4(size_of::<abi::StackInteractionsV5>()),
+    on_archive_committed: stage_observer,
 };
+
+const fn table_v4(size: usize) -> abi::StackInteractionsV4 {
+    abi::StackInteractionsV4 {
+        v3: table_v3(size),
+        allow_archive_binding: stage_grant,
+        register_archive_binding: stage_binding,
+    }
+}
 
 const fn table_v3(size: usize) -> abi::StackInteractionsV3 {
     abi::StackInteractionsV3 {
@@ -154,6 +179,35 @@ unsafe extern "C" fn stage_binding(
     )
 }
 
+unsafe extern "C" fn stage_observer(
+    reg: Reg,
+    key: u64,
+    callback: abi::InventoryArchiveCommittedFn,
+) -> i32 {
+    // SAFETY: the registrar is borrowed for the synchronous registration.
+    let staging = unsafe { native::staging(reg) };
+    let Some(owner) = crate::module(staging.mod_idx) else {
+        return code::INVALID_DEFINITION;
+    };
+    if !staging
+        .saved_keys
+        .iter()
+        .any(|(declared, _)| *declared == key)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let observers = &mut staging.pre_actions.archive_observers;
+    if observers.iter().any(|observer| observer.key == key) {
+        return code::DUPLICATE_ID;
+    }
+    observers.push(CommitObserver {
+        owner: owner.id,
+        key,
+        callback,
+    });
+    code::OK
+}
+
 fn add(
     staging: &mut crate::Staging<'_>,
     item: &str,
@@ -183,7 +237,10 @@ fn add(
     code::OK
 }
 
-pub fn commit(rules: &[Rule], grants: &[PeerGrant]) {
+pub fn commit(rules: &[Rule], grants: &[PeerGrant], observers: &[CommitObserver]) {
+    for observer in observers {
+        OBSERVERS.push(*observer);
+    }
     for grant in grants {
         GRANTS.push(grant.clone());
     }
@@ -352,15 +409,18 @@ fn valid_binding(
         && granted_binding(peer, peer_after, domain)
 }
 
-fn settle(player: &Player, mut press: SecondaryInventoryPress<'_, '_, '_>) -> bool {
+fn settle(
+    player: &Player,
+    mut press: SecondaryInventoryPress<'_, '_, '_>,
+) -> SecondaryInventoryOutcome {
     let Ok(physical_slot) = u32::try_from(press.physical_slot) else {
-        return true;
+        return SecondaryInventoryOutcome::Handled;
     };
     let Some(rules) = RULES.snapshot() else {
-        return false;
+        return SecondaryInventoryOutcome::Pass;
     };
     let (Some(cursor), Some(slot)) = (saved_stack(press.cursor), saved_stack(press.clicked)) else {
-        return true;
+        return SecondaryInventoryOutcome::Handled;
     };
     let (cursor_item, slot_item) = (press.cursor.item, press.clicked.item);
     let pair = rules.iter().filter_map(|r| {
@@ -391,10 +451,10 @@ fn settle(player: &Player, mut press: SecondaryInventoryPress<'_, '_, '_>) -> bo
                 .map(move |r| (r, on_cursor, None))
         });
     for (rule, on_cursor, domain) in pair.chain(bindings).chain(singles) {
-        let Some((key, prior)) =
-            saved_data::owned_archive_image(&player.world(), rule.owner, rule.key)
+        let world = player.world();
+        let Some((key, prior)) = saved_data::owned_archive_image(&world, rule.owner, rule.key)
         else {
-            return true;
+            return SecondaryInventoryOutcome::Handled;
         };
         let mut result: Option<Change> = None;
         // SAFETY: all canonical images and the single result sink live through this pure callback.
@@ -435,11 +495,14 @@ fn settle(player: &Player, mut press: SecondaryInventoryPress<'_, '_, '_>) -> bo
                 && prior.as_ref() != Some(&c.archive)
                 && !(press.cursor.are_equal(&c.cursor) && press.clicked.are_equal(&c.slot))
         }) else {
-            return true;
+            return SecondaryInventoryOutcome::Handled;
         };
-        let _committed = player_transactions::settle_secondary_pair(
+        return finish(
+            world,
             player,
             &mut press,
+            rule,
+            on_cursor,
             player_transactions::ArchivePair {
                 key,
                 before: prior,
@@ -448,10 +511,59 @@ fn settle(player: &Player, mut press: SecondaryInventoryPress<'_, '_, '_>) -> bo
                 slot: change.slot,
             },
         );
-        // A refused comparison consumes this admitted gesture too. Never apply a vanilla fallback.
-        return true;
     }
-    false
+    SecondaryInventoryOutcome::Pass
+}
+
+fn finish(
+    world: Arc<World>,
+    player: &Player,
+    press: &mut SecondaryInventoryPress<'_, '_, '_>,
+    rule: &Rule,
+    on_cursor: bool,
+    pair: player_transactions::ArchivePair,
+) -> SecondaryInventoryOutcome {
+    let callback = OBSERVERS.snapshot().and_then(|observers| {
+        observers
+            .iter()
+            .find(|observer| observer.key == rule.key && observer.owner == rule.owner)
+            .map(|observer| observer.callback)
+    });
+    let notification = if let Some(callback) = callback {
+        let (before, after) = if on_cursor {
+            (&*press.cursor, &pair.cursor)
+        } else {
+            (press.clicked, &pair.slot)
+        };
+        let (Some(before), Some(after)) = (saved_stack(before), saved_stack(after)) else {
+            return SecondaryInventoryOutcome::Handled;
+        };
+        Some((callback, before, after))
+    } else {
+        None
+    };
+    let committed = player_transactions::settle_secondary_pair(&world, player, press, pair);
+
+    // A refused comparison consumes the admitted gesture without emitting a notification.
+    // An unobserved commit needs no allocation or deferred work.
+    if let (true, Some((notify, before, after))) = (committed, notification) {
+        let key = rule.key;
+        return SecondaryInventoryOutcome::Committed(Box::new(move |player| {
+            let actor: &dyn EntityBase = player;
+            // SAFETY: this native effect runs after all source guards; both handles and the
+            // canonical copies live until the synchronous observer returns.
+            unsafe {
+                notify(
+                    ptr::from_ref(world.as_ref()).cast(),
+                    ptr::from_ref(&actor).cast(),
+                    key,
+                    Str::new(&before),
+                    Str::new(&after),
+                );
+            }
+        }));
+    }
+    SecondaryInventoryOutcome::Handled
 }
 
 #[cfg(test)]

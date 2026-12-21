@@ -318,7 +318,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:spawner_ticks](#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
 | [moddedmc:stack_data_capacity](#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
-| [moddedmc:stack_interactions](#stack-interactions-moddedmcstack_interactions-v1) | v1, v2, v3, v4 | `allow_archive_binding`, `register_archive_binding` |
+| [moddedmc:stack_interactions](#stack-interactions-moddedmcstack_interactions-v1) | v1, v2, v3, v4, v5 | `on_archive_committed` |
 | [moddedmc:stack_text](#localized-stack-text-moddedmcstack_text-v1) | v1 | `resolve` |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
 | [moddedmc:state_landing](#exact-state-landings-moddedmcstate_landing-v1) | v1 | `set` |
@@ -907,6 +907,14 @@ without a grant or with any existing payload is not admitted to V4; older
 rules still apply unchanged. Both physical images and the exact archive use
 the same V2 settlement; no side effects or independent payment during the
 proposal.
+
+V5 optionally registers one `ArchiveCommitObserver` for a saved key owned by
+the registrar. A successful native secondary inventory commit emits the
+actual world, actor, key and canonical images of its registered item. This
+runs after player save, inventory/cursor and screen guards, not during the
+pure proposal. A refusal, stale press or failed settlement does not notify,
+and no observer runs if the capability is unused. Observers should invalidate
+only the already-open views the actual committed item affected.
 
 ### Stack data capacity (`moddedmc:stack_data_capacity` v1)
 
