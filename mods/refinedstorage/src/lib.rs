@@ -2414,7 +2414,14 @@ fn show_view(
         }
         Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Controller => {
             let preferences = grid_preferences::get(world, player);
-            let outbound = role == Role::Grid && opened == Opened::AtBlock && wired_grid.is_none();
+            let scope = if role == Role::Grid && opened == Opened::AtBlock {
+                wired_grid.map_or(
+                    grid_search::StockScope::Source,
+                    grid_search::StockScope::Receiver,
+                )
+            } else {
+                grid_search::StockScope::Local
+            };
             if wired_grid.is_none()
                 && (matches!(role, Role::Grid | Role::CraftingGrid)
                     || (role == Role::Controller && opened.wireless()))
@@ -2430,7 +2437,7 @@ fn show_view(
                 });
             }
             let Some(requests) = with_grid_network(api, world, site, wired_grid, |source, net| {
-                grid_search::resources(api, source, net, preferences, query, outbound)
+                grid_search::resources(api, source, net, preferences, query, scope)
             }) else {
                 return false;
             };
@@ -2481,7 +2488,7 @@ fn show_view(
                     preferences,
                     if editor_mode { 18 } else { 0 },
                     per_page,
-                    outbound,
+                    scope,
                     &mut controls,
                 );
                 let counts = panel.draw(requests, query, &mut page, &mut slots);
@@ -6614,19 +6621,25 @@ fn work_receiver_port(
     let prior = policy.index;
     let done = bridge::with_receiver_device(api, world, site, role, None, |source, net, link| {
         let targets = storage_policy::targets(api, source, net, insert)?;
+        let nearby = link.receiver_targets(api)?;
         let link = bridge::MachineLink::Upstream {
             device: site,
             role,
             link,
         };
-        let providers = targets
+        let mut providers = targets
             .iter()
             .filter(|target| !target.is_interface())
             .map(|target| transfer::MachineProvider {
                 provider: transfer::Provider::Digital(target),
                 link: Some(link),
             })
+            .chain(nearby.iter().map(|target| transfer::MachineProvider {
+                provider: transfer::Provider::Digital(&target.target),
+                link: None,
+            }))
             .collect::<Vec<_>>();
+        providers.sort_by_key(|source| source.provider.order(insert));
         let mut io = transfer::Live {
             containers: api.containers,
             transactions: api.transfers,

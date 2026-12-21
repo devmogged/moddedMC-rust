@@ -76,6 +76,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::desolate_dagger::actor_event(&event) {
             return false;
         }
+        if crate::galena_gauntlet::actor_event(&event) {
+            return false;
+        }
         if crate::dreadbow::actor_event(&event) {
             return false;
         }
@@ -91,6 +94,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     })?;
     crate::submarine::register_kind(kind)?;
     crate::spears::register_kind(kind)?;
+    crate::galena_gauntlet::register_kind(kind)?;
     crate::quarry::register(registry, kind)?;
     for definition in catalog {
         if definition.id == crate::desolate_dagger::ID {

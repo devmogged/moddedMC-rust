@@ -20,7 +20,7 @@ use moddedmc_api::{
 mod flight;
 
 use flight::{DarkArrow, aim, nearest};
-pub(crate) use flight::{Factory, PROJECTILE, actor_event};
+pub(crate) use flight::{Factory, PROJECTILE, actor_event, nearest as nearest_projectile_target};
 
 pub(crate) const ID: &str = "alexscaves:dreadbow";
 const USE_TICKS: NonZeroU32 = NonZeroU32::new(72_000).unwrap();
