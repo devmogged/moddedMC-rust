@@ -3,10 +3,10 @@ use std::sync::{LazyLock, OnceLock};
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{CARRIER_SEAT, ENTITY_PASSENGER},
+    abi::{CARRIER_SEAT, CollisionBox, CollisionContext, ENTITY_PASSENGER},
     block_physics::{self, BlockPhysics, StateLanding},
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
-    entities::{ENTITY_LIVING, ENTITY_PLAYER, Entity},
+    entities::{ENTITY_LIVING, ENTITY_PLAYER, EntitiesExtension, Entity},
     interaction::{BlockUseResult, UseBlock},
     mobs::{self, MonsterCategory},
 };
@@ -27,6 +27,7 @@ struct LandingHost {
 static LANDING: OnceLock<LandingHost> = OnceLock::new();
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    moddedmc_api::entities::require()?.require_extension(EntitiesExtension::SimulatedPlayer)?;
     let physics = block_physics::require()?;
     physics.require_land()?;
     physics.require_landing_bounce()?;
@@ -139,6 +140,31 @@ const IDS: [&str; 16] = [
 ];
 const RIDING_HEIGHT: f64 = 1.0 / 16.0;
 const TAG: &[u8] = &[10, 0, 0, 0];
+const OTHER_HEIGHT: i16 = 6;
+
+const fn seat_box(height: i16) -> CollisionBox {
+    CollisionBox {
+        min: [0.0; 3],
+        max: [1.0, height as f64 / 16.0, 1.0],
+    }
+}
+
+unsafe extern "C" fn move_collision(
+    context: *const CollisionContext,
+    out: *mut CollisionBox,
+    capacity: usize,
+) -> usize {
+    // SAFETY: the host lends the entity context for the duration of the query.
+    if !unsafe { context.as_ref() }.is_some_and(|query| query.is_player)
+        || out.is_null()
+        || capacity == 0
+    {
+        return usize::MAX;
+    }
+    // SAFETY: the host supplied at least one writable slot.
+    unsafe { out.write(seat_box(3)) };
+    1
+}
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = LANDING.get().ok_or(RegistrationError::InvalidDefinition)?;
@@ -163,10 +189,9 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             x: 0,
             y: 0,
             orientation: [0.0, 0.0, 0.0, 1.0],
-            // The host has one shape, used here for the default non-player context.
             shape: &[ShapeBox {
                 min: [0, 0, 0],
-                max: [16, 6, 16],
+                max: [16, OTHER_HEIGHT, 16],
             }],
         });
         content.add_block(
@@ -181,10 +206,18 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             Some(crate::placed_state),
         )?;
         let id = IDS[index];
-        // SeatBlock halves distance before the vanilla safe-fall threshold.
         for state in &states {
-            host.landing
-                .set(registry, &format!("{id}[{}]", state.properties), 0.5, 1.0)?;
+            let selector = format!("{id}[{}]", state.properties);
+            // Selection is higher than either of the movement shapes in AllShapes.
+            content.set_state_shapes(
+                registry,
+                &selector,
+                &[seat_box(OTHER_HEIGHT)],
+                &[seat_box(8)],
+                Some(move_collision),
+            )?;
+            // SeatBlock halves distance before the vanilla safe-fall threshold.
+            host.landing.set(registry, &selector, 0.5, 1.0)?;
         }
         let rebound = f64::from(0.66_f32);
         host.physics
@@ -473,7 +506,7 @@ pub fn use_item_on(context: &UseBlock<'_>, selector: &str) -> BlockUseResult {
     let Some(player) = context.player else {
         return BlockUseResult::Pass;
     };
-    if context.sneaking {
+    if context.sneaking || player.is_simulated_player() {
         return BlockUseResult::TryEmptyHand;
     }
     let item = context
