@@ -44,7 +44,9 @@ cmd execute if block 8 149 0 minecraft:air unless entity @e[type=minecraft:item,
 expect WITHOUT_DROP
 cmd gamerule minecraft:block_drops true
 client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24.13}
+tick 20
 cmd setblock 4 149 0 minecraft:air destroy
+tick 20
 cmd execute if entity @e[type=minecraft:item,x=4.5,y=149.5,z=0.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:item_model":"sophisticatedstorage:blue_shulker_box"}}}]
 expect ^Test passed\. Count: 1$
 cmd tp @e[type=minecraft:item,x=4.5,y=149.5,z=0.5,distance=..3,limit=1,nbt={Item:{id:"sophisticatedstorage:shulker_box"}}] TestClient
