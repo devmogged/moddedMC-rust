@@ -160,5 +160,9 @@
   "watcher_death",
   "watcher_hurt",
   "watcher_idle",
-  "watcher_spawn"
+  "watcher_spawn",
+  "acid_submerge",
+  "acid_unsubmerge",
+  "purple_soda_submerge",
+  "purple_soda_unsubmerge"
 ]
