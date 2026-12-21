@@ -151,6 +151,7 @@ bot hotbar 8
 bot look 0 19.2
 bot dig start 1036 100 1028 north
 await-cmd 12 ^Test passed$ && execute if data entity linker Inventory[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitCargo:808}}}] if block 1036 100 1028 sophisticatedstorage:limited_copper_barrel_2
+bot dig abort
 # TARGET keys are stackable in the release. Retarget two truly identical blanks
 # through the same carried primary, merge via vanilla Pickup, and spend one of two.
 cmd item replace entity linker inventory.4 with sophisticatedcore:ender_linker[minecraft:custom_data={StackCharge:812}]
