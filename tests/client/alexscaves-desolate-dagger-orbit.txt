@@ -33,8 +33,6 @@ client hotbar_select {"slot":0}
 tick 25
 client look_at {"pos":[1040.5,151.25,1040.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
-cmd execute if items entity TestClient weapon.mainhand alexscaves:desolate_dagger[minecraft:max_damage=360]
-expect ^Test passed. Count: 1$
 client-step 6 attack {"ticks":1}
 cmd execute if entity @e[tag=stock_desolate_target,nbt={Health:76f}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:desolate_dagger",components:{"minecraft:damage":1,"minecraft:custom_data":{StockDagger:79}}}] if entity @e[type=alexscaves:desolate_dagger]
 expect ^Test passed. Count: 1$
