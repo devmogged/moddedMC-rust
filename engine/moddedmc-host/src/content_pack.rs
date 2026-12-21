@@ -5042,13 +5042,14 @@ impl Pack {
             return id;
         }
         let key = format!("assets/{namespace}/models/{path}.json");
-        if !self.visited.insert(key.clone()) {
+        if self.visited.contains(&key) {
             return if self.files.contains_key(&key) {
                 id
             } else {
                 PLACEHOLDER
             };
         }
+        self.visited.insert(key.clone());
         let Some(bytes) = self.asset(namespace, &key) else {
             return PLACEHOLDER;
         };
@@ -5835,14 +5836,18 @@ impl Pack {
             })
             .chain(blocks.iter().map(|block| &block.item_model))
             .chain(items.iter().map(|item| &item.model));
-        let mut keys = HashSet::new();
+        let mut seen_ids = HashSet::new();
+        let mut keys = Vec::new();
         for id in ids {
+            if !seen_ids.insert(id.as_str()) {
+                continue;
+            }
             if let Some((namespace, path)) = id.split_once(':')
                 && namespace != "minecraft"
                 && namespace != "moddedmc"
                 && valid_model(id)
             {
-                keys.insert(format!("assets/{namespace}/models/{path}.json"));
+                keys.push(format!("assets/{namespace}/models/{path}.json"));
             }
         }
         let mut disk_files = Vec::new();

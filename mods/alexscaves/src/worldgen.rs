@@ -195,7 +195,7 @@ pub(crate) fn register(
 }
 
 fn select(sampler: &mut ClimateSampler<'_>, query: BiomeQuery<'_>) -> Option<u32> {
-    let Pos { x, y, z } = query.quart;
+    let Pos { x, z, .. } = query.quart;
     // The release converts quart coordinates with wrapping i32 arithmetic.
     let block_x = x.wrapping_mul(4);
     let block_z = z.wrapping_mul(4);
@@ -216,7 +216,7 @@ fn select(sampler: &mut ClimateSampler<'_>, query: BiomeQuery<'_>) -> Option<u32
         return None;
     }
     let (continentalness, temperature) =
-        cached_center_climate(query.seed, cell.center_x, y, cell.center_z, sampler)?;
+        cached_center_climate(query.seed, cell.center_x, cell.center_z, sampler)?;
     let [min_continent, max_continent] = condition.continentalness;
     ((min_continent..=max_continent).contains(&continentalness)
         && condition
@@ -249,7 +249,6 @@ struct ClimateCacheEntry {
     valid: bool,
     seed: u64,
     x: i32,
-    y: i32,
     z: i32,
     continentalness: f32,
     temperature: f32,
@@ -260,7 +259,6 @@ impl ClimateCacheEntry {
         valid: false,
         seed: 0,
         x: 0,
-        y: 0,
         z: 0,
         continentalness: 0.0,
         temperature: 0.0,
@@ -294,31 +292,30 @@ fn cached_rare_biome_cell(seed: u64, x: i32, z: i32) -> Option<layout::BiomeCell
     })
 }
 
+// Overworld continentalness and temperature are 2D (Y-invariant in Minecraft's
+// multi-noise router), so keying on (seed, center_x, center_z) and sampling at
+// y = 0 returns bit-identical values while avoiding per-Y out-of-volume climate
+// evaluations across every chunk column inside a cave cell.
 fn cached_center_climate(
     seed: u64,
     center_x: i32,
-    y: i32,
     center_z: i32,
     sampler: &mut ClimateSampler<'_>,
 ) -> Option<(f32, f32)> {
-    let slot = (y as usize)
-        .wrapping_add((center_x as usize).wrapping_mul(131))
+    let slot = (center_x as usize)
+        .wrapping_mul(131)
         .wrapping_add((center_z as usize).wrapping_mul(257))
         & 255;
     if let Some(hit) = CLIMATE_CACHE.with(|cache| {
         let entry = cache.borrow()[slot];
-        (entry.valid
-            && entry.seed == seed
-            && entry.x == center_x
-            && entry.y == y
-            && entry.z == center_z)
+        (entry.valid && entry.seed == seed && entry.x == center_x && entry.z == center_z)
             .then_some((entry.continentalness, entry.temperature))
     }) {
         return Some(hit);
     }
     let center = sampler.sample(Pos {
         x: center_x,
-        y,
+        y: 0,
         z: center_z,
     })?;
     let continentalness = center.continentalness as f32 / 10_000.0;
@@ -328,7 +325,6 @@ fn cached_center_climate(
             valid: true,
             seed,
             x: center_x,
-            y,
             z: center_z,
             continentalness,
             temperature,
