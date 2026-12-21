@@ -9,6 +9,7 @@ gamerules deterministic
 start
 cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 6064 -4720 6111 -4689
+cmd forceload add 799 591 815 607
 cmd fill 6101 57 -4693 6108 57 -4687 minecraft:sea_lantern
 cmd fill 6101 58 -4693 6108 62 -4687 minecraft:air
 client join
@@ -210,14 +211,13 @@ cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/ext
 expect ^Test passed
 # The actual generated Cabin unlocks the advancement tab, not a command grant.
 freeze
-cmd forceload add 799 591 815 607
-client camera {"pos":[804.5,12,606.5],"yaw":180,"pitch":0}
-client wait_chunks
 cmd execute if block 801 12 596 alexscaves:spelunkery_table if block 805 12 599 minecraft:barrel
 expect ^Test passed
 cmd fill 804 11 596 804 11 606 minecraft:stone
 cmd fill 804 12 596 804 13 606 minecraft:air
 cmd setblock 804 12 595 minecraft:stone
+client camera {"pos":[804.5,12,606.5],"yaw":180,"pitch":0}
+client wait_chunks
 tick 48
 cmd execute if entity @a[name=TestClient,gamemode=survival,x=804,y=12,z=606,dx=0,dy=1,dz=0,advancements={alexscaves:alexscaves/root=false}]
 expect ^Test passed
