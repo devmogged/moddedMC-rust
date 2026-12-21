@@ -2674,7 +2674,7 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
         return false;
     }
     if processing::cooking_page_kind(ctx.page).is_some() {
-        slot < 2 && processing::safe_stack(stack)
+        slot < 2 && processing::cooking_cargo_stack(stack)
     } else if tank::index(ctx.page).is_some() {
         tank::accepts(usize::from(slot), stack)
     } else if processing::anvil_index(ctx.page).is_some() {
@@ -2717,7 +2717,7 @@ fn route(context: &[u8], stack: &[u8]) -> u64 {
             .fold(0, |mask, slot| mask | (1 << slot));
     }
     if let Some(kind) = processing::cooking_page_kind(ctx.page)
-        && processing::safe_stack(stack)
+        && processing::cooking_cargo_stack(stack)
     {
         // Fuel has a dedicated destination; the input's recipe is checked
         // against the live world again in the managed change transaction.
