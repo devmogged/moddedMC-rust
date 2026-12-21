@@ -590,7 +590,6 @@ impl Mod for Create {
         funnel::register(*content, registry)?;
         press::register(*content, registry)?;
         saw::register(*content, registry)?;
-        basin::register(*content, registry)?;
         mixer::register(*content, registry)?;
         blaze_burner::register(*content, registry)?;
         // WS-2 Create fluids
@@ -665,10 +664,12 @@ impl Mod for Create {
         steam_engine::register(*content, registry)?;
         steam_whistle::register(*content, registry)?;
         millstone::register(*content, registry)?;
+        basin::register(*content, registry)?;
         let machine_io = ITEM_INPUT
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;
         let millstone = millstone::automation(machine_io);
+        let basin = basin::automation::register(registry, millstone.is_some())?;
         let input_blocks: Vec<_> = [
             crafter::ID,
             belt_tunnel::ID,
@@ -685,17 +686,24 @@ impl Mod for Create {
         .chain(logistics_port::blocks())
         .chain(toolbox::blocks())
         .chain(millstone)
+        .chain(basin)
         .collect();
         machine_io.register(registry, &input_blocks, receive_item)?;
         if let Some(block) = millstone {
-            machine_io.register_hopper_transfer(registry, &[block], |request| {
-                request.dispatch(millstone::offer, millstone::take)
+            let blocks = std::iter::once(block).chain(basin).collect::<Vec<_>>();
+            machine_io.register_hopper_transfer(registry, &blocks, |request| {
+                if basin::automation::matches(request.state) {
+                    request.dispatch(basin::automation::offer, basin::automation::take)
+                } else {
+                    request.dispatch(millstone::offer, millstone::take)
+                }
             })?;
         }
         machine_io.register_outputs(
             registry,
             std::iter::once((item_vault::ID, item_vault::HOST_OUTPUT_SLOTS))
                 .chain(millstone.map(|id| (id, release_layouts::MILLSTONE_OUTPUT.advertised())))
+                .chain(basin.map(|block| (block, basin::automation::SLOTS)))
                 .chain([(creative_crate::ID, 2)])
                 .chain([(trains::station::ID, 1)])
                 .chain([
@@ -3237,6 +3245,9 @@ fn validate_kinetic_placement(context: &UseOnBlock<'_>) -> UseResult {
 }
 
 fn receive_item(offer: item_input::Offer<'_>) -> u32 {
+    if basin::automation::matches(offer.state) {
+        return basin::automation::offer(offer, None);
+    }
     if millstone::is_millstone(offer.state) {
         return millstone::offer(offer, None);
     }
@@ -3273,6 +3284,9 @@ fn receive_item(offer: item_input::Offer<'_>) -> u32 {
 }
 
 fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
+    if basin::automation::matches(take.state) {
+        return basin::automation::take(take, None);
+    }
     if millstone::is_millstone(take.state) {
         return millstone::take(take, None);
     }
