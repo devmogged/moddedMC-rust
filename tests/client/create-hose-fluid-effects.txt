@@ -1,0 +1,142 @@
+# Physically paid Hose splashes across three mods, including authored fluid pickup/placement sounds.
+seed 610
+area -5 96 -5 8 112 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd forceload add -5 -5 8 8
+cmd fill -5 99 -5 7 99 7 minecraft:smooth_stone
+cmd fill -5 100 -5 7 111 7 minecraft:air
+cmd setblock 3 100 1 minecraft:smooth_stone
+cmd setblock 3 100 3 minecraft:smooth_stone
+cmd setblock 2 100 2 minecraft:smooth_stone
+cmd setblock 4 100 2 minecraft:smooth_stone
+cmd setblock 3 100 -1 minecraft:smooth_stone
+cmd fill -1 104 -2 2 104 0 minecraft:smooth_stone
+cmd setblock 3 104 2 create:hose_pulley[facing=north]
+cmd setblock 4 104 2 create:creative_motor[facing=west]
+cmd setblock -1 102 -1 create:creative_motor[facing=east]
+cmd setblock 0 102 -1 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1 102 -1 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 103 0 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 104 0 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 104 1 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 2 104 2 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client camera {"pos":[3.5,100,-1.5],"yaw":0,"pitch":23}
+client wait_chunks
+client-step 30 wait_ticks {"ticks":30}
+cmd kinetics 4 104 2 -64
+expect Speed=64
+cmd kinetics -1 102 -1 0
+expect Speed=0
+tick 130
+client-step 25 wait_ticks {"ticks":10}
+cmd data get block 3 104 2 Offset.Value
+expect block data: 4f
+cmd kinetics -1 102 -1 0
+cmd setblock 0 104 2 create:item_drain
+cmd setblock 1 104 2 create:mechanical_pump[facing=east,waterlogged=false]
+cmd item replace entity TestClient hotbar.0 with create:honey_bucket
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,105,0.5],"yaw":0,"pitch":33}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,104.98,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,104,2]}
+client-step 5 use {"ticks":1}
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd execute unless block 3 100 2 create:honey[level=0]
+expect ^Test passed$
+client assert_particle {"id":"minecraft:block","count":0,"since_tick":0}
+client camera {"pos":[3.5,101,-0.5],"yaw":0,"pitch":32}
+cmd kinetics -1 102 -1 64
+tick 110
+client-step 25 wait_ticks {"ticks":10}
+cmd execute if block 3 100 2 create:honey[level=0] unless data block 0 104 2 Tanks[0].TankContent.Fluid
+expect ^Test passed$
+client assert_sound {"id":"minecraft:item.bucket.empty","since_tick":0}
+client assert_particle {"id":"minecraft:block","count":20,"since_tick":0}
+cmd setblock 0 104 2 create:fluid_tank
+cmd setblock 1 104 2 create:mechanical_pump[facing=west,waterlogged=false]
+tick 110
+client-step 25 wait_ticks {"ticks":10}
+cmd execute if block 3 100 2 minecraft:air
+expect ^Test passed$
+cmd fluidpipe 0 104 2
+expect Tank\(create:honey 1000/8000 mB\)
+client assert_sound {"id":"minecraft:item.bucket.fill","since_tick":0}
+client assert_particle {"id":"minecraft:block","count":40,"since_tick":0}
+cmd kinetics -1 102 -1 0
+cmd setblock 0 104 2 create:item_drain
+cmd setblock 1 104 2 create:mechanical_pump[facing=east,waterlogged=false]
+cmd item replace entity TestClient hotbar.0 with createaddition:bioethanol_bucket
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,105,0.5],"yaw":0,"pitch":33}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,104.98,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,104,2]}
+client-step 5 use {"ticks":1}
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd execute unless block 3 100 2 createaddition:bioethanol[level=0]
+expect ^Test passed$
+client assert_particle {"id":"minecraft:block","count":40,"since_tick":0}
+client camera {"pos":[3.5,101,-0.5],"yaw":0,"pitch":32}
+cmd kinetics -1 102 -1 64
+tick 110
+client-step 25 wait_ticks {"ticks":10}
+cmd execute if block 3 100 2 createaddition:bioethanol[level=0] unless data block 0 104 2 Tanks[0].TankContent.Fluid
+expect ^Test passed$
+client assert_sound {"id":"minecraft:item.bucket.empty","since_tick":0}
+client assert_particle {"id":"minecraft:block","count":60,"since_tick":0}
+cmd setblock 0 104 2 create:fluid_tank
+cmd setblock 1 104 2 create:mechanical_pump[facing=west,waterlogged=false]
+tick 110
+client-step 25 wait_ticks {"ticks":10}
+cmd execute if block 3 100 2 minecraft:air
+expect ^Test passed$
+cmd fluidpipe 0 104 2
+expect Tank\(createaddition:bioethanol 1000/8000 mB\)
+client assert_sound {"id":"minecraft:item.bucket.fill","since_tick":0}
+client assert_particle {"id":"minecraft:block","count":80,"since_tick":0}
+cmd kinetics -1 102 -1 0
+cmd setblock 0 104 2 create:item_drain
+cmd setblock 1 104 2 create:mechanical_pump[facing=east,waterlogged=false]
+cmd item replace entity TestClient hotbar.0 with alexscaves:acid_bucket
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,105,0.5],"yaw":0,"pitch":33}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,104.98,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,104,2]}
+client-step 5 use {"ticks":1}
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd execute unless block 3 100 2 alexscaves:acid[level=0]
+expect ^Test passed$
+client assert_particle {"id":"minecraft:block","count":80,"since_tick":0}
+client camera {"pos":[3.5,101,-0.5],"yaw":0,"pitch":32}
+cmd kinetics -1 102 -1 64
+tick 110
+client-step 25 wait_ticks {"ticks":10}
+cmd execute if block 3 100 2 alexscaves:acid[level=0] unless data block 0 104 2 Tanks[0].TankContent.Fluid
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:acid_unsubmerge","since_tick":0}
+client assert_particle {"id":"minecraft:block","count":100,"since_tick":0}
+cmd setblock 0 104 2 create:fluid_tank
+cmd setblock 1 104 2 create:mechanical_pump[facing=west,waterlogged=false]
+tick 110
+client-step 25 wait_ticks {"ticks":10}
+cmd execute if block 3 100 2 minecraft:air
+expect ^Test passed$
+cmd fluidpipe 0 104 2
+expect Tank\(alexscaves:acid 1000/8000 mB\)
+client assert_sound {"id":"alexscaves:acid_submerge","since_tick":0}
+client assert_particle {"id":"minecraft:block","count":120,"since_tick":0}
+client assert_no_render_errors
+client disconnect
+stop
