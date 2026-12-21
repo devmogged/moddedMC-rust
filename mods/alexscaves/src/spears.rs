@@ -63,7 +63,8 @@ impl ProjectileFactory for Factory {
 #[derive(Clone, Deserialize, Serialize)]
 struct Spear {
     actor: String,
-    owner: Option<[u8; 16]>,
+    // NBT has signed bytes. Preserve every bit even for UUID bytes above 127.
+    owner: Option<[i8; 16]>,
     motion: [f64; 3],
     heading: [f64; 3],
     lodged: Option<[i32; 3]>,
@@ -78,7 +79,7 @@ impl Spear {
     fn new(owner: Option<[u8; 16]>, motion: [f64; 3], creative: bool) -> Self {
         Self {
             actor: LIMESTONE.into(),
-            owner,
+            owner: owner.map(|uuid| uuid.map(u8::cast_signed)),
             motion,
             heading: motion,
             lodged: None,
@@ -122,12 +123,9 @@ pub(crate) fn use_spear(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) 
     ) else {
         return ItemUseControl::Handled;
     };
-    let (Some(view), Some(eye), Some(owner), Some(uuid)) = (
-        player.view(),
-        player.eye_height(),
-        mobs.uuid(player),
-        crate::abyssal_waves::new_uuid(ctx.world),
-    ) else {
+    let (Some(view), Some(eye), Some(owner)) =
+        (player.view(), player.eye_height(), mobs.uuid(player))
+    else {
         return ItemUseControl::Handled;
     };
     let (sy, cy) = f64::from(view.yaw).to_radians().sin_cos();
@@ -145,6 +143,11 @@ pub(crate) fn use_spear(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) 
     let [x, y, z] = view.position;
     let position = [x, y + eye - 0.1, z];
     if let Some(data) = Spear::new(Some(owner), motion, ctx.creative).save() {
+        // The publication history is durable; a seeded world RNG can repeat
+        // after boot and must not supply the identity of a newly paid actor.
+        let mut uuid = rand::random::<[u8; 16]>();
+        uuid[6] = uuid[6] & 0x0f | 0x40;
+        uuid[8] = uuid[8] & 0x3f | 0x80;
         let settings = Spawn {
             uuid,
             position,
@@ -357,8 +360,7 @@ fn step(event: &Event<'_>, spear: &mut Spear, expected: &[u8]) -> bool {
     let block = contact.sweep(world, from, to);
     let owner = spear
         .owner
-        .as_ref()
-        .and_then(|owner| mobs.by_uuid(world, owner));
+        .and_then(|owner| mobs.by_uuid(world, &owner.map(i8::cast_unsigned)));
     let point = |fraction| std::array::from_fn(|i| from[i] + spear.motion[i] * fraction);
     if !spear.struck
         && let Some((at, id)) = target(
@@ -475,5 +477,14 @@ mod tests {
         assert_eq!(Spear::new(None, [0.; 3], false).pickup, 0);
         assert_eq!(Spear::new(Some([1; 16]), [0.; 3], true).pickup, 2);
         assert_eq!(Spear::new(Some([1; 16]), [0.; 3], false).pickup, 1);
+    }
+
+    #[test]
+    fn player_owned_spear_reads_all_uuid_bytes_on_publication_and_cold_load() {
+        let mut uuid = [0; 16];
+        uuid[..4].copy_from_slice(&[1, 127, 128, 255]);
+        let raw = Spear::new(Some(uuid), [2.5, 0., 0.], false).save().unwrap();
+        let read = fastnbt::from_bytes::<Spear>(&raw).unwrap();
+        assert_eq!(read.owner.unwrap().map(i8::cast_unsigned), uuid);
     }
 }

@@ -10,7 +10,7 @@ cmd fill 1 150 1 30 155 14 minecraft:air
 cmd fill 16 150 3 16 155 10 minecraft:stone
 botstart striker
 await 22 \[bot\] joined as striker
-bot physics manual
+bot physics on
 cmd gamemode survival striker
 cmd tp striker 6.5 150 6.5 -90 0
 await 8 \[bot\] teleported to .*6\.5.*6\.5
@@ -40,7 +40,7 @@ start
 await-cmd 20 cold-lodged-wall-spear$ && execute if entity @e[type=alexscaves:limestone_spear,x=15,y=149,z=5,dx=1,dy=5,dz=3] run say cold-lodged-wall-spear
 botstart striker
 await 22 \[bot\] joined as striker
-bot physics manual
+bot physics on
 cmd item replace entity striker hotbar.1 with minecraft:air
 cmd execute at @e[type=alexscaves:limestone_spear,limit=1] run tp striker ~ ~ ~
 await-cmd 8 exactly-one-unmarked-wall-spear$ && execute if data entity striker Inventory[{Slot:1b,id:"alexscaves:limestone_spear",count:1}] unless data entity striker Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity striker Inventory[{Slot:0b,id:"alexscaves:limestone_spear",count:1,components:{"minecraft:custom_data":{CaveSpearWitness:19}}}] unless entity @e[type=alexscaves:limestone_spear] run say exactly-one-unmarked-wall-spear
