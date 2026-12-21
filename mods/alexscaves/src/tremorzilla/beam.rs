@@ -69,7 +69,9 @@ enum Event {
     Prepare,
     Fire,
     Pulse,
-    Finish,
+    Finish {
+        last_pulse: bool,
+    },
 }
 
 impl Phase {
@@ -99,19 +101,18 @@ fn step(
     let event = match *phase {
         Phase::Firing { tick, limit } => {
             power.pending = false;
-            let tick = tick + 1;
-            if tick > limit || !has_rider {
+            // The release pays this beamTime's pulse before advancing the
+            // counter, including frame zero and a divisible final frame.
+            let pulse = has_rider && tick.is_multiple_of(3);
+            let next = tick + 1;
+            if next > limit || !has_rider {
                 power.charge = 0;
                 *phase = Phase::Idle;
-                Event::Finish
+                Event::Finish { last_pulse: pulse }
             } else {
                 power.charge = CHARGE_MAX;
-                *phase = Phase::Firing { tick, limit };
-                if tick.is_multiple_of(3) {
-                    Event::Pulse
-                } else {
-                    Event::None
-                }
+                *phase = Phase::Firing { tick: next, limit };
+                if pulse { Event::Pulse } else { Event::None }
             }
         }
         Phase::Prep(frame) if power.pending && has_rider => {
@@ -157,6 +158,7 @@ const ACTION: &str = "alexscaves:tremorzilla_beam";
 const REACH: f64 = 100.;
 const RADIUS: f64 = 6.;
 const STEP: f64 = 7.5;
+const SAMPLES: u32 = 20;
 const BODY_ORIGIN: f64 = 7.5;
 const STUNNED: &str = "alexscaves:stunned";
 const START: &str = "alexscaves:tremorzilla_beam_start";
@@ -331,7 +333,10 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
         Event::Prepare => {
             fx.play_entity_sound(world, mob.id(), START, SOUND_NEUTRAL, 8., 1.);
         }
-        Event::Finish => {
+        Event::Finish { last_pulse } => {
+            if last_pulse && let Some(aim) = aim {
+                pulse(world, mob, view, aim);
+            }
             fx.play_entity_sound(world, mob.id(), END, SOUND_NEUTRAL, 8., 1.);
         }
         Event::Pulse => {
@@ -362,18 +367,15 @@ fn distance_sq(a: Pos, b: Pos) -> f64 {
     (0..3).map(|axis| (a[axis] - b[axis]).powi(2)).sum()
 }
 
-fn samples(start: Pos, end: Pos) -> Vec<Pos> {
-    let length = distance_sq(start, end).sqrt();
-    let mut points = Vec::with_capacity(14);
-    if length > 0.001 {
-        let unit = std::array::from_fn(|axis| (end[axis] - start[axis]) / length);
-        let mut d = STEP;
-        while d < length {
-            points.push(toward(start, unit, d));
-            d += STEP;
-        }
-    }
-    points.push(end);
+fn living_samples(start: Pos, unit: Pos, visible_end: Pos) -> Vec<Pos> {
+    // The original no-grief sequence increments its loop by 5, but moves
+    // the center by 7.5 each pass. Its 100-block *visual* clip is separate
+    // from the 20 radius-six samples. Each center still tests its own ray
+    // to the victim's mid-body, including after the central visual clip.
+    let mut points: Vec<_> = (1..=SAMPLES)
+        .map(|sample| toward(start, unit, f64::from(sample) * STEP))
+        .collect();
+    points.push(visible_end);
     points
 }
 
@@ -383,11 +385,8 @@ fn pulse(world: World<'_>, mob: Entity<'_>, view: EntityView, target: Pos) {
     if length <= 0.001 {
         return;
     }
-    let ray = toward(
-        start,
-        std::array::from_fn(|axis| (target[axis] - start[axis]) / length),
-        REACH,
-    );
+    let unit = std::array::from_fn(|axis| (target[axis] - start[axis]) / length);
+    let ray = toward(start, unit, REACH);
     let Some(clip) = world.clip_colliders(start, ray) else {
         return;
     };
@@ -398,10 +397,11 @@ fn pulse(world: World<'_>, mob: Entity<'_>, view: EntityView, target: Pos) {
     else {
         return;
     };
-    let points = samples(start, end);
+    let points = living_samples(start, unit, end);
+    let sampled_end = *points.get(SAMPLES as usize - 1).unwrap_or(&end);
     let owner = api.pet_owner(mob);
-    let lo = std::array::from_fn(|axis| start[axis].min(end[axis]) - RADIUS);
-    let hi = std::array::from_fn(|axis| start[axis].max(end[axis]) + RADIUS);
+    let lo = std::array::from_fn(|axis| start[axis].min(sampled_end[axis]) - RADIUS);
+    let hi = std::array::from_fn(|axis| start[axis].max(sampled_end[axis]) + RADIUS);
     for id in es.entities_matching(world, lo, hi, mob.id(), ENTITY_NON_LIVING) {
         es.with_entity(world, id, |other| {
             let (Some(other_view), Some(body)) = (other.view(), other.body()) else {
@@ -432,20 +432,25 @@ fn pulse(world: World<'_>, mob: Entity<'_>, view: EntityView, target: Pos) {
             } else {
                 1.
             };
-            if other.hurt_by(mob.id(), "alexscaves:tremorzilla_beam", 20.) == Some(true)
-                && let Some(motion) = combat::knockback(view, feet, strength)
-            {
+            if other.hurt_by(mob.id(), "alexscaves:tremorzilla_beam", 20.) != Some(true) {
+                return;
+            }
+            if let Some(motion) = combat::knockback(view, feet, strength) {
                 other.change(&EntityChange {
                     mask: SET_MOTION,
                     motion,
                     ..Default::default()
                 });
             }
+            other.add_effect(crate::radiation::IRRADIATED, 6000, 2, false, true);
         });
     }
     // A stock client gets bounded native particles, independently of the
     // original Forge model and its looping audio.
-    for p in points {
+    for p in points
+        .into_iter()
+        .filter(|&point| distance_sq(start, point) <= distance_sq(start, end))
+    {
         fx.particles(
             world,
             "minecraft:electric_spark",
@@ -506,7 +511,7 @@ mod tests {
             Event::Fire
         );
         for tick in 1_u16..=249 {
-            let expect = if tick.is_multiple_of(3) {
+            let expect = if (tick - 1).is_multiple_of(3) {
                 Event::Pulse
             } else {
                 Event::None
@@ -515,10 +520,19 @@ mod tests {
         }
         assert_eq!(
             step(&mut power, &mut phase, true, false, || None),
-            Event::Finish
+            Event::Finish { last_pulse: true }
         );
         assert_eq!(power.charge, 1);
         assert!(!arm(&mut power, phase, false));
+    }
+
+    #[test]
+    fn living_samples_continue_past_the_separate_visual_endpoint() {
+        let points = living_samples([0.; 3], [1., 0., 0.], [35., 0., 0.]);
+        assert_eq!(points.len(), 21);
+        assert_eq!(points[0], [7.5, 0., 0.]);
+        assert_eq!(points[19], [150., 0., 0.]);
+        assert_eq!(points[20], [35., 0., 0.]);
     }
 
     #[test]
