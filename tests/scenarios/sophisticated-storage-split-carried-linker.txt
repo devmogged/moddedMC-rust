@@ -151,6 +151,32 @@ bot hotbar 8
 bot look 0 19.2
 bot dig start 1036 100 1028 north
 await-cmd 12 ^Test passed$ && execute if data entity linker Inventory[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitCargo:808}}}] if block 1036 100 1028 sophisticatedstorage:limited_copper_barrel_2
+# TARGET keys are stackable in the release. Retarget two truly identical blanks
+# through the same carried primary, merge via vanilla Pickup, and spend one of two.
+cmd item replace entity linker inventory.4 with sophisticatedcore:ender_linker[minecraft:custom_data={StackCharge:812}]
+cmd item replace entity linker inventory.5 with sophisticatedcore:ender_linker[minecraft:custom_data={StackCharge:812}]
+cmd item replace entity linker inventory.6 with sophisticatedstorage:copper_barrel[minecraft:custom_data={SplitShell:813}] 3
+bot inventory-click 38 left
+bot expect inventory-within 10 cursor sophisticatedstorage:iron_shulker_box 1
+await 10 expect inventory ok cursor .*iron_shulker_box 1
+bot inventory-click 13 right
+bot inventory-click 14 right
+bot inventory-click 38 left
+await-cmd 12 ^Test passed$ && execute if data entity linker Inventory[{Slot:13b}].components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:14b}].components."minecraft:custom_data"."moddedmc:data"
+bot inventory-click 13 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 14 left
+bot expect inventory-within 10 slot 14 sophisticatedcore:ender_linker 2
+await 10 expect inventory ok slot 14 .*ender_linker 2
+bot inventory-click 15 left
+bot expect inventory-within 10 cursor sophisticatedstorage:copper_barrel 3
+await 10 expect inventory ok cursor .*copper_barrel 3
+bot inventory-click 14 right
+bot expect inventory-within 10 cursor sophisticatedstorage:copper_barrel 2
+await 10 expect inventory ok cursor .*copper_barrel 2
+bot inventory-click 15 left
+await-cmd 12 \bRS_STORAGE_SPLIT_PAYS_ONE_CHARGED_STACK_UNIT$ && execute if data entity linker Inventory[{Slot:14b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StackCharge:812}}}].components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:15b,id:"sophisticatedstorage:copper_barrel",count:2,components:{"minecraft:custom_data":{SplitShell:813}}}] unless data entity linker Inventory[{Slot:15b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if data entity linker Inventory[{id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{SplitShell:813,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L}}}}}] run say RS_STORAGE_SPLIT_PAYS_ONE_CHARGED_STACK_UNIT
 bot quit
 reject-log (?i)panicked|failed.*recovery|\[bot\] error:
 stop
