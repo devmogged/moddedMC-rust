@@ -1,0 +1,3 @@
+# Sophisticated Core has a single setting shared by both packages.
+configVersion = 1
+disabledItems = ["sophisticatedstorage:filter_upgrade", "sophisticatedbackpacks:pickup_upgrade"]
