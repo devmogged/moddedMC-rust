@@ -1,6 +1,7 @@
 package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.PlayerActions;
+import dev.moddedmc.companion.TrainCabHud;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
@@ -14,5 +15,6 @@ abstract class MountedControlHudMixin {
     @Inject(method = "extractRenderState", at = @At("TAIL"))
     private void moddedmc$mountTips(GuiGraphicsExtractor graphics, DeltaTracker delta, CallbackInfo ci) {
         PlayerActions.drawMountTips(graphics);
+        TrainCabHud.draw(graphics, delta.getGameTimeDeltaPartialTick(false));
     }
 }
