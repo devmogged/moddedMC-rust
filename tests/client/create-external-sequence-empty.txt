@@ -67,10 +67,13 @@ cmd execute if data block 5 153 8 {energy:0,ChargingProgress:{Paid:29,Required:4
 expect ^Test passed$
 cmd execute if data block 11 153 8 {Energy:0L,charged:99L,needed:100L} if data block 11 151 8 HeldItem.Item{components:{"minecraft:custom_data":{paid:442}}}
 expect ^Test passed$
-cmd data merge block 5 153 8 {energy:12}
+# Feed the same Tesla instance through a finite overhead accumulator.
+cmd setblock 5 154 8 createaddition:modular_accumulator
+tick 20
+cmd data merge block 5 154 8 {EnergyContent:{energy:12}}
 cmd data merge block 11 153 8 {Energy:2L}
 tick 80
-cmd execute if data block 5 153 8 {energy:1} unless data block 5 151 8 HeldItem.Item.id unless data block 5 151 8 OutputBuffer.Items[0]
+cmd execute if data block 5 153 8 {energy:1} if data block 5 154 8 {EnergyContent:{energy:0}} unless data block 5 151 8 HeldItem.Item.id unless data block 5 151 8 OutputBuffer.Items[0]
 expect ^Test passed$
 cmd execute if data block 11 153 8 {Energy:1L,charged:0L,needed:0L} unless data block 11 151 8 HeldItem.Item.id unless data block 11 151 8 OutputBuffer.Items[0]
 expect ^Test passed$
