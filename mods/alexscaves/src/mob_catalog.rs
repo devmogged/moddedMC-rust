@@ -14,7 +14,9 @@ pub(crate) fn logical_entity_id(entity: Entity<'_>) -> &'static str {
 // This SDK slot is module-wide, even though each kind registers it separately.
 pub(crate) fn before_hurt(world: World<'_>, mob: Entity<'_>, source: &str, amount: f32) -> bool {
     match logical_entity_id(mob) {
-        crate::ferrouslime::ID | crate::watcher::ID => source != "minecraft:fall",
+        crate::ferrouslime::ID | crate::watcher::ID | crate::magnetron::ID => {
+            source != "minecraft:fall"
+        }
         crate::forsaken::ID => crate::forsaken::before_hurt(mob, source),
         crate::luxtructosaurus::ID => crate::luxtructosaurus::mitigate(world, mob, source, amount),
         _ => true,
@@ -46,6 +48,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::mine_guardian::ID) => crate::mine_guardian::tick(world, mob),
         Some(crate::licowitch::ID) => crate::licowitch::tick(world, mob),
         Some(crate::luxtructosaurus::ID) => crate::luxtructosaurus::tick(world, mob),
+        Some(crate::magnetron::ID) => crate::magnetron::tick(world, mob),
         Some(crate::candicorn::ID) => crate::candicorn::tick_ridden(world, mob),
         Some(crate::underzealot::GLOOMOTH) => crate::underzealot::tick_prey(world, mob),
         Some(crate::underzealot::VESPER) => {

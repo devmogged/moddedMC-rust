@@ -673,6 +673,22 @@ pub(crate) enum Provider<'a> {
     Digital(&'a crate::storage_policy::Target),
 }
 
+impl Provider<'_> {
+    pub fn order(&self, insert: bool) -> (Reverse<i32>, bool) {
+        match self {
+            Self::Physical(_, policy) => (Reverse(policy.priority), insert),
+            Self::Digital(target) => (
+                Reverse(if insert {
+                    target.policy.insert_priority
+                } else {
+                    target.policy.extract_priority
+                }),
+                !insert,
+            ),
+        }
+    }
+}
+
 /// Share the cable order with player transfers. Ties fill disks first on
 /// insertion and drain external slots first on extraction.
 pub(crate) fn providers<'a>(
@@ -685,17 +701,7 @@ pub(crate) fn providers<'a>(
         .map(|(at, policy)| Provider::Physical(*at, policy))
         .chain(digital.iter().map(Provider::Digital))
         .collect();
-    providers.sort_by_key(|provider| match provider {
-        Provider::Physical(_, policy) => (Reverse(policy.priority), insert),
-        Provider::Digital(target) => (
-            Reverse(if insert {
-                target.policy.insert_priority
-            } else {
-                target.policy.extract_priority
-            }),
-            !insert,
-        ),
-    });
+    providers.sort_by_key(|provider| provider.order(insert));
     providers
 }
 

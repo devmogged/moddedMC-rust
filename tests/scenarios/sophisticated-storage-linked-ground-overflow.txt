@@ -1,0 +1,60 @@
+# In a linked one-compartment barrel, a Magnet can pay just the available room and preserve an item if it cannot prove the bank edit. -Seed 498 -ViewDistance 3 -SimulationDistance 3
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/sophisticated-storage-linked-ground-overflow/limited-barrels.json sophisticated-storage/limited-barrels.json
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024 1055 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028 if loaded 1044 100 1028
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1024 99 1024 1055 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1055 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:limited_iron_barrel_1[facing=north,vertical_facing=no]
+cmd setblock 1044 100 1028 sophisticatedstorage:limited_iron_barrel_1[facing=north,vertical_facing=no]
+botstart collector
+await 25 \[bot\] joined as collector
+cmd gamemode survival collector
+cmd tp collector 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity collector hotbar.0 with sophisticatedstorage:magnet_upgrade[minecraft:custom_data={GroundBank:498}]
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:magnet_upgrade",count:1,components:{"minecraft:custom_data":{GroundBank:498}}}] unless data entity collector Inventory[{id:"sophisticatedstorage:magnet_upgrade"}]
+cmd item replace entity collector hotbar.0 with sophisticatedstorage:void_upgrade[minecraft:custom_data={GroundBank:499,"sophisticatedstorage:filter_settings":{void_type:"always",is_allow_list:1b,should_work_in_gui:0b,filter_items:{"0":{id:"minecraft:cobblestone",count:1}}}}]
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:void_upgrade",count:1,components:{"minecraft:custom_data":{GroundBank:499}}}] unless data entity collector Inventory[{id:"sophisticatedstorage:void_upgrade"}]
+cmd item replace entity collector hotbar.0 with sophisticatedcore:ender_linker
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 1028 100 1028 UpgradeItems[0]
+cmd tp collector 1044.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1044\.5.*1025\.5
+bot use 1044 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1044 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data entity collector Inventory[{id:"sophisticatedcore:ender_linker"}]
+# Both stacks are real player deposits into the alias, not prefilled archive bytes.
+cmd item replace entity collector hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={GroundBank:500}] 64
+bot use 1044 100 1028 north main 0.5 0.6 0.0
+await-cmd 12 ^Test passed$ && execute unless data entity collector Inventory[{Slot:0b,id:"minecraft:iron_ingot"}]
+cmd item replace entity collector hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={GroundBank:500}] 63
+bot use 1044 100 1028 north main 0.5 0.6 0.0
+await-cmd 12 ^Test passed$ && execute unless data entity collector Inventory[{Slot:0b,id:"minecraft:iron_ingot"}] unless data block 1044 100 1028 Items[0]
+cmd summon minecraft:item 1030.5 100.5 1028.5 {NoGravity:1b,PickupDelay:2000s,Tags:["belonging_ore"],Item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{GroundBank:500}}}}
+await-cmd 15 \bGROUND_PARTIAL$ && execute if entity @e[type=minecraft:item,tag=belonging_ore,nbt={Item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{GroundBank:500}}}}] unless data block 1028 100 1028 Items[0] run say GROUND_PARTIAL
+# A wholly voided offer cannot update the bank; the native archive path leaves it safely on the ground.
+cmd summon minecraft:item 1030.5 100.5 1029.5 {NoGravity:1b,PickupDelay:2000s,Tags:["bank_void"],Item:{id:"minecraft:cobblestone",count:1,components:{"minecraft:custom_data":{GroundBank:501}}}}
+await-cmd 15 \bGROUND_VOID_UNSUPPORTED$ && execute if entity @e[type=minecraft:item,tag=bank_void,nbt={Item:{count:1}}] if entity @e[type=minecraft:item,tag=belonging_ore,nbt={Item:{count:3}}] unless data block 1028 100 1028 Items[0] run say GROUND_VOID_UNSUPPORTED
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+await-cmd 20 \bGROUND_OVERFLOW_COLD$ && execute if entity @e[type=minecraft:item,tag=belonging_ore,nbt={Item:{count:3,components:{"minecraft:custom_data":{GroundBank:500}}}}] if entity @e[type=minecraft:item,tag=bank_void,nbt={Item:{count:1}}] unless data block 1044 100 1028 Items[0] run say GROUND_OVERFLOW_COLD
+botstart collector
+await 25 \[bot\] joined as collector
+cmd tp collector 1044.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1044\.5.*1025\.5
+bot hotbar 8
+bot look 0 19.2
+bot dig start 1044 100 1028 north
+await-cmd 20 \bGROUND_PARTIAL_PAID$ && execute if data entity collector Inventory[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{GroundBank:500}}}] unless data entity collector Inventory[{id:"minecraft:cobblestone"}] run say GROUND_PARTIAL_PAID
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop

@@ -74,6 +74,7 @@ mod magic_conch;
 mod magnet;
 mod magnetic_light;
 mod magnetic_nodes;
+mod magnetron;
 mod marine_snow;
 mod melted_caramel;
 mod mine_guardian;
@@ -197,6 +198,7 @@ impl Mod for AlexsCaves {
         nuclear_furnace::require(content)?;
         nuclear_siren::require(content)?;
         mob_catalog::require(content)?;
+        magnetron::require(content)?;
         canopy_foragers::require(content)?;
         volcanic_core::require(content)?;
         drain::require(content)?;
@@ -242,6 +244,7 @@ impl Mod for AlexsCaves {
         moddedmc_api::tags::require()?;
         let _ = FLUIDS.set(fluid_world::require()?);
 
+        worldgen::abyssal_ruins::require_wreck(content)?;
         let _ = CONTENT.set(content);
         let physics = block_physics::require()?;
         physics.require_state_predicates()?;
@@ -340,6 +343,7 @@ impl Mod for AlexsCaves {
         release_item_maps::register(registry)?;
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
+        magnetron::register(registry)?;
         relicheirus::register(registry)?;
         canopy_foragers::register(registry)?;
         magic_conch::register(registry)?;
@@ -355,6 +359,12 @@ impl Mod for AlexsCaves {
         vessels::register(registry)?;
         volcanic_core::register(registry)?;
         amber_monolith::register(registry)?;
+        worldgen::abyssal_ruins::register_wreck(content, registry)?;
+        content.on_active_entity_tick_end(
+            registry,
+            &[amber_monolith::ID, worldgen::abyssal_ruins::PENDING_WRECK],
+            tick_active_block_entity,
+        )?;
         submarine::register(registry)?;
         submarine_assembly::register(registry)?;
         radiation::register(registry)?;
@@ -388,6 +398,20 @@ impl Mod for AlexsCaves {
 
     fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
         discovery::book_click(&player, action);
+    }
+}
+
+fn tick_active_block_entity(
+    world: World<'_>,
+    now: i64,
+    pos: moddedmc_api::Pos,
+    state: u32,
+    incarnation: u64,
+) {
+    if worldgen::abyssal_ruins::is_wreck(state) {
+        worldgen::abyssal_ruins::tick_wreck(world, now, pos, state, incarnation);
+    } else {
+        amber_monolith::tick(world, now, pos, state, incarnation);
     }
 }
 

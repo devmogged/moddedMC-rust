@@ -131,6 +131,15 @@ fn access_branch(
     world: World<'_>,
     receiver: Pos,
 ) -> Option<HashMap<Pos, crate::network::Node>> {
+    receiver_leaf(api, world, receiver, false)
+}
+
+fn receiver_leaf(
+    api: Runtime,
+    world: World<'_>,
+    receiver: Pos,
+    digital: bool,
+) -> Option<HashMap<Pos, crate::network::Node>> {
     let (nodes, controller) =
         crate::network::component(|at| crate::loaded_node(api, world, at), receiver, &[]).ok()?;
     (controller.is_none()
@@ -141,6 +150,7 @@ fn access_branch(
                     node.role,
                     Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Cable
                 )
+                || (digital && matches!(node.role, Role::Drive | Role::Storage))
         }))
     .then_some(nodes)
 }
@@ -260,6 +270,156 @@ pub(crate) fn with_wired_grid<R>(
     })?
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Outbound {
+    sender: Pos,
+    controller: Pos,
+    controller_incarnation: u64,
+    world: WorldKey,
+    receiver: Pos,
+    sender_incarnation: u64,
+    receiver_incarnation: u64,
+}
+
+pub(crate) struct OutboundTarget {
+    pub link: Outbound,
+    pub target: crate::storage_policy::Target,
+}
+
+impl Outbound {
+    /// Read the world of an already-discovered target; writes use with_target.
+    pub fn observe<R>(self, visit: impl FnOnce(World<'_>) -> R) -> Option<R> {
+        moddedmc_api::content::loaded_worlds::require()
+            .ok()?
+            .with_world(&self.world.name()?, visit)
+    }
+
+    /// Check the same paid card and receiver again before handing off a cell.
+    pub fn with_target<R>(
+        self,
+        api: Runtime,
+        local: World<'_>,
+        target: Pos,
+        visit: impl FnOnce(World<'_>) -> Option<R>,
+    ) -> Option<R> {
+        let name = self.world.name()?;
+        let source = Location {
+            dimension: local.dimension_id()?.into(),
+            position: self.sender,
+        };
+        let destination = Location {
+            dimension: name.clone(),
+            position: self.receiver,
+        };
+        if local.entity_snapshot(self.sender)?.incarnation != self.sender_incarnation
+            || live_target(api, local, self.sender).as_ref() != Some(&destination)
+            || !only_sender(api, &source, &destination)
+            || !local
+                .entity_snapshot(self.controller)
+                .is_some_and(|before| before.incarnation == self.controller_incarnation)
+            || !crate::graph(api, local, self.sender)
+                .is_ok_and(|net| net.controller == self.controller)
+        {
+            return None;
+        }
+        moddedmc_api::content::loaded_worlds::require()
+            .ok()?
+            .with_world(&name, |remote| {
+                if remote.entity_snapshot(self.receiver)?.incarnation != self.receiver_incarnation
+                    || !receiver_leaf(api, remote, self.receiver, true)?
+                        .get(&target)
+                        .is_some_and(|node| matches!(node.role, Role::Drive | Role::Storage))
+                {
+                    return None;
+                }
+                visit(remote)
+            })?
+    }
+}
+
+/// Only owned Drive/Storage cells on loaded, receiver-only outbound leaves.
+/// Access-only Grid wiring stays separate; onward links and a second Controller are refused.
+pub(crate) fn outbound_targets(
+    api: Runtime,
+    local: World<'_>,
+    net: &crate::network::Network,
+) -> Option<Vec<OutboundTarget>> {
+    let dimension = local.dimension_id()?;
+    let mut senders: Vec<_> = net
+        .nodes
+        .iter()
+        .filter_map(|(&site, node)| (node.role == Role::NetworkTransmitter).then_some(site))
+        .collect();
+    if senders.is_empty() {
+        return Some(Vec::new());
+    }
+    senders.sort_by_key(|at| (at.x, at.y, at.z));
+    let worlds = moddedmc_api::content::loaded_worlds::require().ok()?;
+    let controller_incarnation = local.entity_snapshot(net.controller)?.incarnation;
+    let mut targets = Vec::new();
+    for sender in senders {
+        let Some(destination) =
+            live_target(api, local, sender).filter(|at| at.dimension != dimension)
+        else {
+            continue;
+        };
+        let Some(world) = WorldKey::find(&destination.dimension) else {
+            continue;
+        };
+        if !only_sender(
+            api,
+            &Location {
+                dimension: dimension.into(),
+                position: sender,
+            },
+            &destination,
+        ) {
+            continue;
+        }
+        let Some(sender_entity) = local.entity_snapshot(sender) else {
+            continue;
+        };
+        let read = worlds.with_world(&destination.dimension, |remote| {
+            let Some(nodes) = receiver_leaf(api, remote, destination.position, true) else {
+                return Some(());
+            };
+            let link = Outbound {
+                sender,
+                controller: net.controller,
+                controller_incarnation,
+                world,
+                receiver: destination.position,
+                sender_incarnation: sender_entity.incarnation,
+                receiver_incarnation: remote.entity_snapshot(destination.position)?.incarnation,
+            };
+            let mut sites = nodes
+                .into_iter()
+                .filter(|(_, node)| matches!(node.role, Role::Drive | Role::Storage))
+                .collect::<Vec<_>>();
+            sites.sort_by_key(|(at, node)| (node.role != Role::Drive, at.x, at.y, at.z));
+            for (site, node) in sites {
+                let tier = match node.role {
+                    Role::Drive => None,
+                    Role::Storage => Some(crate::storage_block_tier(api, remote, site)?),
+                    _ => return None,
+                };
+                targets.push(OutboundTarget {
+                    link,
+                    target: crate::storage_policy::Target::at(remote, site, tier)?,
+                });
+                if targets.len() > crate::network::LIMIT {
+                    return None;
+                }
+            }
+            Some(())
+        });
+        if matches!(read, Some(None)) {
+            return None;
+        }
+    }
+    Some(targets)
+}
+
 /// Follow the actual card into the named world, never the corresponding local
 /// coordinate. Data mutations still belong to the validated local Controller.
 pub fn local_access_network(
@@ -322,10 +482,17 @@ pub fn remote_usage(api: Runtime, world: World<'_>, site: Pos, target: &Location
     moddedmc_api::content::loaded_worlds::require()
         .ok()?
         .with_world(&target.dimension, |other| {
-            let nodes = access_branch(api, other, target.position)?;
-            nodes.into_iter().try_fold(0i64, |sum, (pos, node)| {
-                Some(sum.saturating_add(crate::energy::device_usage(api, other, pos, node.role)?))
-            })
+            let nodes = receiver_leaf(api, other, target.position, true)?;
+            // A redstone-disabled digital store is not a reason to erase the
+            // Receiver's usage or the cost of the other reachable devices.
+            Some(
+                nodes
+                    .into_iter()
+                    .filter_map(|(pos, node)| {
+                        crate::energy::device_usage(api, other, pos, node.role)
+                    })
+                    .fold(0i64, i64::saturating_add),
+            )
         })?
 }
 
