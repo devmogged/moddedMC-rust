@@ -30,23 +30,27 @@ cmd tp smith 1033.5 100 1025.5 0 25
 await 10 \[bot\] teleported to .*1033\.5.*1025\.5
 bot use 1033 100 1028 north
 await-cmd 12 ^Test passed$ && execute if data block 1033 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data block 1033 100 1028 Items[0]
-# A Controller next to a linked shell must not mistake the canonical raw
-# denominations for uncompressed stock while Controller routing is deferred.
+# The attached Controller pays one additional Blue Ice to the archive.
+# The later live observer must see it and the independent hopper input.
 cmd item replace entity smith hotbar.4 with sophisticatedstorage:controller
 bot hotbar 4
 bot place 1034 99 1028 up
 await-cmd 12 ^Test passed$ && execute if block 1034 100 1028 sophisticatedstorage:controller unless data entity smith Inventory[{id:"sophisticatedstorage:controller"}]
 await-cmd 12 ^Test passed$ && execute if data block 1033 100 1028 "sophisticatedstorage:adjacent_controller"
 cmd item replace entity smith hotbar.4 with minecraft:blue_ice
-cmd scoreboard objectives add compression_fence trigger
-cmd scoreboard players enable smith compression_fence
 bot use 1034 100 1028 north
-bot cmd trigger compression_fence set 1
-await-cmd 12 ^smith has 1 compression_fence$ && scoreboard players get smith compression_fence
-await-cmd 12 ^Test passed$ && execute if data entity smith Inventory[{Slot:4b,id:"minecraft:blue_ice",count:1}] unless data block 1033 100 1028 Items[0]
-cmd item replace entity smith hotbar.4 with minecraft:air
+await-cmd 12 ^Test passed$ && execute unless data entity smith Inventory[{Slot:4b,id:"minecraft:blue_ice"}] unless data block 1033 100 1028 Items[0]
 cmd setblock 1034 100 1028 minecraft:air
 await-cmd 12 ^Test passed$ && execute unless data block 1033 100 1028 "sophisticatedstorage:adjacent_controller"
+# A single primary takes one kit; the secondary's physical tier is unchanged.
+cmd tp smith 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity smith hotbar.2 with sophisticatedstorage:iron_to_gold_tier_upgrade[minecraft:custom_data={ReleaseBank:983}]
+bot hotbar 2
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if block 1028 100 1028 sophisticatedstorage:gold_barrel[facing=north] if block 1033 100 1028 sophisticatedstorage:iron_barrel[facing=north] unless data entity smith Inventory[{Slot:2b,id:"sophisticatedstorage:iron_to_gold_tier_upgrade"}] unless data block 1028 100 1028 Items[0]
+cmd tp smith 1033.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1033\.5.*1025\.5
 bot hotbar 8
 
 botstart witness
@@ -56,15 +60,15 @@ cmd tp witness 1028.5 100 1026.7 0 28
 await 10 \[bot\] teleported to .*1028\.5.*1026\.7
 bot hotbar 8
 bot use 1028 100 1028 north
-bot expect inventory-within 10 slot 1 minecraft:packed_ice 9
-await 10 expect inventory ok slot 1 packed_ice 9
+bot expect inventory-within 10 slot 1 minecraft:packed_ice 18
+await 10 expect inventory ok slot 1 packed_ice 18
 
 # The secondary's vanilla hoppers pay against the actual bank, never its shell.
 cmd setblock 1033 101 1028 minecraft:hopper[facing=down]
 cmd item replace block 1033 101 1028 container.0 with minecraft:blue_ice 1
 await-cmd 12 ^Test passed$ && execute unless data block 1033 101 1028 Items[0] unless data block 1033 100 1028 Items[0]
-bot expect inventory-within 10 slot 1 minecraft:packed_ice 18
-await 10 expect inventory ok slot 1 packed_ice 18
+bot expect inventory-within 10 slot 1 minecraft:packed_ice 27
+await 10 expect inventory ok slot 1 packed_ice 27
 cmd setblock 1033 101 1028 minecraft:air
 cmd setblock 1033 98 1028 minecraft:smooth_stone
 cmd setblock 1034 99 1028 minecraft:redstone_block
@@ -78,20 +82,22 @@ cmd setblock 1034 99 1028 minecraft:smooth_stone
 await-cmd 10 ^Test passed$ && execute if block 1033 99 1028 minecraft:hopper[facing=down,enabled=true]
 wait 2
 await-cmd 12 ^Test passed$ && execute if data block 1033 99 1028 Items[{Slot:0b,id:"minecraft:packed_ice",count:64}] unless data block 1033 100 1028 Items[0]
-bot expect inventory-within 10 slot 1 minecraft:packed_ice 16
-await 10 expect inventory ok slot 1 packed_ice 16
+bot expect inventory-within 10 slot 1 minecraft:packed_ice 25
+await 10 expect inventory ok slot 1 packed_ice 25
 
-# Withdraw one actual Blue Ice through the secondary. Its price is nine
+# Withdraw two actual Blue Ice through the secondary. Their price is eighteen
 # Packed Ice; the already-open primary must update to seven.
 botselect smith
 bot use 1033 100 1028 north
-bot expect inventory-within 10 slot 0 minecraft:blue_ice 1
-await 10 expect inventory ok slot 0 blue_ice 1
+bot expect inventory-within 10 slot 0 minecraft:blue_ice 2
+await 10 expect inventory ok slot 0 blue_ice 2
 bot inventory-click 0 left
-bot expect inventory-within 10 cursor minecraft:blue_ice 1
-await 10 expect inventory ok cursor blue_ice 1
+bot expect inventory-within 10 cursor minecraft:blue_ice 2
+await 10 expect inventory ok cursor blue_ice 2
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
 bot inventory-click 87 left
-await-cmd 12 ^Test passed$ && execute if data entity smith Inventory[{Slot:6b,id:"minecraft:blue_ice",count:1}] unless data block 1033 100 1028 Items[0]
+await-cmd 12 ^Test passed$ && execute if data entity smith Inventory[{Slot:6b,id:"minecraft:blue_ice",count:2}] unless data block 1033 100 1028 Items[0]
 botselect witness
 bot expect inventory-within 10 slot 0 minecraft:air 0
 await 10 expect inventory ok slot 0 air 0
@@ -117,7 +123,7 @@ bot inventory-click 1 left
 bot expect inventory-within 10 cursor minecraft:packed_ice 7
 await 10 expect inventory ok cursor packed_ice 7
 bot inventory-click 86 left
-await-cmd 12 ^Test passed$ && execute if data entity smith Inventory[{Slot:5b,id:"minecraft:packed_ice",count:7}] if data entity smith Inventory[{Slot:6b,id:"minecraft:blue_ice",count:1}] unless data block 1033 100 1028 Items[0]
+await-cmd 12 ^Test passed$ && execute if data entity smith Inventory[{Slot:5b,id:"minecraft:packed_ice",count:7}] if data entity smith Inventory[{Slot:6b,id:"minecraft:blue_ice",count:2}] unless data block 1033 100 1028 Items[0]
 bot expect inventory-within 10 slot 1 minecraft:air 0
 await 10 expect inventory ok slot 1 air 0
 bot inventory-click 45 shift-left
@@ -203,7 +209,7 @@ bot inventory-click 1 left
 bot expect inventory-within 10 cursor minecraft:packed_ice 9
 await 10 expect inventory ok cursor packed_ice 9
 bot inventory-click 85 left
-await-cmd 12 ^Test passed$ && execute if data entity smith Inventory[{Slot:4b,id:"minecraft:packed_ice",count:9}] if data entity smith Inventory[{Slot:5b,id:"minecraft:packed_ice",count:7}] if data entity smith Inventory[{Slot:6b,id:"minecraft:blue_ice",count:1}] unless data block 1028 100 1033 Items[0] unless data block 1033 100 1033 Items[0]
+await-cmd 12 ^Test passed$ && execute if data entity smith Inventory[{Slot:4b,id:"minecraft:packed_ice",count:9}] if data entity smith Inventory[{Slot:5b,id:"minecraft:packed_ice",count:7}] if data entity smith Inventory[{Slot:6b,id:"minecraft:blue_ice",count:2}] unless data block 1028 100 1033 Items[0] unless data block 1033 100 1033 Items[0]
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
 bot quit
 stop

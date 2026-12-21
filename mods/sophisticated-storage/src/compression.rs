@@ -421,13 +421,18 @@ pub(crate) fn rebind_on_join(
 
 /// The paid wrapper lives on an ordinary primary, but its inventory view spans both halves.
 fn owns_partition(container: &crate::double_chests::Container, width: usize) -> bool {
-    (container.shared_bank().is_none() || container.other.is_none())
-        && container.slots() >= width
+    container.slots() >= width
         && match &container.other {
-            Some((_, other)) => {
-                !crate::linked_storage::has_marker(&other.nbt)
-                    && !blocks_fallback(&other.nbt)
-                    && crate::links::controller_of(&other.nbt).is_none()
+            Some((side, other)) => {
+                !blocks_fallback(&other.nbt)
+                    && if let Some(bank) = container.shared_bank() {
+                        // Container::load already verifies that both empty shells
+                        // carry the same member. Check its enrolled geometry too.
+                        bank.owns_pair(container.position, *side)
+                    } else {
+                        !crate::linked_storage::has_marker(&other.nbt)
+                            && crate::links::controller_of(&other.nbt).is_none()
+                    }
             }
             None => !crate::double_chests::is_double(container.snapshot.state),
         }
@@ -460,7 +465,7 @@ pub(crate) fn install_menu(
         return None;
     }
     prepare(world, container.storage, inventory, before, after)?;
-    if container.other.is_some() {
+    if container.other.is_some() && container.shared_bank().is_none() {
         mark_joined(inventory.entity_data_mut(), container.slots());
     }
     Some(())
@@ -583,7 +588,7 @@ pub(crate) fn change(
                 .iter()
                 .enumerate()
                 .any(|(i, s)| s.as_ref().is_some_and(is_upgrade) && s != &saved[i]);
-        if container.other.is_some() {
+        if container.other.is_some() && container.shared_bank().is_none() {
             mark_joined(inventory.entity_data_mut(), container.slots());
         }
         stack_upgrades::write_slots(inventory.entity_data_mut(), after);

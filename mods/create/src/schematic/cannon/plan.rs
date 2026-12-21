@@ -115,6 +115,12 @@ impl Plan {
         Some((position, block))
     }
 
+    pub(super) fn index(&self, at: [i32; 3]) -> Option<usize> {
+        let [x, y, z] = at.map(usize::try_from);
+        let [width, _, depth] = self.template.size.map(usize::try_from);
+        Some(x.ok()? + width.ok()? * (z.ok()? + depth.ok()? * y.ok()?))
+    }
+
     pub(super) fn shot(&self, content: Content, index: usize) -> Option<Shot> {
         let (at, block) = self.cell(index)?;
         let air = block.is_none_or(|b| b.id == "minecraft:air");

@@ -1,7 +1,8 @@
 use super::{
-    FUEL, execution, is_cannon,
+    FUEL, checklist, execution, is_cannon,
     plan::{Plan, Replace},
     storage::{self, Machine, SavedFeed},
+    watch_checklist,
 };
 use crate::{
     belt_inventory::{count, with_count},
@@ -133,6 +134,21 @@ fn show(player: &Player<'_>, entity: Entity<'_>, world: World<'_>, pos: Pos, mac
     {
         button("Load Held Gunpowder", "fuel");
     }
+    let held = entity
+        .player_selected_slot()
+        .and_then(|slot| entity.player_inventory_item(slot));
+    if matches!(
+        held.as_deref(),
+        Some(checklist::BOOK | checklist::WRITTEN | checklist::CLIPBOARD)
+    ) {
+        button("Load Held Book or Clipboard", "paper");
+    }
+    if machine.data.checklist_in.is_some() {
+        button("Take Unprinted Book or Clipboard", "take-paper");
+    }
+    if machine.data.checklist_out.is_some() {
+        button("Take Material Checklist", "take-checklist");
+    }
     let replace = machine.data.replace;
     button(&format!("Mode: {}", replace_label(replace)), "mode");
     button(
@@ -209,6 +225,7 @@ pub(super) fn click(player: &Player<'_>, action: &str) {
         if let Some(fresh) =
             Machine::read(world, pos).filter(|m| m.before.incarnation == win.incarnation)
         {
+            watch_checklist(world, pos, fresh.data.checklist_due);
             show(player, entity, world, pos, &fresh);
         }
     });
@@ -222,8 +239,10 @@ fn apply(
     op: &str,
 ) -> Option<()> {
     match op {
-        "load" | "fuel" => insert(world, player, pos, &mut machine, op == "fuel"),
-        "take" | "take-fuel" | "output" => take(world, player, pos, &mut machine, op),
+        "load" | "fuel" | "paper" => insert(world, player, pos, &mut machine, op),
+        "take" | "take-fuel" | "output" | "take-paper" | "take-checklist" => {
+            take(world, player, pos, &mut machine, op)
+        }
         "play" => {
             let plan = Plan::read(machine.data.schematic.as_ref()?)?;
             if !plan.near(pos) || machine.data.running {
@@ -273,7 +292,7 @@ fn insert(
     player: Entity<'_>,
     pos: Pos,
     machine: &mut Machine,
-    fuel: bool,
+    op: &str,
 ) -> Option<()> {
     let slot = player.player_selected_slot()?;
     let bytes = player.player_inventory_stack(slot)?;
@@ -282,7 +301,7 @@ fn insert(
     if n <= 0 {
         return None;
     }
-    let leaving = if fuel {
+    let leaving = if op == "fuel" {
         if item_id(&held) != Some(FUEL) {
             return None;
         }
@@ -296,6 +315,21 @@ fn insert(
             return None;
         }
         machine.data.powder = Some(with_count(&held, current + moved));
+        n - moved
+    } else if op == "paper" {
+        if !checklist::medium(&held) {
+            return None;
+        }
+        let existing = machine.data.checklist_in.as_ref();
+        if existing.is_some_and(|old| with_count(old, 1) != with_count(&held, 1)) {
+            return None;
+        }
+        let current = existing.map_or(0, count);
+        let moved = n.min(checklist::stack_capacity(&held) - current);
+        if moved <= 0 {
+            return None;
+        }
+        machine.data.checklist_in = Some(with_count(&held, current + moved));
         n - moved
     } else {
         if machine.data.schematic.is_some() || Plan::read(&held).is_none() || n != 1 {
@@ -339,6 +373,8 @@ fn take(
             machine.data.schematic.take()?
         }
         "take-fuel" => machine.data.powder.take()?,
+        "take-paper" => machine.data.checklist_in.take()?,
+        "take-checklist" => machine.data.checklist_out.take()?,
         "output" => {
             let n = machine.data.empty_schematics;
             if n == 0 {
@@ -368,7 +404,9 @@ fn take(
         let Ok(item) = fastnbt::from_bytes::<Value>(&raw) else {
             continue;
         };
-        if with_count(&item, 1) != with_count(&stack, 1) || count(&item) + n > 64 {
+        if with_count(&item, 1) != with_count(&stack, 1)
+            || count(&item) + n > checklist::stack_capacity(&item)
+        {
             continue;
         }
         let replacement = fastnbt::to_bytes(&with_count(&item, count(&item) + n)).ok()?;
@@ -404,6 +442,11 @@ fn transfer(
     machine: &mut Machine,
     slot: SlotEdit<'_>,
 ) -> Option<()> {
+    if machine.data.checklist_in.is_none() || machine.data.schematic.is_none() {
+        machine.data.checklist_due = 0;
+    } else if machine.data.checklist_due == 0 {
+        machine.data.checklist_due = checklist::deadline(world)?;
+    }
     let replacement = machine.bytes()?;
     player_transactions::require()
         .ok()?

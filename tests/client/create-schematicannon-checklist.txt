@@ -1,0 +1,111 @@
+# A stock player buys a real written Book and read-only Clipboard from a stationary Cannon.
+seed 9983
+area 0 149 0 20 156 15
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 0 150 0 20 150 15 minecraft:smooth_stone
+cmd fill 0 151 0 20 155 15 minecraft:air
+cmd setblock 4 151 6 minecraft:oak_planks
+cmd setblock 6 151 6 minecraft:polished_andesite
+cmd setblock 7 151 6 minecraft:oak_slab[type=double,waterlogged=false]
+cmd setblock 11 151 9 minecraft:glass
+cmd setblock 14 151 12 create:schematicannon
+cmd setblock 15 151 12 minecraft:barrel[facing=north,open=false]
+cmd item replace block 15 151 12 container.0 with minecraft:oak_planks[minecraft:custom_data={Workshop:13}] 3
+cmd item replace block 15 151 12 container.1 with minecraft:oak_slab[minecraft:custom_data={Workshop:21}]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:schematic_and_quill
+client camera {"pos":[4.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[4.5,151.50,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[7.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[7.5,151.50,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,151,6]}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Workshop Repair"}
+client screen_key {"key":"enter"}
+client-step 10 wait_ticks {"ticks":8}
+client camera {"pos":[12.5,151,6.5],"yaw":0,"pitch":25}
+client look_at {"pos":[12.5,150.99,9.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,150,9]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Workshop Repair",Deployed:1b,Anchor:[10,151,9]}}}}]
+expect ^Test passed$
+cmd setblock 12 151 9 minecraft:polished_andesite
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.50,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematicannon"}
+client-step 8 screen_click {"label":"Load Held Schematic"}
+cmd execute unless data entity TestClient Inventory[{id:"create:schematic"}] if data block 14 151 12 Schematicannon.Schematic
+expect ^Test passed$
+client-step 8 close_screen
+cmd item replace entity TestClient hotbar.1 with minecraft:book[minecraft:custom_data={PaidChecklist:72}]
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Load Held Book or Clipboard"}
+client-step 8 close_screen
+client-step 16 wait_ticks {"ticks":45}
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:book"}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:oak_planks",count:3}] if data block 15 151 12 Items[{Slot:1b,id:"minecraft:oak_slab",count:1}] if block 10 151 9 minecraft:air if block 12 151 9 minecraft:polished_andesite if block 13 151 9 minecraft:air
+expect ^Test passed$
+cmd data get block 14 151 12 Schematicannon.ChecklistOut.components."minecraft:written_book_content".pages[0].raw.extra[0].text
+expect following block data: "Oak Slab"$
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Take Material Checklist"}
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{author:"Schematicannon"}}}] unless data block 14 151 12 Schematicannon.ChecklistOut
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":-70}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.BookViewScreen"}
+client-step 8 close_screen
+cmd item replace block 15 151 12 container.0 with air
+cmd item replace block 15 151 12 container.1 with minecraft:oak_slab[minecraft:custom_data={Workshop:23}] 2
+cmd item replace entity TestClient hotbar.1 with create:clipboard[minecraft:custom_data={PaidChecklist:73}]
+client hotbar_select {"slot":1}
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.50,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,12]}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Load Held Book or Clipboard"}
+client-step 8 close_screen
+client-step 16 wait_ticks {"ticks":45}
+cmd data get block 14 151 12 Schematicannon.ChecklistOut.components."minecraft:custom_data"."create:clipboard_content".pages[0][0].text.text
+expect following block data: "Oak Planks"$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.50,12.12]}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Take Material Checklist"}
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:written_book",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"create:clipboard",count:1,components:{"minecraft:custom_data":{"create:clipboard_content":{read_only:1b}}}}] if data block 15 151 12 Items[{Slot:1b,id:"minecraft:oak_slab",count:2,components:{"minecraft:custom_data":{Workshop:23}}}] unless data block 14 151 12 Schematicannon.ChecklistOut
+expect ^Test passed$
+client hotbar_select {"slot":1}
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":-70}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Clipboard"}
+client-step 8 close_screen
+client assert_no_render_errors
+stop

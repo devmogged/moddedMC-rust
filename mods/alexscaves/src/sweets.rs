@@ -144,6 +144,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 }
 
 fn use_control(context: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -> ItemUseControl {
+    if context.item == crate::licowitch::crucible::TREAT {
+        return crate::licowitch::crucible::use_treat(context);
+    }
     if context.item == crate::extinction_spear::ITEM {
         return crate::extinction_spear::use_item(context, elapsed);
     }
