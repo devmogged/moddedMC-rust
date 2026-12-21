@@ -293,7 +293,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] The Nuclear Furnace screen lays out the five physical slots and shows the original waste, barrel, fission and cooking gauges instead of a generic container row.
 - [x] The [Nuclear Furnace's optional Smelting mode](../tests/scenarios/alexscaves-nuclear-furnace-smelting.txt) accepts ordinary smelting recipes, burns for the original half-length fission window, and pays cooked output and waste into their separate slots across a cold restart.
 - [x] The [Nuclear Furnace's custom recipe mode](../tests/scenarios/alexscaves-nuclear-furnace-custom.txt) takes precedence over the ordinary furnace switch, rejects vanilla-only recipes without spending a rod, and cooks its own datapack recipes with the original normal-speed fission window. A paid component-bearing result and the separate waste barrel survive restart and are collectible from the real menu.
+  The [stock Java case](../tests/client/alexscaves-nuclear-furnace-custom.txt) pays the recipe, collects both named ingots and the waste drum after a cold restart, and leaves neither in the machine.
 - [ ] Taking a Nuclear Furnace result grants the originating recipes' stored experience, including its fractional roll.
+- [ ] Furnace automation follows the core's facing: the left side accepts empty barrels, the right side accepts rods, the other incoming faces use the feed slot, and the base exports results and waste independently.
 
 
 ## Alex's Mobs
