@@ -3,6 +3,33 @@ use fastnbt::Value;
 use moddedmc_api::stacks::PotionEffect;
 use std::collections::HashMap;
 
+/// Release Alchemy uses Entity activity for fire/sprint, but only a real
+/// player's active destruction state can satisfy its Mining condition.
+pub struct LivingActivity {
+    pub burning: bool,
+    pub sprinting: bool,
+    pub mining: bool,
+}
+
+pub fn living_activity(entity: moddedmc_api::entities::Entity<'_>) -> LivingActivity {
+    use moddedmc_api::abi::{ENTITY_NONPLAYER_BURNING, ENTITY_NONPLAYER_SPRINTING};
+
+    if let Some(player) = entity.player_activity() {
+        LivingActivity {
+            burning: player.burning,
+            sprinting: player.sprinting,
+            mining: player.mining,
+        }
+    } else {
+        let flags = entity.flags();
+        LivingActivity {
+            burning: flags & ENTITY_NONPLAYER_BURNING != 0,
+            sprinting: flags & ENTITY_NONPLAYER_SPRINTING != 0,
+            mining: false,
+        }
+    }
+}
+
 pub enum ConsumeEffect {
     Apply(Vec<PotionEffect>),
     Remove(Vec<String>),
