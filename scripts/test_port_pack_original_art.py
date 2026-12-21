@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -111,7 +112,21 @@ class FillTest(unittest.TestCase):
                 self.assertEqual(z.read("assets/quark/sounds/fixture.ogg"), b"existing synthetic bytes")
 
     def test_every_listed_crate_exists(self):
-        self.assertEqual([crate for crate in JARS if not (ROOT / "mods" / crate / "Cargo.toml").is_file()], [])
+        paths = [f"mods/{crate}/Cargo.toml" for crate in JARS]
+        if (ROOT / ".git").exists():
+            sparse = subprocess.run(["git", "config", "--bool", "core.sparseCheckout"],
+                                    cwd=ROOT, capture_output=True, text=True)
+            if sparse.returncode not in (0, 1):
+                sparse.check_returncode()
+            if sparse.stdout.strip() == "true":
+                # Scripts CI checks out only selected paths. Check the same inventory in
+                # Git's committed tree without broadening checkout or skipping the test.
+                output = subprocess.check_output(
+                    ["git", "ls-tree", "-r", "--name-only", "-z", "HEAD", "--", *paths], cwd=ROOT, text=True)
+                tracked = set(output.split("\0"))
+                self.assertEqual([path for path in paths if path not in tracked], [])
+                return
+        self.assertEqual([path for path in paths if not (ROOT / path).is_file()], [])
 
 
 if __name__ == "__main__":
