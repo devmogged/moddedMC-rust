@@ -2,7 +2,7 @@
 use super::*;
 use moddedmc_api::stack_interactions::{
     self, ArchiveCommitObserver, ArchiveCommitted, ArchiveDecision, ArchiveInteraction,
-    ArchivePress,
+    ArchivePress, SplitArchiveDecision, SplitArchiveInteraction,
 };
 
 pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), RegistrationError> {
@@ -31,6 +31,11 @@ pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), Registrat
     }
     if stack_interactions::archive_commit_available() {
         stack_interactions::on_archive_committed::<CarriedItem>(reg, key)?;
+    }
+    if stack_interactions::archive_split_available() {
+        for storage in STORAGE {
+            stack_interactions::register_archive_split::<SplitLink>(reg, storage.id, ITEM, key)?;
+        }
     }
     Ok(())
 }
@@ -80,6 +85,54 @@ impl ArchiveInteraction for BlankLink {
             return ArchiveDecision::Refuse;
         }
         settle_enrollment(&press, end, &paid, Linker::Blank)
+    }
+}
+
+/// Keep the original endpoint remainder and spend just one charged key. The separate
+/// linked singleton is published by the Host after projecting both click participants.
+struct SplitLink;
+
+impl SplitArchiveInteraction for SplitLink {
+    fn secondary(press: ArchivePress<'_>) -> SplitArchiveDecision {
+        let (end, key) = if press.registered_on_cursor {
+            (press.cursor, press.slot)
+        } else {
+            (press.slot, press.cursor)
+        };
+        let Some(paid) = decode_stack(key).filter(|key| filters::item_id(key) == Some(ITEM)) else {
+            return SplitArchiveDecision::Pass;
+        };
+        let Some(kind @ Linker::Bank(_)) = linker(&paid) else {
+            return SplitArchiveDecision::Pass;
+        };
+        let Some(stack) = decode_stack(end) else {
+            return SplitArchiveDecision::Refuse;
+        };
+        let Some(amount) = count(&stack) else {
+            return SplitArchiveDecision::Refuse;
+        };
+        if amount == 1 {
+            return SplitArchiveDecision::Pass;
+        }
+        let plan = || {
+            let unit = counted(&stack, 1)?;
+            // Use the exact singleton enrollment checks: family/width, unlinked empty
+            // shell, valid group and no private cargo or upgrades on the prospective member.
+            let (output, key, archive) = enroll(&unit, &paid, press.archive, kind)?;
+            let rest = counted(&stack, amount.checked_sub(1)?)?;
+            let (cursor, slot) = if press.registered_on_cursor {
+                (rest, key)
+            } else {
+                (key, rest)
+            };
+            Some(SplitArchiveDecision::Commit {
+                cursor,
+                slot,
+                archive,
+                output,
+            })
+        };
+        plan().unwrap_or(SplitArchiveDecision::Refuse)
     }
 }
 

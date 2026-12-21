@@ -1,0 +1,90 @@
+# Pinned Alex's Caves 2.0.2: Survival survives the real enraged Lux's ranged
+# breath, retreats, then watches an ordinary tail reach behind its carrier.
+seed 12345
+area 1026 148 1026 1062 170 1062
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd fill 1027 149 1027 1061 149 1061 minecraft:smooth_stone
+cmd fill 1027 150 1027 1061 169 1061 minecraft:air
+cmd fill 1039 153 1053 1041 153 1057 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd attribute TestClient minecraft:max_health base set 200
+cmd attribute TestClient minecraft:knockback_resistance base set 1
+cmd tp TestClient 1040.5 154 1054.5 180 0
+client wait_position {"pos":[1040.5,154,1054.5],"tolerance":0.25}
+client wait_chunks
+cmd effect give TestClient minecraft:instant_health 1 8 true
+tick 4
+cmd data get entity TestClient Health
+expect following entity data: (?:199|200)f$
+cmd summon alexscaves:luxtructosaurus 1040.5 150 1040.5 {Health:149f,PersistenceRequired:1b,Tags:["stock_advanced_lux"]}
+cmd attribute @e[tag=stock_advanced_lux,limit=1] minecraft:movement_speed base set 0
+cmd summon minecraft:cow 1055.5 157 1055.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["stock_advanced_flank"]}
+client look_at {"pos":[1040.5,153.5,1040.5]}
+live 75000
+client wait_ticks {"ticks":120}
+client wait_ticks {"ticks":120}
+client wait_ticks {"ticks":120}
+client wait_ticks {"ticks":120}
+freeze
+client assert_sound {"id":"alexscaves:luxtructosaurus_roar","since_tick":0}
+# The registry emits `breath` (checked by the native scenario), but the original
+# 2.0.2 sounds.json and its recording names do not agree. Measure the actual
+# breath damage here: this actor cannot use a body attack at this distance.
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9][0-9]?|1[0-8][0-9]|19[0-5])(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=stock_advanced_flank,limit=1] Health
+expect following entity data: 10f$
+cmd kill @e[tag=stock_advanced_lux,limit=1]
+cmd tp TestClient 1040.5 150 1047.7 180 0
+client wait_position {"pos":[1040.5,150,1047.7],"tolerance":0.25}
+cmd summon minecraft:cow 1040.5 153 1027.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["stock_advanced_rear"]}
+cmd attribute @e[tag=stock_advanced_rear,limit=1] minecraft:max_health base set 500
+cmd attribute @e[tag=stock_advanced_rear,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=stock_advanced_rear,limit=1] {Health:500f}
+cmd summon alexscaves:luxtructosaurus 1040.5 152 1040.5 {NoGravity:1b,PersistenceRequired:1b,Tags:["stock_advanced_tail"]}
+cmd attribute @e[tag=stock_advanced_tail,limit=1] minecraft:movement_speed base set 0
+client look_at {"pos":[1040.5,155.0,1040.5]}
+live 75000
+client wait_ticks {"ticks":120}
+client wait_ticks {"ticks":120}
+client wait_ticks {"ticks":120}
+client wait_ticks {"ticks":120}
+freeze
+client assert_sound {"id":"alexscaves:luxtructosaurus_tail","since_tick":0}
+cmd data get entity @e[tag=stock_advanced_rear,limit=1] Health
+expect following entity data: (?:[1-9][0-9]?|[1-4][0-9][0-9])(?:\.[0-9]+)?f$
+cmd kill @e[tag=stock_advanced_tail,limit=1]
+# Native admission debits less during the brace and restores full health
+# damage after it expires. Compare an actual direct Warden source with arrow.
+cmd summon alexscaves:luxtructosaurus 1040.5 150 1040.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_advanced_brace"]}
+cmd attribute @e[tag=stock_advanced_brace,limit=1] minecraft:armor base set 0
+cmd damage @e[tag=stock_advanced_brace,limit=1] 20 minecraft:generic
+cmd data get entity @e[tag=stock_advanced_brace,limit=1] Health
+expect following entity data: 580f$
+tick 5
+cmd damage @e[tag=stock_advanced_brace,limit=1] 80 minecraft:generic
+cmd data get entity @e[tag=stock_advanced_brace,limit=1] Health
+expect following entity data: 572f$
+tick 6
+cmd damage @e[tag=stock_advanced_brace,limit=1] 25 minecraft:generic
+cmd data get entity @e[tag=stock_advanced_brace,limit=1] Health
+expect following entity data: 547f$
+cmd summon minecraft:warden 1048.5 150 1044.5 {NoAI:1b,Tags:["stock_advanced_warden"]}
+tick 25
+cmd damage @e[tag=stock_advanced_brace,limit=1] 20 minecraft:mob_attack by @e[tag=stock_advanced_warden,limit=1]
+cmd data get entity @e[tag=stock_advanced_brace,limit=1] Health
+expect following entity data: 542f$
+tick 25
+cmd damage @e[tag=stock_advanced_brace,limit=1] 20 minecraft:arrow by TestClient
+cmd data get entity @e[tag=stock_advanced_brace,limit=1] Health
+expect following entity data: 531f$
+client assert_no_render_errors
+client disconnect
+stop

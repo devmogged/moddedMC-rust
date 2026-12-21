@@ -21,6 +21,10 @@ use moddedmc_api::{
 
 use crate::{CONTENT, abyssal_altar::Nbt, licowitch};
 
+mod conversion;
+
+pub(crate) use conversion::{TREAT, use_block, use_treat};
+
 const ID: &str = "alexscaves:conversion_crucible";
 const ESSENCE: &str = "alexscaves:licowitch_radiant_essence";
 const REMEMBERED: &str = "alexscaves:licowitch_crucible";
@@ -41,6 +45,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         // loaded positions or charge a real item into their owned entity.
         return Ok(());
     }
+    conversion::register(reg)?;
     mob_ai::require_stateful_goals()
         .map_err(missing)?
         .add::<Cook>(
@@ -145,7 +150,9 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
             .iter()
             .filter(|event| event.reason == LOADED && event.state == state)
         {
-            if snapshot(world, event.position).is_some_and(|(_, nbt)| number(&nbt, MODE) > 0) {
+            if snapshot(world, event.position)
+                .is_some_and(|(_, nbt)| number(&nbt, MODE) > 0 || conversion::is_active(&nbt))
+            {
                 watch(world, event.position);
             }
         }
@@ -178,6 +185,7 @@ fn step(world: World<'_>, pos: Pos) {
     };
     let remaining = number(&nbt, MODE);
     if remaining <= 0 {
+        conversion::step(world, pos, &before, nbt);
         return;
     }
     if remaining == 1 {
@@ -204,8 +212,7 @@ fn step(world: World<'_>, pos: Pos) {
 }
 
 fn consume_one(world: World<'_>, pos: Pos, before: &EntitySnapshot, nbt: &Nbt) -> bool {
-    let (Ok(ground), Ok(stacks), Ok(actors), Ok(tx)) = (
-        stacks::require_ground_entities(),
+    let (Ok(stacks), Ok(actors), Ok(tx)) = (
         stacks::require(),
         entities::require(),
         containers::require_ground_block_entity_insert(),
@@ -219,9 +226,35 @@ fn consume_one(world: World<'_>, pos: Pos, before: &EntitySnapshot, nbt: &Nbt) -
     let Ok(after) = fastnbt::to_bytes(&nbt) else {
         return false;
     };
+    ground_items(world, pos).into_iter().any(|id| {
+        actors.with_entity(world, id, |item| {
+            let Some(raw) = stacks.entity_stack(item) else {
+                return false;
+            };
+            if !is_essence(&raw) {
+                return false;
+            }
+            tx.compare(
+                world,
+                item,
+                &raw,
+                1,
+                BlockEntityEdit {
+                    position: pos,
+                    expected: before,
+                    replacement: &after,
+                },
+            )
+        }) == Some(true)
+    })
+}
+
+fn ground_items(world: World<'_>, pos: Pos) -> Vec<i32> {
+    let Ok(ground) = stacks::require_ground_entities() else {
+        return Vec::new();
+    };
     let [x, y, z] = [pos.x, pos.y, pos.z].map(f64::from);
-    // Release SUCK = the interior of the bowl and the full 4/16 layer
-    // above its rim. The real item body must intersect one of these.
+    // The original uses the inside of the bowl plus the 4/16 layer above its rim.
     let boxes = [
         (
             [x + 3. / 16., y + 2. / 16., z + 3. / 16.],
@@ -229,29 +262,12 @@ fn consume_one(world: World<'_>, pos: Pos, before: &EntitySnapshot, nbt: &Nbt) -
         ),
         ([x, y + 1., z], [x + 1., y + 20. / 16., z + 1.]),
     ];
-    boxes.into_iter().any(|(min, max)| {
-        ground.query(world, min, max, false).into_iter().any(|id| {
-            actors.with_entity(world, id, |item| {
-                let Some(raw) = stacks.entity_stack(item) else {
-                    return false;
-                };
-                if !is_essence(&raw) {
-                    return false;
-                }
-                tx.compare(
-                    world,
-                    item,
-                    &raw,
-                    1,
-                    BlockEntityEdit {
-                        position: pos,
-                        expected: before,
-                        replacement: &after,
-                    },
-                )
-            }) == Some(true)
-        })
-    })
+    let mut seen = HashSet::new();
+    boxes
+        .into_iter()
+        .flat_map(|(min, max)| ground.query(world, min, max, false))
+        .filter(|&id| seen.insert(id))
+        .collect()
 }
 
 fn is_essence(raw: &[u8]) -> bool {

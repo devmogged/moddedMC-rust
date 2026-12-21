@@ -61,7 +61,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         nbt!({
             "minecraft:max_stack_size": 1i32,
             "minecraft:food": {"nutrition": 20i32, "saturation": 4.0f32},
-            "minecraft:consumable": {"animation": "eat", "consume_seconds": 1.6f32, "has_consume_particles": 1i8},
+            "minecraft:consumable": {"animation": "drink", "consume_seconds": 1.6f32, "has_consume_particles": 1i8},
         }),
     )
 }
