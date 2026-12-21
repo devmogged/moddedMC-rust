@@ -57,13 +57,15 @@ expect ^Test passed$
 client-step 9 screen_click {"label":"Play"}
 cmd execute if block 10 151 41 minecraft:air if data block 15 151 12 Items[{Slot:1b,id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{Workshop:13}}}] unless data block 15 151 12 Items[{Slot:0b}]
 expect ^Test passed$
-# Vanilla block display shows the actual paid block well above the cannon, not a second world block.
-cmd execute if entity @e[type=minecraft:block_display,x=8,y=152,z=13,dx=10,dy=15,dz=16]
-expect ^Test passed.*$
+# The first flight update comes after the paid launch tick.
+client-step 3 wait_ticks {"ticks":2}
+# Tag the one moving block display so the next sample must see the same projectile.
+cmd tag @e[type=minecraft:block_display,x=8,y=151,z=13,dx=10,dy=18,dz=11,limit=1] add airborne_cannon_witness
+expect ^Added tag .*airborne_cannon_witness.*$
 client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":-20}
 client assert_sound {"id":"minecraft:entity.generic.explode","since_tick":0}
 client-step 8 wait_ticks {"ticks":8}
-cmd execute if block 10 151 41 minecraft:air if entity @e[type=minecraft:block_display,x=8,y=154,z=23,dx=10,dy=15,dz=13]
+cmd execute if block 10 151 41 minecraft:air if entity @e[type=minecraft:block_display,tag=airborne_cannon_witness,x=8,y=154,z=25,dx=10,dy=15,dz=12]
 expect ^Test passed.*$
 client-step 24 wait_ticks {"ticks":22}
 cmd execute if block 10 151 41 minecraft:oak_planks if block 11 151 41 minecraft:glass if block 12 151 41 minecraft:air unless entity @e[type=minecraft:block_display,x=8,y=152,z=13,dx=10,dy=19,dz=27]
