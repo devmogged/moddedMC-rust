@@ -967,6 +967,32 @@ fn validate_memory(inventory: &Inventory, chain: &Chain, start: usize, width: us
     Some(())
 }
 
+/// Released Compression filters name each accessible rung even when its
+/// calculated amount is zero. These names are memory samples, not stock.
+pub(crate) fn memory_templates(
+    world: World<'_>,
+    inventory: &Inventory,
+) -> Option<std::collections::BTreeMap<usize, Compound>> {
+    let mut templates = std::collections::BTreeMap::new();
+    let recipes = crafting::require().ok()?;
+    for part in live_layout(inventory)?.0 {
+        let bank = inventory.page_stacks(part.range())?;
+        let Some(anchor) = bank_anchor(inventory, part.start, &bank)? else {
+            continue;
+        };
+        let chain = resolve(recipes, world, anchor)?.within(part.len);
+        validate_memory(inventory, &chain, part.start, part.len)?;
+        templates.extend(
+            chain
+                .items
+                .into_iter()
+                .enumerate()
+                .map(|(i, item)| (part.start + i, item)),
+        );
+    }
+    Some(templates)
+}
+
 /// Render bounded stacks from the same physical bank and the same current recipe
 /// chain as a transaction. Overlapping forms are quotations, never separate stock.
 pub(crate) fn projection(

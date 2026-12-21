@@ -7,6 +7,7 @@ mod amber_monolith;
 mod ambersol;
 mod aquatic_goals;
 mod aquatic_life;
+mod atlatitan;
 mod attached_plants;
 mod barrels;
 mod bone;

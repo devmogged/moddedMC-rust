@@ -60,10 +60,12 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             ID,
             0,
             Some(crate::mob_catalog::tick),
-            Some(riding::travel),
+            Some(crate::mob_catalog::travel),
         )?;
     combat::register(registry)
 }
+
+pub(crate) use riding::travel;
 
 #[derive(serde::Deserialize)]
 struct Held {
