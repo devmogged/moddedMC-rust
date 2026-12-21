@@ -1,7 +1,7 @@
 //! Feeding upgrades: persistent food filters, hunger policy and retry intervals.
 use super::*;
-use moddedmc_api::{Pos, interaction::FoodArchiveResult};
 use moddedmc_api::stacks::{FoodInfo, StacksExtension};
+use moddedmc_api::{Pos, interaction::FoodArchiveResult};
 
 type Schedule = HashMap<(usize, u64, usize), u64>;
 static NEXT: LazyLock<Mutex<Schedule>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -216,7 +216,9 @@ fn feed(
                 };
                 let result = if let Some((position, expected)) = placed {
                     let native = interaction::require_placed_consumable_archive_cells().ok()?;
-                    let use_info = interaction::require_durable_consumable().ok()?.describe(&consumed)?;
+                    let use_info = interaction::require_durable_consumable()
+                        .ok()?
+                        .describe(&consumed)?;
                     let Some((replacement, return_food)) = plan(&use_info.remainder) else {
                         store.bags.get_mut(&id)?.items = original;
                         store.transfer_revision = revision;

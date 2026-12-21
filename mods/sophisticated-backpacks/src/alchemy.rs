@@ -937,7 +937,11 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
                     return;
                 }
                 let Some(observed) = placed_transfer::live_carrier_snapshot(
-                    world, &store, drink.root, drink.tier, cell.position,
+                    world,
+                    &store,
+                    drink.root,
+                    drink.tier,
+                    cell.position,
                 ) else {
                     return;
                 };
