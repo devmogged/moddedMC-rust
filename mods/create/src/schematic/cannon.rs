@@ -2,6 +2,7 @@
 mod checklist;
 mod execution;
 mod menu;
+mod placement;
 mod plan;
 mod storage;
 

@@ -622,6 +622,12 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Placement sets the Schematicannon barrel's idle yaw from the player direction and flips it on sneak placement.
 - [ ] The Schematicannon moves and aims its barrel, renders the launched block during flight, and places it on the released arrival timing.
 - [ ] The Schematicannon prints deferred vegetation, eligible paired blocks and material requirements beyond ordinary standalone blocks.
+- [ ] The Schematicannon prints a wall torch only after its planned support is built, and resumes that deferred placement when a player supplies torches after a cold restart.
+- [ ] From an ordinary dry target, the Schematicannon rebuilds filled composters and water cauldrons empty and does not copy a captured stair block's waterlogging.
+- [ ] The Schematicannon can finish the deferred phase and return the completed blank only after the next fuel check, including when the last attachment spent the last charged shot.
+- [ ] The Schematicannon uses a plantable item's released eligibility and planting hooks for special crops and foliage.
+- [ ] In an ultrawarm dimension, affected Schematicannon placements use the released liquid evaporation or replacement and its feedback.
+- [ ] When a schematic completes, the Cannon applies the original deferred water and neighbor updates in and around the printed bounds.
 - [ ] The Schematicannon's released replacement and skip settings decide which covered blocks are left alone and which unfinished cells are skipped.
 - [ ] A Schematicannon produces the original material checklist for a deployed plan.
 - [x] For an ordinary deployed plan, a paid Book becomes a readable Material Checklist showing shortages before already-covered requirements.
