@@ -107,3 +107,61 @@ pub fn plan_source_drain(cell: FluidCell<'_>, would_regenerate: bool) -> DrainDe
         DrainDecision::ReplaceWithFlowing
     }
 }
+
+/// Create's stock PipeCollisionEvent.Spill results distinguish world source
+/// identity from flow, and only the source-lava rule admits the water tag.
+pub fn spill_product(
+    pipe: &str,
+    water_tag: bool,
+    existing: &str,
+    source: bool,
+) -> Option<&'static str> {
+    match (pipe, existing, source) {
+        (_, "minecraft:lava", true) if water_tag => Some("minecraft:obsidian"),
+        ("minecraft:water", "minecraft:lava", false) => Some("minecraft:cobblestone"),
+        ("minecraft:lava", "minecraft:water", true) => Some("minecraft:stone"),
+        ("minecraft:lava", "minecraft:water", false) => Some("minecraft:cobblestone"),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod spill_tests {
+    use super::spill_product;
+
+    #[test]
+    fn matching_world_spills_require_the_original_tag_and_source_rules() {
+        assert_eq!(
+            spill_product("minecraft:water", true, "minecraft:lava", true),
+            Some("minecraft:obsidian")
+        );
+        assert_eq!(
+            spill_product("minecraft:water", true, "minecraft:lava", false),
+            Some("minecraft:cobblestone")
+        );
+        assert_eq!(
+            spill_product("minecraft:lava", false, "minecraft:water", true),
+            Some("minecraft:stone")
+        );
+        assert_eq!(
+            spill_product("minecraft:lava", false, "minecraft:water", false),
+            Some("minecraft:cobblestone")
+        );
+        assert_eq!(
+            spill_product("other:tagged_water", true, "minecraft:lava", true),
+            Some("minecraft:obsidian")
+        );
+        assert_eq!(
+            spill_product("other:tagged_water", true, "minecraft:lava", false),
+            None
+        );
+        assert_eq!(
+            spill_product("other:untagged", false, "minecraft:lava", true),
+            None
+        );
+        assert_eq!(
+            spill_product("minecraft:lava", false, "other:tagged_water", true),
+            None
+        );
+    }
+}
