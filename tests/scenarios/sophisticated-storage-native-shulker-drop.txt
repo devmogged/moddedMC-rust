@@ -5,6 +5,7 @@ start
 await 25 moddedmc: loaded sophisticated-storage
 cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:block_drops true
 cmd forceload add 1024 1024 1039 1039
 await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028
 cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
@@ -36,14 +37,12 @@ await 10 \[bot\] teleported to .*1036\.5.*1025\.5
 bot use 1036 100 1028 north
 await-cmd 12 ^Test passed$ && execute unless data entity courier Inventory[{id:"sophisticatedcore:ender_linker"}] if data block 1036 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:4L}}
 
-cmd gamerule minecraft:block_drops false
-cmd setblock 1036 100 1028 minecraft:air destroy
-await-cmd 12 ^\[Server\] native no-drop kept empty$ && execute if block 1036 100 1028 minecraft:air unless entity @e[type=minecraft:item,x=1036.5,y=100.5,z=1028.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box"}}] run say native no-drop kept empty
-cmd gamerule minecraft:block_drops true
+wait 1
 cmd setblock 1032 100 1028 minecraft:air destroy
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1032.5,y=100.5,z=1028.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:item_model":"sophisticatedstorage:blue_shulker_box"}}}]
+await-cmd 12 \bnative shell holds the paid member$ && execute if data entity @e[type=minecraft:item,x=1032.5,y=100.5,z=1028.5,distance=..3,limit=1,nbt={Item:{id:"sophisticatedstorage:shulker_box"}}] Item.components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" run say native shell holds the paid member
 cmd tp @e[type=minecraft:item,x=1032.5,y=100.5,z=1028.5,distance=..3,limit=1,nbt={Item:{id:"sophisticatedstorage:shulker_box"}}] courier
-await-cmd 12 ^Test passed$ && execute if block 1032 100 1028 minecraft:air if data entity courier Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity courier Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0]
+await-cmd 12 \bpaid shell collected without cargo$ && execute if block 1032 100 1028 minecraft:air if data entity courier Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity courier Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] run say paid shell collected without cargo
 cmd item replace entity courier hotbar.2 with minecraft:gold_ingot[minecraft:custom_data={RecoveryGold:961}] 11
 bot inventory-click 36 left
 bot expect inventory-within 10 cursor sophisticatedstorage:shulker_box 1
@@ -61,6 +60,10 @@ bot expect inventory-within 10 slot 0 minecraft:gold_ingot 11
 await 10 expect inventory ok slot 0 gold_ingot 11
 bot inventory-close
 await 10 did: inventory-close
+cmd gamerule minecraft:block_drops false
+cmd setblock 1036 100 1028 minecraft:air destroy
+await-cmd 12 \bnative no-drop kept empty$ && execute if block 1036 100 1028 minecraft:air unless entity @e[type=minecraft:item,x=1036.5,y=100.5,z=1028.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box"}}] run say native no-drop kept empty
+cmd gamerule minecraft:block_drops true
 bot quit
 stop
 

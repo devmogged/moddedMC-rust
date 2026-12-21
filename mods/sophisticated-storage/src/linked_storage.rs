@@ -710,12 +710,20 @@ pub(crate) fn destroy_shulker_member(
     storage: &Storage,
 ) -> moddedmc_api::block_output::BreakDecision {
     use moddedmc_api::block_output::BreakDecision;
-    if !event.drop_items {
-        return BreakDecision::Pass;
-    }
     let Some(bank) = shulker_pickup_bank(event.world, event.position, cell, storage) else {
         return BreakDecision::Pass;
     };
+    // The event's drop flag represents the native break flags. The world
+    // gamerule independently disables block drops, as in native split output.
+    let rule = mobs::require()
+        .ok()
+        .and_then(|mobs| mobs.boolean_gamerule(event.world, "minecraft:block_drops"));
+    if !event.drop_items || rule == Some(false) {
+        return settle_shulker_drops(event.world, event.position, cell, &[], None);
+    }
+    if rule.is_none() {
+        return BreakDecision::Pass;
+    }
     // This is the actual rolled and decorated loot, not a synthetic shell.
     // Settle even an empty result rather than letting vanilla roll again.
     let Some(rolled) = event.drops_at(event.position, cell.state) else {
