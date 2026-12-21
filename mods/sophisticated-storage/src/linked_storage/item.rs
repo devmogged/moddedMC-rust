@@ -21,6 +21,11 @@ pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), Registrat
     for storage in other {
         stack_interactions::register_archive::<CarriedItem>(reg, storage.id, key)?;
     }
+    if stack_interactions::archive_binding_available() {
+        for storage in STORAGE {
+            stack_interactions::register_archive_binding::<BlankLink>(reg, storage.id, ITEM, key)?;
+        }
+    }
     Ok(())
 }
 
@@ -40,19 +45,56 @@ impl ArchiveInteraction for CarriedItem {
         if filters::item_id(&paid) != Some(ITEM) {
             return stash_linked(&press, end, other);
         }
-        let Some((end, left, archive)) = enroll(end, &paid, press.archive) else {
+        let Some(kind @ Linker::Bank(_)) = linker(&paid) else {
             return ArchiveDecision::Refuse;
         };
-        let (cursor, slot) = if press.registered_on_cursor {
-            (end, left)
+        settle_enrollment(&press, end, &paid, kind)
+    }
+}
+
+/// The owned carrier can move its inline body into its archive, and the
+/// counterpart gains only the approved, previously absent singleton target.
+struct BlankLink;
+
+impl ArchiveInteraction for BlankLink {
+    fn secondary(press: ArchivePress<'_>) -> ArchiveDecision {
+        let (end, other) = if press.registered_on_cursor {
+            (press.cursor, press.slot)
         } else {
-            (left, end)
+            (press.slot, press.cursor)
         };
-        ArchiveDecision::Commit {
-            cursor,
-            slot,
-            archive,
+        let Some(paid) = decode_stack(other) else {
+            return ArchiveDecision::Pass;
+        };
+        let Some(Linker::Blank) = linker(&paid) else {
+            return ArchiveDecision::Pass;
+        };
+        // Two physical participants cannot deliver a split Linker separately.
+        if count(&paid) != Some(1) {
+            return ArchiveDecision::Refuse;
         }
+        settle_enrollment(&press, end, &paid, Linker::Blank)
+    }
+}
+
+fn settle_enrollment(
+    press: &ArchivePress<'_>,
+    end: &[u8],
+    paid: &Compound,
+    kind: Linker,
+) -> ArchiveDecision {
+    let Some((end, left, archive)) = enroll(end, paid, press.archive, kind) else {
+        return ArchiveDecision::Refuse;
+    };
+    let (cursor, slot) = if press.registered_on_cursor {
+        (end, left)
+    } else {
+        (left, end)
+    };
+    ArchiveDecision::Commit {
+        cursor,
+        slot,
+        archive,
     }
 }
 
@@ -110,8 +152,8 @@ fn enroll(
     raw: &[u8],
     paid: &Compound,
     prior: Option<&[u8]>,
+    kind: Linker,
 ) -> Option<(Vec<u8>, Vec<u8>, Vec<u8>)> {
-    let kind = linker(paid)?;
     let mut end = decode_stack(raw)?;
     let id = filters::item_id(&end)?;
     let storage = STORAGE.iter().find(|s| s.id == id)?;
@@ -178,6 +220,11 @@ fn enroll(
             mark
         }
         (Linker::Blank, None) => {
+            // Never strip a malformed upgrade list from an ordinary shell.
+            crate::stack_upgrades::movable_slots(
+                shell,
+                crate::upgrade_slots::count(storage, shell),
+            )?;
             let mut inventory =
                 Inventory::read_storage(&fastnbt::to_bytes(&*shell).ok()?, storage)?;
             let slots = inventory.capacity();
