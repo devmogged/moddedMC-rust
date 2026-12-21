@@ -98,6 +98,7 @@ fn active(key: Key, now: i64) -> Option<Action> {
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::GameTime)?;
+    crate::amber_monolith::require(content)?;
     let es = entities::require()?;
     for feature in [
         EntitiesExtension::Movement,
@@ -198,6 +199,7 @@ pub(crate) fn awaken(world: World<'_>, mob: Entity<'_>) {
 }
 
 fn death(world: World<'_>, mob: Entity<'_>) {
+    crate::amber_monolith::boss_defeated(world, mob);
     if let Some(key) = key(world, mob)
         && let Some(beats) = BEATS
             .lock()
