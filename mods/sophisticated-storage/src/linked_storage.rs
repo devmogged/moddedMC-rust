@@ -1597,6 +1597,7 @@ pub(crate) fn tick(world: World<'_>) {
                     && source.is_tick_owner()
                 {
                     sustenance_changed(world, source.position);
+                    crate::cooking::changed(world, source.position);
                 }
                 if completed && matches!(gesture, Gesture::Linker) {
                     crate::magnets::changed(world, clicked);

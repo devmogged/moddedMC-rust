@@ -1,0 +1,81 @@
+# Automatic cooking runs from the physical primary, never its loaded remote alias. -Seed 471 -ViewDistance 3 -SimulationDistance 3
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024 1039 1039
+cmd forceload add 1312 1024 1327 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028 if loaded 1321 100 1028
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd fill 1312 99 1024 1327 99 1039 minecraft:smooth_stone
+cmd fill 1312 100 1024 1327 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:iron_barrel[facing=north]
+cmd setblock 1321 100 1028 sophisticatedstorage:iron_barrel[facing=north]
+botstart cook
+await 25 \[bot\] joined as cook
+cmd gamemode survival cook
+cmd tp cook 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity cook hotbar.0 with sophisticatedstorage:auto_smelting_upgrade[minecraft:custom_data={CookingBank:471,"sophisticatedstorage:filter_settings":{cooking_input:{filter_items:{"0":{id:"minecraft:raw_gold",count:1}},is_allow_list:1b}}}]
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:auto_smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookingBank:471}}}] unless data entity cook Inventory[{id:"sophisticatedstorage:auto_smelting_upgrade"}]
+cmd item replace entity cook hotbar.0 with sophisticatedcore:ender_linker
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 1028 100 1028 UpgradeItems[0]
+cmd tp cook 1321.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1321\.5.*1025\.5
+bot use 1321 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1321 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data entity cook Inventory[{id:"sophisticatedcore:ender_linker"}]
+bot quit
+stop
+
+# Supply the bank only after its owning worksite is absent on a new boot.
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload remove 1028 1028
+botstart cook
+await 25 \[bot\] joined as cook
+cmd tp cook 1321.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1321\.5.*1025\.5
+await-cmd 30 ^Test passed$ && execute unless loaded 1028 100 1028 if loaded 1321 100 1028
+cmd setblock 1321 101 1028 minecraft:hopper[facing=down]
+cmd item replace block 1321 101 1028 container.0 with minecraft:raw_gold[minecraft:custom_data={CookingBank:472}] 2
+cmd item replace block 1321 101 1028 container.1 with minecraft:coal[minecraft:custom_data={CookingBank:473}]
+await-cmd 25 ^Test passed$ && execute unless data block 1321 101 1028 Items[0] unless data block 1321 100 1028 Items[0]
+cmd setblock 1321 101 1028 minecraft:air
+wait 12
+bot hotbar 8
+bot use 1321 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:raw_gold 2
+await 10 expect inventory ok slot 0 raw_gold 2
+bot expect inventory-within 10 slot 1 minecraft:coal 1
+await 10 expect inventory ok slot 1 coal 1
+bot inventory-close
+# Loading the real primary runs that same paid supply without a new deposit.
+cmd forceload add 1028 1028
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028
+wait 23
+bot use 1321 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 2
+await 10 expect inventory ok slot 0 gold_ingot 2
+bot inventory-close
+bot quit
+stop
+
+# Cold payout from the secondary must come from new output, not a second copy of inputs.
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart cook
+await 25 \[bot\] joined as cook
+bot hotbar 8
+bot use 1321 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 2
+await 10 expect inventory ok slot 0 gold_ingot 2
+bot inventory-click 0 swap-5
+await-cmd 25 \bLINKED_COOK_PAID$ && execute if data entity cook Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:2}] unless data entity cook Inventory[{id:"minecraft:raw_gold"}] unless data entity cook Inventory[{id:"minecraft:coal"}] unless data block 1321 100 1028 Items[0] run say LINKED_COOK_PAID
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop
