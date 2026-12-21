@@ -4545,6 +4545,23 @@ pub fn transfer_carried_deposit(
     ) && settle_inventory::<true>(world, player, None, moved, end, target, None)
 }
 
+/// Settle a real front interaction, separate from managed catalogue clicks.
+pub fn transfer_player_bucket(
+    world: &World,
+    player: &Player,
+    filled: &ItemStack,
+    end: &crate::containers::PlayerEnd,
+    target: crate::containers::MenuTarget<'_>,
+) -> bool {
+    use crate::containers::{MenuTarget, PlayerEnd};
+    matches!(end, PlayerEnd::PlayerBucket { .. })
+        && matches!(target, MenuTarget::Bucket(..) | MenuTarget::Cells(_))
+        && !crate::interaction::has_staged_hand_use(player)
+        && !player.is_spectator()
+        && player.living_entity.is_alive()
+        && settle_inventory::<false>(world, player, None, filled, end, target, None)
+}
+
 fn append_device(slots: &mut Vec<Edit>, device: Edit) -> Option<()> {
     if device.expected.is_empty()
         || device.expected.item != device.replacement.item
@@ -4659,7 +4676,8 @@ fn settle_inventory<const REMOTE: bool>(
             {
                 return None;
             }
-            if matches!(&target, crate::containers::MenuTarget::Bucket(_, _))
+            if menu.is_some()
+                && matches!(&target, crate::containers::MenuTarget::Bucket(_, _))
                 && has_plain_bucket(&image)
             {
                 return None;
@@ -4734,6 +4752,10 @@ fn plan_menu_transfer(
             let (slots, publications) = plan_give(world, player, image, moved, overflow)?;
             Some((slots, publications, image.cursor.clone()))
         }
+        PlayerEnd::PlayerBucket { carried } => {
+            let (slots, publications) = plan_player_bucket(world, player, image, moved, *carried)?;
+            Some((slots, publications, image.cursor.clone()))
+        }
         PlayerEnd::Cursor => Some((
             Vec::new(),
             Vec::new(),
@@ -4771,6 +4793,53 @@ fn plan_menu_transfer(
                 same(&image.cursor, source).then_some((Vec::new(), Vec::new(), remainder))
             }
         }
+    }
+}
+
+fn first_carried_bucket(image: &Image) -> Option<usize> {
+    (0..PlayerInventory::MAIN_SIZE)
+        .chain(std::iter::once(PlayerInventory::OFF_HAND_SLOT))
+        .find(|&slot| {
+            image.slots.get(slot).is_some_and(|stack| {
+                !stack.is_empty() && stack.item == &pumpkin_data::item::Item::BUCKET
+            })
+        })
+}
+
+fn plan_player_bucket(
+    world: &World,
+    player: &Player,
+    image: &Image,
+    output: &ItemStack,
+    carried: bool,
+) -> Option<(Vec<Edit>, Vec<TransferEdit>)> {
+    match (carried, first_carried_bucket(image)) {
+        (false, None) => plan_give(world, player, image, output, true),
+        (true, Some(slot)) => {
+            // The same placement order as native Item.use, with the paid slot
+            // already debited. Do not mutate the transaction's original image.
+            let expected = &image.slots[slot];
+            let mut trial = Image {
+                player: image.player,
+                revision: image.revision,
+                selected: image.selected,
+                slots: image.slots.clone(),
+                cursor: image.cursor.clone(),
+            };
+            let (edits, remaining) =
+                plan_ordinary_hand_exchange(&mut trial, slot, expected, output, false)?;
+            let publications = if remaining == 0 {
+                Vec::new()
+            } else {
+                vec![player_drop(
+                    world,
+                    player,
+                    output.copy_with_count(remaining),
+                )?]
+            };
+            Some((edits, publications))
+        }
+        _ => None,
     }
 }
 
