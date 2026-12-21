@@ -40,6 +40,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     projectile_world::require_named()?;
     projectile_world::require_named_actors()?;
     crate::spears::require()?;
+    crate::extinction_spear::require()?;
     Ok(())
 }
 
@@ -72,6 +73,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::spears::actor_event(&event) {
             return false;
         }
+        if crate::extinction_spear::actor_event(&event) {
+            return false;
+        }
         crate::mine_guardian::actor_event(&event);
         crate::abyssal_waves::actor_event(&event);
         crate::abyssal_water_bolt::actor_event(&event)
@@ -79,6 +83,17 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::submarine::register_kind(kind)?;
     crate::spears::register_kind(kind)?;
     for definition in catalog {
+        if definition.id == crate::extinction_spear::SPIRIT {
+            projectile_world::require_named_commands()
+                .map_err(missing)?
+                .register::<crate::extinction_spear::Factory>(
+                    registry,
+                    &definition.id,
+                    definition.width,
+                    definition.height,
+                )?;
+            continue;
+        }
         if crate::spears::Kind::of(&definition.id).is_some() {
             projectile_world::require_named_commands()
                 .map_err(missing)?

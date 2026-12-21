@@ -50,6 +50,7 @@ mod discovery;
 mod discs;
 mod diving_helmet;
 mod drowned_diving_gear;
+mod extinction_spear;
 mod face_decor;
 mod ferrouslime;
 mod forlorn_light;

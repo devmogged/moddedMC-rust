@@ -31,7 +31,7 @@ fn samples(step: f64) -> impl Iterator<Item = f64> {
     std::iter::successors(Some(0.), move |last| Some(last + step)).take_while(|v| *v <= 1.)
 }
 
-fn exposure(
+pub(crate) fn exposure(
     world: World<'_>,
     contact: ActorProjectileContact,
     center: [f64; 3],
@@ -91,7 +91,7 @@ fn blast_level(data: &[u8]) -> Option<i32> {
     }
 }
 
-fn blast_knockback(target: Entity<'_>, strength: f64) -> f64 {
+pub(crate) fn blast_knockback(target: Entity<'_>, strength: f64) -> f64 {
     let Ok(api) = equipment::require() else {
         return strength;
     };

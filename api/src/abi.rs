@@ -2825,6 +2825,14 @@ pub struct FluidReactionsV1 {
     pub after_update: unsafe extern "C" fn(Reg, Str, FluidResidentAfterUpdate) -> i32,
 }
 
+/// Append source-versus-flowing products while preserving the complete v1 prefix.
+#[repr(C)]
+pub struct FluidReactionsV2 {
+    pub base: FluidReactionsV1,
+    /// resident family, neighbor family, source product, flowing product.
+    pub register_by_state: unsafe extern "C" fn(Reg, Str, Str, Str, Str) -> i32,
+}
+
 /// An entity borrowed for one callback.
 pub type EntityRef = *const c_void;
 
@@ -6586,6 +6594,10 @@ pub struct MixedItemBatchV1 {
         usize,
     ) -> bool,
 }
+
+/// Version 2 accepts the same credits in right-before-left logical order for an
+/// ordinary reciprocal double chest. V1 still accepts only a 27-slot receiver.
+pub type MixedItemBatchV2 = MixedItemBatchV1;
 
 pub const GUARDED_ARCHIVE_TRANSFER: &str = "moddedmc:guarded_archive_transfer";
 

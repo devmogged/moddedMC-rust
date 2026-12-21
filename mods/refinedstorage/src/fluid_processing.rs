@@ -421,8 +421,8 @@ impl Machines<'_, '_> {
             return Some(Staged::Storage(Cell { pos, before, after }));
         }
         if inputs.iter().all(|(resource, _)| resource.item().is_some())
-            && let Ok(batch) = moddedmc_api::containers::require_mixed_item_batch()
-            && native_batch::eligible(api, state[0])
+            && let Some(receiver) = native_batch::Receiver::at(api, state[0])
+            && receiver.handles(inputs.len())
         {
             return native_batch::plan(
                 api,
@@ -431,7 +431,7 @@ impl Machines<'_, '_> {
                 crate::transfer::Endpoint { pos, face: side },
                 state[0],
                 inputs,
-                batch,
+                receiver,
                 lock == autocrafting::LockMode::UntilConnectedMachineIsEmpty,
             )
             .map(Staged::NativeBatch);

@@ -315,6 +315,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::containers::GUARDED_ITEM_DEBIT).cast()
         }
         (abi::MIXED_ITEM_BATCH, 1) => ptr::from_ref(&crate::containers::mixed::batch::TABLE).cast(),
+        (abi::MIXED_ITEM_BATCH, 2) => {
+            ptr::from_ref(&crate::containers::mixed::batch::TABLE_V2).cast()
+        }
         (abi::MIXED_ITEM_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER).cast()
         }
@@ -430,7 +433,8 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::ENERGY_WORLD, 1) => ptr::from_ref(&crate::energy_world::ENERGY_WORLD).cast(),
         (abi::FLUID_WORLD, 1) => ptr::from_ref(&crate::fluid_world::FLUID_WORLD).cast(),
-        (abi::FLUID_REACTIONS, 1) => ptr::from_ref(&crate::content::FLUID_REACTIONS).cast(),
+        (abi::FLUID_REACTIONS, 1) => ptr::from_ref(&crate::content::FLUID_REACTIONS.base).cast(),
+        (abi::FLUID_REACTIONS, 2) => ptr::from_ref(&crate::content::FLUID_REACTIONS).cast(),
         (abi::BOAT_PHYSICS, 1) => ptr::from_ref(&crate::boat_physics::BOAT_PHYSICS).cast(),
         (moddedmc_api::services::fluid_handlers::NAME, 1) => {
             ptr::from_ref(&crate::fluid_world::FLUID_HANDLERS).cast()
