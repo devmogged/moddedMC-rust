@@ -19,7 +19,10 @@ use moddedmc_api::{
 use std::{
     collections::HashMap,
     hash::{BuildHasher, RandomState},
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -454,6 +457,84 @@ pub enum Withdrawal {
     Request(CraftResource, u64),
 }
 
+struct FluidAttack {
+    key: MonitorKey,
+    state: u32,
+    actor: i32,
+    name: String,
+    origin: [f64; 3],
+    fluid: Resource,
+    tick: u64,
+}
+
+const MAX_FLUID_ATTACKS: usize = 64;
+const ATTACK_TTL: u64 = 4;
+static PENDING_FLUID_ATTACKS: Mutex<Vec<FluidAttack>> = Mutex::new(Vec::new());
+static HAS_FLUID_ATTACKS: AtomicBool = AtomicBool::new(false);
+
+fn queue_fluid_attack(request: FluidAttack) {
+    let Ok(mut pending) = PENDING_FLUID_ATTACKS.try_lock() else {
+        return;
+    };
+    if pending.len() < MAX_FLUID_ATTACKS {
+        pending.push(request);
+        HAS_FLUID_ATTACKS.store(true, Ordering::Release);
+    }
+}
+
+/// Registered inventories lend a prospective debit only inside the owning
+/// module's serial content tick, never inside the native attack packet callback.
+pub(crate) fn tick_attacks(api: Runtime, world: World<'_>, now: u64) {
+    if !HAS_FLUID_ATTACKS.load(Ordering::Acquire) {
+        return;
+    }
+    let (Some(dimension), Ok(_guard)) = (world.dimension_id(), crate::OPERATIONS.try_lock()) else {
+        return;
+    };
+    let requests = {
+        let Ok(mut pending) = PENDING_FLUID_ATTACKS.try_lock() else {
+            return;
+        };
+        pending.retain(|request| now.saturating_sub(request.tick) <= ATTACK_TTL);
+        let requests: Vec<_> = pending
+            .extract_if(.., |request| request.key.dimension == dimension)
+            .collect();
+        HAS_FLUID_ATTACKS.store(!pending.is_empty(), Ordering::Release);
+        requests
+    };
+    for request in requests {
+        let site = request.key.site;
+        let _ = api.entities.with_entity(world, request.actor, |actor| {
+            let player = actor.as_player()?;
+            let pos = player.position();
+            let moved = (pos.x - request.origin[0]).powi(2)
+                + (pos.y - request.origin[1]).powi(2)
+                + (pos.z - request.origin[2]).powi(2);
+            if player.name() != request.name
+                || !matches!(api.mobs.game_mode(actor), Some(0 | 2))
+                || !crate::within_reach(&player, dimension, site)
+                || !moved.is_finite()
+                || moved > 1.0
+                || !world.entity_snapshot(site).is_some_and(|before| {
+                    before.incarnation == request.key.incarnation && before.state == request.state
+                })
+                || load(world, site).and_then(|config| config.fluid).as_ref()
+                    != Some(&request.fluid)
+            {
+                return None;
+            }
+            finish_attack(
+                api,
+                world,
+                site,
+                &player,
+                extract_fluid(api, world, site, &player)?,
+            );
+            Some(())
+        });
+    }
+}
+
 /// StorageMonitorBlock.attack in v3.2.1 runs only on the displayed face.
 /// Observe the start of mining; the release does not cancel the native break.
 pub fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
@@ -469,6 +550,32 @@ pub fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
     let Some(player) = ctx.player.as_player() else {
         return false;
     };
+    let Some(current) = ctx
+        .world
+        .entity_snapshot(ctx.position)
+        .filter(|before| before.state == ctx.state)
+    else {
+        return false;
+    };
+    if let Some(fluid) = load(ctx.world, ctx.position).and_then(|config| config.fluid) {
+        if let Some(dimension) = ctx.world.dimension_id() {
+            let pos = player.position();
+            queue_fluid_attack(FluidAttack {
+                key: MonitorKey {
+                    dimension,
+                    site: ctx.position,
+                    incarnation: current.incarnation,
+                },
+                state: ctx.state,
+                actor: ctx.player.id(),
+                name: player.name().into(),
+                origin: [pos.x, pos.y, pos.z],
+                fluid,
+                tick: moddedmc_api::tick_count(),
+            });
+        }
+        return false;
+    }
     let Ok(_guard) = crate::OPERATIONS.lock() else {
         return false;
     };
@@ -480,16 +587,26 @@ pub fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
     {
         return false;
     }
-    let withdrawal = extract_fluid(api, ctx.world, ctx.position, &player)
-        .unwrap_or_else(|| extract(api, ctx.world, ctx.position, &player, !ctx.sneaking));
+    let withdrawal = extract(api, ctx.world, ctx.position, &player, !ctx.sneaking);
+    finish_attack(api, ctx.world, ctx.position, &player, withdrawal);
+    false
+}
+
+fn finish_attack(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    player: &Player<'_>,
+    withdrawal: Withdrawal,
+) {
     let moved = match withdrawal {
         Withdrawal::Unchanged => false,
         Withdrawal::Moved(_) => true,
         Withdrawal::Request(resource, amount) => {
             let _ = crate::show_view(
-                &player,
-                ctx.world,
-                ctx.position,
+                player,
+                world,
+                site,
                 0,
                 crate::Opened::AtBlock,
                 crate::ViewMode::Request(resource, amount),
@@ -499,15 +616,15 @@ pub fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
     };
     if moved {
         // The original pickup cue has volume .2 and triangular random pitch.
-        let bits = RandomState::new().hash_one(ctx.position);
+        let bits = RandomState::new().hash_one(site);
         let a = (bits & 0x00ff_ffff) as f32 / 16_777_216.0;
         let b = ((bits >> 24) & 0x00ff_ffff) as f32 / 16_777_216.0;
         api.effects.play_sound(
-            ctx.world,
+            world,
             [
-                f64::from(ctx.position.x) + 0.5,
-                f64::from(ctx.position.y) + 0.5,
-                f64::from(ctx.position.z) + 0.5,
+                f64::from(site.x) + 0.5,
+                f64::from(site.y) + 0.5,
+                f64::from(site.z) + 0.5,
             ],
             "minecraft:entity.item.pickup",
             SOUND_PLAYERS,
@@ -515,7 +632,6 @@ pub fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
             ((a - b) * 0.7 + 1.0) * 2.0,
         );
     }
-    false
 }
 
 /// Revalidate a monitor's active exact filter when opening or using its
