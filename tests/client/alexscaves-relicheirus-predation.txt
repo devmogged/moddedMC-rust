@@ -1,0 +1,54 @@
+# A real Survival client watches inherited prey selection, then provokes a
+# different, unaggressive Relicheirus by striking it with a real sword.
+seed 12345
+area 1025 100 1027 1051 112 1037
+properties gamemode=survival
+gamerules deterministic
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill 1025 100 1027 1051 100 1037 minecraft:stone
+cmd fill 1025 101 1027 1051 112 1037 minecraft:air
+cmd fill 1025 101 1027 1025 108 1037 minecraft:stone
+cmd fill 1051 101 1027 1051 108 1037 minecraft:stone
+cmd fill 1025 101 1027 1051 108 1027 minecraft:stone
+cmd fill 1025 101 1037 1051 108 1037 minecraft:stone
+cmd fill 1039 101 1027 1039 108 1037 minecraft:stone
+cmd fill 1035 105 1034 1037 105 1036 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1036.5,106,1035.5],"yaw":135,"pitch":25}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd summon alexscaves:relicheirus 1030.5 101 1031.5 {PersistenceRequired:1b,Tags:["stock_relic_hunt"]}
+cmd summon alexscaves:trilocaris 1033.7 101 1031.5 {NoAI:1b,Air:2000s,PersistenceRequired:1b,Tags:["stock_relic_prey"]}
+cmd summon minecraft:tropical_fish 1032.5 101 1031.5 {NoAI:1b,Air:2000s,PersistenceRequired:1b,Tags:["stock_relic_control"]}
+cmd execute if entity @e[tag=stock_relic_hunt] if entity @e[tag=stock_relic_prey] if entity @e[tag=stock_relic_control,nbt={Health:3f}]
+expect ^Test passed
+tick 1000
+cmd execute if entity @e[tag=stock_relic_hunt] unless entity @e[tag=stock_relic_prey] if entity @e[tag=stock_relic_control,nbt={Health:3f}]
+expect ^Test passed
+cmd summon alexscaves:relicheirus 1045.5 101 1032.5 {PersistenceRequired:1b,Tags:["stock_relic_defence"]}
+cmd attribute @e[tag=stock_relic_defence,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=stock_relic_defence,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute TestClient minecraft:knockback_resistance base set 1
+client camera {"pos":[1047.75,101,1032.5],"yaw":90,"pitch":0}
+client wait_chunks
+tick 50
+cmd data get entity TestClient Health
+expect following entity data: 20(?:\.0+)?f$
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_sword
+client hotbar_select {"slot":0}
+tick 16
+client look_at {"pos":[1045.5,102.6,1032.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 attack {"ticks":1}
+tick 15
+cmd execute if entity @e[tag=stock_relic_defence,nbt=!{Health:120f}]
+expect ^Test passed
+cmd data get entity TestClient Health
+expect following entity data: 8(?:\.0+)?f$
+client assert_no_render_errors
+client disconnect
+stop
