@@ -583,7 +583,10 @@ pub fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
     if !ctx
         .world
         .entity_snapshot(ctx.position)
-        .is_some_and(|snapshot| snapshot.state == ctx.state)
+        .is_some_and(|snapshot| {
+            snapshot.state == ctx.state && snapshot.incarnation == current.incarnation
+        })
+        || load(ctx.world, ctx.position).is_some_and(|config| config.fluid.is_some())
     {
         return false;
     }

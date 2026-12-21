@@ -367,6 +367,13 @@ pub(crate) struct BucketCell {
     pub replacement: Vec<u8>,
 }
 
+#[derive(Clone, Copy)]
+enum PhysicalBucketProvider {
+    Monitor,
+    NativeCatalogue,
+    None,
+}
+
 enum NetworkBucketPayment {
     Cells,
     Native {
@@ -436,13 +443,13 @@ impl BucketTargets {
         item: &Stack,
         actor: &str,
         cells: &mut Vec<BucketCell>,
-        native: bool,
+        physical: PhysicalBucketProvider,
     ) -> Option<NetworkBucketPayment> {
         for provider in transfer::providers(&self.external, &self.digital, false) {
             let target = match provider {
                 transfer::Provider::Digital(target) => target,
                 transfer::Provider::Physical(endpoint, policy) => {
-                    if !native && world.entity_snapshot(endpoint.pos).is_none() {
+                    if matches!(physical, PhysicalBucketProvider::None) {
                         continue;
                     }
                     let Some(slots) =
@@ -454,8 +461,10 @@ impl BucketTargets {
                     let Some((logical, change)) = (0..slots.size).find_map(|logical| {
                         let (_, moved, edit) =
                             slots.plan(logical, policy, item, 1, false, false)?;
-                        (moved == 1 && (native || matches!(&edit, Change::Entity { .. })))
-                            .then_some((logical, edit))
+                        (moved == 1
+                            && (matches!(physical, PhysicalBucketProvider::Monitor)
+                                || matches!(&edit, Change::Slot { .. })))
+                        .then_some((logical, edit))
                     }) else {
                         continue;
                     };
@@ -1049,7 +1058,14 @@ pub(super) fn monitor_withdraw(
                 };
             } else {
                 let plain = Stack::of("minecraft:bucket")?;
-                match targets.pay_empty_bucket(api, world, &plain, actor, &mut cells, true) {
+                match targets.pay_empty_bucket(
+                    api,
+                    world,
+                    &plain,
+                    actor,
+                    &mut cells,
+                    PhysicalBucketProvider::Monitor,
+                ) {
                     Some(NetworkBucketPayment::Cells) => {}
                     Some(NetworkBucketPayment::Native { .. }) => {
                         return Some(MonitorPayout::Refused);
@@ -1320,7 +1336,11 @@ impl Grid {
                     &empty,
                     actor,
                     &mut cells,
-                    native.is_some() && !catalogue::typed_fluids(ctx.inventory),
+                    if native.is_some() && !catalogue::typed_fluids(ctx.inventory) {
+                        PhysicalBucketProvider::NativeCatalogue
+                    } else {
+                        PhysicalBucketProvider::None
+                    },
                 )?;
                 let participants = cells
                     .iter()
