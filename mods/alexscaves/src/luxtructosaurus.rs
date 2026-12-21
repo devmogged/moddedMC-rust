@@ -14,7 +14,7 @@ use moddedmc_api::{
     effects::{self, SOUND_HOSTILE},
     entities::{self, EntitiesExtension, Entity},
     mob_ai::{self, Goal, MobAiExtension, NativeGoal, NearestTarget, StatefulGoal, goal_control},
-    mobs,
+    mobs, tags,
 };
 
 pub(crate) const ID: &str = "alexscaves:luxtructosaurus";
@@ -139,6 +139,7 @@ fn active(key: Key, now: i64) -> Option<Beat> {
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::GameTime)?;
     crate::amber_monolith::require(content)?;
+    tags::require()?;
     let es = entities::require()?;
     for feature in [
         EntitiesExtension::Movement,
@@ -298,24 +299,6 @@ fn ordinary_dinosaur(kind: &str) -> bool {
     )
 }
 
-fn projectile_damage(damage: &str) -> bool {
-    // Vanilla's is_projectile set in the target engine, with the two
-    // additions in the original Caves 2.0.2 data/minecraft tag resource.
-    matches!(
-        damage,
-        "minecraft:arrow"
-            | "minecraft:trident"
-            | "minecraft:mob_projectile"
-            | "minecraft:unattributed_fireball"
-            | "minecraft:fireball"
-            | "minecraft:wither_skull"
-            | "minecraft:thrown"
-            | "minecraft:wind_charge"
-            | "alexscaves:raygun"
-            | "alexscaves:dark_arrow"
-    )
-}
-
 pub(crate) fn mitigate(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let mut result = if braced(world, mob) {
         amount * 0.35
@@ -345,7 +328,9 @@ pub(crate) fn mitigate(world: World<'_>, mob: Entity<'_>, damage: &str, amount: 
             result *= factor;
         }
     }
-    if projectile_damage(damage) {
+    if tags::require()
+        .is_ok_and(|tags| tags.contains("damage_type", "minecraft:is_projectile", damage))
+    {
         result *= 0.55;
     }
     result == amount || mob.set_incoming_damage(result) == Some(true)
@@ -815,8 +800,5 @@ mod tests {
         assert!(ordinary_dinosaur("alexscaves:relicheirus"));
         assert!(!ordinary_dinosaur("alexscaves:tremorzilla"));
         assert!(!ordinary_dinosaur("minecraft:ravager"));
-        assert!(projectile_damage("alexscaves:dark_arrow"));
-        assert!(projectile_damage("minecraft:trident"));
-        assert!(!projectile_damage("minecraft:mob_attack"));
     }
 }
