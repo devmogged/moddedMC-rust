@@ -567,6 +567,22 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] A structure over two aligned Cart Assemblers can couple two minecarts beneath it. Both carts must reach assemblers set to disassemble before the structure comes off.
 - [x] On an ordinary minecart, the installed Powered, Controller, Activator or Detector Rail selects the release's assembly, disassembly, kick, braking or pass-through action from redstone and occupancy.
   The [native traffic case](../tests/scenarios/create-cart-assembler-installed-rail-actions.txt) carries two marked Barrels. An unpowered Activator passes the first to a powered Activator; a Detector unloads the second, leaves it in place while a player occupies the next cart, then loads it when the player gets out. Oppositely oriented Controllers launch stopped carts in their fitted directions. The [stock Survival trip](../tests/client/create-cart-assembler-installed-rail-actions.txt) pays for its cart and shells and opens the returned Barrel. A fitted Controller sends an approaching cart back at 0.4 blocks/tick dry and 0.2 submerged. On a Detector, two conducting neighbors send the cart east; east alone sends it west, and clear sides preserve its incoming direction.
+- [x] With a Schematic and Quill, right-clicking sets the two ordinary in-reach loaded selection corners and sneak-use clears the selection without spending the Quill.
+  The [native Survival case](../tests/scenarios/create-quill-selection.txt) marks both corners, clears them and marks a fresh first corner with the same paid item still in hand.
+- [x] The named instant-capture action on a nonempty ordinary loaded two-corner selection replaces one held Quill with one named, undeployed Schematic.
+  The [stock Survival capture](../tests/client/create-schematic-quill.txt) uses the real name prompt, preserves the source blocks, and keeps both the unsupported inventoried barrel and the refused Quill unchanged.
+- [ ] With the default Position tool, right-clicking the ground anchors an unturned Schematic around the clicked horizontal center without placing any blocks.
+- [ ] The Schematic and Quill can target air or distant blocks at the released selection range, with Ctrl and the wheel for distance adjustment.
+- [ ] Once both Quill corners exist, the player can extend the selected face of the capture box.
+- [ ] A Schematic and Quill can save a named local structure file without converting the held Quill.
+- [ ] Schematic export supports empty selections and applies the released named-file and per-player file-limit rules.
+- [ ] A Schematic Table uploads the chosen local structure file and turns one blank Schematic into that named blueprint.
+- [ ] Schematic capture preserves the release's eligible block-entity data, Super Glue and entities where applicable.
+- [ ] A deployed Schematic can be moved, rotated, mirrored and previewed with the released client tools.
+- [ ] A paid Schematicannon rebuilds a deployed Schematic from adjacent inventories, pausing at a missing requirement and using its configured shots per Gunpowder.
+- [ ] The Schematicannon's released replacement and skip settings decide which covered blocks are left alone and which unfinished cells are skipped.
+- [ ] A Schematicannon produces the original material checklist for a deployed plan.
+- [ ] Creative Schematic printing can include air according to the released server configuration.
 - [ ] A Schematicannon needs both the Cart Assembler shell and its installed rail when placing an assembler from a schematic.
 - [x] Pistons cannot move a placed Cart Assembler.
 - [x] [Mechanical Saw server setting](../tests/scenarios/create-saw-recipe-controls.txt) `recipes.allowStonecuttingOnSaw` disables vanilla stonecutting without disabling Create cutting recipes.

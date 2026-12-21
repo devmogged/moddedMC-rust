@@ -184,6 +184,7 @@ mod sail;
 mod sandpaper;
 mod saw;
 mod saw_processing;
+mod schematic;
 mod seat;
 mod shaft_casing;
 mod sliding_door;
@@ -791,6 +792,7 @@ impl Mod for Create {
             weighted_ejector::targeting::use_ray(context)
                 || cart_assembler_rail::pre_use(context)
                 || logistics_chain::pre_use_ray(context)
+                || schematic::use_ray(context)
                 || trains::relocation::pre_use_ray(context)
                 || trains::portable::pre_use_ray(context)
                 || trains::pre_use_cab_ray(context)
@@ -915,6 +917,7 @@ impl Mod for Create {
         sequenced_gearshift::click(&player, action);
         contraption_controls::floors::click(&player, action);
         clipboard::click(&player, action);
+        schematic::click(&player, action);
         logistics_config::click(&player, action);
         trains::schedule_mail::click(&player, action);
         trains::train_names::click(&player, action);
