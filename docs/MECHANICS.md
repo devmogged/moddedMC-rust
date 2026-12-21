@@ -1108,6 +1108,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Sophisticated Storage
 - [ ] The shared item-enabled setting controls the availability of cross-mod storage/backpack upgrade recipes independently of whether the other package is installed.
+  The shared `config/sophisticatedcore-local.toml` reads the released `enabledItems = ["namespace:item|false"]` settings at launch. [Stock Survival](../tests/client/sophisticated-core-item-enabled.txt) cannot craft a disabled destination, returns the marked ingredients, and still lets an existing disabled Storage upgrade pay a different enabled Backpack recipe. The [paired](../tests/scenarios/sophisticated-core-item-enabled.txt) and [Storage-only](../tests/scenarios/sophisticated-storage-item-enabled-solo.txt) cases keep the item condition separate from package presence. Changing the setting without a server restart is not covered.
 - [x] Magnet upgrade
 - [x] Barrels, chests and shulker boxes in all tiers
 - [x] Shulker boxes always reject other shulkers. Setting [`containerItemsDisallowed`](../tests/scenarios/sophisticated-storage-nesting-restricted.txt) in `sophisticated-storage/shulker.json` also rejects backpacks unless [`canBePlacedInContainerItems`](../tests/scenarios/sophisticated-storage-nesting-override.txt) is enabled in `sophisticated-backpacks/storage.json`.
