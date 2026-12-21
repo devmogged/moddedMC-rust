@@ -50,6 +50,7 @@ mod discovery;
 mod discs;
 mod diving_helmet;
 mod drain;
+mod dreadbow;
 mod drowned_diving_gear;
 mod extinction_spear;
 mod face_decor;
@@ -204,6 +205,7 @@ impl Mod for AlexsCaves {
         drain::require(content)?;
         sea_staff::require(content)?;
         raygun::require(content)?;
+        dreadbow::require(content)?;
         quarry::require(content)?;
         sugar_staff::require(content)?;
         magic_conch::require(content)?;
@@ -304,6 +306,7 @@ impl Mod for AlexsCaves {
         cave_gear::register(registry)?;
         sea_staff::register(registry)?;
         raygun::register(registry)?;
+        dreadbow::register(registry)?;
         cave_fluids::register(registry)?;
         primordial_materials::register(registry)?;
         sweets::register(registry)?;
@@ -417,6 +420,7 @@ fn tick_active_block_entity(
 
 fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     cave_signs::tick(world, events);
+    dreadbow::tick(world);
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);
     nuclear_furnace::on_changes(world, events);

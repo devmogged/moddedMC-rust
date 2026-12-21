@@ -1,0 +1,83 @@
+# Real stock Survival crafts and shoots its paid 2.0.2 Dreadbow. The
+# marked offhand arrow wins over the bag; dark ammo never becomes a pickup.
+seed 12345
+area 1026 147 1033 1062 174 1048
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set day
+cmd weather clear
+cmd fill 1027 149 1035 1060 149 1048 minecraft:smooth_stone
+cmd fill 1027 150 1035 1060 170 1048 minecraft:air
+cmd setblock 1030 150 1040 minecraft:crafting_table
+cmd summon minecraft:cow 1041.5 150 1040.5 {PersistenceRequired:1b,NoAI:1b,Tags:["stock_dreadbow_target"]}
+cmd attribute @e[tag=stock_dreadbow_target,limit=1] minecraft:max_health base set 100
+cmd attribute @e[tag=stock_dreadbow_target,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=stock_dreadbow_target,limit=1] {Health:100f}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1032.5,150,1040.5],"yaw":90,"pitch":25}
+client wait_chunks
+cmd tp TestClient 1032.5 150 1040.5 90 25
+client wait_position {"pos":[1032.5,150,1040.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+tick 3
+cmd item replace entity TestClient hotbar.0 with alexscaves:pure_darkness
+cmd item replace entity TestClient hotbar.1 with alexscaves:vesper_wing 2
+cmd item replace entity TestClient hotbar.2 with alexscaves:shadow_silk 3
+client hotbar_select {"slot":3}
+client look_at {"pos":[1030.99,150.6,1040.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,150,1040]}
+client-step 6 use {"phase":"tap"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":4,"button":0}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":8,"button":1}
+client slot_click {"slot":39,"button":0}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":9,"button":1}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":40,"button":0}
+client close_screen
+tick 8
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:dreadbow",count:1}] unless data entity TestClient Inventory[{id:"alexscaves:pure_darkness"}] unless data entity TestClient Inventory[{id:"alexscaves:vesper_wing"}] unless data entity TestClient Inventory[{id:"alexscaves:shadow_silk"}]
+expect ^Test passed$
+cmd item replace entity TestClient weapon.offhand with minecraft:arrow[minecraft:custom_data={VolleyWitness:421}] 2
+cmd item replace entity TestClient hotbar.1 with minecraft:arrow[minecraft:custom_data={BagControl:92}] 2
+client hotbar_select {"slot":3}
+client look_at {"pos":[1041.5,150.8,1040.5]}
+client-step 4 use {"phase":"hold","ticks":2}
+client-step 5 use {"phase":"release"}
+cmd execute if entity @a[name=TestClient,nbt={equipment:{offhand:{id:"minecraft:arrow",count:2}}}] unless data entity TestClient Inventory[{Slot:3b,components:{"minecraft:damage":1}}] if entity @e[tag=stock_dreadbow_target,nbt={Health:100f}]
+expect ^Test passed. Count: 1$
+client-step 47 use {"phase":"hold","ticks":43}
+client-step 4 use {"phase":"release"}
+cmd execute if entity @a[name=TestClient,nbt={equipment:{offhand:{id:"minecraft:arrow",count:1,components:{"minecraft:custom_data":{VolleyWitness:421}}}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:arrow",count:2,components:{"minecraft:custom_data":{BagControl:92}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:dreadbow",components:{"minecraft:damage":1,"minecraft:custom_data":{LastUsedArrowType:"minecraft:arrow"}}}]
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:dreadbow_release","since_tick":0}
+client assert_sound {"id":"alexscaves:dreadbow_rain","since_tick":0}
+tick 45
+cmd data get entity @e[tag=stock_dreadbow_target,limit=1] Health
+expect following entity data: (?:[1-9][0-9]|[1-9])(?:.[0-9]+)?f$
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:arrow"}}] unless entity @e[type=alexscaves:dark_arrow]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd execute if entity @a[name=TestClient,nbt={equipment:{offhand:{id:"minecraft:arrow",count:1,components:{"minecraft:custom_data":{VolleyWitness:421}}}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:dreadbow",components:{"minecraft:damage":1}}] unless entity @e[type=alexscaves:dark_arrow]
+expect ^Test passed$
+client disconnect
+stop

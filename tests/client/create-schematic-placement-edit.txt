@@ -1,0 +1,123 @@
+# Create 6.0.10: edit a real captured blueprint with signed XYZ, rotation and mirror.
+# The checklist and actual paid print must use the same transformed footprint and block states.
+seed 17825
+area -12 149 -8 12 156 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -12 151 -8 12 156 12 minecraft:air
+cmd fill -12 150 -8 12 150 12 minecraft:smooth_stone
+cmd setblock 4 151 6 minecraft:oak_planks
+cmd setblock 5 151 7 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]
+cmd setblock 7 151 7 minecraft:spruce_log[axis=x]
+cmd setblock -4 151 2 minecraft:oak_planks
+cmd setblock -4 151 1 minecraft:glass
+cmd setblock -7 151 5 create:schematicannon
+cmd setblock -8 151 5 minecraft:barrel[facing=north,open=false]
+cmd item replace block -8 151 5 container.0 with minecraft:gunpowder[minecraft:custom_data={WorkshopFuel:18}] 2
+cmd item replace block -8 151 5 container.1 with minecraft:oak_planks[minecraft:custom_data={WorkshopSpare:71}] 3
+cmd item replace block -8 151 5 container.2 with minecraft:spruce_log[minecraft:custom_data={WorkshopWood:32}] 2
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:schematic_and_quill
+client camera {"pos":[4.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[4.5,151.50,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[7.5,151,10.5],"yaw":180,"pitch":12}
+client look_at {"pos":[7.5,151.50,7.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,151,7]}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Turned Workshop"}
+client screen_key {"key":"enter"}
+client-step 12 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1,"sneaking":true}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Placement"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"-4"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"151"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"2"}
+client scroll {"amount":1,"screen_offset":[-60,24]}
+client scroll {"amount":1,"screen_offset":[25,24]}
+client scroll {"amount":1,"screen_offset":[25,24]}
+client screen_key {"key":"enter"}
+client-step 12 wait_ticks {"ticks":10}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Turned Workshop",Deployed:1b,Anchor:[-4,151,2],Rotation:1b,Mirror:2b}}}}] if block -5 151 1 minecraft:air if block -5 151 -1 minecraft:air
+expect ^Test passed$
+# Escape applies a valid coordinate edit too, as the release does on close.
+client-step 10 use {"ticks":1,"sneaking":true}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Placement"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"-3"}
+client screen_key {"key":"escape"}
+client-step 12 wait_ticks {"ticks":10}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Anchor:[-3,151,2],Rotation:1b,Mirror:2b}}}}]
+expect ^Test passed$
+client-step 10 use {"ticks":1,"sneaking":true}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Placement"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"-4"}
+client screen_key {"key":"enter"}
+client-step 12 wait_ticks {"ticks":10}
+client camera {"pos":[-6.5,151,2.5],"yaw":0,"pitch":25}
+client look_at {"pos":[-6.5,151.52,5.08]}
+client assert_result {"pointer":"/target/block_pos","equals":[-7,151,5]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematicannon"}
+client-step 8 screen_click {"label":"Load Held Schematic"}
+cmd execute unless data entity TestClient Inventory[{id:"create:schematic"}] if data block -7 151 5 Schematicannon.Schematic.components."minecraft:custom_data"."create:schematic"{Anchor:[-4,151,2],Rotation:1b,Mirror:2b}
+expect ^Test passed$
+client-step 8 close_screen
+cmd item replace entity TestClient hotbar.1 with minecraft:book
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Load Held Book or Clipboard"}
+client-step 8 close_screen
+client-step 22 wait_ticks {"ticks":55}
+cmd data get block -7 151 5 Schematicannon.ChecklistOut.components."minecraft:written_book_content".pages[0].raw.extra[0].text
+expect following block data: "Oak Stairs"$
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Take Material Checklist"}
+client-step 8 screen_click {"label":"Play"}
+client-step 8 close_screen
+client-step 18 wait_ticks {"ticks":45}
+cmd execute if block -5 151 -1 minecraft:spruce_log[axis=z] if block -5 151 1 minecraft:air if block -4 151 1 minecraft:glass if block 5 151 7 minecraft:oak_stairs[facing=east] if data block -8 151 5 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{WorkshopFuel:18}}}] if data block -8 151 5 Items[{Slot:2b,id:"minecraft:spruce_log",count:1,components:{"minecraft:custom_data":{WorkshopWood:32}}}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if block -5 151 -1 minecraft:spruce_log[axis=z] if block -5 151 1 minecraft:air
+expect ^Test passed$
+cmd item replace block -8 151 5 container.3 with minecraft:oak_stairs[minecraft:custom_data={WorkshopStair:72}] 2
+client-step 21 wait_ticks {"ticks":55}
+cmd execute if block -5 151 1 minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] if block -4 151 1 minecraft:glass if block -4 151 2 minecraft:oak_planks if data block -8 151 5 Items[{Slot:1b,id:"minecraft:oak_planks",count:3,components:{"minecraft:custom_data":{WorkshopSpare:71}}}] if data block -8 151 5 Items[{Slot:2b,id:"minecraft:spruce_log",count:1}] if data block -8 151 5 Items[{Slot:3b,id:"minecraft:oak_stairs",count:1,components:{"minecraft:custom_data":{WorkshopStair:72}}}] if data block -7 151 5 Schematicannon{Finished:1b,EmptySchematics:1}
+expect ^Test passed$
+client camera {"pos":[-6.5,151,2.5],"yaw":0,"pitch":25}
+client look_at {"pos":[-6.5,151.52,5.08]}
+client assert_result {"pointer":"/target/block_pos","equals":[-7,151,5]}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Take Empty Schematic"}
+cmd execute if data entity TestClient Inventory[{id:"create:empty_schematic",count:1}] if data entity TestClient Inventory[{id:"minecraft:written_book",count:1}] unless data entity TestClient Inventory[{id:"create:schematic"}] if data block -7 151 5 Schematicannon{EmptySchematics:0}
+expect ^Test passed$
+client-step 8 close_screen
+client assert_no_render_errors
+stop

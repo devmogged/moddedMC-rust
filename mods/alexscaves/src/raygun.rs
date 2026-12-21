@@ -129,7 +129,7 @@ impl Charge {
     }
 }
 
-fn solar_angle(ticks: i64) -> f64 {
+pub(crate) fn solar_angle(ticks: i64) -> f64 {
     let fraction = (ticks.rem_euclid(24_000) as f64 / 24_000. - 0.25).rem_euclid(1.);
     let eased = 0.5 - (fraction * std::f64::consts::PI).cos() * 0.5;
     (fraction * 2. + eased) / 3.
