@@ -282,6 +282,9 @@ pub enum PlayerEnd {
     PlayerBucket {
         carried: bool,
     },
+    LinkedCarriedBucket {
+        quick: bool,
+    },
     Cursor,
     Result {
         into_inventory: bool,
@@ -576,6 +579,15 @@ pub static NATIVE_INVENTORY_TRANSFER_V5: abi::NativeInventoryTransferV5 =
     abi::NativeInventoryTransferV5 {
         base: native_inventory_transfer_v4(size_of::<abi::NativeInventoryTransferV5>()),
         fill_player_bucket,
+    };
+
+pub static NATIVE_INVENTORY_TRANSFER_V6: abi::NativeInventoryTransferV6 =
+    abi::NativeInventoryTransferV6 {
+        base: abi::NativeInventoryTransferV5 {
+            base: native_inventory_transfer_v4(size_of::<abi::NativeInventoryTransferV6>()),
+            fill_player_bucket,
+        },
+        fill_linked_carried_catalogue_bucket,
     };
 
 const fn native_inventory_transfer_v4(size: usize) -> abi::NativeInventoryTransferV4 {
@@ -897,6 +909,63 @@ unsafe extern "C" fn fill_player_bucket(
         &filled,
         &end,
         MenuTarget::Cells(&cells),
+    )
+}
+
+/// One actual carried payer and a managed result from a linked, owned source.
+unsafe extern "C" fn fill_linked_carried_catalogue_bucket(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    fluid: Str,
+    quick: bool,
+) -> bool {
+    if cells.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
+        || fluid.ptr.is_null()
+        || !(1..=1024).contains(&fluid.len)
+        || cursor.len != 0
+    {
+        return false;
+    }
+    // SAFETY: world, player, descriptor array and fluid text are borrowed for this call.
+    let (Some(source), Some(player), Some(cells), Some(output)) = (unsafe {
+        (
+            world(raw),
+            crate::native::player(actor),
+            std::slice::from_raw_parts(cells, count)
+                .iter()
+                .map(decode_participant)
+                .collect::<Option<Vec<_>>>(),
+            match fluid.str() {
+                "minecraft:water" => Some(&pumpkin_data::item::Item::WATER_BUCKET),
+                "minecraft:lava" => Some(&pumpkin_data::item::Item::LAVA_BUCKET),
+                _ => None,
+            },
+        )
+    }) else {
+        return false;
+    };
+    if std::ptr::eq(source, player.world().as_ref())
+        || !cells
+            .iter()
+            .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement))
+    {
+        return false;
+    }
+    let filled = ItemStack::new(1, output);
+    crate::player_transactions::transfer_menu::<true>(
+        source,
+        player,
+        Some(((kind, inventory), ItemStack::EMPTY)),
+        &filled,
+        &PlayerEnd::LinkedCarriedBucket { quick },
+        MenuTarget::Cells(&cells),
+        None,
     )
 }
 
@@ -1294,7 +1363,9 @@ pub fn settle_menu_transfer(
         PlayerEnd::Inventory | PlayerEnd::ExactInventory | PlayerEnd::Cursor => {
             NativeDelta::Extract(&change.moved)
         }
-        PlayerEnd::Result { .. } | PlayerEnd::PlayerBucket { .. } => return false,
+        PlayerEnd::Result { .. }
+        | PlayerEnd::PlayerBucket { .. }
+        | PlayerEnd::LinkedCarriedBucket { .. } => return false,
     };
     let applied = port.with_checkpoint(
         world,

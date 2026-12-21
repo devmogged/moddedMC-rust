@@ -1046,7 +1046,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   [Native Survival](../tests/scenarios/refinedstorage-receiver-local-automation.txt) measures the original Controller paying 58 FE/tick with the extra bank connected. The Importer sends three marked diamonds to that higher-priority receiver bank, while the Exporter delivers two local and three Controller-funded marked emeralds into the same real Barrel. A player can see all seven diamonds in the connected Grid without disconnecting either machine. The [stock client](../tests/client/refinedstorage/receiver-local-automation.txt) collects all five after restart without touching the same-coordinate decoy.
 - [ ] A linked Importer and Exporter can move fluids between an attached tank and digital storage in the other dimension.
 - [ ] An ordinary receiver-side Grid with its own local storage can combine that stock with the linked Controller's stock.
-- [ ] An ordinary wired Fluid Grid across a linked Network Receiver can pay a fluid transfer from the source dimension.
+- [x] An ordinary wired Fluid Grid across a linked Network Receiver can pay a fluid transfer from the source dimension.
+  [Native Survival and cold restart](../tests/scenarios/refinedstorage-wired-receiver-fluid-bucket.txt) and [stock Java](../tests/client/refinedstorage/wired-receiver-fluid-bucket.txt) fill real carried buckets in the Nether from two 500 mB Overworld cells. The plain main bucket pays before the offhand; the marked competitor, 999 mB of lava, and a same-coordinate Nether decoy stay untouched. A cut closes the screen without payment, repair admits the offhand result, and both physical outputs survive cold.
+- [ ] A wired Fluid Grid can pay a carried-bucket transfer through a receiver-only link to a Controller in the same dimension.
+- [ ] A linked wired Fluid Grid can use a plain bucket from the connected network when no eligible carried bucket is available.
+- [ ] A linked wired Fluid Grid can fill a compatible cursor container and deposit compatible fluid from the cursor or carried slots through its linked storage, including registered fluid providers.
 - [ ] A Network Transmitter's live status names a connected receiver's dimension instead of reporting a local distance for a cross-dimension link.
 - [x] Relay pass-through
 - [x] Autocrafter Manager menus

@@ -2422,9 +2422,8 @@ fn show_view(
             } else {
                 grid_search::StockScope::Local
             };
-            if wired_grid.is_none()
-                && (matches!(role, Role::Grid | Role::CraftingGrid)
-                    || (role == Role::Controller && opened.wireless()))
+            if matches!(role, Role::Grid | Role::CraftingGrid)
+                || (role == Role::Controller && opened.wireless())
             {
                 // The crafting matrix uses slots 36..44 and its stack-craft
                 // control owns 48. Reserve the last catalogue cell instead.
@@ -4212,14 +4211,20 @@ fn action(ctx: Action<'_>) {
         return;
     }
     if ctx.tag == fluid_storage::OPEN
-        && session.wired_grid.is_none()
         && session.deposit.is_none()
         && session.request.is_none()
         && (matches!(session.role, Role::Grid | Role::CraftingGrid)
             || (session.role == Role::Controller && session.opened.wireless()))
     {
         let query = session.grid.as_ref().map_or("", |grid| grid.query.as_str());
-        fluid_storage::show(api, &ctx, session.site, session.opened, query);
+        fluid_storage::show(
+            api,
+            &ctx,
+            session.site,
+            session.opened,
+            session.wired_grid,
+            query,
+        );
         return;
     }
     if session.station {
@@ -4388,7 +4393,7 @@ fn action(ctx: Action<'_>) {
                     if session.role != Role::StorageMonitor
                         && matches!(resource, autocrafting::Resource::Fluid(_))
                     {
-                        fluid_storage::show(api, &ctx, session.site, session.opened, "");
+                        fluid_storage::show(api, &ctx, session.site, session.opened, None, "");
                     } else {
                         let _ = show(
                             &ctx.player,
