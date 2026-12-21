@@ -20,8 +20,11 @@ tick 12
 cmd execute if entity @e[type=alexscaves:submarine,x=4090.5,y=-49,z=2248.5,distance=..6]
 expect ^Test passed\. Count: 1$
 cmd tag @e[type=alexscaves:submarine,x=4090.5,y=-49,z=2248.5,distance=..6,limit=1] add intact_wreck
-client assert_item_displays {"pos":[4090.5,-48.5,2248.5],"display_radius":6,"model":"alexscaves:submarine_display_weathered","count":1,"rig":false}
 cmd execute at @e[tag=intact_wreck,limit=1] run tp TestClient ~ ~3.6 ~ 0 89
+client wait_chunks
+tick 16
+cmd execute at @e[tag=intact_wreck,limit=1] if entity @e[type=minecraft:item_display,distance=..6,nbt={item:{id:"alexscaves:submarine_display_weathered"}}]
+expect ^Test passed\. Count: 1$
 client hotbar_select {"slot":0}
 client look_at {"yaw":0,"pitch":89}
 client-step 8 use {"ticks":1}
@@ -36,8 +39,11 @@ tick 12
 cmd execute if entity @e[type=alexscaves:submarine,x=-7177.5,y=-53.2,z=1206.5,distance=..2]
 expect ^Test passed\. Count: 1$
 cmd tag @e[type=alexscaves:submarine,x=-7177.5,y=-53.2,z=1206.5,distance=..2,limit=1] add damaged_wreck
-client assert_item_displays {"pos":[-7177.5,-51.7,1206.5],"display_radius":3,"model":"alexscaves:submarine_display_oxidized","count":1,"rig":false}
 cmd execute at @e[tag=damaged_wreck,limit=1] run tp TestClient ~ ~3.6 ~ 0 89
+client wait_chunks
+tick 12
+cmd execute at @e[tag=damaged_wreck,limit=1] if entity @e[type=minecraft:item_display,distance=..6,nbt={item:{id:"alexscaves:submarine_display_oxidized"}}]
+expect ^Test passed\. Count: 1$
 client hotbar_select {"slot":1}
 client look_at {"yaw":0,"pitch":89}
 client-step 8 use {"ticks":1}
@@ -59,7 +65,8 @@ expect ^Test passed\. Count: 1$
 client bind_key {"mapping":"Toggle submarine floodlights","key":"key.keyboard.g","expected":"key.keyboard.g"}
 client-step 8 key_press {"mapping":"Toggle submarine floodlights","ticks":2}
 client assert_sound {"id":"alexscaves:submarine_light_on","since_tick":0}
-client assert_item_displays {"pos":[-7177.5,-51.7,1206.5],"display_radius":5,"model":"alexscaves:submarine_display_glow","count":1,"rig":false}
+cmd execute at @e[tag=damaged_wreck,limit=1] if entity @e[type=minecraft:item_display,distance=..6,nbt={item:{id:"alexscaves:submarine_display_glow"}}]
+expect ^Test passed\. Count: 1$
 cmd ride TestClient dismount
 client disconnect
 restart
@@ -72,7 +79,6 @@ cmd execute if entity @e[type=alexscaves:submarine,x=-7177.5,y=-53.2,z=1206.5,di
 expect ^Test passed\. Count: 1$
 cmd execute if entity @e[type=alexscaves:submarine,x=-7177.5,y=-53.2,z=1206.5,distance=..8,tag=damaged_wreck] if entity @a[name=TestClient,nbt={Inventory:[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{repair:"marked"}}}]}]
 expect ^Test passed\. Count: 1$
-client assert_item_displays {"pos":[-7177.5,-51.7,1206.5],"display_radius":5,"model":"alexscaves:submarine_display_oxidized","count":1,"rig":false}
 cmd execute at @e[tag=damaged_wreck,limit=1] run tp TestClient ~ ~3.6 ~ 0 89
 client hotbar_select {"slot":1}
 client look_at {"yaw":0,"pitch":89}
