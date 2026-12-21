@@ -68,13 +68,13 @@ expect 80(?:\.0)?$
 # Survival sword input, not a kill or advancement command, supplies credit.
 cmd attribute @e[tag=stock_magnetron,limit=1] minecraft:movement_speed base set 0
 cmd attribute TestClient minecraft:knockback_resistance base set 1
-cmd tp @e[tag=stock_magnetron,limit=1] 1040.5 150 1040.5
-cmd tp TestClient 1040.5 150 1042.75 180 0
-client wait_position {"pos":[1040.5,150,1042.75],"tolerance":0.2}
 cmd item replace entity TestClient hotbar.0 with minecraft:diamond_sword
 client hotbar_select {"slot":0}
 tick 22
+cmd tp @e[tag=stock_magnetron,limit=1] 1040.5 150 1040.5
 cmd data merge entity @e[tag=stock_magnetron,limit=1] {Health:3f}
+cmd tp TestClient 1040.5 150 1038.2 0 0
+client wait_position {"pos":[1040.5,150,1038.2],"tolerance":0.2}
 client look_at {"pos":[1040.5,151.25,1040.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 8 attack {"ticks":1}
@@ -85,7 +85,9 @@ cmd execute if block 1040 150 1040 alexscaves:heart_of_iron
 expect ^Test passed$
 cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe
 client hotbar_select {"slot":0}
-client look_at {"pos":[1040.5,150.14,1040.65]}
+cmd tp TestClient 1040.5 150 1038.2 0 0
+client wait_position {"pos":[1040.5,150,1038.2],"tolerance":0.2}
+client look_at {"pos":[1040.5,150.14,1040.35]}
 client assert_result {"pointer":"/target/block_pos","equals":[1040,150,1040]}
 client-step 45 attack {"ticks":40}
 cmd execute if block 1040 150 1040 minecraft:air
