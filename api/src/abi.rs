@@ -6410,6 +6410,34 @@ const _: () = {
     );
 };
 
+/// Fill a bucket from an owned world interaction without a managed inventory view.
+#[repr(C)]
+pub struct NativeInventoryTransferV5 {
+    pub base: NativeInventoryTransferV4,
+    /// Settle the exact bucket payer, owned fluid cells, and inventory-or-ground result together.
+    pub fill_player_bucket: unsafe extern "C" fn(
+        world: WorldRef,
+        player: EntityRef,
+        source: *const LinkedItemSlot,
+        cells: *const ContentEntityEdit,
+        cell_count: usize,
+        fluid: Str,
+        carried: bool,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV5, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV5, fill_player_bucket)
+            == size_of::<NativeInventoryTransferV4>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV5>()
+            == size_of::<NativeInventoryTransferV4>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
