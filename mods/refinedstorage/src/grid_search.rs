@@ -20,6 +20,7 @@ pub(super) struct Grid {
     visible: Arc<[Request]>,
     start: usize,
     capacity: usize,
+    outbound: bool,
     pub query: String,
 }
 
@@ -28,6 +29,7 @@ impl Grid {
         preferences: Preferences,
         start: usize,
         capacity: usize,
+        outbound: bool,
         controls: &mut Vec<Control>,
     ) -> Self {
         // Managed controls stay installed through edits, even across an empty result.
@@ -48,6 +50,7 @@ impl Grid {
             visible: Arc::from([]),
             start,
             capacity,
+            outbound,
             query: String::new(),
         }
     }
@@ -68,7 +71,14 @@ impl Grid {
         page: &mut usize,
         slots: &mut [Option<Vec<u8>>],
     ) {
-        if let Some(requests) = resources(api, world, net, self.preferences, &self.query) {
+        if let Some(requests) = resources(
+            api,
+            world,
+            net,
+            self.preferences,
+            &self.query,
+            self.outbound,
+        ) {
             let query = std::mem::take(&mut self.query);
             self.draw(requests, &query, page, slots);
         }
@@ -119,8 +129,26 @@ pub(super) fn resources(
     net: &Network,
     preferences: Preferences,
     input: &str,
+    outbound: bool,
 ) -> Option<Vec<Request>> {
-    let stacks = visible_stacks(api, world, net)?;
+    let mut stacks = visible_stacks(api, world, net)?;
+    let mut history = Vec::new();
+    if outbound {
+        for remote in crate::bridge::outbound_targets(api, world, net)? {
+            remote.link.observe(|source| {
+                for record in remote.target.records(source)? {
+                    if stacks.len() >= 5000 {
+                        return None;
+                    }
+                    stacks.push((record.sample, record.count));
+                }
+                if preferences.sort == stack::Sort::LastModified {
+                    history.extend(remote.target.tracked(source)?);
+                }
+                Some(())
+            })??;
+        }
+    }
     let mut requests = stack::aggregate_counts(stacks);
     // The Grid also lists what the network's patterns make, stored or not.
     let craftable = craftable(api, world, net);
@@ -146,7 +174,6 @@ pub(super) fn resources(
         )
     });
     filter_items(api, &mut requests, input);
-    let mut history = Vec::new();
     if preferences.sort == stack::Sort::LastModified {
         for target in storage_policy::targets(api, world, net, true)? {
             history.extend(target.tracked(world)?);
@@ -359,7 +386,7 @@ pub(super) fn refresh(api: Runtime, world: World<'_>, player: &Player<'_>, id: u
             {
                 return None;
             }
-            resources(api, source, net, grid.preferences, text)
+            resources(api, source, net, grid.preferences, text, grid.outbound)
         },
     ) else {
         return;
