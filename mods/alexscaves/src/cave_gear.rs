@@ -95,6 +95,7 @@ const GEAR: &[Gear] = &[
     Gear::new("extinction_spear", "Extinction Spear", 1)
         .durable(1300, Some(1), Some("#alexscaves:repair_extinction_spear"))
         .melee(8.0, -3.0)
+        .attack_wear(1)
         .rarity("dark_red")
         .model("extinction_spear_inventory"),
     Gear::new("remote_detonator", "Remote Detonator", 1),

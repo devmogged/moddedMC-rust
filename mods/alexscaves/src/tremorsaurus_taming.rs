@@ -61,7 +61,11 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .map_err(unavailable)?
         .on_player_melee_action(registry, club_melee)?;
     let equipment = equipment::require().map_err(unavailable)?;
-    for id in [CLUB, crate::frostmint_spear::ID] {
+    for id in [
+        CLUB,
+        crate::frostmint_spear::ID,
+        crate::extinction_spear::ITEM,
+    ] {
         equipment.on_successful_weapon_hit(registry, id, successful_hit)?;
     }
     Ok(())
@@ -124,6 +128,10 @@ fn stunned_tick(_: World<'_>, living: Entity<'_>, _: EffectInstance) -> bool {
 }
 
 fn successful_hit(world: World<'_>, item: &str, attacker: Entity<'_>, quarry: Entity<'_>, _: f32) {
+    if item == crate::extinction_spear::ITEM {
+        crate::extinction_spear::melee(world, attacker, quarry);
+        return;
+    }
     if item == crate::frostmint_spear::ID {
         crate::frostmint_spear::freeze(quarry);
         return;
