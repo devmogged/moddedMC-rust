@@ -361,6 +361,14 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   A scheduled Survival train's [stock ride](../tests/client/create-carriage-mounted-parcels.txt) uses its paid water bucket at the transformed mouth; the next slab stays dry and the original Dispenser returns one empty. On the [mixed native ride](../tests/scenarios/create-carriage-bucket-source-recovery.txt), the Dispenser drains a wet slab, fills a second, and moves a separate, free-standing lava source into the carried Barrel. One coal pays for motion so the locomotive does not burn the shipment; a custom stackable filled bucket and two matching reserves remain with their original owners. Real cuts [before](../tests/scenarios/create-carriage-bucket-before-commit.txt) and [after](../tests/scenarios/create-carriage-bucket-after-commit.txt) the bucket decision recover one wetted slab and one returned bucket after the remaining trip, never a second one. Registered fluids, unsupported-target ejection, failed flowing-source pickups and a completely full return path remain open.
 - [ ] Match released mounted Dispenser assembly when native redstone already set the Dispenser's triggered state.
 - [x] Deployers act as a native survival player
+- [x] Mechanical Arms honor the released `[logistics] mechanicalArmRange` while selecting and using placed points, excluding points exactly at the limit.
+- [x] A Mechanical Arm inserts compostables from above, refuses incompatible items, and can extract the one Bone Meal from a ripe Composter through its lower inventory.
+- [x] A Mechanical Arm accepts glowstone at a Respawn Anchor only as an output, charges it one level, and leaves surplus material untouched once the anchor is full.
+  - Proof: [stock Survival](../tests/client/create-arm-vanilla-endpoints.txt) and [two native boots](../tests/scenarios/create-arm-vanilla-endpoints.txt). A configured radius of eight admits the composter at six, rejects the endpoint at eight, and actually moves compost, bone meal and a single glowstone.
+- [ ] A Mechanical Arm feeds available Campfire slots using the active cooking recipe and leaves incompatible food or an occupied slot alone.
+- [ ] A Mechanical Arm can insert a playable record into an empty Jukebox, and extract its actual disc when configured as an input.
+- [ ] A Mechanical Arm can use the release's Packager interaction point.
+- [ ] When placing a Mechanical Arm, the player gets the released warning with the number of selected points removed for being outside its configured reach.
 - [x] Sequenced assembly matches the complete starting stack and the Deployer tool, and preserves the declared workpiece components alongside assembly progress.
   [Native survival and restart](../tests/scenarios/assembly-workpieces.txt) · [Stock Java Survival](../tests/client/assembly-workpieces.txt).
 - [x] A sequenced assembly with an empty declared result pool consumes the completed workpiece without emitting a replacement.
