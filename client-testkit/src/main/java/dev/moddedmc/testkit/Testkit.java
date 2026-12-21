@@ -52,7 +52,7 @@ import java.util.*;
 public final class Testkit implements FabricClientGameTest {
     private static final List<String> CAPABILITIES = List.of("hello", "ping", "join",
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
-        "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "open_screen",
+        "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "set_control_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_screenshot_pixels", "assert_model", "assert_item_tint",
         "assert_display_cycle", "assert_block_part",
         "assert_item_context", "assert_item_mesh", "assert_held_model_animation", "held_item_state", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
@@ -152,6 +152,7 @@ public final class Testkit implements FabricClientGameTest {
     }
     private void disconnect() {
         ctx.runOnClient(mc -> {
+            ControlKey.clear();
             MovingAudioObservation.clear();
             if (mc.level != null || mc.getConnection() != null) mc.disconnect(new TitleScreen(), false);
             else mc.gui.setScreen(new TitleScreen());
@@ -1956,6 +1957,12 @@ public final class Testkit implements FabricClientGameTest {
                     mc.options.save();
                     return Wire.object("mapping", name, "previous", previous, "key", mapping.saveString());
                 });
+            }
+            case "set_control_key" -> {
+                requireConnected();
+                boolean down = bool(a, "down", false);
+                ctx.runOnClient(mc -> ControlKey.set(down));
+                yield Wire.object("down", down);
             }
             case "move", "jump", "sneak", "use", "attack", "key_press" -> {
                 requireConnected();
