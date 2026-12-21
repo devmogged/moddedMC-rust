@@ -35,9 +35,8 @@ fn admissible(raw: &[u8]) -> bool {
     ordinary(raw) && item_id(raw).is_some_and(|id| storage_config::allows(&id, raw))
 }
 
-/// BackpackItem's two genuine secondary clicks both offer the full opposite
-/// stack to the upgrade-processing inventory. Only a fresh ordinary singleton
-/// can be bound without a separate witness for already-carried bag identities.
+/// BackpackItem's two secondary clicks both offer the full opposite
+/// stack to the upgrade-processing inventory of the actual carried wrapper.
 pub(super) struct QuickStash;
 
 impl moddedmc_api::stack_interactions::ArchiveInteraction for QuickStash {
@@ -57,7 +56,7 @@ impl moddedmc_api::stack_interactions::ArchiveInteraction for QuickStash {
         if !press.registered_on_cursor && item_id(cargo).as_deref() == Some(linked::LINKER) {
             return linked::inventory_secondary(&press);
         }
-        let Some((tier, Identity::Fresh)) = carrier(bag_raw) else {
+        let Some((tier, identity)) = carrier(bag_raw) else {
             return Pass;
         };
         if cargo.is_empty() || !mob_backpacks::plain_for_stash(bag_raw) || !admissible(cargo) {
@@ -83,10 +82,26 @@ impl moddedmc_api::stack_interactions::ArchiveInteraction for QuickStash {
                 None => return Refuse,
             },
         };
-        let Some((id, bound)) = store.bind_fresh(bag_raw, tier) else {
-            return Refuse;
+        let (id, bound) = match identity {
+            Identity::Fresh => {
+                let Some(bound) = store.bind_fresh(bag_raw, tier) else {
+                    return Refuse;
+                };
+                bound
+            }
+            Identity::Existing(id) => {
+                if store.root_lockout(id, tier).is_some()
+                    || store.bags.get(&id).is_none_or(|bag| bag.tier != tier)
+                {
+                    return Refuse;
+                }
+                // A physical secondary may be held even if the canonical
+                // Backpack is placed or belongs to another player.
+                (id, bag_raw.to_vec())
+            }
         };
-        let Some(bag) = store.bags.get_mut(&id) else {
+        let canonical = store.canonical(id);
+        let Some(bag) = store.bags.get_mut(&canonical) else {
             return Refuse;
         };
         let Some(left) = insert(bag, cargo, offered, limit, native) else {
@@ -94,6 +109,14 @@ impl moddedmc_api::stack_interactions::ArchiveInteraction for QuickStash {
         };
         if left == offered {
             return Pass;
+        }
+        if matches!(identity, Identity::Existing(_)) {
+            // A configured Void Upgrade can pay the cursor even when storage
+            // stays identical. Publish the accepted transfer with the bag.
+            let Some(revision) = store.transfer_revision.checked_add(1) else {
+                return Refuse;
+            };
+            store.transfer_revision = revision;
         }
         let (Some(rest), Some(archive)) = (counted(cargo, left), store.encode()) else {
             return Refuse;

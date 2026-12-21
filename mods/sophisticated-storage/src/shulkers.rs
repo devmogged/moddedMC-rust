@@ -339,13 +339,12 @@ pub(crate) fn stash_offer(
         return None;
     }
     let data = inventory.entity_data();
-    if crate::compression::has_mode(data)
-        || data.get("UpgradeItems").is_some_and(|upgrades| {
-            !matches!(upgrades, Value::List(entries) if entries.iter().all(|entry| {
-                matches!(entry, Value::Compound(stack) if crate::stack_upgrades::factor(stack).is_some())
-            }))
-        })
-    {
+    if crate::compression::has_mode(data) || data.get("UpgradeItems").is_some_and(|upgrades| {
+        !matches!(upgrades, Value::List(entries) if entries.iter().all(|entry| {
+            matches!(entry, Value::Compound(stack) if crate::stack_upgrades::factor(stack).is_some()
+                || crate::filters::item_id(stack).and_then(crate::voiding::label).is_some())
+        }))
+    }) {
         return None;
     }
     let mut offer = crate::inventory::decode_stack(item)?;
@@ -364,7 +363,7 @@ pub(crate) fn stash_offer(
         item,
         native,
     );
-    let (_, remaining) = inventory.insert_with_void(item, limit, false)?;
+    let (_, remaining) = crate::voiding::offer(inventory, storage, item, limit)?;
     if remaining == original {
         return None;
     }

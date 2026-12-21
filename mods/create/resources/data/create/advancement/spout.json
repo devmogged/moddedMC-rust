@@ -9,14 +9,16 @@
     "announce_to_chat": false,
     "description": {
       "color": "#DBA213",
-      "translate": "advancement.create.spout.desc"
+      "translate": "advancement.create.spout.desc",
+      "fallback": "Watch a fluid-containing item be filled by a Spout"
     },
     "icon": {
       "count": 1,
       "id": "create:spout"
     },
     "title": {
-      "translate": "advancement.create.spout"
+      "translate": "advancement.create.spout",
+      "fallback": "Sploosh"
     }
   },
   "requirements": [

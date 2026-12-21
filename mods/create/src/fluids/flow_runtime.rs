@@ -103,6 +103,15 @@ pub struct FlowRuntime {
 }
 
 impl FlowRuntime {
+    pub(super) fn has_flow(&self, pos: Pos) -> bool {
+        self.pipes.get(&pos).is_some_and(|pipe| {
+            pipe.connections
+                .iter()
+                .flatten()
+                .any(|connection| connection.flow.is_some())
+        })
+    }
+
     pub(super) fn completed_inbound(
         &self,
         pos: Pos,
