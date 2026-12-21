@@ -87,11 +87,13 @@ expect Found 3 matching item
 tick 120
 cmd execute if block 3 104 0 minecraft:smooth_stone if data block 0 104 0 Tanks[0].TankContent.Fluid{amount:1000}
 expect ^Test passed$
+cmd save-all flush
 client disconnect
 restart
 client reconnect
 client wait_resource_pack
 client wait_chunks
+tick 20
 cmd execute if block 3 104 0 minecraft:smooth_stone if data block 0 104 0 Tanks[0].TankContent.Fluid{amount:1000} if block 3 100 6 minecraft:air unless data block 0 104 6 Tanks[0].TankContent.Fluid unless data block 3 104 6 Tank.Fluid
 expect ^Test passed$
 cmd clear TestClient minecraft:bucket 0
