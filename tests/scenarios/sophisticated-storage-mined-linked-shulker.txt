@@ -122,6 +122,7 @@ cmd gamerule minecraft:block_drops false
 cmd gamemode creative mover
 bot dig start 1035 100 1028 north
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1035.5,y=100.5,z=1028.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1}}]
+bot dig finish
 cmd gamemode survival mover
 cmd tp @e[type=minecraft:item,x=1035.5,y=100.5,z=1028.5,distance=..3,limit=1,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box"}}] mover
 await-cmd 12 ^Test passed$ && execute if block 1035 100 1028 minecraft:air if data entity mover Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box"}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity mover Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0]
