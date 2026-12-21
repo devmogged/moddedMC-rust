@@ -9912,6 +9912,25 @@ pub struct MobLifecycleV1Push {
     pub exclude_push_pair: unsafe extern "C" fn(Reg, Str, Str) -> i32,
 }
 
+/// Append-only opt-in for a logical Witch carrier's native self-drinking.
+#[repr(C)]
+pub struct MobLifecycleV1WitchCarrier {
+    pub base: MobLifecycleV1Push,
+    pub suppress_witch_self_drink: unsafe extern "C" fn(Reg, Str) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(MobLifecycleV1WitchCarrier, base) == 0);
+    assert!(
+        std::mem::offset_of!(MobLifecycleV1WitchCarrier, suppress_witch_self_drink)
+            == size_of::<MobLifecycleV1Push>()
+    );
+    assert!(
+        size_of::<MobLifecycleV1WitchCarrier>()
+            == size_of::<MobLifecycleV1Push>() + size_of::<usize>()
+    );
+};
+
 const _: () = assert!(
     std::mem::offset_of!(MobLifecycleV1Push, exclude_push_pair)
         == size_of::<MobLifecycleV1Environment>()
