@@ -17,9 +17,11 @@ pub(super) fn eligible(api: Runtime, state: u32) -> bool {
     })
 }
 
-/// Select only orders whose active external layouts have known ordinary receivers.
-/// Other machines keep their released executor; never sequentially write a batch
-/// to a negotiated native receiver from that fallback.
+/// If an item order can use an ordinary batch receiver, every external layout
+/// needs a transactional destination, not every copy of that layout. A duplicate
+/// card may be attached to a registered machine or temporarily have no receiver.
+/// Keep those alternatives in the same executor: a refusal cannot hide a later
+/// eligible native receiver or pay any prefix before trying the next copy.
 pub(crate) fn guarded_orders(
     api: Runtime,
     world: World<'_>,
@@ -40,7 +42,8 @@ pub(crate) fn guarded_orders(
             break;
         }
         let live = providers.get_or_insert_with(|| crate::patterns(api, world, net, false));
-        if task.patterns.iter().filter(|p| p.layout.external).all(|p| {
+        let mut has_native = false;
+        let staged = task.patterns.iter().filter(|p| p.layout.external).all(|p| {
             let mut found = false;
             for (_, provider) in live
                 .layouts
@@ -51,29 +54,42 @@ pub(crate) fn guarded_orders(
                 let Some(root) = crate::chaining_root(api, world, *provider) else {
                     continue;
                 };
-                if !ordinary_target(api, world, root) {
-                    return false;
+                let Some((endpoint, state)) = receiver(api, world, root) else {
+                    continue;
+                };
+                if eligible(api, state) {
+                    has_native = true;
+                    found = true;
+                } else if registered_target(api, world, endpoint, state) {
+                    found = true;
                 }
-                found = true;
             }
             found
-        }) {
+        });
+        if staged && has_native {
             selected.insert(task.id);
         }
     }
     selected
 }
 
-fn ordinary_target(api: Runtime, world: World<'_>, root: Pos) -> bool {
-    let Some(pos) = crate::loaded_node(api, world, root)
-        .ok()
-        .flatten()
-        .and_then(|n| crate::network::neighbor(root, n.face))
-    else {
-        return false;
-    };
+fn receiver(api: Runtime, world: World<'_>, root: Pos) -> Option<(Endpoint, u32)> {
+    let node = crate::loaded_node(api, world, root).ok()??;
+    let target = crate::transfer::endpoint(root, node.face)?;
     let mut state = [moddedmc_api::content::UNLOADED_STATE];
-    world.read(&[pos], &mut state) && eligible(api, state[0])
+    (world.read(&[target.pos], &mut state) && state[0] != moddedmc_api::content::UNLOADED_STATE)
+        .then_some((target, state[0]))
+}
+
+fn registered_target(api: Runtime, world: World<'_>, endpoint: Endpoint, state: u32) -> bool {
+    world
+        .entity_snapshot(endpoint.pos)
+        .is_some_and(|cell| cell.state == state)
+        && (crate::blocks::node(api.content, state)
+            .is_some_and(|node| node.role == crate::Role::Interface)
+            || (containers::require_item_plans().is_ok()
+                && crate::item_exchange::ExternalSlots::open_readonly(api, world, endpoint)
+                    .is_some()))
 }
 
 /// A mixed-topology task may still be handled by the earlier executor. Decline
@@ -81,7 +97,7 @@ fn ordinary_target(api: Runtime, world: World<'_>, root: Pos) -> bool {
 pub(crate) fn guard_ordinary(api: Runtime, world: World<'_>, root: Pos, inputs: usize) -> bool {
     inputs > 1
         && containers::require_mixed_item_batch().is_ok()
-        && ordinary_target(api, world, root)
+        && receiver(api, world, root).is_some_and(|(_, state)| eligible(api, state))
 }
 
 struct Offer {
