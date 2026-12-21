@@ -100,7 +100,7 @@ cmd summon minecraft:husk 1040.5 105 1040.5 {NoAI:1b,PersistenceRequired:1b,Tags
 await-cmd 5 following entity data: 10f$ && data get entity @e[tag=radiation_vanilla_husk,limit=1] Health
 await-cmd 5 alexscaves:irradiated && data get entity @e[tag=radiation_vanilla_husk,limit=1] active_effects
 cmd effect give @e[tag=radiation_vanilla_husk,limit=1] minecraft:instant_damage 1 0 true
-await 5 Applied effect Instant Damage to Husk
+await 5 Applied 1 effect\(s\) to Husk
 wait 2
 await-cmd 5 following entity data: 10f$ && data get entity @e[tag=radiation_vanilla_husk,limit=1] Health
 cmd effect clear @e[tag=radiation_vanilla_husk,limit=1]

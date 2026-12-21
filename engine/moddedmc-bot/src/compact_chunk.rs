@@ -349,17 +349,11 @@ fn skip_compact_biomes(bytes: &mut &[u8], section_index: usize) -> Result<(), St
         0 => {
             var(bytes)?;
         }
-        1..=3 => {
+        1..=8 => {
             for _ in 0..count(bytes, 1 << bits)? {
                 var(bytes)?;
             }
-            let packed_len = count(bytes, 64)?;
-            bytes
-                .read_slice_borrowed(packed_len * 8)
-                .map_err(|e| e.to_string())?;
-        }
-        4..=16 => {
-            let packed_len = count(bytes, 64)?;
+            let packed_len = count(bytes, 1024)?;
             bytes
                 .read_slice_borrowed(packed_len * 8)
                 .map_err(|e| e.to_string())?;

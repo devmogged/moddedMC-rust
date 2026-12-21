@@ -121,6 +121,9 @@ public final class Testkit implements FabricClientGameTest {
                 }
             }
             disconnect();
+            // Leaving drops the server pack and reloads. Exiting while workers still compile
+            // Vulkan pipelines crashes inside the graphics driver.
+            for (int i = 0; i < 5 || i < 600 && ctx.computeOnClient(mc -> mc.gui.overlay() != null); i++) tick();
         } catch (IOException e) { throw new IllegalStateException("Testkit transport failed", e); }
     }
 

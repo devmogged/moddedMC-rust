@@ -145,7 +145,7 @@ impl Client {
             record_metrics(metrics, "jvm_stats", &reply);
         }
         let _ = self.wire.request("shutdown", &json!({}), 3000);
-        match self.launcher.wait(Duration::from_secs(10)) {
+        match self.launcher.wait(Duration::from_secs(45)) {
             Ok(status) if status.success() => Ok(()),
             Ok(status) => Err(format!("client launcher exited unsuccessfully: {status}")),
             Err(error) => {

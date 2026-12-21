@@ -4025,10 +4025,11 @@ impl Pack {
         };
         layouts.retain(|_, layout| {
             let mut textures = Vec::new();
-            if let Some(texture) = layout.get("texture").and_then(Value::as_str) {
-                textures.push(texture);
-            } else if !layout.get("plot").is_some_and(Value::is_object) {
-                return false;
+            // The companion draws a plain panel for a screen without a texture.
+            match layout.get("texture") {
+                None | Some(Value::Null) => {}
+                Some(Value::String(texture)) => textures.push(texture.as_str()),
+                Some(_) => return false,
             }
             if let Some(atlases) = layout.get("atlases").and_then(Value::as_object) {
                 for atlas in atlases.values() {

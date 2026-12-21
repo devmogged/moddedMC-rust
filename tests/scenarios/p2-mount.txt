@@ -37,7 +37,7 @@ await 30 Successfully filled|No blocks were filled
 cmd fill 1014 109 1014 1036 109 1036 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 cmd effect give tester minecraft:resistance 600 4 true
-await 10 Applied effect|Gave effect
+await 10 Applied 1 effect
 # Exclude any carriers already loaded before the fixture spawns.
 cmd tag @e[type=minecraft:ravager] add mount_existing
 cmd tag @e[type=minecraft:spider] add mount_existing

@@ -46,7 +46,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public final class Companion implements ClientModInitializer {
-    private static final Logger LOGGER = LoggerFactory.getLogger("moddedmc-companion");
+    static final Logger LOGGER = LoggerFactory.getLogger("moddedmc-companion");
     // Keep most of configuration's 30-second timeout available to download and reload the ZIP.
     private static final long INCREMENTAL_DOWNLOAD_NANOS = TimeUnit.SECONDS.toNanos(8);
     private static volatile Session session;

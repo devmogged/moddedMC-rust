@@ -81,7 +81,9 @@ final class PackScreens {
                         context.client().gui.setScreen(new StandalonePackScreen(id, layout, token, state));
                     }
                 });
-            } catch (RuntimeException ignored) {}
+            } catch (RuntimeException error) {
+                Companion.LOGGER.warn("Could not open a pack screen", error);
+            }
         });
     }
 
