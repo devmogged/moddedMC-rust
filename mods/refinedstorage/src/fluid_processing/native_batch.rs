@@ -39,27 +39,16 @@ impl Receiver {
         }
     }
 
-    fn inspect(self, api: Runtime, world: World<'_>, target: Endpoint, state: u32) -> Option<u32> {
-        // Resolve both half records without opening native deferred loot. Do not present a
-        // lone half, replaced peer or a partially unloaded chest as a 27-slot receiver.
-        match self {
-            Self::Single => containers::require_catalogue_bucket()
-                .ok()?
-                .can_inspect_native(world, target.pos, state)
-                .then_some(27),
-            Self::Paired => {
-                containers::chest_pair(
-                    api.content,
-                    world,
-                    target.pos,
-                    &api.content.describe_state(state)?,
-                )?;
-                let probe = containers::require_archive_slot_transfer().ok()?;
-                (probe.checkpointable_at(world, target.pos, target.face, 0)
-                    && probe.checkpointable_at(world, target.pos, target.face, 27))
-                .then_some(54)
-            }
-        }
+    fn inspect(self, world: World<'_>, target: Endpoint, state: u32) -> Option<u32> {
+        // The native preflight checks both reciprocal, loaded half records without opening
+        // deferred loot. A subsequent 54-slot check refuses a lone or replaced half.
+        containers::require_catalogue_bucket()
+            .ok()?
+            .can_inspect_native(world, target.pos, state)
+            .then_some(match self {
+                Self::Single => 27,
+                Self::Paired => 54,
+            })
     }
 }
 
@@ -179,7 +168,7 @@ pub(super) fn plan(
     require_empty: bool,
 ) -> Option<Proposal> {
     let payment = receiver.payment()?;
-    let slots = receiver.inspect(api, world, target, state)?;
+    let slots = receiver.inspect(world, target, state)?;
     let live = api.containers.at(world, target.pos, target.face)?;
     if live.slots()? != slots
         || (require_empty && (0..slots).any(|slot| live.stack(slot).is_some_and(|s| !s.is_empty())))
