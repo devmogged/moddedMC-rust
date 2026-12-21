@@ -374,14 +374,21 @@ mod tests {
                 );
                 assert_eq!(
                     connection(Some(&post), side),
-                    if axis == aligned { "other_post" } else { "none" }
+                    if axis == aligned {
+                        "other_post"
+                    } else {
+                        "none"
+                    }
                 );
             }
             assert_eq!(
                 connection(Some("minecraft:soul_lantern[hanging=true]"), side),
                 if side == 0 { "chain" } else { "none" }
             );
-            assert_eq!(connection(Some("minecraft:lantern[hanging=false]"), side), "none");
+            assert_eq!(
+                connection(Some("minecraft:lantern[hanging=false]"), side),
+                "none"
+            );
             assert_eq!(
                 connection(Some("minecraft:oak_hanging_sign[attached=false]"), side),
                 if side == 0 { "chain" } else { "none" }
