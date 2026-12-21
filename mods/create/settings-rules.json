@@ -20,6 +20,12 @@
     },
     {
       "owner": "com/simibubi/create/infrastructure/config/CFluids",
+      "catnip_bools": {
+        "fillInfinite": "fillInfinite"
+      }
+    },
+    {
+      "owner": "com/simibubi/create/infrastructure/config/CFluids",
       "startup_reader": "toml",
       "startup_scalars": {
         "fluidTankCapacity": {"path": ["fluids","fluidTankCapacity"], "rule": ["i32",1,2147483647]},

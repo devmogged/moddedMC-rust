@@ -10,6 +10,7 @@ pub(crate) const ALLOW_STONECUTTING_ON_SAW: bool = true;
 pub(crate) const BULK_CUTTING: bool = false;
 pub(crate) const BULK_PRESSING: bool = false;
 pub(crate) const DISABLE_STRESS: bool = false;
+pub(crate) const FILL_INFINITE: bool = false;
 pub(crate) const FLUID_TANK_CAPACITY: StartupScalar<i32> = StartupScalar {
     section: &["fluids"],
     key: "fluidTankCapacity",

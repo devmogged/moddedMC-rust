@@ -103,6 +103,7 @@ mod release_sounds;
 mod release_spawns;
 mod release_tool_properties;
 mod release_triggers;
+mod relicheirus;
 mod sea_pig;
 mod sea_staff;
 mod spire;
@@ -193,6 +194,7 @@ impl Mod for AlexsCaves {
         moddedmc_api::effects::require()?.require_mob_sound_profile()?;
         ferrouslime::require(content)?;
         sea_pig::require(content)?;
+        relicheirus::require()?;
         caramel_cube::require(content)?;
         caniac::require(content)?;
         candicorn::require()?;
@@ -322,6 +324,7 @@ impl Mod for AlexsCaves {
         release_item_maps::register(registry)?;
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
+        relicheirus::register(registry)?;
         magic_conch::register(registry)?;
         caramel_cube::register(registry)?;
         caniac::register(registry)?;
