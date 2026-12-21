@@ -87,7 +87,7 @@ game ticks. An example exchange (fake token):
 
 ```json
 {"id":"1","command":"hello","args":{"protocol":1,"token":"example-only"},"timeout_ms":3000}
-{"id":"1","status":"PASS","result":{"protocol":1,"minecraft":"26.3","adapter":"fabric","capabilities":["hello","join","screenshot"]}}
+{"id":"1","status":"PASS","result":{"protocol":1,"minecraft":"26.4","adapter":"fabric","capabilities":["hello","join","screenshot"]}}
 {"id":"2","command":"join","args":{"host":"127.0.0.1","port":25720},"timeout_ms":60000}
 {"id":"2","status":"PASS","result":{"username":"TestClient","dimension":"minecraft:overworld"}}
 ```
@@ -370,7 +370,7 @@ pose, texture and placement.
 For other optional companion renderers, set
 `MODDEDMC_TESTKIT_EXTRA_MODS` to the absolute paths of the client JARs separated
 by the platform path separator. Ivy's rig sound fixture uses GeckoLib 5.5.7
-and the Fabric API for 26.3.
+and the Fabric API for 26.4.
 Frame percentiles use sorted frame intervals and nearest-rank p50/p95/p99;
 FPS is frames divided by summed interval seconds. B collects process CPU/RAM
 and optional GPU/VRAM separately; unavailable metrics are null, not zero.

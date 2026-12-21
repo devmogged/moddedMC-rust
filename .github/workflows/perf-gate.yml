@@ -37,7 +37,7 @@ jobs:
       contents: write # publishes the binaries to the linux-binaries release for cloud agents
     timeout-minutes: 25
     env:
-      MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
+      MC_VERSION: '26.4' # Keep in sync with pumpkin-data/build.rs.
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -123,7 +123,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
-      MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
+      MC_VERSION: '26.4' # Keep in sync with pumpkin-data/build.rs.
       # What the benchmarked binaries are built from (the engine workspace also builds ../api and
       # inherits the root workspace package settings).
       BUILD_INPUTS: engine api Cargo.toml rust-toolchain.toml

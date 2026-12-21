@@ -1700,8 +1700,8 @@ fn build_pack(
         "pack.mcmeta",
         &json!({"pack": {
             "description": "moddedMC content",
-            "min_format": [97, 1],
-            "max_format": [97, 1],
+            "min_format": [104, 0],
+            "max_format": [104, 0],
         }}),
     )?;
     pack.fallback_models()?;
