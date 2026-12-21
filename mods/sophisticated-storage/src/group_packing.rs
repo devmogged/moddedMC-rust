@@ -451,6 +451,12 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
     if double_chests::is_double(event.state) && crate::linked_storage::has_marker(&clicked.nbt) {
         return linked_player_break(&event, &clicked).unwrap_or(BreakDecision::Denied);
     }
+    if let Some(storage) = blocks::storage(clicked.state)
+        && storage.family == Family::Shulker
+        && crate::linked_storage::has_marker(&clicked.nbt)
+    {
+        return crate::linked_storage::remove_shulker_member(&event, &clicked, storage);
+    }
     let packed = packing::is_packed_bytes(&clicked.nbt);
     let automatic = crate::general_config::drop_packed();
     let grouped = is_group(event.state, &clicked.nbt);

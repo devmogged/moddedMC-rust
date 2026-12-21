@@ -1,0 +1,102 @@
+# Actual stock 26.3 Survival: an ordinary sword cannot stun this registered
+# creature. The real Primitive Club applies the native Stunned effect, and
+# using a real Serene Salad trades it and that effect for one attempt and bowl.
+seed 12345
+area 3 186 -8 31 208 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd forceload add 0 -8 31 8
+cmd fill 3 189 -5 29 189 5 minecraft:smooth_quartz
+cmd fill 3 190 -5 29 205 5 minecraft:air
+cmd summon alexscaves:tremorsaurus 15.5 190 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_prehistoric"]}
+cmd attribute @e[tag=stock_prehistoric,limit=1] minecraft:max_health base set 200
+cmd attribute @e[tag=stock_prehistoric,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=stock_prehistoric,limit=1] {Health:200f}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 12.5 190 0.5 -90 0
+client wait_position {"pos":[12.5,190,0.5],"tolerance":0.2}
+client wait_chunks
+tick 17
+cmd item replace entity TestClient hotbar.0 with alexscaves:primitive_club
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond_sword
+cmd item replace entity TestClient hotbar.2 with alexscaves:serene_salad
+client hotbar_select {"slot":1}
+client look_at {"pos":[15.5,191.5,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+live 15000
+client attack {"ticks":1}
+client wait_ticks {"ticks":12}
+freeze
+cmd execute if entity @e[tag=stock_prehistoric,nbt=!{Health:200f}]
+expect ^Test passed\. Count: 1$
+cmd execute unless data entity @e[tag=stock_prehistoric,limit=1] active_effects[{id:"alexscaves:stunned"}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client look_at {"pos":[15.5,191.5,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+# A weak real attack cannot spend wear, harm the creature, or reset charge.
+# The next swing comes after 80 total server ticks, but fewer than 80 after
+# the rejected attempt. The ordinary sword control above can still hit.
+tick 91
+client-step 6 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":1}}]
+expect ^Test passed$
+cmd data merge entity @e[tag=stock_prehistoric,limit=1] {Health:150f}
+tick 30
+client-step 6 attack {"ticks":1}
+cmd execute if entity @e[tag=stock_prehistoric,nbt={Health:150f}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":1}}]
+expect ^Test passed$
+tick 50
+client-step 6 attack {"ticks":1}
+cmd execute if entity @e[tag=stock_prehistoric,nbt=!{Health:150f}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":2}}]
+expect ^Test passed$
+live 35000
+client wait_ticks {"ticks":88}
+client attack {"ticks":1}
+client wait_ticks {"ticks":88}
+client attack {"ticks":1}
+client wait_ticks {"ticks":88}
+client attack {"ticks":1}
+client wait_ticks {"ticks":88}
+client attack {"ticks":1}
+client wait_ticks {"ticks":88}
+client attack {"ticks":1}
+client wait_ticks {"ticks":7}
+freeze
+client assert_sound {"id":"alexscaves:primitive_club_hit","since_tick":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club"}].components."minecraft:damage" if data entity @e[tag=stock_prehistoric,limit=1] active_effects[{id:"alexscaves:stunned"}]
+expect ^Test passed$
+cmd attribute @e[tag=stock_prehistoric,limit=1] minecraft:movement_speed get
+expect is 0(?:\.0+)?$
+client screenshot {"name":"primitive-club-survival-stun"}
+client hotbar_select {"slot":2}
+client look_at {"pos":[15.5,191.5,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+live 15000
+client use {"ticks":1}
+client wait_ticks {"ticks":6}
+freeze
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bowl",count:1}] unless data entity @e[tag=stock_prehistoric,limit=1] active_effects[{id:"alexscaves:stunned"}]
+expect ^Test passed$
+cmd data get entity @e[tag=stock_prehistoric,limit=1] data."alexscaves:tremorsaurus_tame_attempts"
+expect entity data: \[B; 1b, 0b, 0b, 0b\]$
+cmd attribute @e[tag=stock_prehistoric,limit=1] minecraft:movement_speed get
+expect is 0\.[1-9][0-9]*$
+client screenshot {"name":"serene-salad-paid-one-taming-attempt"}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bowl",count:1}] unless data entity @e[tag=stock_prehistoric,limit=1] "moddedmc:PetOwner"
+expect ^Test passed$
+cmd data get entity @e[tag=stock_prehistoric,limit=1] data."alexscaves:tremorsaurus_tame_attempts"
+expect entity data: \[B; 1b, 0b, 0b, 0b\]$
+client assert_no_render_errors
+stop

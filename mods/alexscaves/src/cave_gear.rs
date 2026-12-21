@@ -18,6 +18,7 @@ struct Gear {
     enchantment: Option<i32>,
     repair: Option<&'static str>,
     melee: Option<(f64, f64)>,
+    attack_wear: Option<i32>,
 }
 
 impl Gear {
@@ -32,6 +33,7 @@ impl Gear {
             enchantment: None,
             repair: None,
             melee: None,
+            attack_wear: None,
         }
     }
 
@@ -61,6 +63,11 @@ impl Gear {
         self.melee = Some((damage, speed));
         self
     }
+
+    const fn attack_wear(mut self, amount: i32) -> Self {
+        self.attack_wear = Some(amount);
+        self
+    }
 }
 
 const GEAR: &[Gear] = &[
@@ -80,6 +87,7 @@ const GEAR: &[Gear] = &[
             Some(crate::release_repair::PRIMITIVE_CLUB),
         )
         .melee(8.0, -3.75)
+        .attack_wear(1)
         .model("primitive_club_inventory"),
     Gear::new("limestone_spear", "Limestone Spear", 16)
         .melee(3.0, -3.0)
@@ -168,6 +176,10 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                     melee_modifier(&id, "attack_speed", speed),
                 ]),
             );
+        }
+        if let Some(wear) = item.attack_wear {
+            // Vanilla successful-hit wear keeps Creative, Unbreaking and break handling.
+            components.insert("minecraft:weapon", nbt!({"item_damage_per_attack": wear}));
         }
         components.extend(crate::static_materials::released_fire_component(&id));
         let carrier = "minecraft:paper";
