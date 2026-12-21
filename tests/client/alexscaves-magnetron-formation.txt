@@ -77,7 +77,7 @@ cmd execute if block 1040 150 1040 alexscaves:heart_of_iron
 expect ^Test passed$
 cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe
 client hotbar_select {"slot":0}
-client look_at {"pos":[1040.5,150.5,1040.5]}
+client look_at {"pos":[1040.5,150.14,1040.65]}
 client assert_result {"pointer":"/target/block_pos","equals":[1040,150,1040]}
 client-step 45 attack {"ticks":40}
 cmd execute if block 1040 150 1040 minecraft:air

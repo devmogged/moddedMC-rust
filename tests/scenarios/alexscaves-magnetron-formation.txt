@@ -57,7 +57,7 @@ cmd tick freeze
 cmd tp @e[tag=quarry_magnetron,limit=1] 1040.5 154 1040.5 0 0
 cmd damage @e[tag=quarry_magnetron,limit=1] 200 minecraft:player_attack by prospector
 cmd tick step 1
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:heart_of_iron",Properties:{axis:"z"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:heart_of_iron",Properties:{axis:"z",waterlogged:"false"}}}]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"minecraft:anvil",Properties:{facing:"east"}}}]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"minecraft:stonecutter",Properties:{facing:"west"}}}]
 await-cmd 8 ^Test passed\. Count: 8$ && execute if entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:scrap_metal"}}]

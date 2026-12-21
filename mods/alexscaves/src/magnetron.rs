@@ -21,7 +21,6 @@ const SAVED: &str = "alexscaves:magnetron_form";
 const WEAPONS: &str = "alexscaves:magnetron_weapons";
 const MAGNETIC: &str = "alexscaves:ferromagnetic_blocks";
 const EXEMPT: &str = "alexscaves:resists_magnetron_body_building";
-const HEART: &str = "alexscaves:heart_of_iron";
 const FORM_SOUND: &str = "alexscaves:magnetron_assemble";
 const ATTACK_SOUND: &str = "alexscaves:magnetron_attack";
 const PARTS: usize = 10;
@@ -573,13 +572,7 @@ fn die(world: World<'_>, mob: Entity<'_>) {
     if source.causing.is_none() && source.direct.is_none() && !recent_player {
         return;
     }
-    let north = f64::from(view.yaw).to_radians().sin().abs() < std::f64::consts::FRAC_1_SQRT_2;
-    let heart = if north {
-        "alexscaves:heart_of_iron[axis=z]"
-    } else {
-        "alexscaves:heart_of_iron[axis=x]"
-    };
-    if let Some(state) = content.state(heart).or_else(|| content.state(HEART))
+    if let Some(state) = crate::heart::dry_horizontal(view.yaw)
         && mobs.can_spawn_falling_block(world, state, None) == Some(true)
     {
         let at = Pos::from_coords(view.position);
