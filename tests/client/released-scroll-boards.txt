@@ -14,6 +14,7 @@ cmd setblock -6 149 0 create:creative_motor[facing=north]
 cmd setblock -2 149 0 createaddition:electric_motor[facing=north,powered=false]
 cmd setblock 2 149 0 createaddition:electric_pump[facing=east,powered=false,waterlogged=false]
 cmd setblock 6 149 0 create_new_age:basic_motor[facing=north]
+cmd setblock 0 149 -2 create_new_age:advanced_motor_extension[facing=north]
 client join
 client wait_resource_pack
 client wait_chunks
@@ -100,6 +101,53 @@ client screen_move {"dx":-180,"dy":0}
 client-step 8 use {"phase":"release"}
 cmd createaddition_energy 2 149 0
 expect energy=0 active=false set_rpm=0 rpm=0
+# Real top-face hits exercise the generated radial and signed facing offsets.
+cmd fill -6 149 1 -6 150 2 minecraft:smooth_stone
+cmd fill 6 149 1 6 150 2 minecraft:smooth_stone
+cmd fill 0 149 -1 0 150 0 minecraft:smooth_stone
+cmd item replace entity TestClient hotbar.2 with create:wrench
+client hotbar_select {"slot":2}
+cmd tp TestClient -5.5 151 1.5
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[-5.5,149.78125,0.5625]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,149,0]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 20 use {"phase":"hold","ticks":12}
+client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
+client screen_move {"dx":180,"dy":-6}
+client-step 8 use {"phase":"release"}
+cmd data get block -6 149 0 ScrollValue
+expect block data: -256$
+cmd tp TestClient 6.5 151 1.5
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[6.5,149.78125,0.5625]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,149,0]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 20 use {"phase":"hold","ticks":12}
+client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
+client screen_move {"dx":180,"dy":-6}
+client-step 8 use {"phase":"release"}
+cmd data get block 6 149 0 ScrollValue
+expect block data: -128$
+# Extensions have a deeper face offset and move in the opposite facing direction.
+cmd tp TestClient 0.5 151 -0.5
+client-step 20 wait_ticks {"ticks":20}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.84375,-1.5625]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,-2]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 20 use {"phase":"hold","ticks":12}
+client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
+client assert_result {"pointer":"/title","equals":"Stress multiplier (%)"}
+client screen_move {"dx":-180,"dy":0}
+client scroll {"amount":1,"screen_offset":[-180,0]}
+client scroll {"amount":1,"screen_offset":[-180,0]}
+client-step 8 use {"phase":"release"}
+cmd data get block 0 149 -2 ScrollValue
+expect block data: 16$
 client disconnect
 restart
 client reconnect
@@ -110,8 +158,10 @@ expect energy=(960|1200) active=true set_rpm=-64 rpm=64
 cmd createaddition_energy 2 149 0
 expect energy=0 active=false set_rpm=0 rpm=0
 cmd data get block -6 149 0 ScrollValue
-expect block data: -64$
+expect block data: -256$
 cmd data get block 6 149 0 ScrollValue
-expect block data: -64$
+expect block data: -128$
+cmd data get block 0 149 -2 ScrollValue
+expect block data: 16$
 client assert_no_render_errors
 stop

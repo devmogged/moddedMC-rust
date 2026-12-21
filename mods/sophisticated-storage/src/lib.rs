@@ -218,6 +218,7 @@ impl Mod for SophisticatedStorage {
             decoration::placed(event);
             barrel_material::placed(event);
             barrel_material_brush::placed_holder(event);
+            controller::automatic::placed(event.world, event.position);
         })?;
         api.content
             .on_neighbor_shape(registry, double_chests::update_shape)?;
@@ -264,11 +265,13 @@ impl Mod for SophisticatedStorage {
                     .unwrap_or((1 << pages::MAX_MENU_SLOTS) - 1)
             },
         )?;
+        memory::bind_slots()?;
         MENU.set(menu).map_err(|_| RegistrationError::DuplicateId)
     }
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    controller::automatic::tick(world, events);
     linked_storage::tick(world);
     upgrade_slots::tick(world, events);
     if time.is_multiple_of(20) {
@@ -439,7 +442,7 @@ impl View {
     ) -> Option<Vec<Option<Vec<u8>>>> {
         let mut stacks = page.stacks(inventory)?;
         if self.compression {
-            page.clear_unavailable_controls(&mut stacks);
+            page.set_compression_controls(&mut stacks)?;
         }
         if self.compression
             && let Some(world) = world
@@ -693,6 +696,7 @@ fn open_view(
     let controls = if view.compression {
         let mut controls = compression::controls(view.position, mask);
         controls.extend(page.next_control(view.position));
+        controls.extend(page.compression_memory_control(view.position));
         controls
     } else {
         page.controls(view.position)

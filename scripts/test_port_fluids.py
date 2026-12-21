@@ -146,6 +146,39 @@ class NativeRegistrations(unittest.TestCase):
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 fluids.literal_properties(changed, owner)
 
+    def test_preserves_typed_bucket_sound_fields_without_treating_them_as_physics(self):
+        owner = fluids.FORGE_TYPE + "$Properties"
+        action_owner = "net/minecraftforge/common/SoundActions"
+        action = "Lnet/minecraftforge/common/SoundAction;"
+        event = "net/minecraft/sounds/SoundEvent"
+        field = ("demo/Sounds", "LOW_SPLASH", fluids.FORGE_HOLDER)
+        setter = ("INVOKEVIRTUAL", owner, "sound", f"({action}L{event};)L{owner};")
+        code = [("GETSTATIC", action_owner, "BUCKET_FILL", action), ("GETSTATIC", *field),
+                ("INVOKEVIRTUAL", fluids.FORGE_HOLDER[1:-1], "get", "()Ljava/lang/Object;"),
+                ("CHECKCAST", event), setter]
+        sound_fields = {}
+        self.assertEqual(fluids.literal_properties(code, owner, metadata=True, sound_fields=sound_fields), {})
+        self.assertEqual(sound_fields, {"fill": field})
+        self.assertEqual(fluids.project_bucket_sounds(sound_fields, {field: "demo:low_splash"}),
+                         {"fill": "demo:low_splash"})
+        self.assertEqual(fluids.project_bucket_sounds({}, {}), {})
+        neo_owner = fluids.NEO_PROPERTIES
+        neo_action = "Lnet/neoforged/neoforge/common/SoundAction;"
+        vanilla = ("net/minecraft/sounds/SoundEvents", "BUCKET_EMPTY_LAVA", f"L{event};")
+        native_fields = {}
+        self.assertEqual(fluids.literal_properties([
+            ("GETSTATIC", "net/neoforged/neoforge/common/SoundActions", "BUCKET_EMPTY", neo_action),
+            ("GETSTATIC", *vanilla),
+            ("INVOKEVIRTUAL", neo_owner, "sound", f"({neo_action}L{event};)L{neo_owner};"),
+        ], neo_owner, metadata=True, sound_fields=native_fields), {})
+        self.assertEqual(fluids.project_bucket_sounds(native_fields, {}),
+                         {"empty": "minecraft:item.bucket.empty_lava"})
+        for broken in (code * 2, code[:-2] + [("CHECKCAST", "demo/Other"), setter]):
+            with self.assertRaises(ValueError):
+                fluids.literal_properties(broken, owner, metadata=True, sound_fields={})
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            fluids.project_bucket_sounds(sound_fields, {})
+
     def test_deferred_fluid_identity_cannot_cross_wire_source_and_flow(self):
         holder = fluids.FORGE_HOLDER
         target = ("demo/Fluids", "SRC", holder)

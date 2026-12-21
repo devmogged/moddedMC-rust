@@ -255,7 +255,124 @@ pub(crate) fn register(
 ) -> Result<(), RegistrationError> {
     content.on_native_block_loot(reg, customize_drop)?;
     content.on_clone_item(reg, clone_item)?;
-    interaction.on_player_will_destroy(reg, creative_drop)
+    interaction.on_player_will_destroy(reg, creative_drop)?;
+    let interactions = moddedmc_api::stack_interactions::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    for storage in STORAGE
+        .iter()
+        .filter(|storage| storage.family == Family::Shulker)
+    {
+        interactions.register::<QuickStash>(reg, storage.id)?;
+    }
+    Ok(())
+}
+
+struct QuickStash;
+
+impl moddedmc_api::stack_interactions::Interaction for QuickStash {
+    fn click(
+        stack: &[u8],
+        other: &[u8],
+        _on_cursor: bool,
+        secondary: bool,
+    ) -> Option<moddedmc_api::stack_interactions::Change> {
+        if !secondary {
+            return None;
+        }
+        let mut shell = crate::inventory::decode_stack(stack)?;
+        let storage = STORAGE.iter().find(|s| {
+            s.family == Family::Shulker && Some(s.id) == crate::filters::item_id(&shell)
+        })?;
+        if shell.get("count") != Some(&Value::Int(1)) {
+            return None;
+        }
+        let components = crate::filters::compound(&shell, "components");
+        let custom = components.and_then(|c| crate::filters::compound(c, "minecraft:custom_data"));
+        let data = match custom.and_then(|c| c.get("pumpkin:portable_block_entity")) {
+            Some(Value::Compound(data)) => data.clone(),
+            Some(_) => return None,
+            None => Compound::from([("id".into(), Value::String(storage.id.into()))]),
+        };
+        if crate::filters::item_id(&data) != Some(storage.id)
+            || crate::linked_storage::is_marked(&data)
+            || crate::linked_storage::is_pair_primary(&data)
+            || crate::linked_storage::belongs_to_pair(&data)
+        {
+            return None;
+        }
+        if components.is_some_and(|c| {
+            c.contains_key("minecraft:container") || c.contains_key("minecraft:block_entity_data")
+        }) {
+            return None;
+        }
+        let mut inventory = Inventory::read_storage(&fastnbt::to_bytes(&data).ok()?, storage)?;
+        let rest = stash_offer(storage, &mut inventory, other)?;
+        // The host's attach operation only accepts a bare stack. Reattach
+        // precisely the validated body we just edited, leaving all other item
+        // components from the original physical Shulker intact.
+        if let Some(Value::Compound(components)) = shell.get_mut("components")
+            && let Some(Value::Compound(custom)) = components.get_mut("minecraft:custom_data")
+        {
+            custom.remove("pumpkin:portable_block_entity");
+        }
+        let packed = attach(
+            storage,
+            &fastnbt::to_bytes(&shell).ok()?,
+            &inventory.encode()?,
+        )?;
+        Some(moddedmc_api::stack_interactions::Change {
+            stack: packed,
+            other: rest,
+            event: 0,
+        })
+    }
+}
+
+/// The released portable and canonical wrappers use their upgrade-processing
+/// inventory, so use the same per-resource capacity for both stack clicks.
+pub(crate) fn stash_offer(
+    storage: &Storage,
+    inventory: &mut Inventory,
+    item: &[u8],
+) -> Option<Vec<u8>> {
+    if !accepts(storage, item) {
+        return None;
+    }
+    let data = inventory.entity_data();
+    if crate::compression::has_mode(data) || data.get("UpgradeItems").is_some_and(|upgrades| {
+        !matches!(upgrades, Value::List(entries) if entries.iter().all(|entry| {
+            matches!(entry, Value::Compound(stack) if crate::stack_upgrades::factor(stack).is_some()
+                || crate::filters::item_id(stack).and_then(crate::voiding::label).is_some())
+        }))
+    }) {
+        return None;
+    }
+    let mut offer = crate::inventory::decode_stack(item)?;
+    let Value::Int(original) = *offer.get("count")? else {
+        return None;
+    };
+    if crate::filters::item_id(&offer) == Some("sophisticatedcore:ender_linker") {
+        return None;
+    }
+    let native = API.get()?.stacks.info(item)?.max_count;
+    if !(1..=i32::try_from(native).ok()?).contains(&original) {
+        return None;
+    }
+    let limit = crate::inventory::stack_limit(
+        crate::stack_upgrades::base_limit(storage, data),
+        item,
+        native,
+    );
+    let (_, remaining) = crate::voiding::offer(inventory, storage, item, limit)?;
+    if remaining == original {
+        return None;
+    }
+    if remaining == 0 {
+        Some(Vec::new())
+    } else {
+        offer.insert("count".into(), Value::Int(remaining));
+        fastnbt::to_bytes(&offer).ok()
+    }
 }
 
 fn is_shulker_id(id: &str) -> bool {

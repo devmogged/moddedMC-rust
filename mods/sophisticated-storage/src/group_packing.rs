@@ -126,6 +126,7 @@ impl Payload {
                 let mut entity: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
                 entity.remove(packing::PACKED);
                 entity.remove("controllerPos");
+                crate::controller::automatic::forget(&mut entity);
                 for coordinate in ["x", "y", "z"] {
                     entity.remove(coordinate);
                 }
@@ -451,6 +452,12 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
     if double_chests::is_double(event.state) && crate::linked_storage::has_marker(&clicked.nbt) {
         return linked_player_break(&event, &clicked).unwrap_or(BreakDecision::Denied);
     }
+    if let Some(storage) = blocks::storage(clicked.state)
+        && storage.family == Family::Shulker
+        && crate::linked_storage::has_marker(&clicked.nbt)
+    {
+        return crate::linked_storage::remove_shulker_member(&event, &clicked, storage);
+    }
     let packed = packing::is_packed_bytes(&clicked.nbt);
     let automatic = crate::general_config::drop_packed();
     let grouped = is_group(event.state, &clicked.nbt);
@@ -680,6 +687,12 @@ fn non_player_break(event: NonPlayerBreak<'_>) -> BreakDecision {
         };
         return apply().unwrap_or(BreakDecision::Denied);
     }
+    if let Some(storage) = blocks::storage(clicked.state)
+        && storage.family == Family::Shulker
+        && crate::linked_storage::has_marker(&clicked.nbt)
+    {
+        return crate::linked_storage::destroy_shulker_member(&event, &clicked, storage);
+    }
     let packed = packing::is_packed_bytes(&clicked.nbt);
     if !packed && !crate::general_config::drop_packed() {
         return BreakDecision::Pass;
@@ -835,6 +848,7 @@ fn automatic_single_output(
         }
         let mut data: Compound = fastnbt::from_bytes(&clicked.nbt).ok()?;
         data.remove("controllerPos");
+        crate::controller::automatic::forget(&mut data);
         let item =
             crate::shulkers::portable(storage, &fastnbt::to_bytes(&data).ok()?, clicked.state)?;
         Some(Some(vec![item]))

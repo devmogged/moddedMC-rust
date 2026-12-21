@@ -172,6 +172,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::STACK_INTERACTIONS, 3) => {
             ptr::from_ref(&crate::stack_interactions::archived::TABLE).cast()
         }
+        (abi::STACK_INTERACTIONS, 4) => {
+            ptr::from_ref(&crate::stack_interactions::archived::BINDING_TABLE).cast()
+        }
         (abi::HOTBAR_PLACEMENT, 1) => ptr::from_ref(&crate::interaction::HOTBAR_PLACEMENT).cast(),
         (abi::STORED_ITEM_PLACEMENT, 1) => {
             ptr::from_ref(&crate::interaction::stored_placement::TABLE).cast()
@@ -226,6 +229,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::MULTI_ENTITY_CAS, 6) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V6).cast()
+        }
+        (abi::MULTI_ENTITY_CAS, 9) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V9).cast()
         }
         (abi::MULTI_ENTITY_CAS, 8) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V8).cast()

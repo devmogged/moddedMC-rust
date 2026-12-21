@@ -20,15 +20,27 @@
     },
     {
       "owner": "com/simibubi/create/infrastructure/config/CFluids",
+      "catnip_bools": {
+        "fillInfinite": "fillInfinite"
+      }
+    },
+    {
+      "owner": "com/simibubi/create/infrastructure/config/CFluids",
       "startup_reader": "toml",
       "startup_scalars": {
         "fluidTankCapacity": {"path": ["fluids","fluidTankCapacity"], "rule": ["i32",1,2147483647]},
-        "fluidTankMaxHeight": {"path": ["fluids","fluidTankMaxHeight"], "rule": ["i32",1,2147483647]}
+        "fluidTankMaxHeight": {"path": ["fluids","fluidTankMaxHeight"], "rule": ["i32",1,2147483647]},
+        "mechanicalPumpRange": {"path": ["fluids","mechanicalPumpRange"], "rule": ["i32",1,2147483647]},
+        "hosePulleyRange": {"path": ["fluids","hosePulleyRange"], "rule": ["i32",1,2147483647]},
+        "hosePulleyBlockThreshold": {"path": ["fluids","hosePulleyBlockThreshold"], "rule": ["i32",-1,2147483647]}
       }
     }
   ],
   "startup_bindings": {
     "fluid_tank_capacity": {"type": "i32", "source": "fluidTankCapacity"},
-    "fluid_tank_max_height": {"type": "i32", "source": "fluidTankMaxHeight"}
+    "fluid_tank_max_height": {"type": "i32", "source": "fluidTankMaxHeight"},
+    "mechanical_pump_range": {"type": "u32", "source": "mechanicalPumpRange"},
+    "hose_pulley_range": {"type": "u32", "source": "hosePulleyRange"},
+    "hose_pulley_block_threshold": {"type": "i32", "source": "hosePulleyBlockThreshold"}
   }
 }

@@ -31,6 +31,7 @@ use crate::{
 };
 
 mod fluid;
+mod item;
 
 pub(crate) use fluid::{
     FluidView, column_pickup as fluid_column_pickup, contents as fluid_contents,
@@ -190,8 +191,8 @@ struct Bank<P = &'static Storage> {
 
 #[derive(Clone, PartialEq, Eq)]
 struct Endpoint {
-    // Only a successful paid Tank break can issue a carried member. Retain the
-    // last ordinary dimension/address so earlier placed-only saves can re-place it.
+    // A carried member owns membership but no world address. Keep the last
+    // ordinary dimension/position, or the primary's for a never-placed member.
     carried: bool,
     dimension: String,
     position: [i32; 3],
@@ -253,7 +254,9 @@ impl Endpoint {
     }
 
     fn admits(&self, world: World<'_>, pos: Pos) -> bool {
-        world.dimension_id() == Some(self.dimension.as_str()) && self.positions().any(|p| p == pos)
+        !self.carried
+            && world.dimension_id() == Some(self.dimension.as_str())
+            && self.positions().any(|p| p == pos)
     }
 
     fn decode(value: &Value, wide: bool, column: bool) -> Option<Self> {
@@ -671,6 +674,166 @@ fn body_is_empty(data: &Compound) -> bool {
         .all(|key| empty_list(data, key))
 }
 
+/// A mined Shulker pays out its shell and its existing membership together.
+/// The archive retains its bank even when neither the primary nor a peer is placed.
+pub(crate) fn remove_shulker_member(
+    event: &moddedmc_api::block_output::PlayerBreak<'_>,
+    cell: &EntitySnapshot,
+    storage: &Storage,
+) -> moddedmc_api::block_output::BreakDecision {
+    use moddedmc_api::block_output::BreakDecision;
+
+    if !event.allowed || cell.state != event.state {
+        return BreakDecision::Denied;
+    }
+    let Some(mode) = mobs::require().ok().and_then(|m| m.game_mode(event.player)) else {
+        return BreakDecision::Denied;
+    };
+    // A linked Shulker pays one shell in Creative even though the normal
+    // block drop is disabled. Otherwise use the native tool/drop decision.
+    if mode != 1 && !event.drop_block {
+        return BreakDecision::Pass;
+    }
+    let Some(bank) = shulker_pickup_bank(event.world, event.position, cell, storage) else {
+        // Older orphaned shells remain removable without making a second bank.
+        return BreakDecision::Pass;
+    };
+    if mode != 1 && block_drops_enabled(event.world) == Some(false) {
+        return settle_shulker_drops(event.world, event.position, cell, &[], None);
+    }
+    let Some(drop) = crate::shulkers::portable(storage, &cell.nbt, cell.state) else {
+        return BreakDecision::Denied;
+    };
+    settle_shulker_drops(event.world, event.position, cell, &[&drop], Some(bank))
+}
+
+pub(crate) fn destroy_shulker_member(
+    event: &moddedmc_api::block_output::NonPlayerBreak<'_>,
+    cell: &EntitySnapshot,
+    storage: &Storage,
+) -> moddedmc_api::block_output::BreakDecision {
+    use moddedmc_api::block_output::BreakDecision;
+    let Some(bank) = shulker_pickup_bank(event.world, event.position, cell, storage) else {
+        return BreakDecision::Pass;
+    };
+    // The event's drop flag represents the native break flags. The world
+    // gamerule independently disables block drops, as in native split output.
+    let rule = block_drops_enabled(event.world);
+    if !event.drop_items || rule == Some(false) {
+        return settle_shulker_drops(event.world, event.position, cell, &[], None);
+    }
+    if rule.is_none() {
+        return BreakDecision::Pass;
+    }
+    // This is the actual rolled and decorated loot, not a synthetic shell.
+    // Settle even an empty result rather than letting vanilla roll again.
+    let Some(rolled) = event.drops_at(event.position, cell.state) else {
+        return BreakDecision::Denied;
+    };
+    let mut paid = false;
+    for raw in &rolled {
+        let member = || {
+            let stack = decode_stack(raw)?;
+            if filters::item_id(&stack)? != storage.id {
+                return None;
+            }
+            let components = filters::compound(&stack, "components")?;
+            let custom = filters::compound(components, "minecraft:custom_data")?;
+            let payload = filters::compound(custom, PORTABLE)?;
+            let mark = Mark::read(payload)?;
+            if mark.group != bank.id || mark.member != bank.member {
+                return None;
+            }
+            count(&stack)
+        };
+        if let Some(rolled_count) = member() {
+            if paid || rolled_count != 1 {
+                return BreakDecision::Denied;
+            }
+            paid = true;
+        }
+    }
+    let drops: Vec<_> = rolled.iter().map(Vec::as_slice).collect();
+    settle_shulker_drops(
+        event.world,
+        event.position,
+        cell,
+        &drops,
+        paid.then_some(bank),
+    )
+}
+
+fn block_drops_enabled(world: World<'_>) -> Option<bool> {
+    mobs::require()
+        .ok()?
+        .boolean_gamerule(world, "minecraft:block_drops")
+}
+
+fn shulker_pickup_bank(
+    world: World<'_>,
+    position: Pos,
+    cell: &EntitySnapshot,
+    storage: &Storage,
+) -> Option<SharedBank> {
+    let shell: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
+    if is_pair_primary(&shell) || belongs_to_pair(&shell) || !body_is_empty(&shell) {
+        return None;
+    }
+    SharedBank::read(world, position, storage, &shell)
+}
+
+fn settle_shulker_drops(
+    world: World<'_>,
+    position: Pos,
+    cell: &EntitySnapshot,
+    drops: &[&[u8]],
+    bank: Option<SharedBank>,
+) -> moddedmc_api::block_output::BreakDecision {
+    use moddedmc_api::block_output::{self, BreakDecision, CellEdit};
+    let settle = || {
+        let removal = CellEdit {
+            position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+            expected: Some(&cell.nbt),
+            replacement_state: API.get()?.content.state("minecraft:air")?,
+            replacement: None,
+        };
+        let output = block_output::require().ok()?;
+        let Some(mut bank) = bank else {
+            return output.break_drops(world, removal, drops).then_some(());
+        };
+        let ep = bank
+            .archive
+            .banks
+            .get_mut(&bank.id)?
+            .endpoints
+            .get_mut(&bank.member)?;
+        if ep.partner.is_some() || ep.height != 1 {
+            return None;
+        }
+        ep.carried = true;
+        let after = bank.archive.encode()?;
+        output
+            .break_drops_archive(
+                world,
+                removal,
+                drops,
+                OutputArchive {
+                    key: *KEY.get()?,
+                    expected: Some(&bank.before),
+                    replacement: &after,
+                },
+            )
+            .then_some(())
+    };
+    if settle().is_some() {
+        BreakDecision::Committed
+    } else {
+        BreakDecision::Denied
+    }
+}
+
 fn empty_list(data: &Compound, key: &str) -> bool {
     match data.get(key) {
         None => true,
@@ -995,6 +1158,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .ok_or(RegistrationError::InvalidDefinition)?
         .register(registry, "linked_storage_banks")?;
     let _ = KEY.set(key);
+    item::register(registry, key)?;
     fluid::register(registry)
 }
 
@@ -1897,12 +2061,11 @@ fn relocate(world: World<'_>, position: Pos, placement: CarriedPlacement) -> Opt
     if previous.admits(world, position) {
         return Some(true);
     }
-    if previous.dimension != endpoint.dimension {
-        return None;
-    }
-    if previous
-        .positions()
-        .any(|pos| live_marker(world, pos) == Some(mark))
+    if !previous.carried
+        && (previous.dimension != endpoint.dimension
+            || previous
+                .positions()
+                .any(|pos| live_marker(world, pos) == Some(mark)))
     {
         return None;
     }

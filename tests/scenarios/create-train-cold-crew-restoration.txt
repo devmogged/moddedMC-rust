@@ -1,0 +1,105 @@
+# A paid reverse train keeps its proven crew while no carriage passenger has been restored yet.
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-cold-motion/server.toml create/server.toml
+start
+steps create-track-and-bogey
+cmd setblock 2451 100 2451 minecraft:stone
+cmd setblock 2453 100 2451 minecraft:stone
+cmd gamemode survival tester
+cmd setblock 2451 101 2449 minecraft:barrel
+cmd item replace block 2451 101 2449 container.0 with minecraft:lava_bucket
+cmd item replace block 2451 101 2449 container.2 with minecraft:iron_ingot[minecraft:custom_data={CrewFreight:1b}] 5
+cmd setblock 2452 101 2449 minecraft:oak_planks
+cmd setblock 2451 102 2449 create:red_seat
+steps create-train-assemble-rear-cab
+cmd tp tester 2475.5 101 2449.5 -90 40
+await 8 \[bot\] teleported to .*2475\.5.*2449\.5
+await-cmd 10 far_track_loaded$ && execute if loaded 2457 99 2447 if loaded 2499 104 2452 run say far_track_loaded
+cmd fill 2457 100 2447 2499 104 2452 minecraft:air
+cmd fill 2457 99 2447 2499 99 2452 minecraft:stone
+cmd fill 2457 100 2449 2499 100 2449 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setblock 2493 100 2451 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:track_station
+cmd tp tester 2493.5 101 2447.5 -90 35
+await 8 \[bot\] teleported to .*2493\.5.*2447\.5
+bot use 2494 100 2449 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2493 99 2450
+await-cmd 8 Track Station targets 2494 100 2449 Connected && station 2493 100 2450
+cmd item replace entity tester weapon.mainhand with create:wrench
+bot use 2493 100 2450
+await 8 Rename station -> create:train_name/[0-9]+/open_station$
+bot click-label Rename station
+await 8 Save station name -> create:train_name/[0-9]+/set_station$
+bot click create:train_name/1/set_station/Crew Bay
+await 8 Station name saved
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd summon minecraft:pig 2453.5 101 2451.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ColdCrew"]}
+cmd item replace entity tester weapon.mainhand with minecraft:lead
+wait 1.2
+bot expect entity minecraft:pig near 2453.5 101 2451.5 within 1 count 1
+bot use-entity pig 2453.5 101 2451.5 main
+await-cmd 8 following entity data: && data get entity @e[tag=ColdCrew,limit=1] leash.UUID
+bot look-at 2451.5 102.2 2449.5
+bot use-item main
+await-cmd 8 rear_crew_physically_seated$ && execute as @e[tag=ColdCrew] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say rear_crew_physically_seated
+cmd item replace entity tester weapon.mainhand with create:schedule[minecraft:custom_data={ColdCrewProgram:1b}]
+bot use-item main
+await 8 Destination name -> create:mail_schedule/1/station_filter$
+bot click create:mail_schedule/1/station_filter/Crew Bay
+await 8 Destination name saved
+bot use-item main
+await 8 Run itinerary once -> create:mail_schedule/[1-9][0-9]*/one_shot$
+bot click-label Run itinerary once
+await 8 Schedule will run once
+cmd tick freeze
+await 8 The game is frozen
+bot use 2451 100 2450
+await 8 Named destination schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+cmd tick sprint 195t
+await 12 \[bot\].*commands.tick.sprint.report
+await-cmd 8 crew_already_departed_east$ && execute as @e[tag=ColdCrew] on vehicle if entity @s[type=minecraft:item_display,x=2456,y=100,z=2448,dx=19,dy=5,dz=3] run say crew_already_departed_east
+cmd execute at @e[tag=ColdCrew,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["BeforeColdCrew"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=BeforeColdCrew]
+cmd tp tester 2700.5 101 2451.5
+await 8 \[bot\] teleported to .*2700\.5.*2451\.5
+bot quit
+stop
+start
+cmd tick freeze
+await 8 The game is frozen
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 15 saved_crew_chunk_not_loaded$ && execute unless loaded 2463 101 2449 unless entity @e[tag=ColdCrew] run say saved_crew_chunk_not_loaded
+cmd tick sprint 70t
+await 15 \[bot\].*commands.tick.sprint.report
+cmd tp tester 2478.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2478\.5.*2451\.5
+await-cmd 15 rear_carriage_region_loaded$ && execute if loaded 2463 101 2449 if loaded 2493 100 2450 run say rear_carriage_region_loaded
+cmd tick sprint 5t
+await 12 \[bot\].*commands.tick.sprint.report
+await-cmd 10 crew_retained_progress_before_restore$ && execute at @e[tag=BeforeColdCrew,limit=1] positioned ~7 ~-4 ~-2 if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},dx=16,dy=7,dz=4] run say crew_retained_progress_before_restore
+cmd tick unfreeze
+await-cmd 28 ^Crew Bay targets 2494 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2493 100 2450
+await-cmd 8 same_rear_pig_arrived$ && execute as @e[tag=ColdCrew,limit=1] on vehicle if entity @s[x=2489,y=100,z=2447,dx=8,dy=6,dz=5,nbt={data:{"create:train_seat":{active:1b}}}] run say same_rear_pig_arrived
+cmd tp tester 2493.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2493\.5.*2451\.5
+bot hotbar 7
+bot input sneak
+wait 0.4
+bot use 2493 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+bot hotbar 8
+bot input sneak
+wait 0.4
+bot use 2493 100 2450
+await-cmd 8 same_paid_freight_restored$ && execute if data block 2494 101 2449 Items[{Slot:0b,id:"minecraft:bucket",count:1}] if data block 2494 101 2449 Items[{Slot:2b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{CrewFreight:1b}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewFreight:1b}}}}] run say same_paid_freight_restored
+bot input none
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+reject-log create\.train\.status\.missing_driver

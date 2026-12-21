@@ -1,0 +1,83 @@
+# @name alexscaves-amber-monolith-migration
+# @seed 12345
+# @pack alexscaves
+# Primordial ambient animals are disabled, so anything born in the habitat
+# must come from this one Monolith. The genuine awakened boss is wounded only
+# to isolate the last real Survival swing. Nothing sets the save's defeat bit.
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+# A generated Monolith on its actual limestone pillar is a ticking block,
+# not just a placed fixture. Its existing countdown is observed without editing it.
+cmd forceload add 6112 -4544 6127 -4513
+await-cmd 40 natural-monolith-ticks$ && execute if biome 6118 -23 -4528 alexscaves:primordial_caves if block 6118 -23 -4528 alexscaves:amber_monolith if data block 6118 -23 -4528 SpawnMobsIn run say natural-monolith-ticks
+cmd forceload add 6064 -4720 6111 -4673
+await-cmd 35 monolith-chunks-loaded$ && execute if loaded 6096 150 -4689 if loaded 6080 -14 -4704 run say monolith-chunks-loaded
+cmd fillbiome 6080 145 -4704 6111 163 -4673 alexscaves:primordial_caves
+cmd fill 6080 149 -4704 6111 149 -4673 minecraft:dirt
+cmd fill 6080 150 -4704 6111 162 -4673 minecraft:air
+cmd fill 6080 163 -4704 6111 163 -4673 minecraft:smooth_stone
+cmd setblock 6094 154 -4689 alexscaves:amber_monolith
+await-cmd 7 following block data: (?:1[6-9][0-9]{3}|[234][0-9]{4})$ && data get block 6094 154 -4689 SpawnMobsIn
+await-cmd 8 ordinary-primordial-pool$ && execute if data block 6094 154 -4689 EntityType unless data block 6094 154 -4689 {EntityType:"alexscaves:atlatitan"} unless data block 6094 154 -4689 {PostBossSpawn:1b} unless entity @e[type=alexscaves:atlatitan] run say ordinary-primordial-pool
+botstart visitor
+await 25 \[bot\] joined as visitor
+bot physics manual
+cmd gamemode survival visitor
+cmd tp visitor 6094.5 150 -4676.5 180 0
+await 12 \[bot\] teleported to .*6094\.5.*-4676\.5
+cmd summon minecraft:ravager 6084.5 150 -4677.5 {Tags:["monolith_carrier"],NoAI:1b}
+cmd damage @e[tag=monolith_carrier,limit=1] 1000 minecraft:player_attack by visitor
+cmd summon alexscaves:luxtructosaurus 6084.5 150 -4677.5 {Tags:["monolith_uncredited"],NoAI:1b}
+cmd kill @e[tag=monolith_uncredited,limit=1]
+await-cmd 8 wrong-defeat-stays-closed$ && execute unless data block 6094 154 -4689 {PostBossSpawn:1b} unless entity @e[type=alexscaves:atlatitan] run say wrong-defeat-stays-closed
+await-cmd 10 generated-volcanic-core$ && execute if block 6080 -14 -4704 alexscaves:volcanic_core run say generated-volcanic-core
+cmd summon minecraft:item 6080.5 -12.99 -4703.5 {NoGravity:1b,Invulnerable:1b,PickupDelay:300s,Item:{id:"alexscaves:ominous_catalyst",count:1}}
+await-cmd 15 paid-live-migration-boss$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=!monolith_uncredited,nbt={Health:600f}] run say paid-live-migration-boss
+bot quit
+await 12 visitor left the game
+cmd attribute @e[type=alexscaves:luxtructosaurus,tag=!monolith_uncredited,limit=1] minecraft:movement_speed base set 0
+cmd tp @e[type=alexscaves:luxtructosaurus,tag=!monolith_uncredited,limit=1] 6094.5 150 -4697.5
+cmd data merge entity @e[type=alexscaves:luxtructosaurus,tag=!monolith_uncredited,limit=1] {Health:1f}
+botstart visitor
+await 25 \[bot\] joined as visitor
+bot physics manual
+cmd item replace entity visitor hotbar.0 with minecraft:diamond_sword
+cmd effect give visitor minecraft:resistance 30 4 true
+cmd attribute visitor minecraft:knockback_resistance base set 1
+bot hotbar 0
+cmd tp visitor 6094.5 150 -4693.5 180 0
+await 12 \[bot\] teleported to .*6094\.5.*-4693\.5
+bot expect entity-within 8 minecraft:ravager near 6094.5 150 -4697.5 within 0.4 count 1
+await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
+wait 1.4
+bot attack minecraft:ravager 6094.5 150 -4697.5
+await 10 \[bot\] did: attack minecraft:ravager
+await-cmd 12 real-defeat-selected-migration$ && execute if entity @a[name=visitor,advancements={alexscaves:alexscaves/defeat_luxtructosaurus=true}] if data block 6094 154 -4689 {EntityType:"alexscaves:atlatitan",SpawnCount:2,PostBossSpawn:1b} unless entity @e[type=alexscaves:atlatitan] run say real-defeat-selected-migration
+await-cmd 8 following block data: [4-9][0-9]{3}$|following block data: 1[01][0-9]{3}$|following block data: 12[0-1][0-9]{2}$ && data get block 6094 154 -4689 SpawnMobsIn
+# The genuine 4,100-12,100 tick countdown is now observed. Shorten only its
+# remaining wait to exercise the complete two-birth event in a routine test.
+bot quit
+stop
+start
+await-cmd 25 migration-survives-cold$ && execute if data block 6094 154 -4689 {EntityType:"alexscaves:atlatitan",SpawnCount:2,PostBossSpawn:1b} unless entity @e[type=alexscaves:atlatitan] run say migration-survives-cold
+# A fresh Monolith after the restart proves the world-level defeat is saved,
+# not merely the old block's already armed NBT.
+cmd setblock 6106 154 -4689 alexscaves:amber_monolith
+await-cmd 8 surviving-world-first-defeat$ && execute if data block 6106 154 -4689 {EntityType:"alexscaves:atlatitan",SpawnCount:2,PostBossSpawn:1b} run say surviving-world-first-defeat
+cmd setblock 6106 154 -4689 minecraft:air
+cmd data merge block 6094 154 -4689 {SpawnMobsIn:1}
+wait 0.5
+await-cmd 8 no-witness-no-animals$ && execute if data block 6094 154 -4689 {SpawnMobsIn:0} unless entity @e[type=alexscaves:atlatitan] run say no-witness-no-animals
+botstart visitor
+await 25 \[bot\] joined as visitor
+cmd gamemode spectator visitor
+cmd tp visitor 6094.5 151 -4676.5
+wait 0.6
+await-cmd 8 spectator-does-not-release$ && execute if data block 6094 154 -4689 {SpawnMobsIn:0} unless entity @e[type=alexscaves:atlatitan] run say spectator-does-not-release
+cmd gamemode survival visitor
+await-cmd 12 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:atlatitan,x=6084,y=149,z=-4699,dx=20,dy=2,dz=20]
+await-cmd 7 no-second-migration$ && execute if data block 6094 154 -4689 {PostBossSpawn:1b} run say no-second-migration
+await-cmd 8 following block data: (?:1[6-9][0-9]{3}|[234][0-9]{4})$ && data get block 6094 154 -4689 SpawnMobsIn
+bot quit
+stop

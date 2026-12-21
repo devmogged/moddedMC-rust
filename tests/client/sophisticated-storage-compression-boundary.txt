@@ -1,0 +1,116 @@
+# Two paid Compression Upgrades in an Iron Chest whose second range crosses the pair seam.
+seed 46
+area -7 145 -7 8 158 8
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+config-file ../fixtures/sophisticated-storage-compression-width/paired-five-slots.json sophisticated-storage/storage-slots.json
+config-file ../fixtures/sophisticated-storage-compression-width/three.json sophisticated-storage/compression.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 156 6 minecraft:air
+cmd setworldspawn 1 150 -3
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Bank:181}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Bank:182}]
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:iron_chest 2
+cmd item replace entity TestClient hotbar.7 with minecraft:diamond_axe
+client camera {"pos":[2.5,150,-2.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":5}
+client look_at {"pos":[2.5,149.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 2 150 0 sophisticatedstorage:iron_chest[facing=north,type=single]
+expect ^Test passed$
+client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[1.5,149.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 1 150 0 sophisticatedstorage:iron_chest[facing=north,type=left] if block 2 150 0 sophisticatedstorage:iron_chest[facing=north,type=right] unless data entity TestClient Inventory[{id:"sophisticatedstorage:iron_chest"}]
+expect ^Test passed$
+client camera {"pos":[2.5,150,-2.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":8}
+client look_at {"pos":[2.5,150.5,0.08]}
+client-step 20 use {"ticks":1}
+client-step 20 slot_click {"slot":45,"button":0,"mode":"quick_move"}
+cmd execute if data block 2 150 0 UpgradeItems[{Slot:0b,components:{"minecraft:custom_data":{Bank:181}}}] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade"}]
+expect ^Test passed$
+client close_screen
+client-step 20 use {"ticks":1}
+client-step 20 slot_click {"slot":46,"button":0,"mode":"quick_move"}
+cmd execute if data block 2 150 0 UpgradeItems[{Slot:1b,components:{"minecraft:custom_data":{Bank:182}}}] if data block 2 150 0 "sophisticatedstorage:compression_parts"[{Upgrade:1,FirstSlot:3,Size:3}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}]
+expect ^Test passed$
+client close_screen
+cmd setblock 2 151 0 minecraft:hopper[facing=down]
+cmd item replace block 2 151 0 container.0 with minecraft:blue_ice
+tick 35
+cmd item replace block 2 151 0 container.0 with minecraft:gold_ingot 18
+tick 180
+cmd item replace block 2 151 0 container.0 with minecraft:gold_nugget 1
+tick 35
+cmd setblock 2 151 0 minecraft:air
+cmd execute if data block 2 150 0 Items[{Slot:0b,id:"minecraft:blue_ice",count:1}] if data block 2 150 0 Items[{Slot:3b,id:"minecraft:gold_block",count:2}] if data block 1 150 0 Items[{Slot:0b,id:"minecraft:gold_nugget",count:1}]
+expect ^Test passed$
+cmd data merge block 1 150 0 {Items:[{Slot:0b,id:"minecraft:gold_nugget",count:1},{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Bank:183}}}]}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":8}
+client look_at {"pos":[1.5,150.5,0.08]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/4/count","equals":18}
+client close_screen
+# Split the secondary in Survival; the right stays usable with its two paid wrappers.
+client hotbar_select {"slot":7}
+client look_at {"pos":[1.5,150.5,0.08]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 75 attack {"ticks":65}
+cmd execute if block 1 150 0 minecraft:air if block 2 150 0 sophisticatedstorage:iron_chest[type=single] if data block 2 150 0 UpgradeItems[{Slot:0b,components:{"minecraft:custom_data":{Bank:181}}}] if data block 2 150 0 UpgradeItems[{Slot:1b,components:{"minecraft:custom_data":{Bank:182}}}]
+expect ^Test passed$
+client camera {"pos":[2.5,150,-2.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":8}
+client look_at {"pos":[2.5,150.5,0.08]}
+client-step 20 use {"ticks":1}
+client-step 20 slot_click {"slot":4,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":18}
+client-step 20 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:gold_ingot",count:18}] unless data block 2 150 0 Items[{Slot:3b}]
+expect ^Test passed$
+# Join the new left chest, then mine the other side and leave the short half's fine stock.
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:iron_chest
+client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":5}
+client look_at {"pos":[1.5,149.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 1 150 0 sophisticatedstorage:iron_chest[type=left] if block 2 150 0 sophisticatedstorage:iron_chest[type=right] if data block 2 150 0 "sophisticatedstorage:compression_parts"[{Upgrade:1,FirstSlot:3,Size:3}]
+expect ^Test passed$
+cmd setblock 2 151 0 minecraft:hopper[facing=down]
+cmd item replace block 2 151 0 container.0 with minecraft:gold_ingot 9
+tick 100
+cmd item replace block 2 151 0 container.0 with minecraft:gold_nugget 2
+tick 40
+cmd setblock 2 151 0 minecraft:air
+cmd execute if data block 1 150 0 Items[{Slot:0b,id:"minecraft:gold_nugget",count:2}] if data block 2 150 0 Items[{Slot:3b,id:"minecraft:gold_block",count:1}]
+expect ^Test passed$
+client camera {"pos":[2.5,150,-2.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":7}
+client look_at {"pos":[2.5,150.5,0.08]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 75 attack {"ticks":65}
+cmd execute if block 2 150 0 minecraft:air if block 1 150 0 sophisticatedstorage:iron_chest[type=single] if data block 1 150 0 Items[{Slot:0b,id:"minecraft:gold_nugget",count:2}] unless data block 1 150 0 UpgradeItems[0]
+expect ^Test passed$
+cmd execute positioned 2.5 150 0.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:181}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 2.5 150 0.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:182}}}}]
+expect ^Test passed\. Count: 1$
+client disconnect
+stop

@@ -62,6 +62,7 @@ public final class Companion implements ClientModInitializer {
         private volatile Map<BlockState, Identifier> opaqueConnectedTextures = Map.of();
         private volatile SlidingDoorShapes slidingDoors = SlidingDoorShapes.EMPTY;
         private volatile CarrierShapes carrierShapes = CarrierShapes.EMPTY;
+        private volatile Set<BlockState> noteCarriers = Set.of();
         private volatile BlockSoundProfiles blockSounds = BlockSoundProfiles.EMPTY;
         private volatile DisplayVisibility displayVisibility = DisplayVisibility.EMPTY;
         private volatile Map<Integer, LogicalBlockShapes.Shape> logicalShapes = Map.of();
@@ -255,6 +256,11 @@ public final class Companion implements ClientModInitializer {
     public static VoxelShape carrierShape(BlockState state) {
         var current = session;
         return current == null ? null : current.carrierShapes.shapes().get(state);
+    }
+
+    public static boolean isNoteCarrier(BlockState state) {
+        var current = session;
+        return current != null && canUsePreUseRay() && current.noteCarriers.contains(state);
     }
 
     public static boolean carrierMayHaveLargeCollision(BlockState state) {
@@ -458,6 +464,7 @@ public final class Companion implements ClientModInitializer {
         current.opaqueConnectedTextures = OpaqueConnectedTextures.load(local);
         current.slidingDoors = SlidingDoorShapes.load(local);
         current.carrierShapes = CarrierShapes.load(local);
+        current.noteCarriers = NoteCarriers.load(local);
         current.blockSounds = BlockSoundProfiles.load(local);
         current.displayVisibility = DisplayVisibility.load(local);
         var logical = LogicalBlockShapes.load(local);

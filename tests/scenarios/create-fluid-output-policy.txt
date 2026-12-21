@@ -1,0 +1,87 @@
+# Survival paid drains into real pipe and hose outlets; the blocked third outlet retains its payment.
+mods target/mods/create.mmc
+config-file ../fixtures/create-fluid-output-policy/server.toml create/server.toml
+start
+cmd forceload add -5 -4 10 13
+await-cmd 35 ^Test passed$ && execute if loaded -5 100 -4 if loaded 10 100 13
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 100 -4 10 112 13 minecraft:air
+cmd fill -5 99 -4 10 99 13 minecraft:smooth_stone
+cmd fill -2 104 -4 2 104 -2 minecraft:smooth_stone
+cmd fill -2 104 3 2 104 4 minecraft:smooth_stone
+cmd setblock 3 104 0 minecraft:oak_slab[type=bottom,waterlogged=false]
+cmd setblock 3 103 6 minecraft:smooth_stone
+cmd setblock 4 104 6 create:creative_motor[facing=west]
+cmd setblock -1 102 -1 create:creative_motor[facing=east]
+cmd setblock 0 102 -1 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1 102 -1 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 103 0 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 104 0 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 0 104 0 create:item_drain
+cmd setblock 2 104 0 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd setblock -1 102 5 create:creative_motor[facing=east]
+cmd setblock 0 102 5 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1 102 5 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 103 6 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 104 6 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 0 104 6 create:item_drain
+cmd setblock 2 104 6 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+wait 1.0
+cmd kinetics -1 102 -1 0
+cmd kinetics -1 102 5 0
+cmd kinetics 4 104 6 0
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 3.5 104 3.5 0 0
+await 15 \[bot\] teleported
+cmd item replace entity tester hotbar.0 with create:hose_pulley
+await 10 Replaced a slot
+bot use 3 103 6 up
+await-cmd 10 ^Test passed && execute if block 3 104 6 create:hose_pulley[facing=north] if data block 3 104 6 Owner if entity @a[name=tester,advancements={create:hose_pulley=false}]
+cmd setblock 3 103 6 minecraft:air
+cmd kinetics 4 104 6 -64
+await-cmd 15 block data: 4f$ && data get block 3 104 6 Offset.Value
+cmd tp tester 0.5 105 -1.5 0 38
+await 15 \[bot\] teleported
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+await 10 Replaced a slot
+bot hotbar 0
+bot use 0 104 0 up main 0.5 0.8 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:bucket 0
+cmd tp tester 0.5 105 4.5 0 38
+await 15 \[bot\] teleported
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket
+await 10 Replaced a slot
+bot hotbar 1
+bot use 0 104 6 up main 0.5 0.8 0.5
+await-cmd 10 Found 2 matching item && clear tester minecraft:bucket 0
+cmd kinetics -1 102 -1 64
+cmd kinetics -1 102 5 64
+await 10 \[bot\] sound: item\.bucket\.empty
+await-cmd 15 ^Test passed$ && execute unless data block 0 104 0 Tanks[0].TankContent.Fluid unless data block 0 104 6 Tanks[0].TankContent.Fluid unless data block 3 104 6 Tank.Fluid
+await-cmd 15 ^Test passed$ && execute if block 3 104 0 minecraft:oak_slab[type=bottom,waterlogged=false] if block 3 100 6 minecraft:air
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={create:hose_pulley=true,create:hose_pulley_lava=false}]
+cmd setblock 3 104 0 minecraft:smooth_stone
+cmd tp tester 0.5 105 -1.5 0 38
+await 15 \[bot\] teleported
+cmd item replace entity tester hotbar.2 with minecraft:water_bucket
+await 10 Replaced a slot
+bot hotbar 2
+bot use 0 104 0 up main 0.5 0.8 0.5
+await-cmd 10 Found 3 matching item && clear tester minecraft:bucket 0
+await-cmd 15 ^Test passed$ && execute if block 3 104 0 minecraft:smooth_stone if data block 0 104 0 Tanks[0].TankContent.Fluid{amount:1000}
+bot quit
+stop
+start
+cmd forceload add -5 -4 10 13
+await-cmd 35 ^Test passed$ && execute if loaded -5 100 -4 if loaded 10 100 13
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if block 3 104 0 minecraft:smooth_stone if data block 0 104 0 Tanks[0].TankContent.Fluid{amount:1000} if block 3 100 6 minecraft:air unless data block 0 104 6 Tanks[0].TankContent.Fluid unless data block 3 104 6 Tank.Fluid
+await-cmd 10 Found 3 matching item && clear tester minecraft:bucket 0
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={create:hose_pulley=true,create:hose_pulley_lava=false}]
+bot quit
+stop

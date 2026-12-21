@@ -10,11 +10,13 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
-    abi::{EntityChange, SET_MOTION, UNLOADED_STATE},
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::{BlockUpdate, EntityChange, SET_MOTION, UNLOADED_STATE, UPDATE_CLIENTS},
+    block_ticks::{self, ScheduledBlock},
     containers,
     content::{
-        ContentEvent, EntitySnapshot, LOADED, MOVED_STATE_CHANGED, STATE_CHANGED, UNLOADED, World,
+        Content, ContentEvent, EntitySnapshot, LOADED, MOVED_STATE_CHANGED, STATE_CHANGED,
+        UNLOADED, World, WorldExtension,
     },
     entities::{self, Entity},
     mobs,
@@ -26,6 +28,7 @@ use moddedmc_api::{
 use crate::{CONTENT, abyssal_altar::Nbt};
 
 pub(crate) const CORE: &str = "alexscaves:volcanic_core";
+const COOLED: &str = "alexscaves:flood_basalt";
 const CATALYST: &str = "alexscaves:ominous_catalyst";
 const BOSS: &str = "alexscaves:luxtructosaurus";
 const TIMER: &str = "BossSpawnCooldown";
@@ -46,7 +49,17 @@ static WORK: Mutex<Option<HashMap<&'static str, Pending>>> = Mutex::new(None);
 static LOADED_CORES: Mutex<Option<HashMap<&'static str, HashSet<Pos>>>> = Mutex::new(None);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
+pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    content.require_extension(WorldExtension::FluidId)?;
+    content.require_extension(WorldExtension::CompareTransition)?;
+    content.require_extension(WorldExtension::Random)?;
+    block_ticks::require()?.require_neighbor()
+}
+
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    block_ticks::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register::<HotCore>(registry, CORE)?;
     if containers::require_ground_block_entity_insert().is_err() {
         return Ok(());
     }
@@ -57,6 +70,71 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .and_then(stacks::GroundEntities::require_item_tick)
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .on_item_tick(registry, CATALYST, f64::INFINITY, schedule_item)
+}
+
+struct HotCore;
+
+impl ScheduledBlock for HotCore {
+    const PLACED: Option<fn(World<'_>, Pos, u32)> = Some(schedule_cooling);
+    const NEIGHBOR_CHANGED: Option<fn(World<'_>, Pos, u32)> = Some(schedule_cooling);
+
+    fn tick(world: World<'_>, pos: Pos, state: u32) {
+        let Some(basalt) = CONTENT.get().and_then(|content| content.state(COOLED)) else {
+            return;
+        };
+        match lava_support(world, pos) {
+            Some(false) => {
+                world.compare_transition(
+                    BlockUpdate {
+                        position: pos,
+                        state: basalt,
+                        flags: UPDATE_CLIENTS,
+                    },
+                    state,
+                    None,
+                );
+            }
+            // Do not read unloaded terrain as dry or generate its chunk. A pending
+            // native tick will recheck when the other side becomes available.
+            None => schedule_cooling(world, pos, state),
+            Some(true) => {}
+        }
+    }
+}
+
+fn schedule_cooling(world: World<'_>, pos: Pos, _: u32) {
+    if lava_support(world, pos) != Some(true)
+        && let (Some(delay), Ok(ticks)) = (world.random_int(40), block_ticks::require())
+    {
+        ticks.schedule(world, pos, 60 + delay as u32);
+    }
+}
+
+fn lava_support(world: World<'_>, pos: Pos) -> Option<bool> {
+    let tags = tags::require().ok()?;
+    let mut wet = 0;
+    let mut dry = 0;
+    for face in 0..crate::neodymium::FACES.len() {
+        let neighbor = crate::neodymium::relative(pos, face);
+        if world.block_state(neighbor).is_none() {
+            continue;
+        }
+        if world
+            .fluid_id(neighbor)
+            .is_some_and(|fluid| tags.contains("fluid", "minecraft:lava", &fluid))
+        {
+            wet += 1;
+        } else {
+            dry += 1;
+        }
+    }
+    if wet > 3 {
+        Some(true)
+    } else if dry >= 3 {
+        Some(false)
+    } else {
+        None
+    }
 }
 
 fn schedule(world: World<'_>, f: impl FnOnce(&mut Pending)) {
@@ -196,7 +274,10 @@ fn advance(world: World<'_>, at: Pos) -> Option<i32> {
             let next = fastnbt::to_bytes(&nbt).ok()?;
             if world.compare_entity(at, &before, &next) {
                 if let Some(boss) = api.spawn(world, BOSS, position) {
-                    entities.with_entity(world, boss, |mob| api.make_persistent(mob));
+                    entities.with_entity(world, boss, |mob| {
+                        api.make_persistent(mob);
+                        crate::luxtructosaurus::awaken(world, mob);
+                    });
                     credit_awakening(world, at, api, entities);
                 } else if let Some((current, mut record)) = snapshot(world, at)
                     && current.incarnation == before.incarnation

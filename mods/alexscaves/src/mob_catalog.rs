@@ -34,6 +34,8 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::gammaroach::ID) => crate::gammaroach::tick(world, mob),
         Some(crate::nucleeper::ID) => crate::nucleeper::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
+        Some(crate::relicheirus::PREDATOR) => crate::relicheirus::tick(mob),
+        Some(crate::atlatitan::ID) => crate::atlatitan::tick(mob),
         Some(crate::grottoceratops::ID) => crate::grottoceratops::tick(mob),
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
         Some(crate::tremorzilla::ID) => crate::tremorzilla::tick(world, mob),
@@ -120,8 +122,10 @@ pub(crate) fn turn(yaw: f32, target: f32, limit: f32) -> f32 {
 }
 
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
+    crate::atlatitan::require(content)?;
     crate::dinosaur_breeding::require(content)?;
     crate::tremorsaurus_hunt::require()?;
+    crate::tremorsaurus_taming::require()?;
     crate::grottoceratops::require(content)?;
     crate::release_spawns::require(content)?;
     crate::nucleeper::require(content)?;
@@ -148,8 +152,10 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::release_entities::register(registry)?;
+    crate::atlatitan::register(registry)?;
     crate::dinosaur_breeding::register(registry)?;
     crate::tremorsaurus_hunt::register(registry)?;
+    crate::tremorsaurus_taming::register(registry)?;
     crate::pet_commands::register(registry)?;
     crate::deep_one_barter::register(registry)?;
     crate::deep_one_combat::register(registry)?;
@@ -194,8 +200,12 @@ pub(crate) fn interact(
     ctx: &mut moddedmc_api::interaction::UseMob<'_>,
 ) -> moddedmc_api::interaction::UseResult {
     match ctx.mob.map(logical_entity_id) {
+        Some(crate::atlatitan::ID) => crate::atlatitan::interact(ctx),
         Some(crate::nucleeper::ID) => crate::nucleeper::ignite(ctx),
         Some(crate::sea_pig::ID) => crate::sea_pig::feed(ctx),
+        Some(crate::tremorsaurus_taming::ID) => {
+            crate::tremorsaurus_taming::meal(ctx).unwrap_or_else(|| crate::pet_commands::feed(ctx))
+        }
         Some(crate::gammaroach::ID) => crate::gammaroach::feed(ctx),
         Some(crate::tremorzilla::ID) => crate::tremorzilla::interact(ctx),
         _ => crate::pet_commands::feed(ctx),
@@ -208,6 +218,15 @@ pub(crate) fn effect_allowed(_: World<'_>, mob: Entity<'_>, effect: &str, _: i32
         crate::ferrouslime::ID => effect != crate::magnet::MAGNETIZING,
         crate::gammaroach::ID => crate::gammaroach::effect_allowed(effect),
         _ => true,
+    }
+}
+
+// Native lifecycle dispatch stores one travel trampoline per loaded mod.
+pub(crate) fn travel(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> Option<[f64; 3]> {
+    match logical_entity_id(mob) {
+        crate::atlatitan::ID => crate::atlatitan::travel(world, mob, input),
+        crate::tremorzilla::ID => crate::tremorzilla::travel(world, mob, input),
+        _ => None,
     }
 }
 

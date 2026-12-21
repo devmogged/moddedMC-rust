@@ -17,6 +17,7 @@ use std::{
 type Compound = HashMap<String, Value>;
 const KEY: &str = "refinedstorage_disks";
 const STORAGE_BLOCK_KEY: &str = "refinedstorage_storage_block";
+pub(crate) mod oversized_block;
 const MOUNTED_CARRIER: &str = "mounted_carrier";
 pub const DRIVE_SLOTS: usize = crate::release_layouts::DISK_DRIVE_SLOTS;
 const MAX_TYPES: usize = 1024;
@@ -906,6 +907,8 @@ pub(crate) fn can_mine(api: crate::Runtime, world: World<'_>, pos: Pos, state: u
         return false;
     };
     block_drop_stack(api, block.id, &stack.raw, &saved.nbt).is_some()
+        || Tier::from_block(block.id)
+            .is_some_and(|tier| oversized_block::can_carry(&saved, block.id, tier))
 }
 
 const PORTABLE: &str = "pumpkin:portable_block_entity";
@@ -926,6 +929,9 @@ pub(crate) fn upgraded_block(
     let fields: Compound = fastnbt::from_bytes(source).ok()?;
     if !matches!(fields.get("id"), Some(Value::String(id)) if id == base) {
         return None;
+    }
+    if let Some(upgraded) = oversized_block::upgrade_ticket(&fields, target) {
+        return upgraded;
     }
     let Some(Value::Compound(components)) = fields.get("components") else {
         return Some(target.raw.clone());

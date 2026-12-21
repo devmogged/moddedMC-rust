@@ -76,11 +76,102 @@ fn table() -> &'static toml::Table {
     &CONFIG
 }
 
+fn fluid_config() -> &'static crate::release_settings::StartupSettings {
+    use crate::release_settings::StartupSettings;
+    static CONFIG: LazyLock<StartupSettings> = LazyLock::new(|| StartupSettings::read(table()));
+    &CONFIG
+}
+
+pub(crate) fn mechanical_pump_range() -> u32 {
+    fluid_config().mechanical_pump_range
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum BottomlessMode {
+    AllowAll,
+    DenyAll,
+    #[default]
+    AllowByTag,
+    DenyByTag,
+}
+
+impl BottomlessMode {
+    pub(crate) fn permits(self, contains: impl FnOnce(&str) -> bool) -> bool {
+        match self {
+            Self::AllowAll => true,
+            Self::DenyAll => false,
+            Self::AllowByTag => contains("create:bottomless/allow"),
+            Self::DenyByTag => !contains("create:bottomless/deny"),
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct FluidOutput {
+    pub(crate) bottomless_mode: BottomlessMode,
+    pub(crate) fill_infinite: bool,
+    pub(crate) hose_placement: bool,
+    pub(crate) pipe_placement: bool,
+}
+
+impl FluidOutput {
+    fn read(root: &toml::Table) -> Self {
+        let fluids = root.get("fluids");
+        let setting = |key| fluids.and_then(|section| section.get(key));
+        let flag = |key, default| {
+            setting(key)
+                .and_then(toml::Value::as_bool)
+                .unwrap_or(default)
+        };
+        let bottomless_mode = match setting("bottomlessFluidMode").and_then(toml::Value::as_str) {
+            Some("ALLOW_ALL") => BottomlessMode::AllowAll,
+            Some("DENY_ALL") => BottomlessMode::DenyAll,
+            Some("DENY_BY_TAG") => BottomlessMode::DenyByTag,
+            _ => BottomlessMode::AllowByTag,
+        };
+        Self {
+            bottomless_mode,
+            fill_infinite: flag("fillInfinite", crate::release_settings::FILL_INFINITE),
+            // These two released Catnip fields are mutable, not literals the
+            // current importer can prove. CFluids initializes both to true.
+            hose_placement: flag("fluidFillPlaceFluidSourceBlocks", true),
+            pipe_placement: flag("pipesPlaceFluidSourceBlocks", true),
+        }
+    }
+}
+
+pub(crate) fn fluid_output() -> &'static FluidOutput {
+    static CONFIG: LazyLock<FluidOutput> = LazyLock::new(|| FluidOutput::read(table()));
+    &CONFIG
+}
+
+pub(crate) struct HoseSearch {
+    pub(crate) radius_squared: u64,
+    pub(crate) diameter: u32,
+    pub(crate) bottomless_threshold: Option<usize>,
+    pub(crate) validation_ticks: u32,
+}
+
+pub(crate) fn hose_search() -> &'static HoseSearch {
+    static SETTINGS: LazyLock<HoseSearch> = LazyLock::new(|| hose_limits(fluid_config()));
+    &SETTINGS
+}
+
+fn hose_limits(config: &crate::release_settings::StartupSettings) -> HoseSearch {
+    let radius = config.hose_pulley_range;
+    let threshold = config.hose_pulley_block_threshold;
+    HoseSearch {
+        radius_squared: u64::from(radius).pow(2),
+        diameter: 2 * radius,
+        bottomless_threshold: usize::try_from(threshold).ok(),
+        validation_ticks: 160.max(threshold.max(0) as u32 / 1024 + 1),
+    }
+}
+
 /// The two exact upstream [fluids] settings. Limit only shapes whose native
 /// signed NBT capacity cannot represent the configured Java values.
 pub(crate) fn fluid_tank() -> (u32, u16) {
-    static SETTINGS: LazyLock<(u32, u16)> =
-        LazyLock::new(|| tank_limits(crate::release_settings::StartupSettings::read(table())));
+    static SETTINGS: LazyLock<(u32, u16)> = LazyLock::new(|| tank_limits(*fluid_config()));
     *SETTINGS
 }
 
@@ -167,5 +258,70 @@ mod stress_tests {
         assert_eq!(read("impact", "creative_motor"), None);
         assert_eq!(read("impact", "clutch"), None);
         assert_eq!(read("capacity", "missing"), None);
+    }
+}
+
+#[cfg(test)]
+mod hose_settings_tests {
+    use super::{BottomlessMode, FluidOutput, hose_limits};
+    use crate::release_settings::StartupSettings;
+
+    #[test]
+    fn fluid_output_settings_use_independent_modes_and_exact_tag_ids() {
+        let defaults = FluidOutput::read(&toml::Table::new());
+        assert_eq!(defaults.bottomless_mode, BottomlessMode::AllowByTag);
+        assert!(!defaults.fill_infinite);
+        assert!(defaults.hose_placement && defaults.pipe_placement);
+
+        let config = |mode| {
+            FluidOutput::read(
+                &format!(
+                    r#"[fluids]
+bottomlessFluidMode = "{mode}"
+fillInfinite = true
+fluidFillPlaceFluidSourceBlocks = false
+pipesPlaceFluidSourceBlocks = "invalid"
+"#
+                )
+                .parse()
+                .unwrap(),
+            )
+        };
+        let eligibility = |mode| {
+            let mode = config(mode).bottomless_mode;
+            [
+                mode.permits(|_| false),
+                mode.permits(|tag| tag.ends_with("/allow")),
+                mode.permits(|tag| tag.ends_with("/deny")),
+            ]
+        };
+        assert_eq!(eligibility("ALLOW_ALL"), [true; 3]);
+        assert_eq!(eligibility("DENY_ALL"), [false; 3]);
+        assert_eq!(eligibility("ALLOW_BY_TAG"), [false, true, false]);
+        assert_eq!(eligibility("DENY_BY_TAG"), [true, true, false]);
+        assert_eq!(eligibility("INVALID"), eligibility("ALLOW_BY_TAG"));
+        let configured = config("DENY_BY_TAG");
+        assert!(configured.fill_infinite);
+        assert!(!configured.hose_placement);
+        assert!(configured.pipe_placement);
+    }
+
+    #[test]
+    fn negative_threshold_keeps_hose_search_finite_and_large_range_does_not_wrap() {
+        let raw = "[fluids]\nhosePulleyRange = 100000\nhosePulleyBlockThreshold = -1"
+            .parse()
+            .unwrap();
+        let finite = hose_limits(&StartupSettings::read(&raw));
+        assert_eq!(finite.bottomless_threshold, None);
+        assert_eq!(finite.validation_ticks, 160);
+        assert_eq!(finite.radius_squared, 10_000_000_000);
+        assert_eq!(finite.diameter, 200_000);
+
+        let raw = "[fluids]\nhosePulleyBlockThreshold = 200000"
+            .parse()
+            .unwrap();
+        let configured = hose_limits(&StartupSettings::read(&raw));
+        assert_eq!(configured.bottomless_threshold, Some(200_000));
+        assert_eq!(configured.validation_ticks, 196);
     }
 }

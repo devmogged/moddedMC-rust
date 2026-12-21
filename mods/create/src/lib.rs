@@ -375,6 +375,7 @@ impl Mod for Create {
         let entities = entities::require()?;
         entities.require_registry_id()?;
         entities.require_extension(EntitiesExtension::Player)?;
+        entities.require_extension(EntitiesExtension::Players)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Data)?;
         entities.require_extension(EntitiesExtension::MayBuild)?;
@@ -404,6 +405,7 @@ impl Mod for Create {
         effects.require_entity_audio()?;
         effects.require_block_explosion()?;
         effects.require_item_stack_particles()?;
+        effects.require_particle_options()?;
         let _ = EFFECTS.set(effects);
         let item_stacks = stacks::require()?;
         item_stacks.require_extension(stacks::StacksExtension::Component)?;
@@ -3161,6 +3163,13 @@ fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
         {
             advancements::record_placer(world, pos, player);
         }
+        if matches!(states.kind(state), Some(Kind::HosePulley(_)))
+            || fluids::runtime::is_item_drain(state)
+            || fluids::runtime::is_spout(state)
+            || fluids::runtime::uses_pipe_placer(state)
+        {
+            advancements::record_machine_placer(world, pos, player);
+        }
     }
     if toolbox::is_toolbox(state) {
         toolbox::player_placed(world, player, pos);
@@ -3931,6 +3940,8 @@ fn flush(world: World<'_>, kinetics: &mut Kinetics) {
         }
         let saved = if matches!(kind, Kind::HosePulley(_)) {
             fluids::hose_pulley::save_kinetics(world, pos, &data)
+        } else if matches!(kind, Kind::Pump(_)) {
+            fluids::runtime::save_pump_kinetics(world, pos, &mut data)
         } else if matches!(kind, Kind::DisplayBoard(_)) {
             display_board::save_kinetics(world, pos, &data)
         } else if kind == Kind::Backtank {
