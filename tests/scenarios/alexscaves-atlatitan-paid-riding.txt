@@ -1,0 +1,88 @@
+# Real Survival clicks: a paid adult accepts a different rider but no second
+# concurrent rider. The mount remains wild; only the temporary window saves.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 -16 47 47
+await-cmd 45 ^Test passed$ && execute if loaded 17 150 0
+cmd fill 3 149 -8 42 149 38 minecraft:smooth_stone
+cmd fill 3 150 -8 42 159 38 minecraft:air
+botstart feeder
+await 25 \[bot\] joined as feeder
+bot physics manual
+cmd gamemode survival feeder
+cmd tp feeder 14.5 150 0.5
+await 10 \[bot\] teleported to .*14\.5.*150\.0.*0\.5
+cmd summon alexscaves:atlatitan 17.5 150 0.5 {PersistenceRequired:1b,Tags:["rideable_atlatitan"]}
+bot expect entity-within 8 minecraft:ravager near 17.5 150 0.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
+bot use-entity minecraft:ravager 17.5 150 0.5 main
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+cmd item replace entity feeder hotbar.0 with alexscaves:serene_salad
+bot hotbar 0
+bot use-entity minecraft:ravager 17.5 150 0.5 main
+await-cmd 6 salad-buys-window-not-ownership$ && execute unless data entity feeder Inventory[{Slot:0b,id:"alexscaves:serene_salad"}] if data entity @e[tag=rideable_atlatitan,limit=1] data."alexscaves:atlatitan_rideable_time" unless data entity @e[tag=rideable_atlatitan,limit=1] "moddedmc:PetOwner" run say salad-buys-window-not-ownership
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+botstart guest
+await 25 \[bot\] joined as guest
+bot physics manual
+cmd gamemode survival guest
+cmd tp guest 20.5 150 0.5
+await 10 \[bot\] teleported to .*20\.5.*150\.0.*0\.5
+bot use-entity minecraft:ravager 17.5 150 0.5 main
+await 8 \[bot\] did: use-entity minecraft:ravager
+bot expect riding minecraft:ravager
+await 8 \[bot\] expect riding ok minecraft:ravager
+botselect feeder
+bot use-entity minecraft:ravager 17.5 150 0.5 main
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+botselect guest
+bot look 0 0
+bot input forward
+wait 2.3
+bot input none
+await-cmd 8 entity data: (?:[3-9]|[1-2][0-9])(?:\.\d+)?d$ && data get entity @e[tag=rideable_atlatitan,limit=1] Pos[2]
+bot input sneak
+wait 0.45
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+bot input none
+cmd tp @e[tag=rideable_atlatitan,limit=1] 17.5 150 0.5
+bot quit
+botselect feeder
+bot quit
+stop
+start
+botstart guest
+await 25 \[bot\] joined as guest
+bot physics manual
+cmd gamemode survival guest
+cmd tp guest 20.5 150 0.5
+await 10 \[bot\] teleported to .*20\.5.*150\.0.*0\.5
+bot use-entity minecraft:ravager 17.5 150 0.5 main
+wait 0.4
+bot expect riding minecraft:ravager
+await 8 \[bot\] expect riding ok minecraft:ravager
+# Shorten only the already earned window to exercise the real expiration edge.
+# A currently seated player is not thrown; only a future click loses access.
+cmd data merge entity @e[tag=rideable_atlatitan,limit=1] {data:{"alexscaves:atlatitan_rideable_time":[B; 20b, 0b, 0b, 0b]}}
+await-cmd 5 entity data: \[B; 0b, 0b, 0b, 0b\]$ && data get entity @e[tag=rideable_atlatitan,limit=1] data."alexscaves:atlatitan_rideable_time"
+bot expect riding minecraft:ravager
+await 8 \[bot\] expect riding ok minecraft:ravager
+bot input sneak
+wait 0.45
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+bot input none
+cmd tp guest 20.5 150 0.5
+await 10 \[bot\] teleported to .*20\.5.*150\.0.*0\.5
+bot use-entity minecraft:ravager 17.5 150 0.5 main
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

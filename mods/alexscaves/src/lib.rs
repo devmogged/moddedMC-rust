@@ -2,6 +2,7 @@ mod abyssal_altar;
 mod abyssal_water_bolt;
 mod abyssal_waves;
 mod abyssmarine;
+mod atlatitan;
 mod actor_catalog;
 mod ambersol;
 mod aquatic_goals;
