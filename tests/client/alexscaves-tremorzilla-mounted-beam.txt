@@ -32,13 +32,13 @@ client-step 8 use {"ticks":1}
 cmd execute as TestClient on vehicle if entity @s[type=alexscaves:tremorzilla,tag=stock_beam]
 expect ^Test passed\. Count: 1$
 client look_at {"yaw":0,"pitch":0}
-client-step 8 key_press {"mapping":"Alex's Caves Special Ability","ticks":2}
+client-step 8 key_press {"mapping":"key.special_ability","ticks":2}
 cmd data get entity @e[tag=stock_beam,limit=1] data."alexscaves:tremorzilla_beam".ServerBeamTrigger
 expect entity data: 0b$
 tick 1000
 cmd data get entity @e[tag=stock_beam,limit=1] data."alexscaves:tremorzilla_beam".Charge
 expect entity data: 1000$
-client-step 8 key_press {"mapping":"Alex's Caves Special Ability","ticks":2}
+client-step 8 key_press {"mapping":"key.special_ability","ticks":2}
 cmd data get entity @e[tag=stock_beam,limit=1] data."alexscaves:tremorzilla_beam".ServerBeamTrigger
 expect entity data: 1b$
 tick 90
