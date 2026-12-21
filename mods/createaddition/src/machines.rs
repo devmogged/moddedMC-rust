@@ -28,7 +28,9 @@ use moddedmc_api::{
 use crate::{
     electricity::{Motor, alternator_production, motor_consumption},
     energy_storage::EnergyStore,
-    release_layouts::{ELECTRIC_MOTOR_SCROLL, ELECTRIC_PUMP_SCROLL},
+    release_layouts::{
+        ELECTRIC_MOTOR_SCROLL, ELECTRIC_MOTOR_TARGET, ELECTRIC_PUMP_SCROLL, ELECTRIC_PUMP_TARGET,
+    },
     wire_graph::{BlockPos, NodeRotation},
 };
 
@@ -84,20 +86,11 @@ impl Kind {
     // CenteredSideValueBoxTransform: voxel (8,8,15.5) rotated to the
     // active side, hit radius half of the released half-block scale.
     fn scroll_hit(self, face: u8, hit: [f32; 3]) -> bool {
-        if face >= 6
-            || !match self {
-                Self::Motor { facing, .. } => face == facing ^ 1,
-                Self::Pump { facing, .. } => axis(face) != axis(facing),
-                _ => false,
-            }
-        {
-            return false;
+        match self {
+            Self::Motor { facing, .. } => ELECTRIC_MOTOR_TARGET.matches(facing, face, hit),
+            Self::Pump { facing, .. } => ELECTRIC_PUMP_TARGET.matches(facing, face, hit),
+            _ => false,
         }
-        hit.into_iter()
-            .zip(OFFSETS[usize::from(face)])
-            .map(|(a, n)| (a - (0.5 + n as f32 * 7.5 / 16.)).powi(2))
-            .sum::<f32>()
-            < 0.25_f32.powi(2)
     }
 
     fn clamp_rpm(self, rpm: i32) -> i32 {
