@@ -27,6 +27,7 @@ const START_TICKS: u32 = 72_000;
 pub(crate) enum Kind {
     Limestone,
     Frostmint,
+    Extinction,
 }
 
 impl Kind {
@@ -34,6 +35,7 @@ impl Kind {
         match id {
             "alexscaves:limestone_spear" => Some(Self::Limestone),
             crate::frostmint_spear::ID => Some(Self::Frostmint),
+            crate::extinction_spear::ITEM => Some(Self::Extinction),
             _ => None,
         }
     }
@@ -42,6 +44,7 @@ impl Kind {
         match self {
             Self::Limestone => "alexscaves:limestone_spear",
             Self::Frostmint => crate::frostmint_spear::ID,
+            Self::Extinction => crate::extinction_spear::ITEM,
         }
     }
 
@@ -51,6 +54,8 @@ impl Kind {
             (Self::Limestone, false) => "alexscaves:limestone_spear_hit",
             (Self::Frostmint, true) => "alexscaves:frostmint_spear_throw",
             (Self::Frostmint, false) => "alexscaves:frostmint_spear_hit",
+            (Self::Extinction, true) => "alexscaves:extinction_spear_throw",
+            (Self::Extinction, false) => "alexscaves:extinction_spear_hit",
         }
     }
 
@@ -58,6 +63,7 @@ impl Kind {
         match self {
             Self::Limestone => 4.,
             Self::Frostmint => 6.,
+            Self::Extinction => 10.,
         }
     }
 }
@@ -118,6 +124,12 @@ struct Spear {
     age: u16,
     #[serde(default)]
     burst: bool,
+    #[serde(default)]
+    returning: bool,
+    #[serde(default)]
+    wiggle: u8,
+    #[serde(default)]
+    held_stack: Option<Vec<i8>>,
 }
 
 impl Spear {
@@ -139,11 +151,22 @@ impl Spear {
             claimed: false,
             age: 0,
             burst: false,
+            returning: false,
+            wiggle: 0,
+            held_stack: None,
         }
     }
 
     fn save(&self) -> Option<Vec<u8>> {
         fastnbt::to_bytes(self).ok()
+    }
+
+    fn pickup_stack(&self, kind: Kind) -> Option<Vec<u8>> {
+        if let Some(data) = &self.held_stack {
+            Some(data.iter().map(|byte| byte.cast_unsigned()).collect())
+        } else {
+            plain_stack(kind)
+        }
     }
 
     fn contact(&mut self, event: &Event<'_>, kind: Kind, from: [f64; 3], owner: Option<i32>) {
@@ -160,10 +183,11 @@ impl Spear {
     }
 }
 
-fn speed(elapsed: u32) -> Option<f64> {
+fn speed(kind: Kind, elapsed: u32) -> Option<f64> {
     let f = elapsed.min(20) as f32 / 20.;
     let power = ((f * f + f * 2.) / 3.).min(1.);
-    (f64::from(power) > 0.1).then(|| f64::from(power * 2.5))
+    (f64::from(power) > 0.1)
+        .then(|| f64::from(power * if kind == Kind::Extinction { 3.5 } else { 2.5 }))
 }
 
 pub(crate) fn use_spear(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -> ItemUseControl {
@@ -179,7 +203,7 @@ pub(crate) fn use_spear(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) 
     }
     let (Some(player), Some(speed), Some(&kind), Ok(mobs), Ok(debit)) = (
         ctx.player,
-        speed(elapsed),
+        speed(spear, elapsed),
         KIND.get(),
         mobs::require(),
         native_entity::require_staged_actor_debit(),
@@ -205,7 +229,14 @@ pub(crate) fn use_spear(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) 
     });
     let [x, y, z] = view.position;
     let position = [x, y + eye - 0.1, z];
-    if let Some(data) = Spear::new(spear, Some(owner), motion, ctx.creative).save() {
+    let mut launched = Spear::new(spear, Some(owner), motion, ctx.creative);
+    if spear == Kind::Extinction {
+        let Some(stack) = ctx.stack.read() else {
+            return ItemUseControl::Handled;
+        };
+        launched.held_stack = Some(stack.into_iter().map(u8::cast_signed).collect());
+    }
+    if let Some(data) = launched.save() {
         // The publication history is durable; a seeded world RNG can repeat
         // after boot and must not supply the identity of a newly paid actor.
         let mut uuid = rand::random::<[u8; 16]>();
@@ -279,7 +310,7 @@ fn recover(event: &Event<'_>, kind: Kind, spear: &Spear, expected: &[u8], point:
         return false;
     }
     let (Some(stack), Ok(entities), Ok(mobs), Ok(give)) = (
-        plain_stack(kind),
+        spear.pickup_stack(kind),
         entities::require(),
         mobs::require(),
         player_transactions::require_durable_give(),
@@ -292,6 +323,13 @@ fn recover(event: &Event<'_>, kind: Kind, spear: &Spear, expected: &[u8], point:
         return false;
     };
     let actor = event.actor;
+    let returning_owner = (kind == Kind::Extinction)
+        .then(|| {
+            spear
+                .owner
+                .and_then(|owner| mobs.by_uuid(event.world, &owner.map(i8::cast_unsigned)))
+        })
+        .flatten();
     entities
         .entities_matching(
             event.world,
@@ -301,6 +339,7 @@ fn recover(event: &Event<'_>, kind: Kind, spear: &Spear, expected: &[u8], point:
             0,
         )
         .into_iter()
+        .filter(|&id| returning_owner.is_none_or(|owner| owner == id))
         .any(|id| {
             entities.with_entity(event.world, id, |player| {
                 if !player
@@ -326,6 +365,78 @@ fn recover(event: &Event<'_>, kind: Kind, spear: &Spear, expected: &[u8], point:
                     )
             }) == Some(true)
         })
+}
+
+fn extinction_return(
+    event: &Event<'_>,
+    spear: &mut Spear,
+    expected: &[u8],
+    from: [f64; 3],
+) -> Option<bool> {
+    if spear.lodged.is_none() && !spear.returning {
+        return None;
+    }
+    let (world, actor) = (event.world, event.actor.entity);
+    let (mobs, entities) = (mobs::require().ok()?, entities::require().ok()?);
+    let owner = mobs.by_uuid(world, &spear.owner?.map(i8::cast_unsigned))?;
+    entities.with_entity(world, owner, |owner| {
+        if owner.flags() & ENTITY_ALIVE == 0 || mobs.game_mode(owner) == Some(3) {
+            if spear.pickup != 1 {
+                return false;
+            }
+            let stack = spear.pickup_stack(Kind::Extinction);
+            let spawned = stacks::require()
+                .ok()
+                .zip(stack)
+                .is_some_and(|(api, stack)| {
+                    api.spawn(world, [from[0], from[1] + 0.1, from[2]], [0.; 3], &stack)
+                        .is_some()
+                });
+            return !spawned;
+        }
+        if recover(event, Kind::Extinction, spear, expected, from) {
+            return false;
+        }
+        if spear.wiggle != 0 {
+            if spear.wiggle > 20 {
+                spear.wiggle = 0;
+                crate::extinction_spear::tephra(
+                    world,
+                    actor,
+                    owner,
+                    [from[0], from[1] + 0.25, from[2]],
+                );
+            } else {
+                spear.wiggle += 1;
+            }
+            return true;
+        }
+        let Some(view) = owner.view() else {
+            return true;
+        };
+        let eye = [
+            view.position[0],
+            view.position[1] + owner.eye_height().unwrap_or(1.62),
+            view.position[2],
+        ];
+        let delta: [f64; 3] = std::array::from_fn(|i| eye[i] - from[i]);
+        let distance = delta.into_iter().map(|v| v * v).sum::<f64>().sqrt();
+        if !spear.returning {
+            spear.motion = [0.; 3];
+        }
+        spear.returning = true;
+        spear.motion = std::array::from_fn(|i| {
+            spear.motion[i] * 0.95
+                + if distance == 0. {
+                    0.
+                } else {
+                    delta[i] / distance * 0.3
+                }
+        });
+        spear.heading = spear.motion;
+        actor.set_position(std::array::from_fn(|i| from[i] + spear.motion[i]));
+        true
+    })
 }
 
 fn segment(from: [f64; 3], to: [f64; 3], min: [f64; 3], max: [f64; 3]) -> Option<f64> {
@@ -401,6 +512,11 @@ fn step(event: &Event<'_>, kind: Kind, spear: &mut Spear, expected: &[u8]) -> bo
     }
     spear.age = spear.age.saturating_add(1);
     let from = view.position;
+    if kind == Kind::Extinction
+        && let Some(result) = extinction_return(event, spear, expected, from)
+    {
+        return result;
+    }
     if let Some([x, y, z]) = spear.lodged {
         match world.block_state(Pos { x, y, z }) {
             None => return true,
@@ -441,15 +557,36 @@ fn step(event: &Event<'_>, kind: Kind, spear: &mut Spear, expected: &[u8]) -> bo
         spear.contact(event, kind, from, owner);
         spear.struck = true;
         let moved_enderman = entities.with_entity(world, id, |victim| {
+            let damage_id = if kind == Kind::Extinction {
+                crate::extinction_spear::DAMAGE
+            } else {
+                "minecraft:trident"
+            };
+            if kind == Kind::Extinction {
+                mobs.set_on_fire(victim, 100);
+            }
             let hit = owner
                 .and_then(|id| {
                     entities.with_entity(world, id, |owner| {
-                        mobs.hurt_from(victim, actor, owner, "minecraft:trident", kind.damage())
+                        let direct = if kind == Kind::Extinction {
+                            owner
+                        } else {
+                            actor
+                        };
+                        let hit = mobs.hurt_from(victim, direct, owner, damage_id, kind.damage());
+                        if hit == Some(true)
+                            && kind == Kind::Extinction
+                            && crate::mob_catalog::logical_entity_id(victim) != "minecraft:enderman"
+                            && let Some(stack) = spear.pickup_stack(kind)
+                        {
+                            crate::extinction_spear::ferry(world, owner, victim, &stack);
+                        }
+                        hit
                     })
                 })
                 .flatten()
                 .unwrap_or_else(|| {
-                    mobs.hurt_from(victim, actor, actor, "minecraft:trident", kind.damage())
+                    mobs.hurt_from(victim, actor, actor, damage_id, kind.damage())
                         .unwrap_or(false)
                 });
             let enderman = crate::mob_catalog::logical_entity_id(victim) == "minecraft:enderman";
@@ -475,7 +612,12 @@ fn step(event: &Event<'_>, kind: Kind, spear: &mut Spear, expected: &[u8]) -> bo
             let impact = point(block.fraction);
             spear.contact(event, kind, from, owner);
             contact.block(actor, owner, true, block.block, impact);
-            sound(world, impact, kind.sound(false));
+            if kind == Kind::Extinction {
+                spear.wiggle = 1;
+                sound(world, impact, Kind::Limestone.sound(false));
+            } else {
+                sound(world, impact, kind.sound(false));
+            }
             spear.heading = spear.motion;
             spear.lodged = Some([block.block.x, block.block.y, block.block.z]);
             spear.lodged_state = world.block_state(block.block);
@@ -537,10 +679,11 @@ mod tests {
 
     #[test]
     fn released_threshold_and_speed_limit() {
-        assert_eq!(speed(2), None);
-        assert!(speed(3).is_some_and(|speed| speed > 0.25));
-        assert_eq!(speed(20), Some(2.5));
-        assert_eq!(speed(72_000), Some(2.5));
+        assert_eq!(speed(Kind::Limestone, 2), None);
+        assert!(speed(Kind::Limestone, 3).is_some_and(|speed| speed > 0.25));
+        assert_eq!(speed(Kind::Limestone, 20), Some(2.5));
+        assert_eq!(speed(Kind::Limestone, 72_000), Some(2.5));
+        assert_eq!(speed(Kind::Extinction, 20), Some(3.5));
     }
 
     #[test]
