@@ -141,6 +141,7 @@ const IDS: [&str; 16] = [
 const RIDING_HEIGHT: f64 = 1.0 / 16.0;
 const TAG: &[u8] = &[10, 0, 0, 0];
 const OTHER_HEIGHT: i16 = 6;
+const PLAYER_COLLISION: [CollisionBox; 1] = [seat_box(3)];
 
 const fn seat_box(height: i16) -> CollisionBox {
     CollisionBox {
@@ -162,7 +163,7 @@ unsafe extern "C" fn move_collision(
         return usize::MAX;
     }
     // SAFETY: the host supplied at least one writable slot.
-    unsafe { out.write(seat_box(3)) };
+    unsafe { out.write(PLAYER_COLLISION[0]) };
     1
 }
 
@@ -216,6 +217,9 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
                 &[seat_box(8)],
                 Some(move_collision),
             )?;
+            if content.client_player_collision_available() {
+                content.set_client_player_collision(registry, &selector, &PLAYER_COLLISION)?;
+            }
             // SeatBlock halves distance before the vanilla safe-fall threshold.
             host.landing.set(registry, &selector, 0.5, 1.0)?;
         }
