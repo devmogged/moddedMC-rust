@@ -729,6 +729,156 @@ def scenario(lines, blocks):
 # Persisted scalar fields are a separate proof from block registration. Only paired
 # load/write operations on the same receiver, literal key and field can own Rust.
 SAVED_FIELDS = "src/release_saved_fields.rs"
+COMPARATORS = "src/release_comparators.rs"
+
+_SIGNAL_RATIO = "com/simibubi/create/foundation/blockEntity/ComparatorUtil"
+_SIGNAL_ENTITY_LOOKUP = "(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Ljava/util/Optional;"
+_SIGNAL_DESCRIPTOR = "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;)I"
+_SIGNAL_MAP = ("INVOKEVIRTUAL", "java/util/Optional", "map",
+               "(Ljava/util/function/Function;)Ljava/util/Optional;")
+_SIGNAL_LAMBDA = ("LAMBDA", "apply", "()Ljava/util/function/Function;")
+_SIGNAL_BOX = ("INVOKESTATIC", "java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;")
+
+
+def fraction_comparator(methods, block, signal):
+    """Follow controller, ratio getters, widening and the clamp; not just a nearby constant."""
+    handler = methods.get((block, signal, _SIGNAL_DESCRIPTOR), [])
+    if len(handler) != 15 or len(handler[5]) != 7 or len(handler[7]) != 7:
+        raise ValueError("unproved analogue controller lookup")
+    entity, _, _ = handler[5][4:]
+    lift = handler[7][5]
+    boxed = f"(L{entity};)Ljava/lang/Integer;"
+    if handler != [
+        ("INSTANCE",), ("LOAD", "0"), ("LOAD", "2"), ("LOAD", "3"),
+        ("INVOKEVIRTUAL", block, "getBlockEntityOptional", _SIGNAL_ENTITY_LOOKUP),
+        (*_SIGNAL_LAMBDA, "VIRTUAL", entity, "getControllerBE", f"()L{entity};"), _SIGNAL_MAP,
+        (*_SIGNAL_LAMBDA, "STATIC", block, lift, boxed), _SIGNAL_MAP, ("INT", "0"), _SIGNAL_BOX,
+        ("INVOKEVIRTUAL", "java/util/Optional", "orElse", "(Ljava/lang/Object;)Ljava/lang/Object;"),
+        ("CHECKCAST", "java/lang/Integer"), ("INVOKEVIRTUAL", "java/lang/Integer", "intValue", "()I"),
+        ("IRETURN",),
+    ]:
+        raise ValueError("changed analogue controller or empty fallback")
+    wrapper = methods.get((block, lift, boxed), [])
+    if wrapper != [
+        ("STATIC",), ("LOAD", "0"), ("INVOKEVIRTUAL", entity, "getFillState", "()F"), ("F2D",),
+        ("INVOKESTATIC", _SIGNAL_RATIO, "fractionToRedstoneLevel", "(D)I"), _SIGNAL_BOX, ("ARETURN",),
+    ]:
+        raise ValueError("unproved analogue scaling delegate")
+    ratio = methods.get((entity, "getFillState", "()F"), [])
+    if len(ratio) != 11 or len(ratio[2]) != 4:
+        raise ValueError("unproved analogue storage ratio")
+    receiver = ratio[2]
+    storage = receiver[3].removeprefix("L").removesuffix(";")
+    matched = False
+    for amount, capacity in (("getFluidAmount", "getCapacity"),
+                             ("getEnergyStored", "getMaxEnergyStored")):
+        if (receiver[:2] == ("GETFIELD", entity) and receiver[3] == f"L{storage};"
+                and ratio == [
+                    ("INSTANCE",), ("LOAD", "0"), receiver, ("INVOKEVIRTUAL", storage, amount, "()I"),
+                    ("I2F",), ("LOAD", "0"), receiver, ("INVOKEVIRTUAL", storage, capacity, "()I"),
+                    ("I2F",), ("FDIV",), ("FRETURN",),
+                ]):
+            matched = True
+            break
+    if not matched:
+        raise ValueError("analogue ratio does not read two unmodified values from the same storage")
+    return entity
+
+
+def wide_comparator(methods, block, entity, signal):
+    """Recognize a primary fluid-handler callback with a branch on an empty slot."""
+    direction = "Lnet/minecraft/core/Direction;"
+    desc = _SIGNAL_DESCRIPTOR.removesuffix(")I") + direction + ")I"
+    handler = methods.get((block, signal, desc), [])
+    if len(handler) != 15 or len(handler[7]) != 7:
+        raise ValueError("unproved primary fluid lookup")
+    boxed = f"(L{entity};)Ljava/lang/Integer;"
+    lift = handler[7][5]
+    if handler != [
+        ("INSTANCE",), ("LOAD", "2"), ("LOAD", "3"), ("CLASS", f"L{entity};"),
+        ("INVOKESTATIC", "net/p3pp3rf1y/sophisticatedcore/util/WorldHelper", "getBlockEntity",
+         _SIGNAL_ENTITY_LOOKUP.replace(")Ljava", "Ljava/lang/Class;)Ljava")),
+        (*_SIGNAL_LAMBDA, "VIRTUAL", entity, "getPrimary", "()Ljava/util/Optional;"),
+        ("INVOKEVIRTUAL", "java/util/Optional", "flatMap", _SIGNAL_MAP[3]),
+        (*_SIGNAL_LAMBDA, "STATIC", block, lift, boxed), _SIGNAL_MAP, ("INT", "0"), _SIGNAL_BOX,
+        ("INVOKEVIRTUAL", "java/util/Optional", "orElse", "(Ljava/lang/Object;)Ljava/lang/Object;"),
+        ("CHECKCAST", "java/lang/Integer"), ("INVOKEVIRTUAL", "java/lang/Integer", "intValue", "()I"),
+        ("IRETURN",),
+    ]:
+        raise ValueError("changed analogue primary selection or empty lookup fallback")
+    code = methods.get((block, lift, boxed), [])
+    if len(code) != 28 or len(code[2]) != 4 or len(code[3]) != 4:
+        raise ValueError("unproved scaled primary fluid read")
+    wrapper, tank = (code[i][3].removeprefix("()L").removesuffix(";") for i in (2, 3))
+    fluid = "net/neoforged/neoforge/fluids/FluidStack"
+    if code != [
+        ("STATIC",), ("LOAD", "0"),
+        ("INVOKEVIRTUAL", entity, "getStorageWrapper", f"()L{wrapper};"),
+        ("INVOKEVIRTUAL", wrapper, "getTankFluidHandler", f"()L{tank};"),
+        ("STORE", "1"), ("LOAD", "1"), ("INT", "0"),
+        ("INVOKEVIRTUAL", tank, "getFluidInTank", f"(I)L{fluid};"),
+        ("INVOKEVIRTUAL", fluid, "getAmount", "()I"), ("STORE", "2"), ("LOAD", "2"),
+        ("IFNE", "13"), ("INT", "0"), ("GOTO", "25"), ("INT", "1"), ("LOAD", "2"),
+        ("I2L",), ("LONG", "14"), ("LMUL",), ("LOAD", "1"), ("INT", "0"),
+        ("INVOKEVIRTUAL", tank, "getTankCapacity", "(I)I"),
+        ("I2L",), ("LDIV",), ("L2I",), ("IADD",), _SIGNAL_BOX, ("ARETURN",),
+    ]:
+        raise ValueError("unproved wide analogue scale or handler index")
+
+
+def comparator_module(jar, policy, expected):
+    """Generate the released analogue projection; it never selects the native storage."""
+    if (not isinstance(policy, dict) or set(policy) != {"block", "entity", "signal", "shape"}
+            or any(not isinstance(policy[k], str) or not re.fullmatch(r"[A-Za-z0-9_$/]+", policy[k])
+                   for k in ("block", "entity", "signal"))
+            or policy["shape"] not in ("fraction-owner", "fraction-addon", "wide-fluid")):
+        raise ValueError("invalid comparator rules")
+    block, entity = policy["block"], policy["entity"]
+    shape = policy["shape"]
+    owners = [block, entity, _SIGNAL_RATIO]
+    reg = Registrations()
+    reg.markers = tuple(o.encode() for o in owners)
+    paths = {o + ".class" for o in owners}
+    release = Release(jar, normalize=False,
+                      visit=lambda kind, name, raw: reg(kind, name, raw) if name in paths else None)
+    if release.sha256 != expected:
+        raise ValueError("release changed during comparator analysis")
+    if shape != "wide-fluid" and (("class", _SIGNAL_RATIO + ".class") in release.hashes) != (shape == "fraction-owner"):
+        raise ValueError("analogue helper changed between local and dependency-owned")
+    if shape == "wide-fluid":
+        wide_comparator(next(method_groups([reg], "--typed-tables")), block, entity, policy["signal"])
+        return b"""//! Generated by the release importer's comparator renderer. Do not edit.
+
+pub(crate) fn controller_signal(amount: u32, capacity: u32) -> u8 {
+    if amount == 0 || capacity == 0 {
+        return 0;
+    }
+    (1 + 14 * u64::from(amount.min(capacity)) / u64::from(capacity)) as u8
+}
+"""
+    methods = next(method_groups([reg], "--tables"))
+    if fraction_comparator(methods, block, policy["signal"]) != entity:
+        raise ValueError("analogue controller read changed owner")
+    if shape == "fraction-owner" and methods.get((_SIGNAL_RATIO, "fractionToRedstoneLevel", "(D)I")) != [
+        ("STATIC",), ("LOAD", "0"), ("DOUBLE", "14.0"), ("DMUL",), ("LOAD", "0"),
+        ("DOUBLE", "0.0"), ("DCMPL",), ("IFLE", "9"), ("INT", "1"), ("GOTO", "10"),
+        ("INT", "0"), ("I2D",), ("DADD",), ("DOUBLE", "0.0"), ("DOUBLE", "15.0"),
+        ("INVOKESTATIC", "net/minecraft/util/Mth", "clamp", "(DDD)D"),
+        ("INVOKESTATIC", "net/minecraft/util/Mth", "floor", "(D)I"), ("IRETURN",),
+    ]:
+        raise ValueError("analogue helper arithmetic changed")
+    # Add-ons link to the same Create helper in the pack; the owning Create profile
+    # checks the helper bytecode. Keep the Java float division before double widening.
+    return b"""//! Generated by the release importer's comparator renderer. Do not edit.
+
+pub(crate) fn controller_signal(amount: u32, capacity: u32) -> u8 {
+    if amount == 0 || capacity == 0 {
+        return 0;
+    }
+    let fraction = f64::from(amount as f32 / capacity as f32);
+    (fraction * 14.0 + 1.0).clamp(0.0, 15.0).floor() as u8
+}
+"""
 _COMPOUND = "net/minecraft/nbt/CompoundTag"
 _SAVED = {
     "Z": ("bool", "Byte", "false", {"getBoolean"}, {"putBoolean"}),
@@ -1419,17 +1569,26 @@ def placement_main():
     import argparse
     import sys
     from port_jar import safe_path
-    parser=argparse.ArgumentParser(description="Generate released placement directions for an existing native port")
+    parser=argparse.ArgumentParser(description="Generate released placement directions or analogue outputs")
     parser.add_argument("jar", type=Path)
-    parser.add_argument("--placement", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--placement", type=Path)
+    mode.add_argument("--comparator", type=Path)
     parser.add_argument("--check", type=Path, help="compare existing Rust instead of printing it")
     args=parser.parse_args()
     try:
-        policy,_=decode(safe_path(args.placement).read_bytes(),args.placement)
-        if not isinstance(policy,dict) or set(policy)!={"source_sha256","bindings"}:raise ValueError("invalid placement policy")
-        body=placement_module(args.jar,policy["bindings"],policy["source_sha256"])
+        path = args.placement or args.comparator
+        policy, _ = decode(safe_path(path).read_bytes(), path)
+        if args.comparator:
+            if not isinstance(policy, dict) or not re.fullmatch("[0-9a-f]{64}", str(policy.get("source_sha256"))):
+                raise ValueError("expected an exact comparator gameplay release pin")
+            body = comparator_module(args.jar, {k: v for k, v in policy.items() if k != "source_sha256"},
+                                     policy["source_sha256"])
+        else:
+            if not isinstance(policy,dict) or set(policy)!={"source_sha256","bindings"}:raise ValueError("invalid placement policy")
+            body=placement_module(args.jar,policy["bindings"],policy["source_sha256"])
         if args.check:
-            if safe_path(args.check).read_text(encoding="utf8")!=body.decode():raise ValueError("native placement differs from release")
+            if safe_path(args.check).read_text(encoding="utf8")!=body.decode():raise ValueError("native output differs from release")
         else:
             sys.stdout.buffer.write(body)
     except (OSError,ValueError,KeyError,zipfile.BadZipFile) as exc:

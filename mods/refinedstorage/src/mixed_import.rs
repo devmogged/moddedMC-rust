@@ -1,6 +1,10 @@
-//! Settle an Importer's native source slot together with the receiving disk.
+//! Settle an Importer's source together with a receiving disk or processing task.
 
-use moddedmc_api::{content::UNLOADED_STATE, multi_entity_cas::Participant};
+use moddedmc_api::{
+    containers::{self, Container},
+    content::{UNLOADED_STATE, World},
+    multi_entity_cas::Participant,
+};
 
 use crate::{
     Runtime, Stack,
@@ -67,22 +71,85 @@ fn into_disk(
     let (state, preimage, offered) = quote_source(world, source, location, slot, item, quota)?;
     let (before, replacement, change) =
         target.prepare_move_as(world, item, offered.count, true, Some(ACTOR))?;
-    let transferred = native_stack(item, change.accepted)?;
-    api.mixed_item
-        .compare(
+    settle_source(
+        api,
+        world,
+        source,
+        location,
+        (slot, state, &preimage),
+        item,
+        change.accepted,
+        &[Participant {
+            position: target.site,
+            expected: &before,
+            replacement: &replacement,
+        }],
+    )
+    .then_some(change.accepted)
+}
+
+/// Registered machines and vanilla inventories have different transaction
+/// surfaces. Pair the owner's pure source edit with the receipt instead of
+/// running its live extraction before the destination has been paid.
+#[allow(clippy::too_many_arguments)]
+fn settle_source(
+    api: Runtime,
+    world: World<'_>,
+    source: &Container<'_>,
+    location: Endpoint,
+    (slot, state, preimage): (u32, u32, &[u8]),
+    item: &Stack,
+    amount: u32,
+    receivers: &[Participant<'_>],
+) -> bool {
+    let Some(before) = world.entity_snapshot(location.pos) else {
+        return native_stack(item, amount).is_some_and(|moved| {
+            api.mixed_item
+                .compare(source, slot, state, preimage, &moved, false, receivers)
+        });
+    };
+    let try_registered = || {
+        if before.state != state || receivers.iter().any(|edit| edit.position == location.pos) {
+            return None;
+        }
+        let quoted = Stack::parse(preimage)?;
+        let current = Stack::parse(&source.stack(slot)?)?;
+        if current.count != quoted.count || !current.same_item(&quoted) {
+            return None;
+        }
+        let plan = containers::require_item_plans().ok()?.extract(
             source,
+            &before,
             slot,
-            state,
-            &preimage,
-            &transferred,
-            false,
-            &[Participant {
-                position: target.site,
+            u8::try_from(amount).ok()?,
+        )?;
+        let moved = Stack::parse(&plan.stack)?;
+        if moved.count != amount
+            || !moved.same_item(item)
+            || !crate::item_exchange::changed_image(&before.nbt, &plan.entity)
+        {
+            return None;
+        }
+        let edits: Vec<_> = receivers
+            .iter()
+            .map(|edit| Participant {
+                position: edit.position,
+                expected: edit.expected,
+                replacement: edit.replacement,
+            })
+            .chain(std::iter::once(Participant {
+                position: location.pos,
                 expected: &before,
-                replacement: &replacement,
-            }],
-        )
-        .then_some(change.accepted)
+                replacement: &plan.entity,
+            }))
+            .collect();
+        api.multi_entity_cas.compare(world, &edits).then_some(())
+    };
+    if try_registered().is_none() {
+        return false;
+    }
+    world.update_comparator_output(location.pos);
+    true
 }
 
 fn slot_offer(
@@ -130,7 +197,7 @@ fn quote_source(
 }
 
 /// A dispatched child owns its output ahead of ordinary disk capacity. Apply
-/// the exact native slot debit and every changed task image together. `None`
+/// the exact source debit and every changed task image together. `None`
 /// means no typed claim; a refused comparison is retried next tick, never paid
 /// a second time through the ordinary storage fallback.
 pub(crate) fn typed_child_output(
@@ -171,10 +238,8 @@ pub(crate) fn typed_child_output(
         if claimed == 0 {
             continue;
         }
-        let Some(cells) = plan.finish(0, MAX_MULTI_ENTITY_CAS_PARTICIPANTS) else {
-            return Some(false);
-        };
-        let Some(raw) = native_stack(&item, claimed) else {
+        let source_edit = usize::from(io.world.entity_snapshot(origin.pos).is_some());
+        let Some(cells) = plan.finish(0, MAX_MULTI_ENTITY_CAS_PARTICIPANTS - source_edit) else {
             return Some(false);
         };
         let edits: Vec<_> = cells
@@ -187,9 +252,16 @@ pub(crate) fn typed_child_output(
             .collect();
         return Some(
             !edits.is_empty()
-                && api
-                    .mixed_item
-                    .compare(&container, slot, state, &preimage, &raw, false, &edits),
+                && settle_source(
+                    api,
+                    io.world,
+                    &container,
+                    origin,
+                    (slot, state, &preimage),
+                    &item,
+                    claimed,
+                    &edits,
+                ),
         );
     }
     None

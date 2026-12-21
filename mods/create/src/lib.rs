@@ -115,6 +115,7 @@ mod redstone_memory;
 mod release_armor;
 mod release_block_components;
 mod release_catalog;
+mod release_comparators;
 mod release_factories;
 mod release_fluids;
 mod release_item_maps;
@@ -314,6 +315,7 @@ impl Mod for Create {
         content.require_block_itemless()?;
         content.require_block_entityless()?;
         content.require_comparator_output()?;
+        content.require_dynamic_comparator_output()?;
         content.require_extension(WorldExtension::CompareTransition)?;
         decor::require()?;
         food::require()?;
@@ -631,12 +633,17 @@ impl Mod for Create {
             basin::ID,
             item_vault::ID,
             trains::station::ID,
+            fluids::tank_runtime::ID,
+            fluids::tank_runtime::CREATIVE_ID,
         ]
         .into_iter()
         .chain(logistics_port::blocks())
         .chain(toolbox::blocks())
         .collect();
         content.on_comparator_output(registry, &comparator_blocks, |world, pos, state| {
+            if fluids::runtime::is_tank(state) {
+                return fluids::tank_runtime::comparator_output(world, pos);
+            }
             if CONTENT
                 .get()
                 .is_some_and(|&content| trains::station::is_station_state(content, state))
@@ -669,6 +676,7 @@ impl Mod for Create {
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;
         let millstone = millstone::automation(machine_io);
+        let basin = millstone.map(|_| basin::ID);
         let input_blocks: Vec<_> = [
             crafter::ID,
             belt_tunnel::ID,
@@ -685,17 +693,24 @@ impl Mod for Create {
         .chain(logistics_port::blocks())
         .chain(toolbox::blocks())
         .chain(millstone)
+        .chain(basin)
         .collect();
         machine_io.register(registry, &input_blocks, receive_item)?;
         if let Some(block) = millstone {
-            machine_io.register_hopper_transfer(registry, &[block], |request| {
-                request.dispatch(millstone::offer, millstone::take)
+            let blocks = std::iter::once(block).chain(basin).collect::<Vec<_>>();
+            machine_io.register_hopper_transfer(registry, &blocks, |request| {
+                if basin::automation::matches(request.state) {
+                    request.dispatch(basin::automation::offer, basin::automation::take)
+                } else {
+                    request.dispatch(millstone::offer, millstone::take)
+                }
             })?;
         }
         machine_io.register_outputs(
             registry,
             std::iter::once((item_vault::ID, item_vault::HOST_OUTPUT_SLOTS))
                 .chain(millstone.map(|id| (id, release_layouts::MILLSTONE_OUTPUT.advertised())))
+                .chain(basin.map(|block| (block, basin::automation::SLOTS)))
                 .chain([(creative_crate::ID, 2)])
                 .chain([(trains::station::ID, 1)])
                 .chain([
@@ -711,6 +726,8 @@ impl Mod for Create {
                 .chain(toolbox::blocks().map(|block| (block, toolbox::SLOTS as u32))),
             extract_item,
         )?;
+        // Pure item plans extend the input and output callbacks already staged above.
+        basin::automation::register(registry, basin.is_some())?;
         let item_input = ITEM_INPUT
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;
@@ -3237,6 +3254,9 @@ fn validate_kinetic_placement(context: &UseOnBlock<'_>) -> UseResult {
 }
 
 fn receive_item(offer: item_input::Offer<'_>) -> u32 {
+    if basin::automation::matches(offer.state) {
+        return basin::automation::offer(offer, None);
+    }
     if millstone::is_millstone(offer.state) {
         return millstone::offer(offer, None);
     }
@@ -3273,6 +3293,9 @@ fn receive_item(offer: item_input::Offer<'_>) -> u32 {
 }
 
 fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
+    if basin::automation::matches(take.state) {
+        return basin::automation::take(take, None);
+    }
     if millstone::is_millstone(take.state) {
         return millstone::take(take, None);
     }

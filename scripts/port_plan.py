@@ -105,6 +105,10 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                            if "profiles" in policy else len(chosen), owner=policy["owner"])
                 if products is not None:
                     products["persisted_source"] = chosen
+            elif name == "comparator":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = port_blocks.comparator_module(entry["jar"], policy, entry["sha256"])
+                row.update(block=policy["block"], owner=policy["entity"])
             elif name == "catalog":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_native.reviewed_item_catalog(entry["jar"], policy, expected=entry["sha256"])

@@ -309,6 +309,64 @@ struct Machines<'a, 'w> {
     failed: &'a Flag<bool>,
 }
 
+/// A batch that needs both registered capabilities must see the same machine.
+fn registered_mixed_inputs(
+    api: Runtime,
+    world: World<'_>,
+    target: crate::transfer::Endpoint,
+    before: &EntitySnapshot,
+    inputs: &[(Resource, u64)],
+    empty: bool,
+) -> Option<Vec<u8>> {
+    let slots = crate::item_exchange::ExternalSlots::open_readonly(api, world, target)?;
+    let tanks = fluid_handlers::require()
+        .ok()?
+        .tanks(world, target.pos, target.face)?;
+    if tanks.is_empty() || (empty && tanks.iter().any(|t| t.amount != 0)) {
+        return None;
+    }
+    let plans = fluid_world::require_provider_plans().ok()?;
+    let mut staged = before.clone();
+    for row in inputs {
+        match &row.0 {
+            Resource::Item(_) => {
+                staged.nbt = slots.machine_batch(api, &staged, std::slice::from_ref(row), empty)?
+            }
+            Resource::Fluid(resource) => {
+                let n = u32::try_from(row.1).ok().filter(|v| *v > 0)?;
+                let key = item_fluid::Fluid {
+                    id: resource.id.clone(),
+                    components: if resource.components.is_empty() {
+                        Vec::new()
+                    } else {
+                        fastnbt::to_bytes(&resource.components).ok()?
+                    },
+                };
+                let next = plans.plan(world, (target.pos, target.face, &staged), &key, n, true)?;
+                let original =
+                    fastnbt::from_bytes::<crate::settings::Compound>(&staged.nbt).ok()?;
+                if fastnbt::from_bytes::<crate::settings::Compound>(&next).ok()? == original {
+                    return None;
+                }
+                staged.nbt = next;
+                if empty {
+                    // A voiding provider may accept a fill without retaining it.
+                    // The exact drain must succeed; its postimage may normalize
+                    // empty slots, so it need not have the original NBT encoding.
+                    let drained =
+                        plans.plan(world, (target.pos, target.face, &staged), &key, n, false)?;
+                    if fastnbt::from_bytes::<crate::settings::Compound>(&drained).ok()?
+                        == fastnbt::from_bytes::<crate::settings::Compound>(&staged.nbt).ok()?
+                    {
+                        return None;
+                    }
+                }
+            }
+        }
+    }
+    Some(staged.nbt)
+}
+
 impl Machines<'_, '_> {
     fn predict(
         &self,
@@ -333,6 +391,20 @@ impl Machines<'_, '_> {
                 .filter(|before| before.state == state[0])?;
             let after = interface::Interface::plan_processing_batch(&before.nbt, inputs)?;
             return Some(Staged::Interface(Cell { pos, before, after }));
+        }
+        if inputs.iter().any(|(r, _)| r.item().is_some())
+            && inputs.iter().any(|(r, _)| matches!(r, Resource::Fluid(_)))
+        {
+            let before = world
+                .entity_snapshot(pos)
+                .filter(|cell| cell.state == state[0])?;
+            let target = crate::transfer::Endpoint { pos, face: side };
+            let empty = lock == autocrafting::LockMode::UntilConnectedMachineIsEmpty;
+            if empty && crate::machine_empty(api, world, root) != Some(true) {
+                return None;
+            }
+            let after = registered_mixed_inputs(api, world, target, &before, inputs, empty)?;
+            return Some(Staged::Storage(Cell { pos, before, after }));
         }
         // A registered, single-cell sided storage can receive more than one
         // item kind in a single transaction; never publish a successful prefix.

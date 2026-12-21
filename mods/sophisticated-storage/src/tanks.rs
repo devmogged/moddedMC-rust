@@ -1002,11 +1002,7 @@ pub(crate) fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
             Some((tank.amount, tank.capacity(1)))
         })
         .map_or(0, |(amount, capacity)| {
-            if amount == 0 {
-                0
-            } else {
-                (1 + 14 * u64::from(amount.min(capacity)) / u64::from(capacity)) as u8
-            }
+            crate::release_comparators::controller_signal(amount, capacity)
         })
 }
 
