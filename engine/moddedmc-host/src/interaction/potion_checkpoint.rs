@@ -1,12 +1,12 @@
 //! Journal vanilla consumption with the exact source record.
 use crate::{
-    block_output::archive_edit,
+    block_output::{archive_edit, owned_guarded_archive},
     content,
     menu_checkpoint::{
         self, DropPlan,
         transfer::{
             Edit, ReplayError, Storage, Target, Transfer,
-            block::{ConsumableSource, ContentEntitySettlement, decode_participant, wait},
+            block::{ConsumableSource, decode_participant, wait},
             entity::{self, LiveEntityStorage},
             player::{
                 PlayerStorage, consumption_image, potion_image, vitals_image, write_potion_image,
@@ -121,33 +121,6 @@ pub unsafe extern "C" fn finish_placed_archive_cells(
     }
 }
 
-fn guarded_archive(
-    world: WorldRef,
-    source: &[ContentEntitySettlement],
-    archive: &abi::OutputArchiveEdit,
-) -> Option<Edit> {
-    let owner = content::owner(source.first()?.expected.state)?;
-    if !content::in_owned_tick(world, owner)
-        || !archive.expected_present
-        || archive.expected.len == 0
-        || archive.replacement.len == 0
-        || source.iter().any(|cell| {
-            content::owner(cell.expected.state) != Some(owner)
-                || cell.expected.entity.as_ref() != Some(&cell.replacement)
-        })
-    {
-        return None;
-    }
-    let edit = archive_edit(archive)?;
-    let Target::Archive(key) = &edit.target else {
-        return None;
-    };
-    let module = crate::module(owner)?;
-    key.split_once(':')
-        .is_some_and(|(namespace, _)| namespace == module.id)
-        .then_some(edit)
-}
-
 unsafe fn finish_placed_source(
     raw_world: WorldRef,
     raw: EntityRef,
@@ -187,7 +160,7 @@ unsafe fn finish_placed_source(
         return false;
     }
     let archive = if let Some(archive) = archive {
-        let Some(edit) = guarded_archive(raw_world, &cells, archive) else {
+        let Some(edit) = owned_guarded_archive(raw_world, &cells, archive) else {
             return false;
         };
         Some(edit)

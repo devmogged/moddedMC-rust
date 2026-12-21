@@ -180,6 +180,7 @@ struct Capabilities {
     containers: Containers,
     transfer: MixedItemTransfer,
     adjacent: Option<containers::AdjacentItemTransfer>,
+    adjacent_archive: Option<containers::AdjacentArchiveTransfer>,
 }
 
 static CAPABILITIES: std::sync::OnceLock<Capabilities> = std::sync::OnceLock::new();
@@ -206,6 +207,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         containers: containers::require()?,
         transfer: containers::require_mixed_item_transfer()?,
         adjacent: containers::require_adjacent_item_transfer().ok(),
+        adjacent_archive: containers::require_adjacent_archive_transfer().ok(),
     });
     Ok(())
 }
@@ -428,7 +430,9 @@ fn transfer(
     } else {
         // Own storage handlers aren't exposed via cross-mod automation. They
         // are real block providers in the release, not vehicle fallback cells.
-        if container.shared_bank_id().is_some() || crate::blocks::storage(state[0]).is_some() {
+        if crate::blocks::storage(state[0]).is_some()
+            || (container.shared_bank_id().is_some() && api.adjacent_archive.is_none())
+        {
             return false;
         }
         let Some(vehicle) = api.adjacent.and_then(|api| api.at(world, vanilla, face)) else {
@@ -449,21 +453,29 @@ fn transfer(
         transfer.inventory,
         transfer.storage_slot,
         |inventory| {
-            if container.shared_bank_id().is_some() {
-                return container.ticks_hopper_upgrade()
-                    && container.commit_shared_native(
-                        world,
-                        inventory,
-                        crate::linked_storage::NativeMove {
-                            position: vanilla,
-                            face,
-                            slot: transfer.native_slot,
-                            state: state[0],
-                            expected: &transfer.expected,
-                            moved: &transfer.moved,
-                            insert: push,
-                        },
-                    );
+            if let Some(bank) = container.shared_bank() {
+                if !container.ticks_hopper_upgrade() {
+                    return false;
+                }
+                let movement = crate::linked_storage::NativeMove {
+                    position: vanilla,
+                    face,
+                    slot: transfer.native_slot,
+                    state: state[0],
+                    expected: &transfer.expected,
+                    moved: &transfer.moved,
+                    insert: push,
+                };
+                return match &target {
+                    Endpoint::Block(_) => {
+                        container.commit_shared_native(world, inventory, movement)
+                    }
+                    Endpoint::Vehicle(vehicle) => api.adjacent_archive.is_some_and(|api| {
+                        bank.commit_adjacent_inventory(
+                            world, &container, inventory, api, vehicle, movement,
+                        ) == Some(true)
+                    }),
+                };
             }
             container.commit_with(inventory, |participants| match &target {
                 Endpoint::Block(block) => api.transfer.compare(

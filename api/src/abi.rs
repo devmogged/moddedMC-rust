@@ -6661,10 +6661,38 @@ pub struct MixedItemTransferV4 {
     ) -> bool,
 }
 
+/// Pair a selected native vehicle transfer with an owned, placed archive.
+#[repr(C)]
+pub struct MixedItemTransferV5 {
+    pub base: MixedItemTransferV4,
+    /// Compare one exact vehicle slot and existing archive under unchanged owned cell guards.
+    pub compare_adjacent_archive: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u8,
+        *const AdjacentItemInventory,
+        u32,
+        Str,
+        Str,
+        bool,
+        *const ContentEntityEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(MixedItemTransferV4, base) == 0);
     assert!(
         std::mem::offset_of!(MixedItemTransferV4, adjacent) == size_of::<MixedItemTransferV3>()
+    );
+    assert!(std::mem::offset_of!(MixedItemTransferV5, base) == 0);
+    assert!(
+        std::mem::offset_of!(MixedItemTransferV5, compare_adjacent_archive)
+            == size_of::<MixedItemTransferV4>()
+    );
+    assert!(
+        size_of::<MixedItemTransferV5>() == size_of::<MixedItemTransferV4>() + size_of::<usize>()
     );
 };
 /// Credit several real slots of a single passive inventory from its contacting face.
