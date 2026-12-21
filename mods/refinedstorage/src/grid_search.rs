@@ -14,13 +14,36 @@ use moddedmc_api::native_screen;
 use query::{Field, Query};
 use std::{collections::HashMap, sync::Arc};
 
+/// Extra digital providers on the remote wire of an ordinary block Grid.
+#[derive(Clone, Copy)]
+pub(super) enum StockScope {
+    Local,
+    Source,
+    Receiver(crate::bridge::WiredGrid),
+}
+
+impl StockScope {
+    fn targets(
+        self,
+        api: Runtime,
+        world: World<'_>,
+        net: &Network,
+    ) -> Option<Vec<crate::bridge::OutboundTarget>> {
+        match self {
+            Self::Local => Some(Vec::new()),
+            Self::Source => crate::bridge::outbound_targets(api, world, net),
+            Self::Receiver(link) => link.receiver_targets(api),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct Grid {
     preferences: Preferences,
     visible: Arc<[Request]>,
     start: usize,
     capacity: usize,
-    outbound: bool,
+    scope: StockScope,
     pub query: String,
 }
 
@@ -29,7 +52,7 @@ impl Grid {
         preferences: Preferences,
         start: usize,
         capacity: usize,
-        outbound: bool,
+        scope: StockScope,
         controls: &mut Vec<Control>,
     ) -> Self {
         // Managed controls stay installed through edits, even across an empty result.
@@ -50,7 +73,7 @@ impl Grid {
             visible: Arc::from([]),
             start,
             capacity,
-            outbound,
+            scope,
             query: String::new(),
         }
     }
@@ -71,14 +94,9 @@ impl Grid {
         page: &mut usize,
         slots: &mut [Option<Vec<u8>>],
     ) {
-        if let Some(requests) = resources(
-            api,
-            world,
-            net,
-            self.preferences,
-            &self.query,
-            self.outbound,
-        ) {
+        if let Some(requests) =
+            resources(api, world, net, self.preferences, &self.query, self.scope)
+        {
             let query = std::mem::take(&mut self.query);
             self.draw(requests, &query, page, slots);
         }
@@ -129,25 +147,23 @@ pub(super) fn resources(
     net: &Network,
     preferences: Preferences,
     input: &str,
-    outbound: bool,
+    scope: StockScope,
 ) -> Option<Vec<Request>> {
     let mut stacks = visible_stacks(api, world, net)?;
     let mut history = Vec::new();
-    if outbound {
-        for remote in crate::bridge::outbound_targets(api, world, net)? {
-            remote.link.observe(|source| {
-                for record in remote.target.records(source)? {
-                    if stacks.len() >= 5000 {
-                        return None;
-                    }
-                    stacks.push((record.sample, record.count));
+    for remote in scope.targets(api, world, net)? {
+        remote.link.observe(|source| {
+            for record in remote.target.records(source)? {
+                if stacks.len() >= 5000 {
+                    return None;
                 }
-                if preferences.sort == stack::Sort::LastModified {
-                    history.extend(remote.target.tracked(source)?);
-                }
-                Some(())
-            })??;
-        }
+                stacks.push((record.sample, record.count));
+            }
+            if preferences.sort == stack::Sort::LastModified {
+                history.extend(remote.target.tracked(source)?);
+            }
+            Some(())
+        })??;
     }
     let mut requests = stack::aggregate_counts(stacks);
     // The Grid also lists what the network's patterns make, stored or not.
@@ -386,7 +402,7 @@ pub(super) fn refresh(api: Runtime, world: World<'_>, player: &Player<'_>, id: u
             {
                 return None;
             }
-            resources(api, source, net, grid.preferences, text, grid.outbound)
+            resources(api, source, net, grid.preferences, text, grid.scope)
         },
     ) else {
         return;
