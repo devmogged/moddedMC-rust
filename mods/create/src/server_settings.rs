@@ -90,6 +90,10 @@ pub(crate) fn mechanical_arm_range() -> i32 {
     startup_config().mechanical_arm_range
 }
 
+pub(crate) fn symmetry_wand_range() -> u32 {
+    startup_config().symmetry_wand_range
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum BottomlessMode {
     AllowAll,

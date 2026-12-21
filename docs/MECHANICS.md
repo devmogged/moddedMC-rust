@@ -315,6 +315,12 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Survival crafting consumes the Honey or Chocolate Bucket's contents and leaves one empty iron bucket in that ingredient slot.
   The [stock crafting table](../tests/client/released-fluid-bucket-crafting.txt) returns each bucket in its own slot and preserves the collected buckets across restart. A [vanilla Crafter](../tests/scenarios/released-fluid-bucket-crafting.txt) sends the same paid remainders to its output chest.
 - [x] Super Glue shows 99 uses, charges the actual accepted selection, and leaves a cancelled selection unpaid; a reduced-limit stack breaks on its own last use.
+- [x] The Wand of Symmetry anchors beside the clicked face, selects a released mirror through sneak-use, and switches off in air without clearing the saved mirror.
+- [x] An active hotbar Wand reflects ordinary dry full blocks and axis-oriented logs through the released single, crossed and triple planes, paying once per admitted destination without copying an obstructed or out-of-range block.
+  The [stock Survival build](../tests/client/create-wand-mirrored-building.txt) pays the two single planes, the axis and diagonal crosses, and all seven Triple Plane copies, with exact turned log axes and the configured 10-block radius. The [native build](../tests/scenarios/create-wand-mirrored-building.txt) refuses a solid obstruction, live pig, world border and missing spare without a mirror debit, preserves the Wand through restart, and places an ordinary Creative copy without spending the item.
+- [ ] An active Wand reflects eligible player mining with the released native tool wear and drops.
+- [ ] The Wand mirrors placement that needs multiple items, secondary blocks, waterlogging or block-entity data using the released material and placement rules.
+- [ ] The Wand displays the released animated mirror and reflection effects and handles original creative overwrites.
 - [x] Handheld and Deployer polishing respect the held sandpaper’s actual durability and Unbreakable component without consuming extra Rose Quartz.
 - [x] A worn cardboard armor piece accepts actual Cardboard in a Survival anvil and rejects unrelated items even when a datapack changes the port’s old repair tag.
 - [x] An ordinary furnace takes one Blaze Cake for 6,400 ticks or one sheet of Cardboard for 1,000 ticks, independently of the heated Blaze Burner.

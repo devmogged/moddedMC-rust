@@ -7178,12 +7178,40 @@ pub struct AdmittedCellPlacementV2 {
     pub remove_archived: PlayerCellStateCompare,
 }
 
+/// One native vanilla placement chosen before paying a player's inventory.
+#[repr(C)]
+pub struct PlainPlayerPlacement {
+    pub position: Pos,
+    pub before: u32,
+    pub after: u32,
+    /// Face used when resolving the native block-item placement context.
+    pub face: u8,
+    /// One exact ordinary-inventory debit, or null for Creative with a guard.
+    pub payment: *const PlayerSlotEdit,
+    /// Optional unchanged hotbar item, such as the tool that requested placement.
+    pub guard: *const PlayerSlotEdit,
+}
+
+/// V3 adds an exact, stateless vanilla placement with ordinary admission.
+#[repr(C)]
+pub struct AdmittedCellPlacementV3 {
+    pub base: AdmittedCellPlacementV2,
+    /// Require one matching native plan and complete its exact payment or place nothing.
+    pub place_plain: unsafe extern "C" fn(WorldRef, EntityRef, *const PlainPlayerPlacement) -> bool,
+}
+
 const _: () = {
     assert!(
         std::mem::offset_of!(AdmittedCellPlacementV2, remove_archived)
             == size_of::<AdmittedCellPlacementV1>()
     );
     assert!(size_of::<AdmittedCellPlacementV2>() == 3 * size_of::<usize>());
+    assert!(std::mem::offset_of!(AdmittedCellPlacementV3, base) == 0);
+    assert!(
+        std::mem::offset_of!(AdmittedCellPlacementV3, place_plain)
+            == size_of::<AdmittedCellPlacementV2>()
+    );
+    assert!(size_of::<AdmittedCellPlacementV3>() == 4 * size_of::<usize>());
     assert!(size_of::<AdmittedCellPlacement>() == 6 * size_of::<usize>());
     assert!(std::mem::offset_of!(AdmittedCellPlacement, collision_mask) == 5 * size_of::<usize>());
     assert!(size_of::<AdmittedCellPlacementV1>() == 2 * size_of::<usize>());

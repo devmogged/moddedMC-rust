@@ -194,6 +194,7 @@ mod speed_controller;
 mod steam_engine;
 mod steam_whistle;
 mod sticker;
+mod symmetry_wand;
 mod threshold_observables;
 mod threshold_switch;
 mod train_trapdoor;
@@ -795,6 +796,7 @@ impl Mod for Create {
                 || cart_assembler_rail::pre_use(context)
                 || logistics_chain::pre_use_ray(context)
                 || schematic::use_ray(context)
+                || symmetry_wand::use_ray(context)
                 || trains::relocation::pre_use_ray(context)
                 || trains::portable::pre_use_ray(context)
                 || trains::pre_use_cab_ray(context)
@@ -808,6 +810,7 @@ impl Mod for Create {
         logistics_package::register(registry)?;
         logistics_package_entity::register(registry)?;
         potato_cannon::register(registry)?;
+        symmetry_wand::register(registry)?;
         interaction.on_vanilla_use_on_block(registry, manual_application::use_on_block)?;
         interaction.on_use_block(registry, use_block)?;
         interaction.on_redstone(registry, redstone_signal, redstone_connects)?;
@@ -921,6 +924,7 @@ impl Mod for Create {
         contraption_controls::floors::click(&player, action);
         clipboard::click(&player, action);
         schematic::click(&player, action);
+        symmetry_wand::click(&player, action);
         schematic::cannon::click(&player, action);
         logistics_config::click(&player, action);
         trains::schedule_mail::click(&player, action);
