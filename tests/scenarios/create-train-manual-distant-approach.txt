@@ -1,0 +1,30 @@
+# An empty platform around the long fork must not be acquired outside the unpowered train's braking window.
+mods target/mods/create.mmc
+start
+botstart tester
+steps create-train-long-fork-stations
+steps create-train-fork-locomotive
+cmd setblock 2440 100 2450 minecraft:air
+await-cmd 8 only_long_platform$ && execute if block 2440 100 2450 minecraft:air if block 2438 100 2408 create:track_station run say only_long_platform
+cmd tp tester 2451.5 101 2452.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+bot use 2451 100 2450
+await 8 Drive with W/S
+bot expect riding minecraft:item_display
+cmd tick freeze
+await 8 The game is frozen
+bot input forward
+wait 0.3
+cmd tick sprint 7t
+await 10 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Track Station targets 2449 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450
+bot input jump
+wait 0.3
+cmd tick sprint 90t
+await 12 \[bot\].*commands.tick.sprint.report
+await-cmd 8 no_braking_offer_beyond_the_window$ && execute if entity @a[name=tester,x=2446,y=100,z=2448,dx=6,dy=6,dz=3] run say no_braking_offer_beyond_the_window
+await-cmd 8 ^Track Station targets 2436 100 2408 Connected at [0-9.]+/[0-9.]+$ && station 2438 100 2408
+bot expect riding minecraft:item_display
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:

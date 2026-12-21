@@ -143,8 +143,14 @@ expect manual_approach_seated$
 client key_press {"mapping":"key.forward","phase":"hold"}
 client-step 10 wait_ticks {"ticks":6}
 client key_press {"mapping":"key.forward","phase":"release"}
+client-step 9 wait_ticks {"ticks":6}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Hold Space to approach Fork Far"}
 client key_press {"mapping":"key.jump","phase":"hold"}
 client-step 12 wait_ticks {"ticks":9}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"||||||||||||||||||||||||||||||"}
+client assert_result {"pointer":"/span_count","equals":2}
 client key_press {"mapping":"key.jump","phase":"release"}
 # Releasing the key before the junction cancels docking. The first cab does not
 # occupy the free destination, nor dislodge the other player's parked train.
@@ -171,5 +177,12 @@ expect same_seated_driver_arrived$
 cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{manual_fare:1b}}}] run say same_marked_iron
 expect same_marked_iron$
 client screenshot {"name":"driver-docked-at-free-branch-platform"}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Arrived at Fork Far"}
+client key_press {"mapping":"key.back","phase":"hold"}
+client-step 7 wait_ticks {"ticks":3}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Departing from Fork Far"}
+client key_press {"mapping":"key.back","phase":"release"}
 client assert_no_render_errors
 stop

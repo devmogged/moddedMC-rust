@@ -13,7 +13,7 @@ use moddedmc_api::{
     content::{Content, World},
     lifecycle,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::HashMap;
 
 pub(super) struct Platforms<'a> {
@@ -26,13 +26,29 @@ struct Selected {
     route: Route,
     forward: bool,
     revision: u64,
+    start_distance: f64,
+}
+
+const BARS: usize = 30;
+const IDLE_REFRESH: u64 = 20;
+const GREEN: u32 = 0x52_99_15;
+const GOLD: u32 = 0xff_c2_44;
+const COMPLETE: u32 = 0x54_4d_45;
+
+#[derive(PartialEq, Eq)]
+enum Prompt {
+    Offer(String),
+    Approaching(usize),
+    Arrived(String),
+    Departing(String),
 }
 
 #[derive(Default)]
 pub(super) struct DriverApproach {
     held: Option<Selected>,
-    offered: Option<Selection>,
     next_offer: u64,
+    prompt: Option<Prompt>,
+    refresh_at: u64,
 }
 impl DriverApproach {
     /// One-ended trains approach forward even when reversing; a double-ended
@@ -63,6 +79,27 @@ impl DriverApproach {
             self.next_offer = 0;
         }
     }
+    pub fn offer_due(&self, world: World<'_>) -> bool {
+        world
+            .game_time()
+            .is_some_and(|time| time.max(0) as u64 >= self.next_offer)
+    }
+
+    pub fn clear(&mut self, world: World<'_>, rider: Option<i32>) {
+        if self.prompt.is_some() {
+            self.show(world, rider, None);
+        }
+    }
+
+    pub fn arrived(&mut self, world: World<'_>, rider: Option<i32>, name: &str) {
+        self.cancel();
+        self.show(world, rider, Some(Prompt::Arrived(name.to_owned())));
+    }
+
+    pub fn departing(&mut self, world: World<'_>, rider: Option<i32>, name: &str) {
+        self.show(world, rider, Some(Prompt::Departing(name.to_owned())));
+    }
+
     pub fn route(&self, forward: bool) -> Option<&Route> {
         self.held
             .as_ref()
@@ -94,7 +131,10 @@ impl DriverApproach {
                 && s.route.admitted(graph, wheel, signals)
                 && let Some(left) = s.route.remaining(graph, wheel)
             {
-                return Some((s.stop.clone(), left));
+                let stop = s.stop.clone();
+                let bars = remaining_bars(left, s.start_distance);
+                self.show(world, rider, Some(Prompt::Approaching(bars)));
+                return Some((stop, left));
             }
             self.cancel();
         }
@@ -141,37 +181,98 @@ impl DriverApproach {
             },
             (0.75 * braking)..=max,
         );
-        let chosen = result.as_ref().map(|r| free[r.dest].0);
-        if self.offered.as_ref() != chosen || (!held && now.is_multiple_of(40) && chosen.is_some())
-        {
-            announce(world, rider, chosen.and_then(|s| platforms.names.get(s)));
-            self.offered = chosen.cloned();
+        if !held || result.is_none() {
+            let offer = result
+                .as_ref()
+                .and_then(|route| platforms.names.get(free[route.dest].0))
+                .cloned()
+                .map(Prompt::Offer);
+            if offer.is_some()
+                || matches!(self.prompt, Some(Prompt::Offer(_) | Prompt::Approaching(_)))
+            {
+                self.show(world, rider, offer);
+            }
+            return None;
         }
-        let result = result.filter(|_| held)?;
+        let result = result?;
         let (station, (_, end)) = free[result.dest];
         let left = result.cost;
         self.held = Some(Selected {
             stop: station.clone(),
             forward,
             revision: railway::revision(),
+            start_distance: left,
             route: Route::directed(result, end, !forward),
         });
+        self.show(world, rider, Some(Prompt::Approaching(BARS)));
         Some((station.clone(), left))
+    }
+
+    fn show(&mut self, world: World<'_>, rider: Option<i32>, prompt: Option<Prompt>) {
+        let Some(now) = world.game_time().map(|time| time.max(0) as u64) else {
+            return;
+        };
+        if self.prompt == prompt && (prompt.is_none() || now < self.refresh_at) {
+            return;
+        }
+        send_prompt(world, rider, prompt.as_ref());
+        self.prompt = prompt;
+        self.refresh_at = now.saturating_add(IDLE_REFRESH);
     }
 }
 
-fn announce(world: World<'_>, rider: Option<i32>, station: Option<&String>) {
+fn remaining_bars(left: f64, total: f64) -> usize {
+    // Create 6.0.10 applies a squared ease to the travelled fraction before
+    // truncating the number of remaining bars.
+    let travelled = 1.0 - left / total;
+    ((1.0 - travelled * travelled).clamp(0.0, 1.0) * BARS as f64) as usize
+}
+
+fn blend_green_to_gold(bars: usize) -> u32 {
+    let ratio = bars as f32 / BARS as f32;
+    [16, 8, 0]
+        .into_iter()
+        .map(|shift| {
+            let lower = ((GREEN >> shift) & 255) as f32;
+            let upper = ((GOLD >> shift) & 255) as f32;
+            ((lower + (upper - lower) * ratio) as u32) << shift
+        })
+        .sum()
+}
+
+fn prompt_component(prompt: Option<&Prompt>) -> Value {
+    match prompt {
+        Some(Prompt::Offer(name)) => {
+            json!({"translate":"create.contraption.controls.approach_station",
+            "fallback":"Hold %1$s to approach %2$s", "with":[{"keybind":"key.jump"},{"text":name}]})
+        }
+        Some(Prompt::Arrived(name)) => {
+            json!({"translate":"create.train.arrived_at", "fallback":"Arrived at %1$s",
+            "with":[{"text":name,"color":"#704630"}]})
+        }
+        Some(Prompt::Departing(name)) => {
+            json!({"translate":"create.train.departing_from", "fallback":"Departing from %1$s",
+            "with":[{"text":name,"color":"#704630"}]})
+        }
+        Some(Prompt::Approaching(bars)) => json!({"text":"", "extra":[
+            {"text":"|".repeat(*bars),"color":format!("#{:06x}",blend_green_to_gold(*bars))},
+            {"text":"|".repeat(BARS - bars),"color":format!("#{:06x}",if *bars == 0 { GREEN } else { COMPLETE })}
+        ]}),
+        None => json!({"text":""}),
+    }
+}
+
+fn send_prompt(world: World<'_>, rider: Option<i32>, prompt: Option<&Prompt>) {
     let (Some(rider), Some(entities), Ok(chat)) =
         (rider, crate::ENTITIES.get(), lifecycle::require())
     else {
         return;
     };
     entities.with_entity(world, rider, |entity| {
-        let Some(player) = entity.as_player() else { return };
-        let component = station.map_or_else(|| json!({"text":""}), |name|
-          json!({"translate":"create.contraption.controls.approach_station","fallback":"Hold %1$s to approach %2$s",
-              "with":[{"keybind":"key.jump"},{"text": name}]}));
-        chat.send_component(player, &component.to_string(), true);
+        let Some(player) = entity.as_player() else {
+            return;
+        };
+        chat.send_component(player, &prompt_component(prompt).to_string(), true);
     });
 }
 
@@ -179,6 +280,25 @@ fn announce(world: World<'_>, rider: Option<i32>, station: Option<&String>) {
 mod tests {
     use super::*;
     use crate::trains::{graph::TrackNodeLocation, math::Vec3};
+
+    #[test]
+    fn held_approach_gauge_matches_released_halfway_spans_and_colors() {
+        let bars = remaining_bars(8.0, 16.0);
+        let half = prompt_component(Some(&Prompt::Approaching(bars)));
+        assert_eq!(
+            half["extra"][0],
+            json!({"text":"||||||||||||||||||||||","color":"#d0b737"})
+        );
+        assert_eq!(
+            half["extra"][1],
+            json!({"text":"||||||||","color":"#544d45"})
+        );
+        let arrived = prompt_component(Some(&Prompt::Approaching(remaining_bars(0.0, 16.0))));
+        assert_eq!(
+            arrived["extra"][1],
+            json!({"text":"||||||||||||||||||||||||||||||","color":"#529915"})
+        );
+    }
 
     #[test]
     fn approach_uses_actual_wheel_distance_including_both_braking_window_edges() {

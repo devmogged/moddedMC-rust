@@ -1,0 +1,5 @@
+{
+  "create.contraption.controls.approach_station": "Hold %1$s to approach %2$s",
+  "create.train.arrived_at": "Arrived at %1$s",
+  "create.train.departing_from": "Departing from %1$s"
+}

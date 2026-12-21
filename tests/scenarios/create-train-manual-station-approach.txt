@@ -27,6 +27,7 @@ wait 0.5
 bot input jump
 # Reach the far arm while keeping the held key but do not roll through the red board.
 await-cmd 14 at_curve_signal$ && execute if entity @a[name=tester,x=2435,y=100,z=2440,dx=3,dy=6,dz=4] run say at_curve_signal
+await 6 \[bot\] chat: .*\|{10}
 wait 1.5
 await-cmd 5 Track Station targets 2436 100 2438 Connected at [0-9.]+/[0-9.]+$ && station 2438 100 2438
 await-cmd 5 red_did_not_move$ && execute if entity @a[name=tester,x=2435,y=100,z=2440,dx=3,dy=6,dz=4] run say red_did_not_move
