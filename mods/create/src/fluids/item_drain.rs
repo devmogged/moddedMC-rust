@@ -288,6 +288,7 @@ impl ItemDrain {
                 tank.fill(&fluid, false);
                 if self.persist(world, pos, Some(&tank)) {
                     remove_display(world, &previous);
+                    crate::advancements::award_machine(world, pos, "create:drain");
                 } else {
                     self.held = Some(previous);
                     self.processing_ticks = previous_ticks;
@@ -358,7 +359,7 @@ fn export(
     pos: Pos,
     item: &TransportedItemStack,
     side: u8,
-) -> i32 {
+) -> (i32, bool) {
     let mut forwarded = item.clone();
     forwarded.clear_display();
     // A matching pulling belt funnel above the drain owns this route, even
@@ -371,33 +372,37 @@ fn export(
         &forwarded,
         false,
     ) {
-        return accepted;
+        return (accepted, false);
     }
     let next = offset(pos, FACES[usize::from(side)]);
     let mut state = [content::UNLOADED_STATE];
     if !world.read(&[next], &mut state) || state[0] == content::UNLOADED_STATE {
-        return 0;
+        return (0, false);
     }
     if let Some(depot) = kinetics.depots.get_mut(&next) {
-        return depot::try_inserting_from_side(world, next, depot, &forwarded, side);
+        return (
+            depot::try_inserting_from_side(world, next, depot, &forwarded, side),
+            false,
+        );
     }
     if let Some(drain) = kinetics.item_drains.get_mut(&next) {
-        return drain.insert(&forwarded, side);
+        return (drain.insert(&forwarded, side), true);
     }
     if matches!(kinetics.kind(next), Some(Kind::Belt(_))) {
-        return if belt_inventory::try_inserting_from_side(
+        let accepted = if belt_inventory::try_inserting_from_side(
             world, kinetics, None, next, &forwarded, side, false,
         ) {
             count(&item.item)
         } else {
             0
         };
+        return (accepted, false);
     }
     if let Some(accepted) = crate::basin::insert(world, next, &forwarded.item, false) {
-        return accepted;
+        return (accepted, false);
     }
     let (Some(stacks), Some(bytes)) = (STACKS.get(), item.bytes()) else {
-        return 0;
+        return (0, false);
     };
     let [x, _, z] = FACES[usize::from(side)].map(f64::from);
     if world.face_sturdy(next, side ^ 1)
@@ -410,9 +415,9 @@ fn export(
             )
             .is_none()
     {
-        return 0;
+        return (0, false);
     }
-    count(&item.item)
+    (count(&item.item), false)
 }
 
 pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
@@ -428,6 +433,7 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
         let Some(mut drain) = kinetics.item_drains.remove(&pos) else {
             continue;
         };
+        let mut completed_chain = false;
         if drain.processing_ticks > 0 {
             drain.advance(world, pos);
         } else if let Some(item) = &mut drain.held {
@@ -442,10 +448,11 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                 drain.dirty |= item.pos != item.prev_pos;
                 if next > 1.0 {
                     let side = item.in_direction.clamp(2, 5) as u8;
-                    let inserted = export(world, kinetics, pos, item, side);
+                    let (inserted, into_drain) = export(world, kinetics, pos, item, side);
                     if inserted > 0 {
                         let remaining = count(&item.item) - inserted;
                         if remaining == 0 {
+                            completed_chain = into_drain;
                             remove_display(world, item);
                             drain.held = None;
                         } else {
@@ -465,8 +472,8 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
             );
             render_stack(world, displays, item, display);
         }
-        if drain.dirty {
-            drain.persist(world, pos, None);
+        if drain.dirty && drain.persist(world, pos, None) && completed_chain {
+            crate::advancements::award_machine(world, pos, "create:chained_drain");
         }
         kinetics.item_drains.insert(pos, drain);
     }

@@ -211,10 +211,9 @@ pub fn save_kinetics(world: World<'_>, pos: Pos, kinetic: &crate::KineticData) -
         && let Ok(bytes) = fastnbt::to_bytes(kinetic)
         && let Ok(mut updated) = fastnbt::from_bytes::<HashMap<String, Value>>(&bytes)
     {
-        updated.extend(
-            data.into_iter()
-                .filter(|(key, _)| matches!(key.as_str(), "Offset" | "Tank" | "AffectedArea")),
-        );
+        updated.extend(data.into_iter().filter(|(key, _)| {
+            matches!(key.as_str(), "Offset" | "Tank" | "AffectedArea" | "Owner")
+        }));
         smart_tank::write(world, pos, &updated)
     } else {
         false
@@ -918,16 +917,20 @@ impl Change {
 enum Deposit {
     Set(Change),
     Evaporate(Pos),
-    Discard { position: Pos, expected: u32 },
+    Discard {
+        position: Pos,
+        expected: u32,
+        placement_disabled: bool,
+    },
 }
 
 impl Deposit {
     fn apply(self, world: World<'_>) -> bool {
         match self {
             Self::Set(change) => change.apply(world),
-            Self::Discard { position, expected } => {
-                inspect(world, position).is_some_and(|cell| cell.state == expected)
-            }
+            Self::Discard {
+                position, expected, ..
+            } => inspect(world, position).is_some_and(|cell| cell.state == expected),
             Self::Evaporate(pos) => {
                 if let Some(effects) = crate::EFFECTS.get() {
                     effects.play_sound(
@@ -969,6 +972,8 @@ pub(super) struct HoseTransfer {
     position: Pos,
     before: TankInventory,
     pull: Option<Change>,
+    drew_source: bool,
+    drew_infinite_lava: bool,
     deposit: Option<Deposit>,
 }
 
@@ -985,6 +990,8 @@ impl HoseTransfer {
         let before = load_tank(world, position)?;
         let mut available = before.clone();
         let mut pull = None;
+        let mut drew_source = false;
+        let mut drew_infinite_lava = false;
         if before.amount() < BUCKET
             && let Some((fluid, source, infinite)) =
                 pulley.and_then(|pulley| pulley.available(world))
@@ -1007,13 +1014,16 @@ impl HoseTransfer {
                     drops: false,
                 });
             }
-            available.fill(&fluid, false);
+            drew_source = available.fill(&fluid, false) > 0;
+            drew_infinite_lava = drew_source && infinite && fluid.id == "minecraft:lava";
         }
         Some((
             Self {
                 position,
                 before,
                 pull,
+                drew_source,
+                drew_infinite_lava,
                 deposit: None,
             },
             available,
@@ -1044,6 +1054,7 @@ impl HoseTransfer {
                 return Some(Deposit::Discard {
                     position: root,
                     expected: inspect(world, root)?.state,
+                    placement_disabled: true,
                 });
             }
             if pulley
@@ -1060,6 +1071,7 @@ impl HoseTransfer {
                     Deposit::Discard {
                         position: root,
                         expected: cell.state,
+                        placement_disabled: false,
                     },
                 );
             }
@@ -1091,6 +1103,8 @@ impl HoseTransfer {
                 position,
                 before,
                 pull: None,
+                drew_source: false,
+                drew_infinite_lava: false,
                 deposit,
             },
             tank,
@@ -1142,6 +1156,27 @@ impl HoseTransfer {
         }
         if let Some(reset) = reset {
             pulleys.reset(reset);
+        }
+        // Saving a newly drawn source commits it to the hose even if a later
+        // destination rejects its share and that fluid is returned here.
+        if let Some(placer) = crate::advancements::owner(&data) {
+            if self.drew_source
+                || matches!(
+                    deposit,
+                    Some(
+                        Deposit::Set(_)
+                            | Deposit::Discard {
+                                placement_disabled: true,
+                                ..
+                            }
+                    )
+                )
+            {
+                crate::advancements::award(world, placer, "create:hose_pulley");
+            }
+            if self.drew_infinite_lava {
+                crate::advancements::award(world, placer, "create:hose_pulley_lava");
+            }
         }
         true
     }
