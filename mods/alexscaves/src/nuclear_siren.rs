@@ -139,6 +139,10 @@ fn save_furnace(world: World<'_>, pos: Pos, furnace: Option<Pos>) -> bool {
 /// Nucleepers pulsing every ten ticks reach already loaded Sirens in the
 /// release-radius sphere. The short-lived contact isn't a saved redstone state.
 pub(crate) fn remote_nucleeper(world: World<'_>, mob: Entity<'_>) {
+    remote_source(world, mob);
+}
+
+pub(crate) fn remote_source(world: World<'_>, mob: Entity<'_>) {
     let (Some(dimension), Some(now), Some(view)) =
         (world.dimension_id(), world.game_time(), mob.view())
     else {
@@ -198,8 +202,9 @@ fn remote_active(world: World<'_>, pos: Pos) -> bool {
     active.into_iter().any(|id| {
         native
             .with_entity(world, id, |source| {
-                crate::mob_catalog::logical_entity_id(source) == crate::nucleeper::ID
-                    && crate::nucleeper::is_sounding(world, source)
+                (crate::mob_catalog::logical_entity_id(source) == crate::nucleeper::ID
+                    && crate::nucleeper::is_sounding(world, source))
+                    || crate::nuclear_bomb::is_primed(source)
             })
             .unwrap_or(false)
     })

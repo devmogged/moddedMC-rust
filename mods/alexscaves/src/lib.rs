@@ -84,6 +84,7 @@ mod mine_guardian;
 mod mob_catalog;
 mod muck;
 mod neodymium;
+mod nuclear_bomb;
 mod nuclear_furnace;
 mod nuclear_siren;
 mod nucleeper;
@@ -200,6 +201,7 @@ impl Mod for AlexsCaves {
         ambersol::require(content)?;
         nuclear_furnace::require(content)?;
         nuclear_siren::require(content)?;
+        nuclear_bomb::require(content)?;
         mob_catalog::require(content)?;
         magnetron::require(content)?;
         canopy_foragers::require(content)?;
@@ -444,6 +446,7 @@ fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResul
         .or_else(|| abyssal_altar::use_block(args))
         .or_else(|| licowitch::crucible::use_block(args))
         .or_else(|| nuclear_furnace::use_block(args))
+        .or_else(|| nuclear_bomb::use_block(args))
         .or_else(|| barrels::use_block(args))
         .unwrap_or_else(|| magnet::use_block(args))
 }
