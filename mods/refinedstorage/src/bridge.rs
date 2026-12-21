@@ -148,8 +148,12 @@ fn receiver_leaf(
             *site == receiver
                 || matches!(
                     node.role,
-                    Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Cable
-                        | Role::Importer | Role::Exporter
+                    Role::Grid
+                        | Role::CraftingGrid
+                        | Role::PatternGrid
+                        | Role::Cable
+                        | Role::Importer
+                        | Role::Exporter
                 )
                 || (digital && matches!(node.role, Role::Drive | Role::Storage))
         }))
@@ -305,7 +309,11 @@ pub(crate) struct OutboundTarget {
 #[derive(Clone, Copy)]
 pub(crate) enum MachineLink {
     Outbound(Outbound),
-    Upstream { device: Pos, role: Role, link: WiredGrid },
+    Upstream {
+        device: Pos,
+        role: Role,
+        link: WiredGrid,
+    },
 }
 
 impl MachineLink {
@@ -329,7 +337,9 @@ impl MachineLink {
             Self::Outbound(link) => link.with_target(api, local, target, visit),
             Self::Upstream { device, role, link } => {
                 with_receiver_device(api, local, device, role, Some(link), |world, net, _| {
-                    if !net.nodes.get(&target)
+                    if !net
+                        .nodes
+                        .get(&target)
                         .is_some_and(|node| matches!(node.role, Role::Drive | Role::Storage))
                     {
                         return None;

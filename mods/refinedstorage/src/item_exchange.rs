@@ -184,14 +184,17 @@ impl<'w> ExternalSlots<'w> {
         if self.world.entity_snapshot(self.endpoint.pos).is_some() {
             return None; // Registered neighbors require their own cross-world plan.
         }
-        let (_, capacity, slot_edit) = self.plan(
+        let (_, capacity, slot_edit @ Change::Slot { .. }) = self.plan(
             slot,
             &External::default(),
             item,
             amount,
             !into_network,
             false,
-        )?;
+        )?
+        else {
+            return None;
+        };
         let transfer = containers::require_linked_item_transfer().ok()?;
         link.with_target(api, self.world, target.site, |world| {
             let (before, replacement, change) =

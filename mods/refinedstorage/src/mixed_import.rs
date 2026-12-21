@@ -48,7 +48,7 @@ pub(crate) fn import(
                 (Provider::Digital(target), Some(link)) => native
                     .as_ref()
                     .and_then(|native| {
-                        native.move_outbound(
+                        native.move_linked(
                             api,
                             (link, target),
                             slot,

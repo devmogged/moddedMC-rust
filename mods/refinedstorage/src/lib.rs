@@ -6583,6 +6583,78 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     energy::tick(api, world, dim, now, events);
 }
 
+fn transfer_seed(now: u64, site: Pos) -> u64 {
+    now ^ (site.x as u64).rotate_left(17) ^ (site.z as u64).rotate_left(39) ^ site.y as u64
+}
+
+fn save_export_schedule(world: World<'_>, site: Pos, before: usize, policy: &transfer::Port) {
+    if before != policy.index {
+        transfer::update(world, site, true, |current| {
+            if current.scheduling != policy.scheduling || current.index != before {
+                return false;
+            }
+            current.index = policy.index;
+            true
+        });
+    }
+}
+
+fn work_receiver_port(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    (role, face): (Role, u8),
+    policy: &mut transfer::Port,
+    now: u64,
+) {
+    let Some(attached) = transfer::endpoint(site, face) else {
+        return;
+    };
+    let insert = role == Role::Importer;
+    let prior = policy.index;
+    let done = bridge::with_receiver_device(api, world, site, role, None, |source, net, link| {
+        let targets = storage_policy::targets(api, source, net, insert)?;
+        let link = bridge::MachineLink::Upstream {
+            device: site,
+            role,
+            link,
+        };
+        let providers = targets
+            .iter()
+            .filter(|target| !target.is_interface())
+            .map(|target| transfer::MachineProvider {
+                provider: transfer::Provider::Digital(target),
+                link: Some(link),
+            })
+            .collect::<Vec<_>>();
+        let mut io = transfer::Live {
+            containers: api.containers,
+            transactions: api.transfers,
+            world,
+        };
+        if insert {
+            mixed_import::import(api, &mut io, attached, &providers, policy);
+        } else {
+            // The adjacent Barrel is in this world; the payer must never be
+            // interpreted as same-world fluid or crafting stock at its coordinates.
+            mixed_export::export(
+                api,
+                &mut io,
+                &providers,
+                &[],
+                attached,
+                policy,
+                transfer_seed(now, site),
+                |_, _| {},
+            );
+        }
+        Some(())
+    });
+    if !insert && done.is_some() {
+        save_export_schedule(world, site, prior, policy);
+    }
+}
+
 fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[ContentEvent]) {
     matrix_menu::tick(api, world, dim);
     monitor::tick(api, world, dim, now);
@@ -6844,8 +6916,24 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         {
             index
         } else {
-            let Ok(net) = graph(api, world, site) else {
-                continue;
+            let net = match graph(api, world, site) {
+                Ok(net) => net,
+                Err(network::Error::MissingController)
+                    if matches!(definition.role, Role::Importer | Role::Exporter) =>
+                {
+                    if let Some(mut policy) = policy {
+                        work_receiver_port(
+                            api,
+                            world,
+                            site,
+                            (definition.role, face),
+                            &mut policy,
+                            now,
+                        );
+                    }
+                    continue;
+                }
+                Err(_) => continue,
             };
             networks.push(net);
             networks.len() - 1
@@ -6938,10 +7026,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             }
         } else {
             let index = policy.index;
-            let seed = now
-                ^ (site.x as u64).rotate_left(17)
-                ^ (site.z as u64).rotate_left(39)
-                ^ site.y as u64;
+            let seed = transfer_seed(now, site);
             let fuzzy = policy.fuzzy;
             let missing = |filter: &Stack, amount| {
                 if distant.is_some() && network_amount(api, world, net, filter, fuzzy) == Some(0) {
@@ -6970,15 +7055,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                     missing,
                 );
             }
-            if index != policy.index {
-                transfer::update(world, site, true, |current| {
-                    if current.scheduling != policy.scheduling || current.index != index {
-                        return false;
-                    }
-                    current.index = policy.index;
-                    true
-                });
-            }
+            save_export_schedule(world, site, index, &policy);
         }
     }
 }
