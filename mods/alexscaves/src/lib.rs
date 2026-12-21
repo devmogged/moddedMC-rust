@@ -92,6 +92,7 @@ mod plants;
 mod primordial_flora;
 mod primordial_materials;
 mod primordial_plants;
+mod quarry;
 mod radiation;
 mod raycat;
 mod raygun;
@@ -201,6 +202,7 @@ impl Mod for AlexsCaves {
         drain::require(content)?;
         sea_staff::require(content)?;
         raygun::require(content)?;
+        quarry::require(content)?;
         sugar_staff::require(content)?;
         magic_conch::require(content)?;
         moddedmc_api::effects::require()?.require_mob_sound_profile()?;
@@ -401,6 +403,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     diving_helmet::tick(world);
     submarine_assembly::on_changes(world, events);
     licowitch::crucible::tick(world, events);
+    quarry::track_sites(world, events);
 }
 
 fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
@@ -414,6 +417,9 @@ fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResul
 }
 
 fn use_item(args: &mut interaction::UseItem<'_>) -> interaction::UseResult {
+    if args.item == quarry::SMASHER {
+        return quarry::use_item(args);
+    }
     match submarine::use_item(args) {
         interaction::UseResult::Pass => discovery::use_item(args),
         handled => handled,
