@@ -39,6 +39,7 @@ bot inventory-click 38 left
 bot expect inventory-within 10 cursor sophisticatedstorage:iron_shulker_box 1
 await 10 expect inventory ok cursor .*iron_shulker_box 1
 bot inventory-click 39 right
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:3b}].components."minecraft:custom_data"."moddedmc:data"
 bot inventory-click 38 left
 await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:3b}].components."minecraft:custom_data"."moddedmc:data"
 cmd give linker minecraft:cobblestone 1984
@@ -161,7 +162,9 @@ bot inventory-click 38 left
 bot expect inventory-within 10 cursor sophisticatedstorage:iron_shulker_box 1
 await 10 expect inventory ok cursor .*iron_shulker_box 1
 bot inventory-click 13 right
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:13b}].components."minecraft:custom_data"."moddedmc:data"
 bot inventory-click 14 right
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:14b}].components."minecraft:custom_data"."moddedmc:data"
 bot inventory-click 38 left
 await-cmd 12 ^Test passed$ && execute if data entity linker Inventory[{Slot:13b}].components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:14b}].components."minecraft:custom_data"."moddedmc:data"
 bot inventory-click 13 left
