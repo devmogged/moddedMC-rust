@@ -91,10 +91,11 @@ restart
 client reconnect
 client wait_resource_pack
 client wait_chunks
+# Click off-center to use the Basin, not its side recipe-filter plate.
 cmd execute if data block 1 149 2 OutputItems.Items[{id:"minecraft:amethyst_shard",count:1}] unless data block 1 149 2 InputItems.Items[0] unless data block 1 149 2 OutputItems.Items[1]
 expect ^Test passed$
-cmd tp TestClient 1.5 149 -0.5
-client look_at {"pos":[1.5,149.5,2.5]}
+cmd tp TestClient 1.82 149 -0.5
+client look_at {"pos":[1.82,149.5,2.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,149,2]}
 client hotbar_select {"slot":8}
 client-step 5 use
@@ -103,8 +104,8 @@ cmd clear TestClient minecraft:amethyst_shard 0
 expect Found 1 matching item
 cmd execute if data block 6 149 2 OutputItems.Items[{id:"minecraft:iron_block",count:1}] unless data block 6 149 2 InputItems.Items[0] unless data block 6 149 2 OutputItems.Items[1]
 expect ^Test passed$
-cmd tp TestClient 6.5 149 -0.5
-client look_at {"pos":[6.5,149.5,2.5]}
+cmd tp TestClient 6.82 149 -0.5
+client look_at {"pos":[6.82,149.5,2.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[6,149,2]}
 client hotbar_select {"slot":8}
 client-step 5 use
@@ -113,8 +114,8 @@ cmd clear TestClient minecraft:iron_block 0
 expect Found 1 matching item
 cmd execute if data block 16 149 2 OutputItems.Items[{id:"minecraft:calcite",count:1}] unless data block 16 149 2 InputItems.Items[0] unless data block 16 149 2 OutputItems.Items[1]
 expect ^Test passed$
-cmd tp TestClient 16.5 149 -0.5
-client look_at {"pos":[16.5,149.5,2.5]}
+cmd tp TestClient 16.82 149 -0.5
+client look_at {"pos":[16.82,149.5,2.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[16,149,2]}
 client hotbar_select {"slot":8}
 client-step 5 use
