@@ -3228,7 +3228,7 @@ pub struct StateCache {
 }
 
 /// Whether this registrar introduced an actual stack, not an itemless block alias.
-pub(crate) fn staged_owns_item(staging: &crate::Staging<'_>, id: &str) -> bool {
+pub fn staged_owns_item(staging: &crate::Staging<'_>, id: &str) -> bool {
     staging.content_item_index.contains_key(id)
         || staging
             .content_index
