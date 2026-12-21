@@ -25,6 +25,7 @@ use super::{
     tank_connectivity::Connectivity,
     tank_runtime,
     transport::{TickOutcome, Transport},
+    world_liquids::lava_food_product,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -339,19 +340,10 @@ fn collision_state(first: &str, second: &str) -> Option<u32> {
         ("minecraft:lava", other) | (other, "minecraft:lava") => other,
         _ => return None,
     };
-    // AllFluids.getLavaInteraction compares the Fluid's registered family,
-    // not membership in arbitrary honey or chocolate datapack tags.
-    let native = moddedmc_api::fluid_world::require_registration()
-        .ok()
-        .and_then(|registry| registry.by_fluid(other));
-    let still = native
-        .as_ref()
-        .map_or(other, |identity| identity.source.as_str());
-    let result = match still {
-        "minecraft:water" => "minecraft:cobblestone",
-        "create:honey" => "create:limestone",
-        "create:chocolate" => "create:scoria",
-        _ => return None,
+    let result = if other == "minecraft:water" {
+        "minecraft:cobblestone"
+    } else {
+        lava_food_product(other)?
     };
     crate::CONTENT.get()?.state(result)
 }
