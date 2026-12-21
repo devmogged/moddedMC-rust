@@ -46,12 +46,13 @@ public final class LogicalBlockShapes {
     private static final int RUN_BYTES = 8;
     private static final int MAX_PACKET = HEADER + SECTION_VOLUME * ENTRY_BYTES;
 
-    record Shape(BlockState carrier, VoxelShape outline, VoxelShape collision, Block miningMaterial) {}
+    record Shape(BlockState carrier, VoxelShape outline, VoxelShape collision,
+                 VoxelShape playerCollision, Block miningMaterial) {}
     record Catalog(Map<Integer, Shape> shapes, Map<Integer, BlockState> hiddenCarriers,
                    Set<Integer> fixedTripwire, Set<BlockState> miningCarriers) {
         static final Catalog EMPTY = new Catalog(Map.of(), Map.of(), Set.of(), Set.of());
     }
-    record ShapePair(VoxelShape outline, VoxelShape collision) {}
+    record ShapePair(VoxelShape outline, VoxelShape collision, VoxelShape playerCollision) {}
     record Section(int x, int y, int z) {}
     record Update(Section section, boolean replace, Map<Integer, Integer> states) {}
 
@@ -184,10 +185,21 @@ public final class LogicalBlockShapes {
     }
 
     public static VoxelShape lookup(BlockState carrier, BlockGetter world, BlockPos pos, boolean collision) {
+        var shape = lookupShape(carrier, world, pos);
+        return shape == null ? null : collision ? shape.collision : shape.outline;
+    }
+
+    /** A nullable override for player movement. An explicit empty shape still wins. */
+    public static VoxelShape playerCollision(BlockState carrier, BlockGetter world, BlockPos pos) {
+        var shape = lookupShape(carrier, world, pos);
+        return shape == null ? null : shape.playerCollision;
+    }
+
+    private static Shape lookupShape(BlockState carrier, BlockGetter world, BlockPos pos) {
         Integer state = stateId(world, pos);
         if (state == null) return null;
         var shape = Companion.logicalShape(state);
-        return shape == null || shape.carrier != carrier ? null : collision ? shape.collision : shape.outline;
+        return shape == null || shape.carrier != carrier ? null : shape;
     }
 
     /** Only a declared native cell may suppress the wire carrier's local connection-bit prediction. */
@@ -256,7 +268,9 @@ public final class LogicalBlockShapes {
             for (int i = 0; i < pairs.length; i++) {
                 var definition = definitions.get(i).getAsJsonObject();
                 pairs[i] = new ShapePair(boxes(definition.getAsJsonArray("outline")),
-                        boxes(definition.getAsJsonArray("collision")));
+                        boxes(definition.getAsJsonArray("collision")),
+                        definition.has("player_collision")
+                                ? boxes(definition.getAsJsonArray("player_collision"), 0.0, 1.0) : null);
             }
             var mining = miningIds(catalog, "chest_mining", entries.size());
             var woodMining = new HashMap<Integer, Integer>();
@@ -291,7 +305,7 @@ public final class LogicalBlockShapes {
                     throw new IOException("Mismatched logical mining reservation");
                 Block material = minesAsChest ? Blocks.CHEST : woodWire != null ? Blocks.STRIPPED_SPRUCE_WOOD : null;
                 if (material != null) miningCarriers.add(carrier);
-                result.put(id, new Shape(carrier, shape.outline, shape.collision, material));
+                result.put(id, new Shape(carrier, shape.outline, shape.collision, shape.playerCollision, material));
             }
             if (!mining.isEmpty() || !woodMining.isEmpty()) throw new IOException("Unknown logical mining state");
             var hidden = new HashMap<Integer, BlockState>();
@@ -338,6 +352,10 @@ public final class LogicalBlockShapes {
     }
 
     private static VoxelShape boxes(com.google.gson.JsonArray boxes) throws IOException {
+        return boxes(boxes, -1.0, 2.0);
+    }
+
+    private static VoxelShape boxes(com.google.gson.JsonArray boxes, double min, double max) throws IOException {
         if (boxes.size() > 32) throw new IOException("Too many logical shape boxes");
         var result = Shapes.empty();
         for (var value : boxes) {
@@ -346,7 +364,7 @@ public final class LogicalBlockShapes {
             var c = new double[6];
             for (int i = 0; i < 6; i++) {
                 c[i] = box.get(i).getAsDouble();
-                if (!Double.isFinite(c[i]) || c[i] < -1 || c[i] > 2)
+                if (!Double.isFinite(c[i]) || c[i] < min || c[i] > max)
                     throw new IOException("Invalid logical shape coordinate");
             }
             if (c[0] >= c[3] || c[1] >= c[4] || c[2] >= c[5]) throw new IOException("Empty logical shape box");

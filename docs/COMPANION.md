@@ -1111,10 +1111,15 @@ Keep each file within 512 KiB and each patch within 16 KiB. Custom data is an ob
 
 Capability bit 32 negotiates position-specific logical block shapes.
 The verified pack's `assets/moddedmc/moddedmc/logical_block_shapes.json`
-contains a deduplicated `shapes` array of outline/collision box pairs and
+contains a deduplicated `shapes` array of outline/collision definitions and
 a `states` object mapping logical state IDs to [wire carrier ID, shape index].
 Empty collision lists are distinct from nonempty selection outlines. This
 extends the existing full-cube carrier fallback without reserving wire IDs.
+An optional `player_collision` list overrides collision only for a real
+player entity's movement context at the same logical state and wire carrier.
+An empty list means pass-through for that context; absent means the normal
+collision. Non-player, context-free, support, visual and selection queries
+retain their previous shapes. Older companions ignore the optional list.
 An optional `hidden_carriers` object maps logical wall states to their wire
 carrier IDs. Native wall overlays replace terrain quads only at matching
 logical positions; vanilla walls, collision and waterlogging are unchanged.
@@ -1156,9 +1161,9 @@ positions in the same local index order. A replacement clears positions not
 covered by a run. The server can still use version 1 for sparse replacements,
 and all deltas use version 1. Clients negotiating only bit 32 receive version 1.
 
-The selection and collision overrides are deliberately separate. This
-protocol carries registered static shape data; entity-dependent collision
-policies remain authoritative on the server.
+The selection and collision overrides are deliberately separate. The optional
+player list predicts one registered server shape; server-side contextual
+collision remains authoritative and the logical state packets are unchanged.
 
 Add renderer capabilities to the configuration answer and carry the negotiated flags into play. Send versioned per-pack definitions and connection-local slot mappings. Keep the stock carrier path until a connection has accepted the relevant definitions. Kinetic rendering needs position, axis, signed RPM and a tick reference. Animated displays already use the item model ID and the server resource pack for rig delivery.
 

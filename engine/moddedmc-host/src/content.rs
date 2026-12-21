@@ -140,6 +140,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_collision_envelope,
     set_sign_text_color,
     skip_tick_events,
+    set_client_player_collision,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -3356,6 +3357,56 @@ unsafe extern "C" fn set_collision_envelope(
     code::OK
 }
 
+unsafe extern "C" fn set_client_player_collision(
+    reg: Reg,
+    selector: Str,
+    boxes: *const abi::CollisionBox,
+    count: usize,
+) -> i32 {
+    if count > MAX_NATIVE_SHAPE_BOXES || (count != 0 && boxes.is_null()) {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registering mod borrows the selector, registrar and nonempty boxes.
+    let (staging, selector) = unsafe { (native::staging(reg), selector.str()) };
+    let raw = if count == 0 {
+        &[]
+    } else {
+        // SAFETY: the validated nonempty extent is borrowed only during this call.
+        unsafe { std::slice::from_raw_parts(boxes, count) }
+    };
+    let Some(shape) = fractional_shape(raw) else {
+        return code::INVALID_DEFINITION;
+    };
+    if shape.iter().any(|bounds| {
+        bounds.min.x < 0.0
+            || bounds.min.y < 0.0
+            || bounds.min.z < 0.0
+            || bounds.max.x > 1.0
+            || bounds.max.y > 1.0
+            || bounds.max.z > 1.0
+    }) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(state) = staged_exact_state(staging, selector) else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.collision_callback.is_none()
+        || state.visual.glass_render == Some(content_pack::GlassRender::Fluid)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    if state.visual.player_collision.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    state.visual.player_collision = Some(
+        shape
+            .into_iter()
+            .map(content_pack::shape_box_bits)
+            .collect(),
+    );
+    code::OK
+}
+
 fn entity_collision_shape(
     world: &World,
     position: BlockPos,
@@ -3503,6 +3554,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
                 multipart: false,
                 beacon_color: None,
                 glass_render: None,
+                player_collision: None,
             },
         });
     }
@@ -15010,6 +15062,7 @@ mod carrier_tests {
                         multipart: false,
                         beacon_color: None,
                         glass_render: None,
+                        player_collision: None,
                     },
                 }
             })
