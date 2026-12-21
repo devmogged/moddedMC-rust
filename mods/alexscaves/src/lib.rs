@@ -117,6 +117,7 @@ mod sweets;
 mod tesla_bulb;
 mod toxic_materials;
 mod tremorsaurus_hunt;
+mod tremorsaurus_taming;
 mod tremorzilla;
 mod tripodfish_perch;
 mod underzealot;

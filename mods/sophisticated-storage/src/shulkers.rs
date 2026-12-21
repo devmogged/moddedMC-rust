@@ -283,15 +283,7 @@ impl moddedmc_api::stack_interactions::Interaction for QuickStash {
         let storage = STORAGE.iter().find(|s| {
             s.family == Family::Shulker && Some(s.id) == crate::filters::item_id(&shell)
         })?;
-        if shell.get("count") != Some(&Value::Int(1)) || !accepts(storage, other) {
-            return None;
-        }
-        let mut offer = crate::inventory::decode_stack(other)?;
-        let Value::Int(original) = *offer.get("count")? else {
-            return None;
-        };
-        // The released Shulker defers Ender Linkers in either physical order.
-        if crate::filters::item_id(&offer) == Some("sophisticatedcore:ender_linker") {
+        if shell.get("count") != Some(&Value::Int(1)) {
             return None;
         }
         let components = crate::filters::compound(&shell, "components");
@@ -305,10 +297,6 @@ impl moddedmc_api::stack_interactions::Interaction for QuickStash {
             || crate::linked_storage::is_marked(&data)
             || crate::linked_storage::is_pair_primary(&data)
             || crate::linked_storage::belongs_to_pair(&data)
-            || crate::compression::has_mode(&data)
-            || data.get("UpgradeItems").is_some_and(
-                |upgrades| !matches!(upgrades, Value::List(upgrades) if upgrades.is_empty()),
-            )
         {
             return None;
         }
@@ -317,21 +305,8 @@ impl moddedmc_api::stack_interactions::Interaction for QuickStash {
         }) {
             return None;
         }
-        // Both replacements are proposed together in the normal menu transaction.
-        // Do not materialize a new portable stack if nothing was accepted.
-        let stacks = API.get()?.stacks;
-        let limit = stacks.info(other)?.max_count;
         let mut inventory = Inventory::read_storage(&fastnbt::to_bytes(&data).ok()?, storage)?;
-        let (_, remaining) = inventory.insert_with_void(other, limit, false)?;
-        if remaining == original {
-            return None;
-        }
-        let rest = if remaining == 0 {
-            Vec::new()
-        } else {
-            offer.insert("count".into(), Value::Int(remaining));
-            fastnbt::to_bytes(&offer).ok()?
-        };
+        let rest = stash_offer(storage, &mut inventory, other)?;
         // The host's attach operation only accepts a bare stack. Reattach
         // precisely the validated body we just edited, leaving all other item
         // components from the original physical Shulker intact.
@@ -350,6 +325,54 @@ impl moddedmc_api::stack_interactions::Interaction for QuickStash {
             other: rest,
             event: 0,
         })
+    }
+}
+
+/// The released portable and canonical wrappers use their upgrade-processing
+/// inventory, so use the same per-resource capacity for both stack clicks.
+pub(crate) fn stash_offer(
+    storage: &Storage,
+    inventory: &mut Inventory,
+    item: &[u8],
+) -> Option<Vec<u8>> {
+    if !accepts(storage, item) {
+        return None;
+    }
+    let data = inventory.entity_data();
+    if crate::compression::has_mode(data)
+        || data.get("UpgradeItems").is_some_and(|upgrades| {
+            !matches!(upgrades, Value::List(entries) if entries.iter().all(|entry| {
+                matches!(entry, Value::Compound(stack) if crate::stack_upgrades::factor(stack).is_some())
+            }))
+        })
+    {
+        return None;
+    }
+    let mut offer = crate::inventory::decode_stack(item)?;
+    let Value::Int(original) = *offer.get("count")? else {
+        return None;
+    };
+    if crate::filters::item_id(&offer) == Some("sophisticatedcore:ender_linker") {
+        return None;
+    }
+    let native = API.get()?.stacks.info(item)?.max_count;
+    if !(1..=i32::try_from(native).ok()?).contains(&original) {
+        return None;
+    }
+    let limit = crate::inventory::stack_limit(
+        crate::stack_upgrades::base_limit(storage, data),
+        item,
+        native,
+    );
+    let (_, remaining) = inventory.insert_with_void(item, limit, false)?;
+    if remaining == original {
+        return None;
+    }
+    if remaining == 0 {
+        Some(Vec::new())
+    } else {
+        offer.insert("count".into(), Value::Int(remaining));
+        fastnbt::to_bytes(&offer).ok()
     }
 }
 

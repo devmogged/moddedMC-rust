@@ -9,7 +9,7 @@ pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), Registrat
     let (first, other) = STORAGE
         .split_first()
         .ok_or(RegistrationError::InvalidDefinition)?;
-    match stack_interactions::register_archive::<FundedLink>(reg, first.id, key) {
+    match stack_interactions::register_archive::<CarriedItem>(reg, first.id, key) {
         // Old V2 Hosts accept only standalone items. Keep the placed Storage
         // routes active there; none of the new block item rules are installed.
         Err(RegistrationError::InvalidDefinition) => {
@@ -19,26 +19,26 @@ pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), Registrat
         result => result?,
     }
     for storage in other {
-        stack_interactions::register_archive::<FundedLink>(reg, storage.id, key)?;
+        stack_interactions::register_archive::<CarriedItem>(reg, storage.id, key)?;
     }
     Ok(())
 }
 
-struct FundedLink;
+struct CarriedItem;
 
-impl ArchiveInteraction for FundedLink {
+impl ArchiveInteraction for CarriedItem {
     fn secondary(press: ArchivePress<'_>) -> ArchiveDecision {
         // ShulkerBoxItem excludes Ender Linkers from stash on both sides.
-        let (end, paid) = if press.registered_on_cursor {
+        let (end, other) = if press.registered_on_cursor {
             (press.cursor, press.slot)
         } else {
             (press.slot, press.cursor)
         };
-        let Some(paid) = decode_stack(paid) else {
+        let Some(paid) = decode_stack(other) else {
             return ArchiveDecision::Pass;
         };
         if filters::item_id(&paid) != Some(ITEM) {
-            return ArchiveDecision::Pass;
+            return stash_linked(&press, end, other);
         }
         let Some((end, left, archive)) = enroll(end, &paid, press.archive) else {
             return ArchiveDecision::Refuse;
@@ -54,6 +54,56 @@ impl ArchiveInteraction for FundedLink {
             archive,
         }
     }
+}
+
+fn stash_linked(press: &ArchivePress<'_>, raw: &[u8], cargo: &[u8]) -> ArchiveDecision {
+    let examine = || {
+        let stack = decode_stack(raw)?;
+        let id = filters::item_id(&stack)?;
+        let storage = STORAGE
+            .iter()
+            .find(|storage| storage.id == id && storage.family == Family::Shulker)?;
+        let components = filters::compound(&stack, "components")?;
+        let custom = filters::compound(components, "minecraft:custom_data")?;
+        let shell = filters::compound(custom, PORTABLE)?;
+        is_marked(shell).then_some((storage, shell.clone(), count(&stack)?))
+    };
+    let Some((storage, shell, count)) = examine() else {
+        // Standalone ordinary Shulkers still use the native two-stack path.
+        return ArchiveDecision::Pass;
+    };
+    let settle = || {
+        let mark = Mark::read(&shell)?;
+        if count != 1
+            || filters::item_id(&shell) != Some(storage.id)
+            || is_pair_primary(&shell)
+            || belongs_to_pair(&shell)
+            || !body_is_empty(&shell)
+        {
+            return None;
+        }
+        let mut archive = Archive::<&Storage>::decode(press.archive?)?;
+        let bank = archive.banks.get_mut(&mark.group)?;
+        // A known carried member is not a second copy of an active placed cell.
+        if !compatible(bank.profile, storage) || !bank.endpoints.get(&mark.member)?.carried {
+            return None;
+        }
+        let mut inventory = bank.inventory()?;
+        let rest = crate::shulkers::stash_offer(bank.profile, &mut inventory, cargo)?;
+        bank.data = inventory.encode_bank(bank.profile)?;
+        archive.allocate()?;
+        let (cursor, slot) = if press.registered_on_cursor {
+            (raw.to_vec(), rest)
+        } else {
+            (rest, raw.to_vec())
+        };
+        Some(ArchiveDecision::Commit {
+            cursor,
+            slot,
+            archive: archive.encode()?,
+        })
+    };
+    settle().unwrap_or(ArchiveDecision::Refuse)
 }
 
 fn enroll(

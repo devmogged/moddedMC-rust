@@ -125,6 +125,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::atlatitan::require()?;
     crate::dinosaur_breeding::require(content)?;
     crate::tremorsaurus_hunt::require()?;
+    crate::tremorsaurus_taming::require()?;
     crate::grottoceratops::require(content)?;
     crate::release_spawns::require(content)?;
     crate::nucleeper::require(content)?;
@@ -154,6 +155,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::atlatitan::register(registry)?;
     crate::dinosaur_breeding::register(registry)?;
     crate::tremorsaurus_hunt::register(registry)?;
+    crate::tremorsaurus_taming::register(registry)?;
     crate::pet_commands::register(registry)?;
     crate::deep_one_barter::register(registry)?;
     crate::deep_one_combat::register(registry)?;
@@ -201,6 +203,9 @@ pub(crate) fn interact(
         Some(crate::atlatitan::ID) => crate::atlatitan::interact(ctx),
         Some(crate::nucleeper::ID) => crate::nucleeper::ignite(ctx),
         Some(crate::sea_pig::ID) => crate::sea_pig::feed(ctx),
+        Some(crate::tremorsaurus_taming::ID) => {
+            crate::tremorsaurus_taming::meal(ctx).unwrap_or_else(|| crate::pet_commands::feed(ctx))
+        }
         Some(crate::gammaroach::ID) => crate::gammaroach::feed(ctx),
         Some(crate::tremorzilla::ID) => crate::tremorzilla::interact(ctx),
         _ => crate::pet_commands::feed(ctx),
