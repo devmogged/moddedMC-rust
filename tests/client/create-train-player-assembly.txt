@@ -106,7 +106,8 @@ client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
 client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Train Name"}
-client-step 8 screen_click {"label":"Disassemble train"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"enter"}
 tick 8
 cmd station 5 151 1
 expect Docked Carriages=1 WheelPoints=2 Named destination schedule$
@@ -127,7 +128,8 @@ client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
 client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Train Name"}
-client-step 8 screen_click {"label":"Disassemble train"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"enter"}
 tick 8
 cmd station 5 151 1
 expect Track Station targets 3 151 0 Connected .* Assembling$

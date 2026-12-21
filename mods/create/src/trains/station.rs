@@ -15,7 +15,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ContentEvent, ShapeBox, State, World},
     interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
-    player_transactions::{AtomicGive, require_atomic_give},
+    player_transactions::require_atomic_give,
     saved_data::{Key, SavedData},
 };
 use serde::{Deserialize, Serialize};
@@ -1431,34 +1431,6 @@ pub(super) fn edit_assembly(
     Ok(())
 }
 
-fn give_disassembled_schedule(
-    world: World<'_>,
-    station: Pos,
-    player: Entity<'_>,
-    inventory: AtomicGive,
-    stack: &[u8],
-) -> bool {
-    if player
-        .player_selected_slot()
-        .is_some_and(|slot| player.player_inventory_item(slot).is_some())
-    {
-        return inventory.give(world, player, stack);
-    }
-    // StationBlockEntity.dropSchedule drops a zero-motion item at the station
-    // for an empty main hand. The issuing player's inventory is the fallback
-    // should the loaded station unexpectedly reject that spawn.
-    crate::STACKS.get().is_some_and(|stacks| {
-        stacks
-            .spawn(
-                world,
-                coords(station).map(|v| f64::from(v) + 0.5),
-                [0.0; 3],
-                stack,
-            )
-            .is_some()
-    }) || inventory.give(world, player, stack)
-}
-
 fn use_assembly(
     world: World<'_>,
     position: Pos,
@@ -1532,9 +1504,16 @@ fn use_assembly(
                 let stack = schedule
                     .item_stack()
                     .ok_or("Could not encode the Train Schedule")?;
-                let actor = player
-                    .filter(|actor| actor.player_selected_slot().is_some())
-                    .ok_or("A player must receive the installed Train Schedule")?;
+                let actor = player.ok_or("A player must receive the installed Train Schedule")?;
+                // The released empty-hand route drops the ticket inside the
+                // station. The current native item does not reliably survive
+                // there on resume, so keep the train rather than lose its fare.
+                if !actor
+                    .player_selected_slot()
+                    .is_some_and(|slot| actor.player_inventory_item(slot).is_some())
+                {
+                    return Err("Hold an item to receive this train's schedule");
+                }
                 // An unchecked overflow drop can be vetoed. Keep the live
                 // train and its schedule if even the inventory fallback is full.
                 if (0..36).all(|slot| actor.player_inventory_item(slot).is_some()) {
@@ -1569,7 +1548,7 @@ fn use_assembly(
         // must once again be allowed to discard their carriers.
         train.mark_train_seats(world, false);
         if let Some((stack, actor, inventory)) = returned
-            && !give_disassembled_schedule(world, position, actor, inventory, &stack)
+            && !inventory.give(world, actor, &stack)
         {
             moddedmc_api::warn("Disassembled a train but could not deliver its returned schedule");
             if let Some(player) = actor.as_player() {
