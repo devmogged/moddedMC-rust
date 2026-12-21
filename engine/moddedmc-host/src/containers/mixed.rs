@@ -272,12 +272,16 @@ pub static LINKED_INVENTORY_TRANSFER: abi::LinkedInventoryTransferV1 =
 pub enum MenuTarget<'a> {
     Native(&'a NativeMenuTransfer),
     Cell(ContentEntitySettlement),
+    Cells(&'a [ContentEntitySettlement]),
     Bucket(&'a NativeMenuTransfer, &'a [ContentEntitySettlement]),
 }
 
 pub enum PlayerEnd {
     Inventory,
     ExactInventory,
+    PlayerBucket {
+        carried: bool,
+    },
     Cursor,
     Result {
         into_inventory: bool,
@@ -566,11 +570,20 @@ fn decode_deposit(
 }
 
 pub static NATIVE_INVENTORY_TRANSFER: abi::NativeInventoryTransferV4 =
+    native_inventory_transfer_v4(size_of::<abi::NativeInventoryTransferV4>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V5: abi::NativeInventoryTransferV5 =
+    abi::NativeInventoryTransferV5 {
+        base: native_inventory_transfer_v4(size_of::<abi::NativeInventoryTransferV5>()),
+        fill_player_bucket,
+    };
+
+const fn native_inventory_transfer_v4(size: usize) -> abi::NativeInventoryTransferV4 {
     abi::NativeInventoryTransferV4 {
         base: abi::NativeInventoryTransferV3 {
             base: abi::NativeInventoryTransferV2 {
                 base: abi::NativeInventoryTransferV1 {
-                    size: size_of::<abi::NativeInventoryTransferV4>(),
+                    size,
                     deposit: deposit_inventory,
                     withdraw: withdraw_inventory_guarded,
                 },
@@ -580,7 +593,8 @@ pub static NATIVE_INVENTORY_TRANSFER: abi::NativeInventoryTransferV4 =
         },
         fill_catalogue_bucket,
         can_inspect_native,
-    };
+    }
+}
 
 fn carried_source(slot: u8, source: ItemStack, moved: &ItemStack) -> Option<PlayerEnd> {
     let slot = usize::from(slot);
@@ -765,42 +779,22 @@ unsafe extern "C" fn fill_catalogue_bucket(
     }) else {
         return false;
     };
-    let (Some(expected), Some(output), Some(cells), Some(face)) = (
-        read_exact_stack(slot.expected),
+    let (Some(output), Some(cells)) = (
         crate::content::filled_source_bucket(fluid),
         cells
             .iter()
             .map(decode_participant)
             .collect::<Option<Vec<_>>>(),
-        BlockDirection::all().get(usize::from(slot.face)).copied(),
     ) else {
         return false;
     };
-    let empty = ItemStack::new(1, &pumpkin_data::item::Item::BUCKET);
-    let bridge = block_pos(slot.position).offset(face.to_offset());
-    if expected.is_empty()
-        || !expected.are_items_and_components_equal(&empty)
-        || !cells.iter().any(|cell| {
-            cell.position == bridge && cell.expected.entity.as_ref() == Some(&cell.replacement)
-        })
-        || !cells
-            .iter()
-            .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement))
-    {
+    let end = if quick {
+        PlayerEnd::ExactInventory
+    } else {
+        PlayerEnd::Cursor
+    };
+    let Some(change) = bucket_source(slot, &cells, end) else {
         return false;
-    }
-    let change = NativeMenuTransfer {
-        position: slot.position,
-        state: slot.state,
-        slot: slot.slot,
-        face: slot.face,
-        expected,
-        moved: empty,
-        player_end: if quick {
-            PlayerEnd::ExactInventory
-        } else {
-            PlayerEnd::Cursor
-        },
     };
     crate::player_transactions::transfer_menu::<false>(
         world,
@@ -810,6 +804,99 @@ unsafe extern "C" fn fill_catalogue_bucket(
         &change.player_end,
         MenuTarget::Bucket(&change, &cells),
         device,
+    )
+}
+
+fn bucket_source(
+    slot: &abi::LinkedItemSlot,
+    cells: &[ContentEntitySettlement],
+    player_end: PlayerEnd,
+) -> Option<NativeMenuTransfer> {
+    let expected = read_exact_stack(slot.expected)?;
+    let empty = ItemStack::new(1, &pumpkin_data::item::Item::BUCKET);
+    let face = BlockDirection::all().get(usize::from(slot.face)).copied()?;
+    let bridge = block_pos(slot.position).offset(face.to_offset());
+    (!expected.is_empty()
+        && expected.are_items_and_components_equal(&empty)
+        && cells.iter().any(|cell| {
+            cell.position == bridge && cell.expected.entity.as_ref() == Some(&cell.replacement)
+        })
+        && cells
+            .iter()
+            .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement)))
+    .then_some(NativeMenuTransfer {
+        position: slot.position,
+        state: slot.state,
+        slot: slot.slot,
+        face: slot.face,
+        expected,
+        moved: empty,
+        player_end,
+    })
+}
+
+unsafe extern "C" fn fill_player_bucket(
+    raw: WorldRef,
+    actor: abi::EntityRef,
+    native: *const abi::LinkedItemSlot,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    fluid: Str,
+    carried: bool,
+) -> bool {
+    if cells.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
+        || fluid.ptr.is_null()
+        || !(1..=1024).contains(&fluid.len)
+        || (carried && !native.is_null())
+        || !crate::content::in_world_tick(raw)
+    {
+        return false;
+    }
+    // SAFETY: the world, entity and bounded descriptors are borrowed for this call.
+    let (Some(world), Some(player), native, Some(cells), Some(output)) = (unsafe {
+        (
+            world(raw),
+            crate::content::entity(actor).and_then(EntityBase::get_player),
+            native.as_ref(),
+            std::slice::from_raw_parts(cells, count)
+                .iter()
+                .map(decode_participant)
+                .collect::<Option<Vec<_>>>(),
+            crate::content::filled_source_bucket(fluid.str()),
+        )
+    }) else {
+        return false;
+    };
+    if cells
+        .iter()
+        .any(|cell| !crate::content::owns_block_in_tick(raw, cell.expected.state))
+        || !cells
+            .iter()
+            .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement))
+    {
+        return false;
+    }
+    let end = PlayerEnd::PlayerBucket { carried };
+    let filled = ItemStack::new(1, output);
+    if let Some(slot) = native {
+        let Some(change) = bucket_source(slot, &cells, end) else {
+            return false;
+        };
+        return crate::player_transactions::transfer_player_bucket(
+            world,
+            player,
+            &filled,
+            &change.player_end,
+            MenuTarget::Bucket(&change, &cells),
+        );
+    }
+    crate::player_transactions::transfer_player_bucket(
+        world,
+        player,
+        &filled,
+        &end,
+        MenuTarget::Cells(&cells),
     )
 }
 
@@ -1166,6 +1253,15 @@ pub fn settle_menu_transfer(
         MenuTarget::Bucket(change, cells) => {
             return settle_bucket(world, gate, change, cells, commit);
         }
+        MenuTarget::Cells(cells) => {
+            return crate::menu_checkpoint::transfer::block::with_fenced_content(
+                world,
+                gate,
+                &[],
+                cells,
+                |_, _, _, _, edits, storage| commit(edits, storage),
+            );
+        }
         MenuTarget::Native(change) => change,
         MenuTarget::Cell(cell) => {
             return settle_content_cell(world, server, gate, cell, other, |edit, store| {
@@ -1198,7 +1294,7 @@ pub fn settle_menu_transfer(
         PlayerEnd::Inventory | PlayerEnd::ExactInventory | PlayerEnd::Cursor => {
             NativeDelta::Extract(&change.moved)
         }
-        PlayerEnd::Result { .. } => return false,
+        PlayerEnd::Result { .. } | PlayerEnd::PlayerBucket { .. } => return false,
     };
     let applied = port.with_checkpoint(
         world,
