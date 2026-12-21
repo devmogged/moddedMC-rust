@@ -1203,6 +1203,24 @@ const _: () = {
     );
 };
 
+/// Observation of a committed ordinary inventory archive gesture, after its locks are gone.
+pub type InventoryArchiveCommittedFn = unsafe extern "C" fn(WorldRef, EntityRef, u64, Str, Str);
+
+/// Adds post-commit observation for owned ordinary-inventory archive gestures.
+#[repr(C)]
+pub struct StackInteractionsV5 {
+    pub v4: StackInteractionsV4,
+    pub on_archive_committed: unsafe extern "C" fn(Reg, u64, InventoryArchiveCommittedFn) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(StackInteractionsV5, v4) == 0);
+    assert!(
+        std::mem::offset_of!(StackInteractionsV5, on_archive_committed)
+            == size_of::<StackInteractionsV4>()
+    );
+};
+
 #[test]
 fn stack_interactions_v1_layout() {
     assert_eq!(std::mem::offset_of!(StackInteractionsV1, size), 0);

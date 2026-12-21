@@ -698,6 +698,7 @@ fn open_view(
         let mut controls = compression::controls(view.position, mask);
         controls.extend(page.next_control(view.position));
         controls.extend(page.compression_memory_control(view.position));
+        controls.extend(page.compression_filter_control(view.position));
         controls
     } else {
         page.controls(view.position)

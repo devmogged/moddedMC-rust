@@ -174,5 +174,7 @@
   "acid_submerge",
   "acid_unsubmerge",
   "purple_soda_submerge",
-  "purple_soda_unsubmerge"
+  "purple_soda_unsubmerge",
+  "drain_start",
+  "drain_stop"
 ]

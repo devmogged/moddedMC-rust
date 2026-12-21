@@ -760,6 +760,7 @@ pub struct ArchivePair {
 /// The fork lends the actual, checked ordinary inventory gesture with its cursor/save locked.
 /// Use the same player+archive decision and cold recovery as the other paid inventory moves.
 pub fn settle_secondary_pair(
+    world: &World,
     player: &Player,
     press: &mut pumpkin_core::entity::player::secondary_inventory::SecondaryInventoryPress<
         '_,
@@ -775,7 +776,7 @@ pub fn settle_secondary_pair(
         pair.slot,
     )];
     commit_archive_items(
-        &player.world(),
+        world,
         player,
         press.save,
         press.cursor,

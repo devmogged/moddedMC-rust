@@ -1007,6 +1007,34 @@ impl SharedBank {
         })
     }
 
+    /// Exchange a projected cargo slot through the same archive and native
+    /// menu transaction as the player's cursor. The shell remains unchanged.
+    pub(crate) fn commit_menu_cursor(
+        &self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        container: &Container,
+        inventory: Inventory,
+        edit: multi_entity_cas::MenuEdit<'_>,
+    ) -> Option<bool> {
+        self.commit_using(world, container.position, inventory, |archive| {
+            let cells = [multi_entity_cas::Participant {
+                position: container.position,
+                expected: &container.snapshot,
+                replacement: &container.snapshot.nbt,
+            }];
+            Some(multi_entity_cas::require_menu().ok()?.compare(
+                world,
+                actor,
+                multi_entity_cas::MenuEdit {
+                    cells: &cells,
+                    archive: Some(archive),
+                    ..edit
+                },
+            ))
+        })
+    }
+
     pub(crate) fn commit_front(
         &self,
         world: World<'_>,
@@ -1109,25 +1137,37 @@ impl SharedBank {
     }
 
     fn refresh_peers(&self, world: World<'_>, origin: Pos, upgrades_changed: bool) {
+        self.bank()
+            .refresh_placed(world, self.id, Some(origin), upgrades_changed);
+    }
+}
+
+impl Bank {
+    /// Refresh only loaded cells that still bear their member mark. A carried
+    /// mutation has no placed origin, so its existing viewers all get the update.
+    fn refresh_placed(
+        &self,
+        world: World<'_>,
+        group: u64,
+        origin: Option<Pos>,
+        upgrades_changed: bool,
+    ) {
         let source = world.dimension_id();
-        for (&member, endpoint) in &self.bank().endpoints {
+        for (&member, endpoint) in &self.endpoints {
             if endpoint.carried {
                 continue;
             }
             endpoint.in_loaded_dimension(world, |there| {
                 for pos in endpoint.positions() {
-                    let mark = Mark {
-                        group: self.id,
-                        member,
-                    };
-                    if (source != there.dimension_id() || pos != origin)
+                    let mark = Mark { group, member };
+                    if (source != there.dimension_id() || Some(pos) != origin)
                         && live_marker(there, pos) == Some(mark)
                     {
-                        if upgrades_changed && member == self.id {
+                        if upgrades_changed && member == group {
                             crate::hopper_upgrades::changed(there, pos);
                         }
                         crate::pages::schedule_refresh(there, pos);
-                        if self.profile().is_limited() {
+                        if self.profile.is_limited() {
                             crate::limited_visual::changed(there, pos);
                         }
                         there.update_comparator_output(pos);
@@ -1593,7 +1633,7 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             };
             if TierTarget::from(&container).as_ref() != Some(&target)
                 || !container.shared_bank().is_some_and(SharedBank::is_primary)
-                || crate::compression::blocks_fallback(&container.snapshot.nbt)
+                || crate::compression::blocks_fallback(container.data())
                 || tiers::has_viewer(world, &container)
             {
                 continue;
@@ -1623,7 +1663,12 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
     if clicked.state != state
         || clicked.incarnation != incarnation
         || compatibility(container.storage).is_none()
-        || crate::compression::blocks_fallback(&container.snapshot.nbt)
+        || (crate::compression::blocks_fallback(container.data())
+            && (!matches!(gesture, Gesture::Linker)
+                || container.other.is_some()
+                || !container
+                    .inventory()
+                    .is_some_and(|i| crate::compression::admits_view(&container, &i))))
         || (container.other.is_some() && !matches!(gesture, Gesture::Linker | Gesture::Tier))
     {
         return None;
@@ -1715,6 +1760,10 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             let member = archive.allocate()?;
             let bank = archive.banks.get_mut(&id)?;
             if !compatible(bank.profile, container.storage)
+                || (other.is_some()
+                    && crate::compression::blocks_fallback(
+                        crate::inventory::bank_payload(&bank.data).0,
+                    ))
                 || bank
                     .endpoints
                     .values()
@@ -1735,6 +1784,7 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
     };
     physical.remove("Items");
     physical.remove("UpgradeItems");
+    crate::compression::clear_shell_mode(&mut physical);
     mark.write(&mut physical)?;
     if other.is_some() {
         physical.insert(PAIRED.into(), Value::Byte(1));

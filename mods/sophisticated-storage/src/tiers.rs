@@ -322,9 +322,7 @@ pub(crate) fn controller(event: &UseBlock<'_>, clicked: &EntitySnapshot) -> Opti
                 // Secondary endpoints are not upgrade targets in the release's
                 // getStorageTierUpgradePositions filter. Normalize the two
                 // physical halves into one purchase; only the primary owns stock.
-                if !bank.is_primary()
-                    || crate::compression::blocks_fallback(&container.snapshot.nbt)
-                {
+                if !bank.is_primary() || crate::compression::blocks_fallback(container.data()) {
                     continue;
                 }
                 let Some(current) = crate::storage(container.snapshot.state) else {

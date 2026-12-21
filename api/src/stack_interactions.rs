@@ -189,6 +189,62 @@ unsafe extern "C" fn proposal<T: ArchiveInteraction>(
     })
 }
 
+/// Exact registered participant of a successfully committed native archive gesture.
+pub struct ArchiveCommitted<'a> {
+    pub world: World<'a>,
+    pub player: Entity<'a>,
+    pub archive: crate::saved_data::Key,
+    pub registered_before: &'a [u8],
+    pub registered_after: &'a [u8],
+}
+
+pub trait ArchiveCommitObserver {
+    /// Runs after the source player's save, cursor and screen guards have been released.
+    fn committed(event: ArchiveCommitted<'_>);
+}
+
+pub fn archive_commit_available() -> bool {
+    // SAFETY: this requests the full V5 prefix, without reinterpreting older tables.
+    unsafe { require_interface::<abi::StackInteractionsV5>(abi::STACK_INTERACTIONS, 5) }.is_ok()
+}
+
+/// Observe committed ordinary single-item archive presses on this registrar's own archive.
+/// Explicit pair enrollment or binding does not emit this event.
+/// An observer never runs for an old, rejected or uncommitted action.
+pub fn on_archive_committed<T: ArchiveCommitObserver>(
+    reg: &mut Registry<'_>,
+    key: crate::saved_data::Key,
+) -> Result<(), RegistrationError> {
+    // SAFETY: the V5 table is exact and every callback has static lifetime.
+    let table: &abi::StackInteractionsV5 = unsafe { require_interface(abi::STACK_INTERACTIONS, 5) }
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    RegistrationError::from_code(unsafe {
+        (table.on_archive_committed)(reg.reg, key.0, archive_committed::<T>)
+    })
+}
+
+unsafe extern "C" fn archive_committed<T: ArchiveCommitObserver>(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    key: u64,
+    before: abi::Str,
+    after: abi::Str,
+) {
+    guard("inventory archive commit observation", (), || {
+        if let (Some(world), Some(player)) = (World::borrowed(world), Entity::borrowed(player)) {
+            // SAFETY: the world, actor and canonical stack slices are borrowed for this callback.
+            let (registered_before, registered_after) = unsafe { (before.bytes(), after.bytes()) };
+            T::committed(ArchiveCommitted {
+                world,
+                player,
+                archive: crate::saved_data::Key(key),
+                registered_before,
+                registered_after,
+            });
+        }
+    });
+}
+
 /// Optional V4: an owned archive and singleton carrier can bind an explicitly granted peer.
 pub fn archive_binding_available() -> bool {
     // SAFETY: the V4 negotiation checks the complete appended table.
