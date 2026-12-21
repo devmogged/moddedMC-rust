@@ -27,6 +27,7 @@ mod recipe_output;
 mod recovery;
 mod release_factories;
 mod release_finishers;
+mod release_item_conditions;
 mod release_placement;
 mod release_settings;
 mod release_tool_properties;
@@ -1829,6 +1830,38 @@ static CAPABILITY_REFRESH: TrackedMap<(usize, i32), Context> = TrackedMap::new()
 fn queue_capability_refresh(world: World<'_>, context: Context) {
     if let Ok(mut pending) = CAPABILITY_REFRESH.lock() {
         pending.insert((world.id(), context.owner.entity), context);
+    }
+}
+
+/// After a paid archive mutation, refresh only viewers actually showing the
+/// changed cargo. Editors and unrelated pages keep their current screen.
+fn queue_cargo_refresh(world: World<'_>, store: &Store, source: u64) {
+    let Some(after) = store.bags.get(&source) else {
+        return;
+    };
+    let contexts = if let Ok(views) = ACTIVE.lock() {
+        views
+            .values()
+            .filter_map(|view| {
+                let ctx = view.context;
+                if ctx.page >= UPGRADES
+                    || store.canonical(ctx.bag) != source
+                    || !store.valid_context(ctx)
+                {
+                    return None;
+                }
+                let before = view.bag.as_ref()?.page(ctx.storage_page())?;
+                let after = after.page(ctx.storage_page())?;
+                (before.len() != after.len()
+                    || before.iter().zip(after).any(|(a, b)| !same_stack(a, b)))
+                .then_some(ctx)
+            })
+            .collect::<Vec<_>>()
+    } else {
+        return;
+    };
+    for ctx in contexts {
+        queue_capability_refresh(world, ctx);
     }
 }
 
@@ -7996,6 +8029,11 @@ impl Mod for Backpacks {
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         use moddedmc_api::commands::{self, Argument, Node};
+        moddedmc_recipe_conditions::sophisticated::register(
+            reg,
+            "sophisticatedbackpacks",
+            release_item_conditions::ITEM_ENABLED,
+        )?;
         recovery::register(reg)?;
         storage_config::register(reg)?;
         if let Ok(lifecycle) =

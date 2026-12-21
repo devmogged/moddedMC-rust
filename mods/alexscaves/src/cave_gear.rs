@@ -54,6 +54,11 @@ impl Gear {
         self
     }
 
+    const fn enchantable(mut self, value: i32) -> Self {
+        self.enchantment = Some(value);
+        self
+    }
+
     const fn rarity(mut self, rarity: &'static str) -> Self {
         self.rarity = rarity;
         self
@@ -95,10 +100,11 @@ const GEAR: &[Gear] = &[
     Gear::new("extinction_spear", "Extinction Spear", 1)
         .durable(1300, Some(1), Some("#alexscaves:repair_extinction_spear"))
         .melee(8.0, -3.0)
+        .attack_wear(1)
         .rarity("dark_red")
         .model("extinction_spear_inventory"),
     Gear::new("remote_detonator", "Remote Detonator", 1),
-    Gear::new("raygun", "Raygun", 1),
+    Gear::new("raygun", "Raygun", 1).enchantable(1),
     Gear::new("depth_charge", "Depth Charge", 64),
     Gear::new("ink_bomb", "Ink Bomb", 64),
     Gear::new("glow_ink_bomb", "Glow Ink Bomb", 64),
@@ -180,6 +186,14 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if let Some(wear) = item.attack_wear {
             // Vanilla successful-hit wear keeps Creative, Unbreaking and break handling.
             components.insert("minecraft:weapon", nbt!({"item_damage_per_attack": wear}));
+        }
+        if crate::spears::Kind::of(&id).is_some() {
+            // The controller releases the throw; reaching the long held-use
+            // deadline does not consume or launch anything.
+            components.insert(
+                "minecraft:consumable",
+                nbt!({"animation": "spear", "consume_seconds": 3600.0f32, "has_consume_particles": 0i8}),
+            );
         }
         components.extend(crate::static_materials::released_fire_component(&id));
         let carrier = "minecraft:paper";

@@ -239,6 +239,11 @@ const ITEMS: &[(&str, &str, &str, u8)] = &[
 
 pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::release_conditions::register(reg)?;
+    moddedmc_recipe_conditions::sophisticated::register(
+        reg,
+        "sophisticatedstorage",
+        crate::release_item_conditions::ITEM_ENABLED,
+    )?;
 
     let items = items::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     let defaults = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;

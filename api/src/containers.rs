@@ -934,8 +934,16 @@ pub fn require_mixed_item_batch() -> Result<MixedItemBatch, InterfaceUnavailable
         .map(MixedItemBatch)
 }
 
+/// Require full-vector credits across the two physical halves of one native chest.
+pub fn require_paired_mixed_item_batch() -> Result<MixedItemBatch, InterfaceUnavailable> {
+    // SAFETY: v2 preserves the v1 table layout and extends receiver admission.
+    unsafe { crate::require_interface::<abi::MixedItemBatchV2>(abi::MIXED_ITEM_BATCH, 2) }
+        .map(MixedItemBatch)
+}
+
 impl MixedItemBatch {
-    /// Only one loaded ordinary Barrel or single Chest/Trapped Chest, through its real face.
+    /// One loaded ordinary Barrel or Chest/Trapped Chest, through its real face.
+    /// A reciprocal 54-slot chest requires the v2 table and uses right-before-left order.
     /// At least one exact content participant must touch that face. The existing single-slot
     /// API is unchanged, including when this optional interface is unavailable.
     #[allow(clippy::too_many_arguments)]

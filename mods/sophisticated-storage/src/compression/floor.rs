@@ -1,7 +1,7 @@
 //! Read-only compatibility for a newer layout. Never turn it into an old
 //! single partition, issue a recipe quote, or create the newer layout here.
 use super::{
-    BANK_SIZE, Compound, PHYSICAL_MODE, Value, is_upgrade, stack_or_compression, valid_saved_width,
+    BANK_SIZE, Compound, PHYSICAL_MODE, Value, compatible_upgrade, is_upgrade, valid_saved_width,
 };
 use crate::{blocks::Storage, stack_upgrades, upgrade_slots};
 
@@ -117,7 +117,7 @@ pub(super) fn paid_ranges(
         .enumerate()
         .filter_map(|(i, v)| Some((i, v.as_ref()?)))
     {
-        if item.get("count") != Some(&Value::Int(1)) || !stack_or_compression(item) {
+        if item.get("count") != Some(&Value::Int(1)) || !compatible_upgrade(item) {
             return None;
         }
         if is_upgrade(item) {

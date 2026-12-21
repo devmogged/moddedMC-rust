@@ -91,15 +91,18 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     let Some(host) = HOST.get() else { return };
     let Ok(mut next) = NEXT.lock() else { return };
     next.retain(|(w, _, _), due| *w != world.id() || *due > now);
-    if closed_root(host, world, entity, id) != Some(true) {
-        return;
-    }
-    let Ok(_lock) = STORE_LOCK.try_lock() else {
+    let Ok(lock) = STORE_LOCK.try_lock() else {
         return;
     };
-    let Some(mut store) = read(world) else { return };
+    let Some(&key) = KEY.get() else { return };
+    let Some(Some(mut expected)) = host.transfers.read(world, key) else {
+        return;
+    };
+    let Some(mut store) = Store::decode(&expected) else {
+        return;
+    };
     if store.root_lockout(id, tier).is_some()
-        || !store.idle_upgrade_root(id)
+        || store.canonical(id) != id
         || !no_foreign_carrier(world, Some(entity), id)
     {
         return;
@@ -113,6 +116,10 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
         return;
     }
     let members = inception::held_members(&store, id, &snapshot);
+    // The native paid-food transaction checks the exact image used by the
+    // selector. Do not take a native player lock while holding STORE_LOCK:
+    // the player's open menu can already hold that lock on a click.
+    drop(lock);
     for upgrade in inception::upgrade_bags(&members) {
         let Some(bag) = store.bags.get(&upgrade) else {
             continue;
@@ -125,19 +132,28 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
             if next.contains_key(&key) {
                 continue;
             }
-            let hungry = feed(world, entity, &sources, &mut store, &filter);
+            let hungry = feed(
+                world,
+                entity,
+                &sources,
+                &mut store,
+                &filter,
+                Some(&mut expected),
+            );
             next.insert(key, now.saturating_add(if hungry { 10 } else { 100 }));
         }
     }
 }
 
-// Caller owns STORE_LOCK and has validated the carrier and archive.
+// Caller has validated the carrier. An open held bag must supply the exact
+// archive image it decoded; placed callers keep the existing STORE_LOCK route.
 fn feed(
     world: World<'_>,
     entity: Entity<'_>,
     sources: &[u64],
     store: &mut Store,
     filter: &filters::Filter,
+    mut held_image: Option<&mut Vec<u8>>,
 ) -> bool {
     let Some(host) = HOST.get() else { return false };
     let (Ok(inspection), Ok(archive)) = (
@@ -185,23 +201,40 @@ fn feed(
                 let consumed =
                     processing::with_amount(store.bags.get(&id)?.items[slot].as_deref()?, 1)?;
                 let key = *KEY.get()?;
-                let expected = host.saved.read(&world, key)?;
+                let placed_image = if held_image.is_none() {
+                    Some(host.saved.read(&world, key)?)
+                } else {
+                    None
+                };
+                let expected = held_image.as_deref().or(placed_image.as_ref())?;
+                let mut updated_image = None;
                 let original = store.bags.get(&id)?.items.clone();
                 let revision = store.transfer_revision;
                 let next_revision = revision.checked_add(1)?;
-                let result = archive.finish(world, entity, &consumed, key, &expected, |rest| {
+                let result = archive.finish(world, entity, &consumed, key, expected, |rest| {
                     let bag = store.bags.get_mut(&id)?;
                     bag.items[slot].clone_from(&remaining);
                     let give = !rest.is_empty() && !insert_remainder(bag, rest, host.stacks);
                     store.transfer_revision = next_revision;
-                    Some((store.encode()?, give))
+                    let after = store.encode()?;
+                    if placed_image.is_none() {
+                        updated_image = Some(after.clone());
+                    }
+                    Some((after, give))
                 });
                 if result == FoodArchiveResult::Applied {
+                    if let (Some(image), Some(after)) = (held_image.as_deref_mut(), updated_image) {
+                        *image = after;
+                        queue_cargo_refresh(world, store, id);
+                    }
                     return Some(true);
                 }
                 store.bags.get_mut(&id)?.items = original;
                 store.transfer_revision = revision;
-                (result != FoodArchiveResult::SaveFailed).then_some(false)
+                (result != FoodArchiveResult::SaveFailed
+                    && (placed_image.is_some()
+                        || host.saved.read(&world, key).as_ref() == Some(expected)))
+                .then_some(false)
             },
         );
     let after = inspection
@@ -290,7 +323,7 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
                     if host.entities.with_entity(world, player, |entity| {
                         entity.as_player().is_some()
                             && entity.body().is_some_and(|body| in_range(body, position))
-                            && feed(world, entity, &sources, &mut store, &filter)
+                            && feed(world, entity, &sources, &mut store, &filter, None)
                     }) == Some(true)
                     {
                         hungry = true;

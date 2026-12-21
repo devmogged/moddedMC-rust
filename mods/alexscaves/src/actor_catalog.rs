@@ -39,6 +39,8 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     native_entity::require()?;
     projectile_world::require_named()?;
     projectile_world::require_named_actors()?;
+    crate::spears::require()?;
+    crate::extinction_spear::require()?;
     Ok(())
 }
 
@@ -51,6 +53,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .map_err(|_| RegistrationError::InvalidDefinition)?;
     let kind = actors.register(registry, |event| {
         if crate::submarine::actor_event(&event) {
+            return true;
+        }
+        if crate::quarry::actor_event(&event) {
             return true;
         }
         if crate::nucleeper::blast::actor_event(&event) {
@@ -68,12 +73,42 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::sugar_staff::actor_event(&event) {
             return false;
         }
+        if crate::spears::actor_event(&event) {
+            return false;
+        }
+        if crate::extinction_spear::actor_event(&event) {
+            return false;
+        }
         crate::mine_guardian::actor_event(&event);
         crate::abyssal_waves::actor_event(&event);
         crate::abyssal_water_bolt::actor_event(&event)
     })?;
     crate::submarine::register_kind(kind)?;
+    crate::spears::register_kind(kind)?;
+    crate::quarry::register(registry, kind)?;
     for definition in catalog {
+        if definition.id == crate::extinction_spear::SPIRIT {
+            projectile_world::require_named_commands()
+                .map_err(missing)?
+                .register::<crate::extinction_spear::Factory>(
+                    registry,
+                    &definition.id,
+                    definition.width,
+                    definition.height,
+                )?;
+            continue;
+        }
+        if crate::spears::Kind::of(&definition.id).is_some() {
+            projectile_world::require_named_commands()
+                .map_err(missing)?
+                .register::<crate::spears::Factory>(
+                    registry,
+                    &definition.id,
+                    definition.width,
+                    definition.height,
+                )?;
+            continue;
+        }
         if definition.id == crate::mine_guardian::ANCHOR {
             physical.register_physical::<Spawn>(
                 registry,
@@ -88,6 +123,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             continue;
         }
         if definition.id == crate::submarine::ID {
+            continue;
+        }
+        if definition.id == crate::quarry::SMASHER {
             continue;
         }
         if definition.id == crate::abyssal_waves::ID {

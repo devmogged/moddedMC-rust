@@ -873,6 +873,17 @@ impl SharedBank {
         &self.archive.banks[&self.id]
     }
 
+    /// A paired view may mutate its archive only from the two positions
+    /// enrolled together, not a surviving alias joined to a new shell.
+    pub(crate) fn owns_pair(&self, main: Pos, side: Pos) -> bool {
+        self.bank().endpoints.get(&self.member).is_some_and(|ep| {
+            !ep.carried
+                && ep.height == 1
+                && ep.position == [main.x, main.y, main.z]
+                && ep.partner == Some([side.x, side.y, side.z])
+        })
+    }
+
     pub(crate) fn id(&self) -> u64 {
         self.id
     }
@@ -1007,6 +1018,52 @@ impl SharedBank {
         })
     }
 
+    /// Exchange a projected cargo slot through the same archive and native
+    /// menu transaction as the player's cursor. The shell remains unchanged.
+    pub(crate) fn commit_menu_cursor(
+        &self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        container: &Container,
+        inventory: Inventory,
+        edit: multi_entity_cas::MenuEdit<'_>,
+    ) -> Option<bool> {
+        self.commit_using(world, container.position, inventory, |archive| {
+            let cells = container.unchanged_participants();
+            Some(multi_entity_cas::require_menu().ok()?.compare(
+                world,
+                actor,
+                multi_entity_cas::MenuEdit {
+                    cells: &cells,
+                    archive: Some(archive),
+                    ..edit
+                },
+            ))
+        })
+    }
+
+    /// Controller deposits can name any real player slot. Pay it and edit
+    /// the canonical bank under the same guarded physical member snapshot.
+    pub(crate) fn commit_controller_deposit(
+        &self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        container: &Container,
+        inventory: Inventory,
+        slots: &[SlotEdit<'_>],
+    ) -> Option<bool> {
+        self.commit_using(world, container.position, inventory, |archive| {
+            let cells = container.unchanged_participants();
+            Some(multi_entity_cas::require_player().ok()?.compare_player(
+                world,
+                actor,
+                slots,
+                &cells,
+                Some(archive),
+            ))
+        })
+    }
+
     pub(crate) fn commit_front(
         &self,
         world: World<'_>,
@@ -1109,25 +1166,37 @@ impl SharedBank {
     }
 
     fn refresh_peers(&self, world: World<'_>, origin: Pos, upgrades_changed: bool) {
+        self.bank()
+            .refresh_placed(world, self.id, Some(origin), upgrades_changed);
+    }
+}
+
+impl Bank {
+    /// Refresh only loaded cells that still bear their member mark. A carried
+    /// mutation has no placed origin, so its existing viewers all get the update.
+    fn refresh_placed(
+        &self,
+        world: World<'_>,
+        group: u64,
+        origin: Option<Pos>,
+        upgrades_changed: bool,
+    ) {
         let source = world.dimension_id();
-        for (&member, endpoint) in &self.bank().endpoints {
+        for (&member, endpoint) in &self.endpoints {
             if endpoint.carried {
                 continue;
             }
             endpoint.in_loaded_dimension(world, |there| {
                 for pos in endpoint.positions() {
-                    let mark = Mark {
-                        group: self.id,
-                        member,
-                    };
-                    if (source != there.dimension_id() || pos != origin)
+                    let mark = Mark { group, member };
+                    if (source != there.dimension_id() || Some(pos) != origin)
                         && live_marker(there, pos) == Some(mark)
                     {
-                        if upgrades_changed && member == self.id {
+                        if upgrades_changed && member == group {
                             crate::hopper_upgrades::changed(there, pos);
                         }
                         crate::pages::schedule_refresh(there, pos);
-                        if self.profile().is_limited() {
+                        if self.profile.is_limited() {
                             crate::limited_visual::changed(there, pos);
                         }
                         there.update_comparator_output(pos);
@@ -1593,7 +1662,6 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             };
             if TierTarget::from(&container).as_ref() != Some(&target)
                 || !container.shared_bank().is_some_and(SharedBank::is_primary)
-                || crate::compression::blocks_fallback(&container.snapshot.nbt)
                 || tiers::has_viewer(world, &container)
             {
                 continue;
@@ -1623,7 +1691,15 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
     if clicked.state != state
         || clicked.incarnation != incarnation
         || compatibility(container.storage).is_none()
-        || crate::compression::blocks_fallback(&container.snapshot.nbt)
+        || (crate::compression::blocks_fallback(container.data())
+            && !match gesture {
+                Gesture::Linker => container
+                    .inventory()
+                    .is_some_and(|i| crate::compression::admits_view(&container, &i)),
+                // grow validates the paid ranges before it edits the archive.
+                Gesture::Tier => true,
+                _ => false,
+            })
         || (container.other.is_some() && !matches!(gesture, Gesture::Linker | Gesture::Tier))
     {
         return None;
@@ -1735,6 +1811,7 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
     };
     physical.remove("Items");
     physical.remove("UpgradeItems");
+    crate::compression::clear_shell_mode(&mut physical);
     mark.write(&mut physical)?;
     if other.is_some() {
         physical.insert(PAIRED.into(), Value::Byte(1));
@@ -1863,11 +1940,30 @@ fn grow(
     // The shared inventory grows separately from the empty physical shell.
     // Both receive the new profile, but only the bank ever owns the cargo.
     let mut canonical = bank.inventory()?;
+    let old_limit = if crate::compression::has_mode(canonical.entity_data()) {
+        if !crate::compression::admits_view(container, &canonical) {
+            return None;
+        }
+        Some(crate::stack_upgrades::base_limit(
+            current,
+            canonical.entity_data(),
+        ))
+    } else {
+        None
+    };
     let per_cell = tiers::resize_inventory(&mut canonical, current, next, cells)?;
     // The bank has one contiguous slot space, while each body retains only its
     // local profile. Never reopen a truncated bank under a saved one-cell width.
     let total = per_cell.checked_mul(cells)?;
     crate::upgrade_slots::save_inventory(next, canonical.entity_data_mut(), total);
+    if let Some(old) = old_limit {
+        let data = canonical.entity_data();
+        if !crate::compression::active_for_capacity(next, data, total) {
+            return None;
+        }
+        let new = crate::stack_upgrades::base_limit(next, data);
+        crate::compression::resize(world, &mut canonical, old, new)?;
+    }
     let mut archive = bank.archive.clone();
     let stored = archive.banks.get_mut(&bank.id)?;
     stored.profile = next;

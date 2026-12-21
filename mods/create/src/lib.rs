@@ -184,6 +184,7 @@ mod sail;
 mod sandpaper;
 mod saw;
 mod saw_processing;
+mod schematic;
 mod seat;
 mod shaft_casing;
 mod sliding_door;
@@ -322,6 +323,7 @@ impl Mod for Create {
         extendo_grip::require()?;
         release_armor::require()?;
         release_catalog::require()?;
+        schematic::cannon::require()?;
         weighted_ejector::custody::require()?;
         metal_ladder::require()?;
         fluids::tank_connectivity::require()?;
@@ -588,6 +590,7 @@ impl Mod for Create {
         portable_interface::register(*content, registry)?;
         depot::register(*content, registry)?;
         weighted_ejector::custody::register(registry)?;
+        schematic::cannon::register(registry)?;
         weighted_ejector::stack_setting::register()?;
         deployer::register(*content, registry)?;
         chute::register(*content, registry)?;
@@ -791,6 +794,7 @@ impl Mod for Create {
             weighted_ejector::targeting::use_ray(context)
                 || cart_assembler_rail::pre_use(context)
                 || logistics_chain::pre_use_ray(context)
+                || schematic::use_ray(context)
                 || trains::relocation::pre_use_ray(context)
                 || trains::portable::pre_use_ray(context)
                 || trains::pre_use_cab_ray(context)
@@ -799,6 +803,7 @@ impl Mod for Create {
         sandpaper::register(registry)?;
         list_filter::register(registry)?;
         linked_controller::register(registry)?;
+        trains::register_cab_instruments(registry)?;
         attribute_filter::register(registry)?;
         logistics_package::register(registry)?;
         logistics_package_entity::register(registry)?;
@@ -915,6 +920,8 @@ impl Mod for Create {
         sequenced_gearshift::click(&player, action);
         contraption_controls::floors::click(&player, action);
         clipboard::click(&player, action);
+        schematic::click(&player, action);
+        schematic::cannon::click(&player, action);
         logistics_config::click(&player, action);
         trains::schedule_mail::click(&player, action);
         trains::train_names::click(&player, action);
@@ -2590,6 +2597,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     logistics_port::tick(world, time, events);
     logistics_table::tick(world, time, events);
     potato_cannon::tick(world);
+    schematic::cannon::tick(world, time, events);
     mounted_contacts::release_expired(world);
     if events.is_empty()
         && !logistics_port::mail_needs_sync(world, time, events)
@@ -3519,6 +3527,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 
 /// `useItemOn` for the mod's blocks.
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = schematic::cannon::use_block(context) {
+        return result;
+    }
     if let Some(result) = cart_assembler_rail::refuse_unmatched_exchange(context) {
         return result;
     }

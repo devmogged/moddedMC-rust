@@ -42,6 +42,7 @@ mod release_catalog;
 mod release_comparators;
 mod release_conditions;
 mod release_finishers;
+mod release_item_conditions;
 mod release_placement;
 mod release_settings;
 mod release_tool_properties;
@@ -697,6 +698,7 @@ fn open_view(
         let mut controls = compression::controls(view.position, mask);
         controls.extend(page.next_control(view.position));
         controls.extend(page.compression_memory_control(view.position));
+        controls.extend(page.compression_filter_control(view.position));
         controls
     } else {
         page.controls(view.position)

@@ -8,13 +8,48 @@ use moddedmc_api::{
     multi_entity_cas::Participant,
 };
 
-pub(super) fn eligible(api: Runtime, state: u32) -> bool {
-    api.content.describe_state(state).is_some_and(|full| {
-        let id = full.split('[').next().unwrap_or("");
-        id == "minecraft:barrel"
-            || (matches!(id, "minecraft:chest" | "minecraft:trapped_chest")
-                && full.contains("type=single"))
-    })
+#[derive(Clone, Copy)]
+pub(super) enum Receiver {
+    Single,
+    Paired,
+}
+
+impl Receiver {
+    pub(super) fn at(api: Runtime, state: u32) -> Option<Self> {
+        let full = api.content.describe_state(state)?;
+        let id = full.split('[').next()?;
+        match id {
+            "minecraft:barrel" => Some(Self::Single),
+            "minecraft:chest" | "minecraft:trapped_chest" if full.contains("type=single") => {
+                Some(Self::Single)
+            }
+            "minecraft:chest" | "minecraft:trapped_chest" => Some(Self::Paired),
+            _ => None,
+        }
+    }
+
+    pub(super) fn handles(self, input_kinds: usize) -> bool {
+        self.payment().is_some() || (input_kinds > 1 && matches!(self, Self::Paired))
+    }
+
+    fn payment(self) -> Option<MixedItemBatch> {
+        match self {
+            Self::Single => containers::require_mixed_item_batch().ok(),
+            Self::Paired => containers::require_paired_mixed_item_batch().ok(),
+        }
+    }
+
+    fn inspect(self, world: World<'_>, target: Endpoint, state: u32) -> Option<u32> {
+        // The native preflight checks both reciprocal, loaded half records without opening
+        // deferred loot. A subsequent 54-slot check refuses a lone or replaced half.
+        containers::require_catalogue_bucket()
+            .ok()?
+            .can_inspect_native(world, target.pos, state)
+            .then_some(match self {
+                Self::Single => 27,
+                Self::Paired => 54,
+            })
+    }
 }
 
 /// If an item order can use an ordinary batch receiver, every external layout
@@ -57,7 +92,7 @@ pub(crate) fn guarded_orders(
                 let Some((endpoint, state)) = receiver(api, world, root) else {
                     continue;
                 };
-                if eligible(api, state) {
+                if Receiver::at(api, state).is_some_and(|receiver| receiver.payment().is_some()) {
                     has_native = true;
                     found = true;
                 } else if registered_target(api, world, endpoint, state) {
@@ -96,8 +131,13 @@ fn registered_target(api: Runtime, world: World<'_>, endpoint: Endpoint, state: 
 /// this native candidate instead of paying a prefix, while trying other sinks.
 pub(crate) fn guard_ordinary(api: Runtime, world: World<'_>, root: Pos, inputs: usize) -> bool {
     inputs > 1
-        && containers::require_mixed_item_batch().is_ok()
-        && receiver(api, world, root).is_some_and(|(_, state)| eligible(api, state))
+        && receiver(api, world, root)
+            .and_then(|(_, state)| Receiver::at(api, state))
+            .is_some_and(|receiver| {
+                // The old per-stack executor can leave a paid prefix in a double chest.
+                // Refuse that physical topology even on an older Host without v2.
+                matches!(receiver, Receiver::Paired) || receiver.payment().is_some()
+            })
 }
 
 struct Offer {
@@ -124,20 +164,14 @@ pub(super) fn plan(
     target: Endpoint,
     state: u32,
     inputs: &[(Resource, u64)],
-    payment: MixedItemBatch,
+    receiver: Receiver,
     require_empty: bool,
 ) -> Option<Proposal> {
-    // Ordinary container lookup can resolve a deferred loot table. Inspect the real native
-    // record before lookup; the Host independently refuses such a cell again at commit.
-    if !containers::require_catalogue_bucket()
-        .ok()?
-        .can_inspect_native(world, target.pos, state)
-    {
-        return None;
-    }
+    let payment = receiver.payment()?;
+    let slots = receiver.inspect(world, target, state)?;
     let live = api.containers.at(world, target.pos, target.face)?;
-    if live.slots()? != 27
-        || (require_empty && (0..27).any(|slot| live.stack(slot).is_some_and(|s| !s.is_empty())))
+    if live.slots()? != slots
+        || (require_empty && (0..slots).any(|slot| live.stack(slot).is_some_and(|s| !s.is_empty())))
     {
         return None;
     }
@@ -156,11 +190,11 @@ pub(super) fn plan(
     let mut offers = Vec::new();
     for (item, mut left) in amounts {
         let max = u64::from(api.stacks.info(&native_stack(item, 1)?)?.max_count);
-        if max == 0 || left > max.checked_mul(27)? {
+        if max == 0 || left > max.checked_mul(u64::from(slots))? {
             return None;
         }
         for empty in [false, true] {
-            for slot in 0..27 {
+            for slot in 0..slots {
                 if left == 0 {
                     break;
                 }

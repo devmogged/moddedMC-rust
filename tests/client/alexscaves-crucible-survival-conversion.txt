@@ -1,0 +1,133 @@
+# Earn the biome key through a real held drink, then pay the released ritual
+# and preserve an unrelated quart and marked neighboring storage through cold reload.
+seed 12345
+area 16 145 -8 47 160 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill 17 149 -5 31 149 8 minecraft:smooth_stone
+cmd fill 17 150 -5 31 158 8 minecraft:air
+cmd fill 33 149 -1 44 149 8 minecraft:smooth_stone
+cmd fill 33 150 -1 44 158 8 minecraft:air
+cmd fillbiome 16 144 -8 31 156 7 minecraft:plains
+cmd fillbiome 28 148 4 28 148 4 minecraft:river
+cmd fillbiome 32 144 0 47 159 15 alexscaves:candy_cavity
+cmd setblock 19 149 0 minecraft:bedrock
+cmd setblock 21 149 0 minecraft:chest
+cmd item replace block 21 149 0 container.0 with minecraft:gold_ingot 3
+cmd setblock 20 150 0 alexscaves:conversion_crucible
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[36.5,150,4.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd execute at TestClient if biome ~ ~ ~ alexscaves:candy_cavity
+expect ^Test passed
+cmd effect give TestClient minecraft:hunger 30 255 true
+tick 210
+cmd data get entity TestClient foodLevel
+expect entity data: 0$
+cmd effect clear TestClient minecraft:hunger
+cmd item replace entity TestClient hotbar.0 with alexscaves:biome_treat
+client hotbar_select {"slot":0}
+client-step 40 use {"ticks":36}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".CaveBiome
+expect alexscaves:candy_cavity
+cmd data get entity TestClient foodLevel
+expect entity data: 0$
+client camera {"pos":[20.5,150,2.5],"yaw":180,"pitch":26}
+client look_at {"pos":[20.5,150.58,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[20,150,0]}
+client-step 8 use {"ticks":1}
+cmd data get block 20 150 0 FilledLevel
+expect block data: 1$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".CaveBiome
+expect alexscaves:candy_cavity
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity TestClient hotbar.0 with alexscaves:block_of_frosted_chocolate 2
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity TestClient hotbar.0 with alexscaves:block_of_chocolate 2
+client-step 8 use {"ticks":1}
+cmd data get block 20 150 0 FilledLevel
+expect block data: 2$
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect entity data: 1$
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity TestClient hotbar.0 with alexscaves:block_of_frosted_chocolate 2
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity TestClient hotbar.0 with alexscaves:block_of_chocolate 2
+client-step 8 use {"ticks":1}
+cmd data get block 20 150 0 FilledLevel
+expect block data: 3$
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect entity data: 1$
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity TestClient hotbar.0 with alexscaves:block_of_frosted_chocolate 2
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity TestClient hotbar.0 with alexscaves:block_of_chocolate 2
+client-step 8 use {"ticks":1}
+cmd data get block 20 150 0 FilledLevel
+expect block data: 4$
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect entity data: 1$
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity TestClient hotbar.0 with alexscaves:block_of_frosted_chocolate 2
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity TestClient hotbar.0 with alexscaves:block_of_chocolate 2
+client-step 8 use {"ticks":1}
+cmd data get block 20 150 0 FilledLevel
+expect block data: 5$
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect entity data: 1$
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity TestClient hotbar.0 with alexscaves:block_of_frosted_chocolate 2
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity TestClient hotbar.0 with alexscaves:block_of_chocolate 2
+client-step 8 use {"ticks":1}
+cmd data get block 20 150 0 FilledLevel
+expect block data: 6$
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect entity data: 1$
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity TestClient hotbar.0 with alexscaves:block_of_frosted_chocolate 2
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity TestClient hotbar.0 with alexscaves:block_of_chocolate 2
+client-step 8 use {"ticks":1}
+cmd data get block 20 150 0 FilledLevel
+expect block data: 7$
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect entity data: 1$
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity TestClient hotbar.0 with alexscaves:block_of_frosted_chocolate 2
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity TestClient hotbar.0 with alexscaves:block_of_chocolate 2
+client-step 8 use {"ticks":1}
+cmd data get block 20 150 0 FilledLevel
+expect block data: 8$
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect entity data: 1$
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity TestClient hotbar.0 with alexscaves:block_of_frosted_chocolate 2
+cmd execute if data block 20 150 0 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity TestClient hotbar.0 with alexscaves:block_of_chocolate 2
+client-step 8 use {"ticks":1}
+cmd data get block 20 150 0 FilledLevel
+expect block data: 9$
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect entity data: 1$
+cmd data get block 20 150 0 WantStack.id
+expect alexscaves:sweet_tooth
+cmd execute if biome 20 149 0 minecraft:plains if biome 28 148 4 minecraft:river
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with alexscaves:sweet_tooth
+client-step 8 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if biome 20 149 0 minecraft:plains
+expect ^Test passed
+tick 100
+cmd execute if biome 20 149 0 alexscaves:candy_cavity if biome 28 148 4 minecraft:river if block 20 149 0 alexscaves:block_of_chocolate if block 19 149 0 minecraft:bedrock if block 21 149 0 minecraft:chest
+expect ^Test passed
+cmd execute if data block 21 149 0 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:3}]}
+expect ^Test passed
+client assert_sound {"id":"alexscaves:conversion_crucible_activate","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client assert_sound {"id":"alexscaves:conversion_crucible_convert","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if biome 20 149 0 alexscaves:candy_cavity if biome 28 148 4 minecraft:river if block 19 149 0 minecraft:bedrock
+expect ^Test passed
+cmd data get block 20 150 0 FilledLevel
+expect block data: 0$
+client disconnect
+stop

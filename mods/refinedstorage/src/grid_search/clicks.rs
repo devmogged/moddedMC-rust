@@ -1,7 +1,7 @@
 //! AbstractGridScreen and the Fabric item insertion and extraction strategies.
 use crate::{
     Network, OPERATIONS, RUNTIME, Runtime, SESSIONS, Session, Stack, ViewMode, autocrafting,
-    claim_outputs, graph,
+    claim_outputs,
     item_exchange::{Change, Route},
     mixed_export::native_stack,
     notify_inserted, player_storage,
@@ -10,19 +10,17 @@ use crate::{
     stack::ViewType,
     storage_policy, transfer,
     wireless_energy::{Charge, Cost},
+    with_grid_network,
 };
 use moddedmc_api::{
-    containers::{CatalogueEnd, CatalogueView},
+    containers::{self, CatalogueEnd, CatalogueView, NativeSlotCredit, NativeSlotDebit},
     inventory_menu::{CATALOGUE_SINGLE, GhostClick, GhostClickKind},
 };
 
 fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
     let Some(grid) = &session.grid else { return };
     let Some(slot) = ctx.slot else { return };
-    let (Some(before), Ok(net)) = (
-        super::current(api, ctx.world, &ctx.player, session),
-        graph(api, ctx.world, session.site),
-    ) else {
+    let Some(before) = super::current(api, ctx.world, &ctx.player, session) else {
         return;
     };
     if session.matrix.as_ref().is_some_and(|shown| {
@@ -55,6 +53,9 @@ fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
             return;
         };
         if record.total == 0 || grid.preferences.view == ViewType::Autocraftable {
+            if session.wired_grid.is_some() {
+                return;
+            }
             show_view(
                 &ctx.player,
                 ctx.world,
@@ -99,7 +100,22 @@ fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
             direction: Direction::Withdraw { quick },
         }
     };
-    gesture.run(api, ctx, session, &net);
+    let _ = with_grid_network(
+        api,
+        ctx.world,
+        session.site,
+        session.wired_grid,
+        |world, net| {
+            let backend = Backend {
+                api,
+                world,
+                net,
+                remote: session.wired_grid.is_some(),
+            };
+            gesture.run(backend, ctx, session);
+            Some(())
+        },
+    );
 }
 
 pub(crate) fn click(ctx: GhostClick<'_>) {
@@ -151,6 +167,14 @@ struct Gesture {
     direction: Direction,
 }
 
+#[derive(Clone, Copy)]
+struct Backend<'n, 'w> {
+    api: Runtime,
+    world: moddedmc_api::content::World<'w>,
+    net: &'n Network,
+    remote: bool,
+}
+
 impl Gesture {
     fn deposit(item: Stack, slot: Option<u8>, single: bool) -> Self {
         Self {
@@ -160,8 +184,17 @@ impl Gesture {
         }
     }
 
-    fn run(&self, api: Runtime, ctx: &GhostClick<'_>, session: &Session, net: &Network) {
-        let world = ctx.world;
+    fn run(&self, backend: Backend<'_, '_>, ctx: &GhostClick<'_>, session: &Session) {
+        let Backend {
+            api,
+            world,
+            net,
+            remote,
+        } = backend;
+        let access = if remote { net.controller } else { session.site };
+        if remote && !security_manager::allowed(api, world, access, &ctx.player, Permission::Open) {
+            return;
+        }
         let insert = matches!(self.direction, Direction::Deposit { .. });
         let (permission, cost, denied) = if insert {
             (
@@ -176,7 +209,7 @@ impl Gesture {
                 "No permission to extract resources",
             )
         };
-        if !security_manager::allowed(api, world, session.site, &ctx.player, permission) {
+        if !security_manager::allowed(api, world, access, &ctx.player, permission) {
             ctx.player.action_bar(denied);
             return;
         }
@@ -195,7 +228,7 @@ impl Gesture {
             api,
             world,
             actor: ctx.player.name(),
-            skip: Some(session.site),
+            skip: (!remote).then_some(session.site),
             providers: &providers,
             insert,
         };
@@ -215,7 +248,7 @@ impl Gesture {
                         before,
                         replacement,
                     };
-                    if !self.settle(api, ctx, &mut charge, change, moved, amount) {
+                    if !self.settle(backend, ctx, &mut charge, change, moved, amount) {
                         return false;
                     }
                     moved += amount;
@@ -225,7 +258,7 @@ impl Gesture {
         let completed = ready
             && route
                 .apply(&self.item, self.amount - moved, |change, part, _| {
-                    self.settle(api, ctx, &mut charge, change, moved, part.accepted)
+                    self.settle(backend, ctx, &mut charge, change, moved, part.accepted)
                         .then_some(())?;
                     moved += part.accepted;
                     stored += part.stored;
@@ -259,7 +292,7 @@ impl Gesture {
             } else {
                 grid.restock(api, world, net, &mut next.page, &mut next.shown);
             }
-            super::publish(api, world, ctx.inventory, next);
+            super::publish(api, ctx.world, ctx.inventory, next);
         }
     }
 
@@ -267,7 +300,7 @@ impl Gesture {
     // parts recheck the paid device without charging the same gesture again.
     fn settle(
         &self,
-        api: Runtime,
+        backend: Backend<'_, '_>,
         ctx: &GhostClick<'_>,
         charge: &mut Option<Charge>,
         change: Change<'_>,
@@ -309,10 +342,13 @@ impl Gesture {
         };
         let view = CatalogueView {
             player: &ctx.player,
-            menu: (api.matrix_kind, ctx.inventory),
+            menu: (backend.api.matrix_kind, ctx.inventory),
             cursor,
         };
-        let accepted = api.catalogue_transfer.transfer(
+        if backend.remote {
+            return linked_delivery(backend.world, view, change, &moved, end, count);
+        }
+        let accepted = backend.api.catalogue_transfer.transfer(
             ctx.world,
             view,
             change.storage(),
@@ -324,5 +360,79 @@ impl Gesture {
             player_storage::paid(charge);
         }
         accepted
+    }
+}
+
+/// The existing cross-dimensional menu settlement compares the source cell,
+/// the same-save player and the exact currently open view together.
+fn linked_delivery(
+    source: moddedmc_api::content::World<'_>,
+    view: CatalogueView<'_>,
+    change: Change<'_>,
+    moved: &[u8],
+    end: CatalogueEnd<'_>,
+    count: u32,
+) -> bool {
+    let (Ok(transfer), Ok(count)) = (
+        containers::require_linked_inventory_transfer(),
+        u8::try_from(count),
+    ) else {
+        return false;
+    };
+    let from = match &end {
+        CatalogueEnd::FromSlot(slot, stack) => Some((*slot, *stack)),
+        _ => None,
+    };
+    let insert = matches!(end, CatalogueEnd::FromCursor | CatalogueEnd::FromSlot(..));
+    let quick = matches!(end, CatalogueEnd::ToInventory);
+    match change.storage() {
+        containers::LinkedItemEnd::Content(cell) if insert => {
+            transfer.content.deposit(source, view, cell, count, from)
+        }
+        containers::LinkedItemEnd::Content(cell) => {
+            transfer.content.withdraw(source, view, cell, moved, quick)
+        }
+        containers::LinkedItemEnd::Native {
+            position,
+            state,
+            slot,
+            face,
+            expected,
+        } if insert => transfer.deposit.deposit(
+            source,
+            view.player,
+            view.menu,
+            NativeSlotCredit {
+                position,
+                state,
+                slot,
+                face,
+                count,
+                expected,
+            },
+            view.cursor,
+            from,
+        ),
+        containers::LinkedItemEnd::Native {
+            position,
+            state,
+            slot,
+            face,
+            expected,
+        } => transfer.withdraw.withdraw(
+            source,
+            view.player,
+            view.menu,
+            NativeSlotDebit {
+                position,
+                state,
+                slot,
+                face,
+                count,
+                expected,
+            },
+            view.cursor,
+            quick,
+        ),
     }
 }

@@ -54,6 +54,34 @@ impl Memory {
 pub struct Template {
     pub memory: Option<Memory>,
     pub no_sort: Option<Vec<usize>>,
+    pub item_display: Option<ItemDisplay>,
+}
+
+impl Template {
+    pub fn has_slot_settings(&self) -> bool {
+        self.memory.is_some() || self.no_sort.is_some()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DisplaySide {
+    Front,
+    Left,
+    Right,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DisplaySlot {
+    pub index: usize,
+    pub rotation: u16,
+    pub depth: i8,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ItemDisplay {
+    pub color: u8,
+    pub slots: Vec<DisplaySlot>,
+    pub side: DisplaySide,
 }
 
 #[derive(Debug)]
@@ -221,11 +249,11 @@ fn memory(data: &Compound) -> Option<Memory> {
     })
 }
 
-fn no_sort(data: &Compound) -> Option<Vec<usize>> {
-    let Value::String(color) = data.get("color")? else {
+fn dye(value: &Value) -> Option<u8> {
+    let Value::String(name) = value else {
         return None;
     };
-    if ![
+    [
         "white",
         "orange",
         "magenta",
@@ -243,28 +271,77 @@ fn no_sort(data: &Compound) -> Option<Vec<usize>> {
         "red",
         "black",
     ]
-    .contains(&color.as_str())
-    {
-        return None;
-    }
-    let selected: Vec<i32> = match data.get("selectedSlots")? {
-        Value::IntArray(list) => list.iter().copied().collect(),
+    .iter()
+    .position(|&color| color == name)
+    .and_then(|color| u8::try_from(color).ok())
+}
+
+fn integers(value: &Value) -> Option<Vec<i32>> {
+    match value {
+        Value::IntArray(list) => Some(list.iter().copied().collect()),
         Value::List(list) => list
             .iter()
             .map(|entry| match entry {
                 Value::Int(index) => Some(*index),
                 _ => None,
             })
-            .collect::<Option<_>>()?,
-        _ => return None,
-    };
-    let mut selected: Vec<_> = selected
+            .collect(),
+        _ => None,
+    }
+}
+
+fn no_sort(data: &Compound) -> Option<Vec<usize>> {
+    dye(data.get("color")?)?;
+    let mut selected: Vec<_> = integers(data.get("selectedSlots")?)?
         .into_iter()
         .filter_map(|slot| usize::try_from(slot).ok().filter(|&slot| slot < MAX_SLOTS))
         .collect();
     selected.sort_unstable();
     selected.dedup();
     Some(selected)
+}
+
+fn display_values(data: &Compound) -> Option<BTreeMap<usize, i32>> {
+    data.iter()
+        .map(|(slot, value)| {
+            let Value::Int(value) = value else {
+                return None;
+            };
+            Some((slot.parse::<usize>().ok()?, *value))
+        })
+        .collect()
+}
+
+fn item_display(data: &Compound) -> Option<ItemDisplay> {
+    let color = dye(data.get("color")?)?;
+    let Value::String(side) = data.get("displaySide")? else {
+        return None;
+    };
+    let side = match side.as_str() {
+        "front" => DisplaySide::Front,
+        "left" => DisplaySide::Left,
+        "right" => DisplaySide::Right,
+        _ => return None,
+    };
+    let rotation = display_values(compound(data.get("slotRotations")?)?)?;
+    let offset = optional(data, "slotZOffsets", display_values)?.unwrap_or_default();
+    let mut seen = std::collections::BTreeSet::new();
+    let mut slots = Vec::new();
+    for index in integers(data.get("slotIndexes")?)? {
+        let Ok(index) = usize::try_from(index) else {
+            continue;
+        };
+        if index >= MAX_SLOTS || !seen.insert(index) {
+            continue;
+        }
+        slots.push(DisplaySlot {
+            index,
+            rotation: u16::try_from(rotation.get(&index).copied().unwrap_or(0).rem_euclid(360))
+                .ok()?,
+            depth: i8::try_from(offset.get(&index).copied().unwrap_or(0).clamp(-16, 16)).ok()?,
+        });
+    }
+    Some(ItemDisplay { color, slots, side })
 }
 
 fn optional<T>(
@@ -288,12 +365,75 @@ fn decode(bytes: &[u8]) -> Option<Template> {
     let categories = compound(settings.get("categories")?)?;
     let memory = optional(categories, "memory", memory)?;
     let no_sort = optional(categories, "no_sort", no_sort)?;
-    (memory.is_some() || no_sort.is_some()).then_some(Template { memory, no_sort })
+    let item_display = optional(categories, "item_display", item_display)?;
+    let template = Template {
+        memory,
+        no_sort,
+        item_display,
+    };
+    (template.has_slot_settings() || template.item_display.is_some()).then_some(template)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_only_is_a_template_and_keeps_release_order_depth_and_color() {
+        let atom = |s: &str| Value::String(s.into());
+        let mut display = Compound::from([
+            ("color".into(), atom("yellow")),
+            (
+                "slotIndexes".into(),
+                Value::IntArray(fastnbt::IntArray::new(vec![99, 2, 2, 0])),
+            ),
+            (
+                "slotRotations".into(),
+                Value::Compound(Compound::from([("2".into(), Value::Int(-45))])),
+            ),
+            (
+                "slotZOffsets".into(),
+                Value::Compound(Compound::from([("2".into(), Value::Int(4))])),
+            ),
+            ("displaySide".into(), atom("right")),
+        ]);
+        let expected = item_display(&display).unwrap();
+        assert_eq!(expected.color, 4);
+        assert_eq!(expected.side, DisplaySide::Right);
+        assert_eq!(
+            expected
+                .slots
+                .iter()
+                .map(|slot| slot.index)
+                .collect::<Vec<_>>(),
+            [99, 2, 0]
+        );
+        assert_eq!(
+            expected.slots[1],
+            DisplaySlot {
+                index: 2,
+                rotation: 315,
+                depth: 4
+            }
+        );
+        let raw = fastnbt::to_bytes(&Compound::from([
+            ("mainSettingsContext".into(), atom("container")),
+            ("searchPhrase".into(), atom("")),
+            (
+                "categories".into(),
+                Value::Compound(Compound::from([(
+                    "item_display".into(),
+                    Value::Compound(display.clone()),
+                )])),
+            ),
+        ]))
+        .unwrap();
+        let template = decode(&raw).unwrap();
+        assert!(!template.has_slot_settings());
+        assert_eq!(template.item_display, Some(expected));
+        display.insert("displaySide".into(), atom("not-a-side"));
+        assert!(item_display(&display).is_none());
+    }
 
     #[test]
     fn decodes_released_names_and_keeps_exact_and_item_memory_distinct() {

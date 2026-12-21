@@ -1110,6 +1110,7 @@ unsafe impl Sync for HostApi {}
 pub const CONTENT: &str = "moddedmc:content";
 pub const BLOCK_WORLD: &str = "moddedmc:block_world";
 pub const FLUID_WORLD: &str = "moddedmc:fluid_world";
+pub const FLUID_REACTIONS: &str = "moddedmc:fluid_reactions";
 pub const BOAT_PHYSICS: &str = "moddedmc:boat_physics";
 pub const ITEMS: &str = "moddedmc:items";
 pub const ITEM_DEFAULTS: &str = "moddedmc:item_defaults";
@@ -1199,6 +1200,55 @@ const _: () = {
     assert!(
         std::mem::offset_of!(StackInteractionsV4, register_archive_binding)
             == size_of::<StackInteractionsV3>() + size_of::<usize>()
+    );
+};
+
+/// Observation of a committed ordinary inventory archive gesture, after its locks are gone.
+pub type InventoryArchiveCommittedFn = unsafe extern "C" fn(WorldRef, EntityRef, u64, Str, Str);
+
+/// Adds post-commit observation for owned ordinary-inventory archive gestures.
+#[repr(C)]
+pub struct StackInteractionsV5 {
+    pub v4: StackInteractionsV4,
+    pub on_archive_committed: unsafe extern "C" fn(Reg, u64, InventoryArchiveCommittedFn) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(StackInteractionsV5, v4) == 0);
+    assert!(
+        std::mem::offset_of!(StackInteractionsV5, on_archive_committed)
+            == size_of::<StackInteractionsV4>()
+    );
+};
+
+/// Like an archive press, also carrying one computed singleton of the owned item.
+pub type InventoryArchiveSplitClickFn = unsafe extern "C" fn(
+    Str,
+    u32,
+    Str,
+    Str,
+    bool,
+    bool,
+    Str,
+    *mut c_void,
+    InventoryArchiveSplitEmitFn,
+) -> u8;
+pub type InventoryArchiveSplitEmitFn =
+    unsafe extern "C" fn(*mut c_void, Str, Str, Str, Str) -> bool;
+
+/// Publishes one paid singleton from an owned ordinary-inventory stack split.
+#[repr(C)]
+pub struct StackInteractionsV6 {
+    pub v5: StackInteractionsV5,
+    pub register_archive_split:
+        unsafe extern "C" fn(Reg, Str, Str, u64, InventoryArchiveSplitClickFn) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(StackInteractionsV6, v5) == 0);
+    assert!(
+        std::mem::offset_of!(StackInteractionsV6, register_archive_split)
+            == size_of::<StackInteractionsV5>()
     );
 };
 
@@ -2018,6 +2068,9 @@ pub struct ContentV1 {
         unsafe extern "C" fn(reg: Reg, sign: Str, front: bool, dye: Str) -> i32,
     /// Opt a staged block out of chunk-load and tick-event observation tracking.
     pub skip_tick_events: unsafe extern "C" fn(reg: Reg, block: Str) -> i32,
+    /// Publish exact-state player collision prediction for the client companion only.
+    pub set_client_player_collision:
+        unsafe extern "C" fn(reg: Reg, state: Str, boxes: *const CollisionBox, count: usize) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -2809,6 +2862,29 @@ pub struct FluidWorldV1Placement {
 
 pub const ENTITIES: &str = "moddedmc:entities";
 
+pub type FluidResidentAfterUpdate = unsafe extern "C" fn(WorldRef, Pos);
+
+/// React a loaded liquid block on placement or neighbor update. Source and
+/// flowing states share the registered family. Waterlogged solids are not
+/// residents and a liquid below the resident does not qualify as a neighbor.
+#[repr(C)]
+pub struct FluidReactionsV1 {
+    pub size: usize,
+    /// resident family, neighbor family, default block-state product.
+    pub register: unsafe extern "C" fn(Reg, Str, Str, Str) -> i32,
+    /// Register the owned native fluid's own post-update callback. It runs even
+    /// when the preceding reaction replaced the fluid at this position.
+    pub after_update: unsafe extern "C" fn(Reg, Str, FluidResidentAfterUpdate) -> i32,
+}
+
+/// Append source-versus-flowing products while preserving the complete v1 prefix.
+#[repr(C)]
+pub struct FluidReactionsV2 {
+    pub base: FluidReactionsV1,
+    /// resident family, neighbor family, source product, flowing product.
+    pub register_by_state: unsafe extern "C" fn(Reg, Str, Str, Str, Str) -> i32,
+}
+
 /// An entity borrowed for one callback.
 pub type EntityRef = *const c_void;
 
@@ -3229,6 +3305,8 @@ pub struct EntitiesV1 {
     pub reset_player_floating_ticks: unsafe extern "C" fn(EntityRef) -> bool,
     /// Whether any nonempty player inventory slot (0..=40) has a namespaced item ID starting with `prefix`.
     pub player_has_item_prefix: unsafe extern "C" fn(entity: EntityRef, prefix: Str) -> bool,
+    /// Native fire immunity from the entity type and its registered override; -1 if unavailable.
+    pub fire_immune: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]
@@ -6568,6 +6646,10 @@ pub struct MixedItemBatchV1 {
         usize,
     ) -> bool,
 }
+
+/// Version 2 accepts the same credits in right-before-left logical order for an
+/// ordinary reciprocal double chest. V1 still accepts only a 27-slot receiver.
+pub type MixedItemBatchV2 = MixedItemBatchV1;
 
 pub const GUARDED_ARCHIVE_TRANSFER: &str = "moddedmc:guarded_archive_transfer";
 

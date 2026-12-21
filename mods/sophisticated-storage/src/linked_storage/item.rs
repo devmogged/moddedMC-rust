@@ -1,6 +1,9 @@
 //! Storage item clicks can start, target or enroll a carried shared-bank member.
 use super::*;
-use moddedmc_api::stack_interactions::{self, ArchiveDecision, ArchiveInteraction, ArchivePress};
+use moddedmc_api::stack_interactions::{
+    self, ArchiveCommitObserver, ArchiveCommitted, ArchiveDecision, ArchiveInteraction,
+    ArchivePress, SplitArchiveDecision, SplitArchiveInteraction,
+};
 
 pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), RegistrationError> {
     if !stack_interactions::archive_available() {
@@ -24,6 +27,14 @@ pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), Registrat
     if stack_interactions::archive_binding_available() {
         for storage in STORAGE {
             stack_interactions::register_archive_binding::<BlankLink>(reg, storage.id, ITEM, key)?;
+        }
+    }
+    if stack_interactions::archive_commit_available() {
+        stack_interactions::on_archive_committed::<CarriedItem>(reg, key)?;
+    }
+    if stack_interactions::archive_split_available() {
+        for storage in STORAGE {
+            stack_interactions::register_archive_split::<SplitLink>(reg, storage.id, ITEM, key)?;
         }
     }
     Ok(())
@@ -77,6 +88,54 @@ impl ArchiveInteraction for BlankLink {
     }
 }
 
+/// Keep the original endpoint remainder and spend just one charged key. The separate
+/// linked singleton is published by the Host after projecting both click participants.
+struct SplitLink;
+
+impl SplitArchiveInteraction for SplitLink {
+    fn secondary(press: ArchivePress<'_>) -> SplitArchiveDecision {
+        let (end, key) = if press.registered_on_cursor {
+            (press.cursor, press.slot)
+        } else {
+            (press.slot, press.cursor)
+        };
+        let Some(paid) = decode_stack(key).filter(|key| filters::item_id(key) == Some(ITEM)) else {
+            return SplitArchiveDecision::Pass;
+        };
+        let Some(kind @ Linker::Bank(_)) = linker(&paid) else {
+            return SplitArchiveDecision::Pass;
+        };
+        let Some(stack) = decode_stack(end) else {
+            return SplitArchiveDecision::Refuse;
+        };
+        let Some(amount) = count(&stack) else {
+            return SplitArchiveDecision::Refuse;
+        };
+        if amount == 1 {
+            return SplitArchiveDecision::Pass;
+        }
+        let plan = || {
+            let unit = counted(&stack, 1)?;
+            // Use the exact singleton enrollment checks: family/width, unlinked empty
+            // shell, valid group and no private cargo or upgrades on the prospective member.
+            let (output, key, archive) = enroll(&unit, &paid, press.archive, kind)?;
+            let rest = counted(&stack, amount.checked_sub(1)?)?;
+            let (cursor, slot) = if press.registered_on_cursor {
+                (rest, key)
+            } else {
+                (key, rest)
+            };
+            Some(SplitArchiveDecision::Commit {
+                cursor,
+                slot,
+                archive,
+                output,
+            })
+        };
+        plan().unwrap_or(SplitArchiveDecision::Refuse)
+    }
+}
+
 fn settle_enrollment(
     press: &ArchivePress<'_>,
     end: &[u8],
@@ -98,32 +157,70 @@ fn settle_enrollment(
     }
 }
 
+impl ArchiveCommitObserver for CarriedItem {
+    fn committed(event: ArchiveCommitted<'_>) {
+        let carried = |raw| {
+            let (storage, shell, count) = marked_shulker(raw)?;
+            Some((storage.id, stashing_member(storage, &shell, count)?))
+        };
+        let Some((storage, mark)) = carried(event.registered_after) else {
+            return;
+        };
+        // Only a deposit through the same paid member changes a pre-existing
+        // placed bank's contents; ignore ordinary single-item enrollment here.
+        if carried(event.registered_before) != Some((storage, mark)) {
+            return;
+        }
+        let Some(bank) = SAVED
+            .get()
+            .and_then(|data| data.read(&event.world, event.archive))
+            .and_then(|bytes| Archive::<&Storage>::decode(&bytes))
+            .and_then(|mut archive| archive.banks.remove(&mark.group))
+        else {
+            return;
+        };
+        if bank
+            .endpoints
+            .get(&mark.member)
+            .is_some_and(|endpoint| endpoint.carried)
+        {
+            // Host already released the actor's save, cursor, and screen locks.
+            bank.refresh_placed(event.world, mark.group, None, false);
+        }
+    }
+}
+
+fn marked_shulker(raw: &[u8]) -> Option<(&'static Storage, Compound, u32)> {
+    let stack = decode_stack(raw)?;
+    let id = filters::item_id(&stack)?;
+    let storage = STORAGE
+        .iter()
+        .find(|storage| storage.id == id && storage.family == Family::Shulker)?;
+    let components = filters::compound(&stack, "components")?;
+    let custom = filters::compound(components, "minecraft:custom_data")?;
+    let shell = filters::compound(custom, PORTABLE)?;
+    is_marked(shell).then_some((storage, shell.clone(), count(&stack)?))
+}
+
+fn stashing_member(storage: &Storage, shell: &Compound, count: u32) -> Option<Mark> {
+    if count != 1
+        || filters::item_id(shell) != Some(storage.id)
+        || is_pair_primary(shell)
+        || belongs_to_pair(shell)
+        || !body_is_empty(shell)
+    {
+        return None;
+    }
+    Mark::read(shell)
+}
+
 fn stash_linked(press: &ArchivePress<'_>, raw: &[u8], cargo: &[u8]) -> ArchiveDecision {
-    let examine = || {
-        let stack = decode_stack(raw)?;
-        let id = filters::item_id(&stack)?;
-        let storage = STORAGE
-            .iter()
-            .find(|storage| storage.id == id && storage.family == Family::Shulker)?;
-        let components = filters::compound(&stack, "components")?;
-        let custom = filters::compound(components, "minecraft:custom_data")?;
-        let shell = filters::compound(custom, PORTABLE)?;
-        is_marked(shell).then_some((storage, shell.clone(), count(&stack)?))
-    };
-    let Some((storage, shell, count)) = examine() else {
+    let Some((storage, shell, count)) = marked_shulker(raw) else {
         // Standalone ordinary Shulkers still use the native two-stack path.
         return ArchiveDecision::Pass;
     };
     let settle = || {
-        let mark = Mark::read(&shell)?;
-        if count != 1
-            || filters::item_id(&shell) != Some(storage.id)
-            || is_pair_primary(&shell)
-            || belongs_to_pair(&shell)
-            || !body_is_empty(&shell)
-        {
-            return None;
-        }
+        let mark = stashing_member(storage, &shell, count)?;
         let mut archive = Archive::<&Storage>::decode(press.archive?)?;
         let bank = archive.banks.get_mut(&mark.group)?;
         // A known carried member is not a second copy of an active placed cell.

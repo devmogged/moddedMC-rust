@@ -1,10 +1,18 @@
 //! Ordinary player-inventory secondary clicks involving an owned item and its saved archive.
-use std::mem::size_of;
+use std::{mem::size_of, ptr, sync::Arc};
 
 use moddedmc_api::abi::{self, Reg, Str, code};
-use pumpkin_core::entity::player::{
-    Player,
-    secondary_inventory::{self, SecondaryInventoryHook, SecondaryInventoryPress},
+use pumpkin_core::{
+    entity::{
+        EntityBase,
+        player::{
+            Player,
+            secondary_inventory::{
+                self, SecondaryInventoryHook, SecondaryInventoryOutcome, SecondaryInventoryPress,
+            },
+        },
+    },
+    world::World,
 };
 use pumpkin_data::{data_component_impl::CustomDataImpl, item_stack::ItemStack};
 use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
@@ -17,6 +25,13 @@ enum Match {
     Single,
     FreshPair(String),
     Binding(String),
+    Split(String),
+}
+
+#[derive(Clone, Copy)]
+enum Proposal {
+    Archive(abi::InventoryArchiveClickFn),
+    Split(abi::InventoryArchiveSplitClickFn),
 }
 
 #[derive(Clone)]
@@ -25,7 +40,7 @@ pub struct Rule {
     item: String,
     kind: Match,
     key: u64,
-    callback: abi::InventoryArchiveClickFn,
+    callback: Proposal,
 }
 
 #[derive(Clone, Copy)]
@@ -41,15 +56,41 @@ pub struct PeerGrant {
     domain: BindingDomain,
 }
 
+#[derive(Clone, Copy)]
+pub struct CommitObserver {
+    owner: &'static str,
+    key: u64,
+    callback: abi::InventoryArchiveCommittedFn,
+}
+
 static RULES: native::HookList<Rule> = native::HookList::new();
 static GRANTS: native::HookList<PeerGrant> = native::HookList::new();
+static OBSERVERS: native::HookList<CommitObserver> = native::HookList::new();
 
 pub static TABLE: abi::StackInteractionsV3 = table_v3(size_of::<abi::StackInteractionsV3>());
-pub static BINDING_TABLE: abi::StackInteractionsV4 = abi::StackInteractionsV4 {
-    v3: table_v3(size_of::<abi::StackInteractionsV4>()),
-    allow_archive_binding: stage_grant,
-    register_archive_binding: stage_binding,
+pub static BINDING_TABLE: abi::StackInteractionsV4 =
+    table_v4(size_of::<abi::StackInteractionsV4>());
+pub static OBSERVER_TABLE: abi::StackInteractionsV5 =
+    table_v5(size_of::<abi::StackInteractionsV5>());
+pub static SPLIT_TABLE: abi::StackInteractionsV6 = abi::StackInteractionsV6 {
+    v5: table_v5(size_of::<abi::StackInteractionsV6>()),
+    register_archive_split: stage_split,
 };
+
+const fn table_v5(size: usize) -> abi::StackInteractionsV5 {
+    abi::StackInteractionsV5 {
+        v4: table_v4(size),
+        on_archive_committed: stage_observer,
+    }
+}
+
+const fn table_v4(size: usize) -> abi::StackInteractionsV4 {
+    abi::StackInteractionsV4 {
+        v3: table_v3(size),
+        allow_archive_binding: stage_grant,
+        register_archive_binding: stage_binding,
+    }
+}
 
 const fn table_v3(size: usize) -> abi::StackInteractionsV3 {
     abi::StackInteractionsV3 {
@@ -73,7 +114,7 @@ unsafe extern "C" fn stage(
         unsafe { item.str() },
         Match::Single,
         key,
-        callback,
+        Proposal::Archive(callback),
     )
 }
 
@@ -94,7 +135,7 @@ unsafe extern "C" fn stage_pair(
         cursor,
         Match::FreshPair(slot.to_owned()),
         key,
-        callback,
+        Proposal::Archive(callback),
     )
 }
 
@@ -150,8 +191,58 @@ unsafe extern "C" fn stage_binding(
         carrier,
         Match::Binding(peer.to_owned()),
         key,
-        callback,
+        Proposal::Archive(callback),
     )
+}
+
+unsafe extern "C" fn stage_split(
+    reg: Reg,
+    item: Str,
+    paid: Str,
+    key: u64,
+    callback: abi::InventoryArchiveSplitClickFn,
+) -> i32 {
+    // SAFETY: the exact staged identifiers live through synchronous registration.
+    let (staging, item, paid) = unsafe { (native::staging(reg), item.str(), paid.str()) };
+    if item == paid || !crate::valid_resource_id(paid) {
+        return code::INVALID_DEFINITION;
+    }
+    add(
+        staging,
+        item,
+        Match::Split(paid.to_owned()),
+        key,
+        Proposal::Split(callback),
+    )
+}
+
+unsafe extern "C" fn stage_observer(
+    reg: Reg,
+    key: u64,
+    callback: abi::InventoryArchiveCommittedFn,
+) -> i32 {
+    // SAFETY: the registrar is borrowed for the synchronous registration.
+    let staging = unsafe { native::staging(reg) };
+    let Some(owner) = crate::module(staging.mod_idx) else {
+        return code::INVALID_DEFINITION;
+    };
+    if !staging
+        .saved_keys
+        .iter()
+        .any(|(declared, _)| *declared == key)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let observers = &mut staging.pre_actions.archive_observers;
+    if observers.iter().any(|observer| observer.key == key) {
+        return code::DUPLICATE_ID;
+    }
+    observers.push(CommitObserver {
+        owner: owner.id,
+        key,
+        callback,
+    });
+    code::OK
 }
 
 fn add(
@@ -159,7 +250,7 @@ fn add(
     item: &str,
     kind: Match,
     key: u64,
-    callback: abi::InventoryArchiveClickFn,
+    callback: Proposal,
 ) -> i32 {
     let Some(owner) = crate::module(staging.mod_idx) else {
         return code::INVALID_DEFINITION;
@@ -183,7 +274,10 @@ fn add(
     code::OK
 }
 
-pub fn commit(rules: &[Rule], grants: &[PeerGrant]) {
+pub fn commit(rules: &[Rule], grants: &[PeerGrant], observers: &[CommitObserver]) {
+    for observer in observers {
+        OBSERVERS.push(*observer);
+    }
     for grant in grants {
         GRANTS.push(grant.clone());
     }
@@ -202,6 +296,7 @@ fn interested(cursor: &ItemStack, slot: &ItemStack) -> bool {
             Match::Single => cursor.item.has_id(&r.item) || slot.item.has_id(&r.item),
             Match::FreshPair(other) => cursor.item.has_id(&r.item) && slot.item.has_id(other),
             Match::Binding(peer) => binding_side(r, peer, cursor.into(), slot.into()).is_some(),
+            Match::Split(paid) => split_side(r, paid, cursor.into(), slot.into()).is_some(),
         })
     })
 }
@@ -210,6 +305,7 @@ struct Change {
     cursor: ItemStack,
     slot: ItemStack,
     archive: Vec<u8>,
+    output: Option<ItemStack>,
 }
 
 unsafe extern "C" fn emit(
@@ -220,27 +316,59 @@ unsafe extern "C" fn emit(
 ) -> bool {
     // SAFETY: settle lends this result to one synchronous proposal.
     let out = unsafe { &mut *ctx.cast::<Option<Change>>() };
-    if out.is_some()
-        || archive.len > abi::MAX_SAVED_DATA_BYTES
-        || cursor.len > abi::MAX_STACK_BYTES
-        || slot.len > abi::MAX_STACK_BYTES
-        || (archive.len != 0 && archive.ptr.is_null())
-        || (cursor.len != 0 && cursor.ptr.is_null())
-        || (slot.len != 0 && slot.ptr.is_null())
-    {
+    if out.is_some() {
         return false;
     }
-    let (Some(cursor), Some(slot)) = (decode(cursor), decode(slot)) else {
+    *out = read_change(cursor, slot, archive, None);
+    out.is_some()
+}
+
+unsafe extern "C" fn emit_split(
+    ctx: *mut std::ffi::c_void,
+    cursor: Str,
+    slot: Str,
+    archive: Str,
+    output: Str,
+) -> bool {
+    // SAFETY: settle lends this result to one synchronous proposal.
+    let out = unsafe { &mut *ctx.cast::<Option<Change>>() };
+    if out.is_some() {
         return false;
+    }
+    *out = read_change(cursor, slot, archive, Some(output));
+    out.is_some()
+}
+
+fn read_change(cursor: Str, slot: Str, archive: Str, output: Option<Str>) -> Option<Change> {
+    let valid = |s: Str, limit| s.len <= limit && (s.len == 0 || !s.ptr.is_null());
+    if !valid(archive, abi::MAX_SAVED_DATA_BYTES)
+        || ![cursor, slot]
+            .into_iter()
+            .all(|s| valid(s, abi::MAX_STACK_BYTES))
+    {
+        return None;
+    }
+    let output = match output {
+        Some(s) => {
+            if !valid(s, abi::MAX_STACK_BYTES) || s.len == 0 {
+                return None;
+            }
+            let decoded = decode(s)?;
+            if decoded.is_empty() || decoded.item_count != 1 {
+                return None;
+            }
+            Some(decoded)
+        }
+        None => None,
     };
-    // SAFETY: the bounded, non-null archive is copied before the callback returns.
+    // SAFETY: the bounded, non-null archive is copied inside the synchronous proposal.
     let archive = unsafe { archive.bytes() }.to_vec();
-    *out = Some(Change {
-        cursor,
-        slot,
+    Some(Change {
+        cursor: decode(cursor)?,
+        slot: decode(slot)?,
         archive,
-    });
-    true
+        output,
+    })
 }
 
 const fn retained(before: &ItemStack, after: &ItemStack) -> bool {
@@ -251,6 +379,40 @@ const fn retained(before: &ItemStack, after: &ItemStack) -> bool {
 // leave the exact original variant on the other physical participant.
 fn paid_remainder(before: &ItemStack, after: &ItemStack) -> bool {
     after.is_empty() || before.are_items_and_components_equal(after)
+}
+
+fn spent_one_exact(before: &ItemStack, after: &ItemStack) -> bool {
+    match before.item_count.checked_sub(1) {
+        Some(0) => after.is_empty(),
+        Some(remaining) => {
+            after.item_count == remaining && before.are_items_and_components_equal(after)
+        }
+        None => false,
+    }
+}
+
+fn split_side(rule: &Rule, paid: &str, cursor: BindingInput, slot: BindingInput) -> Option<bool> {
+    if cursor.count > 1 && cursor.item.has_id(&rule.item) && slot.item.has_id(paid) {
+        Some(true)
+    } else if slot.count > 1 && slot.item.has_id(&rule.item) && cursor.item.has_id(paid) {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+fn valid_split(
+    before: (&ItemStack, &ItemStack),
+    after: (&ItemStack, &ItemStack),
+    on_cursor: bool,
+    output: &ItemStack,
+) -> bool {
+    let owned = if on_cursor { before.0 } else { before.1 };
+    owned.item_count > 1
+        && output.item.id == owned.item.id
+        && output.item_count == 1
+        && spent_one_exact(before.0, after.0)
+        && spent_one_exact(before.1, after.1)
 }
 
 // Reconstruct from the actual stack, not from caller-supplied decoration. The only new
@@ -302,7 +464,7 @@ fn adds_binding(
 #[derive(Clone, Copy)]
 struct BindingInput {
     item: &'static pumpkin_data::item::Item,
-    singleton: bool,
+    count: u8,
     fresh: bool,
 }
 
@@ -310,14 +472,14 @@ impl From<&ItemStack> for BindingInput {
     fn from(stack: &ItemStack) -> Self {
         Self {
             item: stack.item,
-            singleton: stack.item_count == 1,
+            count: stack.item_count,
             fresh: !has_binding_data(stack),
         }
     }
 }
 
 fn binding_side(rule: &Rule, peer: &str, cursor: BindingInput, slot: BindingInput) -> Option<bool> {
-    if !cursor.singleton || !slot.singleton {
+    if cursor.count != 1 || slot.count != 1 {
         return None;
     }
     if cursor.item.has_id(&rule.item) && slot.item.has_id(peer) && slot.fresh {
@@ -352,15 +514,91 @@ fn valid_binding(
         && granted_binding(peer, peer_after, domain)
 }
 
-fn settle(player: &Player, mut press: SecondaryInventoryPress<'_, '_, '_>) -> bool {
+#[derive(Clone, Copy)]
+struct ProposalInput<'a> {
+    actor: &'a [u8],
+    physical_slot: u32,
+    cursor: &'a [u8],
+    slot: &'a [u8],
+    on_cursor: bool,
+    archive: Option<&'a [u8]>,
+}
+
+fn propose(callback: Proposal, input: ProposalInput<'_>) -> (u8, Option<Change>) {
+    let mut change = None;
+    let actor = Str::new(input.actor);
+    let cursor = Str::new(input.cursor);
+    let slot = Str::new(input.slot);
+    let archive = Str::new(input.archive.unwrap_or_default());
+    let target = (&raw mut change).cast();
+    // SAFETY: the canonical input borrows and receiver only live through this pure proposal.
+    let status = unsafe {
+        match callback {
+            Proposal::Archive(call) => call(
+                actor,
+                input.physical_slot,
+                cursor,
+                slot,
+                input.on_cursor,
+                input.archive.is_some(),
+                archive,
+                target,
+                emit,
+            ),
+            Proposal::Split(call) => call(
+                actor,
+                input.physical_slot,
+                cursor,
+                slot,
+                input.on_cursor,
+                input.archive.is_some(),
+                archive,
+                target,
+                emit_split,
+            ),
+        }
+    };
+    (status, change)
+}
+
+fn valid_change(
+    rule: &Rule,
+    binding: Option<BindingDomain>,
+    before: (&ItemStack, &ItemStack),
+    change: &Change,
+    on_cursor: bool,
+) -> bool {
+    let after = (&change.cursor, &change.slot);
+    retained(before.0, after.0)
+        && retained(before.1, after.1)
+        && match (&rule.kind, binding) {
+            (Match::FreshPair(_), _) => {
+                newly_bound(before.0, after.0) && newly_bound(before.1, after.1)
+            }
+            (Match::Binding(_), Some(domain)) => valid_binding(before, after, on_cursor, domain),
+            (Match::Split(_), _) => change
+                .output
+                .as_ref()
+                .is_some_and(|out| valid_split(before, after, on_cursor, out)),
+            (Match::Single, _) if on_cursor => paid_remainder(before.1, after.1),
+            (Match::Single, _) => paid_remainder(before.0, after.0),
+            _ => false,
+        }
+        && !(before.0.are_equal(after.0) && before.1.are_equal(after.1))
+}
+
+fn settle(
+    player: &Player,
+    mut press: SecondaryInventoryPress<'_, '_, '_>,
+) -> SecondaryInventoryOutcome {
     let Ok(physical_slot) = u32::try_from(press.physical_slot) else {
-        return true;
+        return SecondaryInventoryOutcome::Handled;
     };
     let Some(rules) = RULES.snapshot() else {
-        return false;
+        return SecondaryInventoryOutcome::Pass;
     };
     let (Some(cursor), Some(slot)) = (saved_stack(press.cursor), saved_stack(press.clicked)) else {
-        return true;
+        return SecondaryInventoryOutcome::Handled;
     };
     let (cursor_item, slot_item) = (press.cursor.item, press.clicked.item);
     let pair = rules.iter().filter_map(|r| {
@@ -382,6 +620,12 @@ fn settle(player: &Player, mut press: SecondaryInventoryPress<'_, '_, '_>) -> bo
             .find(|g| g.item == *peer && g.archive_owner == r.owner)?;
         Some((r, on_cursor, Some(grant.domain)))
     });
+    let splits = rules.iter().filter_map(|r| {
+        let Match::Split(paid) = &r.kind else {
+            return None;
+        };
+        Some((r, split_side(r, paid, cursor_binding, slot_binding)?, None))
+    });
     let singles = [(press.cursor.item, true), (press.clicked.item, false)]
         .into_iter()
         .flat_map(|(item, on_cursor)| {
@@ -390,68 +634,110 @@ fn settle(player: &Player, mut press: SecondaryInventoryPress<'_, '_, '_>) -> bo
                 .filter(move |r| matches!(r.kind, Match::Single) && item.has_id(&r.item))
                 .map(move |r| (r, on_cursor, None))
         });
-    for (rule, on_cursor, domain) in pair.chain(bindings).chain(singles) {
-        let Some((key, prior)) =
-            saved_data::owned_archive_image(&player.world(), rule.owner, rule.key)
+    for (rule, on_cursor, domain) in pair.chain(bindings).chain(splits).chain(singles) {
+        let world = player.world();
+        let Some((key, prior)) = saved_data::owned_archive_image(&world, rule.owner, rule.key)
         else {
-            return true;
+            return SecondaryInventoryOutcome::Handled;
         };
-        let mut result: Option<Change> = None;
-        // SAFETY: all canonical images and the single result sink live through this pure callback.
-        let decision = unsafe {
-            (rule.callback)(
-                Str::new(player.gameprofile.id.as_bytes()),
+        let (decision, result) = propose(
+            rule.callback,
+            ProposalInput {
+                actor: player.gameprofile.id.as_bytes(),
                 physical_slot,
-                Str::new(&cursor),
-                Str::new(&slot),
+                cursor: &cursor,
+                slot: &slot,
                 on_cursor,
-                prior.is_some(),
-                Str::new(prior.as_deref().unwrap_or_default()),
-                (&raw mut result).cast(),
-                emit,
-            )
-        };
+                archive: prior.as_deref(),
+            },
+        );
         if decision == 0 && result.is_none() {
             continue;
         }
         let Some(change) = result.filter(|c| {
             decision == 2
-                && retained(press.cursor, &c.cursor)
-                && retained(press.clicked, &c.slot)
-                && match (&rule.kind, domain) {
-                    (Match::FreshPair(_), _) => {
-                        newly_bound(press.cursor, &c.cursor) && newly_bound(press.clicked, &c.slot)
-                    }
-                    (Match::Binding(_), Some(domain)) => valid_binding(
-                        (press.cursor, press.clicked),
-                        (&c.cursor, &c.slot),
-                        on_cursor,
-                        domain,
-                    ),
-                    (Match::Single, _) if on_cursor => paid_remainder(press.clicked, &c.slot),
-                    (Match::Single, _) => paid_remainder(press.cursor, &c.cursor),
-                    _ => false,
-                }
                 && prior.as_ref() != Some(&c.archive)
-                && !(press.cursor.are_equal(&c.cursor) && press.clicked.are_equal(&c.slot))
+                && valid_change(rule, domain, (press.cursor, press.clicked), c, on_cursor)
         }) else {
-            return true;
+            return SecondaryInventoryOutcome::Handled;
         };
-        let _committed = player_transactions::settle_secondary_pair(
+        return finish(
+            world,
             player,
             &mut press,
+            rule,
+            on_cursor,
             player_transactions::ArchivePair {
                 key,
                 before: prior,
                 after: change.archive,
                 cursor: change.cursor,
                 slot: change.slot,
+                output: change.output,
             },
         );
-        // A refused comparison consumes this admitted gesture too. Never apply a vanilla fallback.
-        return true;
     }
-    false
+    SecondaryInventoryOutcome::Pass
+}
+
+fn finish(
+    world: Arc<World>,
+    player: &Player,
+    press: &mut SecondaryInventoryPress<'_, '_, '_>,
+    rule: &Rule,
+    on_cursor: bool,
+    pair: player_transactions::ArchivePair,
+) -> SecondaryInventoryOutcome {
+    let callback = if matches!(rule.kind, Match::Single) {
+        OBSERVERS.snapshot().and_then(|observers| {
+            observers
+                .iter()
+                .find(|observer| observer.key == rule.key && observer.owner == rule.owner)
+                .map(|observer| observer.callback)
+        })
+    } else {
+        None
+    };
+    let notification = if let Some(callback) = callback {
+        let (before, after) = if on_cursor {
+            (&*press.cursor, &pair.cursor)
+        } else {
+            (press.clicked, &pair.slot)
+        };
+        let (Some(before), Some(after)) = (saved_stack(before), saved_stack(after)) else {
+            return SecondaryInventoryOutcome::Handled;
+        };
+        Some((callback, before, after))
+    } else {
+        None
+    };
+    let Some(completed) = player_transactions::settle_secondary_pair(&world, player, press, pair)
+    else {
+        return SecondaryInventoryOutcome::Handled;
+    };
+    if notification.is_none() && completed.delivery_equipment_slot.is_none() {
+        return SecondaryInventoryOutcome::Handled;
+    }
+    let key = rule.key;
+    SecondaryInventoryOutcome::Committed(Box::new(move |player| {
+        if let Some(slot) = completed.delivery_equipment_slot {
+            player_transactions::sync_delivered_equipment(player, slot);
+        }
+        if let Some((notify, before, after)) = notification {
+            let actor: &dyn EntityBase = player;
+            // SAFETY: this native effect runs after all source guards; both handles and the
+            // canonical copies live until the synchronous observer returns.
+            unsafe {
+                notify(
+                    ptr::from_ref(world.as_ref()).cast(),
+                    ptr::from_ref(&actor).cast(),
+                    key,
+                    Str::new(&before),
+                    Str::new(&after),
+                );
+            }
+        }
+    }))
 }
 
 #[cfg(test)]
@@ -566,5 +852,68 @@ mod tests {
             &original,
             &ItemStack::new(2, &Item::DIAMOND)
         ));
+    }
+
+    #[test]
+    fn paid_split_keeps_both_remainders_and_only_returns_one_owned_type() {
+        let mut original = ItemStack::new(3, &Item::BARREL);
+        original.set_custom_name("Original endpoint".into());
+        let mut paid = ItemStack::new(2, &Item::PAPER);
+        paid.set_custom_name("Paid permit".into());
+        let remainder = original.copy_with_count(2);
+        let used = paid.copy_with_count(1);
+        let mut joined = original.copy_with_count(1);
+        joined.set_custom_name("Linked endpoint".into());
+        assert!(valid_split(
+            (&original, &paid),
+            (&remainder, &used),
+            true,
+            &joined
+        ));
+        assert!(valid_split(
+            (&paid, &original),
+            (&used, &remainder),
+            false,
+            &joined
+        ));
+        assert!(!valid_split(
+            (&original, &paid),
+            (&remainder, &paid),
+            true,
+            &joined
+        ));
+        assert!(!valid_split(
+            (&original, &paid),
+            (&remainder, ItemStack::EMPTY),
+            true,
+            &joined
+        ));
+        assert!(!valid_split(
+            (&original, &paid),
+            (&joined, &used),
+            true,
+            &joined
+        ));
+        assert!(!valid_split(
+            (&original, &paid),
+            (&remainder, &used),
+            true,
+            &paid.copy_with_count(1)
+        ));
+        assert!(!valid_split(
+            (&original, &paid),
+            (&remainder, &used),
+            true,
+            &joined.copy_with_count(2)
+        ));
+        let mut rewritten = used;
+        rewritten.set_custom_name("Different permit".into());
+        assert!(!valid_split(
+            (&original, &paid),
+            (&remainder, &rewritten),
+            true,
+            &joined
+        ));
+        assert!(spent_one_exact(&paid.copy_with_count(1), ItemStack::EMPTY));
     }
 }

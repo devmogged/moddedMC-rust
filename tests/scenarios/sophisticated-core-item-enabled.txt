@@ -1,0 +1,22 @@
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/sophisticated-core-recipe-conditions/core-common.toml sophisticatedcore-local.toml
+start
+botstart crafter
+await 25 \[bot\] joined as crafter
+cmd gamemode survival crafter
+cmd recipe give crafter sophisticatedstorage:storage_filter_upgrade_from_backpack_filter_upgrade
+await 8 Unknown recipe
+cmd recipe give crafter sophisticatedstorage:backpack_filter_upgrade_from_storage_filter_upgrade
+await 8 Unlocked 1 recipe
+cmd recipe give crafter sophisticatedbackpacks:pickup_upgrade
+await 8 Unknown recipe
+cmd recipe give crafter sophisticatedstorage:filter_upgrade
+await 8 Unknown recipe
+cmd recipe give crafter sophisticatedstorage:storage_link_from_controller
+await 8 Unlocked 1 recipe
+cmd reload
+await 30 Reloading
+cmd recipe give crafter sophisticatedstorage:backpack_pickup_upgrade_from_storage_pickup_upgrade
+await 8 Unknown recipe
+bot quit
+stop

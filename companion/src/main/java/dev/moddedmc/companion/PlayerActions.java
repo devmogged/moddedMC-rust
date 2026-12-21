@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -99,6 +100,7 @@ public final class PlayerActions {
     private static int markerRetry;
     private static int mountTipsUntil;
     private static int scopedScroll;
+    private static final ArrayDeque<Integer> directDetents = new ArrayDeque<>();
     private static boolean scopedAiming, scopedClick;
     private static CameraType savedCamera;
     private static int queriedVehicle;
@@ -599,6 +601,12 @@ public final class PlayerActions {
         return controlTag(scopedMount, scopedMarker);
     }
 
+    static CompoundTag trainCabTag(Minecraft client) {
+        if (client.player == null || client.player.isSpectator()) return null;
+        var tag = scopedTag(client);
+        return tag != null && tag.contains("create:cab_speed") ? tag : null;
+    }
+
     private static Definition scopedUse(Minecraft client) {
         var tag = scopedTag(client);
         return tag == null ? null : mountControls.get(tag.getStringOr("moddedmc:mount_use", ""));
@@ -614,9 +622,11 @@ public final class PlayerActions {
         markerRetry = 0;
         mountTipsUntil = 0;
         scopedScroll = 0;
+        directDetents.clear();
         scopedAiming = false;
         scopedClick = false;
         scopedInput.reset();
+        TrainCabHud.tick(client, null);
     }
 
     private static void tickScoped(Minecraft client) {
@@ -627,7 +637,10 @@ public final class PlayerActions {
             scopedMount = vehicle;
         }
         if (vehicle == null || client.level == null || mountControls.isEmpty()) return;
-        if (controlTag(vehicle, scopedMarker) == null && markerRetry++ % 5 == 0) {
+        if (vehicle instanceof ItemDisplay display && controlTag(vehicle, display) != null) {
+            // An invisible control seat can carry its own scope.
+            scopedMarker = display;
+        } else if (controlTag(vehicle, scopedMarker) == null && markerRetry++ % 5 == 0) {
             scopedMarker = null;
             for (Entity entity : client.level.entitiesForRendering()) {
                 if (entity instanceof ItemDisplay display && controlTag(vehicle, display) != null) {
@@ -636,8 +649,17 @@ public final class PlayerActions {
                 }
             }
         }
-        var use = scopedUse(client);
         var tag = scopedTag(client);
+        TrainCabHud.tick(client, trainCabTag(client));
+        if (alwaysScroll(tag) && !rider.isSpectator()) {
+            // Preserve input order even around the server's minimum and maximum.
+            var step = directDetents.pollFirst();
+            var scroll = step == null ? null : scrollAction(tag, step);
+            if (scroll != null) send(client, scroll, PRESSED);
+            return;
+        }
+        directDetents.clear();
+        var use = scopedUse(client);
         if (use == null || tag == null) {
             scopedAiming = false;
             scopedScroll = 0;
@@ -664,6 +686,10 @@ public final class PlayerActions {
                 send(client, use, phase);
             } else if (phase == RELEASED) scopedAiming = false;
         });
+        sendScroll(client, tag);
+    }
+
+    private static void sendScroll(Minecraft client, CompoundTag tag) {
         // Send at most one detent each tick to respect the server's action limiter.
         int step = Integer.signum(scopedScroll);
         var scroll = scrollAction(tag, step);
@@ -674,13 +700,24 @@ public final class PlayerActions {
     }
 
     public static boolean scrollMounted(double delta) {
-        if (!scopedAiming || !Double.isFinite(delta) || delta == 0) return false;
+        if (!Double.isFinite(delta) || delta == 0) return false;
         var client = Minecraft.getInstance();
         var tag = scopedTag(client);
+        if (alwaysScroll(tag) && !client.player.isSpectator()
+                && client.getConnection() != null && scrollAction(tag, delta) != null) {
+            // One original detent per event, even on a fractional trackpad.
+            if (directDetents.size() < 50) directDetents.addLast(delta > 0 ? 1 : -1);
+            return true;
+        }
+        if (!scopedAiming) return false;
         if (tag == null || !client.options.keyUse.isDown() || client.getConnection() == null
                 || scrollAction(tag, delta) == null) return false;
         scopedScroll = Math.clamp(scopedScroll + (int) Math.clamp(delta, -50, 50), -50, 50);
         return true;
+    }
+
+    private static boolean alwaysScroll(CompoundTag tag) {
+        return tag != null && "always".equals(tag.getStringOr("moddedmc:mount_scroll_mode", ""));
     }
 
     private static Definition scrollAction(CompoundTag tag, double step) {

@@ -315,7 +315,20 @@ fn deposit(
             let mut reused = cached.is_some();
             let mut next = cached.or_else(|| load_offer(world, position, &stack));
             while let Some((container, mut inventory)) = next {
-                if !eligible(&inventory, item, &offered, route) {
+                let known = eligible(&inventory, item, &offered, route);
+                let projected_stock = !known
+                    && matches!(route, Route::ExactStock | Route::ItemStock)
+                    && crate::compression::has_mode(inventory.entity_data())
+                    && crate::compression::has_projected_stock(
+                        world,
+                        &inventory,
+                        crate::stack_upgrades::base_limit(
+                            container.storage,
+                            inventory.entity_data(),
+                        ),
+                        &stack,
+                    );
+                if !known && !projected_stock {
                     if route != Route::ItemMemory {
                         pending.push((position, (container, inventory)));
                     }
@@ -326,9 +339,15 @@ fn deposit(
                     next = load_offer(world, position, &stack);
                     continue;
                 }
-                let Some((target, replacement, stored)) =
-                    plan(&container, &mut inventory, stacks, &stack, &offered, route)
-                else {
+                let Some((target, replacement, stored)) = plan(
+                    world,
+                    &container,
+                    &mut inventory,
+                    stacks,
+                    &stack,
+                    &offered,
+                    route,
+                ) else {
                     if route != Route::ItemMemory {
                         pending.push((position, (container, inventory)));
                     }
@@ -353,15 +372,26 @@ fn deposit(
                     inventory,
                     target,
                     |inventory| {
-                        container.commit_with(inventory, |participants| {
-                            tx.compare_player(
+                        if let Some(bank) = container.shared_bank() {
+                            bank.commit_controller_deposit(
                                 world,
                                 player,
+                                &container,
+                                inventory,
                                 std::slice::from_ref(&edit),
-                                participants,
-                                None,
                             )
-                        })
+                            .unwrap_or(false)
+                        } else {
+                            container.commit_with(inventory, |participants| {
+                                tx.compare_player(
+                                    world,
+                                    player,
+                                    std::slice::from_ref(&edit),
+                                    participants,
+                                    None,
+                                )
+                            })
+                        }
                     },
                 )? {
                     return None;
@@ -387,12 +417,15 @@ fn load_offer(
     stack: &[u8],
 ) -> Option<(Container, crate::inventory::Inventory)> {
     let container = Container::load(world, position)?;
-    if crate::compression::blocks_fallback(&container.snapshot.nbt)
-        || !shulkers::accepts(container.storage, stack)
-    {
+    if !shulkers::accepts(container.storage, stack) {
         return None;
     }
     let inventory = container.inventory()?;
+    if crate::compression::has_mode(inventory.entity_data())
+        && !crate::compression::admits_view(&container, &inventory)
+    {
+        return None;
+    }
     filters::allows(&inventory, stack, Transfer::Input).then_some((container, inventory))
 }
 
@@ -413,6 +446,7 @@ fn eligible(
 }
 
 fn plan(
+    world: World<'_>,
     container: &Container,
     inventory: &mut crate::inventory::Inventory,
     stacks: ItemStacks,
@@ -422,8 +456,18 @@ fn plan(
 ) -> Option<(usize, Vec<u8>, bool)> {
     let info = stacks.info(stack)?;
     let base_limit = crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
+    let compressed = crate::compression::has_mode(inventory.entity_data());
+    if compressed
+        && let Some((slot, remainder)) =
+            crate::compression::quote_controller_offer(world, inventory, base_limit, stack)
+    {
+        return Some((slot, remainder, true));
+    }
     let limit = stack_limit(base_limit, stack, info.max_count);
     let (target, remaining, stored) = (0..container.slots()).find_map(|target| {
+        if compressed && crate::compression::protected(inventory.entity_data(), target) {
+            return None;
+        }
         let existing_only = match route {
             Route::ExactStock => true,
             Route::ItemStock => false,

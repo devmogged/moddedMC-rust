@@ -498,6 +498,8 @@ pub struct StateAssets {
     pub multipart: bool,
     pub beacon_color: Option<u32>,
     pub glass_render: Option<GlassRender>,
+    /// Optional exact-state, client-only player movement geometry in bitwise box coordinates.
+    pub(crate) player_collision: Option<Box<[[u64; 6]]>>,
 }
 
 impl std::hash::Hash for StateAssets {
@@ -521,6 +523,7 @@ impl std::hash::Hash for StateAssets {
             multipart,
             beacon_color,
             glass_render,
+            player_collision,
         } = self;
         model.hash(state);
         rotating_model.hash(state);
@@ -540,6 +543,10 @@ impl std::hash::Hash for StateAssets {
         multipart.hash(state);
         beacon_color.hash(state);
         glass_render.hash(state);
+        if let Some(boxes) = player_collision {
+            "player_collision".hash(state);
+            boxes.hash(state);
+        }
     }
 }
 
@@ -2832,33 +2839,40 @@ const MAX_SHAPE_BOXES: usize = 32;
 struct ShapeKey {
     outline: Vec<[u64; 6]>,
     collision: Vec<[u64; 6]>,
+    player_collision: Option<Vec<[u64; 6]>>,
+}
+
+pub fn shape_box_bits(b: pumpkin_util::math::boundingbox::BoundingBox) -> [u64; 6] {
+    [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map(f64::to_bits)
 }
 
 impl ShapeKey {
-    fn read(&mut self, state: &BlockState) -> bool {
-        let bits = |b: pumpkin_util::math::boundingbox::BoundingBox| {
-            [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map(f64::to_bits)
-        };
+    fn read(&mut self, state: &BlockState, player_collision: Option<&[[u64; 6]]>) -> bool {
         self.outline.clear();
         self.collision.clear();
+        self.player_collision = player_collision.map(<[_]>::to_vec);
         self.outline.extend(
             state
                 .get_block_selection_shapes()
                 .take(MAX_SHAPE_BOXES + 1)
-                .map(bits),
+                .map(shape_box_bits),
         );
         self.collision.extend(
             state
                 .get_block_collision_shapes()
                 .take(MAX_SHAPE_BOXES + 1)
-                .map(bits),
+                .map(shape_box_bits),
         );
-        self.outline.len() <= MAX_SHAPE_BOXES && self.collision.len() <= MAX_SHAPE_BOXES
+        self.outline.len() <= MAX_SHAPE_BOXES
+            && self.collision.len() <= MAX_SHAPE_BOXES
+            && player_collision.is_none_or(|shape| shape.len() <= MAX_SHAPE_BOXES)
     }
 
     fn is_full_cube(&self) -> bool {
         let full = FULL_CARRIER_BOX.map(f64::to_bits);
-        self.outline.as_slice() == [full] && self.collision.as_slice() == [full]
+        self.outline.as_slice() == [full]
+            && self.collision.as_slice() == [full]
+            && self.player_collision.is_none()
     }
 
     fn catalog_index(
@@ -2886,15 +2900,57 @@ impl ShapeKey {
         };
         let outline = boxes(&self.outline);
         let collision = boxes(&self.collision);
+        let player_collision = self.player_collision.as_deref().map(boxes);
         outline
             .iter()
             .chain(&collision)
+            .chain(player_collision.iter().flatten())
             .all(|b| {
                 b.iter().all(|c| c.is_finite() && (-1.0..=2.0).contains(c))
                     && (0..3).all(|i| b[i] < b[i + 3])
             })
-            .then(|| json!({ "outline": outline, "collision": collision }))
+            .then(|| {
+                let mut definition = json!({ "outline": outline, "collision": collision });
+                if let Some(player_collision) = player_collision {
+                    definition["player_collision"] = json!(player_collision);
+                }
+                definition
+            })
     }
+}
+
+#[test]
+fn logical_shape_catalog_keeps_player_collision_separate_from_default_shapes() {
+    let full = FULL_CARRIER_BOX.map(f64::to_bits);
+    let seat = [0.0f64, 0.0, 0.0, 1.0, 3.0 / 16.0, 1.0].map(f64::to_bits);
+    let base = ShapeKey {
+        outline: vec![full],
+        collision: vec![full],
+        player_collision: None,
+    };
+    let mut thinner = base.clone();
+    thinner.player_collision = Some(vec![seat]);
+    let mut pass_through = base.clone();
+    pass_through.player_collision = Some(Vec::new());
+    let mut indices = HashMap::new();
+    let mut definitions = Vec::new();
+    assert_eq!(base.catalog_index(&mut indices, &mut definitions), Some(0));
+    assert_eq!(
+        thinner.catalog_index(&mut indices, &mut definitions),
+        Some(1)
+    );
+    assert_eq!(
+        pass_through.catalog_index(&mut indices, &mut definitions),
+        Some(2)
+    );
+    assert_eq!(base.catalog_index(&mut indices, &mut definitions), Some(0));
+    assert!(definitions[0].get("player_collision").is_none());
+    assert_eq!(definitions[1]["collision"], definitions[0]["collision"]);
+    assert_eq!(definitions[1]["outline"], definitions[0]["outline"]);
+    assert_eq!(definitions[1]["player_collision"][0][4], json!(3.0 / 16.0));
+    assert_eq!(definitions[2]["player_collision"], json!([]));
+    assert!(base.is_full_cube());
+    assert!(!thinner.is_full_cube());
 }
 
 #[derive(Debug, PartialEq, serde::Serialize)]
@@ -5447,7 +5503,13 @@ impl Pack {
                 // Comparator output uses daylight detectors as wire carriers. Their stock
                 // six-sixteenths height is not the native block's selection or collision shape.
                 let comparator_carrier = entry.carrier.to_block() == &Block::DAYLIGHT_DETECTOR;
-                if !full_cube && !non_cube && !door && !assets.multipart && !comparator_carrier {
+                if !full_cube
+                    && !non_cube
+                    && !door
+                    && !assets.multipart
+                    && !comparator_carrier
+                    && assets.player_collision.is_none()
+                {
                     continue;
                 }
                 if !assets.multipart && pumpkin_data::content::fluid_at_state(state.id).is_some() {
@@ -5457,7 +5519,7 @@ impl Pack {
                 if full_cube {
                     shapes.record_full_cube(&entry);
                 }
-                if !shape_key.read(state)
+                if !shape_key.read(state, assets.player_collision.as_deref())
                     || (!comparator_carrier && !non_cube && shape_key.is_full_cube())
                 {
                     continue;
@@ -5491,6 +5553,14 @@ impl Pack {
             )?;
         }
         self.write_carrier_shapes(shapes)?;
+        self.write_carrier_overlays(dark_carriers, liquids)
+    }
+
+    fn write_carrier_overlays(
+        &mut self,
+        dark_carriers: BTreeSet<u16>,
+        mut liquids: Vec<u16>,
+    ) -> io::Result<()> {
         if !dark_carriers.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/dark_carriers.json",

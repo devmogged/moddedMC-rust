@@ -49,13 +49,16 @@ mod dinosaur_chops;
 mod discovery;
 mod discs;
 mod diving_helmet;
+mod drain;
 mod drowned_diving_gear;
+mod extinction_spear;
 mod face_decor;
 mod ferrouslime;
 mod forlorn_light;
 mod forlorn_spawns;
 mod formations;
 mod forsaken;
+mod frostmint_spear;
 mod galena;
 mod gammaroach;
 mod gloomoth_light;
@@ -89,8 +92,10 @@ mod plants;
 mod primordial_flora;
 mod primordial_materials;
 mod primordial_plants;
+mod quarry;
 mod radiation;
 mod raycat;
+mod raygun;
 mod release_book;
 mod release_diets;
 mod release_entities;
@@ -109,6 +114,7 @@ mod release_triggers;
 mod relicheirus;
 mod sea_pig;
 mod sea_staff;
+mod spears;
 mod spire;
 mod static_materials;
 mod submarine;
@@ -193,7 +199,10 @@ impl Mod for AlexsCaves {
         mob_catalog::require(content)?;
         canopy_foragers::require(content)?;
         volcanic_core::require(content)?;
+        drain::require(content)?;
         sea_staff::require(content)?;
+        raygun::require(content)?;
+        quarry::require(content)?;
         sugar_staff::require(content)?;
         magic_conch::require(content)?;
         moddedmc_api::effects::require()?.require_mob_sound_profile()?;
@@ -291,6 +300,7 @@ impl Mod for AlexsCaves {
         cave_foods::register(registry)?;
         cave_gear::register(registry)?;
         sea_staff::register(registry)?;
+        raygun::register(registry)?;
         cave_fluids::register(registry)?;
         primordial_materials::register(registry)?;
         sweets::register(registry)?;
@@ -306,6 +316,7 @@ impl Mod for AlexsCaves {
         discovery::register(items, registry)?;
         cave_signs::register(content, physics, registry)?;
         cave_devices::register(content, physics, light, registry)?;
+        drain::register(registry)?;
         abyssal_altar::register(registry)?;
         workstations::register(registry)?;
         nuclear_furnace::register(content, registry)?;
@@ -392,18 +403,23 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     diving_helmet::tick(world);
     submarine_assembly::on_changes(world, events);
     licowitch::crucible::tick(world, events);
+    quarry::track_sites(world, events);
 }
 
 fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
     discovery::spelunkery::use_block(args)
         .or_else(|| paintings::carve(args))
         .or_else(|| abyssal_altar::use_block(args))
+        .or_else(|| licowitch::crucible::use_block(args))
         .or_else(|| nuclear_furnace::use_block(args))
         .or_else(|| barrels::use_block(args))
         .unwrap_or_else(|| magnet::use_block(args))
 }
 
 fn use_item(args: &mut interaction::UseItem<'_>) -> interaction::UseResult {
+    if args.item == quarry::SMASHER {
+        return quarry::use_item(args);
+    }
     match submarine::use_item(args) {
         interaction::UseResult::Pass => discovery::use_item(args),
         handled => handled,

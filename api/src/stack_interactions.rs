@@ -189,6 +189,62 @@ unsafe extern "C" fn proposal<T: ArchiveInteraction>(
     })
 }
 
+/// Exact registered participant of a successfully committed native archive gesture.
+pub struct ArchiveCommitted<'a> {
+    pub world: World<'a>,
+    pub player: Entity<'a>,
+    pub archive: crate::saved_data::Key,
+    pub registered_before: &'a [u8],
+    pub registered_after: &'a [u8],
+}
+
+pub trait ArchiveCommitObserver {
+    /// Runs after the source player's save, cursor and screen guards have been released.
+    fn committed(event: ArchiveCommitted<'_>);
+}
+
+pub fn archive_commit_available() -> bool {
+    // SAFETY: this requests the full V5 prefix, without reinterpreting older tables.
+    unsafe { require_interface::<abi::StackInteractionsV5>(abi::STACK_INTERACTIONS, 5) }.is_ok()
+}
+
+/// Observe committed ordinary single-item archive presses on this registrar's own archive.
+/// Explicit pair enrollment or binding does not emit this event.
+/// An observer never runs for an old, rejected or uncommitted action.
+pub fn on_archive_committed<T: ArchiveCommitObserver>(
+    reg: &mut Registry<'_>,
+    key: crate::saved_data::Key,
+) -> Result<(), RegistrationError> {
+    // SAFETY: the V5 table is exact and every callback has static lifetime.
+    let table: &abi::StackInteractionsV5 = unsafe { require_interface(abi::STACK_INTERACTIONS, 5) }
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    RegistrationError::from_code(unsafe {
+        (table.on_archive_committed)(reg.reg, key.0, archive_committed::<T>)
+    })
+}
+
+unsafe extern "C" fn archive_committed<T: ArchiveCommitObserver>(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    key: u64,
+    before: abi::Str,
+    after: abi::Str,
+) {
+    guard("inventory archive commit observation", (), || {
+        if let (Some(world), Some(player)) = (World::borrowed(world), Entity::borrowed(player)) {
+            // SAFETY: the world, actor and canonical stack slices are borrowed for this callback.
+            let (registered_before, registered_after) = unsafe { (before.bytes(), after.bytes()) };
+            T::committed(ArchiveCommitted {
+                world,
+                player,
+                archive: crate::saved_data::Key(key),
+                registered_before,
+                registered_after,
+            });
+        }
+    });
+}
+
 /// Optional V4: an owned archive and singleton carrier can bind an explicitly granted peer.
 pub fn archive_binding_available() -> bool {
     // SAFETY: the V4 negotiation checks the complete appended table.
@@ -256,5 +312,113 @@ pub fn register_fresh_pair<T: ArchiveInteraction>(
     // SAFETY: registration owns the handle and the pure callback has process lifetime.
     RegistrationError::from_code(unsafe {
         (table.register_fresh_pair)(reg.reg, s(cursor), s(slot), key.0, proposal::<T>)
+    })
+}
+
+pub enum SplitArchiveDecision {
+    /// Continue to the existing secondary interaction rules.
+    Pass,
+    /// Stop this press without changing any participant or delivering an item.
+    Refuse,
+    /// Pay one unit from each input and deliver a singleton of the registered item.
+    /// Both remainders keep their original components. The owned output may update
+    /// its components to reflect the new archive membership. The Host places it
+    /// using the inventory after both debits, with one ordinary drop on overflow.
+    Commit {
+        cursor: Vec<u8>,
+        slot: Vec<u8>,
+        archive: Vec<u8>,
+        output: Vec<u8>,
+    },
+}
+
+pub trait SplitArchiveInteraction {
+    /// Pure proposal for an exact paid item and an owned input stack of two or more.
+    fn secondary(press: ArchivePress<'_>) -> SplitArchiveDecision;
+}
+
+pub fn archive_split_available() -> bool {
+    // SAFETY: request the complete optional V6 prefix.
+    unsafe { require_interface::<abi::StackInteractionsV6>(abi::STACK_INTERACTIONS, 6) }.is_ok()
+}
+
+/// Split one owned stack unit into an archive-bound singleton, spending one exact peer item.
+/// A different item, a singleton input, or an older Host uses the preceding rules.
+pub fn register_archive_split<T: SplitArchiveInteraction>(
+    reg: &mut Registry<'_>,
+    owned_item: &str,
+    exact_paid_item: &str,
+    key: crate::saved_data::Key,
+) -> Result<(), RegistrationError> {
+    // SAFETY: the V6 table is complete and the callback has process lifetime.
+    let table: &abi::StackInteractionsV6 = unsafe { require_interface(abi::STACK_INTERACTIONS, 6) }
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    RegistrationError::from_code(unsafe {
+        (table.register_archive_split)(
+            reg.reg,
+            s(owned_item),
+            s(exact_paid_item),
+            key.0,
+            split_proposal::<T>,
+        )
+    })
+}
+
+unsafe extern "C" fn split_proposal<T: SplitArchiveInteraction>(
+    player: abi::Str,
+    physical_slot: u32,
+    cursor: abi::Str,
+    slot: abi::Str,
+    registered_on_cursor: bool,
+    present: bool,
+    archive: abi::Str,
+    ctx: *mut std::ffi::c_void,
+    emit: abi::InventoryArchiveSplitEmitFn,
+) -> u8 {
+    guard("inventory archive split secondary click", 1, || {
+        // SAFETY: the Host borrows all slices and the sink only for this call.
+        let (player, cursor, slot, archive) = unsafe {
+            (
+                player.bytes(),
+                cursor.bytes(),
+                slot.bytes(),
+                archive.bytes(),
+            )
+        };
+        let Ok(player) = player.try_into() else {
+            return 1;
+        };
+        match T::secondary(ArchivePress {
+            player,
+            physical_slot,
+            cursor,
+            slot,
+            registered_on_cursor,
+            archive: present.then_some(archive),
+        }) {
+            SplitArchiveDecision::Pass => 0,
+            SplitArchiveDecision::Refuse => 1,
+            SplitArchiveDecision::Commit {
+                cursor,
+                slot,
+                archive,
+                output,
+            } => {
+                // SAFETY: the sink copies all four images while they are live.
+                if unsafe {
+                    emit(
+                        ctx,
+                        abi::Str::new(&cursor),
+                        abi::Str::new(&slot),
+                        abi::Str::new(&archive),
+                        abi::Str::new(&output),
+                    )
+                } {
+                    2
+                } else {
+                    1
+                }
+            }
+        }
     })
 }
