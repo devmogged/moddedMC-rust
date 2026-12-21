@@ -195,7 +195,12 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     api.named
         .register_physical::<HullFactory>(registry, ID, WIDTH, HEIGHT)?;
     let interact = interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    interact.on_use_actor(registry, maintain)?;
+    interact.on_use_actor(registry, |use_actor| {
+        match crate::nuclear_bomb::defuse(use_actor) {
+            UseResult::Pass => maintain(use_actor),
+            handled => handled,
+        }
+    })?;
     crate::submarine_visual::register(registry)?;
     for (id, label, key, phases) in [
         (

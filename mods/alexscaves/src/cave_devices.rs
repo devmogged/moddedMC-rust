@@ -670,12 +670,13 @@ pub(crate) fn register(
             if emission != 0 {
                 light.set_emission(registry, &selector, emission)?;
             }
-            if matches!(device.path, "drain" | "nuclear_furnace_component") {
-                let piston = if device.path == "drain" {
-                    PistonReaction::Ignore
-                } else {
-                    PistonReaction::Block
-                };
+            let piston = match device.path {
+                "drain" => Some(PistonReaction::Ignore),
+                "nuclear_furnace_component" => Some(PistonReaction::Block),
+                "nuclear_bomb" => Some(PistonReaction::Destroy),
+                _ => None,
+            };
+            if let Some(piston) = piston {
                 physics.set_state_predicates(
                     registry,
                     &selector,

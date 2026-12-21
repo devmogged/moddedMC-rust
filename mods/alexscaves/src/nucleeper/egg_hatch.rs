@@ -57,7 +57,12 @@ fn has_ticket(world: World<'_>, uuid: [u8; 16], origin: Pos, radius: u8) -> bool
 fn sections(radius: u8) -> &'static [[i32; 3]] {
     static SINGLE: OnceLock<Vec<[i32; 3]>> = OnceLock::new();
     static CHARGED: OnceLock<Vec<[i32; 3]>> = OnceLock::new();
-    let storage = if radius == 1 { &SINGLE } else { &CHARGED };
+    static BOMB: OnceLock<Vec<[i32; 3]>> = OnceLock::new();
+    let storage = match radius {
+        1 => &SINGLE,
+        2 => &CHARGED,
+        _ => &BOMB,
+    };
     storage.get_or_init(|| {
         let r = i32::from(radius);
         let mut sections = Vec::new();
@@ -76,7 +81,7 @@ fn sections(radius: u8) -> &'static [[i32; 3]] {
     })
 }
 
-pub(super) fn done(size: f32, cursor: u8) -> bool {
+pub(super) fn done(size: f32, cursor: u16) -> bool {
     usize::from(cursor) >= sections(size.ceil() as u8).len()
 }
 
@@ -106,8 +111,8 @@ pub(super) fn tick(
     uuid: [u8; 16],
     origin: Pos,
     size: f32,
-    elapsed: u8,
-    cursor: &mut u8,
+    elapsed: u16,
+    cursor: &mut u16,
 ) {
     let radius = size.ceil() as u8;
     if done(size, *cursor) {
@@ -182,6 +187,9 @@ mod tests {
         assert_eq!(sections(2).first(), Some(&[0, 0, 0]));
         assert_eq!(sections(1).len(), 27);
         assert_eq!(sections(2).len(), 125);
+        assert_eq!(sections(3).len(), 343);
+        assert_eq!(sections(3).first(), Some(&[0, 0, 0]));
+        assert!(done(3., 343));
         assert!(done(1., 27));
         assert!(!done(1.75, 27));
     }
@@ -220,5 +228,21 @@ mod tests {
             },
             1.
         ));
+    }
+
+    #[test]
+    fn size_three_reaches_the_bomb_test_egg_outside_the_charged_profile() {
+        let origin = Pos {
+            x: 1086,
+            y: 150,
+            z: 1030,
+        };
+        let egg = Pos {
+            x: 1117,
+            y: 150,
+            z: 1030,
+        };
+        assert!(reaches(origin, egg, 3.));
+        assert!(!reaches(origin, egg, 1.75));
     }
 }
