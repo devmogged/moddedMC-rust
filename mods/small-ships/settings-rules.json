@@ -1,0 +1,33 @@
+{
+  "owner": "com/talhanation/smallships/config/SmallShipsConfig$Server",
+  "startup_reader": "toml",
+  "startup_scalars": {
+    "shipGeneralSailCooldown": {"path": ["Ship", "General", "shipGeneralSailCooldown"], "rule": ["i32", 0, 1000]},
+    "shipGeneralCollisionKnockBack": {"path": ["Ship", "General", "shipGeneralCollisionKnockBack"], "rule": ["bool"]},
+    "shipGeneralDoItemDrop": {"path": ["Ship", "General", "shipGeneralDoItemDrop"], "rule": ["bool"]},
+    "shipGeneralPaddlingModifier": {"path": ["Ship", "General", "Modifier", "shipGeneralPaddlingModifier"], "rule": ["f64", -500.0, 500.0]},
+    "shipGeneralContainerModifier": {"path": ["Ship", "General", "Modifier", "shipGeneralContainerModifier"], "rule": ["f64", -500.0, 500.0]},
+    "shipGeneralBiomeModifier": {"path": ["Ship", "General", "Modifier", "shipGeneralBiomeModifier"], "rule": ["f64", 0.0, 500.0]},
+    "shipGeneralDespawnTimeSunken": {"path": ["Ship", "General", "Modifier", "shipGeneralDespawnTimeSunken"], "rule": ["f64", 0.0, 600.0]},
+    "waterAnimalFleeRadius": {"path": ["Ship", "General", "Fleeing Water Animals", "waterAnimalFleeRadius"], "rule": ["f64", 0.0, 100.0]},
+    "waterAnimalFleeSpeed": {"path": ["Ship", "General", "Fleeing Water Animals", "waterAnimalFleeSpeed"], "rule": ["f64", 0.0, 100.0]},
+    "waterAnimalFleeDistance": {"path": ["Ship", "General", "Fleeing Water Animals", "waterAnimalFleeDistance"], "rule": ["f64", 0.0, 100.0]},
+    "shipUpgradeEnable": {"path": ["Ship", "General", "Upgrades", "shipUpgradeEnable"], "rule": ["bool"]},
+    "shipUpgradeCostModifier": {"path": ["Ship", "General", "Upgrades", "shipUpgradeCostModifier"], "rule": ["f64", 1.0, 1000.0]},
+    "shipUpgradeTimeModifier": {"path": ["Ship", "General", "Upgrades", "shipUpgradeTimeModifier"], "rule": ["f64", 0.0, 1000.0]},
+    "shipUpgradeRefundModifier": {"path": ["Ship", "General", "Upgrades", "shipUpgradeRefundModifier"], "rule": ["f64", 0.0, 100.0]},
+    "shipUpgradeIronScantlingsHealth": {"path": ["Ship", "General", "Upgrades", "shipUpgradeIronScantlingsHealth"], "rule": ["f64", 0.0, 1453.0]},
+    "shipUpgradeCottonSailsSpeed": {"path": ["Ship", "General", "Upgrades", "shipUpgradeCottonSailsSpeed"], "rule": ["f64", 0.0, 1453.0]},
+    "shipUpgradeCopperPlatingRotation": {"path": ["Ship", "General", "Upgrades", "shipUpgradeCopperPlatingRotation"], "rule": ["f64", 0.0, 1453.0]},
+    "windEnable": {"path": ["Ship", "Wind", "windEnable"], "rule": ["bool"]},
+    "windMaxSpeedInfluence": {"path": ["Ship", "Wind", "windMaxSpeedInfluence"], "rule": ["f64", 0.0, 1.0]},
+    "windChangeIntervalMin": {"path": ["Ship", "Wind", "windChangeIntervalMin"], "rule": ["i32"]},
+    "windChangeIntervalMax": {"path": ["Ship", "Wind", "windChangeIntervalMax"], "rule": ["i32"]},
+    "windTransitionTime": {"path": ["Ship", "Wind", "windTransitionTime"], "rule": ["i32"]},
+    "windRainMinStrength": {"path": ["Ship", "Wind", "windRainMinStrength"], "rule": ["f64", 0.0, 1.0]},
+    "windStormMinStrength": {"path": ["Ship", "Wind", "windStormMinStrength"], "rule": ["f64", 0.0, 1.0]},
+    "sailDamageEnable": {"path": ["Ship", "SailDamage", "sailDamageEnable"], "rule": ["bool"]},
+    "vanillaBoatSlowdownEnable": {"path": ["Ship", "VanillaBoats", "vanillaBoatSlowdownEnable"], "rule": ["bool"]},
+    "vanillaBoatSpeedFactor": {"path": ["Ship", "VanillaBoats", "vanillaBoatSpeedFactor"], "rule": ["f64", 0.05, 1.0]}
+  }
+}

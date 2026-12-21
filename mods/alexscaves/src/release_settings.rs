@@ -14,6 +14,18 @@ pub(crate) const CANDY_TABLET_LOOT_CHANCE: StartupScalar<f64> = StartupScalar {
     default: 0.9,
     bounds: Some((0.0, 1.0)),
 };
+pub(crate) const CAVE_MAP_SEARCH_ATTEMPTS: StartupScalar<i32> = StartupScalar {
+    section: &["item-behavior"],
+    key: "cave_map_search_attempts",
+    default: 128000,
+    bounds: Some((64, 2147483647)),
+};
+pub(crate) const CAVE_MAP_SEARCH_WIDTH: StartupScalar<i32> = StartupScalar {
+    section: &["item-behavior"],
+    key: "cave_map_search_width",
+    default: 64,
+    bounds: Some((4, 256)),
+};
 pub(crate) const DROWNED_DIVING_GEAR_SPAWN_CHANCE: f64 = 0.2;
 pub(crate) const DROWNED_DIVING_GEAR_SPAWN_CHANCE_MIN: f64 = 0.0;
 pub(crate) const DROWNED_DIVING_GEAR_SPAWN_CHANCE_MAX: f64 = 1.0;

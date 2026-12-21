@@ -10,6 +10,13 @@
         "layouts-rules.json": "8a4f7ebb7177fd3f5c4b21cbfd61b4cc8d94d92c2c235a7e5cffa73e24fd6a5b"
       },
       "sha256": "847348257973fb24d148690956454b57667112bcb941c2eb7c4cdc34aebf3ec9"
+    },
+    "settings": {
+      "path": "src/release_settings.rs",
+      "rules": {
+        "settings-rules.json": "5ff3e0bb0486d36167f0fec2da0c20a31ed7cf2d89b646fc89a984a1b6a802fb"
+      },
+      "sha256": "1ba59c49863d2387bcf43e0c5e78cae464908921ac575cdc76213588a18b1e8a"
     }
   },
   "package": "small-ships",

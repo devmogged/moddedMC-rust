@@ -16,6 +16,7 @@ mod npc_helm;
 mod placement;
 mod release_layouts;
 mod release_repair;
+mod release_settings;
 mod rider_actions;
 mod seats;
 mod shields;

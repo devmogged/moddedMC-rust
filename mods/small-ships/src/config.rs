@@ -1,3 +1,4 @@
+use crate::release_settings as release;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, LazyLock, RwLock};
 
@@ -115,17 +116,17 @@ impl Default for Config {
                 .rotation_attribute
         };
         Self {
-            wind_enable: true,
-            wind_change_interval_min: 120,
-            wind_change_interval_max: 600,
-            wind_transition_time: 45,
-            wind_rain_min_strength: 0.4,
-            wind_storm_min_strength: 0.7,
-            wind_max_speed_influence: 0.33,
-            ship_general_paddling_modifier: 35.,
-            ship_general_do_item_drop: true,
+            wind_enable: release::WIND_ENABLE.default,
+            wind_change_interval_min: release::WIND_CHANGE_INTERVAL_MIN.default as u32,
+            wind_change_interval_max: release::WIND_CHANGE_INTERVAL_MAX.default as u32,
+            wind_transition_time: release::WIND_TRANSITION_TIME.default as u32,
+            wind_rain_min_strength: release::WIND_RAIN_MIN_STRENGTH.default,
+            wind_storm_min_strength: release::WIND_STORM_MIN_STRENGTH.default,
+            wind_max_speed_influence: release::WIND_MAX_SPEED_INFLUENCE.default,
+            ship_general_paddling_modifier: release::SHIP_GENERAL_PADDLING_MODIFIER.default,
+            ship_general_do_item_drop: release::SHIP_GENERAL_DO_ITEM_DROP.default,
             ship_general_collision_damage: 7.5,
-            ship_general_collision_knock_back: true,
+            ship_general_collision_knock_back: release::SHIP_GENERAL_COLLISION_KNOCK_BACK.default,
             mount_black_list: [
                 "minecraft:ender_dragon",
                 "minecraft:wither",
@@ -139,8 +140,8 @@ impl Default for Config {
             .collect(),
             driver_entities: vec!["recruits:captain".into()],
             dockyard_buildable_ships: Vec::new(),
-            vanilla_boat_slowdown_enable: true,
-            vanilla_boat_speed_factor: 0.25,
+            vanilla_boat_slowdown_enable: release::VANILLA_BOAT_SLOWDOWN_ENABLE.default,
+            vanilla_boat_speed_factor: release::VANILLA_BOAT_SPEED_FACTOR.default,
             ship_container_cog_container_size: 108,
             ship_container_brigg_container_size: 162,
             ship_container_galley_container_size: 54,
@@ -148,29 +149,31 @@ impl Default for Config {
             ship_container_drakkar_container_size: 54,
             ship_container_caravel_container_size: 81,
             ship_container_galleon_container_size: 216,
-            ship_general_sail_cooldown: 30,
+            ship_general_sail_cooldown: release::SHIP_GENERAL_SAIL_COOLDOWN.default as u16,
             ship_general_cannon_damage: 25.,
             ship_general_cannon_destruction: 1.,
-            ship_general_despawn_time_sunken: 15.,
+            ship_general_despawn_time_sunken: release::SHIP_GENERAL_DESPAWN_TIME_SUNKEN.default,
             // SmallShipsConfig.java:322-327.
-            water_animal_flee_radius: 15.,
-            water_animal_flee_speed: 1.5,
-            water_animal_flee_distance: 10.,
-            sail_damage_enable: true,
-            ship_general_biome_modifier: 20.,
-            ship_general_container_modifier: 10.,
+            water_animal_flee_radius: release::WATER_ANIMAL_FLEE_RADIUS.default,
+            water_animal_flee_speed: release::WATER_ANIMAL_FLEE_SPEED.default,
+            water_animal_flee_distance: release::WATER_ANIMAL_FLEE_DISTANCE.default,
+            sail_damage_enable: release::SAIL_DAMAGE_ENABLE.default,
+            ship_general_biome_modifier: release::SHIP_GENERAL_BIOME_MODIFIER.default,
+            ship_general_container_modifier: release::SHIP_GENERAL_CONTAINER_MODIFIER.default,
             ship_general_cannon_modifier: 2.5,
             ship_general_shield_damage_reduction: 3.,
             // SmallShipsConfig.java:339-340.
-            ship_upgrade_cost_modifier: 100.,
+            ship_upgrade_cost_modifier: release::SHIP_UPGRADE_COST_MODIFIER.default,
             // SmallShipsConfig.java:343-344.
-            ship_upgrade_time_modifier: 100.,
+            ship_upgrade_time_modifier: release::SHIP_UPGRADE_TIME_MODIFIER.default,
             // SmallShipsConfig.java:347-348.
-            ship_upgrade_refund_modifier: 30.,
-            ship_upgrade_enable: true,
-            ship_upgrade_iron_scantlings_health: 100.,
-            ship_upgrade_cotton_sails_speed: 10.,
-            ship_upgrade_copper_plating_rotation: 20.,
+            ship_upgrade_refund_modifier: release::SHIP_UPGRADE_REFUND_MODIFIER.default,
+            ship_upgrade_enable: release::SHIP_UPGRADE_ENABLE.default,
+            ship_upgrade_iron_scantlings_health: release::SHIP_UPGRADE_IRON_SCANTLINGS_HEALTH
+                .default,
+            ship_upgrade_cotton_sails_speed: release::SHIP_UPGRADE_COTTON_SAILS_SPEED.default,
+            ship_upgrade_copper_plating_rotation: release::SHIP_UPGRADE_COPPER_PLATING_ROTATION
+                .default,
             ship_attribute_cog_max_health: crate::ship::profile(0).expect("built-in hull").health,
             ship_attribute_cog_max_reverse_speed: 0.1,
             ship_attribute_brigg_max_health: crate::ship::profile(1).expect("built-in hull").health,
@@ -243,30 +246,36 @@ impl Config {
             && self.wind_change_interval_min <= self.wind_change_interval_max
             && self.wind_change_interval_max <= i32::MAX as u32 / 20
             && self.wind_transition_time <= i32::MAX as u32 / 20
-            && (0. ..=1.).contains(&self.wind_rain_min_strength)
-            && (0. ..=1.).contains(&self.wind_storm_min_strength)
-            && (0. ..=1.).contains(&self.wind_max_speed_influence)
-            && (-500. ..=500.).contains(&self.ship_general_paddling_modifier)
+            && release::WIND_RAIN_MIN_STRENGTH.accepts(self.wind_rain_min_strength)
+            && release::WIND_STORM_MIN_STRENGTH.accepts(self.wind_storm_min_strength)
+            && release::WIND_MAX_SPEED_INFLUENCE.accepts(self.wind_max_speed_influence)
+            && release::SHIP_GENERAL_PADDLING_MODIFIER.accepts(self.ship_general_paddling_modifier)
             && (0. ..=100.).contains(&self.ship_general_collision_damage)
-            && (0.05..=1.).contains(&self.vanilla_boat_speed_factor)
+            && release::VANILLA_BOAT_SPEED_FACTOR.accepts(self.vanilla_boat_speed_factor)
             && (0..7).all(|kind| crate::cargo::capacity_layout(self.hold_capacity(kind)).is_some())
-            && self.ship_general_sail_cooldown <= 1000
+            && release::SHIP_GENERAL_SAIL_COOLDOWN
+                .accepts(i32::from(self.ship_general_sail_cooldown))
             && (0. ..=100.).contains(&self.ship_general_cannon_damage)
             && (0. ..=100.).contains(&self.ship_general_cannon_destruction)
-            && (0. ..=600.).contains(&self.ship_general_despawn_time_sunken)
-            && (0. ..=100.).contains(&self.water_animal_flee_radius)
-            && (0. ..=100.).contains(&self.water_animal_flee_speed)
-            && (0. ..=100.).contains(&self.water_animal_flee_distance)
-            && (0. ..=500.).contains(&self.ship_general_biome_modifier)
-            && (-500. ..=500.).contains(&self.ship_general_container_modifier)
+            && release::SHIP_GENERAL_DESPAWN_TIME_SUNKEN
+                .accepts(self.ship_general_despawn_time_sunken)
+            && release::WATER_ANIMAL_FLEE_RADIUS.accepts(self.water_animal_flee_radius)
+            && release::WATER_ANIMAL_FLEE_SPEED.accepts(self.water_animal_flee_speed)
+            && release::WATER_ANIMAL_FLEE_DISTANCE.accepts(self.water_animal_flee_distance)
+            && release::SHIP_GENERAL_BIOME_MODIFIER.accepts(self.ship_general_biome_modifier)
+            && release::SHIP_GENERAL_CONTAINER_MODIFIER
+                .accepts(self.ship_general_container_modifier)
             && (-500. ..=500.).contains(&self.ship_general_cannon_modifier)
             && (-500. ..=500.).contains(&self.ship_general_shield_damage_reduction)
-            && (1. ..=1000.).contains(&self.ship_upgrade_cost_modifier)
-            && (0. ..=1000.).contains(&self.ship_upgrade_time_modifier)
-            && (0. ..=100.).contains(&self.ship_upgrade_refund_modifier)
-            && (0. ..=1453.).contains(&self.ship_upgrade_iron_scantlings_health)
-            && (0. ..=1453.).contains(&self.ship_upgrade_cotton_sails_speed)
-            && (0. ..=1453.).contains(&self.ship_upgrade_copper_plating_rotation)
+            && release::SHIP_UPGRADE_COST_MODIFIER.accepts(self.ship_upgrade_cost_modifier)
+            && release::SHIP_UPGRADE_TIME_MODIFIER.accepts(self.ship_upgrade_time_modifier)
+            && release::SHIP_UPGRADE_REFUND_MODIFIER.accepts(self.ship_upgrade_refund_modifier)
+            && release::SHIP_UPGRADE_IRON_SCANTLINGS_HEALTH
+                .accepts(self.ship_upgrade_iron_scantlings_health)
+            && release::SHIP_UPGRADE_COTTON_SAILS_SPEED
+                .accepts(self.ship_upgrade_cotton_sails_speed)
+            && release::SHIP_UPGRADE_COPPER_PLATING_ROTATION
+                .accepts(self.ship_upgrade_copper_plating_rotation)
             && (0..7).all(|kind| (1. ..=10000.).contains(&self.max_health(kind)))
             && (0..7).all(|kind| (0. ..=100.).contains(&self.max_reverse_speed(kind)))
             && (0..7).all(|kind| (0. ..=100.).contains(&self.acceleration(kind)))

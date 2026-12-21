@@ -14,9 +14,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "563bff24631807f0f00e93b2e9958e13f9c2397111f5a39331cd10bbb703b18e"
+        "settings-rules.json": "b230482b2103d066a2db187b8292e57ffc49a0482f052b3a5ea14aea8f67d04c"
       },
-      "sha256": "0ef371e279c0789e75c99e4536e1f91cb72aa7820a6b68a833018bfed559054d"
+      "sha256": "2cf71c7372d7cc62d8feb5aaa6ef8d96c811ff40d7bff08df722a1ec2b1cd3eb"
     }
   },
   "package": "storagenetwork",

@@ -1,0 +1,55 @@
+# Exercise the companion's managed recipe selector without requiring an optional JEI installation.
+# One ordered ingredient: its sixth item cannot be extracted at the configured minimum of five.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/storagenetwork-recipe-limit/limited.toml storagenetwork/server.toml
+world-file ../scenarios/polymorph-fixtures/conflicts/pack.mcmeta datapacks/limit/pack.mcmeta
+world-file fixtures/jei/alternatives.json datapacks/limit/data/ssn_limit/recipe/alternatives.json
+start
+cmd datapack enable "file/limit" last
+restart
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock 0 150 0 storagenetwork:request
+cmd setblock 1 150 0 storagenetwork:master
+cmd setblock 2 150 0 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 3 150 0 minecraft:barrel
+cmd item replace block 3 150 0 container.0 with minecraft:spruce_planks 3
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 0.5 150 -2.5 0 15
+client wait_chunks
+client hotbar_select {"slot":8}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client-step 16 screen_click {"managed_recipe":"ssn_limit:alternatives"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/38/count","equals":0}
+client assert_result {"pointer":"/slots/41/count","equals":0}
+cmd execute if data block 3 150 0 Items[{Slot:0b,id:"minecraft:spruce_planks",count:3}]
+expect Test passed
+# Fifth choice is used, itself paid from stock; the rejected sixth remains unchanged.
+cmd item replace block 3 150 0 container.1 with minecraft:oak_planks 1
+client-step 16 screen_click {"managed_recipe":"ssn_limit:alternatives"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:recovery_compass"}
+client-step 12 slot_click {"slot":41,"button":0}
+client-step 8 slot_click {"slot":54,"button":0}
+client close_screen
+cmd execute if data block 3 150 0 Items[{Slot:0b,id:"minecraft:spruce_planks",count:3}] unless data block 3 150 0 Items[{Slot:1b,id:"minecraft:oak_planks"}]
+expect Test passed
+cmd execute if data entity TestClient Inventory[{Slot:9b,id:"minecraft:recovery_compass",count:1}]
+expect Test passed
+client assert_no_render_errors
+stop

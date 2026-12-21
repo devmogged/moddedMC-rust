@@ -46,6 +46,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Show the actual Magnetizing effect and duration on stock potion and tipped-arrow tooltips. The stock potion shows its correct name but currently reports no effects.
 - [x] Galena, Neodymium and Scrap Metal crafting, cooking and storage blocks
 - [x] Cave Maps charting their cave biome
+- [x] Cave Map search obeys the released startup attempt budget and sample width; an exhausted map clears its in-flight job without changing the requested biome. [Native search](../tests/scenarios/alexscaves-cave-map-search-budget.txt) checks the configurable 26-block failure and a nearby successful map at the same settings. The [stock Java case](../tests/client/alexscaves-cave-map-search-budget.txt) sees the 26-block message, clears the loading marker, and fills a second map under the same config.
 - [x] Ferrocave location and generation
 - [x] Construction blocks, stairs, slabs and walls for all six caves
 - [x] [Cave Codex acquisition](../tests/scenarios/alexscaves-underground-cabins.txt) from a cabin tablet and paper, translation and biome research after restart
@@ -1211,6 +1212,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   Set these options in the same [storagenetwork] table as the Drawer interval. The [network settings scenario](../tests/scenarios/storagenetwork-network-settings.txt) exercises the restricted remote, an actual hopper and timed cable transfers.
 - [x] Cables treat blocks named in NotallowedBlocks as non-inventory. The [stock Survival case](../tests/client/storagenetwork-link-admission.txt) places both links, hides the excluded stock from the Request Table and leaves it untouched after restart.
 - [x] Receiver registration and routine cable and Receiver ticket refresh use chunkLoaderRefreshTicks. The [native cross-dimension case](../tests/scenarios/storagenetwork-link-admission.txt) observes an 80-tick interval and retrieves only the admitted remote stock.
+- [x] The Network Crafting Table applies the released per-ingredient alternative cap. The [stock managed selection](../tests/client/storagenetwork-recipe-limit.txt) configures a limit of five, refuses the sixth choice without touching its three stored spruce planks, then spends one fifth-choice oak plank and pays the actual Recovery Compass. The optional JEI viewer was not needed.
+- [ ] Managed recipe transfer admits ingredients from a custom datapack item tag, not only the host's compiled vanilla tags.
 
 ## Small Ships
 - [x] Helm and zoom
@@ -1219,6 +1222,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Ammunition selection
 - [x] Dockyard discovery, seating, water and terrain, cargo transfer recovery, and mooring through restart ([#198](https://github.com/devmogged/moddedMC-rust/issues/198))
 - [x] Isolated 26.3 client checks for the oak cog hull and sail, patterned banner, fence interaction and wind
+  The [configured calm control](../tests/scenarios/small-ships-startup-calm.txt) keeps the server's wind strength at zero even after setting a target, and stays calm on a cold restart. The [default Java case](../tests/client/small-ships-wind.txt) still observes the real wind line while riding an ordinary oak cog.
 - [x] [Dockyard service and launch](../tests/scenarios/w1-small-ships-launch.txt) with a driver seat hit, [cargo](../tests/scenarios/w1-small-ships-cargo.txt) and [passenger cleanup across six hulls](../tests/scenarios/w1-small-ships-hulls.txt)
 - [ ] Remaining client checks across hull types and animation transitions
 
