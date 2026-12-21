@@ -603,6 +603,17 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Schematic capture preserves the release's eligible block-entity data, Super Glue and entities where applicable.
 - [ ] A deployed Schematic can be moved, rotated, mirrored and previewed with the released client tools.
 - [ ] A paid Schematicannon rebuilds a deployed Schematic from adjacent inventories, pausing at a missing requirement and using its configured shots per Gunpowder.
+- [x] An ordinary unturned Schematicannon print uses the configured shots per Gunpowder, pauses before the missing next block, and resumes when the touching inventory is restocked.
+  In the [stock Survival print](../tests/client/create-schematicannon-survival.txt), two shots per Gunpowder pause first on missing Andesite and later on empty fuel; the print resumes after a cold reconnect without charging for the first block again.
+- [x] The Schematicannon pays twice for a double slab and preserves unused materials, while its default replacement mode leaves existing blocks in blueprint gaps alone.
+  The [native print](../tests/scenarios/create-schematicannon-survival.txt) refuses two mismatched component variants in one inventory, then spends two compatible slabs from separate slots. The stock print leaves the gap's glass and spare materials alone.
+- [x] Finishing an ordinary paid Schematicannon print leaves exactly one Empty Schematic to take and removes the finished plan from the input.
+  The stock player takes the actual Empty Schematic. Repeating the action in the native case leaves just that one item.
+- [x] Mining a Schematicannon drops the unburned Gunpowder still in its fuel slot.
+  The native miner reclaims the machine and two marked Gunpowder, without getting a second Empty Schematic.
+- [ ] Placement sets the Schematicannon barrel's idle yaw from the player direction and flips it on sneak placement.
+- [ ] The Schematicannon moves and aims its barrel, renders the launched block during flight, and places it on the released arrival timing.
+- [ ] The Schematicannon prints deferred vegetation, eligible paired blocks and material requirements beyond ordinary standalone blocks.
 - [ ] The Schematicannon's released replacement and skip settings decide which covered blocks are left alone and which unfinished cells are skipped.
 - [ ] A Schematicannon produces the original material checklist for a deployed plan.
 - [ ] Creative Schematic printing can include air according to the released server configuration.

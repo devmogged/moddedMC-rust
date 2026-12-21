@@ -1,0 +1,92 @@
+# A real Survival Quill supplies the unturned plan. Adjacent material and two-shot fuel are paid once.
+mods target/mods/create.mmc
+config-file ../fixtures/create-cannon/server.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 18 \[bot\] joined as tester
+cmd tp tester 375.5 102 376.5 0 35
+await-cmd 20 ^Test passed$ && execute if loaded 368 99 371 if loaded 382 106 385
+cmd fill 368 99 371 382 99 385 minecraft:smooth_stone
+cmd fill 368 100 371 382 106 385 minecraft:air
+cmd setblock 371 100 376 minecraft:oak_planks
+cmd setblock 373 100 376 minecraft:polished_andesite
+cmd setblock 374 100 376 minecraft:oak_slab[type=double,waterlogged=false]
+cmd setblock 378 100 383 create:schematicannon
+cmd setblock 379 100 383 minecraft:barrel[facing=north,open=false]
+cmd item replace block 379 100 383 container.0 with minecraft:gunpowder[minecraft:custom_data={CannonFuel:11}]
+cmd item replace block 379 100 383 container.1 with minecraft:oak_planks[minecraft:custom_data={CannonMaterial:14}] 3
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schematic_and_quill
+cmd tp tester 371.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*371\.5.*373\.5
+bot use 371 100 376 north
+await 8 First position set\.
+cmd tp tester 374.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*374\.5.*373\.5
+bot use 374 100 376 north
+await 8 Second position set\.
+bot use 374 100 376 north
+await 8 Save and Upload Immediately
+bot click-label Save and Upload Immediately
+await 8 Saved as My Schematic
+cmd tp tester 376.5 100 378.5 0 25
+await 8 \[bot\] teleported to .*376\.5.*378\.5
+bot look-at 376.5 99.99 381.5
+wait 0.3
+bot use 376 99 381 up
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Deployed:1b,Anchor:[374,100,381]}}}}]
+cmd tp tester 378.5 100 380.5 0 20
+await 8 \[bot\] teleported to .*378\.5.*380\.5
+bot use 378 100 383 north
+await 8 Load Held Schematic
+bot click-label Load Held Schematic
+await 8 \[bot\] dialog button: Play ->
+await-cmd 8 ^378, 100, 383 has the following block data: "create:schematic"$ && execute unless data entity tester Inventory[{id:"create:schematic"}] run data get block 378 100 383 Schematicannon.Schematic.id
+bot click-label Play
+await-cmd 15 ^379, 100, 383 has the following block data: 2$ && execute if block 374 100 381 minecraft:oak_planks if block 375 100 381 minecraft:air if data block 379 100 383 Items[{Slot:1b,id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{CannonMaterial:14}}}] run data get block 379 100 383 Items[{Slot:1b}].count
+wait 0.6
+await-cmd 8 ^378, 100, 383 has the following block data: 1b$ && execute if block 376 100 381 minecraft:air if block 377 100 381 minecraft:air unless data block 379 100 383 Items[{Slot:0b}] run data get block 378 100 383 Schematicannon.Running
+bot quit
+stop
+start
+botstart tester
+await 18 \[bot\] joined as tester
+await-cmd 8 ^378, 100, 383 has the following block data: "AnyBlock"$ && execute if block 374 100 381 minecraft:oak_planks if block 376 100 381 minecraft:air run data get block 378 100 383 Schematicannon.Replace
+cmd item replace block 379 100 383 container.2 with minecraft:polished_andesite[minecraft:custom_data={CannonMaterial:23}] 2
+cmd item replace block 379 100 383 container.3 with minecraft:oak_slab[minecraft:custom_data={CannonMaterial:31}]
+cmd item replace block 379 100 383 container.4 with minecraft:oak_slab[minecraft:custom_data={CannonMaterial:32}]
+await-cmd 15 ^379, 100, 383 has the following block data: 1$ && execute if block 376 100 381 minecraft:polished_andesite if block 377 100 381 minecraft:air if data block 379 100 383 Items[{Slot:2b,id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{CannonMaterial:23}}}] run data get block 379 100 383 Items[{Slot:2b}].count
+wait 0.6
+await-cmd 8 ^379, 100, 383 has the following block data: 32$ && execute if block 377 100 381 minecraft:air if data block 379 100 383 Items[{Slot:3b,id:"minecraft:oak_slab",count:1}] run data get block 379 100 383 Items[{Slot:4b}].components."minecraft:custom_data".CannonMaterial
+cmd item replace block 379 100 383 container.5 with minecraft:gunpowder[minecraft:custom_data={CannonFuel:17}] 2
+# Two distinct component variants in the same handler do not form the released UPTO stack.
+await-cmd 20 ^379, 100, 383 has the following block data: 31$ && execute if block 377 100 381 minecraft:air if data block 379 100 383 Items[{Slot:5b,id:"minecraft:gunpowder",count:1}] if data block 379 100 383 Items[{Slot:4b,id:"minecraft:oak_slab",count:1,components:{"minecraft:custom_data":{CannonMaterial:32}}}] run data get block 379 100 383 Items[{Slot:3b}].components."minecraft:custom_data".CannonMaterial
+cmd item replace block 379 100 383 container.4 with minecraft:oak_slab[minecraft:custom_data={CannonMaterial:31}]
+await-cmd 45 ^379, 100, 383 has the following block data: 17$ && execute if block 377 100 381 minecraft:oak_slab[type=double,waterlogged=false] if block 375 100 381 minecraft:air if data block 379 100 383 Items[{Slot:5b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{CannonFuel:17}}}] unless data block 379 100 383 Items[{Slot:3b}] unless data block 379 100 383 Items[{Slot:4b}] run data get block 379 100 383 Items[{Slot:5b}].components."minecraft:custom_data".CannonFuel
+await-cmd 35 ^378, 100, 383 has the following block data: 1b$ && execute if data block 378 100 383 Schematicannon{Finished:1b,EmptySchematics:1} unless data block 378 100 383 Schematicannon.Schematic run data get block 378 100 383 Schematicannon.Finished
+bot use 378 100 383 north
+await 8 Take Empty Schematic
+bot click-label Take Empty Schematic
+await-cmd 8 ^378, 100, 383 has the following block data: 0$ && execute if data entity tester Inventory[{id:"create:empty_schematic",count:1}] if data block 378 100 383 Schematicannon{EmptySchematics:0} run data get block 378 100 383 Schematicannon.EmptySchematics
+bot click-replay
+await-cmd 8 following entity data: 1$ && execute if data block 379 100 383 Items[{Slot:1b,id:"minecraft:oak_planks",count:2}] run data get entity tester Inventory[{id:"create:empty_schematic"}].count
+# Breaking the paid machine drops stored physical powder, not another completed blueprint.
+cmd item replace entity tester hotbar.1 with minecraft:gunpowder[minecraft:custom_data={UnburnedCannonFuel:71}] 2
+bot hotbar 1
+wait 0.3
+bot use 378 100 383 north
+await 8 Load Held Gunpowder
+bot click-label Load Held Gunpowder
+await-cmd 8 ^378, 100, 383 has the following block data: 71$ && execute unless data entity tester Inventory[{Slot:1b,id:"minecraft:gunpowder"}] if data block 378 100 383 Schematicannon.Powder{count:2} run data get block 378 100 383 Schematicannon.Powder.components."minecraft:custom_data".UnburnedCannonFuel
+cmd item replace entity tester hotbar.2 with minecraft:netherite_pickaxe
+bot hotbar 2
+bot look-at 378.5 100.5 383.2
+wait 0.3
+bot dig start 378 100 383 north
+wait 2.5
+bot dig finish
+await-cmd 15 following entity data: 71$ && execute positioned 378 100 383 if block 378 100 383 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"create:schematicannon",count:1}},distance=..6] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:empty_schematic"}},distance=..6] run data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gunpowder",count:2,components:{"minecraft:custom_data":{UnburnedCannonFuel:71}}}},distance=..6,limit=1] Item.components."minecraft:custom_data".UnburnedCannonFuel
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -46,6 +46,9 @@ fn apply(ctx: &PreUseRay<'_>, slot: u32, ground: moddedmc_api::Pos) -> Option<bo
     let bytes: Vec<u8> = payload.iter().copied().map(i8::cast_unsigned).collect();
     let template = Template::read(&bytes)?;
     let ground_state = ctx.world.block_state(ground)?;
+    if super::cannon::is_cannon(ground_state) {
+        return Some(false);
+    }
     let replaceable = moddedmc_api::content::state_properties::require()
         .ok()?
         .get(ground_state)?
