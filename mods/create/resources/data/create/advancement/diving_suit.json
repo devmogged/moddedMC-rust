@@ -9,7 +9,8 @@
     "announce_to_chat": false,
     "description": {
       "color": "#DBA213",
-      "translate": "advancement.create.diving_suit.desc"
+      "translate": "advancement.create.diving_suit.desc",
+      "fallback": "Equip a Diving Helmet and a Copper Backtank, then jump into water"
     },
     "icon": {
       "count": 1,
@@ -19,7 +20,8 @@
       }
     },
     "title": {
-      "translate": "advancement.create.diving_suit"
+      "translate": "advancement.create.diving_suit",
+      "fallback": "Ready for the Depths"
     }
   },
   "requirements": [

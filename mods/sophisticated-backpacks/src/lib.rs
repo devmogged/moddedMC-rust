@@ -2649,10 +2649,10 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
 fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if processing::smith_index(ctx.page).is_some() {
         return usize::from(slot) < processing::Smithing::ROLES.len()
-            && processing::safe_stack(stack);
+            && processing::workstation_vanilla_stack(stack);
     }
     if processing::stone_index(ctx.page).is_some() {
-        return slot == 0 && processing::safe_stack(stack);
+        return slot == 0 && processing::workstation_vanilla_stack(stack);
     }
     if processing::craft_index(ctx.page).is_some() {
         return processing::GRID_SLOTS.contains(&usize::from(slot))
