@@ -149,6 +149,8 @@
   "underzealot_chant",
   "underzealot_death",
   "underzealot_hurt",
+  "primitive_club_hit",
+  "primitive_club_miss",
   "underzealot_transformation",
   "vallumraptor_death",
   "vallumraptor_hurt",
