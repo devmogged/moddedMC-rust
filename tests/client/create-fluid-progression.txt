@@ -37,13 +37,17 @@ expect ^Test passed
 cmd setblock 4 151 0 minecraft:air
 cmd setblock 4 150 0 create:depot
 cmd setblock 4 151 2 minecraft:air
-cmd tp TestClient 4.5 150 2.5
+cmd setblock 4 150 2 minecraft:smooth_stone
+cmd tp TestClient 4.5 151 2.5
 tick 12
 cmd execute if entity @a[name=TestClient,advancements={create:spout=false,create:drain=false,create:chained_drain=false}]
 expect ^Test passed
 cmd item replace entity TestClient hotbar.0 with minecraft:glass_bottle
-client look_at {"pos":[4.5,150.5,0.5]}
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[4.5,150.78,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[4,150,0]}
+client assert_result {"pointer":"/target/face","equals":"up"}
 client-step 8 use {"ticks":1}
 tick 20
 cmd data get block 4 150 0 HeldItem.Item.id
