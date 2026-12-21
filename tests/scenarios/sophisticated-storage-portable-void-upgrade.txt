@@ -75,11 +75,15 @@ bot expect inventory-within 10 cursor minecraft:air 0
 await 10 expect inventory ok cursor air 0
 await-cmd 10 ^Test passed$ && execute if data entity hauler Inventory[{Slot:2b,id:"sophisticatedstorage:iron_shulker_box"}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
 cmd item replace entity hauler hotbar.4 with minecraft:coal[minecraft:custom_data={DiscardWitness:931}] 6
-bot inventory-click 40 left
-bot expect inventory-within 10 cursor minecraft:coal 6
-bot inventory-click 38 right
-bot expect inventory-within 10 cursor minecraft:air 0
-await 10 expect inventory ok cursor air 0
+# Take the carried box on the cursor. Stock Java covers the opposite orientation.
+bot inventory-click 38 left
+bot expect inventory-within 10 cursor sophisticatedstorage:iron_shulker_box 1
+await 10 expect inventory ok cursor .*iron_shulker_box 1
+bot inventory-click 40 right
+bot expect inventory-within 10 slot 40 minecraft:air 0
+await 10 expect inventory ok slot 40 air 0
+bot inventory-click 38 left
+await-cmd 10 ^Test passed$ && execute if data entity hauler Inventory[{Slot:2b,id:"sophisticatedstorage:iron_shulker_box"}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity hauler Inventory[{id:"minecraft:coal"}]
 cmd item replace entity hauler hotbar.5 with minecraft:gold_ingot[minecraft:custom_data={KeepWitness:932}] 7
 bot inventory-click 38 left
 bot expect inventory-within 10 cursor sophisticatedstorage:iron_shulker_box 1
@@ -116,6 +120,7 @@ bot use 1036 100 1028 north
 bot expect inventory-within 10 slot 0 minecraft:gold_ingot 7
 await 10 expect inventory ok slot 0 gold_ingot 7
 bot expect inventory-within 10 slot 1 minecraft:air 0
+await 10 expect inventory ok slot 1 air 0
 bot inventory-click 0 swap-5
 await-cmd 10 ^Test passed$ && execute if data entity hauler Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{KeepWitness:932}}}] unless data entity hauler Inventory[{id:"minecraft:coal"}]
 bot inventory-close

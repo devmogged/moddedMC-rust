@@ -162,7 +162,7 @@ pub(super) fn grid_stack(raw: &[u8]) -> bool {
         return false;
     };
     if id.starts_with("minecraft:") {
-        return safe_stack(raw);
+        return workstation_vanilla_stack(raw);
     }
     id.contains(':')
         && tier(id).is_none()
@@ -907,7 +907,7 @@ impl Stonecutter {
         state
             .input
             .as_deref()
-            .is_none_or(|raw| safe_stack(raw) && amount(raw).is_some())
+            .is_none_or(|raw| workstation_vanilla_stack(raw) && amount(raw).is_some())
             .then_some(state)
     }
 
@@ -929,7 +929,7 @@ impl Stonecutter {
         if !same_stack(before, &self.input)
             || input
                 .as_deref()
-                .is_some_and(|raw| !safe_stack(raw) || amount(raw).is_none())
+                .is_some_and(|raw| !workstation_vanilla_stack(raw) || amount(raw).is_none())
         {
             return false;
         }
@@ -950,7 +950,7 @@ impl Stonecutter {
             .and_then(|craft| craft.stonecutting_results(world, &input, 45))
             .unwrap_or_default()
             .into_iter()
-            .filter(|raw| safe_stack(raw) && amount(raw).is_some())
+            .filter(|raw| workstation_vanilla_stack(raw) && amount(raw).is_some())
             .map(|result| Choice {
                 result,
                 id: None,
@@ -1089,7 +1089,7 @@ impl Smithing {
             .slots
             .iter()
             .flatten()
-            .all(|raw| safe_stack(raw) && amount(raw).is_some())
+            .all(|raw| workstation_vanilla_stack(raw) && amount(raw).is_some())
             .then_some(state)
     }
 
@@ -1135,7 +1135,7 @@ impl Smithing {
             || slots
                 .iter()
                 .flatten()
-                .any(|raw| !safe_stack(raw) || amount(raw).is_none())
+                .any(|raw| !workstation_vanilla_stack(raw) || amount(raw).is_none())
         {
             return false;
         }
@@ -1166,7 +1166,7 @@ impl Smithing {
         let base = with_amount(self.slots[1].as_deref()?, 1)?;
         let addition = with_amount(self.slots[2].as_deref()?, 1)?;
         let result = recipe(&template, &base, &addition)?;
-        (safe_stack(&result) && amount(&result).is_some()).then_some(Choice {
+        (workstation_vanilla_stack(&result) && amount(&result).is_some()).then_some(Choice {
             result,
             id: None,
             serializer: "minecraft:smithing".into(),
@@ -2473,6 +2473,13 @@ fn same_anvil_equipment(base: &[u8], result: &[u8], rename: bool) -> bool {
         Some(stack)
     };
     stable(base).is_some_and(|a| stable(result).is_some_and(|b| a == b))
+}
+
+/// Interactive recipes delegate to the native matrix, including exact components.
+/// Ordinary vanilla annotations may travel through it; private carrier data and
+/// inline inventories must never become ordinary crafting or recipe stock.
+pub(super) fn workstation_vanilla_stack(raw: &[u8]) -> bool {
+    processing_stack(raw, false, true)
 }
 
 /// A vanilla dose can carry inert owner labels without becoming a container.
