@@ -527,6 +527,7 @@ impl Mod for RefinedStorage {
         blocks::register(early.content, early.block_item_defaults, reg)?;
         interface::automation::register(reg)?;
         early.content.on_content_block_loot(reg, disk::loot)?;
+        disk::oversized_block::register(reg)?;
         energy::register_controller_items(early.content, early.interaction, reg)?;
         energy::register()?;
         wireless_energy::publish(reg)?;
@@ -818,6 +819,9 @@ impl Mod for RefinedStorage {
             .on_block_attack_start(reg, storage_monitor::attacked)?;
         early.interaction.on_item_use(reg, use_wireless)?;
         early.interaction.on_pre_use_on_block(reg, use_pre_block)?;
+        early
+            .interaction
+            .on_use_on_block(reg, disk::oversized_block::use_on)?;
         early.interaction.on_use_item(reg, use_immediate_item)?;
         early.interaction.on_player_will_destroy(reg, destroyed)?;
         early
@@ -6474,6 +6478,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
+    disk::oversized_block::tick(api, world, now);
     fluid_processing::observe_requested(api, world, events);
     pattern_station::tick(api, world);
     portable_grid::tick(api, world, now, events);
