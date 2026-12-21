@@ -46,6 +46,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Show the actual Magnetizing effect and duration on stock potion and tipped-arrow tooltips. The stock potion shows its correct name but currently reports no effects.
 - [x] Galena, Neodymium and Scrap Metal crafting, cooking and storage blocks
 - [x] Cave Maps charting their cave biome
+- [x] Cave Map search obeys the released startup attempt budget and sample width; an exhausted map clears its in-flight job without changing the requested biome. [Native search](../tests/scenarios/alexscaves-cave-map-search-budget.txt) checks the configurable 26-block failure and a nearby successful map at the same settings.
 - [x] Ferrocave location and generation
 - [x] Construction blocks, stairs, slabs and walls for all six caves
 - [x] [Cave Codex acquisition](../tests/scenarios/alexscaves-underground-cabins.txt) from a cabin tablet and paper, translation and biome research after restart

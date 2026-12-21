@@ -165,7 +165,8 @@ def constructor(methods, owner, desc):
     return code, {name: kind for name, kind in fields if writes[name] == 1}
 
 
-def definition(code, i, spec, *, parameter=False, receiver=None, review_key=False, exact_instance=False):
+def definition(code, i, spec, *, parameter=False, receiver=None, review_key=False, exact_instance=False,
+               comment_varargs=False):
     """Match the entire assignment, including the builder receiver and the default operand."""
     builder = spec + "$Builder"
     name, kind = code[i][2:]
@@ -212,7 +213,8 @@ def definition(code, i, spec, *, parameter=False, receiver=None, review_key=Fals
             if code[start-2][0] not in ("TEXT", "STRING"):
                 raise ValueError(f"{name}: computed builder metadata")
             start -= 2
-        elif double and code[start-1] == ("INVOKEVIRTUAL", builder, "comment", f"([{STRING})L{builder};"):
+        elif (double or comment_varargs) and code[start-1] == (
+                "INVOKEVIRTUAL", builder, "comment", f"([{STRING})L{builder};"):
             for count in range(1, 17):
                 base = start - (3 + 4 * count)
                 if (base >= minimum and code[base:base+2] == [
@@ -236,6 +238,22 @@ def definition(code, i, spec, *, parameter=False, receiver=None, review_key=Fals
     if not parameter and not (bounds[0] <= value <= bounds[1] if bounds else value in (0, 1)):
         raise ValueError(f"{name}: default outside declared range")
     return dict(key=key, operand=value if bounds else bool(value), bounds=bounds)
+
+
+def literal_string_array(code, start):
+    if (len(code) < start + 2 or code[start][0] != "INT"
+            or code[start+1] != ("ARRAY", "java/lang/String")):
+        return None
+    count = int(code[start][1])
+    end = start + 2 + 4 * count
+    if not 0 <= count <= 64 or end > len(code):
+        return None
+    for n in range(count):
+        dup, index, item, store = code[start+2+4*n:start+6+4*n]
+        if (dup != ("DUP",) or index != ("INT", str(n)) or item[0] not in ("STRING", "TEXT")
+                or store != ("AASTORE",)):
+            return None
+    return end
 
 
 def startup_constructor(code, owner, spec, fields, writes):
@@ -594,6 +612,7 @@ def scan(jar, expected=None, *, source_facades=False):
             raise ValueError(f"{owner}: ambiguous builder and annotated settings")
         owners[owner] = config
     port_config_static.attach(owners, jar, release.sha256, reg, methods, definition)
+    port_config_static.attach_local(owners, jar, release.sha256, reg, definition, literal_string_array)
     catnip_ranges = None
     for declaring, name, desc in methods:
         if name != "<init>" or desc != "()V" or declaring in owners:
@@ -648,7 +667,16 @@ def startup_scalar(owner, row, name, policy):
     if not isinstance(policy, dict) or policy.keys() != {"path", "rule"} or policy["path"] != value["path"]:
         raise ValueError(f"{owner}.{name}: review exact startup configuration path")
     rule, bounds = policy["rule"], value["bounds"]
-    if (type(value["operand"]) is int and rule
+    operand = value["operand"]
+    if not bounds and type(operand) in (int, float):
+        if (not isinstance(rule, list) or len(rule) != 1 or not isinstance(rule[0], str)
+                or (type(operand) is float and (rule[0] != "f64" or not math.isfinite(operand)))
+                or (type(operand) is int and not (
+                    rule[0] in ("i32", "i64") and -(2**31) <= operand < 2**31
+                    or 0 <= operand <= LIMITS.get(rule[0], -1)))):
+            raise ValueError(f"{owner}.{name}: review typed default without source bounds")
+        kind = rule[0]
+    elif (type(operand) is int and rule
             and isinstance(rule, list) and rule[0] in ("i32", "i64")):
         if rule[1:] != bounds or any(type(n) is not int for n in rule[1:]) \
                 or not -(2**31) <= bounds[0] <= bounds[1] < 2**31:

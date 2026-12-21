@@ -39,8 +39,12 @@
     },
     "fluids": {
       "path": "src/release_fluids.rs",
+      "resources": {
+        "resources/data/alexscaves/fluid_transfer_sound/acid.json": "bacbb143d5c5f2453d6823075debe232c81b9024325aaed8245afa612006cb27",
+        "resources/data/alexscaves/fluid_transfer_sound/purple_soda.json": "cb1d0d6291ffca0cb67a79e57a5476ba2b904cd75c15b8f0a7a116897cd6b069"
+      },
       "rules": {
-        "fluids-rules.json": "ccb97a75118bfacad758ddbb563b3952cc2ca4c823e11e0ef6d8f5f66cfe5b5c"
+        "fluids-rules.json": "b3af9ac9f270fb32f80bf17571d5b7449e7f97918908905f24122cffec564a16"
       },
       "sha256": "30917887e3d32800e2ca8705e89e955d05fe8d7fe4fd8245f5890884e65106cc"
     },
@@ -76,9 +80,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "3af8ece20704aa3a4759c2c3562728321472d03f343539577588b681ba0c8b6d"
+        "settings-rules.json": "ca23317b9237bc7e6e4780b13e5e1a502716804193f45c771760e56da5d05f78"
       },
-      "sha256": "3a96d28c0779fa7945ed3abc7bb88fcd2226b1cbe8a830669e28ee5ab1249613"
+      "sha256": "079aca74a5bcd46cdf224785dc0a18d87ef8f4b5044e39da5b23c51fca7388c3"
     },
     "sound": {
       "path": "src/release_sounds.rs",

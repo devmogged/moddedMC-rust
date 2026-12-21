@@ -16,6 +16,7 @@ public class ModConfigSpec {
     public static class ConfigValue<T> {}
     public static class DoubleValue extends ConfigValue<Double> {}
     public static class Builder {
+        public <T> ConfigValue<T> define(String key, T value) { throw new AssertionError(); }
         public Builder comment(String s) { return this; }
         public Builder comment(String... s) { return this; }
         public Builder translation(String s) { return this; }
@@ -234,6 +235,62 @@ class StartupBindingTest(unittest.TestCase):
 
 
 class SettingsTest(JavaFixture):
+    def test_static_builder_helpers_keep_server_and_client_sinks_separate(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    static final ModConfigSpec SERVER, CLIENT;
+    static {
+        Builder srv = new Builder();
+        Builder cli = new Builder();
+        setup(srv);
+        visuals(cli);
+        SERVER = srv.build();
+        CLIENT = cli.build();
+    }
+    private static void setup(Builder b) {
+        b.push("Worker");
+        Presets.interval = b.defineInRange("commandDelay", 30, 0, 1000);
+        Presets.scale = b.define("scale", Double.valueOf(1.25));
+        b.pop();
+    }
+    private static void visuals(Builder b) {
+        Visuals.enabled = b.define("commandDelay", false);
+    }
+    static class Presets { static IntValue interval; static ConfigValue<Double> scale; }
+    static class Visuals { static BooleanValue enabled; }
+}
+"""
+        owner = "demo/Server$Presets"
+        report = port_settings.scan(self.jar("static_builder_helpers", source))
+        self.assertIn(owner, report["owners"])
+        policy = {"owner": owner, "startup_scalars": {"interval": {
+            "path": ["Worker", "commandDelay"], "rule": ["u16", 0, 1000]}}}
+        chosen = port_settings.select(report, policy)["interval"]
+        self.assertEqual(chosen["defaults"], [30])
+        self.assertEqual(chosen["config_path"], ["Worker", "commandDelay"])
+        self.assertEqual(chosen["spec"], "SERVER")
+
+        scale = {"owner": owner, "startup_scalars": {"scale": {
+            "path": ["Worker", "scale"], "rule": ["f64"]}}}
+        chosen = port_settings.select(report, scale)["scale"]
+        self.assertEqual(chosen["defaults"], [1.25])
+        self.assertNotIn("bounds", chosen)
+        scale["startup_scalars"]["scale"]["rule"] = ["f64", 0.0, 2.0]
+        with self.assertRaises(ValueError):
+            port_settings.select(report, scale)
+
+        for name, changed in (
+            ("two_owners_one_builder", source.replace("setup(srv);", "setup(cli);")),
+            ("unbuilt_builder", source.replace("SERVER = srv.build();", "SERVER = null;")),
+            ("shadowed_section", source.replace("b.pop();",
+                'b.pop(); Presets.shadow = b.define("Worker", true);').replace(
+                "static IntValue interval;", "static IntValue interval; static BooleanValue shadow;")),
+        ):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                port_settings.select(port_settings.scan(self.jar(name, changed)), policy)
+
     def test_catnip_bool_requires_literal_key_direct_receiver_and_single_write(self):
         base = """
 public class ConfigBase {

@@ -277,11 +277,15 @@ pub(crate) fn use_item(use_item: &mut UseItem<'_>) -> UseResult {
         player: entity.id(),
         owner: player.name().to_owned(),
         dimension,
-        phase: Phase::Search(Search::new(Pos {
-            x: position.x.floor() as i32,
-            y: position.y.floor() as i32,
-            z: position.z.floor() as i32,
-        })),
+        phase: Phase::Search(Search::new(
+            Pos {
+                x: position.x.floor() as i32,
+                y: position.y.floor() as i32,
+                z: position.z.floor() as i32,
+            },
+            integer_setting(release::CAVE_MAP_SEARCH_ATTEMPTS) as usize,
+            integer_setting(release::CAVE_MAP_SEARCH_WIDTH),
+        )),
     });
     HAS_PENDING.store(true, Ordering::Relaxed);
     UseResult::Success
