@@ -87,7 +87,7 @@ game ticks. An example exchange (fake token):
 
 ```json
 {"id":"1","command":"hello","args":{"protocol":1,"token":"example-only"},"timeout_ms":3000}
-{"id":"1","status":"PASS","result":{"protocol":1,"minecraft":"26.4","adapter":"fabric","capabilities":["hello","join","screenshot"]}}
+{"id":"1","status":"PASS","result":{"protocol":1,"minecraft":"26.4.1","adapter":"fabric","capabilities":["hello","join","screenshot"]}}
 {"id":"2","command":"join","args":{"host":"127.0.0.1","port":25720},"timeout_ms":60000}
 {"id":"2","status":"PASS","result":{"username":"TestClient","dimension":"minecraft:overworld"}}
 ```

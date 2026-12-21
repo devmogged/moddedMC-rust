@@ -2504,11 +2504,7 @@ unsafe fn fluid_mob_explosion(
     .with_source(source)
     .with_fluid_transparent_rays(stops);
     let blast = if cue.is_some() {
-        blast.with_particles_and_sound(
-            Particle::Explosion,
-            Particle::ExplosionEmitter,
-            Sound::IntentionallyEmpty,
-        )
+        blast.without_sound()
     } else {
         blast
     };

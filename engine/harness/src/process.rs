@@ -338,7 +338,7 @@ impl Server {
         }
         fs::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let advertised_java = match program {
-            ServerProgram::Vanilla(_) => Some("26.4"),
+            ServerProgram::Vanilla(_) => Some("26.4.1"),
             ServerProgram::Oracle(oracle) => Some(oracle.minecraft.as_str()),
             ServerProgram::Pumpkin(_) => None,
         };
@@ -416,7 +416,7 @@ impl Server {
         boot_timeout: Duration,
     ) -> Result<Self, String> {
         let advertised_java = match program {
-            ServerProgram::Vanilla(_) => Some("26.4"),
+            ServerProgram::Vanilla(_) => Some("26.4.1"),
             ServerProgram::Oracle(oracle) => Some(oracle.minecraft.as_str()),
             ServerProgram::Pumpkin(_) => None,
         };
@@ -466,7 +466,7 @@ impl Server {
             return Err(format!(
                 "{} did not advertise Java {} at startup",
                 server.dir.display(),
-                advertised_java.unwrap_or("26.4")
+                advertised_java.unwrap_or("26.4.1")
             ));
         }
         server.require("tick freeze", "The game is frozen")?;

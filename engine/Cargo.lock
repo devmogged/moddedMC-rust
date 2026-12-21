@@ -1850,7 +1850,7 @@ dependencies = [
 
 [[package]]
 name = "pumpkin"
-version = "0.3.0+26.4-26.70"
+version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "clap",
  "libc",
@@ -1867,7 +1867,7 @@ dependencies = [
 
 [[package]]
 name = "pumpkin-auth"
-version = "0.3.0+26.4-26.70"
+version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "base64 0.23.1",
  "crypto-bigint",
@@ -1887,7 +1887,7 @@ dependencies = [
 
 [[package]]
 name = "pumpkin-codecs"
-version = "0.3.0+26.4-26.70"
+version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "serde_json",
  "tracing",
@@ -1895,7 +1895,7 @@ dependencies = [
 
 [[package]]
 name = "pumpkin-command"
-version = "0.3.0+26.4-26.70"
+version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "pumpkin-codecs",
  "pumpkin-data",
@@ -1910,7 +1910,7 @@ dependencies = [
 
 [[package]]
 name = "pumpkin-config"
-version = "0.3.0+26.4-26.70"
+version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "pumpkin-util",
  "rand 0.10.5",
@@ -1923,7 +1923,7 @@ dependencies = [
 
 [[package]]
 name = "pumpkin-core"
-version = "0.3.0+26.4-26.70"
+version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "aes",
  "arc-swap",
@@ -1961,6 +1961,7 @@ dependencies = [
  "rayon",
  "regex",
  "reqwest",
+ "ringmap",
  "rsa",
  "rustc-hash",
  "rustls",
@@ -1986,7 +1987,7 @@ dependencies = [
 
 [[package]]
 name = "pumpkin-data"
-version = "0.3.0+26.4-26.70"
+version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "arc-swap",
  "crc32c",
@@ -2005,7 +2006,7 @@ dependencies = [
 
 [[package]]
 name = "pumpkin-datafix"
-version = "0.3.0+26.4-26.70"
+version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "pumpkin-data",
  "pumpkin-nbt",
@@ -2013,7 +2014,7 @@ dependencies = [
 
 [[package]]
 name = "pumpkin-inventory"
-version = "0.3.0+26.4-26.70"
+version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "pumpkin-data",
  "pumpkin-nbt",
@@ -2029,7 +2030,7 @@ dependencies = [
 
 [[package]]
 name = "pumpkin-macros"
-version = "0.3.0+26.4-26.70"
+version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "heck",
  "proc-macro-error2",
@@ -2040,7 +2041,7 @@ dependencies = [
 
 [[package]]
 name = "pumpkin-nbt"
-version = "0.3.0+26.4-26.70"
+version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "bytes",
  "flate2",
@@ -2052,7 +2053,7 @@ dependencies = [
 
 [[package]]
 name = "pumpkin-protocol"
-version = "0.3.0+26.4-26.70"
+version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "aes",
  "base64 0.23.1",
@@ -2073,7 +2074,7 @@ dependencies = [
 
 [[package]]
 name = "pumpkin-util"
-version = "0.3.0+26.4-26.70"
+version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "bytes",
  "colored",
@@ -2090,7 +2091,7 @@ dependencies = [
 
 [[package]]
 name = "pumpkin-world"
-version = "0.3.0+26.4-26.70"
+version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "arc-swap",
  "bitflags",
@@ -2127,7 +2128,7 @@ dependencies = [
 
 [[package]]
 name = "pumpkin-worldgen-model"
-version = "0.3.0+26.4-26.70"
+version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "md5",
  "pumpkin-data",
@@ -2321,6 +2322,16 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "ringmap"
+version = "0.2.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8623e099243a75cf7b55996821dacebc07c3ccf0133f78880e6b745f65c05484"
+dependencies = [
+ "equivalent",
+ "hashbrown 0.17.1",
 ]
 
 [[package]]

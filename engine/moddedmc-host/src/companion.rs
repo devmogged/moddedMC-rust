@@ -25,8 +25,8 @@ const COMPACT_CHUNKS_V5: u32 = 0x0001_0000;
 const LEGACY_ENTITY_REFRESH_TICKS: u64 = 45;
 const EXTENDED_ENTITY_REFRESH_TICKS: u64 = 450;
 
-const REQUIRED: &str = "This server requires the moddedMC companion for Fabric 26.4. Get the JAR matching this server from your host, or check https://github.com/devmogged/moddedMC-rust/releases";
-const REQUIRED_UPDATE: &str = "This server requires a newer moddedMC companion for Fabric 26.4. Get the JAR matching this server from your host, or check https://github.com/devmogged/moddedMC-rust/releases";
+const REQUIRED: &str = "This server requires the moddedMC companion for Fabric 26.4.1. Get the JAR matching this server from your host, or check https://github.com/devmogged/moddedMC-rust/releases";
+const REQUIRED_UPDATE: &str = "This server requires a newer moddedMC companion for Fabric 26.4.1. Get the JAR matching this server from your host, or check https://github.com/devmogged/moddedMC-rust/releases";
 
 pub fn attach(server: &Server, has_mods: bool) {
     let required = has_mods.then_some(

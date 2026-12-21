@@ -1,4 +1,4 @@
-# Launch an isolated, offline 26.4 client. The caller owns the graphical slot.
+# Launch an isolated, offline 26.4.1 client. The caller owns the graphical slot.
 param(
     [Parameter(Mandatory)] [string]$RunDir,
     [ValidateRange(0, 65535)] [int]$Port = 0,
@@ -79,7 +79,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $jdk 'bin\javac.exe'))) {
     if ($env:MMC_CLIENT_OFFLINE -eq '1') { throw 'Offline client requires the provisioned shared Java 25 JDK.' }
     $jdk = $env:JAVA_HOME
 }
-if (-not $jdk) { throw 'Minecraft 26.4 requires a Java 25 JDK.' }
+if (-not $jdk) { throw 'Minecraft 26.4.1 requires a Java 25 JDK.' }
 $java = Join-Path $jdk 'bin\java.exe'
 if (-not (Test-Path -LiteralPath $java)) { throw 'Java executable not found.' }
 $previousPreference = $ErrorActionPreference

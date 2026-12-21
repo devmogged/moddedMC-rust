@@ -99,7 +99,7 @@ public final class Testkit implements FabricClientGameTest {
             });
             if (!Observations.safeWindow())
                 throw new IllegalStateException("BLOCKED: native non-activating window could not be verified");
-            try (Transport transport = new Transport(port, token, "26.4", "fabric", CAPABILITIES)) {
+            try (Transport transport = new Transport(port, token, "26.4.1", "fabric", CAPABILITIES)) {
                 transport.start(runDir, ctx.computeOnClient(mc -> mc.getUser().getName()));
                 while (!transport.isClosed()) {
                     if (!Observations.safeWindow())

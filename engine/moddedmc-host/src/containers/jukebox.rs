@@ -48,7 +48,7 @@ unsafe extern "C" fn inspect(
         entity
             .as_any()
             .downcast_ref::<JukeboxBlockEntity>()
-            .map(JukeboxBlockEntity::get_record)
+            .map(JukeboxBlockEntity::get_the_item)
     }) else {
         return false;
     };
