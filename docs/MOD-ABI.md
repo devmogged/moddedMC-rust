@@ -277,7 +277,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_deposit](#native-container-deposit-moddedmcnative_container_deposit-v1) | v1 | `deposit` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5 | `fill_player_bucket` |
+| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6 | `fill_linked_carried_catalogue_bucket` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
@@ -3701,6 +3701,17 @@ after payment or drops it once at the player when it does not fit.
 The cursor stays unchanged. The native slot, fluid debits, and ground
 publication use one existing player-transfer decision; no block state is
 replaced.
+
+Version 6 adds `containers::require_linked_carried_catalogue_bucket()` for
+one real managed catalogue click by a Survival player. Supply an empty cursor
+preimage, the actual normal or quick gesture, and exact changed fluid storage
+cells owned by this menu's module in a different world of the same save.
+The caller resolves and authorizes the live link and measures the fluid debit.
+The host pays one plain bucket from main inventory before offhand, then returns
+one water or lava bucket on the empty cursor, or to the first free main slot
+after payment for quick move. If no space is available, nothing is moved.
+The cell and player updates settle together; no ground drop, device payment,
+or network-provided bucket is admitted through this version.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 

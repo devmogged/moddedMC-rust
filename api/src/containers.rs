@@ -740,8 +740,8 @@ pub fn require_linked_carried_catalogue_bucket()
 impl LinkedCarriedCatalogueBucket {
     /// Fill one native water or lava bucket from the actual current typed catalogue gesture.
     /// All exact participants belong to the menu owner in the authoritative `source` world,
-    /// which must be another dimension of the player's save. The viewer must have an empty
-    /// cursor and a plain bucket in main inventory or offhand. Quick move requires a free
+    /// which must be another dimension of the Survival player's save. The viewer must have
+    /// an empty cursor and a plain bucket in main inventory or offhand. Quick move requires a free
     /// main slot after the exact debit; no ground drop or separate payment is allowed.
     pub fn fill(
         self,
