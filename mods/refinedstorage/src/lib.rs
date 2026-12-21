@@ -6621,19 +6621,25 @@ fn work_receiver_port(
     let prior = policy.index;
     let done = bridge::with_receiver_device(api, world, site, role, None, |source, net, link| {
         let targets = storage_policy::targets(api, source, net, insert)?;
+        let nearby = link.receiver_targets(api)?;
         let link = bridge::MachineLink::Upstream {
             device: site,
             role,
             link,
         };
-        let providers = targets
+        let mut providers = targets
             .iter()
             .filter(|target| !target.is_interface())
             .map(|target| transfer::MachineProvider {
                 provider: transfer::Provider::Digital(target),
                 link: Some(link),
             })
+            .chain(nearby.iter().map(|target| transfer::MachineProvider {
+                provider: transfer::Provider::Digital(&target.target),
+                link: None,
+            }))
             .collect::<Vec<_>>();
+        providers.sort_by_key(|source| source.provider.order(insert));
         let mut io = transfer::Live {
             containers: api.containers,
             transactions: api.transfers,

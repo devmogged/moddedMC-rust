@@ -14,7 +14,7 @@ cmd execute in minecraft:the_nether run fill 1021 100 1021 1030 105 1030 minecra
 cmd setblock 1025 100 1025 refinedstorage:controller
 cmd data merge block 1025 100 1025 {stored:90000L}
 cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
-cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:5L}]}}
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:4L}]}}
 cmd setblock 1026 100 1025 refinedstorage:network_transmitter
 cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
 cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
@@ -40,15 +40,15 @@ cmd execute in minecraft:the_nether run tp tester 1027.5 100 1023.5
 await Teleported tester
 wait 1
 bot use 1027 100 1025 north
-bot expect inventory-within 8 slot 0 minecraft:diamond 5
-await 8 \[bot\] expect inventory ok slot 0 diamond 5
+bot expect inventory-within 8 slot 0 minecraft:diamond 4
+await 8 \[bot\] expect inventory ok slot 0 diamond 4
 await-cmd 10 ^Test passed && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true]
 # The original connects both local and controller stock to this one powered Grid.
 bot inventory-close
 cmd execute in minecraft:the_nether run setblock 1026 100 1026 refinedstorage:1k_storage_block
-cmd execute in minecraft:the_nether run data merge block 1026 100 1026 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:2L},{item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LocalReceiver:4454}}},amount:9L}]}}
+cmd execute in minecraft:the_nether run data merge block 1026 100 1026 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:3L},{item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LocalReceiver:4454}}},amount:9L}]}}
 cmd execute in minecraft:the_nether run data merge block 1026 100 1026 {refinedstorage_storage_policy:{insert_priority:20,extract_priority:20,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b,filters:[]}}
-await-cmd 8 ^Test passed$ && execute if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"},amount:5L}] in minecraft:the_nether if data block 1026 100 1026 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"},amount:2L}] if data block 1026 100 1026 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_ingot"},amount:9L}]
+await-cmd 8 ^Test passed$ && execute if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"},amount:4L}] in minecraft:the_nether if data block 1026 100 1026 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"},amount:3L}] if data block 1026 100 1026 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_ingot"},amount:9L}]
 bot use 1027 100 1025 north
 bot expect inventory-within 8 slot 0 minecraft:diamond 7
 await 8 \[bot\] expect inventory ok slot 0 diamond 7
@@ -80,6 +80,12 @@ await-cmd 10 ^Test passed && execute in minecraft:the_nether if block 1027 100 1
 bot use 1027 100 1025 north
 bot expect inventory-within 8 slot 0 minecraft:diamond 7
 await 8 \[bot\] expect inventory ok slot 0 diamond 7
+# Pay each bank in a separate real gesture; no residual item or compensation.
+bot inventory-click 0 right
+bot expect inventory-within 8 cursor minecraft:diamond 3
+await 8 \[bot\] expect inventory ok cursor diamond 3
+bot inventory-click 81 left
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"},amount:4L}] in minecraft:the_nether unless data block 1026 100 1026 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"}}]
 bot inventory-click 0 shift-left
 await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] in minecraft:the_nether unless data block 1026 100 1026 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"}}] if data block 1026 100 1026 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_ingot"},amount:9L}]
 bot inventory-close

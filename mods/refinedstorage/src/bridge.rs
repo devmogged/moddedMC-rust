@@ -260,9 +260,7 @@ pub(crate) fn with_receiver_device<R>(
         .iter()
         .filter_map(|(&at, node)| (node.role == Role::NetworkReceiver).then_some(at));
     let receiver = receivers.next()?;
-    if receivers.next().is_some()
-        || receiver_leaf(api, local, receiver, role == Role::Grid).is_none()
-    {
+    if receivers.next().is_some() || receiver_leaf(api, local, receiver, true).is_none() {
         return None;
     }
     let target = Location {
