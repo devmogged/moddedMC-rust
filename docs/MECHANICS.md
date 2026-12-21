@@ -821,7 +821,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Relay pass-through
 - [x] Autocrafter Manager menus
 - [x] A Survival player can place an Autocrafter Manager with a vertical roll and use the Wrench to cycle all twelve released orientations without resetting its color or powered state.
-- [ ] Grid, Crafting Grid and Pattern Grid retain the original twelve-way display orientation for vertical placement and Wrench rotation.
+- [x] Grid, Crafting Grid and Pattern Grid retain the original twelve-way display orientation for vertical placement and Wrench rotation.
 - [x] Interface item and fluid requests, automation and restart recovery
 - [x] Storage Monitor item and fluid readouts, front-face transfers and autocrafting requests
 - [x] Front-striking a Storage Monitor set to a craftable fluid opens its one-bucket preview when physical extraction fails, respects the recent-extraction delay, and starts only against the active exact filter.
@@ -865,7 +865,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] An external Processing Pattern with an item input and both item and fluid outputs credits newly returned amounts of both before unlocking, even when the player requested the item.
 - [x] A Processing Pattern sends its full item input batch to one registered Sophisticated Barrel or none when the barrel refuses any ingredient.
   [Stock Survival](../tests/client/refinedstorage/processing-machine-barrel.txt): after an input filter refuses the nuggets, both inputs remain reserved across restart. Removing the filter delivers one marked stick and two nuggets together; the player supplies the promised water with a real bucket. The [native empty-lock case](../tests/scenarios/refinedstorage-processing-machine-barrel.txt) stays locked until the player removes the final stack.
-- [ ] A Processing Pattern sends different item ingredients together through one face of an ordinary vanilla inventory; if the second ingredient cannot fit, the first is not delivered.
+- [x] A Processing Pattern sends different item ingredients together through one face of an ordinary vanilla inventory; if the second ingredient cannot fit, the first is not delivered.
+  In [Survival](../tests/client/refinedstorage/ordinary-processing-batch.txt), a stick and two nuggets compete for one free slot: neither arrives until the player frees another after restart. The [measured order](../tests/client/refinedstorage/native-processing-batch.txt) also waits for its actual water return. [Native checks](../tests/scenarios/refinedstorage-native-processing-batch.txt) cover normal and trapped single chests, sealed loot, and the unrelated last slot in Empty mode.
+- [ ] A Processing Pattern can spread one input batch across both physical halves of a double chest when neither half alone can accept the whole batch.
+- [ ] Duplicate Processing Patterns facing different kinds of machines can still choose any eligible receiver for a multi-item batch without partially paying a rejected receiver.
 - [ ] Measured external Processing Patterns observe their machine-side Autocrafter lock, including pulse, signal, empty-machine and paid output receipt across restart.
   The [paid cauldron](../tests/client/refinedstorage/autocrafter-fluid-vessel.txt) stays locked while full. [Independent providers](../tests/client/refinedstorage/branching-processing.txt) unlock only after their own returns; [the four-provider machine](../tests/scenarios/refinedstorage-branching-processing.txt) also reads real Interface stock. Empty-mode dispatch to an opaque third-party sink is not established.
 - [x] Independent external Processing Patterns can return a measured fluid and an exact item in either order; their downstream machine waits for both across restart.

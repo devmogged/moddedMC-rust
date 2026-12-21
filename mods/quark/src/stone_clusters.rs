@@ -252,13 +252,13 @@ impl Cluster {
             if dx2 > 1.0 {
                 continue;
             }
-            let mut phis = [0.0_f64; CHUNK as usize];
+            let mut cols = [shape::Column::default(); CHUNK as usize];
             let mut z_in_disk = [false; CHUNK as usize];
             let mut any_z = false;
             for z in min_z..=max_z {
                 let zi = (z - cz) as usize;
                 if dx2 + dz2s[zi] <= 1.0 {
-                    phis[zi] = dzs[zi].atan2(dx);
+                    cols[zi] = shape.column(dzs[zi].atan2(dx));
                     z_in_disk[zi] = true;
                     any_z = true;
                 }
@@ -268,7 +268,9 @@ impl Cluster {
             }
             let mut tops = [src.top_y; CHUNK as usize];
             let mut max_top = max_y;
-            if underground {
+            let clamp_to_surface =
+                underground || matches!(self.kind, Kind::Stone { in_air: false, .. });
+            if clamp_to_surface {
                 let mut highest = src.bottom_y;
                 for z in min_z..=max_z {
                     let zi = (z - cz) as usize;
@@ -292,7 +294,7 @@ impl Cluster {
                         continue;
                     }
                     let distance_sq = dxy2 + dz2s[zi];
-                    if distance_sq > 1.0 || !shape.contains_unit(dy, distance_sq, phis[zi]) {
+                    if distance_sq > 1.0 || !shape.contains_unit_col(&cols[zi], dy, distance_sq) {
                         continue;
                     }
                     let pos = Pos { x, y, z };

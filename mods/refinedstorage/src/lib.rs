@@ -5421,6 +5421,9 @@ impl task::Sinks<autocrafting::Resource> for Patterns<'_> {
         else {
             return task::SinkResult::Skipped;
         };
+        if fluid_processing::guard_ordinary(self.api, self.world, site, resources.len()) {
+            return task::SinkResult::Skipped;
+        }
         let Some(container) = sink_container(self.api, self.world, site) else {
             return task::SinkResult::Skipped;
         };
@@ -5606,6 +5609,7 @@ fn sink_container<'w>(
     }
     let target =
         blocks::kind(api.content, state[0]).and_then(|(_, face)| transfer::endpoint(site, face))?;
+    item_exchange::ExternalSlots::readable(api, world, target)?;
     api.containers.at(world, target.pos, target.face)
 }
 
@@ -5623,6 +5627,7 @@ fn machine_empty(api: Runtime, world: World<'_>, site: Pos) -> Option<bool> {
         return settings::load::<interface::Interface>(world, target.pos)
             .map(|interface| interface.stock.iter().all(Option::is_none));
     }
+    item_exchange::ExternalSlots::readable(api, world, target)?;
     let item_empty = api
         .containers
         .at(world, target.pos, target.face)
@@ -6369,8 +6374,9 @@ fn run_autocrafter(
     }
     let mut storage = Digital { api, world, net };
     let mut tasks = state.tasks;
+    let native = fluid_processing::guarded_orders(api, world, net, &tasks);
     let guarded = |task: &task::Task<autocrafting::Resource>| {
-        fluid_processing::guarded(task, !net.external.is_empty())
+        native.contains(&task.id) || fluid_processing::guarded(task, !net.external.is_empty())
     };
     let has_guarded = tasks.iter().any(guarded);
     // Sinks are needed to send an iteration or to report a received one.
@@ -6418,7 +6424,7 @@ fn run_autocrafter(
         return;
     }
     if has_guarded {
-        fluid_processing::tick(api, world, site, net, &mut steps);
+        fluid_processing::tick(api, world, site, net, &native, &mut steps);
     }
 }
 
@@ -6523,6 +6529,9 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                                 | Role::Exporter
                                 | Role::Autocrafter
                                 | Role::AutocrafterManager
+                                | Role::Grid
+                                | Role::CraftingGrid
+                                | Role::PatternGrid
                                 | Role::Relay
                                 | Role::Destructor
                                 | Role::Constructor
@@ -6578,6 +6587,9 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 | Role::Exporter
                 | Role::Autocrafter
                 | Role::AutocrafterManager
+                | Role::Grid
+                | Role::CraftingGrid
+                | Role::PatternGrid
                 | Role::Relay
                 | Role::Destructor
                 | Role::Detector
@@ -6635,7 +6647,10 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         };
         let policy = if matches!(
             definition.role,
-            Role::Autocrafter
+            Role::Grid
+                | Role::CraftingGrid
+                | Role::PatternGrid
+                | Role::Autocrafter
                 | Role::Destructor
                 | Role::Detector
                 | Role::DiskInterface
@@ -6669,6 +6684,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 *next = now.saturating_add(match &breaker {
                     Some(config) => config.work_tick_rate(),
                     None if matches!(definition.role, Role::Autocrafter | Role::Detector) => 1,
+                    None if blocks::oriented_grid(definition.role) => 10,
                     None if definition.role == Role::NetworkTransmitter => 20,
                     None => constructor.as_ref().map_or_else(
                         || {
@@ -6685,6 +6701,22 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             }
         };
         if !due {
+            continue;
+        }
+        if blocks::oriented_grid(definition.role) {
+            // Use the same paid/reachable network authority as opening the Grid. Reuse the
+            // budgeted result for neighboring Grids/Detectors in this existing bounded cohort.
+            let active = networks.iter().any(|net| net.nodes.contains_key(&site))
+                || graph(api, world, site).is_ok_and(|net| {
+                    networks.push(net);
+                    true
+                });
+            if let Some(next) =
+                blocks::grid_display_state(api.content, &definition, state[0], active, false)
+                && next != state[0]
+            {
+                world.compare_state(site, state[0], next);
+            }
             continue;
         }
         if definition.role == Role::NetworkTransmitter {

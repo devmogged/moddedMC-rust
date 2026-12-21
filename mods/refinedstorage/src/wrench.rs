@@ -97,7 +97,15 @@ pub fn use_on(ctx: &mut UseOnBlock<'_>) -> UseResult {
         ctx.action_bar("Wrench dismantling is not available yet");
         return UseResult::Consume;
     }
-    let next = if definition.role == Role::AutocrafterManager {
+    let next = if blocks::oriented_grid(definition.role) {
+        blocks::grid_display_state(
+            api.content,
+            &definition,
+            current[0],
+            blocks::powered(api.content, current[0]),
+            true,
+        )
+    } else if definition.role == Role::AutocrafterManager {
         crate::release_catalog::rotated_manager(api.content, current[0])
     } else {
         next_face(definition.role, face).and_then(|face| {
