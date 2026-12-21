@@ -4,7 +4,9 @@ pub(crate) mod terrain;
 
 use moddedmc_api::{
     content::World,
-    entities::{ENTITY_ALIVE, ENTITY_LIVING, Entity, EntityChange, SET_MOTION},
+    entities::{
+        ENTITY_ALIVE, ENTITY_LIVING, Entity, EntityBody, EntityChange, EntityView, SET_MOTION,
+    },
     tick_count,
 };
 
@@ -203,27 +205,41 @@ fn crash_probe(motion: [f64; 3], yaw: f32, pitch: f32, width: f64) -> Option<([f
     ))
 }
 
-fn forward_crash(
-    world: World<'_>,
-    mob: Entity<'_>,
-    view: moddedmc_api::entities::EntityView,
+fn forward_crash(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<[f64; 3]> {
+    forward_crash_impact(
+        view,
+        mob.body(),
+        mob.horizontal_collision() == Some(true),
+        |origin, shift| crate::combat_volitans::collider_entry(world, origin, shift),
+        |at, min, max| mob.collision_box_clear(at, min, max),
+    )
+}
+
+// Cindervane.java:1155-1211 uses the native horizontal flag or an ahead
+// obstruction. Vertical contact alone is not the horizontal trigger.
+fn forward_crash_impact(
+    view: EntityView,
+    body: Option<EntityBody>,
+    hit_horizontally: bool,
+    trace: impl FnOnce([f64; 3], [f64; 3]) -> Option<f64>,
+    clear: impl FnOnce([f64; 3], [f64; 3], [f64; 3]) -> Option<bool>,
 ) -> Option<[f64; 3]> {
-    let body = mob.body()?;
+    let body = body?;
     let width = body.max[0] - body.min[0];
-    let (direction, reach) = crash_probe(view.motion, view.yaw, view.pitch, width)?;
+    let Some((direction, reach)) = crash_probe(view.motion, view.yaw, view.pitch, width) else {
+        return hit_horizontally.then_some(view.position);
+    };
     let origin = add(
         view.position,
         [0.0, (body.max[1] - body.min[1]) * 0.55, 0.0],
     );
     let shift = direction.map(|v| v * reach);
-    if let Some(t) = crate::combat_volitans::collider_entry(world, origin, shift) {
+    if let Some(t) = trace(origin, shift) {
         return Some(add(origin, shift.map(|v| v * t)));
     }
     let min = add(add(body.min, shift), [-0.08; 3]);
     let max = add(add(body.max, shift), [0.08; 3]);
-    // The host reports combined horizontal/vertical collision, so use the
-    // forward box probe rather than treating a ceiling collision as a crash.
-    (mob.collision_box_clear(add(view.position, shift), min, max) == Some(false))
+    (hit_horizontally || clear(add(view.position, shift), min, max) == Some(false))
         .then(|| add(view.position, direction.map(|v| v * (width * 0.5 + 0.75))))
 }
 
@@ -1532,5 +1548,77 @@ mod bite_tests {
         assert!(a.ground_bite(127, 7, 2.0));
         assert_eq!(a.active(), Some(Attack::Bite));
         assert!(!a.fire_active_at(127));
+    }
+}
+
+#[cfg(test)]
+mod fire_crash_tests {
+    use super::*;
+
+    fn view_and_body() -> (EntityView, EntityBody) {
+        let view = EntityView {
+            position: [20.0, 80.0, 10.0],
+            motion: [0.0, 0.0, 0.25],
+            ..Default::default()
+        };
+        let body = EntityBody {
+            min: [19.0, 80.0, 9.0],
+            max: [21.0, 82.0, 11.0],
+            ..Default::default()
+        };
+        (view, body)
+    }
+
+    #[test]
+    fn native_horizontal_contact_crashes_even_when_the_forward_probe_is_clear() {
+        let (view, body) = view_and_body();
+        let project = |horizontal, box_state| {
+            forward_crash_impact(
+                view,
+                Some(body),
+                horizontal,
+                |_, _| None,
+                |_, _, _| box_state,
+            )
+        };
+        assert_eq!(project(true, Some(true)), Some([20.0, 80.0, 11.75]));
+        assert_eq!(project(false, Some(true)), None);
+        assert_eq!(project(false, None), None);
+        assert_eq!(project(false, Some(false)), Some([20.0, 80.0, 11.75]));
+        assert_eq!(
+            forward_crash_impact(
+                view,
+                None,
+                true,
+                |_, _| panic!("missing body should never raycast"),
+                |_, _, _| panic!("missing body should never probe"),
+            ),
+            None,
+        );
+    }
+
+    #[test]
+    fn horizontal_contact_prefers_the_ray_impact_and_falls_back_without_a_direction() {
+        let (mut view, body) = view_and_body();
+        assert_eq!(
+            forward_crash_impact(
+                view,
+                Some(body),
+                true,
+                |_, _| Some(0.5),
+                |_, _, _| panic!("ray impact should win over the body probe"),
+            ),
+            Some([20.0, 81.1, 11.375]),
+        );
+        view.motion = [0.0; 3];
+        view.pitch = -90.0;
+        assert_eq!(
+            forward_crash_impact(view, Some(body), true, |_, _| None, |_, _, _| None),
+            Some(view.position),
+        );
+        assert_eq!(
+            forward_crash_impact(view, Some(body), false, |_, _| None, |_, _, _| None),
+            None,
+        );
     }
 }
