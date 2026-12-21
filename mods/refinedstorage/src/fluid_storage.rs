@@ -368,7 +368,7 @@ pub(crate) struct BucketCell {
 }
 
 enum NetworkBucketPayment {
-    Digital,
+    Cells,
     Native {
         endpoint: Endpoint,
         state: u32,
@@ -427,8 +427,8 @@ impl BucketTargets {
         (u64::from(accepted) == BUCKET).then_some(cells)
     }
 
-    /// Plan the exact plain bucket, composing rather than replacing a staged
-    /// edit when both debit sources share one on-block inventory.
+    /// Plan the exact plain bucket, preserving provider priority and composing
+    /// the owner-supplied debit when both resources share one physical cell.
     fn pay_empty_bucket(
         &self,
         api: Runtime,
@@ -442,7 +442,7 @@ impl BucketTargets {
             let target = match provider {
                 transfer::Provider::Digital(target) => target,
                 transfer::Provider::Physical(endpoint, policy) => {
-                    if !native {
+                    if !native && world.entity_snapshot(endpoint.pos).is_none() {
                         continue;
                     }
                     let Some(slots) =
@@ -450,17 +450,13 @@ impl BucketTargets {
                     else {
                         continue;
                     };
-                    let Some(crate::item_exchange::Change::Slot {
-                        state,
-                        slot,
-                        expected,
-                        ..
-                    }) = (0..slots.size).find_map(|i| {
-                        slots
-                            .plan(i, policy, item, 1, false, false)
-                            .map(|(_, _, edit)| edit)
-                    })
-                    else {
+                    use crate::item_exchange::Change;
+                    let Some((logical, change)) = (0..slots.size).find_map(|logical| {
+                        let (_, moved, edit) =
+                            slots.plan(logical, policy, item, 1, false, false)?;
+                        (moved == 1 && (native || matches!(&edit, Change::Entity { .. })))
+                            .then_some((logical, edit))
+                    }) else {
                         continue;
                     };
                     let bridge = crate::network::neighbor(endpoint.pos, endpoint.face)?;
@@ -476,22 +472,67 @@ impl BucketTargets {
                     {
                         return None;
                     }
-                    if cells.len() >= moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
-                        || cells.iter().any(|c| c.site == bridge)
-                    {
+                    let limit = moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
+                    if cells.len() >= limit || cells.iter().any(|c| c.site == bridge) {
                         return None;
                     }
-                    cells.push(BucketCell {
+                    let guard = BucketCell {
                         site: bridge,
                         replacement: before.nbt.clone(),
                         before,
-                    });
-                    return Some(NetworkBucketPayment::Native {
-                        endpoint,
-                        state,
-                        slot,
-                        expected,
-                    });
+                    };
+                    match change {
+                        Change::Slot {
+                            state,
+                            slot,
+                            expected,
+                            ..
+                        } => {
+                            cells.push(guard);
+                            return Some(NetworkBucketPayment::Native {
+                                endpoint,
+                                state,
+                                slot,
+                                expected,
+                            });
+                        }
+                        Change::Entity {
+                            site,
+                            before,
+                            replacement,
+                        } => {
+                            if site == bridge
+                                || !crate::item_exchange::changed_image(&before.nbt, &replacement)
+                            {
+                                return None;
+                            }
+                            if let Some(cell) = cells.iter_mut().find(|cell| cell.site == site) {
+                                if cell.before.state != before.state
+                                    || cell.before.incarnation != before.incarnation
+                                    || cell.before.nbt != before.nbt
+                                {
+                                    return None;
+                                }
+                                let staged = EntitySnapshot {
+                                    nbt: cell.replacement.clone(),
+                                    ..before
+                                };
+                                cell.replacement =
+                                    slots.extract_one_from_image(&staged, logical, item)?;
+                            } else {
+                                if cells.len() + 2 > limit {
+                                    return None;
+                                }
+                                cells.push(BucketCell {
+                                    site,
+                                    before,
+                                    replacement,
+                                });
+                            }
+                            cells.push(guard);
+                            return Some(NetworkBucketPayment::Cells);
+                        }
+                    }
                 }
             };
             if let Some(cell) = cells.iter_mut().find(|cell| cell.site == target.site) {
@@ -503,7 +544,7 @@ impl BucketTargets {
                     actor,
                 ) {
                     cell.replacement = replacement;
-                    return Some(NetworkBucketPayment::Digital);
+                    return Some(NetworkBucketPayment::Cells);
                 }
                 continue;
             }
@@ -522,7 +563,7 @@ impl BucketTargets {
                 before,
                 replacement,
             });
-            return Some(NetworkBucketPayment::Digital);
+            return Some(NetworkBucketPayment::Cells);
         }
         None
     }
@@ -1009,7 +1050,7 @@ pub(super) fn monitor_withdraw(
             } else {
                 let plain = Stack::of("minecraft:bucket")?;
                 match targets.pay_empty_bucket(api, world, &plain, actor, &mut cells, true) {
-                    Some(NetworkBucketPayment::Digital) => {}
+                    Some(NetworkBucketPayment::Cells) => {}
                     Some(NetworkBucketPayment::Native { .. }) => {
                         return Some(MonitorPayout::Refused);
                     }
