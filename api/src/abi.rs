@@ -6595,6 +6595,10 @@ pub struct MixedItemBatchV1 {
     ) -> bool,
 }
 
+/// Version 2 accepts the same credits in right-before-left logical order for an
+/// ordinary reciprocal double chest. V1 still accepts only a 27-slot receiver.
+pub type MixedItemBatchV2 = MixedItemBatchV1;
+
 pub const GUARDED_ARCHIVE_TRANSFER: &str = "moddedmc:guarded_archive_transfer";
 
 /// Settle one native inventory slot and a saved archive under a loaded carrier guard.
