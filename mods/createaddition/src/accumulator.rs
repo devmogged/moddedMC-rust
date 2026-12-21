@@ -231,8 +231,7 @@ fn comparator_level(energy: i32, capacity: i32) -> u8 {
     if energy <= 0 || capacity <= 0 {
         return 0;
     }
-    let fraction = f64::from(energy as f32 / capacity as f32);
-    (fraction * 14.0 + 1.0).clamp(0.0, 15.0).floor() as u8
+    crate::release_comparators::controller_signal(energy as u32, capacity as u32)
 }
 
 fn comparator_output(world: World<'_>, p: Pos, state: u32) -> u8 {

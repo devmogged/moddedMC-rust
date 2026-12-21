@@ -326,7 +326,7 @@ pub(crate) fn is_millstone(state: u32) -> bool {
     crate::states().is_some_and(|states| states.kind(state) == Some(Kind::Millstone))
 }
 
-fn finish(
+pub(crate) fn finish_machine_item(
     world: World<'_>,
     pos: Pos,
     old: &EntitySnapshot,
@@ -380,7 +380,7 @@ pub(crate) fn offer(offer: Offer<'_>, transfer: Option<&HopperTransfer<'_>>) -> 
         if accepted != 1 {
             return None;
         }
-        if !finish(offer.world, offer.position, &before, &after, transfer) {
+        if !finish_machine_item(offer.world, offer.position, &before, &after, transfer) {
             return None;
         }
         *mill = next;
@@ -404,7 +404,7 @@ pub(crate) fn take(take: Take<'_>, transfer: Option<&HopperTransfer<'_>>) -> Opt
             let mut next = mill.clone();
             next.output[i] = remaining;
             let after = next.replacement(&before)?;
-            if !finish(take.world, take.position, &before, &after, transfer) {
+            if !finish_machine_item(take.world, take.position, &before, &after, transfer) {
                 return None;
             }
             *mill = next;

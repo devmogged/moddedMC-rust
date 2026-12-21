@@ -1,0 +1,49 @@
+# A mounted Survival driver finds a free platform around a junction without hand-steering.
+mods target/mods/create.mmc
+start
+botstart tester
+steps create-train-fork-stations
+steps create-train-fork-locomotive
+cmd setblock 2440 100 2450 minecraft:air
+await-cmd 8 only_branch_platform$ && execute if block 2440 100 2450 minecraft:air if block 2438 100 2438 create:track_station run say only_branch_platform
+# Power a real northbound signal past the curve, not on the cab's straight exit.
+cmd item replace entity tester weapon.mainhand with create:track_signal
+cmd tp tester 2437.5 101 2441.5 180 35
+await 8 \[bot\] teleported to .*2437\.5.*2441\.5
+bot use 2436 100 2440
+wait 0.5
+bot use 2438 99 2440
+await-cmd 8 Train Signal targets 2436 100 2440 Entry Green Powered=false$ && trainsignal 2438 100 2440
+cmd setblock 2439 100 2440 minecraft:redstone_block
+await-cmd 8 Train Signal targets 2436 100 2440 Entry Red Powered=true$ && trainsignal 2438 100 2440
+await-cmd 8 No items were found && clear tester create:track_signal 0
+cmd tp tester 2451.5 101 2452.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+bot use 2451 100 2450
+await 8 Drive with W/S
+bot expect riding minecraft:item_display
+bot input forward
+wait 0.5
+bot input jump
+# Reach the far arm while keeping the held key but do not roll through the red board.
+await-cmd 14 at_curve_signal$ && execute if entity @a[name=tester,x=2435,y=100,z=2440,dx=3,dy=6,dz=4] run say at_curve_signal
+await 6 \[bot\] chat: .*\|{10}
+wait 1.5
+await-cmd 5 Track Station targets 2436 100 2438 Connected at [0-9.]+/[0-9.]+$ && station 2438 100 2438
+await-cmd 5 red_did_not_move$ && execute if entity @a[name=tester,x=2435,y=100,z=2440,dx=3,dy=6,dz=4] run say red_did_not_move
+cmd setblock 2439 100 2440 minecraft:air
+await-cmd 8 Train Signal targets 2436 100 2440 Entry (Green|Red) Powered=false$ && trainsignal 2438 100 2440
+await-cmd 18 Track Station targets 2436 100 2438 Connected .* Docked Carriages=1 WheelPoints=2$ && station 2438 100 2438
+bot input none
+await-cmd 8 Track Station targets 2449 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450
+bot expect riding minecraft:item_display
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 15 Track Station targets 2436 100 2438 Connected .* Docked Carriages=1 WheelPoints=2$ && station 2438 100 2438
+bot expect riding none
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:

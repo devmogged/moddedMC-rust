@@ -4,6 +4,13 @@
     "create"
   ],
   "modules": {
+    "comparator": {
+      "path": "src/release_comparators.rs",
+      "rules": {
+        "comparator-rules.json": "ae02b4a8c3cd21f542339ff5dc9c469db35e668410ab25b8f2bb0ca9a1c7db18"
+      },
+      "sha256": "920b9d36b1e613897bff202f9ee263fb8ca5ae03f509a2d1a4c0749815520144"
+    },
     "factory": {
       "path": "src/release_factories.rs",
       "rules": {

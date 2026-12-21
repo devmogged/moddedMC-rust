@@ -1173,6 +1173,14 @@ pub struct StackInteractionsV2 {
     pub register_archive: unsafe extern "C" fn(Reg, Str, u64, InventoryArchiveClickFn) -> i32,
 }
 
+/// Binds two declared fresh singleton items on an ordered ordinary cursor/slot press.
+#[repr(C)]
+pub struct StackInteractionsV3 {
+    pub v2: StackInteractionsV2,
+    pub register_fresh_pair:
+        unsafe extern "C" fn(Reg, Str, Str, u64, InventoryArchiveClickFn) -> i32,
+}
+
 #[test]
 fn stack_interactions_v1_layout() {
     assert_eq!(std::mem::offset_of!(StackInteractionsV1, size), 0);

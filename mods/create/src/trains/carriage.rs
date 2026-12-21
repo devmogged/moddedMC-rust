@@ -496,6 +496,23 @@ impl Train {
         crew
     }
 
+    /// Train.doubleEnded is set by actual backward-facing controls in the assembled body.
+    pub(super) fn rear_controls(&self) -> bool {
+        self.carriages.iter().any(|carriage| {
+            carriage.assembly_direction.is_some_and(|direction| {
+                carriage.blocks.block_list.iter().any(|block| {
+                    carriage
+                        .blocks
+                        .palette
+                        .get(block.palette_index())
+                        .is_some_and(|entry| {
+                            entry.name == controls::ID && entry.facing() == Some(direction ^ 1)
+                        })
+                })
+            })
+        })
+    }
+
     pub(super) fn cab(&self) -> Option<usize> {
         if self.portable_definition().is_some() {
             return Some(0);

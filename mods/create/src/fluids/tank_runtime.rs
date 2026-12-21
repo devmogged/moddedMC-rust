@@ -205,7 +205,41 @@ pub fn save(world: World<'_>, pos: Pos, tank: &TankInventory) -> bool {
     let Some(data) = live_tag(world, pos) else {
         return false;
     };
-    smart_tank::write(world, pos, &controller_tag(data, tank))
+    let old_amount = data
+        .get("TankContent")
+        .and_then(|tag| match tag {
+            Value::Compound(content) => content.get("Fluid"),
+            _ => None,
+        })
+        .and_then(|tag| match tag {
+            Value::Compound(fluid) => fluid.get("amount"),
+            _ => None,
+        })
+        .and_then(|tag| match tag {
+            Value::Int(amount) => u32::try_from(*amount).ok(),
+            _ => None,
+        })
+        .unwrap_or(0);
+    let changed = matches!(tank.family(), ID | CREATIVE_ID)
+        && crate::release_comparators::controller_signal(old_amount, tank.capacity())
+            != crate::release_comparators::controller_signal(tank.amount(), tank.capacity());
+    if !smart_tank::write(world, pos, &controller_tag(data, tank)) {
+        return false;
+    }
+    if changed {
+        for member in parts(pos, tank.width(), tank.height()) {
+            if controller(world, member) == Some(pos) {
+                world.update_comparator_output(member);
+            }
+        }
+    }
+    true
+}
+
+pub(crate) fn comparator_output(world: World<'_>, pos: Pos) -> u8 {
+    canonical(world, pos).map_or(0, |(_, tank)| {
+        crate::release_comparators::controller_signal(tank.amount(), tank.capacity())
+    })
 }
 
 pub(super) fn controller_tag(mut data: TankTag, tank: &TankInventory) -> TankTag {
@@ -283,6 +317,15 @@ pub(super) fn update_groups(world: World<'_>, groups: &[(Pos, TankInventory)]) -
         .take_while(|(pos, _, new)| smart_tank::write(world, *pos, new))
         .count();
     if written == tags.len() && world.write(&updates) == updates.len() {
+        for (pos, old, new) in &tags {
+            if matches!(new.get("id"), Some(Value::String(id)) if matches!(id.as_str(), ID | CREATIVE_ID))
+                && ["Controller", "TankContent", "Size", "Height"]
+                    .into_iter()
+                    .any(|key| old.get(key) != new.get(key))
+            {
+                world.update_comparator_output(*pos);
+            }
+        }
         return true;
     }
     for (pos, old, _) in &tags[..written] {
