@@ -221,6 +221,7 @@ pub enum EntitiesExtension {
     DominantArm,
     MobCollisionControl,
     PlayerFloatingTicks,
+    FireImmunity,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -945,6 +946,10 @@ impl Entities {
             EntitiesExtension::PlayerFloatingTicks => (
                 std::mem::offset_of!(abi::EntitiesV1, reset_player_floating_ticks),
                 "moddedmc:entities.reset_player_floating_ticks",
+            ),
+            EntitiesExtension::FireImmunity => (
+                std::mem::offset_of!(abi::EntitiesV1, fire_immune),
+                "moddedmc:entities.fire_immune",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -2484,6 +2489,20 @@ impl<'a> Entity<'a> {
             .upto(std::mem::offset_of!(abi::EntitiesV1, can_freeze))?;
         // SAFETY: the field is size checked and the handle is borrowed.
         Some(unsafe { ((&raw const (*api).can_freeze).read())(self.raw) })
+    }
+
+    /// Whether the live entity class or its registered native override is fire immune.
+    /// This does not include temporary effects or enchantments. None on older hosts.
+    pub fn fire_immune(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, fire_immune))?;
+        // SAFETY: the field is size checked and the live handle is borrowed for this query.
+        match unsafe { ((&raw const (*api).fire_immune).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     /// The shulker bullet's loaded target id, if any.
