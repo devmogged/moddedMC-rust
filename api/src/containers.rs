@@ -1105,6 +1105,63 @@ impl AdjacentInventory<'_> {
         }
     }
 }
+
+#[derive(Clone, Copy)]
+pub struct AdjacentArchiveTransfer(&'static abi::MixedItemTransferV5);
+
+pub fn require_adjacent_archive_transfer() -> Result<AdjacentArchiveTransfer, InterfaceUnavailable>
+{
+    // SAFETY: request the complete table with the archive-backed vehicle operation.
+    unsafe { crate::require_interface(abi::MIXED_ITEM_TRANSFER, 5) }.map(AdjacentArchiveTransfer)
+}
+
+impl AdjacentArchiveTransfer {
+    /// In the owning mod's tick, settle the chosen exact vehicle slot and the
+    /// mod's existing archive. At least one unchanged loaded cell must still
+    /// be adjacent on the selected face. The archive accounts for the moved
+    /// stack: `insert` credits the vehicle; otherwise the vehicle is debited.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare(
+        self,
+        vehicle: &AdjacentInventory<'_>,
+        slot: u32,
+        expected: &[u8],
+        moved: &[u8],
+        insert: bool,
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let Some(cells) = crate::multi_entity_cas::encode_participants(participants) else {
+            return false;
+        };
+        let Some(preimage) = archive.expected else {
+            return false;
+        };
+        let raw_archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: true,
+            expected: abi::Str::new(preimage),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: the selection, world, descriptors and their bytes are borrowed until return.
+        unsafe {
+            (self.0.compare_adjacent_archive)(
+                vehicle.world.raw(),
+                vehicle.position,
+                vehicle.face,
+                &raw const vehicle.selected,
+                slot,
+                abi::Str::new(expected),
+                abi::Str::new(moved),
+                insert,
+                cells.as_ptr(),
+                cells.len(),
+                &raw const raw_archive,
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct GuardedArchiveTransfer(&'static abi::GuardedArchiveTransferV1);
 
