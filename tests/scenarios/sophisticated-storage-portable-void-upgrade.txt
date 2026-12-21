@@ -1,5 +1,5 @@
 # Portable and linked Shulkers route accepted offers through the actual paid Void Upgrade.
-mods target/mods/sophisticated-storage.mmc
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
 start
 await 25 moddedmc: loaded sophisticated-storage
 cmd difficulty peaceful
