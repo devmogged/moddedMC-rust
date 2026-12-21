@@ -63,14 +63,30 @@ cmd item replace block 379 100 383 container.5 with minecraft:gunpowder[minecraf
 # Two distinct component variants in the same handler do not form the released UPTO stack.
 await-cmd 20 ^379, 100, 383 has the following block data: 31$ && execute if block 377 100 381 minecraft:air if data block 379 100 383 Items[{Slot:5b,id:"minecraft:gunpowder",count:1}] if data block 379 100 383 Items[{Slot:4b,id:"minecraft:oak_slab",count:1,components:{"minecraft:custom_data":{CannonMaterial:32}}}] run data get block 379 100 383 Items[{Slot:3b}].components."minecraft:custom_data".CannonMaterial
 cmd item replace block 379 100 383 container.4 with minecraft:oak_slab[minecraft:custom_data={CannonMaterial:31}]
-await-cmd 15 ^379, 100, 383 has the following block data: 17$ && execute if block 377 100 381 minecraft:oak_slab[type=double,waterlogged=false] if block 375 100 381 minecraft:air if data block 379 100 383 Items[{Slot:5b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{CannonFuel:17}}}] unless data block 379 100 383 Items[{Slot:3b}] unless data block 379 100 383 Items[{Slot:4b}] run data get block 379 100 383 Items[{Slot:5b}].components."minecraft:custom_data".CannonFuel
-await-cmd 15 ^378, 100, 383 has the following block data: 1b$ && execute if data block 378 100 383 Schematicannon{Finished:1b,EmptySchematics:1} unless data block 378 100 383 Schematicannon.Schematic run data get block 378 100 383 Schematicannon.Finished
+await-cmd 45 ^379, 100, 383 has the following block data: 17$ && execute if block 377 100 381 minecraft:oak_slab[type=double,waterlogged=false] if block 375 100 381 minecraft:air if data block 379 100 383 Items[{Slot:5b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{CannonFuel:17}}}] unless data block 379 100 383 Items[{Slot:3b}] unless data block 379 100 383 Items[{Slot:4b}] run data get block 379 100 383 Items[{Slot:5b}].components."minecraft:custom_data".CannonFuel
+await-cmd 35 ^378, 100, 383 has the following block data: 1b$ && execute if data block 378 100 383 Schematicannon{Finished:1b,EmptySchematics:1} unless data block 378 100 383 Schematicannon.Schematic run data get block 378 100 383 Schematicannon.Finished
 bot use 378 100 383 north
 await 8 Take Empty Schematic
 bot click-label Take Empty Schematic
 await-cmd 8 ^378, 100, 383 has the following block data: 0$ && execute if data entity tester Inventory[{id:"create:empty_schematic",count:1}] if data block 378 100 383 Schematicannon{EmptySchematics:0} run data get block 378 100 383 Schematicannon.EmptySchematics
 bot click-replay
 await-cmd 8 following entity data: 1$ && execute if data block 379 100 383 Items[{Slot:1b,id:"minecraft:oak_planks",count:2}] run data get entity tester Inventory[{id:"create:empty_schematic"}].count
+# Breaking the paid machine drops stored physical powder, not another completed blueprint.
+cmd item replace entity tester hotbar.1 with minecraft:gunpowder[minecraft:custom_data={UnburnedCannonFuel:71}] 2
+bot hotbar 1
+wait 0.3
+bot use 378 100 383 north
+await 8 Load Held Gunpowder
+bot click-label Load Held Gunpowder
+await-cmd 8 ^378, 100, 383 has the following block data: 71$ && execute unless data entity tester Inventory[{Slot:1b,id:"minecraft:gunpowder"}] if data block 378 100 383 Schematicannon.Powder{count:2} run data get block 378 100 383 Schematicannon.Powder.components."minecraft:custom_data".UnburnedCannonFuel
+cmd item replace entity tester hotbar.2 with minecraft:netherite_pickaxe
+bot hotbar 2
+bot look-at 378.5 100.5 383.2
+wait 0.3
+bot dig start 378 100 383 north
+wait 2.5
+bot dig finish
+await-cmd 15 following entity data: 71$ && execute positioned 378 100 383 if block 378 100 383 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"create:schematicannon",count:1}},distance=..6] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:empty_schematic"}},distance=..6] run data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gunpowder",count:2,components:{"minecraft:custom_data":{UnburnedCannonFuel:71}}}},distance=..6,limit=1] Item.components."minecraft:custom_data".UnburnedCannonFuel
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop
