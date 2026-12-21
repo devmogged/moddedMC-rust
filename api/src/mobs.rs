@@ -1879,6 +1879,8 @@ pub enum MobsExtension {
     SpawnPoolWeight,
     RememberAttacker,
     TravelRelationships,
+    /// Native stateless falling blocks, including lazy presentation-only content.
+    FallingBlockPreflight,
 }
 
 /// A native villager's remembered point of interest.
@@ -2569,6 +2571,10 @@ impl Mobs {
             MobsExtension::TravelRelationships => (
                 std::mem::offset_of!(abi::MobsV1, controlling_passenger),
                 "moddedmc:mobs.travel_relationships",
+            ),
+            MobsExtension::FallingBlockPreflight => (
+                std::mem::offset_of!(abi::MobsV1, can_spawn_falling_block),
+                "moddedmc:mobs.falling_block_preflight",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -3554,6 +3560,29 @@ impl Mobs {
         };
         // SAFETY: the field is present and both target and id are borrowed.
         unsafe { ((&raw const (*api).apply_instant_effect).read())(target.raw(), s(id), amplifier) }
+    }
+
+    /// Check the exact falling state before taking a block from the world.
+    /// A supplied source must be loaded, match this state and hold no native
+    /// block entity or gameplay payload. This neither takes nor reserves it.
+    /// Only use no source for already detached or intrinsically stateless material.
+    pub fn can_spawn_falling_block(
+        self,
+        world: World<'_>,
+        state: u32,
+        source: Option<Pos>,
+    ) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, can_spawn_falling_block))?;
+        // SAFETY: the appended field is present; source and world are borrowed until return.
+        Some(unsafe {
+            ((&raw const (*api).can_spawn_falling_block).read())(
+                world.raw(),
+                state,
+                source.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        })
     }
 
     /// Spawn a native falling block without taking a block from the world.

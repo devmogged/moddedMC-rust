@@ -3918,7 +3918,7 @@ fn open(
         player.action_bar("Nested backpack selector requires a parent with Inception.");
         return false;
     }
-    if (xp_slot.is_some() || pump_slot.is_some()) && parent.is_some() {
+    if pump_slot.is_some() && parent.is_some() {
         return false;
     }
     if !bag.grow(tier)
@@ -4574,7 +4574,9 @@ fn open(
                         BATTERY_OPEN + slot as u64,
                         "minecraft:redstone",
                     );
-                } else if parent.is_none() && raw.as_deref().and_then(xp::Pump::decode).is_some() {
+                } else if (parent.is_none() || link.is_none())
+                    && raw.as_deref().and_then(xp::Pump::decode).is_some()
+                {
                     control(
                         MAX_UPGRADES + slot as u8,
                         XP_OPEN + slot as u64,

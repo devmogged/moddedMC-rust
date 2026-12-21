@@ -173,6 +173,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     leash_holder,
     ordered_to_sit,
     controlling_passenger,
+    can_spawn_falling_block,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -5669,9 +5670,63 @@ unsafe extern "C" fn apply_instant_effect(raw: EntityRef, effect: Str, amplifier
     living.apply_instant_effect(effect, amplifier, Some(1.0), None)
 }
 
+fn stateless_falling_state(state: u32) -> Option<pumpkin_data::BlockStateId> {
+    use pumpkin_data::BlockStateId;
+
+    let state = BlockStateId::from_runtime_id(state)?;
+    let block = state.to_state();
+    (!block.is_air()
+        && !block.is_liquid()
+        && (!block.has_block_entity() || pumpkin_data::content::is_lazy_entity(state)))
+    .then_some(state)
+}
+
+unsafe extern "C" fn can_spawn_falling_block(
+    raw: WorldRef,
+    state: u32,
+    source: *const abi::Pos,
+) -> bool {
+    use pumpkin_core::block::entities::content::ContentBlockEntity;
+
+    // SAFETY: the world and optional source position are borrowed until return.
+    let (Some(world), Some(state), source) = (
+        unsafe { world(raw) },
+        stateless_falling_state(state),
+        unsafe { source.as_ref() },
+    ) else {
+        return false;
+    };
+    let Some(pos) = source.copied().map(crate::content::block_pos) else {
+        return true;
+    };
+    if world.get_block_state_id_if_loaded(&pos) != Some(state) {
+        return false;
+    }
+    let Some(entity) = world.get_block_entity(&pos) else {
+        return true;
+    };
+    // A materialized lazy default is admissible only when it holds exactly
+    // its identity and coordinates. Real inventory, ticking and populated
+    // content records cannot be consumed by a state-only falling path.
+    let (Some(entry), Some(entity)) = (
+        pumpkin_data::content::state(state.as_u32()).filter(|entry| entry.lazy_entity),
+        entity.as_any().downcast_ref::<ContentBlockEntity>(),
+    ) else {
+        return false;
+    };
+    let Some(id) = entry.entity else {
+        return false;
+    };
+    let mut empty = NbtCompound::new();
+    empty.put_string("id", id.to_owned());
+    empty.put_int("x", pos.0.x);
+    empty.put_int("y", pos.0.y);
+    empty.put_int("z", pos.0.z);
+    entity.data_matches(&empty)
+}
+
 unsafe extern "C" fn spawn_falling_block(raw: WorldRef, position: Vec3, state: u32) -> i32 {
     use pumpkin_core::entity::{Entity, falling::FallingEntity};
-    use pumpkin_data::BlockStateId;
     use pumpkin_world::block::BlockStateCodec;
 
     // SAFETY: the world handle is borrowed.
@@ -5689,13 +5744,9 @@ unsafe extern "C" fn spawn_falling_block(raw: WorldRef, position: Vec3, state: u
     if !world.is_loaded(&BlockPos::floored_v(position)) {
         return -1;
     }
-    let Some(state) = BlockStateId::from_runtime_id(state) else {
+    let Some(state) = stateless_falling_state(state) else {
         return -1;
     };
-    let flags = state.to_state();
-    if flags.is_air() || flags.has_block_entity() || flags.is_liquid() {
-        return -1;
-    }
     let entity = Entity::new(world.clone(), position, &EntityType::FALLING_BLOCK);
     let id = entity.entity_id;
     let falling = FallingEntity::new(entity, state);
