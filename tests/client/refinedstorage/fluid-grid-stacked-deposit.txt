@@ -1,0 +1,66 @@
+# Wired Fluid Grid: deposit one normalized, stackable provider at a time.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setworldspawn 0 150 3
+cmd setblock 0 150 1 refinedstorage:grid
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:61000L}]}}
+tick 15
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":29}
+client wait_chunks
+# The explicit stack-size component opts these provider variants into otherwise native stack merging.
+cmd item replace entity TestClient hotbar.0 with railways:red_paint_pitcher[minecraft:max_stack_size=16,minecraft:custom_data={FillLevel:4,Marker:91}] 2
+cmd item replace entity TestClient hotbar.1 with railways:blue_paint_pitcher[minecraft:max_stack_size=16,minecraft:custom_data={FillLevel:2,Marker:92}] 2
+cmd item replace entity TestClient hotbar.5 with railways:empty_paint_pitcher[minecraft:custom_data={Marker:91}] 2
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Fluid storage - page 1 / 1"}
+client assert_result {"pointer":"/slots/81/count","equals":2}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,Marker:91}}}] if data entity TestClient Inventory[{Slot:5b,id:"railways:empty_paint_pitcher",count:3,components:{"minecraft:custom_data":{Marker:91}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:500L}]
+expect ^Test passed$
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 12 slot_click {"slot":4,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,Marker:92}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{Marker:92}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}]
+expect ^Test passed$
+# Do not spill a filled product from an incompatible occupied extraction cursor.
+cmd item replace entity TestClient hotbar.6 with minecraft:bucket 2
+client-step 12 slot_click {"slot":87,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/properties/name","equals":"minecraft:lava: 61000 mB"}
+client-step 12 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":87,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:2}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:61000L}] unless data entity TestClient Inventory[{id:"minecraft:lava_bucket"}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"railways:empty_paint_pitcher",count:3,components:{"minecraft:custom_data":{Marker:91}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{Marker:92}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:500L}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher"}}]
+expect ^Test passed$
+client disconnect
+stop
