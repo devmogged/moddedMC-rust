@@ -117,6 +117,7 @@ mod release_spawns;
 mod release_tool_properties;
 mod release_triggers;
 mod relicheirus;
+mod remote_detonator;
 mod sea_pig;
 mod sea_staff;
 mod spears;
@@ -202,6 +203,7 @@ impl Mod for AlexsCaves {
         nuclear_furnace::require(content)?;
         nuclear_siren::require(content)?;
         nuclear_bomb::require(content)?;
+        remote_detonator::require(content)?;
         mob_catalog::require(content)?;
         magnetron::require(content)?;
         canopy_foragers::require(content)?;
@@ -309,6 +311,7 @@ impl Mod for AlexsCaves {
         drowned_diving_gear::register(registry)?;
         cave_foods::register(registry)?;
         cave_gear::register(registry)?;
+        remote_detonator::register(registry)?;
         sea_staff::register(registry)?;
         raygun::register(registry)?;
         dreadbow::register(registry)?;
@@ -432,6 +435,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     nuclear_furnace::on_changes(world, events);
     abyssal_altar::on_changes(world, events);
     nuclear_siren::tick(world, events);
+    remote_detonator::tick(world);
     volcanic_core::tick(world, events);
     discovery::tick(world);
     diving_helmet::tick(world);
@@ -452,6 +456,9 @@ fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResul
 }
 
 fn use_item(args: &mut interaction::UseItem<'_>) -> interaction::UseResult {
+    if args.item == remote_detonator::ID {
+        return remote_detonator::request(args);
+    }
     if args.item == quarry::SMASHER {
         return quarry::use_item(args);
     }
