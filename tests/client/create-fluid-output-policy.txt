@@ -1,7 +1,8 @@
 # Paid Survival deposits with world placement switched off for two different Create endpoints.
 seed 12345
 area -5 98 -4 10 112 13
-properties gamemode=survival save-player-data=true
+properties gamemode=survival
+properties save-player-data=true
 gamerules deterministic
 config-file ../fixtures/create-fluid-output-policy/server.toml create/server.toml
 start
