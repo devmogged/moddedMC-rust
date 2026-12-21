@@ -1258,7 +1258,9 @@ impl VanillaTarget {
             i32::from(self.check_interval),
             self.check_visibility,
             self.check_can_navigate,
-            None::<fn(&LivingEntity, &World) -> bool>,
+            Some(move |living: &LivingEntity, _: &World| {
+                mobs::registered_native_kind(&living.entity) == Some(kind)
+            }),
         );
         let condition = if self.untamed_only {
             TargetCondition::Untamed
@@ -2794,8 +2796,10 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
             } else {
                 &me.goals_selector
             };
+            let target_match = mobs::target_carrier(&avoid.avoid_kind)
+                .map_or(TargetMatch::Mob, |(_, carrier)| TargetMatch::Type(carrier));
             let goal = AvoidEntityGoal::new(
-                TargetMatch::Mob,
+                target_match,
                 avoid.distance,
                 avoid.slow_speed,
                 avoid.fast_speed,

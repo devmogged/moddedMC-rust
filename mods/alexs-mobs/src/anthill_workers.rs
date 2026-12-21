@@ -6,10 +6,15 @@ use moddedmc_api::{
     mob_ai, mobs, tags,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+};
 
 const WORK: &str = "alexsmobs:leafcutter_work";
 const LEAVES: &str = "alexsmobs:leafcutter_ant_breakables";
+static LEAVES_CACHE: LazyLock<Mutex<HashMap<u32, bool>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[derive(Default, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
@@ -158,18 +163,33 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, queen: bool) {
 }
 
 fn leaves(state: u32) -> bool {
-    state != UNLOADED_STATE
-        && content::require()
-            .ok()
-            .and_then(|content| content.describe_state(state))
-            .is_some_and(|block| {
-                tags::require().is_ok_and(|tags| {
-                    tags.contains("block", LEAVES, block.split('[').next().unwrap_or(&block))
-                })
+    if state == UNLOADED_STATE {
+        return false;
+    }
+    if let Ok(cache) = LEAVES_CACHE.lock()
+        && let Some(&hit) = cache.get(&state)
+    {
+        return hit;
+    }
+    let result = content::require()
+        .ok()
+        .and_then(|content| content.describe_state(state))
+        .is_some_and(|block| {
+            tags::require().is_ok_and(|tags| {
+                tags.contains("block", LEAVES, block.split('[').next().unwrap_or(&block))
             })
+        });
+    if let Ok(mut cache) = LEAVES_CACHE.lock() {
+        cache.insert(state, result);
+    }
+    result
 }
 
 fn find_leaves(world: World<'_>, origin: Pos) -> Option<Pos> {
+    const HEIGHT_OFFSETS: [i32; 7] = [-1, 0, -2, 1, -3, 2, 3];
+    if let Some(found) = world.find_tagged_block(origin, 15, &HEIGHT_OFFSETS, LEAVES) {
+        return found;
+    }
     let mut eligible = HashMap::new();
     let mut points = Vec::new();
     let mut states = [UNLOADED_STATE; 1024];
@@ -178,7 +198,7 @@ fn find_leaves(world: World<'_>, origin: Pos) -> Option<Pos> {
         for dx in -radius..=radius {
             for dz in -radius..=radius {
                 if dx.abs().max(dz.abs()) == radius {
-                    points.extend([-1, 0, -2, 1, -3, 2, 3].map(|dy| Pos {
+                    points.extend(HEIGHT_OFFSETS.map(|dy| Pos {
                         x: origin.x + dx,
                         y: origin.y + dy,
                         z: origin.z + dz,

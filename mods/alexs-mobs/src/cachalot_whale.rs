@@ -12,10 +12,13 @@ use moddedmc_api::{
     stacks, tags,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::sync::{
-    LazyLock, Mutex, OnceLock,
-    atomic::{AtomicU64, AtomicUsize, Ordering},
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    sync::{
+        LazyLock, Mutex, OnceLock,
+        atomic::{AtomicU64, AtomicUsize, Ordering},
+    },
 };
 
 pub const KIND: &str = "alexsmobs:cachalot_whale";
@@ -25,6 +28,12 @@ static BEACH_TIMER: LazyLock<Mutex<HashMap<usize, u64>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static NEXT_BEACH_WORLD: AtomicUsize = AtomicUsize::new(0);
 static NEXT_BEACH_TICK: AtomicU64 = AtomicU64::new(0);
+type BreakableCache = HashMap<(bool, u32), Option<bool>>;
+static BREAKABLE_CACHE: LazyLock<Mutex<BreakableCache>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+thread_local! {
+    static CONTACT_BUFS: RefCell<(Vec<Pos>, Vec<u32>)> = const { RefCell::new((Vec::new(), Vec::new())) };
+}
 
 #[derive(Serialize, Deserialize)]
 struct BeachSchedule {
@@ -182,9 +191,10 @@ pub(super) fn tick_beached_spawner(world: World<'_>, now: u64) {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
+    initialized: bool,
     air: i32,
     albino: bool,
     sleeping: bool,
@@ -212,6 +222,7 @@ struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
+            initialized: false,
             air: 4000,
             albino: false,
             sleeping: false,
@@ -245,17 +256,12 @@ impl State {
         }
     }
 
-    fn load(m: mobs::Mobs, e: Entity<'_>) -> Self {
-        m.state(e)
-            .as_deref()
-            .and_then(|b| serde_json::from_slice(b).ok())
-            .unwrap_or_default()
+    fn load(_m: mobs::Mobs, e: Entity<'_>) -> Self {
+        crate::load_mob_state_cached(e)
     }
 
-    fn save(&self, m: mobs::Mobs, e: Entity<'_>) {
-        if let Ok(bytes) = serde_json::to_vec(self) {
-            m.set_state(e, &bytes);
-        }
+    fn save(&self, _m: mobs::Mobs, e: Entity<'_>) {
+        crate::save_mob_state_cached(e, self);
     }
 
     fn update_air(&mut self, wet: bool) {
@@ -508,79 +514,114 @@ pub fn hurt_allowed(damage: &str) -> bool {
     damage != "minecraft:dry_out"
 }
 
+fn classify_breakable(
+    content: content::Content,
+    tags: tags::Tags,
+    cachalot_tag: bool,
+    state: u32,
+) -> Option<bool> {
+    if state == content::UNLOADED_STATE {
+        return None;
+    }
+    if let Ok(cache) = BREAKABLE_CACHE.lock()
+        && let Some(&hit) = cache.get(&(cachalot_tag, state))
+    {
+        return hit;
+    }
+    let tag = if cachalot_tag {
+        "alexsmobs:cachalot_whale_breakables"
+    } else {
+        "alexsmobs:orca_breakables"
+    };
+    let result = content.describe_state(state).and_then(|name| {
+        let id = name.split('[').next()?;
+        tags.contains("block", tag, id)
+            .then(|| tags.contains("block", "minecraft:ice", id))
+    });
+    if let Ok(mut cache) = BREAKABLE_CACHE.lock() {
+        cache.insert((cachalot_tag, state), result);
+    }
+    result
+}
+
 fn break_contact_blocks(world: World<'_>, whale: Entity<'_>, charging: bool) -> usize {
     let (Some(body), Ok(content), Ok(tags)) = (whale.body(), content::require(), tags::require())
     else {
         return 0;
     };
-    let tag = if charging && super::config::cachalot_destruction() {
-        "alexsmobs:cachalot_whale_breakables"
-    } else {
-        "alexsmobs:orca_breakables"
-    };
+    let cachalot_tag = charging && super::config::cachalot_destruction();
     let minimum = body.min.map(|v| v.round() as i32);
     let maximum = body.max.map(|v| v.round() as i32);
-    let positions: Vec<_> = (minimum[0]..=maximum[0])
-        .flat_map(|x| {
-            (minimum[1] - 1..=(maximum[1] + 1).min(127))
-                .flat_map(move |y| (minimum[2]..=maximum[2]).map(move |z| Pos { x, y, z }))
-        })
-        .collect();
-    let mut states = vec![content::UNLOADED_STATE; positions.len()];
-    world.read(&positions, &mut states);
-    let mut eligible = HashMap::new();
-    let mut broken = 0;
-    for (position, state) in positions.into_iter().zip(states) {
-        if state == content::UNLOADED_STATE {
-            continue;
+    CONTACT_BUFS.with(|bufs| {
+        let mut bufs = bufs.borrow_mut();
+        let (positions, states) = &mut *bufs;
+        positions.clear();
+        for x in minimum[0]..=maximum[0] {
+            for y in minimum[1] - 1..=(maximum[1] + 1).min(127) {
+                for z in minimum[2]..=maximum[2] {
+                    positions.push(Pos { x, y, z });
+                }
+            }
         }
-        let Some(ice) = *eligible.entry(state).or_insert_with(|| {
-            let name = content.describe_state(state)?;
-            let id = name.split('[').next()?;
-            tags.contains("block", tag, id)
-                .then(|| tags.contains("block", "minecraft:ice", id))
-        }) else {
-            continue;
-        };
-        if world.fluid_id(position).as_deref() != Some("minecraft:empty")
-            || world
-                .collision_shape(position)
-                .is_none_or(|shape| shape.is_empty())
-            || world.break_block_as_entity(whale, position, state, true) != Some(true)
-        {
-            continue;
+        states.resize(positions.len(), content::UNLOADED_STATE);
+        states.fill(content::UNLOADED_STATE);
+        world.read(positions, states);
+        let mut last_state = content::UNLOADED_STATE;
+        let mut last_ice: Option<bool> = None;
+        let mut broken = 0;
+        for (&position, &state) in positions.iter().zip(states.iter()) {
+            if state == content::UNLOADED_STATE {
+                continue;
+            }
+            let ice = if state == last_state {
+                last_ice
+            } else {
+                last_state = state;
+                last_ice = classify_breakable(content, tags, cachalot_tag, state);
+                last_ice
+            };
+            let Some(ice) = ice else {
+                continue;
+            };
+            if world.fluid_id(position).as_deref() != Some("minecraft:empty")
+                || world
+                    .collision_shape(position)
+                    .is_none_or(|shape| shape.is_empty())
+                || world.break_block_as_entity(whale, position, state, true) != Some(true)
+            {
+                continue;
+            }
+            broken += 1;
+            if ice
+                && let (Some(air), Some(water)) = (
+                    content.state("minecraft:air"),
+                    content.state("minecraft:water"),
+                )
+            {
+                super::replace_block(world, position, air, water);
+            }
         }
-        broken += 1;
-        if ice
-            && let (Some(air), Some(water)) = (
-                content.state("minecraft:air"),
-                content.state("minecraft:water"),
-            )
-        {
-            super::replace_block(world, position, air, water);
-        }
-    }
-    broken
+        broken
+    })
 }
 
 pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
     let (Ok(m), Ok(ai), Some(v)) = (mobs::require(), mob_ai::require(), e.view()) else {
         return;
     };
-    let stored = m.state(e);
-    let mut s: State = stored
-        .as_deref()
-        .and_then(|b| serde_json::from_slice(b).ok())
-        .unwrap_or_default();
-    if stored.is_none() {
-        s.albino = random(100) == 0;
-        if s.albino
-            && let Ok(h) = mobs::require_health()
-        {
-            h.set_attribute(e, "minecraft:max_health", 230.);
-            h.set_attribute(e, "minecraft:attack_damage", 45.);
-            h.set(e, 230.);
-            m.make_persistent(e);
+    let mut s = State::load(m, e);
+    if !s.initialized {
+        s.initialized = true;
+        if m.state(e).is_none() {
+            s.albino = random(100) == 0;
+            if s.albino
+                && let Ok(h) = mobs::require_health()
+            {
+                h.set_attribute(e, "minecraft:max_health", 230.);
+                h.set_attribute(e, "minecraft:attack_damage", 45.);
+                h.set(e, 230.);
+                m.make_persistent(e);
+            }
         }
     }
     let p = pos(v.position);
@@ -848,9 +889,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         motion,
         ..Default::default()
     });
-    if let Ok(bytes) = serde_json::to_vec(&s) {
-        m.set_state(e, &bytes);
-    }
+    s.save(m, e);
 }
 
 pub(super) fn water(world: World<'_>, p: Pos) -> bool {
@@ -916,6 +955,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
 
 fn initialize(child: Entity<'_>, m: mobs::Mobs, albino: bool) {
     let s = State {
+        initialized: true,
         albino,
         ..Default::default()
     };

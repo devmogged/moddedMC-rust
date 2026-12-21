@@ -322,6 +322,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     ring_bell,
     entity_ticking,
     state_light_emission,
+    find_tagged_block,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -1877,6 +1878,221 @@ unsafe extern "C" fn snowing_at(raw: WorldRef, pos: Pos) -> i32 {
         return -1;
     }
     i32::from(world.has_precipitation_at(&position) && !world.is_raining_at(&position))
+}
+
+type BestTaggedBlock = (i32, usize, i32, i32, Pos);
+
+#[expect(clippy::too_many_arguments)]
+fn scan_chunk_for_tagged_blocks(
+    chunk: &pumpkin_world::chunk::ChunkData,
+    origin: Pos,
+    chunk_min_r: i32,
+    x_range: std::ops::RangeInclusive<i32>,
+    z_range: std::ops::RangeInclusive<i32>,
+    valid_ys: &[(usize, i32)],
+    block_ids: &rustc_hash::FxHashSet<pumpkin_data::BlockId>,
+    matches_air: bool,
+    best: &mut Option<BestTaggedBlock>,
+) {
+    let chunk_min_y = chunk.section.min_y;
+    let sections = chunk
+        .section
+        .block_sections
+        .read()
+        .unwrap_or_else(PoisonError::into_inner);
+    let section_count = sections.len();
+    if section_count == 0 {
+        return;
+    }
+    let mut tested_mask = 0u64;
+    let mut matched_mask = 0u64;
+    for &(offset_idx, y) in valid_ys {
+        if best
+            .is_some_and(|(best_r, best_oi, _, _, _)| chunk_min_r == best_r && offset_idx > best_oi)
+        {
+            continue;
+        }
+        let rel_y = y - chunk_min_y;
+        if rel_y < 0 {
+            continue;
+        }
+        let sy = (rel_y as usize) >> 4;
+        if sy >= section_count {
+            continue;
+        }
+        let palette = &sections[sy];
+        let section_matches = if sy < 64 {
+            let bit = 1u64 << sy;
+            if tested_mask & bit == 0 {
+                tested_mask |= bit;
+                if palette.any_palette_entry(|state| {
+                    block_ids.contains(&pumpkin_data::BlockId::from_state_id(state))
+                }) {
+                    matched_mask |= bit;
+                }
+            }
+            matched_mask & bit != 0
+        } else {
+            palette.any_palette_entry(|state| {
+                block_ids.contains(&pumpkin_data::BlockId::from_state_id(state))
+            })
+        };
+        if !section_matches {
+            continue;
+        }
+        let ly = (rel_y as usize) & 15;
+        for x in x_range.clone() {
+            let dx = x - origin.x;
+            let lx = (x & 15) as usize;
+            for z in z_range.clone() {
+                let dz = z - origin.z;
+                let r = dx.abs().max(dz.abs());
+                let key = (r, offset_idx, dx, dz);
+                if best.is_some_and(|(br, boi, bdx, bdz, _)| key >= (br, boi, bdx, bdz)) {
+                    continue;
+                }
+                let state = palette.get(lx, ly, (z & 15) as usize);
+                if !matches_air && state == BlockStateId::AIR {
+                    continue;
+                }
+                if block_ids.contains(&pumpkin_data::BlockId::from_state_id(state)) {
+                    *best = Some((r, offset_idx, dx, dz, Pos { x, y, z }));
+                }
+            }
+        }
+    }
+}
+
+fn find_tagged_block_inner(
+    world: &World,
+    origin: Pos,
+    max_radius: i32,
+    offsets: &[i32],
+    block_ids: &rustc_hash::FxHashSet<pumpkin_data::BlockId>,
+) -> Option<Pos> {
+    let min_x = origin.x.saturating_sub(max_radius);
+    let max_x = origin.x.saturating_add(max_radius);
+    let min_z = origin.z.saturating_sub(max_radius);
+    let max_z = origin.z.saturating_add(max_radius);
+    let min_cx = min_x.div_euclid(16);
+    let max_cx = max_x.div_euclid(16);
+    let min_cz = min_z.div_euclid(16);
+    let max_cz = max_z.div_euclid(16);
+
+    let mut valid_ys = [(0usize, 0i32); 64];
+    let mut valid_y_count = 0usize;
+    for (offset_idx, &dy) in offsets.iter().enumerate() {
+        if let Some(y) = origin.y.checked_add(dy)
+            && world.is_in_build_limit(BlockPos::new(origin.x, y, origin.z))
+        {
+            valid_ys[valid_y_count] = (offset_idx, y);
+            valid_y_count += 1;
+        }
+    }
+    if valid_y_count == 0 {
+        return None;
+    }
+    let valid_ys = &valid_ys[..valid_y_count];
+    let matches_air = block_ids.contains(&pumpkin_data::BlockId::AIR);
+
+    let mut chunks = [(0i32, 0i32, 0i32); 81];
+    let mut chunk_count = 0usize;
+    for cx in min_cx..=max_cx {
+        let cx_min = cx * 16;
+        let dx_min = if origin.x < cx_min {
+            cx_min - origin.x
+        } else if origin.x > cx_min + 15 {
+            origin.x - (cx_min + 15)
+        } else {
+            0
+        };
+        for cz in min_cz..=max_cz {
+            let cz_min = cz * 16;
+            let dz_min = if origin.z < cz_min {
+                cz_min - origin.z
+            } else if origin.z > cz_min + 15 {
+                origin.z - (cz_min + 15)
+            } else {
+                0
+            };
+            chunks[chunk_count] = (dx_min.max(dz_min), cx, cz);
+            chunk_count += 1;
+        }
+    }
+    let chunks = &mut chunks[..chunk_count];
+    chunks.sort_unstable_by_key(|&(min_r, _, _)| min_r);
+
+    let mut best: Option<BestTaggedBlock> = None;
+    for &(chunk_min_r, cx, cz) in chunks.iter() {
+        if best.is_some_and(|(best_r, _, _, _, _)| chunk_min_r > best_r) {
+            break;
+        }
+        let radius_limit = best.map_or(max_radius, |(best_r, _, _, _, _)| best_r);
+        let x0 = (cx * 16).max(origin.x.saturating_sub(radius_limit));
+        let x1 = (cx * 16 + 15).min(origin.x.saturating_add(radius_limit));
+        let z0 = (cz * 16).max(origin.z.saturating_sub(radius_limit));
+        let z1 = (cz * 16 + 15).min(origin.z.saturating_add(radius_limit));
+        if x0 > x1 || z0 > z1 {
+            continue;
+        }
+        world.level.read_chunk_sync(&Vector2::new(cx, cz), |chunk| {
+            scan_chunk_for_tagged_blocks(
+                chunk,
+                origin,
+                chunk_min_r,
+                x0..=x1,
+                z0..=z1,
+                valid_ys,
+                block_ids,
+                matches_air,
+                &mut best,
+            );
+        });
+    }
+    best.map(|(_, _, _, _, pos)| pos)
+}
+
+unsafe extern "C" fn find_tagged_block(
+    raw: WorldRef,
+    origin: Pos,
+    max_radius: i32,
+    height_offsets: *const i32,
+    height_offset_count: usize,
+    tag: Str,
+    out: *mut Pos,
+) -> i32 {
+    const MAX_RADIUS: i32 = 64;
+    const MAX_HEIGHT_OFFSETS: usize = 64;
+    if !(0..=MAX_RADIUS).contains(&max_radius)
+        || height_offset_count == 0
+        || height_offset_count > MAX_HEIGHT_OFFSETS
+        || height_offsets.is_null()
+        || out.is_null()
+    {
+        return -1;
+    }
+    // SAFETY: world, slices, tag and out pointer are borrowed for this synchronous call.
+    let (Some(world), Some(server), offsets, tag_str) = (
+        unsafe { world(raw) },
+        native::SERVER.get(),
+        unsafe { std::slice::from_raw_parts(height_offsets, height_offset_count) },
+        unsafe { tag.str() },
+    ) else {
+        return -1;
+    };
+    let Some(block_ids) = crate::tags::resolve_block_ids(&server.datapack_manager, tag_str) else {
+        return -1;
+    };
+    if block_ids.is_empty() {
+        return 0;
+    }
+    let Some(found) = find_tagged_block_inner(world, origin, max_radius, offsets, &block_ids)
+    else {
+        return 0;
+    };
+    // SAFETY: out is non-null and writable.
+    unsafe { *out = found };
+    1
 }
 
 unsafe extern "C" fn entity_ticking(raw: WorldRef, pos: Pos) -> bool {
@@ -12203,13 +12419,69 @@ unsafe extern "C" fn read(raw: WorldRef, pos: *const Pos, out: *mut u32, count: 
     let Some(world) = (unsafe { world(raw) }) else {
         return false;
     };
-    for i in 0..count {
-        // SAFETY: i is in bounds of both caller-provided arrays.
-        unsafe {
-            *out.add(i) = world
-                .get_block_state_id_if_loaded(&block_pos(*pos.add(i)))
-                .map_or(abi::UNLOADED_STATE, BlockStateId::as_u32);
+    if count == 0 {
+        return true;
+    }
+    // SAFETY: `pos` is non-null and valid for `count` elements.
+    let positions = unsafe { std::slice::from_raw_parts(pos, count) };
+    // SAFETY: `out` is non-null and writable for `count` elements.
+    let results = unsafe { std::slice::from_raw_parts_mut(out, count) };
+    if count == 1 {
+        results[0] = world
+            .get_block_state_id_if_loaded(&block_pos(positions[0]))
+            .map_or(abi::UNLOADED_STATE, BlockStateId::as_u32);
+        return true;
+    }
+    let mut i = 0;
+    while i < count {
+        let bp0 = block_pos(positions[i]);
+        let (chunk_pos, _) = bp0.chunk_and_chunk_relative_position();
+        let mut run_end = i + 1;
+        while run_end < count {
+            let bp = block_pos(positions[run_end]);
+            let (cp, _) = bp.chunk_and_chunk_relative_position();
+            if cp != chunk_pos {
+                break;
+            }
+            run_end += 1;
         }
+        let read_ok = world.level.read_chunk_sync(&chunk_pos, |chunk| {
+            let sections = chunk
+                .section
+                .block_sections
+                .read()
+                .unwrap_or_else(PoisonError::into_inner);
+            let min_y = chunk.section.min_y;
+            let section_count = sections.len();
+            for j in i..run_end {
+                let bp = block_pos(positions[j]);
+                if !world.is_in_build_limit(bp) {
+                    results[j] = abi::UNLOADED_STATE;
+                    continue;
+                }
+                let rel_y = bp.0.y - min_y;
+                if rel_y < 0 {
+                    results[j] = abi::UNLOADED_STATE;
+                    continue;
+                }
+                let sy = (rel_y as usize) >> 4;
+                if sy >= section_count {
+                    results[j] = abi::UNLOADED_STATE;
+                    continue;
+                }
+                results[j] = sections[sy]
+                    .get(
+                        (bp.0.x & 15) as usize,
+                        (rel_y as usize) & 15,
+                        (bp.0.z & 15) as usize,
+                    )
+                    .as_u32();
+            }
+        });
+        if read_ok.is_none() {
+            results[i..run_end].fill(abi::UNLOADED_STATE);
+        }
+        i = run_end;
     }
     true
 }
