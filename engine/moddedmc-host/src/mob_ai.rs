@@ -672,7 +672,7 @@ unsafe extern "C" fn stage_target_veto(reg: Reg, callback: abi::TargetVetoCallba
 pub fn register_target_veto(callback: Option<abi::TargetVetoCallback>) {
     if let Some(callback) = callback {
         TARGET_VETO_CALLBACKS.push(callback);
-        let _ = pumpkin_core::entity::mob::install_target_veto_hook(target_veto);
+        let _ = pumpkin_core::entity::mob::install_local_target_veto_hook(target_veto);
     }
 }
 
@@ -2981,6 +2981,27 @@ impl Goal for ModGoal {
         .into_iter()
         .filter(|(bit, _)| self.controls & bit != 0)
         .fold(Controls::empty(), |all, (_, control)| all | control)
+    }
+
+    fn tick_reach(
+        &self,
+        mob: &dyn Mob,
+        running: bool,
+    ) -> Option<pumpkin_core::entity::ai::goal::GoalReach> {
+        if running || self.controls & goal_control::CHECK_DORMANT == 0 {
+            return None;
+        }
+        let Handler::Shared(callback) = &self.handler else {
+            return None;
+        };
+        let world = mob.get_entity().world.load_full();
+        let base: &dyn EntityBase = mob;
+        let world_ref = ptr::from_ref(world.as_ref()).cast();
+        let entity_ref = ptr::from_ref(&base).cast();
+        // SAFETY: the world and the mob outlive this synchronous callback.
+        let dormant =
+            unsafe { callback(abi::goal_phase::IS_DORMANT, self.key, world_ref, entity_ref) };
+        dormant.then(pumpkin_core::entity::ai::goal::GoalReach::default)
     }
 }
 

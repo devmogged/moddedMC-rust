@@ -55,9 +55,9 @@
         "resources/assets/refinedstorage/moddedmc/item_definitions/yellow_creative_controller.json": "ead4e58c3461fe981f0419365a126d679fa89c339cff54008a9b90c5efd581fb"
       },
       "rules": {
-        "models-rules.json": "56b513d2e33f0b717a75f84c0a0b08f758182dceb596477f3afdc1b7879db5ae"
+        "models-rules.json": "54401a1529e9730ed0484be7dca6de483a4134afdad1f5b1281d29b9e16b6784"
       },
-      "sha256": "78ae5547fb8908adfb8b3b9ca6c7bd428d8cc77159362e08810fe7e5e4dbf6bf"
+      "sha256": "8ea3455300ddf8c2ee5cf583c8f6348e9416df6f6a7bc36e87345414be898f7d"
     },
     "persisted": {
       "path": "src/release_saved_fields.rs",

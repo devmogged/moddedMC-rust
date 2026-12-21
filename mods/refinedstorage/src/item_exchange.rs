@@ -122,8 +122,8 @@ impl<'w> ExternalSlots<'w> {
         })
     }
 
-    /// A catalogue read must not run vanilla's loot opener just to discover what is in a container.
-    pub fn open_readonly(api: Runtime, world: World<'w>, endpoint: Endpoint) -> Option<Self> {
+    /// A catalogue or machine-empty check must not open deferred loot merely to inspect it.
+    pub fn readable(api: Runtime, world: World<'w>, endpoint: Endpoint) -> Option<()> {
         let mut state = [UNLOADED_STATE];
         if !world.read(&[endpoint.pos], &mut state) {
             return None;
@@ -162,6 +162,11 @@ impl<'w> ExternalSlots<'w> {
                 return None;
             }
         }
+        Some(())
+    }
+
+    pub fn open_readonly(api: Runtime, world: World<'w>, endpoint: Endpoint) -> Option<Self> {
+        Self::readable(api, world, endpoint)?;
         Self::open(api, world, endpoint)
     }
     pub fn sample(&self, slot: u32) -> Option<Option<Stack>> {

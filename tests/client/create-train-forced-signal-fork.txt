@@ -198,27 +198,69 @@ bot Switchman use 2 151 1
 cmd execute if block 2 152 1 create:small_bogey[axis=x]
 expect ^Test passed$
 cmd setblock 2 153 1 create:controls[facing=east,open=false,waterlogged=false]
+# This is a real forward cab, not the bare-Controls compatibility path:
+# Switchman spends coal in the Burner beside the wheel before assembly.
+cmd setblock 3 152 1 minecraft:oak_planks
+cmd setblock 3 153 1 create:blaze_burner[blaze=smouldering,facing=east]
+cmd item replace entity Switchman weapon.mainhand with minecraft:coal 1
+tick 8
+bot Switchman use 3 153 1
+tick 8
+cmd clear Switchman minecraft:coal 0
+expect No items were found
+cmd execute if block 3 153 1 create:blaze_burner[blaze=kindled]
+expect ^Test passed$
 cmd item replace entity Switchman weapon.mainhand with create:super_glue
 tick 10
 bot Switchman use 2 152 1 south
 tick 10
-bot Switchman use 2 153 1 south
-cmd execute if entity @e[type=minecraft:marker,x=2.5,y=152,z=1.5,distance=..0.25] run say cross_train_glued
+bot Switchman use 3 153 1 south
+cmd execute if entity @e[type=minecraft:marker,x=3,y=152,z=1.5,distance=..0.25] run say cross_train_glued
 expect \bcross_train_glued$
 cmd item replace entity Switchman weapon.mainhand with minecraft:air
-bot Switchman input sneak
-tick 10
-bot Switchman use 3 151 2
-cmd station 3 151 2
-expect Docked Carriages=1 WheelPoints=2$
-bot Switchman input none
+# The actual Survival client assembles this second train and is its owner.
 cmd tp Switchman 10.5 151 6.5
 bot Switchman await-teleport
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[3.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[3.5,151.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,151,2]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 3 151 2
+expect Docked Carriages=1 WheelPoints=2$
+cmd execute if block 3 153 1 minecraft:air run say paid_burner_was_captured
+expect paid_burner_was_captured$
 cmd item replace entity TestClient hotbar.0 with create:schedule 1
 client camera {"pos":[3.5,151,5.5],"yaw":0,"pitch":0}
 client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client type_text {"text":"No Such Platform"}
+client screen_key {"key":"enter"}
+tick 8
+client camera {"pos":[3.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[3.5,151.5,2.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:schedule 0
+expect No items were found
+# A newly installed itinerary has the release's five-second initial dwell.
+tick 140
+client-step 10 wait_ticks {"ticks":6}
+client assert_chat {"text":"No station on graph matches 'No Such Platform'"}
+cmd station 3 151 2
+expect Docked Carriages=1 WheelPoints=2
+# Recover that same fare while still docked, then edit the rejected filter.
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say only_recovered_program
+expect only_recovered_program$
+client camera {"pos":[3.5,151,5.5],"yaw":0,"pitch":0}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"select_all"}
 client type_text {"text":"Fork Near"}
 client screen_key {"key":"enter"}
 client assert_result {"pointer":"/class","equals":null}
@@ -234,6 +276,7 @@ expect Docked Carriages=1 WheelPoints=2
 cmd station -8 151 2
 expect ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$
 
+client assert_chat {"text":"No suitable path to the next Scheduled destination could be found"}
 # Powering the back of the boundary still cannot admit the service. After a
 # facing unpowered box is installed, the *same already-paid* ticket may depart.
 cmd setblock -7 151 4 minecraft:redstone_block
@@ -256,6 +299,7 @@ expect No items were found
 tick 300
 cmd station -8 151 2
 expect ^Fork Near targets .*Docked Carriages=1 WheelPoints=2
+client assert_chat {"text":"Navigation succeeded"}
 cmd trainsignal -7 151 3
 expect Train Signal targets -7 151 1 Entry Red Powered=true$
 cmd station -10 151 -10

@@ -2,17 +2,16 @@
 
 ## For server owners
 
-Put mod files in your server folder's `mods/` and start the server. That is all.
+Put compatible `.mmc` files in your server folder's `mods/` and start the server.
 
 ```
 myserver/
   mods/
     wayshrine.mmc     a Rust mod
-    sethome.jar       an unchanged Fabric mod
 ```
 
 - **`.mmc`**: a moddedMC mod. One file holds builds for every platform the author packed; the server picks the one for your machine. It loads in milliseconds.
-- **`.jar`**: a Fabric mod. The first start with a new jar converts it to native code, which takes a few minutes and needs the converter tools (see [recompiler/README.md](../recompiler/README.md)). The result is cached in `mods/.cache/`, so later starts are instant. Most Fabric mods use Mixin and cannot be converted yet; the server logs why a jar was skipped.
+- **Fabric `.jar` conversion (source checkout only):** The desktop app accepts `.mmc` files, and the released server does not include the converter. Converting a new JAR requires the [source checkout and converter toolchain](../recompiler/README.md) on the server machine. With that setup, the server converts supported JARs on first start and caches the result in `mods/.cache/`. Most Fabric mods use Mixin and cannot be converted; the server logs why it skipped a JAR.
 - To remove a mod, delete its file, delete its line from `<world>/moddedmc/mods.txt` and restart. The server refuses to open a world whose recorded mods did not all load, so a missing or broken mod can't silently drop its content. Removing a mod through the app does this after taking a snapshot. `mods/.cache/` can be deleted at any time; it is rebuilt.
 - A mod's own files live in `config/<mod id>/`. Fabric mods use `config/` as on a Fabric server.
 - The server log shows each mod it loaded (`moddedmc: loaded wayshrine 0.2.0 from mods\wayshrine.mmc`) and why any mod was skipped. One broken mod never stops the others or the server.
@@ -213,6 +212,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
 | [moddedmc:guarded_archive_transfer](#guarded-native-archive-transfers-moddedmcguarded_archive_transfer-v1--v2) | v1, v2 | `compare_pair` |
 | [moddedmc:guarded_item_debit](#guarded-native-item-consumption-moddedmcguarded_item_debit-v1) | v1 | `compare` |
+| [moddedmc:held_face_pattern](#held-face-patterns-moddedmcheld_face_pattern-v1) | v1 | `replace` |
 | [moddedmc:hotbar_placement](#hotbar-placement-moddedmchotbar_placement) | v1 | `is_block_item`, `place` |
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks`, `on_entity_block_placement`, `on_player_mined_loot`, `capture_mob`, `exchange_at_use_ray`, `capture_target_mob`, `restore_held_mob`, `block_use_hand_side`, `block_use_allowed`, `entity_use_hit` |
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
@@ -253,6 +253,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:merchant_screen](#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |
 | [moddedmc:mining_overflow](#mining-overflow-moddedmcmining_overflow-v1) | v1 | `register` |
 | [moddedmc:mixed_fluid_transfer](#exact-fluid-provider-plans-moddedmcmixed_fluid_transfer-v2) | v1, v2, v3, v4, v5 | `place_machine_source` |
+| [moddedmc:mixed_item_batch](#mixed-processing-inputs-moddedmcmixed_item_batch-v1) | v1 | `compare` |
 | `moddedmc:mixed_item_transfer` | v1, v2, v3, v4 | `adjacent`, `adjacent_accepts`, `compare_adjacent` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `request_jump`, `prepare_pack_animal`, `set_flight_control`, `move_control_has_wanted`, `set_climbing`, `random_ground_away`, `active_wooden_door` |
 | [moddedmc:mob_containers](#mob-containers-moddedmcmob_containers-v1) | v1 | `capture`, `release` |
@@ -1608,6 +1609,10 @@ Commit one exact ground item debit, an initialized archive change and 1 to 8 dis
 
 Version 2 adds `compare_contact` with the same arguments. Use `stacks::require_ground_item_contact()` only after checking physical contact with the collecting block. This path admits the never-pickup delay and preserves it on any remainder. Remote collection still uses the v1 operation, which rejects that delay.
 
+### Mixed processing inputs (`moddedmc:mixed_item_batch` v1)
+
+In a serial world tick, a single ordinary Barrel, Chest or Trapped Chest accepts a complete batch through one face together with the connected content block's actual state change. Each positive credit names a distinct logical slot, its exact preimage and the full component-bearing stack being added. All content participants must belong to the module executing the tick. The Host pins the native inventory, checks sided acceptance and capacity, and commits the batch and all participant changes together. When the caller requests an empty machine, all 27 slots must still be empty at commit, including those not receiving a credit. An unloaded, double or unopened loot chest, stale slot, invalid face, or refused input transfers nothing. Do not retry a rejected batch with successive single-slot writes. Single-slot and linked archive services are independently negotiated and unchanged.
+
 ### Guarded native archive transfers (`moddedmc:guarded_archive_transfer` v1 / v2)
 
 Use `containers::require_guarded_archive_transfer()` for a placed inventory whose contents live in saved data. `compare_at` journals one exact native slot change and one changed archive together. The loaded carrier must match its state, incarnation and complete NBT and stays unchanged. The caller accounts for the moved stack in the archive and supplies the complete slot preimage (empty bytes for an empty slot). Set `insert` to credit the native slot, or clear it to debit the slot. Native inventory and side rules match mixed item transfer v3.
@@ -2785,6 +2790,19 @@ native equipment, not from a saved flag. Negotiate both methods with
 durability roll (1–1024 points) on the same head, chest, leg or foot stack. A
 changed slot, Creative/Spectator player, unbreakable item, cancelled damage or
 Unbreaking can return false: do not reroll or substitute a raw damage write.
+
+## Held face patterns (`moddedmc:held_face_pattern` v1)
+
+During a content block's native item-use callback, `replace` accepts nine positions and their
+destination states. All nine must form the complete 3 by 3 plane centered on the actual click,
+perpendicular to its face. Each loaded source must still be the original clicked state. Source
+and destinations are distinct entityless states of the same registered owner. Protected cells,
+stale hands, duplicate or missing positions, and refused native build permissions cannot pay.
+
+One unit of the actual selected or offhand stack pays for the whole change. Creative retains it.
+The caller chooses the pattern and handles only successful uses as completed. No arbitrary slot,
+block entity, archive, drop, or new save record is accepted; rollback uses the existing block and
+player checkpoint. Older hosts do not expose this optional operation.
 
 ## Fish buckets (`moddedmc:fish_buckets` v1)
 

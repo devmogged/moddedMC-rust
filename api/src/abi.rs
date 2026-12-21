@@ -3726,6 +3726,26 @@ fn stored_item_placement_v1_layout() {
     assert_eq!(std::mem::size_of::<StoredItemPlacement>(), 64);
 }
 
+/// Replace one 3 by 3 plane of identical entityless owned states during a real block use.
+pub const HELD_FACE_PATTERN: &str = "moddedmc:held_face_pattern";
+
+/// One destination of a bounded face-aligned replacement.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct FacePatternCell {
+    pub position: Pos,
+    pub state: u32,
+}
+
+/// Atomically pay the current held item and replace the actual clicked plane.
+#[repr(C)]
+pub struct HeldFacePatternV1 {
+    pub size: usize,
+    /// Exactly nine destination states on the plane centered on the actual clicked face.
+    /// The active hand is debited by one on success (unchanged in Creative).
+    pub replace: unsafe extern "C" fn(EntityRef, StackRef, *const [FacePatternCell; 9]) -> bool,
+}
+
 pub const BLOCK_REPLACEMENT_SELECTION: &str = "moddedmc:block_replacement_selection";
 
 /// Select a held block's native placement state without performing placement.
@@ -6464,6 +6484,36 @@ const _: () = {
         std::mem::offset_of!(MixedItemTransferV4, adjacent) == size_of::<MixedItemTransferV3>()
     );
 };
+/// Credit several real slots of a single passive inventory from its contacting face.
+pub const MIXED_ITEM_BATCH: &str = "moddedmc:mixed_item_batch";
+
+/// A positive, exact item stack to credit to one previously observed logical slot.
+#[repr(C)]
+pub struct MixedItemCredit {
+    pub slot: u32,
+    pub expected: Str,
+    pub offered: Str,
+}
+
+/// Credits-only full input batch paired with a real neighboring content transaction.
+#[repr(C)]
+pub struct MixedItemBatchV1 {
+    pub size: usize,
+    /// In the serial world tick, add every slot credit and compare the connected content
+    /// participants in one decision. No extraction, replacement, compound or deferred receiver.
+    pub compare: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u8,
+        u32,
+        bool,
+        *const MixedItemCredit,
+        usize,
+        *const ContentEntityEdit,
+        usize,
+    ) -> bool,
+}
+
 pub const GUARDED_ARCHIVE_TRANSFER: &str = "moddedmc:guarded_archive_transfer";
 
 /// Settle one native inventory slot and a saved archive under a loaded carrier guard.
@@ -9581,6 +9631,9 @@ pub mod goal_phase {
     pub const START: u32 = 2;
     pub const STOP: u32 = 3;
     pub const TICK: u32 = 4;
+    /// Optional pure dormancy query for `goal_control::CHECK_DORMANT` goals when not running.
+    /// Returning `true` guarantees `CAN_START` will return `false` without touching world state.
+    pub const IS_DORMANT: u32 = 5;
 }
 
 /// What a running goal takes over and how often it ticks.
@@ -9593,6 +9646,9 @@ pub mod goal_control {
     /// Tick only on full selector updates, like a vanilla goal whose
     /// requiresUpdateEveryTick returns false. This bit takes no controls.
     pub const REDUCED_TICK: u32 = 16;
+    /// Opt in to `goal_phase::IS_DORMANT` queries during entity-island reach auditing when the
+    /// goal is not running. Only valid for shared (stateless) callbacks.
+    pub const CHECK_DORMANT: u32 = 32;
 }
 
 /// A goal phase for one mob; `key` is the mod's from its `GoalDefinition`. Runs every tick the

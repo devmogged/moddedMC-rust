@@ -176,6 +176,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::STORED_ITEM_PLACEMENT, 1) => {
             ptr::from_ref(&crate::interaction::stored_placement::TABLE).cast()
         }
+        (abi::HELD_FACE_PATTERN, 1) => {
+            ptr::from_ref(&crate::interaction::face_pattern::TABLE).cast()
+        }
         (abi::BLOCK_REPLACEMENT_SELECTION, 1) => {
             ptr::from_ref(&crate::interaction::BLOCK_REPLACEMENT_SELECTION).cast()
         }
@@ -305,6 +308,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::GUARDED_ITEM_DEBIT, 1) => {
             ptr::from_ref(&crate::containers::GUARDED_ITEM_DEBIT).cast()
         }
+        (abi::MIXED_ITEM_BATCH, 1) => ptr::from_ref(&crate::containers::mixed::batch::TABLE).cast(),
         (abi::MIXED_ITEM_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER).cast()
         }
