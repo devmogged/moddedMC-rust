@@ -723,6 +723,69 @@ impl CatalogueBucketTransfer {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct PlayerBucketTransfer(&'static abi::NativeInventoryTransferV5);
+
+pub fn require_player_bucket() -> Result<PlayerBucketTransfer, InterfaceUnavailable> {
+    // SAFETY: require the complete table with the non-menu bucket operation.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 5) }.map(PlayerBucketTransfer)
+}
+
+pub struct PlayerBucket<'a> {
+    /// When present, this must describe a plain bucket in a native sided slot.
+    pub source: Option<LinkedItemEnd<'a>>,
+    pub cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub fluid: &'a str,
+    /// Pay the player's first main-inventory or offhand bucket instead.
+    /// False requires no carried bucket. With no native slot, pay from the cells.
+    pub carried: bool,
+}
+
+impl PlayerBucketTransfer {
+    /// During the owning mod's world tick, compare exact owned cells and fill
+    /// one bucket. The result is inserted after the debit, or dropped once at
+    /// the real player if it does not fit. A native slot also needs the mod's
+    /// unchanged adjacent bridge among the cells. No menu or cursor is used.
+    pub fn fill(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        payment: PlayerBucket<'_>,
+    ) -> bool {
+        let PlayerBucket {
+            source,
+            cells,
+            fluid,
+            carried,
+        } = payment;
+        let native = match source {
+            None => None,
+            Some(source) if !carried && cells.len() >= 2 => {
+                let (Some(native), None) = source.raw() else {
+                    return false;
+                };
+                Some(native)
+            }
+            Some(_) => return false,
+        };
+        let Some(cells) = crate::multi_entity_cas::encode_participants(cells) else {
+            return false;
+        };
+        // SAFETY: the handles, descriptors and borrowed bytes are valid through return.
+        unsafe {
+            (self.0.fill_player_bucket)(
+                world.raw(),
+                player.raw(),
+                native.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                cells.as_ptr(),
+                cells.len(),
+                abi::Str::from(fluid),
+                carried,
+            )
+        }
+    }
+}
+
 /// An exact carried-source deposit into a loaded same-save storage endpoint.
 #[derive(Clone, Copy)]
 pub struct CarriedInventoryTransfer(&'static abi::NativeInventoryTransferV3);
