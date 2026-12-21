@@ -94,6 +94,7 @@ mod primordial_materials;
 mod primordial_plants;
 mod radiation;
 mod raycat;
+mod raygun;
 mod release_book;
 mod release_diets;
 mod release_entities;
@@ -199,6 +200,7 @@ impl Mod for AlexsCaves {
         volcanic_core::require(content)?;
         drain::require(content)?;
         sea_staff::require(content)?;
+        raygun::require(content)?;
         sugar_staff::require(content)?;
         magic_conch::require(content)?;
         moddedmc_api::effects::require()?.require_mob_sound_profile()?;
@@ -296,6 +298,7 @@ impl Mod for AlexsCaves {
         cave_foods::register(registry)?;
         cave_gear::register(registry)?;
         sea_staff::register(registry)?;
+        raygun::register(registry)?;
         cave_fluids::register(registry)?;
         primordial_materials::register(registry)?;
         sweets::register(registry)?;

@@ -749,9 +749,6 @@ fn admit_exchange(bag: &Bag, slot: usize, remainder: &[u8], host: &Host) -> Opti
 
 pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now: u64) {
     let Some(host) = HOST.get() else { return };
-    if closed_root(host, world, entity, id) != Some(true) {
-        return;
-    }
     let Some(owner) = Owner::capture(entity) else {
         return;
     };
@@ -761,7 +758,7 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     let Some(store) = read_shared(world) else {
         return;
     };
-    if store.root_lockout(id, tier).is_some() || !store.idle_upgrade_root(id) {
+    if store.root_lockout(id, tier).is_some() || store.canonical(id) != id {
         return;
     }
     let Some(snapshot) = host.transfers.snapshot(entity) else {
@@ -900,12 +897,11 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         if let Carrier::Held(owner) = drink.carrier
             && (!owner.matches(entity)
                 || !has_unique_loaded_carrier(world, entity, drink.root, drink.tier)
-                || !nerfs::active_carrier(world, entity, drink.root, drink.tier)
-                || closed_root(host, world, entity, drink.root) != Some(true))
+                || !nerfs::active_carrier(world, entity, drink.root, drink.tier))
         {
             return;
         }
-        let Ok(_lock) = STORE_LOCK.try_lock() else {
+        let Ok(lock) = STORE_LOCK.try_lock() else {
             return;
         };
         let Some(&key) = KEY.get() else { return };
@@ -915,7 +911,8 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         let Some(mut store) = Store::decode(&before) else {
             return;
         };
-        if !store.idle_upgrade_root(drink.root)
+        if store.canonical(drink.root) != drink.root
+            || matches!(drink.carrier, Carrier::Placed(_)) && !store.idle_upgrade_root(drink.root)
             || store.group_view(drink.root, drink.tier) != drink.link
         {
             return;
@@ -995,7 +992,13 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
             let Some(after) = store.encode() else { return };
             after
         };
-        finish.finish(
+        // A held bag may have a live owner or guest menu. That path can hold
+        // the native player lock while acquiring STORE_LOCK. Drop our draft
+        // lock before native finish; the archive preimage is still compared
+        // in the same transaction that spends the dose and applies effects.
+        let placed = matches!(drink.carrier, Carrier::Placed(_));
+        let _placed_lock = placed.then_some(lock);
+        let committed = finish.finish(
             world,
             entity,
             &consumed,
@@ -1006,6 +1009,9 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
                 replacement: &after,
             },
         );
+        if committed && !creative && !placed {
+            queue_cargo_refresh(world, &store, drink.source);
+        }
     });
 }
 
