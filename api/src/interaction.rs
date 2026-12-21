@@ -222,6 +222,57 @@ pub struct PlacedConsumable(&'static abi::PlacedConsumableV1);
 #[derive(Clone, Copy)]
 pub struct PlacedConsumableCells(&'static abi::PlacedConsumableV2);
 
+#[derive(Clone, Copy)]
+pub struct PlacedConsumableArchiveCells(&'static abi::PlacedConsumableV3);
+
+pub fn require_placed_consumable_archive_cells()
+-> Result<PlacedConsumableArchiveCells, InterfaceUnavailable> {
+    // SAFETY: this is the complete v3 table.
+    unsafe { crate::require_interface(abi::PLACED_CONSUMABLE, 3) }.map(PlacedConsumableArchiveCells)
+}
+
+impl PlacedConsumableArchiveCells {
+    /// In the owning mod's world tick, consume a single detached item from an
+    /// existing owned archive. Supply all loaded source cells with their full
+    /// native preimages; the replacements must match those preimages exactly.
+    /// The archive accounts for the debit and any native remainder, except
+    /// when the food fallback returns a remainder to a real player.
+    pub fn finish(
+        self,
+        world: World<'_>,
+        target: Entity<'_>,
+        stack: &[u8],
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        archive: crate::block_output::ArchiveEdit<'_>,
+        return_food_container: bool,
+    ) -> bool {
+        let Some(cells) = crate::multi_entity_cas::encode_participants(cells) else {
+            return false;
+        };
+        let Some(expected) = archive.expected else {
+            return false;
+        };
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: true,
+            expected: abi::Str::new(expected),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: all handles, descriptors and their buffers are borrowed through return.
+        unsafe {
+            (self.0.finish_archive_cells)(
+                world.raw(),
+                target.raw(),
+                abi::Str::new(stack),
+                cells.as_ptr(),
+                cells.len(),
+                &raw const archive,
+                return_food_container,
+            )
+        }
+    }
+}
+
 pub fn require_placed_consumable_cells() -> Result<PlacedConsumableCells, InterfaceUnavailable> {
     // SAFETY: this is the complete v2 table.
     unsafe { crate::require_interface(abi::PLACED_CONSUMABLE, 2) }.map(PlacedConsumableCells)
