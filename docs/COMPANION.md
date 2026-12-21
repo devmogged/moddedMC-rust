@@ -1020,7 +1020,7 @@ The verified pack can include `assets/moddedmc/moddedmc/scaffolding.json`. Each 
 
 The verified pack can include `assets/moddedmc/moddedmc/sliding_door_shapes.json`. Each numerical door wire-state ID maps to collision and outline boxes in block-local units. Each box lists minimum X, Y and Z followed by maximum X, Y and Z. Coordinates can span from -1 to 2 for doors that extend into adjacent blocks. An empty box list keeps the wire state's vanilla shape and still makes that state eligible for mounted use. The companion applies those boxes only to the listed door states and checks neighboring cells for a selection hit. The mapping belongs to the current connection.
 
-## Trapdoor shapes and textures
+## Use on Note Block carriers
 
 On a negotiated pre-use server, the companion reads the verified server pack's
 Note Block variants. A non-default state with a mod model may be a rendering
