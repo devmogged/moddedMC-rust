@@ -23,7 +23,7 @@ client camera {"pos":[1028.5,100,1025.5],"yaw":0,"pitch":25}
 client open_screen {"screen":"inventory"}
 client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
 cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_name="Starting key",minecraft:custom_data={HeldKey:801}]
-cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:iron_shulker_box[minecraft:custom_name="Starting box",minecraft:custom_data={HeldShell:802,"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{HeldCargo:803}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{HeldUpgrade:804}}}]}}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:iron_shulker_box[minecraft:custom_name="Starting box",minecraft:custom_data={HeldShell:802,"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{HeldCargo:803}}},{Slot:1b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ColdWitness:814}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{HeldUpgrade:804}}}]}}]
 cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:copper_barrel[minecraft:custom_name="Split barrel",minecraft:custom_data={SplitShell:805}] 3
 client-step 16 slot_click {"slot":36,"button":0}
 client read_screen
@@ -186,6 +186,8 @@ client hotbar_select {"slot":3}
 client look_at {"pos":[1028.5,100.5,1028.5]}
 client-step 20 use {"ticks":1}
 client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
 client assert_result {"pointer":"/slots/0/count","equals":0}
 client close_screen
 client camera {"pos":[1036.5,100.0,1025.5],"yaw":0.0,"pitch":19.2}

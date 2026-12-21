@@ -14,7 +14,7 @@ cmd gamemode survival linker
 cmd tp linker 1028.5 100 1025.5 0 25
 await 10 \[bot\] teleported to .*1028\.5.*1025\.5
 cmd item replace entity linker hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_name="Starting key",minecraft:custom_data={HeldKey:801}]
-cmd item replace entity linker hotbar.2 with sophisticatedstorage:iron_shulker_box[minecraft:custom_name="Starting box",minecraft:custom_data={HeldShell:802,"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{HeldCargo:803}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{HeldUpgrade:804}}}]}}]
+cmd item replace entity linker hotbar.2 with sophisticatedstorage:iron_shulker_box[minecraft:custom_name="Starting box",minecraft:custom_data={HeldShell:802,"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{HeldCargo:803}}},{Slot:1b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ColdWitness:814}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{HeldUpgrade:804}}}]}}]
 cmd item replace entity linker hotbar.1 with sophisticatedstorage:copper_barrel[minecraft:custom_name="Split barrel",minecraft:custom_data={SplitShell:805}] 3
 bot inventory-click 36 left
 bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
@@ -140,6 +140,8 @@ cmd tp linker 1028.5 100 1025.5 0 25
 await 10 \[bot\] teleported to .*1028\.5.*1025\.5
 bot hotbar 3
 bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 1 minecraft:stick 1
+await 10 expect inventory ok slot 1 stick 1
 bot expect inventory-within 10 slot 0 minecraft:air 0
 await 10 expect inventory ok slot 0 air 0
 bot inventory-close
