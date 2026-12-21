@@ -65,6 +65,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         CLUB,
         crate::frostmint_spear::ID,
         crate::extinction_spear::ITEM,
+        crate::desolate_dagger::ID,
     ] {
         equipment.on_successful_weapon_hit(registry, id, successful_hit)?;
     }
@@ -128,6 +129,10 @@ fn stunned_tick(_: World<'_>, living: Entity<'_>, _: EffectInstance) -> bool {
 }
 
 fn successful_hit(world: World<'_>, item: &str, attacker: Entity<'_>, quarry: Entity<'_>, _: f32) {
+    if item == crate::desolate_dagger::ID {
+        crate::desolate_dagger::melee(world, attacker, quarry);
+        return;
+    }
     if item == crate::extinction_spear::ITEM {
         crate::extinction_spear::melee(world, attacker, quarry);
         return;

@@ -128,8 +128,9 @@ const GEAR: &[Gear] = &[
         .melee(2.0, -2.4)
         .rarity("uncommon"),
     Gear::new("desolate_dagger", "Desolate Dagger", 1)
-        .durable(1561, Some(10), Some(crate::release_repair::DESOLATE_DAGGER))
+        .durable(360, Some(10), Some(crate::release_repair::DESOLATE_DAGGER))
         .melee(3.0, -2.0)
+        .attack_wear(1)
         .rarity("dark_red"),
     Gear::new("burrowing_arrow", "Burrowing Arrow", 64),
     Gear::new("dreadbow", "Dreadbow", 1)

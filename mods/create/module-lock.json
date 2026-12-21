@@ -96,9 +96,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "0b2a6aab624b63b58473b0d9c53db1bc6c43a85d1c668bd8b80b95a6fb889304"
+        "settings-rules.json": "7fded0a1f195b8a0f9820a837f99bc5e7697613644c1c0f7fc426036e4b931b9"
       },
-      "sha256": "7d7b3e9c9ea40f3803c751ac4731f9e8696a67ddcf99df2d876f5eb50abe37b6"
+      "sha256": "5d257b764fd1ab052a5f6fa90054a1be84e4ae9b88454276209175e1b9ecb1c1"
     },
     "stress": {
       "path": "src/release_stress.rs",

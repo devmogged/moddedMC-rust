@@ -1,0 +1,126 @@
+# True Survival: a positioned Wand mirrors ordinary blocks, obeys material/collision/range, and uses the stored diagonal mode.
+seed 18427
+area -18 148 -18 18 157 18
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/create-wand-mirrored-building/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -17 150 -17 17 155 17 minecraft:air
+cmd fill -17 149 -17 17 149 17 minecraft:smooth_stone
+cmd setblock -4 150 1 minecraft:obsidian
+cmd setblock 1 150 5 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:polished_andesite[minecraft:custom_data={PaidMirror:33}] 3
+cmd item replace entity TestClient hotbar.1 with create:wand_of_symmetry[minecraft:custom_data={WandOwner:74}]
+cmd item replace entity TestClient hotbar.2 with minecraft:polished_andesite[minecraft:custom_data={PaidMirror:99}] 2
+client hotbar_select {"slot":1}
+client camera {"pos":[-1.5,150,0.5],"yaw":-90,"pitch":32}
+client look_at {"pos":[0.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 9 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"create:wand_of_symmetry",count:1,components:{"minecraft:custom_data":{WandOwner:74,"create:wand_of_symmetry":{Kind:1b,Alignment:1b,Enabled:1b,Origin:[0,150,0]}}}}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client camera {"pos":[2.5,150,2.5],"yaw":180,"pitch":29}
+client look_at {"pos":[3.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,149,0]}
+client-step 9 use {"ticks":1}
+cmd execute if block 3 150 0 minecraft:polished_andesite if block -3 150 0 minecraft:polished_andesite if data entity TestClient Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{PaidMirror:33}}}] if data entity TestClient Inventory[{Slot:2b,count:2,components:{"minecraft:custom_data":{PaidMirror:99}}}]
+expect ^Test passed$
+client look_at {"pos":[4.5,149.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,1]}
+client-step 9 use {"ticks":1}
+cmd execute if block 4 150 1 minecraft:polished_andesite if block -4 150 1 minecraft:obsidian unless data entity TestClient Inventory[{Slot:0b,id:"minecraft:polished_andesite"}] if data entity TestClient Inventory[{Slot:2b,count:2,components:{"minecraft:custom_data":{PaidMirror:99}}}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if block -3 150 0 minecraft:polished_andesite if data entity TestClient Inventory[{Slot:1b,id:"create:wand_of_symmetry",components:{"minecraft:custom_data":{"create:wand_of_symmetry":{Enabled:1b,Origin:[0,150,0]}}}}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:bricks[minecraft:custom_data={PaidMirror:89}] 4
+client hotbar_select {"slot":0}
+client camera {"pos":[9.5,150,3.5],"yaw":180,"pitch":25}
+client look_at {"pos":[10.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,149,0]}
+client-step 9 use {"ticks":1}
+cmd execute if block 10 150 0 minecraft:bricks if block -10 150 0 minecraft:bricks if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bricks",count:2,components:{"minecraft:custom_data":{PaidMirror:89}}}]
+expect ^Test passed$
+client look_at {"pos":[11.5,149.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,149,1]}
+client-step 9 use {"ticks":1}
+cmd execute if block 11 150 1 minecraft:bricks if block -11 150 1 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bricks",count:1,components:{"minecraft:custom_data":{PaidMirror:89}}}]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+client-step 9 use {"ticks":1,"sneaking":true}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Wand of Symmetry"}
+client-step 9 screen_click {"label":"Cross Plane Mirror (Diagonal)"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"create:wand_of_symmetry",components:{"minecraft:custom_data":{WandOwner:74,"create:wand_of_symmetry":{Kind:2b,Alignment:1b,Enabled:1b,Origin:[0,150,0]}}}}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:spruce_log[minecraft:custom_data={PaidMirror:71}] 5
+client hotbar_select {"slot":0}
+client camera {"pos":[4.5,150,5.5],"yaw":90,"pitch":20}
+client look_at {"pos":[1.97,150.6,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,5]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 9 use {"ticks":1}
+cmd execute if block 2 150 5 minecraft:spruce_log[axis=x] if block -5 150 -2 minecraft:spruce_log[axis=z] if block 5 150 2 minecraft:spruce_log[axis=z] if block -2 150 -5 minecraft:spruce_log[axis=x] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:spruce_log",count:1,components:{"minecraft:custom_data":{PaidMirror:71}}}]
+expect ^Test passed$
+# The release exposes both ordinary planes, axial crosses and the seven-arm triple.
+client hotbar_select {"slot":1}
+client camera {"pos":[4.5,150,5.5],"yaw":90,"pitch":-70}
+client-step 9 use {"ticks":1,"sneaking":true}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Wand of Symmetry"}
+client-step 9 screen_click {"label":"Plane Mirror (XY)"}
+cmd item replace entity TestClient hotbar.0 with minecraft:tuff[minecraft:custom_data={PaidMirror:41}] 3
+client hotbar_select {"slot":0}
+client camera {"pos":[-0.5,150,9.5],"yaw":180,"pitch":26}
+client look_at {"pos":[-0.5,149.99,7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,149,7]}
+client-step 9 use {"ticks":1}
+cmd execute if block -1 150 7 minecraft:tuff if block -1 150 -7 minecraft:tuff if data entity TestClient Inventory[{Slot:0b,id:"minecraft:tuff",count:1,components:{"minecraft:custom_data":{PaidMirror:41}}}]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+client camera {"pos":[-0.5,150,9.5],"yaw":180,"pitch":-70}
+client-step 9 use {"ticks":1,"sneaking":true}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Wand of Symmetry"}
+client-step 9 screen_click {"label":"Cross Plane Mirror (Axis)"}
+cmd item replace entity TestClient hotbar.0 with minecraft:calcite[minecraft:custom_data={PaidMirror:54}] 5
+client hotbar_select {"slot":0}
+client camera {"pos":[4.5,150,-5.5],"yaw":180,"pitch":26}
+client look_at {"pos":[3.5,149.99,-6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,149,-7]}
+client-step 9 use {"ticks":1}
+cmd execute if block 3 150 -7 minecraft:calcite if block -3 150 -7 minecraft:calcite if block 3 150 7 minecraft:calcite if block -3 150 7 minecraft:calcite if data entity TestClient Inventory[{Slot:0b,id:"minecraft:calcite",count:1,components:{"minecraft:custom_data":{PaidMirror:54}}}]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+client camera {"pos":[4.5,150,-5.5],"yaw":180,"pitch":-70}
+client-step 9 use {"ticks":1,"sneaking":true}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Wand of Symmetry"}
+client-step 9 screen_click {"label":"Triple Plane Mirror"}
+cmd item replace entity TestClient hotbar.0 with minecraft:polished_diorite[minecraft:custom_data={PaidMirror:62}] 9
+client hotbar_select {"slot":0}
+client camera {"pos":[5.5,150,4.5],"yaw":180,"pitch":26}
+client look_at {"pos":[6.5,149.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,149,3]}
+client-step 9 use {"ticks":1}
+cmd execute if block 6 150 3 minecraft:polished_diorite if block -6 150 3 minecraft:polished_diorite if block 6 150 -3 minecraft:polished_diorite if block -6 150 -3 minecraft:polished_diorite if block -3 150 -6 minecraft:polished_diorite if block -3 150 6 minecraft:polished_diorite if block 3 150 -6 minecraft:polished_diorite if block 3 150 6 minecraft:polished_diorite if data entity TestClient Inventory[{Slot:0b,id:"minecraft:polished_diorite",count:1,components:{"minecraft:custom_data":{PaidMirror:62}}}]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+client camera {"pos":[5.5,150,4.5],"yaw":90,"pitch":-70}
+client-step 9 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"create:wand_of_symmetry",components:{"minecraft:custom_data":{"create:wand_of_symmetry":{Kind:3b,Alignment:0b,Enabled:0b,Origin:[0,150,0]}}}}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

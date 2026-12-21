@@ -3918,9 +3918,6 @@ fn open(
         player.action_bar("Nested backpack selector requires a parent with Inception.");
         return false;
     }
-    if pump_slot.is_some() && parent.is_some() {
-        return false;
-    }
     if !bag.grow(tier)
         || (template_view.is_none()
             && jukebox_index.is_none()
@@ -4582,7 +4579,8 @@ fn open(
                         XP_OPEN + slot as u64,
                         "minecraft:experience_bottle",
                     );
-                } else if parent.is_none() && raw.as_deref().and_then(pump::Pump::decode).is_some()
+                } else if (parent.is_none() || link.is_none())
+                    && raw.as_deref().and_then(pump::Pump::decode).is_some()
                 {
                     control(
                         MAX_UPGRADES + slot as u8,
@@ -5280,13 +5278,14 @@ fn open(
         },
         bag: Some(bag.clone()),
     };
-    // Keep a crafted result or a guest's exchanged container on their cursor.
-    // The existing owner tank flow deliberately returns to inventory on reopen.
+    // Preserve real items on the cursor during fixed-layout updates, including
+    // a child Pump's borrowed sample. Owner tank exchanges still reopen.
     if let OpenRequest::From {
         context: previous, ..
     } = request
         && previous.page == page
         && let Some(index) = processing::recipe_index(page)
+            .or_else(|| previous.parent.and_then(|_| pump::index(page)))
             .or_else(|| previous.guest_holder.and_then(|_| tank::index(page)))
             .or_else(|| {
                 // A paid filter sample stays on the visitor's cursor when a
