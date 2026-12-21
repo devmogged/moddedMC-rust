@@ -1206,6 +1206,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   Set these options in the same [storagenetwork] table as the Drawer interval. The [network settings scenario](../tests/scenarios/storagenetwork-network-settings.txt) exercises the restricted remote, an actual hopper and timed cable transfers.
 - [x] Cables treat blocks named in NotallowedBlocks as non-inventory. The [stock Survival case](../tests/client/storagenetwork-link-admission.txt) places both links, hides the excluded stock from the Request Table and leaves it untouched after restart.
 - [x] Receiver registration and routine cable and Receiver ticket refresh use chunkLoaderRefreshTicks. The [native cross-dimension case](../tests/scenarios/storagenetwork-link-admission.txt) observes an 80-tick interval and retrieves only the admitted remote stock.
+- [x] The Network Crafting Table applies the released per-ingredient alternative cap. The [stock managed selection](../tests/client/storagenetwork-recipe-limit.txt) configures a limit of five, refuses the sixth choice without touching its three stored spruce planks, then spends one fifth-choice oak plank and pays the actual Recovery Compass. The optional JEI viewer was not needed.
 - [ ] Managed recipe transfer admits ingredients from a custom datapack item tag, not only the host's compiled vanilla tags.
 
 ## Small Ships
@@ -1215,6 +1216,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Ammunition selection
 - [x] Dockyard discovery, seating, water and terrain, cargo transfer recovery, and mooring through restart ([#198](https://github.com/devmogged/moddedMC-rust/issues/198))
 - [x] Isolated 26.3 client checks for the oak cog hull and sail, patterned banner, fence interaction and wind
+  The [configured calm control](../tests/scenarios/small-ships-startup-calm.txt) keeps the server's wind strength at zero even after setting a target, and stays calm on a cold restart. The [default Java case](../tests/client/small-ships-wind.txt) still observes the real wind line while riding an ordinary oak cog.
 - [x] [Dockyard service and launch](../tests/scenarios/w1-small-ships-launch.txt) with a driver seat hit, [cargo](../tests/scenarios/w1-small-ships-cargo.txt) and [passenger cleanup across six hulls](../tests/scenarios/w1-small-ships-hulls.txt)
 - [ ] Remaining client checks across hull types and animation transitions
 

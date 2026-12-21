@@ -3,6 +3,7 @@
 seed 47
 area -8 145 -8 8 158 8
 properties gamemode=survival
+properties save-player-data=true
 gamerules deterministic
 config-file ../fixtures/storagenetwork-recipe-limit/limited.toml storagenetwork/server.toml
 world-file ../scenarios/polymorph-fixtures/conflicts/pack.mcmeta datapacks/limit/pack.mcmeta
@@ -22,6 +23,7 @@ cmd item replace block 3 150 0 container.0 with minecraft:spruce_planks 3
 tick 10
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 0.5 150 -2.5 0 15
 client wait_chunks
 client hotbar_select {"slot":8}
 client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}

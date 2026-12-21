@@ -1,0 +1,13 @@
+mods target/mods/small-ships.mmc
+config-file ../fixtures/small-ships-startup-calm/server.json small-ships/server.json
+start
+await-cmd 12 Wind: [0-9]+ degrees, strength 0\.00 && smallships wind info
+cmd smallships wind setStrength 1
+await 8 Wind strength set to 1\.00
+wait 3
+await-cmd 8 Wind: [0-9]+ degrees, strength 0\.00 && smallships wind info
+stop
+start
+await-cmd 12 Wind: [0-9]+ degrees, strength 0\.00 && smallships wind info
+reject-log Small Ships: invalid server.json
+stop
