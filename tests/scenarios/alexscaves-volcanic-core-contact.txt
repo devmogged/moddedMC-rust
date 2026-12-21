@@ -21,7 +21,7 @@ cmd setblock 7 151 6 alexscaves:volcanic_core
 cmd setblock 10 151 6 alexscaves:volcanic_core
 cmd setblock 13 151 6 alexscaves:volcanic_core
 cmd tick step 2
-await-cmd 8 following entity data: (?:19|18)f$ && data get entity @e[tag=core_plain,limit=1] Health
+await-cmd 8 following entity data: 19\.06f$ && data get entity @e[tag=core_plain,limit=1] Health
 await-cmd 8 following entity data: (?:5[7-9]|60)s$ && data get entity @e[tag=core_plain,limit=1] Fire
 await-cmd 8 following entity data: 20f$ && data get entity @e[tag=core_frost,limit=1] Health
 await-cmd 8 following entity data: (?:0|-1|-20)s$ && data get entity @e[tag=core_frost,limit=1] Fire

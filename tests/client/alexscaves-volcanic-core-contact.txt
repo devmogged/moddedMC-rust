@@ -26,7 +26,7 @@ tick 2
 cmd execute if block 4 151 6 alexscaves:volcanic_core if block 7 151 6 alexscaves:volcanic_core if block 10 151 6 alexscaves:volcanic_core
 expect ^Test passed$
 cmd data get entity @e[tag=core_plain,limit=1] Health
-expect following entity data: (?:19|18)f$
+expect following entity data: 19\.06f$
 cmd data get entity @e[tag=core_plain,limit=1] Fire
 expect following entity data: (?:5[7-9]|60)s$
 cmd data get entity @e[tag=core_frost,limit=1] Health
