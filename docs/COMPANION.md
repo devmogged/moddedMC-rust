@@ -1022,6 +1022,15 @@ The verified pack can include `assets/moddedmc/moddedmc/sliding_door_shapes.json
 
 ## Trapdoor shapes and textures
 
+On a negotiated pre-use server, the companion reads the verified server pack's
+Note Block variants. A non-default state with a mod model may be a rendering
+carrier rather than a playable Note Block. The client skips only that carrier's
+vanilla tuning prediction, so normal item use can fall through to the offhand.
+The server still receives the main-hand request first and decides which use
+consumes the click. Vanilla note models and other carrier families are unchanged.
+
+## Trapdoor shapes and textures
+
 The verified pack can include `assets/moddedmc/moddedmc/trapdoors.json`, an array of trapdoor carrier state IDs. The companion uses these IDs to let the server handle hand toggles and to hide the shared faces of matching trapdoors. The carrier's `powered` value selects the trapdoor material. The server keeps redstone power separately.
 
 The optional `assets/moddedmc/moddedmc/trapdoor-textures.json` lists base texture identifiers with 8 by 8 connected sheets embedded in the pack. The companion uses the `_connected` version of the sprite on matching trapdoor quads. Closed trapdoors connect according to their placement half. Open trapdoors use their hinge axes and directions.
