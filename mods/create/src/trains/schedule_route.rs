@@ -37,6 +37,7 @@ struct Frontier<'g> {
     visited: HashSet<Edge<'g>>,
     best: Option<Choice<'g>>,
     remaining: u16,
+    window: std::ops::RangeInclusive<f64>,
 }
 
 impl<'g> Frontier<'g> {
@@ -59,6 +60,7 @@ impl<'g> Frontier<'g> {
                 let mut trial = self.remaining;
                 let cost = paid + at - start + price(edge, start, at, &mut trial);
                 if cost.is_finite()
+                    && self.window.contains(&cost)
                     && self
                         .best
                         .as_ref()
@@ -80,7 +82,10 @@ impl<'g> Frontier<'g> {
         permitted: impl Fn(&&TrackEdge) -> bool,
         price: &Price<'_>,
     ) {
-        if !paid.is_finite() || self.best.as_ref().is_some_and(|goal| paid > goal.cost) {
+        if !paid.is_finite()
+            || paid > *self.window.end()
+            || self.best.as_ref().is_some_and(|goal| paid > goal.cost)
+        {
             return;
         }
         for next in next_edges(graph, edge, true).filter(permitted) {
@@ -181,6 +186,28 @@ pub(super) fn nearest_from<'g>(
     remaining: u16,
     price: &Price<'_>,
 ) -> Option<Arrival> {
+    nearest_within(
+        graph,
+        (edge, offset),
+        candidates,
+        permitted,
+        remaining,
+        price,
+        0.0..=f64::INFINITY,
+    )
+}
+
+/// Bounded manual approach uses physical travel cost and its released braking window.
+/// Existing scheduled searches retain their full weighted frontier.
+pub(super) fn nearest_within<'g>(
+    graph: &'g TrackGraph,
+    (edge, offset): (&'g TrackEdge, f64),
+    candidates: &[(&'g TrackEdge, f64)],
+    permitted: impl Fn(&&TrackEdge) -> bool + Copy,
+    remaining: u16,
+    price: &Price<'_>,
+    window: std::ops::RangeInclusive<f64>,
+) -> Option<Arrival> {
     let mut goals: HashMap<_, Vec<_>> = HashMap::new();
     for (index, &(edge, offset)) in candidates.iter().enumerate() {
         if permitted(&edge) {
@@ -195,6 +222,7 @@ pub(super) fn nearest_from<'g>(
     }
     let mut frontier = Frontier {
         goals,
+        window,
         remaining,
         best: None,
         visited: HashSet::new(),

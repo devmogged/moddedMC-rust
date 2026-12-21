@@ -117,6 +117,8 @@ struct Driver {
     reversing: bool,
     remote: Option<RemoteDriver>,
     horn: Option<Horn>,
+    platform: super::manual_station::DriverApproach,
+    double_ended: bool,
 }
 
 struct Horn {
@@ -238,6 +240,8 @@ impl Driver {
             reversing: false,
             remote: None,
             horn: None,
+            platform: Default::default(),
+            double_ended: false,
         })
     }
 
@@ -371,6 +375,7 @@ impl Driver {
 
     fn stop_driving(&mut self, world: World<'_>) {
         self.stop_horn(world);
+        self.platform = Default::default();
         let actor = self.player.take();
         if self.seat == 0 {
             return;
@@ -791,6 +796,8 @@ impl TrainRuntime {
                 input,
             }),
             horn: None,
+            platform: Default::default(),
+            double_ended: false,
         };
         if let Some(mut old) = self.drivers.remove(&train) {
             old.stop_driving(world);
@@ -996,6 +1003,8 @@ impl TrainRuntime {
             reversing: false,
             remote: None,
             horn: None,
+            platform: Default::default(),
+            double_ended: train.rear_controls(),
         };
         if let Some(mut old) = self.drivers.remove(&train.id) {
             old.stop_driving(world);
@@ -1318,6 +1327,10 @@ impl TrainRuntime {
         }
         if driving {
             let mut stations = None;
+            let mut docked: HashMap<_, _> = trains
+                .iter()
+                .filter_map(|train| Some((train.dock()?.clone(), train.id)))
+                .collect();
             let automatic_switches = self.network.as_ref().is_some_and(|(_, network)| {
                 network
                     .graphs
@@ -1389,6 +1402,11 @@ impl TrainRuntime {
                 } else {
                     None
                 };
+                let old_dock = train.dock().cloned();
+                let platforms = super::manual_station::Platforms {
+                    names: &self.station_names,
+                    docked: &docked,
+                };
                 if let (Some((_, network)), Some(signals)) = (&self.network, &mut signals)
                     && tick_driver(
                         world,
@@ -1398,9 +1416,18 @@ impl TrainRuntime {
                         driver,
                         keys.unwrap_or(0),
                         &mut stations,
+                        &platforms,
                         signals,
                     )
                 {
+                    if train.dock() != old_dock.as_ref() {
+                        if let Some(old) = old_dock {
+                            docked.remove(&old);
+                        }
+                        if let Some(new) = train.dock() {
+                            docked.insert(new.clone(), *id);
+                        }
+                    }
                     occupancy_changed |= signals.update_train(train);
                     if automatic_switches {
                         switches::request_from_train(&mut self.switch_requests, network, train);
@@ -1934,6 +1961,7 @@ fn tick_driver(
     driver: &mut Driver,
     keys: i32,
     stations: &mut Option<Vec<Selection>>,
+    platforms: &super::manual_station::Platforms<'_>,
     signals: &SignalPlan<'_>,
 ) -> bool {
     driver.reversing = false;
@@ -1948,6 +1976,9 @@ fn tick_driver(
                 - i32::from(keys & PLAYER_INPUT_BACKWARD != 0),
         );
     let jump = keys & PLAYER_INPUT_JUMP != 0;
+    if !jump {
+        driver.platform.cancel();
+    }
     if driver.speed == 0.0 && (jump || throttle == 0.0) && train.dock().is_some() {
         return false;
     }
@@ -2012,7 +2043,32 @@ fn tick_driver(
             driver.remote.is_none() && !jump && driver.seat != 0 && driver.speed * cab_sign <= 0.0;
     }
     let braking_distance = fuel::braking_distance(train, driver.speed);
-    let stop = if jump {
+    let physical_cab = driver.player.is_some()
+        && driver.remote.is_none()
+        && driver.seat != 0
+        && train.portable_definition().is_none();
+    let approach_forward = if physical_cab {
+        driver
+            .platform
+            .direction(driver.double_ended, throttle, driver.speed, cab_sign > 0.0)
+    } else {
+        forward
+    };
+    let stop = if physical_cab && train.dock().is_none() {
+        driver.platform.update(
+            world,
+            content,
+            network,
+            graph,
+            train,
+            platforms,
+            signals,
+            approach_forward,
+            braking_distance,
+            driver.player,
+            jump,
+        )
+    } else if jump {
         let stops =
             stations.get_or_insert_with(|| station::stops(world, train.station.dimension.as_str()));
         approaching_station(
@@ -2029,6 +2085,20 @@ fn tick_driver(
     } else {
         None
     };
+    let occupied = stop
+        .as_ref()
+        .is_some_and(|(s, _)| platforms.docked.get(s).is_some_and(|id| *id != train.id));
+    let stop = stop.map(|(s, d)| {
+        (
+            s,
+            if occupied {
+                (d - SIGNAL_CLEARANCE).max(0.0)
+            } else {
+                d
+            },
+        )
+    });
+    let planned = |along| driver.platform.route(along);
     let red_ahead = |forward| {
         let wheel = train.end_wheel(forward)?;
         let red: Vec<_> = signals
@@ -2036,17 +2106,21 @@ fn tick_driver(
             .into_iter()
             .map(|(edge, offset)| ((), edge, offset))
             .collect();
-        scan_ahead(
+        scan_path(
             graph,
             wheel,
             forward,
-            steer,
+            |e| match planned(forward) {
+                Some(route) => route.next(graph, e),
+                None => select_edge(graph, e, forward, steer, None),
+            },
             braking_distance.max(fuel::speed_limit(train, false)) + SIGNAL_CLEARANCE,
             &red,
         )
         .map(|(_, distance)| (distance - SIGNAL_CLEARANCE).max(0.0))
     };
     let red = red_ahead(forward);
+
     let buffers = super::buffer::points(world, network, graph);
     let buffer_ahead = |forward| {
         let room = train.buffer_room(forward);
@@ -2057,11 +2131,14 @@ fn tick_driver(
         } else {
             500.0
         };
-        scan_ahead(
+        scan_path(
             graph,
             train.end_wheel(forward)?,
             forward,
-            steer,
+            |e| match planned(forward) {
+                Some(route) => route.next(graph, e),
+                None => select_edge(graph, e, forward, steer, None),
+            },
             lookahead.max(driver.speed.abs()),
             &buffers,
         )
@@ -2071,12 +2148,16 @@ fn tick_driver(
     let reverse_buffer = buffer_ahead(!forward);
     let mut target = if red.is_some_and(|distance| distance <= braking_distance) {
         0.0
-    } else if jump {
+    } else if jump && (stop.is_some() || !physical_cab) {
         if stop
             .as_ref()
             .is_some_and(|(_, distance)| *distance > braking_distance)
         {
-            if forward { top_speed } else { -top_speed }
+            if approach_forward {
+                top_speed
+            } else {
+                -top_speed
+            }
         } else {
             0.0
         }
@@ -2100,13 +2181,22 @@ fn tick_driver(
             target = 0.0;
         }
     }
+    // Only a step through zero can need the opposite signal snapshot.
+    let opposite_red = (target != 0.0 && (target > 0.0) != forward)
+        .then(|| red_ahead(!forward))
+        .flatten();
     driver.accelerate(train, target);
     let mut distance = driver.speed;
     if let Some((_, to_stop)) = &stop
+        && (distance == 0.0 || (distance > 0.0) == approach_forward)
         && (distance.abs() >= *to_stop
             || (distance == 0.0 && *to_stop <= fuel::acceleration(train, false)))
     {
-        distance = if forward { *to_stop } else { -*to_stop };
+        distance = if approach_forward {
+            *to_stop
+        } else {
+            -*to_stop
+        };
     }
     let intended_forward = if distance == 0.0 {
         forward
@@ -2116,7 +2206,7 @@ fn tick_driver(
     let limit = if intended_forward == forward {
         red
     } else {
-        red_ahead(intended_forward)
+        opposite_red
     };
     if let Some(limit) = limit
         && distance.abs() >= limit
@@ -2138,9 +2228,19 @@ fn tick_driver(
     if distance == 0.0 {
         return false;
     }
-    let Some(moved) = train.advance(world, true, graph, distance, steer, |edge, forward| {
-        select_edge(graph, edge, forward, steer, None)
-    }) else {
+    let Some(moved) =
+        train.advance(
+            world,
+            true,
+            graph,
+            distance,
+            steer,
+            |edge, forward| match driver.platform.route(forward) {
+                Some(route) => route.next(graph, edge),
+                None => select_edge(graph, edge, forward, steer, None),
+            },
+        )
+    else {
         driver.speed = 0.0;
         return false;
     };
@@ -2148,10 +2248,13 @@ fn tick_driver(
         driver.forward = moved > 0.0;
     }
     if let Some((station, to_stop)) = stop
+        && !occupied
+        && (moved > 0.0) == approach_forward
         && (moved.abs() - to_stop).abs() < ARRIVAL_EPSILON
     {
         train.stopped_at = Some(station);
         driver.speed = 0.0;
+        driver.platform = Default::default();
         if driver.remote.is_none()
             && let (Some(entities), Some(&input), Some(actor)) =
                 (ENTITIES.get(), INPUT.get(), driver.player)
@@ -2209,6 +2312,24 @@ pub(super) fn scan_ahead<T: Copy>(
     max_distance: f64,
     points: &[(T, &TrackEdge, f64)],
 ) -> Option<(T, f64)> {
+    scan_path(
+        graph,
+        wheel,
+        forward,
+        |edge| select_edge(graph, edge, forward, steer, None),
+        max_distance,
+        points,
+    )
+}
+
+fn scan_path<'g, T: Copy>(
+    graph: &'g TrackGraph,
+    wheel: &TravellingPoint,
+    forward: bool,
+    next: impl Fn(&'g TrackEdge) -> Option<&'g TrackEdge>,
+    max_distance: f64,
+    points: &[(T, &TrackEdge, f64)],
+) -> Option<(T, f64)> {
     if points.is_empty() {
         return None;
     }
@@ -2228,7 +2349,7 @@ pub(super) fn scan_ahead<T: Copy>(
         {
             break;
         }
-        let next = points
+        let found = points
             .iter()
             .filter_map(|&(point, target, offset)| {
                 if !std::ptr::eq(edge, target) {
@@ -2239,15 +2360,15 @@ pub(super) fn scan_ahead<T: Copy>(
                     .then_some((point, travelled + distance))
             })
             .min_by(|a, b| a.1.total_cmp(&b.1));
-        if let Some(next) = next {
-            return Some(next);
+        if let Some(found) = found {
+            return Some(found);
         }
         travelled += if forward {
             edge.length() - start
         } else {
             start
         };
-        edge = select_edge(graph, edge, forward, steer, None)?;
+        edge = next(edge)?;
         start = if forward { 0.0 } else { edge.length() };
         from_entrance = true;
     }
