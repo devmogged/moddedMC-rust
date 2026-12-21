@@ -8749,6 +8749,8 @@ pub struct MobsV1 {
     pub ordered_to_sit: unsafe extern "C" fn(EntityRef) -> bool,
     /// The living entity currently controlling this vehicle, or zero.
     pub controlling_passenger: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Check a stateless falling block type and optionally an exact loaded, empty source cell.
+    pub can_spawn_falling_block: unsafe extern "C" fn(WorldRef, u32, *const Pos) -> bool,
 }
 
 pub mod villager_poi_kind {
