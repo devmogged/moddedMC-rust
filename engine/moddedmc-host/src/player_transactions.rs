@@ -24,8 +24,8 @@ use pumpkin_data::{
 };
 use pumpkin_inventory::native_menu::MenuSave;
 use pumpkin_inventory::{
-    entity_equipment::EntityEquipment, player::player_inventory::PlayerInventory,
-    screen_handler::InventoryPlayer,
+    entity_equipment::EntityEquipment, inventory::Inventory,
+    player::player_inventory::PlayerInventory, screen_handler::InventoryPlayer,
 };
 use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use pumpkin_protocol::{
@@ -755,6 +755,12 @@ pub struct ArchivePair {
     pub after: Vec<u8>,
     pub cursor: ItemStack,
     pub slot: ItemStack,
+    pub output: Option<ItemStack>,
+}
+
+pub struct SecondaryArchiveCommit {
+    /// Any added equipment view not already synchronized by the original click.
+    pub delivery_equipment_slot: Option<usize>,
 }
 
 /// The fork lends the actual, checked ordinary inventory gesture with its cursor/save locked.
@@ -768,13 +774,31 @@ pub fn settle_secondary_pair(
         '_,
     >,
     pair: ArchivePair,
-) -> bool {
+) -> Option<SecondaryArchiveCommit> {
     let cursor = Some((press.cursor.clone(), pair.cursor));
-    let slots = [Edit::new(
-        press.physical_slot,
-        press.clicked.clone(),
-        pair.slot,
-    )];
+    let clicked = Edit::new(press.physical_slot, press.clicked.clone(), pair.slot);
+    let (slots, publications, delivery_equipment_slot) = if let Some(output) = &pair.output {
+        let mut projected = Image::from_nbt(player.gameprofile.id, &press.save.nbt)?;
+        let slot = projected.slots.get_mut(clicked.slot)?;
+        if !same(slot, &clicked.expected) {
+            return None;
+        }
+        // In the released gesture the source participants pay before ordinary add/drop.
+        // A singleton payer in this physical slot can therefore free its own destination.
+        *slot = clicked.replacement.clone();
+        let (mut edits, publications) = plan_give(world, player, &projected, output, true)?;
+        let delivery_equipment_slot = edits.first().map(|edit| edit.slot).filter(|&slot| {
+            slot != clicked.slot && (slot < 9 || slot == PlayerInventory::OFF_HAND_SLOT)
+        });
+        if let Some(filled) = edits.iter_mut().find(|edit| edit.slot == clicked.slot) {
+            filled.expected = clicked.expected;
+        } else {
+            edits.push(clicked);
+        }
+        (edits, publications, delivery_equipment_slot)
+    } else {
+        (vec![clicked], Vec::new(), None)
+    };
     commit_archive_items(
         world,
         player,
@@ -790,10 +814,26 @@ pub fn settle_secondary_pair(
         cursor,
         None,
         None,
-        Vec::new(),
+        publications,
         None,
-    )
-    .is_some()
+    )?;
+    Some(SecondaryArchiveCommit {
+        delivery_equipment_slot,
+    })
+}
+
+/// The native screen already sends the full slot update. Broadcast only the separate
+/// held/equipment projection, after its menu and save guards are released.
+pub fn sync_delivered_equipment(player: &Player, slot: usize) {
+    let raw = if slot < 9 {
+        36 + slot
+    } else if slot == PlayerInventory::OFF_HAND_SLOT {
+        45
+    } else {
+        return;
+    };
+    let stack = player.inventory().get_stack(slot);
+    player.sync_screen_slot_equipment(raw, &stack);
 }
 
 fn archive_player_transfer(

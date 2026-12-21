@@ -319,7 +319,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:spawner_ticks](#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
 | [moddedmc:stack_data_capacity](#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
-| [moddedmc:stack_interactions](#stack-interactions-moddedmcstack_interactions-v1) | v1, v2, v3, v4, v5 | `on_archive_committed` |
+| [moddedmc:stack_interactions](#stack-interactions-moddedmcstack_interactions-v1) | v1, v2, v3, v4, v5, v6 | `register_archive_split` |
 | [moddedmc:stack_text](#localized-stack-text-moddedmcstack_text-v1) | v1 | `resolve` |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
 | [moddedmc:state_landing](#exact-state-landings-moddedmcstate_landing-v1) | v1 | `set` |
@@ -917,6 +917,16 @@ runs after player save, inventory/cursor and screen guards, not during the
 pure proposal. A refusal, stale press or failed settlement does not notify,
 and no observer runs if the capability is unused. Observers should invalidate
 only the already-open views the actual committed item affected.
+
+V6 optionally admits a stack of at least two registered items and one unit of
+an exact companion item, in either cursor orientation. The registrar owns
+the split item and archive; both original stacks lose exactly one unit and
+their remainders keep the same components. The returned singleton must be
+the registered type; only its owned components can change. Native inventory
+delivery uses the post-debit image, including the newly freed clicked slot,
+or publishes one normal ground drop if it cannot fit. The inventory, archive
+and payout use one existing native commit; a stale or refused proposal pays
+nothing. Existing ordinary, binding, and commit-observation rules are unchanged.
 
 ### Stack data capacity (`moddedmc:stack_data_capacity` v1)
 
