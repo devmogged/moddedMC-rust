@@ -6,6 +6,7 @@ use moddedmc_api::{
         UPDATE_NEIGHBORS,
     },
     content::{Content, World, WorldExtension},
+    effects::{self, SOUND_BLOCKS},
     entities::{self, EntitiesExtension, Entity},
     mob_ai::{self, Goal, MobAiExtension, StatefulGoal, goal_control},
     mobs::{self, MobsExtension},
@@ -34,6 +35,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     }
     mobs::require()?.require_extension(MobsExtension::AgeAndBreeding)?;
     tags::require()?;
+    effects::require()?.require_block_break_sound()?;
     mob_ai::require()?.require_extension(MobAiExtension::NavigationQueries)?;
     mob_ai::require_stateful_goals()?;
     Ok(())
@@ -324,6 +326,19 @@ fn chew(world: World<'_>, at: Pos) {
     };
     if !nibbleable(world, at) || !world.destroy(at, false) {
         return;
+    }
+    // The leased actor's native break path does not deliver the transient
+    // vanilla break sound to a stock observer. Use the released material's
+    // actual break sound once per accepted nibble, not a custom stand-in.
+    if let Ok(fx) = effects::require() {
+        fx.play_block_break_sound(
+            world,
+            [at.x, at.y, at.z].map(|v| f64::from(v) + 0.5),
+            state,
+            SOUND_BLOCKS,
+            1.,
+            0.8,
+        );
     }
     let Some(replacement) = world.block_state(at) else {
         return;
