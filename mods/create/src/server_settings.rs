@@ -86,6 +86,65 @@ pub(crate) fn mechanical_pump_range() -> u32 {
     fluid_config().mechanical_pump_range
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum BottomlessMode {
+    AllowAll,
+    DenyAll,
+    #[default]
+    AllowByTag,
+    DenyByTag,
+}
+
+impl BottomlessMode {
+    pub(crate) fn permits(self, contains: impl FnOnce(&str) -> bool) -> bool {
+        match self {
+            Self::AllowAll => true,
+            Self::DenyAll => false,
+            Self::AllowByTag => contains("create:bottomless/allow"),
+            Self::DenyByTag => !contains("create:bottomless/deny"),
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct FluidOutput {
+    pub(crate) bottomless_mode: BottomlessMode,
+    pub(crate) fill_infinite: bool,
+    pub(crate) hose_placement: bool,
+    pub(crate) pipe_placement: bool,
+}
+
+impl FluidOutput {
+    fn read(root: &toml::Table) -> Self {
+        let fluids = root.get("fluids");
+        let setting = |key| fluids.and_then(|section| section.get(key));
+        let flag = |key, default| {
+            setting(key)
+                .and_then(toml::Value::as_bool)
+                .unwrap_or(default)
+        };
+        let bottomless_mode = match setting("bottomlessFluidMode").and_then(toml::Value::as_str) {
+            Some("ALLOW_ALL") => BottomlessMode::AllowAll,
+            Some("DENY_ALL") => BottomlessMode::DenyAll,
+            Some("DENY_BY_TAG") => BottomlessMode::DenyByTag,
+            _ => BottomlessMode::AllowByTag,
+        };
+        Self {
+            bottomless_mode,
+            fill_infinite: flag("fillInfinite", crate::release_settings::FILL_INFINITE),
+            // These two released Catnip fields are mutable, not literals the
+            // current importer can prove. CFluids initializes both to true.
+            hose_placement: flag("fluidFillPlaceFluidSourceBlocks", true),
+            pipe_placement: flag("pipesPlaceFluidSourceBlocks", true),
+        }
+    }
+}
+
+pub(crate) fn fluid_output() -> &'static FluidOutput {
+    static CONFIG: LazyLock<FluidOutput> = LazyLock::new(|| FluidOutput::read(table()));
+    &CONFIG
+}
+
 pub(crate) struct HoseSearch {
     pub(crate) radius_squared: u64,
     pub(crate) diameter: u32,
@@ -204,8 +263,48 @@ mod stress_tests {
 
 #[cfg(test)]
 mod hose_settings_tests {
-    use super::hose_limits;
+    use super::{BottomlessMode, FluidOutput, hose_limits};
     use crate::release_settings::StartupSettings;
+
+    #[test]
+    fn fluid_output_settings_use_independent_modes_and_exact_tag_ids() {
+        let defaults = FluidOutput::read(&toml::Table::new());
+        assert_eq!(defaults.bottomless_mode, BottomlessMode::AllowByTag);
+        assert!(!defaults.fill_infinite);
+        assert!(defaults.hose_placement && defaults.pipe_placement);
+
+        let config = |mode| {
+            FluidOutput::read(
+                &format!(
+                    r#"[fluids]
+bottomlessFluidMode = "{mode}"
+fillInfinite = true
+fluidFillPlaceFluidSourceBlocks = false
+pipesPlaceFluidSourceBlocks = "invalid"
+"#
+                )
+                .parse()
+                .unwrap(),
+            )
+        };
+        let eligibility = |mode| {
+            let mode = config(mode).bottomless_mode;
+            [
+                mode.permits(|_| false),
+                mode.permits(|tag| tag.ends_with("/allow")),
+                mode.permits(|tag| tag.ends_with("/deny")),
+            ]
+        };
+        assert_eq!(eligibility("ALLOW_ALL"), [true; 3]);
+        assert_eq!(eligibility("DENY_ALL"), [false; 3]);
+        assert_eq!(eligibility("ALLOW_BY_TAG"), [false, true, false]);
+        assert_eq!(eligibility("DENY_BY_TAG"), [true, true, false]);
+        assert_eq!(eligibility("INVALID"), eligibility("ALLOW_BY_TAG"));
+        let configured = config("DENY_BY_TAG");
+        assert!(configured.fill_infinite);
+        assert!(!configured.hose_placement);
+        assert!(configured.pipe_placement);
+    }
 
     #[test]
     fn negative_threshold_keeps_hose_search_finite_and_large_range_does_not_wrap() {
