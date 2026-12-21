@@ -3648,6 +3648,8 @@ pub struct InteractionV1 {
     pub block_use_allowed: unsafe extern "C" fn(WorldRef, EntityRef, Pos, bool) -> bool,
     /// Relative hit and native target facing of this authenticated interact-at callback only.
     pub entity_use_hit: unsafe extern "C" fn(EntityRef, StackRef, *mut EntityUseHit) -> bool,
+    /// Read-only admission for direct player attacks and native arm swings.
+    pub on_player_melee_action: unsafe extern "C" fn(Reg, PlayerMeleeActionFn) -> i32,
 }
 
 pub const HOTBAR_PLACEMENT: &str = "moddedmc:hotbar_placement";
@@ -3845,6 +3847,38 @@ pub type BonemealFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32) -> boo
 /// The world, player and target are borrowed for the synchronous callbacks.
 pub type PreMineFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32);
 pub type PreAttackFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef);
+
+/// The borrowed state before a direct attack or arm swing can change the player or target.
+#[repr(C)]
+pub struct PlayerMeleeAction {
+    pub world: WorldRef,
+    pub player: EntityRef,
+    /// Non-null for a direct attack; null for an arm swing.
+    pub target: EntityRef,
+    /// Native attack recovery sampled at partial tick zero.
+    pub attack_strength: f64,
+    pub swing_progress: f32,
+    pub main_hand: bool,
+}
+
+pub mod player_melee_action {
+    pub const VANILLA: u8 = 0;
+    pub const SUPPRESS: u8 = 1;
+    pub const RESTART: u8 = 2;
+}
+
+pub type PlayerMeleeActionFn = unsafe extern "C" fn(*const PlayerMeleeAction) -> u8;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn player_melee_admission_extends_interaction_after_entity_hit() {
+    assert_eq!(std::mem::offset_of!(InteractionV1, entity_use_hit), 480);
+    assert_eq!(
+        std::mem::offset_of!(InteractionV1, on_player_melee_action),
+        488
+    );
+    assert_eq!(std::mem::size_of::<InteractionV1>(), 496);
+}
 
 /// Return false to veto the action. State is the intended placement or existing destruction
 /// state; the world and player are borrowed for this synchronous, read-only decision.

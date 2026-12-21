@@ -222,25 +222,33 @@ pub(crate) fn insert(
     bytes: &[u8],
     limit: u32,
 ) -> Option<Insertion> {
+    let (last, remaining) = offer(inventory, storage, bytes, limit)?;
+    (remaining == 0).then_some(last.map_or(Insertion::Voided, Insertion::Stored))
+}
+
+/// Keep the exact unpaid remainder for cursor offers. Ordinary automation can
+/// still require the entire offer to fit through the same released policy.
+pub(crate) fn offer(
+    inventory: &mut Inventory,
+    storage: &Storage,
+    bytes: &[u8],
+    limit: u32,
+) -> Option<(Option<usize>, i32)> {
     let stack = decode_stack(bytes)?;
     if matches(inventory, storage, &stack, VoidMode::Always, false)
         || (inventory.contains_full(&stack, limit)
             && matches(inventory, storage, &stack, VoidMode::SlotOverflow, false))
     {
-        return Some(Insertion::Voided);
+        return Some((None, 0));
     }
     let void_empty = slot_overflow_match(inventory, storage, &stack);
     let (last, remaining) = inventory.insert_with_void(bytes, limit, void_empty)?;
-    if remaining == 0
-        || (inventory.contains_full(&stack, limit)
-            && (matches(inventory, storage, &stack, VoidMode::SlotOverflow, false)
-                || (matches(inventory, storage, &stack, VoidMode::StorageOverflow, false)
-                    && !inventory.has_space(&stack, limit))))
-    {
-        Some(last.map_or(Insertion::Voided, Insertion::Stored))
-    } else {
-        None
-    }
+    let void_rest = remaining != 0
+        && inventory.contains_full(&stack, limit)
+        && (matches(inventory, storage, &stack, VoidMode::SlotOverflow, false)
+            || (matches(inventory, storage, &stack, VoidMode::StorageOverflow, false)
+                && !inventory.has_space(&stack, limit)));
+    Some((last, if void_rest { 0 } else { remaining }))
 }
 
 #[cfg(test)]

@@ -674,6 +674,78 @@ fn body_is_empty(data: &Compound) -> bool {
         .all(|key| empty_list(data, key))
 }
 
+/// A mined Shulker pays out its shell and its existing membership together.
+/// The archive retains its bank even when neither the primary nor a peer is placed.
+pub(crate) fn remove_shulker_member(
+    event: &moddedmc_api::block_output::PlayerBreak<'_>,
+    cell: &EntitySnapshot,
+    storage: &Storage,
+) -> moddedmc_api::block_output::BreakDecision {
+    use moddedmc_api::block_output::{self, BreakDecision, CellEdit};
+
+    if !event.allowed || cell.state != event.state {
+        return BreakDecision::Denied;
+    }
+    let Some(mode) = mobs::require().ok().and_then(|m| m.game_mode(event.player)) else {
+        return BreakDecision::Denied;
+    };
+    // A linked Shulker pays one shell in Creative even though the normal
+    // block drop is disabled. Otherwise use the native tool/drop decision.
+    if mode != 1 && !event.drop_block {
+        return BreakDecision::Pass;
+    }
+    let Ok(shell): Result<Compound, _> = fastnbt::from_bytes(&cell.nbt) else {
+        return BreakDecision::Pass;
+    };
+    if is_pair_primary(&shell) || belongs_to_pair(&shell) || !body_is_empty(&shell) {
+        return BreakDecision::Pass;
+    }
+    let Some(mut bank) = SharedBank::read(event.world, event.position, storage, &shell) else {
+        // Older orphaned shells remain removable without making a second bank.
+        return BreakDecision::Pass;
+    };
+    let mut settle = || {
+        let ep = bank
+            .archive
+            .banks
+            .get_mut(&bank.id)?
+            .endpoints
+            .get_mut(&bank.member)?;
+        if ep.partner.is_some() || ep.height != 1 {
+            return None;
+        }
+        ep.carried = true;
+        let after = bank.archive.encode()?;
+        let drop = crate::shulkers::portable(storage, &cell.nbt, cell.state)?;
+        let removal = CellEdit {
+            position: event.position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+            expected: Some(&cell.nbt),
+            replacement_state: API.get()?.content.state("minecraft:air")?,
+            replacement: None,
+        };
+        block_output::require()
+            .ok()?
+            .break_drops_archive(
+                event.world,
+                removal,
+                &[&drop],
+                OutputArchive {
+                    key: *KEY.get()?,
+                    expected: Some(&bank.before),
+                    replacement: &after,
+                },
+            )
+            .then_some(())
+    };
+    if settle().is_some() {
+        BreakDecision::Committed
+    } else {
+        BreakDecision::Denied
+    }
+}
+
 fn empty_list(data: &Compound, key: &str) -> bool {
     match data.get(key) {
         None => true,

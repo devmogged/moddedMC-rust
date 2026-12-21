@@ -116,6 +116,7 @@ mod sweets;
 mod tesla_bulb;
 mod toxic_materials;
 mod tremorsaurus_hunt;
+mod tremorsaurus_taming;
 mod tremorzilla;
 mod tripodfish_perch;
 mod underzealot;
@@ -187,6 +188,7 @@ impl Mod for AlexsCaves {
         nuclear_furnace::require(content)?;
         nuclear_siren::require(content)?;
         mob_catalog::require(content)?;
+        volcanic_core::require(content)?;
         sea_staff::require(content)?;
         sugar_staff::require(content)?;
         magic_conch::require(content)?;

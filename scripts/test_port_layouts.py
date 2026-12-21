@@ -65,6 +65,24 @@ class Box extends AbstractContainerMenu {
 
 
 class LayoutTest(JavaFixture):
+    def test_centered_value_box_requires_authored_voxel_vector(self):
+        draw = [("INSTANCE",), ("DOUBLE","8.0"), ("DOUBLE","8.0"), ("DOUBLE","12.5"),
+                ("INVOKESTATIC","net/createmod/catnip/math/VecHelper","voxelSpace",
+                 "(DDD)Lnet/minecraft/world/phys/Vec3;"), ("ARETURN",)]
+        self.assertEqual(port_layouts.value_box_south(draw), 4.5)
+        with self.assertRaisesRegex(ValueError, "center"):
+            port_layouts.value_box_south([*draw[:1],("DOUBLE","8.25"),*draw[2:]])
+        with self.assertRaisesRegex(ValueError, "center"):
+            port_layouts.value_box_south([*draw[:3],("DOUBLE","NaN"),*draw[4:]])
+
+    def test_value_box_lowers_explicit_branch_polarity_from_bytecode(self):
+        tail = [("IF_ACMPNE","8"),("INT","1"),("GOTO","9"),("INT","0"),("IRETURN",)]
+        self.assertTrue(port_layouts.value_box_comparison(tail, 5))
+        inverse = [("IF_ACMPNE","8"),("INT","0"),("GOTO","9"),("INT","1"),("IRETURN",)]
+        self.assertFalse(port_layouts.value_box_comparison(inverse, 5))
+        with self.assertRaisesRegex(ValueError, "branches"):
+            port_layouts.value_box_comparison([*tail[:2],("GOTO","8"),*tail[3:]], 5)
+
     def test_unsided_capability_rejects_a_side_gate_or_rebound_inventory(self):
         # The provider is static and returns the current block's published field;
         # a callback that inspects Direction cannot inherit an all-face result.
