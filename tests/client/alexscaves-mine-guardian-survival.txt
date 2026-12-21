@@ -56,9 +56,22 @@ cmd execute as @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:m
 tick 10
 cmd execute if entity @a[name=TestClient,gamemode=survival,x=3527,y=97,z=3532,dx=2,dy=2,dz=2] if block 3528 98 3534 minecraft:water[level=0]
 expect ^Test passed$
+# The scan observed the same diver just before this, but only the actual
+# Survival hit guarantees retaliation without waiting on its random gaze.
+cmd item replace entity TestClient hotbar.0 with minecraft:wooden_sword
+client hotbar_select {"slot":0}
+cmd execute at @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] run tp TestClient ~ ~ ~1.2 180 40
+client look_at {"yaw":180,"pitch":40}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 4 attack {"ticks":1}
+tick 5
+cmd data get entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] Health
+expect data: (?:[1-9]|1[0-7])(?:\.\d+)?f$
 tick 120
 cmd execute unless entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}]
 expect ^Test passed$
+client assert_sound {"id":"alexscaves:mine_guardian_explode","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
 cmd execute unless entity @e[type=alexscaves:mine_guardian_anchor]
 expect ^Test passed$
 cmd data get entity TestClient Health

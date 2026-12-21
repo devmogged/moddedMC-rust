@@ -94,6 +94,14 @@ pub mod boss_bar_flags {
 #[derive(Clone, Copy)]
 pub struct Effects(InterfacePrefix<abi::EffectsV1>);
 
+/// Authored positional cue, independent of a mob blast's physical rules.
+pub struct ExplosionSound<'a> {
+    pub id: &'a str,
+    pub volume: f32,
+    pub base_pitch: f32,
+    pub pitch_spread: f32,
+}
+
 pub use abi::RegisteredCloudSpec;
 
 impl Effects {
@@ -844,6 +852,37 @@ impl Effects {
                 s(stop_block_tag),
             )
         }
+    }
+
+    /// Run the same loaded, protected mob blast with an authored positional
+    /// cue in place of its generic sound. No change to particles, damage,
+    /// terrain, griefing or source ownership. None means this tail is absent.
+    pub fn fluid_transparent_mob_explosion_sound(
+        self,
+        source: Entity<'_>,
+        power: f32,
+        stop_block_tag: &str,
+        sound: ExplosionSound<'_>,
+    ) -> Option<bool> {
+        let api = self.0.upto(offset_of!(
+            abi::EffectsV1,
+            fluid_transparent_mob_explosion_sound
+        ))?;
+        let sound = abi::ExplosionSound {
+            id: s(sound.id),
+            volume: sound.volume,
+            base_pitch: sound.base_pitch,
+            pitch_spread: sound.pitch_spread,
+        };
+        // SAFETY: the size-checked function borrows the actor, tag and cue for this call.
+        Some(unsafe {
+            ((&raw const (*api).fluid_transparent_mob_explosion_sound).read())(
+                source.raw(),
+                power,
+                s(stop_block_tag),
+                &sound,
+            )
+        })
     }
 
     /// Run a native explosion attributed to this entity, with explicit damage

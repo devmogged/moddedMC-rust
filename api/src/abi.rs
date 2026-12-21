@@ -4592,6 +4592,19 @@ pub struct EffectsV1 {
         unsafe extern "C" fn(WorldRef, Vec3, Str, *const RegisteredCloudSpec) -> bool,
     /// Direct living mob, bounded power, and a block tag that stops the rays.
     pub fluid_transparent_mob_explosion: unsafe extern "C" fn(EntityRef, f32, Str) -> bool,
+    /// The same blast with one positional, Blocks-category sound in place of the generic cue.
+    pub fluid_transparent_mob_explosion_sound:
+        unsafe extern "C" fn(EntityRef, f32, Str, *const ExplosionSound) -> bool,
+}
+
+/// A positional explosion's audio only. The pitch is
+/// (1 + (random - random) * pitch_spread) * base_pitch.
+#[repr(C)]
+pub struct ExplosionSound {
+    pub id: Str,
+    pub volume: f32,
+    pub base_pitch: f32,
+    pub pitch_spread: f32,
 }
 
 /// Bounded lifetime, radius and timed status for one native registered-effect cloud.
