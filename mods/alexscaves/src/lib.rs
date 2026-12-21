@@ -109,6 +109,7 @@ mod release_triggers;
 mod relicheirus;
 mod sea_pig;
 mod sea_staff;
+mod spears;
 mod spire;
 mod static_materials;
 mod submarine;
