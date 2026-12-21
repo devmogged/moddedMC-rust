@@ -938,6 +938,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] [Bind a Wireless Grid to a wired Grid or Crafting Grid](../tests/client/refinedstorage/wireless-device-anchors.txt) without a fee or depositing the remote itself. It resolves that device on each use; [disconnecting the anchor](../tests/scenarios/refinedstorage-wireless-grid-device-anchor.txt) blocks old requests even while the original Controller stays powered.
 - [ ] Wireless access can resolve a bound device in another dimension through a connected, powered Wireless Transmitter in the player's dimension.
   The [paid receiver branch](../tests/scenarios/refinedstorage-wireless-dimension-bridge.txt) and [Survival client](../tests/client/refinedstorage/wireless-dimension-bridge.txt) keep the Controller, storage and wireless antenna in the player's world while the bound Grid is in another. A duplicate sender, a second Controller, or a cut remote cable revokes it. Remote Controller/storage, multi-hop and security-bearing remote branches remain open.
+- [x] An ordinary wired Grid on a receiver-only branch can withdraw and deposit exact digital item stock from the powered Controller across dimensions.
+  [Native Survival](../tests/scenarios/refinedstorage-wired-receiver-stock.txt) and the [stock Java client](../tests/client/refinedstorage/wired-receiver-stock.txt) bind and install a paid Network Card, transfer marked diamonds through the lit Nether Grid, and keep a same-coordinate decoy untouched. A severed cable or drained Controller cannot pay a stale click. The old route works again after repair and restart.
+- [ ] An ordinary wired Fluid Grid across a linked Network Receiver can pay a fluid transfer from the source dimension.
 - [ ] A Network Transmitter's live status names a connected receiver's dimension instead of reporting a local distance for a cross-dimension link.
 - [x] Relay pass-through
 - [x] Autocrafter Manager menus

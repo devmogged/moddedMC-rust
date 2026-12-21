@@ -169,6 +169,97 @@ fn only_sender(api: Runtime, source: &Location, target: &Location) -> bool {
     })
 }
 
+/// A wired view is bound to the actual transmitter/receiver pair, not just
+/// two coordinates that happen to exist in the same or another dimension.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct WiredGrid {
+    source: WorldKey,
+    sender: Pos,
+    sender_incarnation: u64,
+    receiver: Pos,
+    receiver_incarnation: u64,
+    controller: Pos,
+}
+
+/// Resolve a receiver-only Grid branch from its loaded, powered sender.
+/// Every gesture resolves again and must still identify the same connection.
+pub(crate) fn with_wired_grid<R>(
+    api: Runtime,
+    local: World<'_>,
+    grid: Pos,
+    expected: Option<WiredGrid>,
+    visit: impl FnOnce(World<'_>, &crate::network::Network, WiredGrid) -> Option<R>,
+) -> Option<R> {
+    let dimension = local.dimension_id()?;
+    if !SITES
+        .lock()
+        .ok()?
+        .iter()
+        .any(|(name, sites)| name != dimension && !sites.is_empty())
+    {
+        return None;
+    }
+    let (nodes, controller) =
+        crate::network::component(|at| crate::loaded_node(api, local, at), grid, &[]).ok()?;
+    if controller.is_some() || nodes.get(&grid)?.role != Role::Grid {
+        return None;
+    }
+    let mut receivers = nodes
+        .iter()
+        .filter_map(|(&at, node)| (node.role == Role::NetworkReceiver).then_some(at));
+    let receiver = receivers.next()?;
+    if receivers.next().is_some() || access_branch(api, local, receiver).is_none() {
+        return None;
+    }
+    let target = Location {
+        dimension: dimension.into(),
+        position: receiver,
+    };
+    let receiver_incarnation = local.entity_snapshot(receiver)?.incarnation;
+    let worlds = moddedmc_api::content::loaded_worlds::require().ok()?;
+    let sources = SITES.lock().ok()?.clone();
+    let mut match_at = None;
+    for (index, (name, sites)) in sources.iter().enumerate() {
+        if sites.is_empty() {
+            continue;
+        }
+        worlds.with_world(name, |world| {
+            for &sender in sites {
+                if live_target(api, world, sender).as_ref() != Some(&target) {
+                    continue;
+                }
+                if match_at.replace((WorldKey(index), sender)).is_some() {
+                    return None;
+                }
+            }
+            Some(())
+        })??;
+    }
+    let (source, sender) = match_at?;
+    let source_name = source.name()?;
+    if source_name == dimension {
+        return None;
+    }
+    worlds.with_world(&source_name, |world| {
+        if live_target(api, world, sender).as_ref() != Some(&target) {
+            return None;
+        }
+        let net = crate::graph(api, world, sender).ok()?;
+        let link = WiredGrid {
+            source,
+            sender,
+            sender_incarnation: world.entity_snapshot(sender)?.incarnation,
+            receiver,
+            receiver_incarnation,
+            controller: net.controller,
+        };
+        if expected.is_some_and(|bound| bound != link) {
+            return None;
+        }
+        visit(world, &net, link)
+    })?
+}
+
 /// Follow the actual card into the named world, never the corresponding local
 /// coordinate. Data mutations still belong to the validated local Controller.
 pub fn local_access_network(

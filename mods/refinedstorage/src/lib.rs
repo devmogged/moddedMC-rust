@@ -278,6 +278,7 @@ struct Session {
     page: usize,
     opened: Opened,
     grid: Option<grid_search::Grid>,
+    wired_grid: Option<bridge::WiredGrid>,
     /// Mod block NBT at open time; see `same_view`.
     snapshot: Vec<u8>,
     /// The autocrafting request screen's resource and amount, over this site.
@@ -1259,6 +1260,26 @@ fn wireless_root(
         .then_some(root)
 }
 
+/// Visit the network in its authoritative world without changing the world
+/// that owns the player's screen and local Grid block.
+fn with_grid_network<R>(
+    api: Runtime,
+    local: World<'_>,
+    site: Pos,
+    wired: Option<bridge::WiredGrid>,
+    visit: impl FnOnce(World<'_>, &Network) -> Option<R>,
+) -> Option<R> {
+    match wired {
+        Some(link) => bridge::with_wired_grid(api, local, site, Some(link), |world, net, _| {
+            visit(world, net)
+        }),
+        None => {
+            let net = graph(api, local, site).ok()?;
+            visit(local, &net)
+        }
+    }
+}
+
 fn wireless_access(
     api: Runtime,
     world: World<'_>,
@@ -1483,7 +1504,28 @@ fn show_view(
     } else {
         definition.role
     };
-    if !security_manager::can_open(api, world, site, definition.role, player) {
+    let wired_grid = (role == Role::Grid
+        && opened == Opened::AtBlock
+        && request.is_none()
+        && matches!(
+            raw_graph(api, world, site),
+            Err(network::Error::MissingController)
+        ))
+    .then(|| bridge::with_wired_grid(api, world, site, None, |_, _, link| Some(link)))
+    .flatten();
+    if !security_manager::can_open(api, world, site, definition.role, player)
+        || (wired_grid.is_some()
+            && !with_grid_network(api, world, site, wired_grid, |source, net| {
+                Some(security_manager::allowed(
+                    api,
+                    source,
+                    net.controller,
+                    player,
+                    security_manager::Permission::Open,
+                ))
+            })
+            .unwrap_or(false))
+    {
         player.action_bar("No permission to open this network device");
         return false;
     }
@@ -2371,12 +2413,10 @@ fn show_view(
             format!("{} - {label}", definition.label)
         }
         Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Controller => {
-            let Ok(net) = graph(api, world, site) else {
-                return false;
-            };
             let preferences = grid_preferences::get(world, player);
-            if matches!(role, Role::Grid | Role::CraftingGrid)
-                || (role == Role::Controller && opened.wireless())
+            if wired_grid.is_none()
+                && (matches!(role, Role::Grid | Role::CraftingGrid)
+                    || (role == Role::Controller && opened.wireless()))
             {
                 // The crafting matrix uses slots 36..44 and its stack-craft
                 // control owns 48. Reserve the last catalogue cell instead.
@@ -2388,8 +2428,9 @@ fn show_view(
                     tag: fluid_storage::OPEN,
                 });
             }
-            let Some(requests) = grid_search::resources(api, world, &net, preferences, query)
-            else {
+            let Some(requests) = with_grid_network(api, world, site, wired_grid, |source, net| {
+                grid_search::resources(api, source, net, preferences, query)
+            }) else {
                 return false;
             };
             grid_preferences::buttons(preferences, &mut slots, &mut controls, [50, 51, 52]);
@@ -2790,6 +2831,7 @@ fn show_view(
         page,
         opened,
         grid,
+        wired_grid,
         snapshot: snapshot.nbt,
         request,
         preview_browser,
@@ -3139,9 +3181,22 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Success
         }
         Role::Grid | Role::CraftingGrid | Role::PatternGrid => {
-            if graph(api, ctx.world, ctx.position).is_err() {
-                ctx.action_bar("Grid unavailable: exactly one controller is required and the device must have power");
-                return BlockUseResult::Success;
+            match graph(api, ctx.world, ctx.position) {
+                Ok(_) => {}
+                Err(network::Error::MissingController)
+                    if role == Role::Grid
+                        && bridge::with_wired_grid(
+                            api,
+                            ctx.world,
+                            ctx.position,
+                            None,
+                            |_, _, _| Some(()),
+                        )
+                        .is_some() => {}
+                Err(_) => {
+                    ctx.action_bar("Grid unavailable: exactly one controller is required and the device must have power");
+                    return BlockUseResult::Success;
+                }
             }
             if let Some(item) = held {
                 if role == Role::PatternGrid && item.id == "refinedstorage:pattern" && !ctx.sneaking
@@ -4126,11 +4181,29 @@ fn action(ctx: Action<'_>) {
     if matches!(
         session.role,
         Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Monitor
-    ) && graph(api, ctx.world, session.site).is_err()
+    ) && with_grid_network(
+        api,
+        ctx.world,
+        session.site,
+        session.wired_grid,
+        |source, net| {
+            Some(
+                session.wired_grid.is_none()
+                    || security_manager::allowed(
+                        api,
+                        source,
+                        net.controller,
+                        &ctx.player,
+                        security_manager::Permission::Open,
+                    ),
+            )
+        },
+    ) != Some(true)
     {
         return;
     }
     if ctx.tag == fluid_storage::OPEN
+        && session.wired_grid.is_none()
         && session.deposit.is_none()
         && session.request.is_none()
         && (matches!(session.role, Role::Grid | Role::CraftingGrid)
@@ -6712,10 +6785,17 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             // Use the same paid/reachable network authority as opening the Grid. Reuse the
             // budgeted result for neighboring Grids/Detectors in this existing bounded cohort.
             let active = networks.iter().any(|net| net.nodes.contains_key(&site))
-                || graph(api, world, site).is_ok_and(|net| {
-                    networks.push(net);
-                    true
-                });
+                || match graph(api, world, site) {
+                    Ok(net) => {
+                        networks.push(net);
+                        true
+                    }
+                    Err(network::Error::MissingController) if definition.role == Role::Grid => {
+                        bridge::with_wired_grid(api, world, site, None, |_, _, _| Some(()))
+                            .is_some()
+                    }
+                    Err(_) => false,
+                };
             if let Some(next) =
                 blocks::grid_display_state(api.content, &definition, state[0], active, false)
                 && next != state[0]

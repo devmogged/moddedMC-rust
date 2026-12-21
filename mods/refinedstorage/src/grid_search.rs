@@ -7,7 +7,7 @@ mod query;
 use super::{
     Control, NEXT, Network, OPERATIONS, PREVIOUS, Player, REQUEST, RUNTIME, Request, Runtime,
     SESSIONS, Stack, World, blocks, craftable, current_block, decorated, disk, fluid_storage,
-    graph, grid_preferences::Preferences, indicator, matrix, matrix_menu, monitor, same_view,
+    grid_preferences::Preferences, indicator, matrix, matrix_menu, monitor, same_view,
     security_manager, stack, storage_policy, visible_stacks,
 };
 use moddedmc_api::native_screen;
@@ -342,10 +342,26 @@ pub(super) fn refresh(api: Runtime, world: World<'_>, player: &Player<'_>, id: u
     let Some(grid) = session.grid.as_mut() else {
         return;
     };
-    let Ok(net) = graph(api, world, session.site) else {
-        return;
-    };
-    let Some(requests) = resources(api, world, &net, grid.preferences, text) else {
+    let Some(requests) = crate::with_grid_network(
+        api,
+        world,
+        session.site,
+        session.wired_grid,
+        |source, net| {
+            if session.wired_grid.is_some()
+                && !security_manager::allowed(
+                    api,
+                    source,
+                    net.controller,
+                    player,
+                    security_manager::Permission::Open,
+                )
+            {
+                return None;
+            }
+            resources(api, source, net, grid.preferences, text)
+        },
+    ) else {
         return;
     };
     session.page = 0;
