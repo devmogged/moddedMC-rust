@@ -81,6 +81,12 @@ static CONFIG: LazyLock<Config> = LazyLock::new(|| {
 });
 
 pub(crate) fn integer_setting(setting: release::StartupScalar<i32>) -> i32 {
+    startup_setting(setting)
+}
+
+pub(crate) fn startup_setting<T: moddedmc_startup_settings::TomlScalar>(
+    setting: release::StartupScalar<T>,
+) -> T {
     match setting.read(&CONFIG.root) {
         Ok(value) => value,
         Err(key) => {

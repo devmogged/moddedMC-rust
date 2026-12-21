@@ -47,6 +47,18 @@ pub(crate) const MAGNETIC_TABLET_LOOT_CHANCE: StartupScalar<f64> = StartupScalar
     default: 0.45,
     bounds: Some((0.0, 1.0)),
 };
+pub(crate) const NUCLEAR_FURNACE_BLASTING_ONLY: StartupScalar<bool> = StartupScalar {
+    section: &["block-behavior"],
+    key: "nuclear_furnace_blasting_only",
+    default: true,
+    bounds: None,
+};
+pub(crate) const NUCLEAR_FURNACE_CUSTOM_TYPE: StartupScalar<bool> = StartupScalar {
+    section: &["block-behavior"],
+    key: "nuclear_furnace_custom_type",
+    default: false,
+    bounds: None,
+};
 pub(crate) const NUCLEEPER_FUSE_TIME: StartupScalar<i32> = StartupScalar {
     section: &["mob-behavior"],
     key: "nucleeper_fuse_time",
