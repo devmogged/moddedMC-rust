@@ -5684,7 +5684,7 @@ fn stateless_falling_state(state: u32) -> Option<pumpkin_data::BlockStateId> {
 unsafe extern "C" fn can_spawn_falling_block(
     raw: WorldRef,
     state: u32,
-    source: *const Pos,
+    source: *const abi::Pos,
 ) -> bool {
     use pumpkin_core::block::entities::content::ContentBlockEntity;
 
@@ -5696,7 +5696,7 @@ unsafe extern "C" fn can_spawn_falling_block(
     ) else {
         return false;
     };
-    let Some(pos) = source.copied().map(block_pos) else {
+    let Some(pos) = source.copied().map(crate::content::block_pos) else {
         return true;
     };
     if world.get_block_state_id_if_loaded(&pos) != Some(state) {
