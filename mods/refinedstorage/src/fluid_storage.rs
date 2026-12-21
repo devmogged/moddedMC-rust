@@ -1996,28 +1996,33 @@ pub(crate) fn settle_container_menu(
     )?;
     let (slots, cursor_after) =
         container_menu_edits(&snapshot, source, replacement, charge, stacked.as_ref())?;
-    let settlement = if catalogue::typed_fluids(ctx.inventory) {
-        moddedmc_api::multi_entity_cas::require_catalogue_menu()
-    } else {
-        moddedmc_api::multi_entity_cas::require_menu()
-    }
-    .ok()?;
-    let settled = settlement.compare(
-        world,
-        entity,
-        moddedmc_api::multi_entity_cas::MenuEdit {
-            menu: (api.matrix_kind, ctx.inventory),
-            selected: snapshot.selected,
-            cursor: StackEdit {
-                expected: source.cursor,
-                replacement: cursor_after,
-            },
-            slots: &slots,
-            cells,
-            archive: None,
-            drops: &[],
+    let overflow = stacked.as_ref().is_some_and(StackedRemainder::drops);
+    let dropped = [replacement];
+    let edit = moddedmc_api::multi_entity_cas::MenuEdit {
+        menu: (api.matrix_kind, ctx.inventory),
+        selected: snapshot.selected,
+        cursor: StackEdit {
+            expected: source.cursor,
+            replacement: cursor_after,
         },
-    );
+        slots: &slots,
+        cells,
+        archive: None,
+        drops: if overflow { &dropped } else { &[] },
+    };
+    let settled = if overflow {
+        moddedmc_api::multi_entity_cas::require_catalogue_overflow()
+            .ok()?
+            .compare(world, entity, edit)
+    } else {
+        let settlement = if catalogue::typed_fluids(ctx.inventory) {
+            moddedmc_api::multi_entity_cas::require_catalogue_menu()
+        } else {
+            moddedmc_api::multi_entity_cas::require_menu()
+        }
+        .ok()?;
+        settlement.compare(world, entity, edit)
+    };
     if !settled {
         ctx.player
             .action_bar("Fluid transfer not committed; no fluid or container was spent");
@@ -2045,18 +2050,38 @@ pub(crate) fn settle_held_container_menu(
         Some(device),
         stacked.as_ref(),
     )?;
+    let menu = (api.matrix_kind, ctx.inventory);
+    let cursor = StackEdit {
+        expected: source.cursor,
+        replacement: cursor_after,
+    };
+    if stacked.as_ref().is_some_and(StackedRemainder::drops) {
+        return moddedmc_api::multi_entity_cas::require_catalogue_overflow()
+            .ok()?
+            .compare(
+                ctx.world,
+                entity,
+                moddedmc_api::multi_entity_cas::MenuEdit {
+                    menu,
+                    selected: snapshot.selected,
+                    cursor,
+                    slots: &slots,
+                    cells: &[],
+                    archive: None,
+                    drops: &[replacement],
+                },
+            )
+            .then_some(());
+    }
     moddedmc_api::multi_entity_cas::require_menu_player()
         .ok()?
         .compare(
             ctx.world,
             entity,
             moddedmc_api::multi_entity_cas::PlayerMenuEdit {
-                menu: (api.matrix_kind, ctx.inventory),
+                menu,
                 selected: snapshot.selected,
-                cursor: StackEdit {
-                    expected: source.cursor,
-                    replacement: cursor_after,
-                },
+                cursor,
                 slots: &slots,
             },
         )
@@ -2065,7 +2090,13 @@ pub(crate) fn settle_held_container_menu(
 
 struct StackedRemainder {
     original_slot: Vec<u8>,
-    result: player_storage::Edit,
+    result: Option<player_storage::Edit>,
+}
+
+impl StackedRemainder {
+    fn drops(&self) -> bool {
+        self.result.is_none()
+    }
 }
 
 fn stacked_remainder(
@@ -2101,13 +2132,17 @@ fn stacked_remainder(
             }
         })
         .collect();
-    let (mut edits, amount) = player_storage::plan_up_to(&inventory, &result, limit)?;
-    if amount != 1 || edits.len() != 1 {
+    if limit == 0 {
         return None;
     }
+    let result = match player_storage::plan_up_to(&inventory, &result, limit) {
+        Some((mut edits, 1)) if edits.len() == 1 => edits.pop(),
+        Some(_) => return None,
+        None => None,
+    };
     Some(Some(StackedRemainder {
         original_slot: original.with_count(original.count.checked_sub(1)?)?,
-        result: edits.pop()?,
+        result,
     }))
 }
 
@@ -2188,12 +2223,8 @@ fn container_menu_edits<'a>(
     } else {
         stacked.map_or(replacement, |plan| plan.original_slot.as_slice())
     };
-    if let Some(plan) = stacked {
-        set(
-            plan.result.slot as usize,
-            &plan.result.before,
-            &plan.result.after,
-        );
+    if let Some(output) = stacked.and_then(|plan| plan.result.as_ref()) {
+        set(output.slot as usize, &output.before, &output.after);
     }
     if let Some(device) = device {
         if source
