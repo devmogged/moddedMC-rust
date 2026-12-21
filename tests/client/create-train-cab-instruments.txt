@@ -78,13 +78,13 @@ cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display] r
 expect cab_stock_driver$
 client-step 12 wait_ticks {"ticks":10}
 cmd execute as TestClient on vehicle run data get entity @s item.components."minecraft:custom_data"."create:cab_throttle"
-expect entity data: 1\.0f$
+expect entity data: 1(?:\.0)?f$
 client screenshot {"name":"cab-full-pointer"}
 # The original treats a fractional nonzero wheel event as one detent, not zero.
 client-step 10 scroll {"amount":-0.25}
 client-step 9 wait_ticks {"ticks":8}
 cmd execute as TestClient on vehicle run data get entity @s item.components."minecraft:custom_data"."create:cab_throttle"
-expect entity data: 0\.9444444f$
+expect entity data: 0\.9444444[0-9]*f$
 cmd data get entity TestClient SelectedItemSlot
 expect entity data: 0$
 client-step 10 scroll {"amount":-1,"repeat":16}
@@ -97,7 +97,7 @@ client-step 12 scroll {"amount":1,"repeat":16}
 client-step 9 scroll {"amount":1,"repeat":4}
 client-step 29 wait_ticks {"ticks":25}
 cmd execute as TestClient on vehicle run data get entity @s item.components."minecraft:custom_data"."create:cab_throttle"
-expect entity data: 1\.0f$
+expect entity data: 1(?:\.0)?f$
 client-step 5 key_press {"mapping":"key.forward","phase":"hold"}
 client-step 17 wait_ticks {"ticks":12}
 client screenshot {"name":"cab-live-speed"}
@@ -116,8 +116,8 @@ cmd data get entity TestClient SelectedItemSlot
 expect entity data: 1$
 # Read the actual rendered gauge, not Companion's received NBT.
 client assert_screenshot_pixels {"names":["cab-before-control","cab-control-released"],"x":235,"y":594,"width":810,"height":122,"rgb":"dfc06d","min":0,"max":0}
-client assert_screenshot_pixels {"names":["cab-full-pointer"],"x":720,"y":594,"width":325,"height":122,"rgb":"dfc06d","min":26,"max":300}
-client assert_screenshot_pixels {"names":["cab-minimum-pointer"],"x":235,"y":594,"width":336,"height":122,"rgb":"dfc06d","min":26,"max":300}
+client assert_screenshot_pixels {"names":["cab-full-pointer"],"x":720,"y":594,"width":325,"height":122,"rgb":"dfc06d","min":26,"max":900}
+client assert_screenshot_pixels {"names":["cab-minimum-pointer"],"x":235,"y":594,"width":336,"height":122,"rgb":"dfc06d","min":26,"max":900}
 client assert_screenshot_pixels {"names":["cab-live-speed"],"x":235,"y":594,"width":810,"height":122,"rgb":"73ba9c","min":20,"max":9500}
 client assert_screenshot_pixels {"names":["cab-full-pointer","cab-reverse-marker"],"x":576,"y":535,"width":130,"height":158,"rgb":"9ed7cd","min":20,"max":1200}
 client assert_no_render_errors

@@ -1522,7 +1522,9 @@ impl Carriage {
     pub(super) fn cab_heading(&self, cab: Option<MountedCab>) -> f32 {
         let direction = self.assembly_direction.unwrap_or(5);
         let face = direction ^ u8::from(cab.is_some_and(|cab| cab.reversed));
-        let [x, _, z] = FACES[usize::from(face)];
+        let Some(&[x, _, z]) = FACES.get(usize::from(face)) else {
+            return 0.0;
+        };
         let (transform, shift) = self.transform();
         let frame = transform.physical_frame(shift);
         let start = frame.to_world([0.0; 3]);

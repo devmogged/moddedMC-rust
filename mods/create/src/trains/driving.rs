@@ -209,7 +209,7 @@ impl RemoteInput {
 
 impl Driver {
     /// Restore only physical motion. Neither player authority nor a control
-    /// seat, steering, throttle, horn or remote input survives a restart.
+    /// seat, steering, wheel gesture, horn or remote input survives a restart.
     fn coasting(train: &Train) -> Option<Self> {
         let speed = train.manual_speed;
         let maximum = [false, true]
