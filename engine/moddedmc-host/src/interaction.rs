@@ -1,6 +1,7 @@
 //! `moddedmc:interaction`: item uses on blocks.
 
 pub mod face_pattern;
+mod melee_admission;
 pub mod stored_placement;
 
 use std::{
@@ -127,6 +128,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     block_use_hand_side,
     block_use_allowed,
     entity_use_hit,
+    on_player_melee_action: melee_admission::register,
 };
 
 pub static HOTBAR_PLACEMENT: abi::HotbarPlacementV1 = abi::HotbarPlacementV1 {
@@ -171,6 +173,7 @@ pub struct PreActions {
     mine: Option<abi::PreMineFn>,
     mined_loot: Option<(String, abi::PlayerMinedLootFn)>,
     attack: Option<abi::PreAttackFn>,
+    melee_admission: Option<abi::PlayerMeleeActionFn>,
     block_attack_start: Option<abi::BlockAttackStartFn>,
     pre_use_ray: Option<abi::PreUseRayFn>,
     pub(crate) native_item_uses: Vec<(u16, abi::NativeItemUseFn)>,
@@ -894,6 +897,7 @@ fn register_mined_loot(actions: &PreActions) {
 }
 
 pub fn register_pre_actions(actions: &PreActions) {
+    melee_admission::commit(actions.melee_admission);
     crate::native_item_use::commit(&actions.native_item_uses);
     crate::stack_interactions::commit(&actions.stack_interactions);
     crate::stack_interactions::archived::commit(&actions.archive_clicks);
