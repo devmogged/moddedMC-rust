@@ -1,6 +1,8 @@
 //! World-state decisions from Create 6.0.10 OpenEndedPipe.
 //! Applying blocks, scheduling fluid ticks and playing collision effects is a host operation.
 
+use super::world_liquids::lava_food_product;
+
 /// A loaded block's fluid/replaceability information, as read by the host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FluidCell<'a> {
@@ -121,6 +123,7 @@ pub fn spill_product(
         ("minecraft:water", "minecraft:lava", false) => Some("minecraft:cobblestone"),
         ("minecraft:lava", "minecraft:water", true) => Some("minecraft:stone"),
         ("minecraft:lava", "minecraft:water", false) => Some("minecraft:cobblestone"),
+        ("minecraft:lava", food, _) | (food, "minecraft:lava", false) => lava_food_product(food),
         _ => None,
     }
 }
@@ -128,6 +131,28 @@ pub fn spill_product(
 #[cfg(test)]
 mod spill_tests {
     use super::spill_product;
+
+    #[test]
+    fn food_fluid_spills_follow_the_distinct_world_lava_states() {
+        for (food, block) in [
+            ("create:honey", "create:limestone"),
+            ("create:chocolate", "create:scoria"),
+        ] {
+            assert_eq!(
+                spill_product("minecraft:lava", false, food, true),
+                Some(block)
+            );
+            assert_eq!(
+                spill_product("minecraft:lava", false, food, false),
+                Some(block)
+            );
+            assert_eq!(
+                spill_product(food, false, "minecraft:lava", false),
+                Some(block)
+            );
+            assert_eq!(spill_product(food, false, "minecraft:lava", true), None);
+        }
+    }
 
     #[test]
     fn matching_world_spills_require_the_original_tag_and_source_rules() {

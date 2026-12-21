@@ -1,0 +1,217 @@
+use std::collections::{BTreeMap, HashSet};
+
+use serde::Deserialize;
+
+/// Leave room for the schematic's own typed item data within MAX_STACK_DATA.
+const MAX_TEMPLATE_BYTES: usize = 120 * 1024;
+const MAX_CELLS: usize = 65_536;
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PaletteBlock {
+    #[serde(rename = "Name", alias = "id")]
+    pub id: String,
+    #[serde(default, rename = "Properties", alias = "properties")]
+    pub properties: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Cell {
+    pub at: [i32; 3],
+    pub state: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SourceCell {
+    pos: [i32; 3],
+    state: i32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SourceTemplate {
+    #[serde(rename = "DataVersion")]
+    version: i32,
+    size: [i32; 3],
+    palette: Vec<PaletteBlock>,
+    blocks: Vec<SourceCell>,
+    entities: Vec<fastnbt::Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Template {
+    pub size: [i32; 3],
+    pub palette: Vec<PaletteBlock>,
+    pub cells: Vec<Cell>,
+}
+
+fn word(s: &str, extras: &[u8]) -> bool {
+    !s.is_empty()
+        && s.len() <= 128
+        && s.bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || extras.contains(&c))
+}
+
+impl PaletteBlock {
+    fn valid(&self) -> bool {
+        self.id
+            .split_once(':')
+            .is_some_and(|(domain, path)| word(domain, b"_.-") && word(path, b"_.-/"))
+            && self.properties.len() <= 32
+            && self
+                .properties
+                .iter()
+                .all(|(name, value)| word(name, b"_") && word(value, b"_.-"))
+    }
+}
+
+impl Template {
+    /// Ground point used by the release's Deploy tool for an unturned template.
+    pub(super) fn anchor_for(&self, selected: [i32; 3]) -> Option<[i32; 3]> {
+        Some([
+            selected[0].checked_sub(self.size[0] / 2)?,
+            selected[1],
+            selected[2].checked_sub(self.size[2] / 2)?,
+        ])
+    }
+
+    /// Read one ordinary block palette. A payload we cannot faithfully preserve
+    /// refuses the whole plan rather than erasing entities or inventory data.
+    pub(super) fn read(bytes: &[u8]) -> Option<Self> {
+        if bytes.is_empty() || bytes.len() > MAX_TEMPLATE_BYTES {
+            return None;
+        }
+        let src: SourceTemplate = fastnbt::from_bytes(bytes).ok()?;
+        let volume = src.size.into_iter().try_fold(1usize, |n, side| {
+            n.checked_mul(usize::try_from(side).ok()?)
+                .filter(|n| (1..=MAX_CELLS).contains(n))
+        })?;
+        if src.version <= 0
+            || !src.entities.is_empty()
+            || src.blocks.is_empty()
+            || src.blocks.len() > volume
+            || src.palette.is_empty()
+            || src.palette.len() > volume
+            || !src.palette.iter().all(PaletteBlock::valid)
+        {
+            return None;
+        }
+        let mut seen = HashSet::with_capacity(src.blocks.len());
+        let mut cells = Vec::with_capacity(src.blocks.len());
+        for cell in src.blocks {
+            let state = usize::try_from(cell.state).ok()?;
+            if state >= src.palette.len()
+                || cell
+                    .pos
+                    .into_iter()
+                    .zip(src.size)
+                    .any(|(at, side)| at < 0 || at >= side)
+                || !seen.insert(cell.pos)
+            {
+                return None;
+            }
+            cells.push(Cell {
+                at: cell.pos,
+                state,
+            });
+        }
+        cells.sort_unstable_by_key(|cell| [cell.at[1], cell.at[2], cell.at[0]]);
+        Some(Self {
+            size: src.size,
+            palette: src.palette,
+            cells,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fastnbt::{Value, nbt};
+
+    fn pack(palette: Value, blocks: Value, entities: Value) -> Vec<u8> {
+        fastnbt::to_bytes(&nbt!({
+            "DataVersion": 3955,
+            "size": [3_i32, 2_i32, 1_i32],
+            "palette": palette,
+            "blocks": blocks,
+            "entities": entities,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn captured_and_original_structure_states_have_the_same_ordinary_printing_cells() {
+        let capture = nbt!([
+            {"id": "minecraft:stone"},
+            {"id": "create:cart_assembler", "properties": {"rail_type": "powered_rail", "shape": "east_west"}},
+        ]);
+        let released = nbt!([
+            {"Name": "minecraft:stone"},
+            {"Name": "create:cart_assembler", "Properties": {"rail_type": "powered_rail", "shape": "east_west"}},
+        ]);
+        let blocks = nbt!([
+            {"state": 1, "pos": [1_i32, 1_i32, 0_i32]},
+            {"state": 0, "pos": [0_i32, 0_i32, 0_i32]},
+        ]);
+        let expected = Template {
+            size: [3, 2, 1],
+            palette: vec![
+                PaletteBlock {
+                    id: "minecraft:stone".into(),
+                    properties: BTreeMap::new(),
+                },
+                PaletteBlock {
+                    id: "create:cart_assembler".into(),
+                    properties: BTreeMap::from([
+                        ("rail_type".into(), "powered_rail".into()),
+                        ("shape".into(), "east_west".into()),
+                    ]),
+                },
+            ],
+            cells: vec![
+                Cell {
+                    at: [0, 0, 0],
+                    state: 0,
+                },
+                Cell {
+                    at: [1, 1, 0],
+                    state: 1,
+                },
+            ],
+        };
+        for palette in [capture, released] {
+            assert_eq!(
+                Template::read(&pack(palette, blocks.clone(), nbt!([]))),
+                Some(expected.clone())
+            );
+        }
+    }
+
+    #[test]
+    fn deployed_position_centers_x_and_z_and_keeps_the_selected_floor_height() {
+        let plan = Template {
+            size: [3, 7, 4],
+            palette: vec![],
+            cells: vec![],
+        };
+        assert_eq!(plan.anchor_for([68, 115, -25]), Some([67, 115, -27]));
+        assert_eq!(plan.anchor_for([i32::MIN, 115, -25]), None);
+    }
+
+    #[test]
+    fn repeated_outside_and_payload_cells_do_not_claim_material_or_change_the_world() {
+        let palette = nbt!([{"Name": "minecraft:stone"}]);
+        for blocks in [
+            nbt!([{"pos": [0_i32, 0_i32, 0_i32], "state": 0}, {"pos": [0_i32, 0_i32, 0_i32], "state": 0}]),
+            nbt!([{"pos": [3_i32, 0_i32, 0_i32], "state": 0}]),
+            nbt!([{"pos": [0_i32, 0_i32, 0_i32], "state": 1}]),
+            nbt!([{"pos": [0_i32, 0_i32, 0_i32], "state": 0, "nbt":{"id":"minecraft:chest"}}]),
+        ] {
+            assert!(Template::read(&pack(palette.clone(), blocks, nbt!([]))).is_none());
+        }
+        let blocks = nbt!([{"pos": [0_i32, 0_i32, 0_i32], "state": 0}]);
+        assert!(Template::read(&pack(palette, blocks, nbt!([{"pos":[1.0, 0.0, 0.5]}]))).is_none());
+    }
+}

@@ -6094,12 +6094,18 @@ struct NativeFluid {
 struct ResidentFluidReaction {
     resident: String,
     neighbor: String,
-    product: String,
+    source_product: String,
+    flowing_product: String,
+}
+
+struct ResidentFluidProducts {
+    source: BlockStateId,
+    flowing: BlockStateId,
 }
 
 #[derive(Default)]
 struct ResidentFluidReactions {
-    products: HashMap<u16, HashMap<u16, BlockStateId>>,
+    products: HashMap<u16, HashMap<u16, ResidentFluidProducts>>,
     after_update: HashMap<u16, abi::FluidResidentAfterUpdate>,
 }
 
@@ -6147,10 +6153,13 @@ impl FluidIdentity {
 
 static FLUID_IDENTITIES: OnceLock<Vec<FluidIdentity>> = OnceLock::new();
 
-pub static FLUID_REACTIONS: abi::FluidReactionsV1 = abi::FluidReactionsV1 {
-    size: size_of::<abi::FluidReactionsV1>(),
-    register: register_fluid_reaction,
-    after_update: register_after_fluid_update,
+pub static FLUID_REACTIONS: abi::FluidReactionsV2 = abi::FluidReactionsV2 {
+    base: abi::FluidReactionsV1 {
+        size: size_of::<abi::FluidReactionsV2>(),
+        register: register_fluid_reaction,
+        after_update: register_after_fluid_update,
+    },
+    register_by_state: register_fluid_reaction_by_state,
 };
 
 unsafe extern "C" fn register_fluid_reaction(
@@ -6159,16 +6168,28 @@ unsafe extern "C" fn register_fluid_reaction(
     neighbor: Str,
     product: Str,
 ) -> i32 {
+    // SAFETY: the staging registrar and the three names live through forwarding.
+    unsafe { register_fluid_reaction_by_state(reg, resident, neighbor, product, product) }
+}
+
+unsafe extern "C" fn register_fluid_reaction_by_state(
+    reg: Reg,
+    resident: Str,
+    neighbor: Str,
+    source_product: Str,
+    flowing_product: Str,
+) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
     }
     // SAFETY: definition and registrar are borrowed for the complete call.
-    let (staging, resident, neighbor, product) = unsafe {
+    let (staging, resident, neighbor, source_product, flowing_product) = unsafe {
         (
             native::staging(reg),
             resident.str(),
             neighbor.str(),
-            product.str(),
+            source_product.str(),
+            flowing_product.str(),
         )
     };
     let native = |key: &str| {
@@ -6184,8 +6205,12 @@ unsafe extern "C" fn register_fluid_reaction(
         resident != neighbor
             && (a.is_some() || vanilla_family(resident))
             && (b.is_some() || vanilla_family(neighbor))
-            && (staging.content.iter().any(|block| block.id == product)
-                || Block::from_registry_key(product).is_some())
+            && [source_product, flowing_product]
+                .into_iter()
+                .all(|product| {
+                    staging.content.iter().any(|block| block.id == product)
+                        || Block::from_registry_key(product).is_some()
+                })
     }) else {
         return code::INVALID_DEFINITION;
     };
@@ -6206,7 +6231,8 @@ unsafe extern "C" fn register_fluid_reaction(
     native.reactions.push(ResidentFluidReaction {
         resident: resident.into(),
         neighbor: neighbor.into(),
-        product: product.into(),
+        source_product: source_product.into(),
+        flowing_product: flowing_product.into(),
     });
     code::OK
 }
@@ -9031,6 +9057,10 @@ fn piston_connection_policy(
 fn resolve_fluid_reactions(fluids: &[FluidIdentity]) -> io::Result<ResidentFluidReactions> {
     let mut rules = ResidentFluidReactions::default();
     let family = |key| Fluid::from_registry_key(key).map(|fluid| fluid.to_flowing().id);
+    let product = |key| {
+        let state = Block::from_registry_key(key)?.default_state.id;
+        Fluid::fluid_state_of(state).1.is_empty.then_some(state)
+    };
     for (pair, native) in fluids
         .iter()
         .filter_map(|pair| Some((pair, pair.native.as_ref()?)))
@@ -9042,25 +9072,25 @@ fn resolve_fluid_reactions(fluids: &[FluidIdentity]) -> io::Result<ResidentFluid
             rules.after_update.insert(id, after);
         }
         for rule in &native.reactions {
-            let (Some(resident), Some(neighbor), Some(product)) = (
+            let (Some(resident), Some(neighbor), Some(source), Some(flowing)) = (
                 family(&rule.resident),
                 family(&rule.neighbor),
-                Block::from_registry_key(&rule.product).map(|block| block.default_state.id),
+                product(&rule.source_product),
+                product(&rule.flowing_product),
             ) else {
                 return Err(io::Error::other(format!(
                     "unresolved fluid reaction {rule:?}"
                 )));
             };
-            if !Fluid::fluid_state_of(product).1.is_empty
-                || rules
-                    .products
-                    .entry(resident)
-                    .or_default()
-                    .insert(neighbor, product)
-                    .is_some()
+            if rules
+                .products
+                .entry(resident)
+                .or_default()
+                .insert(neighbor, ResidentFluidProducts { source, flowing })
+                .is_some()
             {
                 return Err(io::Error::other(format!(
-                    "invalid or duplicate fluid reaction {rule:?}"
+                    "duplicate fluid reaction {rule:?}"
                 )));
             }
         }
@@ -9099,14 +9129,18 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
                             .get()
                             .is_some_and(|r| r.fluid_reactions.products.contains_key(&family))
                     },
-                    product: |resident, neighbor| {
-                        RUNTIME
+                    product: |resident, neighbor, source| {
+                        let products = RUNTIME
                             .get()?
                             .fluid_reactions
                             .products
                             .get(&resident)?
-                            .get(&neighbor)
-                            .copied()
+                            .get(&neighbor)?;
+                        Some(if source {
+                            products.source
+                        } else {
+                            products.flowing
+                        })
                     },
                     after_update: after_resident_fluid_update,
                 },
