@@ -1092,6 +1092,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   A [stock Survival check](../tests/client/sophisticated-backpacks-personal-templates.txt) saves both kinds, previews a far page, clips a preset when applying it to a smaller backpack after restart, and confirms another player cannot see either template.
 - [ ] Use datapack-provided Backpack settings templates and export personal settings templates in the original format.
   A [real Core-format datapack](../tests/client/sophisticated-datapack-templates.txt) adds a public Memory and No Sort preview without exposing personal templates. The Survival player can apply an exact remembered component match to an empty Backpack slot, keep incompatible marked cargo untouched, and use the same settings after restart. Other settings categories, overlay colors and personal export remain open.
+  An [original-format Item Display template](../tests/client/sophisticated-backpack-item-display-template.txt) can be previewed by itself, or applied with Memory. A stock Survival player sees the chosen rotation, depth and color in the editor, then places that same backpack. Personal export and Storage display application are not covered.
+- [x] A placed Backpack with Item Display assigned to an empty remembered slot shows that sample without making it withdrawable.
+  An [exact-component emerald](../tests/scenarios/sophisticated-backpack-item-display-template.txt) appears on the empty slot’s placed Backpack before and after a cold restart, with no emerald in the slot or on the ground. Inserting two real marked emeralds then takes priority over the memory sample, and the same two emeralds can be withdrawn.
+- [ ] A worn Backpack renders its selected Item Display sample on the player’s backpack layer.
 - [ ] Client parity
 
 ## Sophisticated Storage
