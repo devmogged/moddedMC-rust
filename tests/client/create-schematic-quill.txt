@@ -1,0 +1,78 @@
+# Take two native ray targets, name the selection, pay one real Quill and keep the Schematic cold.
+seed 9912
+area 0 149 0 14 156 11
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 0 150 0 14 150 11 minecraft:smooth_stone
+cmd fill 0 151 0 14 155 11 minecraft:air
+cmd setblock 4 151 6 minecraft:oak_planks
+cmd setblock 6 151 6 minecraft:polished_andesite
+cmd setblock 10 151 6 minecraft:barrel[facing=north,open=false]
+cmd item replace block 10 151 6 container.0 with minecraft:copper_ingot[minecraft:custom_data={PaidFixture:87}] 3
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:schematic_and_quill[minecraft:custom_data={PaidQuill:73}]
+client camera {"pos":[4.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[4.5,151.50,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{PaidQuill:73}}}]
+expect ^Test passed$
+client camera {"pos":[6.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[6.5,151.50,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,6]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{PaidQuill:73}}}]
+expect ^Test passed$
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Workshop Corner"}
+client screen_key {"key":"enter"}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Workshop Corner",Bounds:[3,1,1],Deployed:0b}}}}] unless data entity TestClient Inventory[{id:"create:schematic_and_quill"}]
+expect ^Test passed$
+cmd execute if block 4 151 6 minecraft:oak_planks if block 5 151 6 minecraft:air if block 6 151 6 minecraft:polished_andesite
+expect ^Test passed$
+# The default Position tool centers the unturned footprint and changes no terrain.
+client camera {"pos":[8.5,151,5.5],"yaw":0,"pitch":25}
+client look_at {"pos":[8.5,150.99,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,8]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Workshop Corner",Bounds:[3,1,1],Deployed:1b,Anchor:[7,151,8]}}}}] if block 7 151 8 minecraft:air if block 8 151 8 minecraft:air if block 9 151 8 minecraft:air
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Workshop Corner",Bounds:[3,1,1],Deployed:1b,Anchor:[7,151,8]}}}}]
+expect ^Test passed$
+# An unsupported inventoried block cannot silently lose or reproduce its payload.
+client hotbar_select {"slot":1}
+cmd item replace entity TestClient hotbar.1 with create:schematic_and_quill[minecraft:custom_data={PaidQuill:74}]
+client camera {"pos":[10.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[10.5,151.50,6.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,151,6]}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Unpaid payload"}
+client screen_key {"key":"enter"}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{PaidQuill:74}}}] if data block 10 151 6 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{PaidFixture:87}}}]
+expect ^Test passed$
+client assert_no_render_errors
+stop
