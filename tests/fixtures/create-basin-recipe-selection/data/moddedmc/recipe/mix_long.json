@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:diamond",
+    "minecraft:flint",
+    "minecraft:rabbit_hide"
+  ],
+  "result": {
+    "id": "minecraft:amethyst_shard"
+  }
+}
