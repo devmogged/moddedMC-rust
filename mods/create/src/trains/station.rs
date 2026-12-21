@@ -15,6 +15,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ContentEvent, ShapeBox, State, World},
     interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
+    player_transactions::{AtomicGive, require_atomic_give},
     saved_data::{Key, SavedData},
 };
 use serde::{Deserialize, Serialize};
@@ -1400,11 +1401,7 @@ pub(super) fn edit_assembly(
             if !can_enter_assembly(world, content, station) {
                 return Err("The station needs straight, level track");
             }
-            if let Some(train) = train {
-                // Never automatically pay an itinerary before a blocked disassembly.
-                if train.schedule.as_ref().is_some_and(|s| !s.automatic) {
-                    return Err("Reclaim the installed Train Schedule before disassembly");
-                }
+            if train.is_some() {
                 // Restore the station flag in the same placement batch as the physical
                 // carriages, so obstruction leaves both the dock and its train alone.
                 let flag = BlockUpdate {
@@ -1432,6 +1429,34 @@ pub(super) fn edit_assembly(
     }
     sound(world, position, "minecraft:block.lever.click", 1.0);
     Ok(())
+}
+
+fn give_disassembled_schedule(
+    world: World<'_>,
+    station: Pos,
+    player: Entity<'_>,
+    inventory: AtomicGive,
+    stack: &[u8],
+) -> bool {
+    if player
+        .player_selected_slot()
+        .is_some_and(|slot| player.player_inventory_item(slot).is_some())
+    {
+        return inventory.give(world, player, stack);
+    }
+    // StationBlockEntity.dropSchedule drops a zero-motion item at the station
+    // for an empty main hand. The issuing player's inventory is the fallback
+    // should the loaded station unexpectedly reject that spawn.
+    crate::STACKS.get().is_some_and(|stacks| {
+        stacks
+            .spawn(
+                world,
+                coords(station).map(|v| f64::from(v) + 0.5),
+                [0.0; 3],
+                stack,
+            )
+            .is_some()
+    }) || inventory.give(world, player, stack)
 }
 
 fn use_assembly(
@@ -1465,9 +1490,12 @@ fn use_assembly(
         {
             return Err("The driver must leave the train before disassembly");
         }
-        if let Some(schedule) = data.trains[index]
-            .schedule
-            .take_if(|schedule| !schedule.automatic)
+        // Keep the port's separate crouch-use pickup: the explicit assembly
+        // button, unlike this shortcut, must return the schedule after placement.
+        if docked_flag.is_none()
+            && let Some(schedule) = data.trains[index]
+                .schedule
+                .take_if(|schedule| !schedule.automatic)
         {
             let stack = schedule
                 .item_stack()
@@ -1496,6 +1524,27 @@ fn use_assembly(
             }
             return Ok(BlockUseResult::Success);
         }
+        let returned = data.trains[index]
+            .schedule
+            .as_ref()
+            .filter(|schedule| !schedule.automatic)
+            .map(|schedule| {
+                let stack = schedule
+                    .item_stack()
+                    .ok_or("Could not encode the Train Schedule")?;
+                let actor = player
+                    .filter(|actor| actor.player_selected_slot().is_some())
+                    .ok_or("A player must receive the installed Train Schedule")?;
+                // An unchecked overflow drop can be vetoed. Keep the live
+                // train and its schedule if even the inventory fallback is full.
+                if (0..36).all(|slot| actor.player_inventory_item(slot).is_some()) {
+                    return Err("Free an inventory slot before disassembling the paid train");
+                }
+                let inventory = require_atomic_give()
+                    .map_err(|_| "Could not prepare the returned Train Schedule")?;
+                Ok((stack, actor, inventory))
+            })
+            .transpose()?;
         let train = data.trains.remove(index);
         let station_index = data
             .stations
@@ -1519,6 +1568,14 @@ fn use_assembly(
         // The physical seats have returned to the world; normal seat removal
         // must once again be allowed to discard their carriers.
         train.mark_train_seats(world, false);
+        if let Some((stack, actor, inventory)) = returned
+            && !give_disassembled_schedule(world, position, actor, inventory, &stack)
+        {
+            moddedmc_api::warn("Disassembled a train but could not deliver its returned schedule");
+            if let Some(player) = actor.as_player() {
+                player.action_bar("The Train Schedule could not be returned");
+            }
+        }
     } else if row >= 2 {
         let track = assembly_track(world, content, station)
             .ok_or("The station needs straight, level track")?;
