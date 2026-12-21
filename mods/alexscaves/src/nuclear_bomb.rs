@@ -136,7 +136,7 @@ fn transition(world: World<'_>, pos: Pos, expected: u32, state: u32) -> bool {
     )
 }
 
-fn prime(world: World<'_>, pos: Pos, state: u32, source: Option<i32>) -> bool {
+pub(crate) fn prime(world: World<'_>, pos: Pos, state: u32, source: Option<i32>) -> bool {
     let (Some(content), Some(named), Some(uuid), Some(data)) = (
         crate::CONTENT.get(),
         NAMED.get(),
