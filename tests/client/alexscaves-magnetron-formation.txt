@@ -1,0 +1,80 @@
+# 2.0.2 native Magnetron: stock Survival spends an arrow, briefly fights the
+# formed carrier, then lands the real final blow to recover its falling Heart.
+seed 12345
+area 1027 146 1027 1067 159 1052
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing true
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill 1028 146 1027 1058 155 1052 minecraft:air
+cmd fill 1028 149 1027 1066 149 1052 minecraft:bedrock
+cmd setblock 1040 150 1041 minecraft:anvil[facing=east]
+cmd setblock 1041 151 1041 minecraft:stonecutter[facing=west]
+cmd fill 1038 152 1043 1045 152 1043 alexscaves:scrap_metal
+cmd setblock 1045 151 1036 minecraft:chest[facing=south]
+cmd item replace block 1045 151 1036 container.0 with minecraft:diamond 1
+cmd setblock 1043 153 1042 alexscaves:metal_barrel[facing=east,open=false]{Items:[{Slot:0b,id:"minecraft:emerald",count:1}]}
+cmd setblock 1042 153 1041 alexscaves:scrap_metal{PlacedPayload:4937}
+cmd summon alexscaves:magnetron 1040.5 150 1040.5 {PersistenceRequired:1b,Tags:["stock_magnetron"]}
+# Hold the distant 30-health control still only for the paid shot; thereafter
+# the original normal movement speed and native attacks are live.
+cmd attribute @e[tag=stock_magnetron,limit=1] minecraft:movement_speed base set 0
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1040.5,150,1049.5],"yaw":180,"pitch":0}
+client wait_chunks
+cmd tp TestClient 1040.5 150 1049.5 180 0
+client wait_position {"pos":[1040.5,150,1049.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+cmd attribute TestClient minecraft:max_health base set 100
+cmd effect give TestClient minecraft:instant_health 1 5 true
+tick 3
+cmd item replace entity TestClient hotbar.0 with minecraft:bow
+cmd item replace entity TestClient hotbar.1 with minecraft:arrow
+client hotbar_select {"slot":0}
+client look_at {"pos":[1040.5,151.2,1040.5]}
+client-step 24 use {"phase":"hold","ticks":22}
+client-step 6 use {"phase":"release"}
+cmd attribute @e[tag=stock_magnetron,limit=1] minecraft:movement_speed base set 0.2
+tick 75
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:arrow"}] if block 1040 150 1041 minecraft:air if block 1041 151 1041 minecraft:air if block 1038 152 1043 minecraft:air if block 1045 152 1043 minecraft:air if data block 1045 151 1036 Items[{Slot:0b,id:"minecraft:diamond",count:1}] if block 1043 153 1042 alexscaves:metal_barrel[facing=east,open=false] if data block 1043 153 1042 Items[{Slot:0b,id:"minecraft:emerald",count:1}] if block 1042 153 1041 alexscaves:scrap_metal if data block 1042 153 1041 {PlacedPayload:4937}
+expect ^Test passed$
+cmd attribute @e[tag=stock_magnetron,limit=1] minecraft:max_health base get
+expect 80(?:\.0)?$
+client assert_sound {"id":"alexscaves:magnetron_assemble","since_tick":0}
+client assert_sound {"id":"alexscaves:magnetron_attack","since_tick":0}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/defeat_magnetron=false}]
+expect ^Test passed\. Count: 1$
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd attribute @e[tag=stock_magnetron,limit=1] minecraft:max_health base get
+expect 80(?:\.0)?$
+# Reposition and pre-wound the same persisted target; the concluding normal
+# Survival sword input, not a kill or advancement command, supplies credit.
+cmd attribute @e[tag=stock_magnetron,limit=1] minecraft:movement_speed base set 0
+cmd attribute TestClient minecraft:knockback_resistance base set 1
+cmd tp @e[tag=stock_magnetron,limit=1] 1040.5 150 1040.5
+cmd tp TestClient 1040.5 150 1042.75 180 0
+client wait_position {"pos":[1040.5,150,1042.75],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_sword
+client hotbar_select {"slot":0}
+tick 22
+cmd data merge entity @e[tag=stock_magnetron,limit=1] {Health:3f}
+client look_at {"pos":[1040.5,151.25,1040.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 5 attack {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/defeat_magnetron=true}]
+expect ^Test passed\. Count: 1$
+tick 32
+cmd execute if block 1040 150 1040 alexscaves:heart_of_iron
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop
