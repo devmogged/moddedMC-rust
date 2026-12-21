@@ -221,8 +221,10 @@ fn target_plan(
 ) -> Option<Change> {
     let id = fluid.id.as_str();
     let water = id == "minecraft:water";
+    let place = crate::server_settings::fluid_output().pipe_placement;
     if !water && id != "minecraft:lava" {
-        return registered_target(world, face, cell, fluid);
+        let change = registered_target(world, face, cell, fluid)?;
+        return Some(if place { change } else { Change::Keep });
     }
     let kind = FluidKind {
         id,
@@ -233,7 +235,8 @@ fn target_plan(
     };
     let output_pos = face.connected_pos();
     let evaporates = FLUID_WORLD.get()?.water_evaporates(world, output_pos);
-    match open_end::plan_fill(cell_plan(cell), kind, true, evaporates, false) {
+    match open_end::plan_fill(cell_plan(cell), kind, place, evaporates, false) {
+        FillDecision::AcceptWithoutPlacing => Some(Change::Keep),
         FillDecision::PlaceSource => Some(Change::Liquid(CONTENT.get()?.state(id)?)),
         FillDecision::Waterlog => Some(Change::Waterlog(waterlogged_state(cell, true)?)),
         FillDecision::Evaporate => Some(Change::Evaporate),
