@@ -1,0 +1,95 @@
+# A paid transmitter lets an ordinary Nether Grid withdraw from a finite Overworld bank.
+# The receiver room and bank use deliberately equal x/y/z in separate dimensions.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+await-cmd 40 ^Test passed && execute if loaded 1021 99 1021 in minecraft:the_nether if loaded 1021 99 1021
+cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd execute in minecraft:the_nether run fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd execute in minecraft:the_nether run fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:5L}]}}
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1027 100 1025 refinedstorage:grid[facing=north]
+cmd execute in minecraft:the_nether run setblock 1024 100 1025 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd execute in minecraft:the_nether run tp tester 1026.5 100 1023.5
+await Teleported tester
+wait 1
+cmd item replace entity tester hotbar.0 with refinedstorage:network_card
+bot hotbar 0
+bot use 1025 100 1025
+await 8 Network Card bound to 1025, 100, 1025
+cmd execute in minecraft:overworld run tp tester 1026.5 100 1023.5
+await Teleported tester
+wait 1
+bot use 1026 100 1025
+await 8 Network Card installed
+await-cmd 8 ^Test passed && execute if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity tester Inventory[{id:"refinedstorage:network_card"}]
+cmd execute in minecraft:the_nether run tp tester 1027.5 100 1023.5
+await Teleported tester
+wait 1
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 0 minecraft:diamond 5
+await 8 \[bot\] expect inventory ok slot 0 diamond 5
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true]
+# A live old menu cannot debit a disconnected path. The lamp turns off.
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=false]
+bot inventory-click 0 shift-left
+wait 0.35
+await-cmd 10 ^Test passed && execute unless data entity tester Inventory[{id:"minecraft:diamond"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:5L}] in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]
+bot inventory-close
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true]
+
+# Right-click takes the released half amount through the remote cursor.
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 0 minecraft:diamond 5
+await 8 \[bot\] expect inventory ok slot 0 diamond 5
+bot inventory-click 0 right
+bot expect inventory-within 8 cursor minecraft:diamond 2
+await 8 \[bot\] expect inventory ok cursor diamond 2
+bot inventory-click 81 left
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:3L}] in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]
+bot inventory-click 0 shift-left
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]
+# Physical Shift-deposit pays the exact player's side, not the Nether decoy.
+bot inventory-click 81 shift-left
+await-cmd 10 ^Test passed && execute unless data entity tester Inventory[{id:"minecraft:diamond"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:5L}] in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]
+bot expect inventory-within 8 slot 0 minecraft:diamond 5
+await 8 \[bot\] expect inventory ok slot 0 diamond 5
+cmd data merge block 1025 100 1025 {stored:0L}
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=false]
+bot inventory-click 0 shift-left
+wait 0.35
+await-cmd 10 ^Test passed && execute unless data entity tester Inventory[{id:"minecraft:diamond"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:5L}] in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]
+bot inventory-close
+cmd data merge block 1025 100 1025 {stored:90000L}
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true]
+bot quit
+stop
+start
+await-cmd 40 ^Test passed && execute if loaded 1021 99 1021 in minecraft:the_nether if loaded 1021 99 1021
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true]
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 0 minecraft:diamond 5
+await 8 \[bot\] expect inventory ok slot 0 diamond 5
+bot inventory-click 0 shift-left
+bot inventory-close
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]
+bot quit
+stop
+reject (?i)panicked|trapped|\[bot\] error:
