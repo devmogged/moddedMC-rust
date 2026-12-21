@@ -71,8 +71,9 @@ client look_at {"pos":[1.5,100.5,3.01]}
 client-step 16 use {"ticks":1}
 client-step 16 slot_click {"slot":33,"button":0}
 client-step 16 slot_click {"slot":1,"button":0}
-client assert_sound {"id":"minecraft:music_disc.cat"}
-client assert_particle {"id":"minecraft:note"}
+client assert_sound {"id":"minecraft:music_disc.cat","since_tick":0}
+client-step 12 wait_ticks {"ticks":12}
+client assert_particle {"id":"minecraft:note","since_tick":0}
 client-step 16 slot_click {"slot":2,"button":0}
 client-step 8 assert_sound {"id":"minecraft:music_disc.cat","stopped":true,"timeout_ms":12000}
 client close_screen
