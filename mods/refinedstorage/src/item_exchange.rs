@@ -38,7 +38,7 @@ pub(super) enum Change<'w> {
     },
 }
 
-fn changed_image(before: &[u8], after: &[u8]) -> bool {
+pub(crate) fn changed_image(before: &[u8], after: &[u8]) -> bool {
     fastnbt::from_bytes::<crate::settings::Compound>(before)
         .ok()
         .zip(fastnbt::from_bytes::<crate::settings::Compound>(after).ok())
