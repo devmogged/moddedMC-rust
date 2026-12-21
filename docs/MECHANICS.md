@@ -571,7 +571,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [native Survival case](../tests/scenarios/create-quill-selection.txt) marks both corners, clears them and marks a fresh first corner with the same paid item still in hand.
 - [x] The named instant-capture action on a nonempty ordinary loaded two-corner selection replaces one held Quill with one named, undeployed Schematic.
   The [stock Survival capture](../tests/client/create-schematic-quill.txt) uses the real name prompt, preserves the source blocks, and keeps both the unsupported inventoried barrel and the refused Quill unchanged.
-- [ ] With the default Position tool, right-clicking the ground anchors an unturned Schematic around the clicked horizontal center without placing any blocks.
+- [x] With the default Position tool, right-clicking the ground anchors an unturned Schematic around the clicked horizontal center without placing any blocks.
+  The [stock Survival case](../tests/client/create-schematic-quill.txt) centers its three-block footprint over the selected ground point without placing anything; the same anchor returns after a cold reconnect.
 - [ ] The Schematic and Quill can target air or distant blocks at the released selection range, with Ctrl and the wheel for distance adjustment.
 - [ ] Once both Quill corners exist, the player can extend the selected face of the capture box.
 - [ ] A Schematic and Quill can save a named local structure file without converting the held Quill.
