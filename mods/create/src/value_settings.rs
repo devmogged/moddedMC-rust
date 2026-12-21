@@ -20,8 +20,8 @@ use moddedmc_api::{
 use crate::{
     CONTENT, MAX_SPEED, MOTOR, WRENCH, WorldLevel,
     filtering::Compound,
-    kinetics::{FACES, Kind, face_axis},
-    release_layouts::CREATIVE_MOTOR_SCROLL as SCROLL,
+    kinetics::Kind,
+    release_layouts::{CREATIVE_MOTOR_SCROLL as SCROLL, CREATIVE_MOTOR_TARGET},
 };
 
 #[derive(Clone, Copy)]
@@ -649,25 +649,6 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     });
 }
 
-fn motor_hit(facing: u8, face: u8, hit: [f32; 3]) -> bool {
-    if facing >= 6
-        || face >= 6
-        || face_axis(facing) == face_axis(face)
-        || (face == 0 && face_axis(facing) != 1)
-    {
-        return false;
-    }
-    let center = std::array::from_fn::<_, 3, _>(|axis| {
-        0.5 + FACES[face as usize][axis] as f32 * (4.5 / 16.0)
-            - FACES[facing as usize][axis] as f32 / 16.0
-    });
-    hit.iter()
-        .zip(center)
-        .map(|(a, b)| (a - b).powi(2))
-        .sum::<f32>()
-        < 0.25_f32.powi(2)
-}
-
 fn motor_reading(world: World<'_>, ctx: &api::Context) -> Option<api::Reading> {
     let snapshot = world.entity_snapshot(ctx.position)?;
     if snapshot.incarnation != ctx.incarnation || snapshot.state != ctx.state {
@@ -676,7 +657,7 @@ fn motor_reading(world: World<'_>, ctx: &api::Context) -> Option<api::Reading> {
     let Some(Kind::Motor(facing)) = crate::states()?.kind(snapshot.state) else {
         return None;
     };
-    if ctx.purpose == api::EDIT && !motor_hit(facing, ctx.face, ctx.hit) {
+    if ctx.purpose == api::EDIT && !CREATIVE_MOTOR_TARGET.matches(facing, ctx.face, ctx.hit) {
         return None;
     }
     let rpm = crate::with_world(world, |k| k.get(ctx.position).map(|be| be.generated))?;

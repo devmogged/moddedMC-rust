@@ -113,6 +113,100 @@ impl ScrollBoard {
     }
 }
 
+/// The released sided target predicate, evaluated on actual block facing and hit face.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ValueBoxFaces {
+    MotorSides,
+    Opposite,
+    ExceptOpposite,
+    AcrossAxis,
+    SameAxis,
+}
+
+/// A centered sided ValueBoxTransform lowered from the release's voxel
+/// offset, facing translations and strict hit radius. Does not read the world
+/// or alter the service ABI; the owning block still validates the actual hit,
+/// interaction, incarnation and setting write.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ValueBoxTarget {
+    faces: ValueBoxFaces,
+    radial_voxels: f64,
+    facing_voxels: f64,
+    radius: f64,
+}
+
+impl ValueBoxTarget {
+    pub const fn new(
+        faces: ValueBoxFaces,
+        radial_voxels: f64,
+        facing_voxels: f64,
+        radius: f64,
+    ) -> Self {
+        Self {
+            faces,
+            radial_voxels,
+            facing_voxels,
+            radius,
+        }
+    }
+
+    pub fn matches(self, facing: u8, face: u8, local_hit: [f32; 3]) -> bool {
+        const NORMALS: [[f64; 3]; 6] = [
+            [0., -1., 0.],
+            [0., 1., 0.],
+            [0., 0., -1.],
+            [0., 0., 1.],
+            [-1., 0., 0.],
+            [1., 0., 0.],
+        ];
+        let Some(facing_normal) = NORMALS.get(usize::from(facing)) else {
+            return false;
+        };
+        let Some(face_normal) = NORMALS.get(usize::from(face)) else {
+            return false;
+        };
+        let active = match self.faces {
+            ValueBoxFaces::MotorSides => face / 2 != facing / 2 && face != 0,
+            ValueBoxFaces::Opposite => face == facing ^ 1,
+            ValueBoxFaces::ExceptOpposite => face != facing ^ 1,
+            ValueBoxFaces::AcrossAxis => face / 2 != facing / 2,
+            ValueBoxFaces::SameAxis => face / 2 == facing / 2,
+        };
+        active
+            && local_hit
+                .into_iter()
+                .enumerate()
+                .map(|(i, hit)| {
+                    let center = 0.5
+                        + face_normal[i] * (self.radial_voxels / 16.)
+                        + facing_normal[i] * (self.facing_voxels / 16.);
+                    (f64::from(hit) - center).powi(2)
+                })
+                .sum::<f64>()
+                < self.radius.powi(2)
+    }
+}
+
+#[cfg(test)]
+mod value_box_target_tests {
+    use super::{ValueBoxFaces, ValueBoxTarget};
+
+    #[test]
+    fn released_sided_plate_checks_both_the_face_and_strict_distance() {
+        let motor = ValueBoxTarget::new(ValueBoxFaces::Opposite, 7.5, 0., 0.25);
+        assert!(motor.matches(5, 4, [0., 0.5, 0.5]));
+        assert!(!motor.matches(5, 5, [1., 0.5, 0.5]));
+        assert!(!motor.matches(5, 4, [0.03125, 0.75, 0.5]));
+        assert!(!motor.matches(6, 4, [0., 0.5, 0.5]));
+
+        let plate = ValueBoxTarget::new(ValueBoxFaces::MotorSides, 4.5, -1., 0.25);
+        assert!(plate.matches(5, 3, [0.4375, 0.5, 0.78125]));
+        assert!(!plate.matches(5, 0, [0.4375, 0.21875, 0.5]));
+        assert!(plate.matches(1, 4, [0.21875, 0.4375, 0.5]));
+        assert!(!plate.matches(1, 4, [f32::NAN, 0.4375, 0.5]));
+    }
+}
+
 /// Return false for an inactive behavior, unsupported face/hit, or stale entity.
 /// Only EDIT requires the value-box hit test; COPY is the clipboard read.
 pub type Read = unsafe extern "C" fn(*const Context, *mut Reading) -> bool;
