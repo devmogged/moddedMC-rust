@@ -1,0 +1,6 @@
+{
+  "sound_event": {"sound_id": "minecraft:music_disc.cat"},
+  "description": {"translate": "jukebox_song.demo.one_port_witness"},
+  "length_in_seconds": 10,
+  "comparator_output": 1
+}

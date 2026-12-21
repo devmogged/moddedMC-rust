@@ -1227,7 +1227,17 @@ pub(crate) fn action(
             &session.pickers,
         )?;
     } else {
-        change(settings, slot, (count, advanced), &cursor, &session, kind)?;
+        change(
+            settings,
+            slot,
+            (count, advanced),
+            &cursor,
+            &session,
+            kind,
+            |sample, advanced, settings| {
+                compacting::sample_has_recipe(world, sample, advanced, settings)
+            },
+        )?;
     }
     project(world, session, &upgrades, || {
         backing.commit(world, position, upgrades.clone())
@@ -1267,6 +1277,7 @@ fn change(
     cursor: &[u8],
     session: &Session,
     kind: FilterKind,
+    compacting_sample: impl FnOnce(&Compound, bool, &Compound) -> bool,
 ) -> Option<()> {
     let editor = session.editor;
     if editor.tank_magnet() && !matches!(slot, DIRECTION | ENABLED) {
@@ -1284,6 +1295,20 @@ fn change(
             if policy.list == ListMode::Storage {
                 return None;
             }
+            let replacement = if cursor.is_empty() {
+                None
+            } else {
+                if editor.kind == Kind::Feeding && !feeding::edible(cursor) {
+                    return None;
+                }
+                let mut stack = decode_stack(cursor)?;
+                stack.insert("count".into(), Value::Int(1));
+                if editor.kind == Kind::Compacting && !compacting_sample(&stack, advanced, settings)
+                {
+                    return None;
+                }
+                Some(stack)
+            };
             let key = s.to_string();
             // Item and explicit fluid filters share a slot in the release.
             // An item edit (including clearing the slot) must also remove the
@@ -1292,15 +1317,10 @@ fn change(
                 filters::make_compound(settings, "filter_fluids")?.remove(&key);
             }
             let entries = filters::make_compound(settings, "filter_items")?;
-            if cursor.is_empty() {
-                entries.remove(&key);
-            } else {
-                if editor.kind == Kind::Feeding && !feeding::edible(cursor) {
-                    return None;
-                }
-                let mut stack = decode_stack(cursor)?;
-                stack.insert("count".into(), Value::Int(1));
+            if let Some(stack) = replacement {
                 entries.insert(key, Value::Compound(stack));
+            } else {
+                entries.remove(&key);
             }
             return Some(());
         }
@@ -1386,4 +1406,188 @@ fn change(
     settings.insert(cycle.0.into(), cycle.1);
     kind.resolve(settings).normalize(settings);
     Some(())
+}
+
+#[cfg(test)]
+mod compacting_sample_tests {
+    use super::*;
+
+    fn session(kind: Kind) -> Session {
+        Session {
+            editor: Editor {
+                view: View::decode(&[0; View::CONTEXT_LEN]).unwrap(),
+                upgrade: 0,
+                kind,
+                id: 0,
+            },
+            world: 0,
+            owner: String::new(),
+            opened: false,
+            linked_upgrade: None,
+            pickers: [TagPicker::default(), TagPicker::default()],
+            sample_slots: 2,
+            hopper_sample_slots: [0; 2],
+        }
+    }
+
+    fn stack(id: &str, count: i32) -> Compound {
+        Compound::from([
+            ("id".into(), Value::String(id.into())),
+            ("count".into(), Value::Int(count)),
+        ])
+    }
+
+    fn edit(
+        settings: &mut Compound,
+        slot: usize,
+        advanced: bool,
+        cursor: &[u8],
+        session: &Session,
+        lookup: impl FnOnce(&Compound, bool, &Compound) -> bool,
+    ) -> Option<()> {
+        let kind = if session.editor.kind == Kind::Filter {
+            FilterKind::Contents
+        } else {
+            FilterKind::Items
+        };
+        change(settings, slot, (2, advanced), cursor, session, kind, lookup)
+    }
+
+    fn sample(settings: &Compound) -> Option<&Compound> {
+        filters::compound(filters::compound(settings, "filter_items")?, "0")
+    }
+
+    fn catalog(stack: &Compound, advanced: bool, settings: &Compound) -> bool {
+        // The reversible controls are the checked-in compacting-shapes
+        // fixture: 1x2 flint, and 3x1 blaze powder on Advanced only.
+        assert_eq!(stack.get("count"), Some(&Value::Int(1)));
+        match filters::item_id(stack) {
+            Some("minecraft:flint") => true,
+            Some("minecraft:blaze_powder") => advanced,
+            // A standard 2x2 recipe without an unpacking recipe.
+            Some("minecraft:sand") => filters::flag(settings, compacting::COMPACT_NON_UNCRAFTABLE),
+            _ => false,
+        }
+    }
+
+    #[test]
+    fn compacting_refuses_a_sample_without_eligible_recipe_without_overwriting() {
+        let session = session(Kind::Compacting);
+        let mut settings = Compound::new();
+        let flint = fastnbt::to_bytes(&stack("minecraft:flint", 8)).unwrap();
+        let dirt = fastnbt::to_bytes(&stack("minecraft:dirt", 16)).unwrap();
+        assert_eq!(
+            edit(&mut settings, 0, false, &flint, &session, catalog),
+            Some(())
+        );
+        assert_eq!(sample(&settings), Some(&stack("minecraft:flint", 1)));
+        let before = settings.clone();
+        assert_eq!(
+            edit(&mut settings, 0, false, &dirt, &session, catalog),
+            None
+        );
+        assert_eq!(settings, before);
+    }
+
+    #[test]
+    fn compacting_distinguishes_basic_and_advanced_reversible_recipes() {
+        let session = session(Kind::Compacting);
+        let mut settings = Compound::new();
+        let powder = fastnbt::to_bytes(&stack("minecraft:blaze_powder", 7)).unwrap();
+        assert_eq!(
+            edit(&mut settings, 0, false, &powder, &session, catalog),
+            None
+        );
+        assert!(sample(&settings).is_none());
+        assert_eq!(
+            edit(&mut settings, 0, true, &powder, &session, catalog),
+            Some(())
+        );
+        assert_eq!(sample(&settings), Some(&stack("minecraft:blaze_powder", 1)));
+    }
+
+    #[test]
+    fn compacting_samples_follow_the_irreversible_recipe_toggle() {
+        let session = session(Kind::Compacting);
+        let mut settings = Compound::new();
+        let sand = fastnbt::to_bytes(&stack("minecraft:sand", 4)).unwrap();
+        assert_eq!(
+            edit(&mut settings, 0, false, &sand, &session, catalog),
+            None
+        );
+        assert!(sample(&settings).is_none());
+        assert_eq!(
+            edit(&mut settings, DIRECTION, false, &[], &session, catalog),
+            Some(())
+        );
+        assert!(filters::flag(
+            &settings,
+            compacting::COMPACT_NON_UNCRAFTABLE
+        ));
+        assert_eq!(
+            edit(&mut settings, 0, false, &sand, &session, catalog),
+            Some(())
+        );
+        assert_eq!(sample(&settings), Some(&stack("minecraft:sand", 1)));
+    }
+
+    #[test]
+    fn clearing_tag_modes_and_ordinary_filters_do_not_query_compacting_recipes() {
+        let compacting_session = session(Kind::Compacting);
+        let mut settings = Compound::new();
+        let panic_lookup = |_: &Compound, _: bool, _: &Compound| panic!("unrelated recipe lookup");
+        let flint = fastnbt::to_bytes(&stack("minecraft:flint", 8)).unwrap();
+        let dirt = fastnbt::to_bytes(&stack("minecraft:dirt", 16)).unwrap();
+        assert_eq!(
+            edit(&mut settings, 0, true, &flint, &compacting_session, catalog),
+            Some(())
+        );
+        assert_eq!(
+            edit(
+                &mut settings,
+                0,
+                true,
+                &[],
+                &compacting_session,
+                panic_lookup
+            ),
+            Some(())
+        );
+        assert!(sample(&settings).is_none());
+        for _ in 0..2 {
+            assert_eq!(
+                edit(
+                    &mut settings,
+                    PRIMARY,
+                    true,
+                    &[],
+                    &compacting_session,
+                    panic_lookup
+                ),
+                Some(())
+            );
+        }
+        assert_eq!(Primary::read(&settings), Primary::Tags);
+        let before = settings.clone();
+        assert_eq!(
+            edit(
+                &mut settings,
+                0,
+                true,
+                &dirt,
+                &compacting_session,
+                panic_lookup
+            ),
+            None
+        );
+        assert_eq!(settings, before);
+
+        let ordinary = session(Kind::Filter);
+        let mut settings = Compound::new();
+        assert_eq!(
+            edit(&mut settings, 0, false, &dirt, &ordinary, panic_lookup),
+            Some(())
+        );
+        assert_eq!(sample(&settings), Some(&stack("minecraft:dirt", 1)));
+    }
 }

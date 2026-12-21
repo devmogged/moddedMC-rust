@@ -2490,12 +2490,50 @@ impl World<'_> {
         found.then(|| String::from_utf8(out).ok()).flatten()
     }
 
+    /// Borrows the fluid id at `pos` synchronously without allocating a `String`.
+    pub fn with_fluid_id<F, R>(self, pos: Pos, f: F) -> Option<R>
+    where
+        F: FnOnce(&str) -> R,
+    {
+        if !WorldExtension::FluidId.available(self.api) {
+            return None;
+        }
+        struct State<F, R> {
+            f: Option<F>,
+            out: Option<R>,
+        }
+        unsafe extern "C" fn put<F, R>(ctx: *mut core::ffi::c_void, _tag: u64, raw: abi::Str)
+        where
+            F: FnOnce(&str) -> R,
+        {
+            // SAFETY: `ctx` points to `State<F, R>` for the duration of this synchronous call.
+            let state = unsafe { &mut *ctx.cast::<State<F, R>>() };
+            // SAFETY: `raw` is valid for the duration of this synchronous callback.
+            if let Ok(s) = core::str::from_utf8(unsafe { raw.bytes() })
+                && let Some(f) = state.f.take()
+            {
+                state.out = Some(f(s));
+            }
+        }
+        let mut state = State {
+            f: Some(f),
+            out: None,
+        };
+        let sink = abi::Sink {
+            ctx: (&raw mut state).cast(),
+            put: put::<F, R>,
+        };
+        // SAFETY: the size check covers the appended field; the sink borrows `state` synchronously.
+        let found = unsafe { ((&raw const (*self.api.ptr).fluid_id).read())(self.raw, pos, sink) };
+        found.then_some(state.out).flatten()
+    }
+
     #[must_use]
     pub fn is_water(self, pos: Pos) -> bool {
-        matches!(
-            self.fluid_id(pos).as_deref(),
-            Some("minecraft:water" | "minecraft:flowing_water")
-        )
+        self.with_fluid_id(pos, |id| {
+            matches!(id, "minecraft:water" | "minecraft:flowing_water")
+        })
+        .unwrap_or(false)
     }
 
     #[must_use]

@@ -24,7 +24,7 @@ const FOOD: &str = crate::release_diets::food::SKUNK;
 const FEARS: &str = "alexsmobs:skunk_fears";
 const BIOMES: &str = "#minecraft:is_overworld&#minecraft:is_forest&!#minecraft:is_savanna&!#forge:is_cold/overworld&!minecraft:sparse_jungle|minecraft:cherry_grove|terralith:birch_taiga|terralith:blooming_valley|terralith:mirage_isles|terralith:lavender_valley|terralith:lavender_forest|terralith:moonlight_grove|terralith:moonlight_valley|terralith:sakura_grove|terralith:sakura_valley|terralith:temperate_highlands";
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 struct State {
     harassment: u16,
@@ -47,10 +47,10 @@ impl State {
         false
     }
     fn load(e: Entity<'_>) -> Self {
-        crate::load_mob_state(e)
+        crate::load_mob_state_cached(e)
     }
     fn save(&self, e: Entity<'_>) {
-        crate::save_mob_state(e, self);
+        crate::save_mob_state_cached(e, self);
     }
     fn harass(&mut self, amount: u16) {
         self.harassment = self.harassment.saturating_add(amount);

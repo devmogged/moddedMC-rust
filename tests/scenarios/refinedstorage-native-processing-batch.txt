@@ -1,0 +1,130 @@
+# One physical vanilla Barrel offers a single reachable free slot after restart. Two
+# independently typed inputs either both reach it or neither leaves the order.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add -7 -7 7 7
+await-cmd 30 \bRS_VANILLA_CRAFT_BATCH_LOADED$ && execute if loaded 0 150 0 run say RS_VANILLA_CRAFT_BATCH_LOADED
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock 2 150 0 minecraft:barrel
+cmd data merge block 2 150 0 {Items:[{Slot:0b,id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{ExternalPattern:71}}},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:1000L}]}}
+cmd setblock -1 150 1 refinedstorage:grid
+cmd setblock 0 150 -1 refinedstorage:1k_storage_block
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}},amount:1L},{item:{id:"minecraft:iron_nugget",count:1},amount:2L}]}}
+cmd setblock -1 150 -1 refinedstorage:autocrafting_monitor
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}},{id:"minecraft:iron_nugget",count:2},{},{},{},{},{},{},{}],outputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 3.5 180 25
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 0 150 1 south
+await 8 Refined Storage processing Pattern encoded
+bot use 1 150 0 south
+await 8 Autocrafter Pattern installed
+bot hotbar 0
+bot use -1 150 1 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+bot expect inventory-within 8 slot 1 minecraft:lava_bucket 1
+await 10 \[bot\] expect inventory ok slot 1 lava_bucket 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 4 minecraft:water_bucket 1
+bot expect inventory-within 8 slot 49 minecraft:lime_dye 1
+await 8 \[bot\] expect inventory ok slot 49 lime_dye 1
+bot inventory-click 49 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 15 \bRS_VANILLA_CRAFT_BATCH_FILTER_KEEPS_BOTH$ && execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:stick",components:{"minecraft:custom_data":{ExternalPattern:71}}}}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:2L,item:{id:"minecraft:iron_nugget"}}] if data block 2 150 0 Items[{Slot:0b,count:2,components:{"minecraft:custom_data":{ExternalPattern:71}}}] unless data block 2 150 0 Items[{id:"minecraft:iron_nugget"}] run say RS_VANILLA_CRAFT_BATCH_FILTER_KEEPS_BOTH
+bot quit
+stop
+start
+await-cmd 30 \bRS_VANILLA_CRAFT_BATCH_COLD_WITHOUT_PREFIX$ && execute if loaded 2 150 0 if data block 2 150 0 Items[{Slot:0b,count:2,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:2L,item:{id:"minecraft:iron_nugget"}}] unless data block 2 150 0 Items[{id:"minecraft:iron_nugget"}] run say RS_VANILLA_CRAFT_BATCH_COLD_WITHOUT_PREFIX
+cmd item replace block 2 150 0 container.1 with minecraft:air
+await-cmd 12 \bRS_VANILLA_CRAFT_BATCH_BOTH_STORED_AND_OWED$ && execute if data block 2 150 0 Items[{Slot:0b,count:3,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 2 150 0 Items[{id:"minecraft:iron_nugget",count:2}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{fluid:"minecraft:water"},amount:1000L}] run say RS_VANILLA_CRAFT_BATCH_BOTH_STORED_AND_OWED
+# No producer may counterfeit the measured return. A real filled cauldron drains once through the other attached Importer.
+cmd setblock -2 150 0 refinedstorage:importer[facing=west]
+cmd setblock -3 150 0 minecraft:water_cauldron[level=3]
+await-cmd 20 \bRS_VANILLA_CRAFT_BATCH_PAIRED_RETURN$ && execute if block -3 150 0 minecraft:cauldron if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block 2 150 0 Items[{Slot:0b,count:3,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 2 150 0 Items[{id:"minecraft:iron_nugget",count:2}] run say RS_VANILLA_CRAFT_BATCH_PAIRED_RETURN
+# The same face of a single Trapped Chest uses real native slot limits. A marked
+# 63-stack can take its exact final one; a different marker cannot substitute.
+cmd setblock 2 150 0 minecraft:trapped_chest[facing=north]
+cmd data merge block 2 150 0 {Items:[{Slot:25b,id:"minecraft:stick",count:63,components:{"minecraft:custom_data":{ExternalPattern:71}}},{Slot:26b,id:"minecraft:stick",count:60,components:{"minecraft:custom_data":{ExternalPattern:70}}}]}
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}},amount:1L},{item:{id:"minecraft:iron_nugget",count:1},amount:2L}]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1.5 150 2.5 180 25
+await 8 \[bot\] teleported to
+bot use 1 150 0 south
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+await 10 \[bot\] expect inventory ok slot 0 water_bucket 1
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 15 \bRS_TRAPPED_EXACT_BATCH$ && execute if data block 2 150 0 Items[{Slot:25b,count:64,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 2 150 0 Items[{Slot:26b,count:60,components:{"minecraft:custom_data":{ExternalPattern:70}}}] if data block 2 150 0 Items[{id:"minecraft:iron_nugget",count:2}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}] run say RS_TRAPPED_EXACT_BATCH
+cmd setblock -3 150 0 minecraft:water_cauldron[level=3]
+await-cmd 15 \bRS_TRAPPED_OUTPUT$ && execute if block -3 150 0 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] run say RS_TRAPPED_OUTPUT
+# No automation preview may turn this unopened loot chest into an ordinary inventory.
+cmd setblock 2 150 0 minecraft:chest[facing=north]{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:7531L}
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}},amount:1L},{item:{id:"minecraft:iron_nugget",count:1},amount:2L}]}}
+bot use 1 150 0 south
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+await 10 \[bot\] expect inventory ok slot 0 water_bucket 1
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 15 \bRS_SEALED_BATCH_REFUSES$ && execute if data block 2 150 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:7531L} unless data block 2 150 0 Items[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:2L,item:{id:"minecraft:iron_nugget"}}] run say RS_SEALED_BATCH_REFUSES
+bot use 2 150 0 south
+wait 0.4
+bot inventory-close
+await-cmd 15 \bRS_OPENED_BATCH_ACCEPTS$ && execute unless data block 2 150 0 LootTable if data block 2 150 0 Items[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 2 150 0 Items[{id:"minecraft:iron_nugget",count:2}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}] run say RS_OPENED_BATCH_ACCEPTS
+cmd setblock -3 150 0 minecraft:water_cauldron[level=3]
+await-cmd 15 \bRS_CHEST_OUTPUT$ && execute if block -3 150 0 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] run say RS_CHEST_OUTPUT
+# Empty mode also cares about an occupied unrelated slot outside all proposed credits.
+cmd setblock 2 150 0 minecraft:barrel
+cmd item replace block 2 150 0 container.26 with minecraft:brick
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}},amount:1L},{item:{id:"minecraft:iron_nugget",count:1},amount:2L}]}}
+bot use 1 150 0 south
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+await 10 \[bot\] expect inventory ok slot 0 water_bucket 1
+bot inventory-click 52 left
+wait 0.3
+bot inventory-click 52 left
+await-cmd 10 \bRS_NATIVE_EMPTY_MODE$ && execute if data block 1 150 0 refinedstorage_autocrafting{lm:2,locked:1b} run say RS_NATIVE_EMPTY_MODE
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 12 \bRS_EMPTY_LAST_SLOT_PREVENTS_BATCH$ && execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:2L,item:{id:"minecraft:iron_nugget"}}] if data block 2 150 0 Items[{Slot:26b,id:"minecraft:brick"}] unless data block 2 150 0 Items[{id:"minecraft:stick"}] run say RS_EMPTY_LAST_SLOT_PREVENTS_BATCH
+bot use 2 150 0 south
+bot expect inventory-within 8 slot 26 minecraft:brick 1
+await 10 \[bot\] expect inventory ok slot 26 brick 1
+bot inventory-click 26 shift-left
+bot inventory-close
+await-cmd 15 \bRS_EMPTY_LAST_SLOT_REMOVED$ && execute unless data block 2 150 0 Items[{id:"minecraft:brick"}] if data block 2 150 0 Items[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 2 150 0 Items[{id:"minecraft:iron_nugget",count:2}] if data block 1 150 0 refinedstorage_autocrafting{lm:2,locked:1b} run say RS_EMPTY_LAST_SLOT_REMOVED
+cmd setblock -3 150 0 minecraft:water_cauldron[level=3]
+await-cmd 20 \bRS_EMPTY_FOURTH_OUTPUT$ && execute if block -3 150 0 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] if data block 1 150 0 refinedstorage_autocrafting{lm:2,locked:1b} run say RS_EMPTY_FOURTH_OUTPUT
+# A previously paid job left the machine in Empty mode. Replacing that receiver with a
+# fresh loot chest must not open it behind the player's back, even with another order.
+cmd setblock 2 150 0 minecraft:chest[facing=north]{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:17531L}
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}},amount:1L},{item:{id:"minecraft:iron_nugget",count:1},amount:2L}]}}
+bot use 1 150 0 south
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+await 10 \[bot\] expect inventory ok slot 0 water_bucket 1
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+wait 2
+await-cmd 8 \bRS_SEALED_ACTIVE_EMPTY_KEEPS_BOTH$ && execute if data block 1 150 0 refinedstorage_autocrafting{lm:2} if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:2L,item:{id:"minecraft:iron_nugget"}}] if data block 2 150 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:17531L} unless data block 2 150 0 Items[0] run say RS_SEALED_ACTIVE_EMPTY_KEEPS_BOTH
+bot quit
+stop

@@ -983,6 +983,60 @@ pub(super) fn reconcile(world: World<'_>) {
 }
 
 #[cfg(test)]
+#[test]
+fn stock_sleeping_preview_assets_use_vanilla_tint_without_release_art() {
+    let descriptor: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        "../resources/assets/sophisticatedbackpacks/",
+        "moddedmc/item_definitions/sleeping_bag_preview.json",
+    )))
+    .unwrap();
+    assert_eq!(
+        descriptor,
+        serde_json::json!({
+            "model": {
+                "type": "minecraft:model",
+                "model": "sophisticatedbackpacks:item/sleeping_bag_stock_preview",
+                "tints": [{
+                    "type": "minecraft:custom_model_data",
+                    "index": 0,
+                    "default": 0xff6f8598u32 as i32,
+                }],
+            },
+        })
+    );
+    let geometry: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        "../resources/assets/sophisticatedbackpacks/",
+        "models/item/sleeping_bag_stock_preview.json",
+    )))
+    .unwrap();
+    assert_eq!(
+        geometry["textures"],
+        serde_json::json!({
+            "cloth": "minecraft:block/white_wool",
+            "strap": "minecraft:block/brown_wool",
+            "lining": "minecraft:block/light_gray_wool",
+            "particle": "#cloth",
+        })
+    );
+    let mut seen = std::collections::HashSet::new();
+    for element in geometry["elements"].as_array().unwrap() {
+        for face in element["faces"].as_object().unwrap().values() {
+            let texture = face["texture"].as_str().unwrap();
+            seen.insert(texture);
+            match texture {
+                "#cloth" => assert_eq!(face["tintindex"].as_u64(), Some(0)),
+                "#strap" | "#lining" => assert!(face.get("tintindex").is_none()),
+                _ => panic!("unexpected stock sleeping bag face texture: {texture}"),
+            }
+        }
+    }
+    assert_eq!(
+        seen,
+        std::collections::HashSet::from(["#cloth", "#strap", "#lining"])
+    );
+}
+
+#[cfg(test)]
 mod dye_component_tests {
     use super::*;
 

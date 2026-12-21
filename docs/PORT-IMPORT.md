@@ -979,6 +979,15 @@ selectors for one property, or `[""]` for a fixed model. A release may specify
 direct variants or mutually exclusive multipart conditions. The ordinary
 selector list does not flatten overlapping layers or guess a multi-axis domain.
 
+For a direct variant with rotated geometry, use `{"posed_axes":{"facing":["down","up","north","south","west","east"]}}`
+rather than hardcoding six transforms in Rust. Multiple reviewed axes are supported: Refined Storage combines
+`active` with twelve `direction` values. Every Cartesian combination must have exactly one release model.
+The existing pass validates the release model and texture dependencies, emits only model references and X/Y
+quarter turns, and shares one transform table across identically shaped palettes. Missing/double states,
+weighted choices, UV locking and non-cardinal rotation remain unsupported. An explicit `exclude` list can
+remove unrelated IDs matched by a wildcard; every excluded ID must exist. The block still owns placement,
+network power, payment and selecting the canonical state. Original artwork stays local.
+
 Run `--port mods/NAME --write` to create `src/release_models.rs`. This step
 also traces model parents and textures in the release alone. These selector
 rules reference rather than copy release art. Call `release_models::model(id, properties)` when registering states.

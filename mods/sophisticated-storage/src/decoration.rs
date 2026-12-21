@@ -530,6 +530,7 @@ mod sleeping {
     use super::*;
 
     pub(super) const ITEM: &str = "sophisticatedbackpacks:sleeping_upgrade";
+    pub(super) const PREVIEW: &str = "sophisticatedbackpacks:sleeping_bag_preview";
     const COLOR: &str = "sophisticatedbackpacks:sleeping_bag_color";
     const DEPLOYMENT: &str = "sophisticatedbackpacks:sleeping_bag_deployment";
     // The Backpacks port uses the same default when it unfolds an unpainted bag.
@@ -545,6 +546,16 @@ mod sleeping {
             Some(Value::Int(rgb)) => Some(rgb & 0x00ff_ffff),
             _ => None,
         }
+    }
+
+    pub(super) fn preview_stack(rgb: i32) -> Option<Vec<u8>> {
+        let argb = rgb | 0xff00_0000_u32 as i32;
+        let stack = fastnbt::nbt!({
+            "id": PREVIEW,
+            "count": 1i32,
+            "components": { "minecraft:custom_model_data": { "colors": [argb] } }
+        });
+        fastnbt::to_bytes(&stack).ok()
     }
 
     pub(super) fn finish(
@@ -662,7 +673,7 @@ fn access(inv: &Inventory) -> [Access; SLOTS] {
     out
 }
 
-fn projection(inv: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
+fn projection(inv: &Inventory, sleeping_preview_registered: bool) -> Option<Vec<Option<Vec<u8>>>> {
     let mut out = vec![None; SLOTS];
     for (slot, stack) in PHYSICAL_SLOTS
         .into_iter()
@@ -685,9 +696,21 @@ fn projection(inv: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
         },
     )?);
     if let Some(item) = sleeping_workpiece(inv) {
-        out[FACE_MODE] = None;
+        let original = sleeping::color(&item);
+        out[FACE_MODE] = if sleeping_preview_registered {
+            original.and_then(|original| {
+                let selected = colors(inv.entity_data(), SELECTION)?[0];
+                sleeping::preview_stack(if selected == NO_TINT {
+                    original
+                } else {
+                    selected
+                })
+            })
+        } else {
+            None
+        };
         out[ACCENT..ACCENT + DYES.len()].fill(None);
-        if sleeping::color(&item).is_none() {
+        if original.is_none() {
             out[MAIN..MAIN + DYES.len()].fill(None);
         }
     } else if faces {
@@ -733,7 +756,8 @@ fn open(world: World<'_>, player: &Player<'_>, target: Target) -> Option<()> {
         return None;
     }
     let (saved, inv) = target.read(world)?;
-    let stacks = projection(&inv)?;
+    let preview_registered = api.stacks.registry_id(sleeping::PREVIEW).is_some();
+    let stacks = projection(&inv, preview_registered)?;
     if api.menus.is_open(world, menu, id)
         && observed(world, id).is_some_and(|old| !same_as_displayed(&old, &saved))
     {
@@ -902,7 +926,8 @@ fn refresh(world: World<'_>, id: u64) -> Option<()> {
         return None;
     }
     let (saved, inv) = view.target.read(world)?;
-    let stacks = projection(&inv)?;
+    let preview_registered = api.stacks.registry_id(sleeping::PREVIEW).is_some();
+    let stacks = projection(&inv, preview_registered)?;
     if !api
         .menus
         .mutate(world, menu, id, &access(&inv), &stacks, || {
@@ -1404,5 +1429,132 @@ mod face_tests {
             material_payment(&data, [stock[0], None, None, None, None, None, None], costs)
                 .is_none()
         );
+    }
+}
+
+#[cfg(test)]
+mod sleeping_projection_tests {
+    use super::*;
+
+    const PREVIEW: &str = "sophisticatedbackpacks:sleeping_bag_preview";
+    const COLOR: &str = "sophisticatedbackpacks:sleeping_bag_color";
+
+    fn table(mut workpiece: Compound, selection: [i32; 2]) -> Inventory {
+        workpiece.insert("Slot".into(), Value::Byte(0));
+        let mut nbt = Compound::from([(
+            "Items".into(),
+            Value::List(vec![Value::Compound(workpiece)]),
+        )]);
+        set_array(&mut nbt, SELECTION, selection);
+        Inventory::read(&fastnbt::to_bytes(&nbt).unwrap(), PHYSICAL).unwrap()
+    }
+
+    fn workpiece(extra: Compound) -> Compound {
+        Compound::from([
+            ("id".into(), Value::String(sleeping::ITEM.into())),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(Compound::from([(CUSTOM.into(), Value::Compound(extra))])),
+            ),
+        ])
+    }
+
+    fn assert_preview_color(stacks: &[Option<Vec<u8>>], rgb: i32) {
+        let raw = stacks[FACE_MODE].as_deref().expect("sleeping bag preview");
+        let item = decode_stack(raw).unwrap();
+        assert_eq!(filters::item_id(&item), Some(PREVIEW));
+        assert_eq!(item.get("count"), Some(&Value::Int(1)));
+        let components = filters::compound(&item, "components").unwrap();
+        assert_eq!(components.len(), 1);
+        let model = filters::compound(components, "minecraft:custom_model_data").unwrap();
+        assert_eq!(
+            model.get("colors"),
+            Some(&Value::List(vec![Value::Int(rgb | 0xff00_0000_u32 as i32)]))
+        );
+        assert!(stacks[RESULT].is_none(), "unpaid preview is not a result");
+    }
+
+    #[test]
+    fn sleeping_projection_follows_color_without_spending_or_replacing_the_source() {
+        for saved in [None, Some(0x0012_3456)] {
+            let mut extra = Compound::from([("Marker".into(), Value::Int(42701))]);
+            if let Some(rgb) = saved {
+                extra.insert(COLOR.into(), Value::Int(rgb));
+            }
+            let item = workpiece(extra);
+            let mut inv = table(item.clone(), [NO_TINT, 0x00ff_0000]);
+            let source = inv.preview(0).unwrap();
+            let original = saved.unwrap_or(sleeping::DEFAULT_COLOR);
+
+            assert_preview_color(&projection(&inv, true).unwrap(), original);
+            set_array(inv.entity_data_mut(), SELECTION, [0x00ff_0000, 0x0000_00ff]);
+            assert_preview_color(&projection(&inv, true).unwrap(), 0x00ff_0000);
+            set_array(inv.entity_data_mut(), SELECTION, [NO_TINT, 0x0000_00ff]);
+            assert_preview_color(&projection(&inv, true).unwrap(), original);
+            assert_eq!(inv.preview(0), Some(source));
+            assert_eq!(array(inv.entity_data(), CREDIT, [0; 3]), Some([0; 3]));
+
+            let (submitted, ResultPayment::Dye(payment)) =
+                sleeping::finish(item, [0x0000_ff00, NO_TINT], [0; 3], [0, 1, 0]).unwrap()
+            else {
+                panic!("expected the separate paid upgrade");
+            };
+            assert_eq!(filters::item_id(&submitted), Some(sleeping::ITEM));
+            assert_eq!(sleeping::color(&submitted), Some(0x0000_ff00));
+            assert_eq!(payment.dye_items, [0, 1, 0]);
+        }
+    }
+
+    #[test]
+    fn sleeping_projection_skips_an_unregistered_preview_and_keeps_ordinary_controls() {
+        let inv = table(workpiece(Compound::new()), [0x00ff_0000, NO_TINT]);
+        assert!(projection(&inv, false).unwrap()[FACE_MODE].is_none());
+        for (key, value) in [
+            (COLOR, Value::String("bad".into())),
+            (
+                "sophisticatedbackpacks:sleeping_bag_deployment",
+                Value::Compound(Compound::new()),
+            ),
+        ] {
+            let inv = table(
+                workpiece(Compound::from([(key.into(), value)])),
+                [0x00ff_0000, NO_TINT],
+            );
+            assert!(projection(&inv, true).unwrap()[FACE_MODE].is_none());
+            assert!(projection(&inv, true).unwrap()[RESULT].is_none());
+        }
+
+        let inv = table(
+            Compound::from([
+                ("id".into(), Value::String(PAINTBRUSH.into())),
+                ("count".into(), Value::Int(1)),
+            ]),
+            [NO_TINT; 2],
+        );
+        let stacks = projection(&inv, true).unwrap();
+        let face_control = stacks[FACE_MODE].as_deref().and_then(decode_stack).unwrap();
+        assert_eq!(
+            filters::item_id(&face_control),
+            Some("minecraft:item_frame")
+        );
+    }
+
+    #[test]
+    fn sleeping_preview_slot_is_not_an_inventory_or_result_route() {
+        let inv = table(workpiece(Compound::new()), [0x00ff_0000, NO_TINT]);
+        let context = Target {
+            pos: Pos { x: 0, y: 0, z: 0 },
+            incarnation: 1,
+        }
+        .encode();
+        let synthetic = control_stack(PREVIEW, "preview").unwrap();
+
+        let policy = access(&inv)[FACE_MODE];
+        assert!(!policy.take && !policy.insert);
+        assert!(!PHYSICAL_SLOTS.contains(&FACE_MODE));
+        assert_ne!(FACE_MODE, RESULT);
+        assert_eq!(accepts(&context, FACE_MODE as u8, &synthetic), Some(false));
+        assert_eq!(routes(&context, &synthetic).unwrap() & (1 << FACE_MODE), 0);
     }
 }

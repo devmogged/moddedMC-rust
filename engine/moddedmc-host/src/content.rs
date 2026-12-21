@@ -13746,12 +13746,17 @@ unsafe extern "C" fn fluid_id(raw: WorldRef, pos: Pos, out: Sink) -> bool {
         return false;
     };
     let pos = block_pos(pos);
-    if world.get_block_state_id_if_loaded(&pos).is_none() {
+    let Some(state_id) = world.get_block_state_id_if_loaded(&pos) else {
         return false;
+    };
+    if state_id == BlockStateId::AIR {
+        // SAFETY: the id is live until the synchronous sink returns.
+        unsafe { (out.put)(out.ctx, 0, Str::new(b"minecraft:empty")) };
+        return true;
     }
     // Pumpkin reports fluid families by their flowing member; vanilla's type is the source one
     // for source states, waterlogged blocks included.
-    let (fluid, state) = world.get_fluid_and_fluid_state(&pos);
+    let (fluid, state) = Fluid::fluid_state_of(state_id);
     let id = if fluid.matches_type(&Fluid::WATER) {
         if state.is_source {
             "minecraft:water"

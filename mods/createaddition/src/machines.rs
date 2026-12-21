@@ -1049,11 +1049,6 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 }
             })
             .collect();
-        let model = if motor {
-            "createaddition:block/electric_motor/block"
-        } else {
-            "createaddition:block/alternator/block"
-        };
         let item_model = if motor {
             "createaddition:item/electric_motor"
         } else {
@@ -1068,9 +1063,12 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                     Kind::Motor { facing, .. } | Kind::Alternator { facing } => *facing,
                     _ => unreachable!(),
                 };
-                let (x, y) =
-                    [(270, 90), (90, 90), (0, 180), (0, 0), (0, 90), (0, 270)][usize::from(facing)];
-                State {
+                // Powered is a native simulation flag; both values use the original facing selector.
+                let released = properties
+                    .split_once(',')
+                    .map_or(properties.as_str(), |(face, _)| face);
+                let (model, x, y) = crate::release_models::pose(id, released)?;
+                Some(State {
                     properties,
                     physical: "minecraft:gold_block",
                     model,
@@ -1079,9 +1077,10 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                     y,
                     orientation: orientation(facing),
                     shape,
-                }
+                })
             })
-            .collect();
+            .collect::<Option<_>>()
+            .ok_or(RegistrationError::InvalidDefinition)?;
         content.add_block(
             registry,
             &Block {
