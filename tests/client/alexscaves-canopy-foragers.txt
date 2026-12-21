@@ -1,0 +1,38 @@
+# Natural approach and visible forage cues in stock Java. The released logical
+# creatures are still represented by native carriers; no artwork assertions.
+seed 12345
+area -16 145 -16 111 165 31
+properties gamemode=spectator
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add -16 -16 111 31
+cmd fill -12 149 -10 30 149 12 minecraft:smooth_stone
+cmd fill -12 150 -10 30 162 12 minecraft:air
+cmd fill 64 149 0 104 149 30 minecraft:smooth_stone
+cmd fill 64 150 0 104 162 30 minecraft:air
+cmd setblock 7 154 0 minecraft:oak_leaves[persistent=true]
+cmd setblock 90 159 18 minecraft:azalea_leaves[persistent=true]
+cmd setblock 2 150 5 minecraft:oak_leaves[persistent=true]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[3.5,153,4.5],"yaw":-124,"pitch":-5}
+client wait_chunks
+cmd summon alexscaves:relicheirus 1.5 150 0.5 {Tags:["stock_relic_canopy"],PersistenceRequired:1b}
+tick 240
+cmd execute if block 7 154 0 minecraft:oak_leaves[persistent=true] if block 2 150 5 minecraft:oak_leaves[persistent=true] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_leaves"}},x=-12,y=149,z=-10,dx=42,dy=18,dz=22]
+expect ^Test passed$
+client assert_sound {"id":"minecraft:block.grass.break","since_tick":0}
+client camera {"pos":[87.5,156,23.5],"yaw":-161,"pitch":-5}
+client wait_chunks
+cmd summon alexscaves:atlatitan 71.5 150 18.5 {Tags:["stock_atl_canopy"],PersistenceRequired:1b}
+tick 240
+cmd execute if block 90 159 18 minecraft:azalea_leaves[persistent=true] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:azalea_leaves"}},x=64,y=149,z=0,dx=40,dy=18,dz=30]
+expect ^Test passed$
+client assert_sound {"id":"minecraft:block.azalea_leaves.break","since_tick":0}
+client assert_no_render_errors
+client disconnect
+stop
