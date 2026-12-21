@@ -1,0 +1,85 @@
+# Paid linked paired Hopper with primary carts and an inert alias. -Seed 521 -ViewDistance 3 -SimulationDistance 3
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024 1055 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028 if loaded 1044 100 1028
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1024 99 1024 1055 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1055 104 1039 minecraft:air
+cmd setblock 1044 100 1028 sophisticatedstorage:iron_barrel[facing=north]
+botstart porter
+await 25 \[bot\] joined as porter
+cmd gamemode survival porter
+cmd tp porter 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity porter hotbar.5 with sophisticatedstorage:iron_chest 2
+bot hotbar 5
+bot place 1028 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1028 sophisticatedstorage:iron_chest[type=single]
+bot place 1027 99 1028 up
+await-cmd 12 ^Test passed$ && execute if block 1028 100 1028 sophisticatedstorage:iron_chest[type=right] if block 1027 100 1028 sophisticatedstorage:iron_chest[type=left] unless data entity porter Inventory[{id:"sophisticatedstorage:iron_chest"}]
+cmd item replace entity porter hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={LinkedCart:521,"sophisticatedstorage:filter_settings":{pull_directions:[5b],push_directions:[4b],input_filter:{is_allow_list:1b,filter_items:{"0":{id:"minecraft:gold_ingot",count:1}}},output_filter:{is_allow_list:1b,filter_items:{"0":{id:"minecraft:emerald",count:1}}}}}]
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{LinkedCart:521}}}] unless data entity porter Inventory[{id:"sophisticatedstorage:advanced_hopper_upgrade"}]
+cmd item replace entity porter hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={LinkedCart:522}]
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 1027 100 1028 {"sophisticatedstorage:paired_bank_side":{Group:1L,Member:1L}} unless data block 1028 100 1028 UpgradeItems[0]
+cmd tp porter 1044.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1044\.5.*1025\.5
+bot use 1044 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1044 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data entity porter Inventory[{id:"sophisticatedcore:ender_linker"}]
+# The remote vanilla hopper pays the canonical bank, not either physical shell.
+cmd setblock 1044 101 1028 minecraft:hopper[facing=down]
+cmd item replace block 1044 101 1028 container.0 with minecraft:emerald[minecraft:custom_data={LinkedCart:523}] 7
+await-cmd 14 ^Test passed$ && execute unless data block 1044 101 1028 Items[0] unless data block 1044 100 1028 Items[0]
+cmd setblock 1044 101 1028 minecraft:air
+# A real blocking block at the outer west face beats the colocated receiver.
+cmd setblock 1026 100 1028 minecraft:dropper[facing=west]
+cmd data merge block 1026 100 1028 {Items:[{Slot:0b,id:"minecraft:stone",count:64},{Slot:1b,id:"minecraft:stone",count:64},{Slot:2b,id:"minecraft:stone",count:64},{Slot:3b,id:"minecraft:stone",count:64},{Slot:4b,id:"minecraft:stone",count:64},{Slot:5b,id:"minecraft:stone",count:64},{Slot:6b,id:"minecraft:stone",count:64},{Slot:7b,id:"minecraft:stone",count:64},{Slot:8b,id:"minecraft:stone",count:64}]}
+cmd summon minecraft:chest_minecart 1029.5 100.0625 1028.5 {Tags:["linked_primary_source"],NoGravity:1b,Items:[{Slot:0b,id:"minecraft:gold_ingot",count:6,components:{"minecraft:custom_data":{LinkedCart:524}}}]}
+cmd summon minecraft:hopper_minecart 1026.5 100.0625 1028.5 {Tags:["linked_primary_receiver"],NoGravity:1b,Enabled:0b,Items:[{Slot:0b,id:"minecraft:emerald",count:61,components:{"minecraft:custom_data":{LinkedCart:523}}},{Slot:1b,id:"minecraft:stone",count:64},{Slot:2b,id:"minecraft:stone",count:64},{Slot:3b,id:"minecraft:stone",count:64},{Slot:4b,id:"minecraft:stone",count:64}]}
+cmd summon minecraft:chest_minecart 1045.5 100.0625 1028.5 {Tags:["linked_alias_source"],NoGravity:1b,Items:[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedCart:525}}}]}
+cmd summon minecraft:chest_minecart 1043.5 100.0625 1028.5 {Tags:["linked_alias_receiver"],NoGravity:1b}
+wait 3
+await-cmd 18 \bLINKED_CART_BLOCKED$ && execute positioned 1026.5 100 1028.5 if entity @e[tag=linked_primary_receiver,distance=..1] if data entity @e[tag=linked_primary_receiver,limit=1] Items[{Slot:0b,id:"minecraft:emerald",count:61,components:{"minecraft:custom_data":{LinkedCart:523}}}] if data block 1026 100 1028 Items[{Slot:8b,id:"minecraft:stone",count:64}] if data entity @e[tag=linked_alias_source,limit=1] Items[{id:"minecraft:gold_ingot",count:5}] unless data entity @e[tag=linked_alias_receiver,limit=1] Items[0] run say LINKED_CART_BLOCKED
+# The east primary (not the alias east) pulled real paid gold even while the west block was present.
+await-cmd 25 \bLINKED_CART_PULL$ && execute unless data entity @e[tag=linked_primary_source,limit=1] Items[0] if data entity @e[tag=linked_alias_source,limit=1] Items[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedCart:525}}}] if data entity @e[tag=linked_primary_receiver,limit=1] Items[{Slot:0b,id:"minecraft:emerald",count:61,components:{"minecraft:custom_data":{LinkedCart:523}}}] if data block 1026 100 1028 Items[{Slot:8b,id:"minecraft:stone",count:64}] unless data block 1027 100 1028 Items[0] unless data block 1028 100 1028 Items[0] run say LINKED_CART_PULL
+cmd setblock 1026 100 1028 minecraft:air
+# The receiver has room for exactly three. A full destination cannot pay another.
+await-cmd 25 \bLINKED_CART_PUSH$ && execute if data entity @e[tag=linked_primary_receiver,limit=1] Items[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{LinkedCart:523}}}] if data entity @e[tag=linked_primary_receiver,limit=1] Items[{Slot:4b,id:"minecraft:stone",count:64}] unless data entity @e[tag=linked_alias_receiver,limit=1] Items[0] run say LINKED_CART_PUSH
+bot hotbar 8
+bot use 1044 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:emerald 4
+await 10 expect inventory ok slot 0 emerald 4
+bot expect inventory-within 10 slot 1 minecraft:gold_ingot 6
+await 10 expect inventory ok slot 1 gold_ingot 6
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-storage
+await-cmd 25 \bLINKED_CART_COLD$ && execute if data entity @e[tag=linked_primary_receiver,limit=1] Items[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{LinkedCart:523}}}] unless data entity @e[tag=linked_primary_source,limit=1] Items[0] if data entity @e[tag=linked_alias_source,limit=1] Items[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedCart:525}}}] unless data entity @e[tag=linked_alias_receiver,limit=1] Items[0] unless data block 1027 100 1028 Items[0] unless data block 1028 100 1028 Items[0] unless data block 1044 100 1028 Items[0] run say LINKED_CART_COLD
+botstart porter
+await 25 \[bot\] joined as porter
+cmd tp porter 1044.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1044\.5.*1025\.5
+bot hotbar 8
+bot use 1044 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:emerald 4
+await 10 expect inventory ok slot 0 emerald 4
+bot expect inventory-within 10 slot 1 minecraft:gold_ingot 6
+await 10 expect inventory ok slot 1 gold_ingot 6
+# Give a different real vehicle room; the already-open remote loses only those four.
+cmd tp @e[tag=linked_primary_receiver,limit=1] 1026.5 100.0625 1033.5
+cmd summon minecraft:chest_minecart 1026.5 100.0625 1028.5 {Tags:["linked_new_receiver"],NoGravity:1b,Items:[{Slot:2b,id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{LinkedCart:526}}}]}
+await-cmd 25 \bLINKED_CART_REMAINDER$ && execute if data entity @e[tag=linked_new_receiver,limit=1] Items[{id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedCart:523}}}] if data entity @e[tag=linked_new_receiver,limit=1] Items[{Slot:2b,id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{LinkedCart:526}}}] if data entity @e[tag=linked_primary_receiver,limit=1] Items[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{LinkedCart:523}}}] unless data entity @e[tag=linked_alias_receiver,limit=1] Items[0] run say LINKED_CART_REMAINDER
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 expect inventory ok slot 0 air 0
+bot inventory-click 1 swap-6
+await-cmd 15 \bLINKED_CART_PAID$ && execute if data entity porter Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:6,components:{"minecraft:custom_data":{LinkedCart:524}}}] unless data entity porter Inventory[{id:"minecraft:emerald"}] if data entity @e[tag=linked_alias_source,limit=1] Items[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedCart:525}}}] run say LINKED_CART_PAID
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop
