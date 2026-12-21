@@ -836,6 +836,8 @@ class ReadRegistrations {
         emitGoal(fields);
         if (!mutableProps.isEmpty()) emitGoal(new StringBuilder(owner).append("\t<mutable-properties>\t-").append(mutableProps));
         if (settings) settingWrites(model, owner, false);
+        boolean catnipSubclass = settings && model.superclass().map(parent ->
+                parent.asInternalName().equals("net/createmod/catnip/config/ConfigBase")).orElse(false);
         for (var method : model.methods()) {
             String name = symbol(method.methodName().stringValue());
             String type = symbol(method.methodType().stringValue());
@@ -845,7 +847,9 @@ class ReadRegistrations {
                     && !method.flags().has(java.lang.reflect.AccessFlag.STATIC)
                     && !method.flags().has(java.lang.reflect.AccessFlag.BRIDGE))
                 emitGoal(new StringBuilder(owner).append("\t<private>\t").append(name).append(type));
-            if (settings && !name.equals("<init>") && !(method.flags().has(java.lang.reflect.AccessFlag.STATIC)
+            boolean catnipMethod = catnipSubclass && (name.equals("i") || name.equals("b")
+                    || (name.equals("getName") && type.equals("()Ljava/lang/String;")));
+            if (settings && !name.equals("<init>") && !catnipMethod && !(method.flags().has(java.lang.reflect.AccessFlag.STATIC)
                     && (type.contains("$Builder;Ljava/lang/String;Ljava/lang/String;")
                     || (stringLists && type.equals("()Ljava/util/List;"))))) continue;
             tableMethod(owner, method, name, type, settings, intArrays, settings || typedTests);

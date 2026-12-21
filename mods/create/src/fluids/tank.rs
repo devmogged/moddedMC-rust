@@ -113,6 +113,18 @@ impl TankInventory {
         self.height
     }
 
+    pub(super) fn max_height(&self) -> u16 {
+        self.max_height
+    }
+
+    pub(super) fn capacity_per_block(&self) -> u32 {
+        self.millibuckets_per_block
+    }
+
+    pub(super) fn block_count(&self) -> u32 {
+        u32::from(self.width).pow(2) * u32::from(self.height)
+    }
+
     pub fn window(&self) -> bool {
         self.window
     }
@@ -123,10 +135,7 @@ impl TankInventory {
 
     pub fn capacity(&self) -> u32 {
         // Validated by new() and resize().
-        u32::from(self.width)
-            * u32::from(self.width)
-            * u32::from(self.height)
-            * self.millibuckets_per_block
+        self.block_count() * self.millibuckets_per_block
     }
 
     pub(super) fn fill_stored(&mut self, offered: &FluidStack, simulate: bool) -> u32 {
@@ -207,11 +216,16 @@ impl TankInventory {
         } = SavedFields::read(data).ok_or(TankShapeError::InvalidDimensions)?;
         let width = u8::try_from(width).map_err(|_| TankShapeError::InvalidDimensions)?;
         let height = u16::try_from(height).map_err(|_| TankShapeError::InvalidDimensions)?;
-        let capacity = capacity_for(width, height, self.max_height, self.millibuckets_per_block)?;
+        // The configured height governs new formation. The release deserializes
+        // an existing controller's dimensions and its saved fluid independently.
+        let is_create = self.addon.is_none();
+        let old_height_limit = if is_create { u16::MAX } else { self.max_height };
+        let capacity = capacity_for(width, height, old_height_limit, self.millibuckets_per_block)?;
         let content = data
             .get("TankContent")
             .ok_or(TankShapeError::InvalidDimensions)?;
-        let mut fluid = Self::fluid_from_content(content, capacity)?;
+        let buffer_limit = if is_create { i32::MAX as u32 } else { capacity };
+        let mut fluid = Self::fluid_from_content(content, buffer_limit)?;
         if self.creative
             && let Some(fluid) = &mut fluid
         {
@@ -344,5 +358,33 @@ impl FluidHandler for TankInventory {
         let mut requested = self.fluid.as_ref()?.clone();
         requested.amount = amount;
         self.drain(&requested, simulate)
+    }
+}
+
+#[cfg(test)]
+mod settings_tests {
+    use super::*;
+
+    #[test]
+    fn lowering_formation_limits_does_not_erase_a_saved_tank_or_its_water() {
+        let mut original = TankInventory::new(8_000, 32).unwrap();
+        original.resize(1, 3).unwrap();
+        let water = FluidStack {
+            id: "minecraft:water".into(),
+            amount: 10_000,
+            components: None,
+        };
+        assert_eq!(original.fill_stored(&water, false), 10_000);
+        let nbt = original.write_controller_nbt();
+        let mut smaller = TankInventory::new(2_000, 2).unwrap();
+        smaller.read_controller_nbt(&nbt).unwrap();
+        assert_eq!(
+            (smaller.height(), smaller.capacity(), smaller.amount()),
+            (3, 6_000, 10_000)
+        );
+        assert_eq!(smaller.fill_stored(&water, false), 0);
+        assert_eq!(smaller.drain_any(5_000, false).unwrap().amount, 5_000);
+        assert_eq!(smaller.amount(), 5_000);
+        assert_eq!(smaller.resize(1, 3), Err(TankShapeError::InvalidDimensions));
     }
 }

@@ -276,6 +276,7 @@ dependencies = [
  "moddedmc-processing-ingredients",
  "moddedmc-processing-results",
  "moddedmc-recipe-conditions",
+ "moddedmc-startup-settings",
  "rustc-hash",
  "serde",
  "serde_json",

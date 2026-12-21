@@ -17,8 +17,9 @@ pub(crate) const CREATIVE_ID: &str = "create:creative_fluid_tank";
 pub(crate) fn is_tank_id(id: &str) -> bool {
     matches!(id, ID | CREATIVE_ID) || super::addon_tanks::multiblocks().contains_key(id)
 }
-pub(super) const CAPACITY_PER_BLOCK: u32 = 8_000;
-pub(super) const MAX_HEIGHT: u16 = 32;
+// Foreign declared families do not borrow Create's [fluids] options.
+const ADDON_CAPACITY_PER_BLOCK: u32 = 8_000;
+const ADDON_MAX_HEIGHT: u16 = 32;
 const BUCKET: u32 = 1_000;
 /// `SoundType.COPPER` from `SharedProperties.copperMetal`.
 const PLACE_SOUND: &str = "minecraft:block.copper.place";
@@ -123,20 +124,24 @@ fn register_tank(
 type TankTag = HashMap<String, Value>;
 
 pub(super) fn new_tank(creative: bool) -> Option<TankInventory> {
+    let (millibuckets, height) = crate::server_settings::fluid_tank();
     Some(
-        TankInventory::new(CAPACITY_PER_BLOCK, MAX_HEIGHT)
+        TankInventory::new(millibuckets, height)
             .ok()?
             .creative(creative),
     )
 }
 
 pub(super) fn new_family(id: &str) -> Option<TankInventory> {
-    let tank = new_tank(id == CREATIVE_ID)?;
     if matches!(id, ID | CREATIVE_ID) {
-        return Some(tank);
+        return new_tank(id == CREATIVE_ID);
     }
     let (name, &filter) = super::addon_tanks::multiblocks().get_key_value(id)?;
-    Some(tank.addon(name, filter))
+    Some(
+        TankInventory::new(ADDON_CAPACITY_PER_BLOCK, ADDON_MAX_HEIGHT)
+            .ok()?
+            .addon(name, filter),
+    )
 }
 
 pub(super) fn from_tag(data: &TankTag) -> Option<TankInventory> {
@@ -497,7 +502,7 @@ pub fn use_item_on(
             }
             false
         } else if let Some((fluid, _)) =
-            super::item_fluid::drain(&item, tank.capacity() - tank.amount())
+            super::item_fluid::drain(&item, tank.capacity().saturating_sub(tank.amount()))
             && tank.fill(&fluid, true) == fluid.amount
         {
             tank.fill(&fluid, false) == fluid.amount
