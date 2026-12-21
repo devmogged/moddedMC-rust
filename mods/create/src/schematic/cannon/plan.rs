@@ -1,4 +1,4 @@
-//! Create 6.0.10's unturned ordinary SchematicPrinter traversal and default requirements.
+//! Create 6.0.10's ordinary SchematicPrinter traversal and default requirements.
 use fastnbt::Value;
 use moddedmc_api::{Pos, content::Content, tags::Tags};
 use serde::{Deserialize, Serialize};
@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::super::{
     KEY, SCHEMATIC,
     template::{PaletteBlock, Template},
+    transform::{Placement, Transform},
 };
 
 use super::placement;
@@ -41,7 +42,7 @@ pub(super) struct Shot {
 
 pub(super) struct Plan {
     pub name: String,
-    pub anchor: Pos,
+    placement: Placement,
     pub template: Template,
 }
 
@@ -71,43 +72,36 @@ impl Plan {
             return None;
         };
         let bytes: Vec<u8> = raw.iter().copied().map(i8::cast_unsigned).collect();
+        let template = Template::read(&bytes)?;
+        let anchor = Pos {
+            x: *x,
+            y: *y,
+            z: *z,
+        };
+        let transform = Transform::read(schematic)?;
+        if !transform.supported() {
+            return None;
+        }
+        let placement = Placement::new(anchor, transform, template.size)?;
         Some(Self {
             name: name.clone(),
-            anchor: Pos {
-                x: *x,
-                y: *y,
-                z: *z,
-            },
-            template: Template::read(&bytes)?,
+            placement,
+            template,
         })
     }
 
     pub(super) fn near(&self, cannon: Pos) -> bool {
-        within(cannon, self.anchor, MAX_ANCHOR_DISTANCE)
+        within(cannon, self.placement.anchor, MAX_ANCHOR_DISTANCE)
     }
 
     pub(super) fn size(&self) -> usize {
-        self.template.size.into_iter().map(|n| n as usize).product()
+        self.placement.len()
     }
 
-    // X advances first, then Z, then Y. Cells absent from the captured palette
-    // are real air inside the footprint, not a missing or unloaded world cell.
+    // Cells absent from the captured palette are real air inside the footprint,
+    // not a missing or unloaded world cell.
     pub(super) fn cell(&self, index: usize) -> Option<(Pos, Option<&PaletteBlock>)> {
-        if index >= self.size() {
-            return None;
-        }
-        let x = self.template.size[0] as usize;
-        let z = self.template.size[2] as usize;
-        let at = [
-            (index % x) as i32,
-            (index / (x * z)) as i32,
-            ((index / x) % z) as i32,
-        ];
-        let position = Pos {
-            x: self.anchor.x.checked_add(at[0])?,
-            y: self.anchor.y.checked_add(at[1])?,
-            z: self.anchor.z.checked_add(at[2])?,
-        };
+        let (position, at) = self.placement.cell(index)?;
         let block = self
             .template
             .cells
@@ -118,9 +112,7 @@ impl Plan {
     }
 
     pub(super) fn index(&self, at: [i32; 3]) -> Option<usize> {
-        let [x, y, z] = at.map(usize::try_from);
-        let [width, _, depth] = self.template.size.map(usize::try_from);
-        Some(x.ok()? + width.ok()? * (z.ok()? + depth.ok()? * y.ok()?))
+        self.placement.index(at)
     }
 
     pub(super) fn has_finishing_blocks(&self, tags: Tags) -> bool {
@@ -141,15 +133,15 @@ impl Plan {
         if block.is_some_and(|cell| is_deferred(cell, tags)) != finishing {
             return None;
         }
-        Self::shot_at(content, at, block)
+        self.shot_at(content, at, block)
     }
 
     pub(super) fn shot(&self, content: Content, index: usize) -> Option<Shot> {
         let (at, block) = self.cell(index)?;
-        Self::shot_at(content, at, block)
+        self.shot_at(content, at, block)
     }
 
-    fn shot_at(content: Content, at: Pos, block: Option<&PaletteBlock>) -> Option<Shot> {
+    fn shot_at(&self, content: Content, at: Pos, block: Option<&PaletteBlock>) -> Option<Shot> {
         let air = block.is_none_or(|b| b.id == "minecraft:air");
         let (state, item) = if air {
             (content.state("minecraft:air")?, None)
@@ -168,6 +160,7 @@ impl Plan {
                     .join(",");
                 content.state(&format!("{}[{properties}]", placed.id))?
             };
+            let state = self.placement.transform.state(state)?;
             let mapped;
             let actual_item = if let Some(item) = placement::item_alias(&block.id) {
                 item
@@ -319,11 +312,16 @@ mod tests {
     fn traversal_distinguishes_template_air_from_read_refusal_and_uses_x_then_z_then_y() {
         let plan = Plan {
             name: "Workshop".into(),
-            anchor: Pos {
-                x: 10,
-                y: 20,
-                z: 32,
-            },
+            placement: Placement::new(
+                Pos {
+                    x: 10,
+                    y: 20,
+                    z: 32,
+                },
+                Transform::IDENTITY,
+                [2, 2, 2],
+            )
+            .unwrap(),
             template: Template {
                 size: [2, 2, 2],
                 palette: vec![block("minecraft:oak_planks", &[])],
@@ -348,11 +346,11 @@ mod tests {
         assert!(plan.cell(8).is_none());
         assert!(plan.near(Pos {
             x: 265,
-            ..plan.anchor
+            ..plan.placement.anchor
         }));
         assert!(!plan.near(Pos {
             x: 266,
-            ..plan.anchor
+            ..plan.placement.anchor
         }));
     }
 

@@ -1,4 +1,4 @@
-//! Material-fed printing from the unturned ordinary Survival Schematic.
+//! Material-fed printing from an ordinary deployed Survival Schematic.
 mod checklist;
 mod execution;
 mod menu;

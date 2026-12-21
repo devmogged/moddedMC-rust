@@ -637,6 +637,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] A Schematic Table uploads the chosen local structure file and turns one blank Schematic into that named blueprint.
 - [ ] Schematic capture preserves the release's eligible block-entity data, Super Glue and entities where applicable.
 - [ ] A deployed Schematic can be moved, rotated, mirrored and previewed with the released client tools.
+- [x] Sneak-use on a captured Schematic edits its signed anchor, rotation and mirror. The Schematicannon and checklist use that saved placement.
+  The [Java Survival workshop](../tests/client/create-schematic-placement-edit.txt) saves the real form on Confirm and on close, pays an axis-turned beam and a mirrored stair, and retrieves the checklist and one blank after restarting. The [native paid print](../tests/scenarios/create-schematic-placement-edit.txt) leaves the gap and matching block alone and does not spend the marked spare materials.
 - [ ] A paid Schematicannon rebuilds a deployed Schematic from adjacent inventories, pausing at a missing requirement and using its configured shots per Gunpowder.
 - [x] An ordinary unturned Schematicannon print uses the configured shots per Gunpowder, pauses before the missing next block, and resumes when the touching inventory is restocked.
   In the [stock Survival print](../tests/client/create-schematicannon-survival.txt), two shots per Gunpowder pause first on missing Andesite and later on empty fuel; the print resumes after a cold reconnect without charging for the first block again.

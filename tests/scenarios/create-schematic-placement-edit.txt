@@ -1,0 +1,75 @@
+# A captured rectangular template already contains the Schematic Edit form's signed placement.
+# The regular client case authors all five fields; this native case qualifies the physical print.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 414.5 101 430.5
+await-cmd 20 ^Test passed$ && execute if loaded 406 100 427 if loaded 426 104 442
+cmd fill 406 100 427 426 105 443 minecraft:air
+cmd fill 406 99 427 426 99 443 minecraft:smooth_stone
+cmd setblock 418 100 433 minecraft:oak_planks
+cmd setblock 419 100 434 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]
+cmd setblock 421 100 434 minecraft:spruce_log[axis=x]
+cmd setblock 412 100 438 minecraft:oak_planks
+cmd setblock 412 100 437 minecraft:glass
+cmd setblock 409 100 441 create:schematicannon
+cmd setblock 408 100 441 minecraft:barrel[facing=north,open=false]
+cmd setblock 423 100 435 minecraft:barrel[facing=north,open=false]
+cmd item replace block 408 100 441 container.0 with minecraft:gunpowder[minecraft:custom_data={WorkshopFuel:18}] 2
+cmd item replace block 408 100 441 container.1 with minecraft:oak_planks[minecraft:custom_data={WorkshopSpare:71}] 3
+cmd item replace block 408 100 441 container.2 with minecraft:spruce_log[minecraft:custom_data={WorkshopWood:32}] 2
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schematic_and_quill
+cmd tp tester 418.5 100 430.5 0 20
+await 8 \[bot\] teleported to .*418\.5.*430\.5
+bot use 418 100 433 north
+await 8 First position set\.
+cmd tp tester 421.5 100 437.5 180 20
+await 8 \[bot\] teleported to .*421\.5.*437\.5
+bot look-at 421.5 100.5 434.96
+wait 0.3
+bot use 421 100 434 south
+await 8 Second position set\.
+bot use 421 100 434 south
+await 8 Save and Upload Immediately
+bot click-label Save and Upload Immediately
+await 8 Saved as My Schematic
+cmd data modify block 423 100 435 Items append from entity tester Inventory[{Slot:0b}]
+cmd item replace entity tester hotbar.0 with air
+cmd data modify block 423 100 435 Items[{Slot:0b}].components."minecraft:custom_data"."create:schematic".Anchor set value [412,100,438]
+cmd data modify block 423 100 435 Items[{Slot:0b}].components."minecraft:custom_data"."create:schematic".Rotation set value 1b
+cmd data modify block 423 100 435 Items[{Slot:0b}].components."minecraft:custom_data"."create:schematic".Mirror set value 2b
+cmd data modify block 423 100 435 Items[{Slot:0b}].components."minecraft:custom_data"."create:schematic".Deployed set value 1b
+cmd tp tester 423.5 100 432.5 0 20
+await 8 \[bot\] teleported to .*423\.5.*432\.5
+bot use 423 100 435 north
+bot expect inventory-within 6 menu 63
+bot inventory-click 0 left
+bot inventory-click 54 left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Anchor:[412,100,438],Rotation:1b,Mirror:2b,Deployed:1b}}}}]
+cmd tp tester 409.5 100 438.5 0 20
+await 8 \[bot\] teleported to .*409\.5.*438\.5
+bot use 409 100 441 north
+await 8 Load Held Schematic
+bot click-label Load Held Schematic
+await 8 \[bot\] dialog button: Play ->
+bot click-label Play
+await-cmd 20 ^Test passed$ && execute if block 411 100 435 minecraft:spruce_log[axis=z] if block 411 100 437 minecraft:air if data block 408 100 441 Items[{Slot:2b,id:"minecraft:spruce_log",count:1,components:{"minecraft:custom_data":{WorkshopWood:32}}}] if data block 408 100 441 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{WorkshopFuel:18}}}]
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if block 411 100 435 minecraft:spruce_log[axis=z] if block 411 100 437 minecraft:air if block 412 100 437 minecraft:glass
+cmd item replace block 408 100 441 container.3 with minecraft:oak_stairs[minecraft:custom_data={WorkshopStair:72}] 2
+await-cmd 20 ^Test passed$ && execute if block 411 100 437 minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] if block 412 100 437 minecraft:glass if block 412 100 438 minecraft:oak_planks if block 419 100 434 minecraft:oak_stairs[facing=east] if data block 408 100 441 Items[{Slot:1b,id:"minecraft:oak_planks",count:3,components:{"minecraft:custom_data":{WorkshopSpare:71}}}] if data block 408 100 441 Items[{Slot:2b,id:"minecraft:spruce_log",count:1}] if data block 408 100 441 Items[{Slot:3b,id:"minecraft:oak_stairs",count:1,components:{"minecraft:custom_data":{WorkshopStair:72}}}] if data block 409 100 441 Schematicannon{Finished:1b,EmptySchematics:1}
+bot use 409 100 441 north
+await 8 Take Empty Schematic
+bot click-label Take Empty Schematic
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{id:"create:empty_schematic",count:1}] unless data entity tester Inventory[{id:"create:schematic"}] if data block 409 100 441 Schematicannon{EmptySchematics:0}
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
