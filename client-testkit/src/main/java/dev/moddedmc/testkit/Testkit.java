@@ -568,6 +568,10 @@ public final class Testkit implements FabricClientGameTest {
                 var entry = advancements.get(Identifier.parse(Wire.string(a, "advancement")));
                 var progress = entry == null ? null : advancements.progress().get(entry);
                 info.addProperty("advancement_done", progress != null && progress.isDone());
+                if (entry != null) entry.value().display().ifPresent(display -> {
+                    info.addProperty("advancement_title", display.title().getString());
+                    info.addProperty("advancement_description", display.description().getString());
+                });
             }
             if (screen instanceof AbstractContainerScreen<?> container) {
                 var menu = container.getMenu();

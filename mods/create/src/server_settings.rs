@@ -76,11 +76,43 @@ fn table() -> &'static toml::Table {
     &CONFIG
 }
 
+fn fluid_config() -> &'static crate::release_settings::StartupSettings {
+    use crate::release_settings::StartupSettings;
+    static CONFIG: LazyLock<StartupSettings> = LazyLock::new(|| StartupSettings::read(table()));
+    &CONFIG
+}
+
+pub(crate) fn mechanical_pump_range() -> u32 {
+    fluid_config().mechanical_pump_range
+}
+
+pub(crate) struct HoseSearch {
+    pub(crate) radius_squared: u64,
+    pub(crate) diameter: u32,
+    pub(crate) bottomless_threshold: Option<usize>,
+    pub(crate) validation_ticks: u32,
+}
+
+pub(crate) fn hose_search() -> &'static HoseSearch {
+    static SETTINGS: LazyLock<HoseSearch> = LazyLock::new(|| hose_limits(fluid_config()));
+    &SETTINGS
+}
+
+fn hose_limits(config: &crate::release_settings::StartupSettings) -> HoseSearch {
+    let radius = config.hose_pulley_range;
+    let threshold = config.hose_pulley_block_threshold;
+    HoseSearch {
+        radius_squared: u64::from(radius).pow(2),
+        diameter: 2 * radius,
+        bottomless_threshold: usize::try_from(threshold).ok(),
+        validation_ticks: 160.max(threshold.max(0) as u32 / 1024 + 1),
+    }
+}
+
 /// The two exact upstream [fluids] settings. Limit only shapes whose native
 /// signed NBT capacity cannot represent the configured Java values.
 pub(crate) fn fluid_tank() -> (u32, u16) {
-    static SETTINGS: LazyLock<(u32, u16)> =
-        LazyLock::new(|| tank_limits(crate::release_settings::StartupSettings::read(table())));
+    static SETTINGS: LazyLock<(u32, u16)> = LazyLock::new(|| tank_limits(*fluid_config()));
     *SETTINGS
 }
 
@@ -167,5 +199,30 @@ mod stress_tests {
         assert_eq!(read("impact", "creative_motor"), None);
         assert_eq!(read("impact", "clutch"), None);
         assert_eq!(read("capacity", "missing"), None);
+    }
+}
+
+#[cfg(test)]
+mod hose_settings_tests {
+    use super::hose_limits;
+    use crate::release_settings::StartupSettings;
+
+    #[test]
+    fn negative_threshold_keeps_hose_search_finite_and_large_range_does_not_wrap() {
+        let raw = "[fluids]\nhosePulleyRange = 100000\nhosePulleyBlockThreshold = -1"
+            .parse()
+            .unwrap();
+        let finite = hose_limits(&StartupSettings::read(&raw));
+        assert_eq!(finite.bottomless_threshold, None);
+        assert_eq!(finite.validation_ticks, 160);
+        assert_eq!(finite.radius_squared, 10_000_000_000);
+        assert_eq!(finite.diameter, 200_000);
+
+        let raw = "[fluids]\nhosePulleyBlockThreshold = 200000"
+            .parse()
+            .unwrap();
+        let configured = hose_limits(&StartupSettings::read(&raw));
+        assert_eq!(configured.bottomless_threshold, Some(200_000));
+        assert_eq!(configured.validation_ticks, 196);
     }
 }

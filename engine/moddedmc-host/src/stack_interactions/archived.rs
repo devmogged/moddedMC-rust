@@ -58,7 +58,7 @@ unsafe extern "C" fn stage_pair(
 ) -> i32 {
     // SAFETY: both ordered IDs and the registrar are borrowed for this call.
     let (staging, cursor, slot) = unsafe { (native::staging(reg), cursor.str(), slot.str()) };
-    if cursor == slot || !staging.content_items.iter().any(|i| i.id == slot) {
+    if cursor == slot || !crate::content::staged_owns_item(staging, slot) {
         return code::INVALID_DEFINITION;
     }
     add(staging, cursor, Some(slot), key, callback)
@@ -75,7 +75,7 @@ fn add(
         return code::INVALID_DEFINITION;
     };
     if !staging.saved_keys.iter().any(|(k, _)| *k == key)
-        || !staging.content_items.iter().any(|i| i.id == item)
+        || !crate::content::staged_owns_item(staging, item)
     {
         return code::INVALID_DEFINITION;
     }

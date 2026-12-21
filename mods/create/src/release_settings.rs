@@ -22,11 +22,32 @@ pub(crate) const FLUID_TANK_MAX_HEIGHT: StartupScalar<i32> = StartupScalar {
     default: 32,
     bounds: Some((1, 2147483647)),
 };
+pub(crate) const HOSE_PULLEY_BLOCK_THRESHOLD: StartupScalar<i32> = StartupScalar {
+    section: &["fluids"],
+    key: "hosePulleyBlockThreshold",
+    default: 10000,
+    bounds: Some((-1, 2147483647)),
+};
+pub(crate) const HOSE_PULLEY_RANGE: StartupScalar<i32> = StartupScalar {
+    section: &["fluids"],
+    key: "hosePulleyRange",
+    default: 128,
+    bounds: Some((1, 2147483647)),
+};
+pub(crate) const MECHANICAL_PUMP_RANGE: StartupScalar<i32> = StartupScalar {
+    section: &["fluids"],
+    key: "mechanicalPumpRange",
+    default: 16,
+    bounds: Some((1, 2147483647)),
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct StartupSettings {
     pub(crate) fluid_tank_capacity: i32,
     pub(crate) fluid_tank_max_height: i32,
+    pub(crate) mechanical_pump_range: u32,
+    pub(crate) hose_pulley_range: u32,
+    pub(crate) hose_pulley_block_threshold: i32,
 }
 
 #[rustfmt::skip]
@@ -34,12 +55,18 @@ impl StartupSettings {
     pub(crate) const DEFAULT: Self = Self {
         fluid_tank_capacity: FLUID_TANK_CAPACITY.default,
         fluid_tank_max_height: FLUID_TANK_MAX_HEIGHT.default,
+        mechanical_pump_range: MECHANICAL_PUMP_RANGE.default as u32,
+        hose_pulley_range: HOSE_PULLEY_RANGE.default as u32,
+        hose_pulley_block_threshold: HOSE_PULLEY_BLOCK_THRESHOLD.default,
     };
 
     pub(crate) fn read(root: &toml::Table) -> Self {
         Self {
             fluid_tank_capacity: FLUID_TANK_CAPACITY.or_default(root),
             fluid_tank_max_height: FLUID_TANK_MAX_HEIGHT.or_default(root),
+            mechanical_pump_range: MECHANICAL_PUMP_RANGE.or_default(root) as u32,
+            hose_pulley_range: HOSE_PULLEY_RANGE.or_default(root) as u32,
+            hose_pulley_block_threshold: HOSE_PULLEY_BLOCK_THRESHOLD.or_default(root),
         }
     }
 }
