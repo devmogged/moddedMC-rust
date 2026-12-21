@@ -6,14 +6,18 @@ gamerules deterministic
 config-file ../fixtures/alexscaves-map-search/bounded.toml alexscaves-general.toml
 start
 cmd difficulty peaceful
-cmd fill 7034 -21 -2290 7038 -21 -2285 minecraft:stone
-cmd fill 7034 -20 -2290 7038 -16 -2285 minecraft:air
-cmd setblock 7037 -18 -2286 minecraft:light[level=15]
+cmd forceload add 7024 -2304 7055 -2273
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[7036.5,-20,-2288.5],"yaw":0,"pitch":0}
+cmd tp TestClient 7036.5 -21 -2288.5
+client-step 24 wait_ticks {"ticks":24}
 client wait_chunks
-cmd execute if biome 7036 -20 -2288 alexscaves:magnetic_caves
+cmd fill 7034 -22 -2290 7038 -22 -2285 minecraft:stone
+cmd fill 7034 -21 -2290 7038 -16 -2285 minecraft:air
+cmd setblock 7037 -18 -2286 minecraft:light[level=15]
+cmd tp TestClient 7036.5 -21 -2288.5 0 0
+client-step 15 wait_ticks {"ticks":15}
+cmd execute positioned 7036.5 -21 -2288.5 if entity @a[name=TestClient,distance=..2] at TestClient if biome ~ ~ ~ alexscaves:magnetic_caves
 expect ^Test passed
 cmd item replace entity TestClient hotbar.0 with alexscaves:cave_map[minecraft:custom_data={BiomeTargetResourceKey:"alexscaves:candy_cavity"}]
 client hotbar_select {"slot":0}

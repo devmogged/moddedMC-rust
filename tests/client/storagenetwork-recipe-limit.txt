@@ -1,4 +1,4 @@
-# Optional JEI + MezzConfig + Fabric API, as used by storagenetwork-jei.txt.
+# Exercise the companion's managed recipe selector without requiring an optional JEI installation.
 # One ordered tag: its sixth item cannot be extracted at the configured minimum of five.
 seed 47
 area -8 145 -8 8 158 8
@@ -24,15 +24,12 @@ tick 10
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
-cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass
 client hotbar_select {"slot":8}
 client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
 client look_at {"pos":[0.5,150.5,0.5]}
 client-step 16 use {"ticks":1}
 client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
-client-step 12 screen_key {"key":"key.keyboard.r","slot":81}
-client read_screen {"jei_recipe":"ssn_limit:alternatives"}
-client-step 16 screen_click {"jei_transfer":"ssn_limit:alternatives"}
+client-step 16 screen_click {"managed_recipe":"ssn_limit:alternatives"}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
 client assert_result {"pointer":"/slots/38/count","equals":0}
@@ -41,9 +38,8 @@ cmd execute if data block 3 150 0 Items[{Slot:0b,id:"minecraft:spruce_planks",co
 expect Test passed
 # Fifth choice is used, itself paid from stock; the rejected sixth remains unchanged.
 cmd item replace block 3 150 0 container.1 with minecraft:oak_planks 1
-client-step 12 screen_key {"key":"key.keyboard.r","slot":81}
-client read_screen {"jei_recipe":"ssn_limit:alternatives"}
-client-step 16 screen_click {"jei_transfer":"ssn_limit:alternatives"}
+client-step 16 screen_click {"managed_recipe":"ssn_limit:alternatives"}
+client assert_result {"pointer":"/handled","equals":true}
 client read_screen
 client assert_result {"pointer":"/slots/38/item","equals":"minecraft:oak_planks"}
 client assert_result {"pointer":"/slots/41/item","equals":"minecraft:recovery_compass"}
