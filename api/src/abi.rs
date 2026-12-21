@@ -1206,6 +1206,7 @@ const _: () = {
 /// Observation of a committed ordinary inventory archive gesture, after its locks are gone.
 pub type InventoryArchiveCommittedFn = unsafe extern "C" fn(WorldRef, EntityRef, u64, Str, Str);
 
+/// Adds post-commit observation for owned ordinary-inventory archive gestures.
 #[repr(C)]
 pub struct StackInteractionsV5 {
     pub v4: StackInteractionsV4,
