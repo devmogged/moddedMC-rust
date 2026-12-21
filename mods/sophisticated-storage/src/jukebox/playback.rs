@@ -75,7 +75,11 @@ impl Speaker {
 }
 
 impl Anchor {
-    fn speaker(self, world: World<'_>) -> Option<Speaker> {
+    fn with_speaker<R>(
+        self,
+        world: World<'_>,
+        visit: impl for<'a> FnOnce(World<'a>, Speaker) -> Option<R>,
+    ) -> Option<R> {
         let clicked = Container::load(world, self.view.position)?;
         let source = Speaker::at(&clicked, self);
         if source.position != self.view.position
@@ -85,21 +89,32 @@ impl Anchor {
             return None;
         }
         let Some(bank) = clicked.shared_bank() else {
-            return Some(source);
+            return visit(world, source);
         };
         if bank.is_primary() {
-            return Some(source);
+            return visit(world, source);
         }
-        // Placed Storage currently enrolls endpoints only in the same dimension.
-        // Never redirect a stale or unknown group to an unrelated speaker.
+
+        // A secondary controls the group's registered loaded primary, not a
+        // local block at equal coordinates and never a replacement speaker.
         let (dimension, pos) = bank.primary_address()?;
-        if world.dimension_id() != Some(dimension) {
-            return None;
+        let group = bank.id();
+        let resolve = move |primary_world: World<'_>| {
+            let primary = Container::load(primary_world, pos)?;
+            let real = primary.shared_bank()?;
+            if primary.position != pos || real.id() != group || !real.is_primary() {
+                return None;
+            }
+            visit(primary_world, Speaker::at(&primary, self))
+        };
+        if world.dimension_id() == Some(dimension) {
+            resolve(world)
+        } else {
+            moddedmc_api::content::loaded_worlds::require()
+                .ok()?
+                .with_world(dimension, resolve)
+                .flatten()
         }
-        let primary = Container::load(world, pos)?;
-        let real = primary.shared_bank()?;
-        (primary.position == pos && real.id() == bank.id() && real.is_primary())
-            .then(|| Speaker::at(&primary, self))
     }
 }
 
@@ -334,15 +349,23 @@ pub(super) fn current(world: World<'_>, anchor: Anchor) -> Option<usize> {
     if !ACTIVE.load(Ordering::Relaxed) {
         return None;
     }
-    let source = anchor.speaker(world)?;
-    let live = LIVE.lock().ok()?;
-    let session = live.get(&source.key(world))?;
-    (session.anchor == source).then_some(())?;
-    session.queue.active
+    anchor.with_speaker(world, |world, source| {
+        let live = LIVE.lock().ok()?;
+        let session = live.get(&source.key(world))?;
+        (session.anchor == source).then_some(())?;
+        session.queue.active
+    })
 }
 
 pub(super) fn press(world: World<'_>, anchor: Anchor, state: State, button: usize) -> Option<()> {
-    let anchor = anchor.speaker(world)?;
+    anchor.with_speaker(world, |world, speaker| {
+        press_at(world, speaker, state, button)?;
+        upgrade_menu::refresh_transport(world, speaker.position, speaker.group);
+        Some(())
+    })
+}
+
+fn press_at(world: World<'_>, anchor: Speaker, state: State, button: usize) -> Option<()> {
     (anchor.load(world)? == state).then_some(())?;
     let time = now(world)?;
     let key = anchor.key(world);
