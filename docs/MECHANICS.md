@@ -369,6 +369,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] A Mechanical Arm can insert a playable record into an empty Jukebox, and extract its actual disc when configured as an input.
 - [ ] A Mechanical Arm can use the release's Packager interaction point.
 - [ ] When placing a Mechanical Arm, the player gets the released warning with the number of selected points removed for being outside its configured reach.
+- [ ] A placed Mechanical Arm reports its retained input and output counts when every selected valid point is in range.
 - [x] Sequenced assembly matches the complete starting stack and the Deployer tool, and preserves the declared workpiece components alongside assembly progress.
   [Native survival and restart](../tests/scenarios/assembly-workpieces.txt) · [Stock Java Survival](../tests/client/assembly-workpieces.txt).
 - [x] A sequenced assembly with an empty declared result pool consumes the completed workpiece without emitting a replacement.
