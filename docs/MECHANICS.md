@@ -700,6 +700,12 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The native miner reclaims the machine and two marked Gunpowder, without getting a second Empty Schematic.
 - [ ] Placement sets the Schematicannon barrel's idle yaw from the player direction and flips it on sneak placement.
 - [ ] The Schematicannon moves and aims its barrel, renders the launched block during flight, and places it on the released arrival timing.
+  The [native paid flight](../tests/scenarios/create-schematicannon-airborne.txt) keeps the distant target empty while the charged block is still airborne, then places it only once. A later shot leaves a player's intervening block intact and returns the exact paid material. Moving barrel poses and uncommon block payloads remain open.
+  The [stock Survival print](../tests/client/create-schematicannon-airborne.txt) follows the same changing in-flight display through two positions over the still-empty target, then checks landing, the cold material counts and the completed blank.
+- [x] Pausing a Schematicannon blocks new launches without cancelling a block that is already airborne.
+  The same native flight pauses with a paid marked plank still in the air, then sees it arrive after a cold restart while the Cannon stays paused. Play admits the next funded shot.
+- [x] An ordinary Schematicannon plays the released quiet launch sound on firing and the bell when the paid print finishes.
+  The same stock Survival print hears both sounds before and after the cold restart, respectively.
 - [ ] The Schematicannon prints deferred vegetation, eligible paired blocks and material requirements beyond ordinary standalone blocks.
 - [x] The Schematicannon prints a wall torch only after its planned support is built, and resumes that deferred placement when a player supplies torches after a cold restart.
 - [x] From an ordinary dry target, the Schematicannon rebuilds filled composters and water cauldrons empty and does not copy a captured stair block's waterlogging.
