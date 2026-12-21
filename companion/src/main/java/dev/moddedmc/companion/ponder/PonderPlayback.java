@@ -34,7 +34,7 @@ final class PonderPlayback {
     record Transform(int start, int ticks, Vector3f offset, Vector3f pivot, Vector3f degrees) {
         float progress(float time) {
             if (ticks == 0) return time >= start ? 1 : 0;
-            return Mth.clamp((time - start) / ticks, 0, 1);
+            return Math.clamp((time - start) / ticks, 0, 1);
         }
     }
 
@@ -425,7 +425,7 @@ final class PonderPlayback {
     }
 
     static float ease(float progress) {
-        float t = Mth.clamp(progress, 0, 1);
+        float t = Math.clamp(progress, 0, 1);
         return t * t * (3 - 2 * t);
     }
 }

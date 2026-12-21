@@ -11,9 +11,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -162,11 +161,11 @@ public final class PlacementPresentations {
         return current + delta * 0.25;
     }
 
-    public static void drawHud(GuiGraphicsExtractor graphics, DeltaTracker delta) {
+    public static void drawHud(GuiGraphicsExtractor graphics) {
         lastDraw = Map.of();
         var client = Minecraft.getInstance();
         if (client.player == null || client.level == null || client.gui.hud.isHidden() || client.gui.screen() != null) return;
-        float partialTick = delta.getGameTimeDeltaPartialTick(false);
+        float partialTick = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         Vec3 look = client.player.getViewVector(partialTick);
         Vec3 up = new Vec3(0, 1, 0);
         Vec3 right = look.cross(up).normalize();
@@ -202,7 +201,7 @@ public final class PlacementPresentations {
         if (current.cue() == 2) {
             int frame = directionFrame(angle);
             int color = (Math.clamp(Math.round(cueAlpha * 255.0f), 0, 255) << 24) | 0x00ffffff;
-            graphics.blit(RenderPipelines.GUI_TEXTURED, current.texture(), x, y, 0, frame * 16,
+            graphics.blit(GuiPipeline.TEXTURED, current.texture(), x, y, 0, frame * 16,
                     size, size, 16, 256, color);
         } else if (current.cue() == 1 && fade > 0) {
             var pose = graphics.pose();

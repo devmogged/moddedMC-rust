@@ -12,6 +12,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.CommonColors;
 import net.minecraft.world.level.block.entity.BannerPatternLayers;
 
 import java.util.ArrayList;
@@ -119,14 +120,14 @@ final class LayeredModel {
             submitTexture(part, pose, collector, light, overlay, surface, -1, 0);
             if (!patternPart) return;
             if (color != null && base != null) {
-                submitTexture(part, pose, collector, light, overlay, base, color.getTextureDiffuseColor(), 2);
+                submitTexture(part, pose, collector, light, overlay, base, CommonColors.TEXTURE_TINT_COLORS.pick(color), 2);
             }
             int order = 3;
             for (var layer : stack.getOrDefault(DataComponents.BANNER_PATTERNS, BannerPatternLayers.EMPTY).layers()) {
                 var key = layer.pattern().unwrapKey().orElse(null);
                 var mask = key == null ? null : patterns.get(key.identifier().getPath());
                 if (mask == null) continue;
-                submitTexture(part, pose, collector, light, overlay, mask, layer.color().getTextureDiffuseColor(), order++);
+                submitTexture(part, pose, collector, light, overlay, mask, CommonColors.TEXTURE_TINT_COLORS.pick(layer.color()), order++);
                 if (order == 20) break;
             }
         }

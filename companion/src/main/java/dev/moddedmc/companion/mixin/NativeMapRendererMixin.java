@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(MapRenderer.class)
 abstract class NativeMapRendererMixin {
-    @Inject(method = "render", at = @At("TAIL"))
+    @Inject(method = "submit", at = @At("TAIL"))
     private void moddedmc$submitCanvasOverlays(MapRenderState state, PoseStack pose, SubmitNodeCollector collector,
                                                boolean frame, int light, CallbackInfo ci) {
         NativeMapCanvas.submit(state, pose, collector, frame, light);

@@ -12,7 +12,6 @@ import java.util.function.Function;
 import java.util.zip.ZipFile;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.Mth;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DoorBlock;
@@ -114,8 +113,8 @@ public record SlidingDoorShapes(Set<BlockState> states, Map<BlockState, VoxelSha
                                 || distance >= centerDistance) continue;
 
                         var offset = hit.getLocation().subtract(center);
-                        var click = center.add(Mth.clamp(offset.x, -1, 1), Mth.clamp(offset.y, -1, 1),
-                                Mth.clamp(offset.z, -1, 1));
+                        var click = center.add(Math.clamp(offset.x, -1, 1), Math.clamp(offset.y, -1, 1),
+                                Math.clamp(offset.z, -1, 1));
                         closest = new BlockHitResult(click, hit.getDirection(), pos.immutable(), hit.isInside());
                         centerDistance = distance;
                     }

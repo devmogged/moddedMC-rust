@@ -46,7 +46,7 @@ public abstract class ArmorLayerMixin {
             "Lnet/minecraft/client/renderer/entity/layers/EquipmentLayerRenderer;renderLayers("
             + "Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;"
             + "Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;"
-            + "Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;II)V"))
+            + "Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;II)I"))
     private void moddedmc$wornGeometry(Args args) {
         args.set(2, EquipmentOverlays.armorModel(args.get(4), args.get(2)));
     }

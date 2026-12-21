@@ -9,9 +9,10 @@ import java.util.Locale;
 import java.util.Random;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
@@ -168,7 +169,7 @@ final class TranslationScreen extends NativeInventoryScreen {
             if (attempts == 0) reveal = 1;
         }
         var id = Identifier.parse("alexscaves:spelunkery_table_" + sound);
-        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(id), 1));
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(Holder.direct(SoundEvent.createVariableRangeEvent(id))));
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
@@ -198,14 +199,15 @@ final class TranslationScreen extends NativeInventoryScreen {
     }
 
     private void widget(GuiGraphicsExtractor g, int x, int y, int u, int v, int w, int h) {
-        g.blit(RenderPipelines.GUI_TEXTURED, WIDGETS, leftPos + x, topPos + y, u, v, w, h, 256, 256, -1);
+        g.blit(GuiPipeline.TEXTURED, WIDGETS, leftPos + x, topPos + y, u, v, w, h, 256, 256, -1);
     }
 
-    @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        super.extractBackground(g, mx, my, delta);
+    @Override public void extractBackground(GuiGraphicsExtractor g) {
+        float delta = g.partialTicks();
+        super.extractBackground(g);
         if (paper()) widget(g, -80, 10, 176, 0, 80, 149);
         if (!tablet.isEmpty()) {
-            g.blit(RenderPipelines.GUI_TEXTURED, TABLET, leftPos + 20, topPos + 19, 0, attempts <= 1 ? 121 : 0,
+            g.blit(GuiPipeline.TEXTURED, TABLET, leftPos + 20, topPos + 19, 0, attempts <= 1 ? 121 : 0,
                     168, 120, 256, 256, -1);
         }
         for (int i = 0; i < level; i++) widget(g, 92 + 15 * i, 143, 0, 0, 13, 14);
@@ -240,9 +242,11 @@ final class TranslationScreen extends NativeInventoryScreen {
         g.text(font, text, leftPos + x - font.width(text) / 2, topPos + y, color, false);
     }
 
-    @Override protected void extractLabels(GuiGraphicsExtractor g, int mx, int my) {}
+    @Override protected void extractLabels(GuiGraphicsExtractor g) {}
 
-    @Override protected void extractTooltip(GuiGraphicsExtractor g, int mx, int my) {
+    // The magnifying glass sits above the slots and the carried item.
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        super.extractRenderState(g);
         int x = (int) lensX, y = (int) lensY;
         widget(g, x, y, 0, 14, 38, 38);
         if (paper()) {
@@ -252,8 +256,7 @@ final class TranslationScreen extends NativeInventoryScreen {
                     draw(g, word, word.letters, highlight, (float) (0.5 + 0.2 * Math.sin(ticks * 0.1)));
             } finally { g.disableScissor(); }
         }
-        if (tutorial) hint(g, mx, my);
-        super.extractTooltip(g, mx, my);
+        if (tutorial) hint(g, g.mouseX(), g.mouseY());
     }
 
     private void hint(GuiGraphicsExtractor g, int mx, int my) {

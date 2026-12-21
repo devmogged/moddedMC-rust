@@ -90,13 +90,13 @@ final class PonderCatalogScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
+    public void extractBackground(GuiGraphicsExtractor graphics) {
         graphics.fillGradient(0, 0, width, height, 0xFF101014, 0xFF1C1C24);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
-        super.extractRenderState(graphics, mouseX, mouseY, partial);
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
         graphics.text(font, title, (width - font.width(title)) / 2, 12, 0xFFF2F2F2, false);
     }
 

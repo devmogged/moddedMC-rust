@@ -10,19 +10,20 @@ import java.util.Map;
 import java.util.zip.ZipFile;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import org.slf4j.LoggerFactory;
 
 /** Sound profiles belong to the negotiated pack, not the global vanilla registry. */
-record BlockSoundProfiles(Map<BlockState, SoundType> states,
-                          Map<BlockState, Map<Identifier, SoundType>> displays,
-                          Map<Integer, SoundType> logical) {
+record BlockSoundProfiles(Map<BlockState, BlockSoundSet> states,
+                          Map<BlockState, Map<Identifier, BlockSoundSet>> displays,
+                          Map<Integer, BlockSoundSet> logical) {
     static final BlockSoundProfiles EMPTY = new BlockSoundProfiles(Map.of(), Map.of(), Map.of());
     private static final int MAX_BYTES = 8 * 1024 * 1024;
 
@@ -34,14 +35,14 @@ record BlockSoundProfiles(Map<BlockState, SoundType> states,
                 var bytes = stream.readNBytes(MAX_BYTES + 1);
                 if (bytes.length > MAX_BYTES) throw new IOException("Sound profile catalog too large");
                 var root = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
-                var states = new HashMap<BlockState, SoundType>();
-                var displays = new HashMap<BlockState, Map<Identifier, SoundType>>();
-                var logical = new HashMap<Integer, SoundType>();
+                var states = new HashMap<BlockState, BlockSoundSet>();
+                var displays = new HashMap<BlockState, Map<Identifier, BlockSoundSet>>();
+                var logical = new HashMap<Integer, BlockSoundSet>();
                 for (var row : root.getAsJsonObject("states").entrySet()) {
                     states.put(state(row.getKey()), profile(row.getValue().getAsJsonObject()));
                 }
                 for (var row : root.getAsJsonObject("displays").entrySet()) {
-                    var models = new HashMap<Identifier, SoundType>();
+                    var models = new HashMap<Identifier, BlockSoundSet>();
                     for (var model : row.getValue().getAsJsonObject().entrySet()) {
                         models.put(Identifier.parse(model.getKey()), profile(model.getValue().getAsJsonObject()));
                     }
@@ -73,16 +74,16 @@ record BlockSoundProfiles(Map<BlockState, SoundType> states,
         return SoundEvent.createVariableRangeEvent(Identifier.parse(profile.get(key).getAsString()));
     }
 
-    private static SoundType profile(JsonObject json) throws IOException {
+    private static BlockSoundSet profile(JsonObject json) throws IOException {
         float volume = json.get("volume").getAsFloat();
         float pitch = json.get("pitch").getAsFloat();
         if (!Float.isFinite(volume) || !Float.isFinite(pitch) || volume < 0 || pitch < 0)
             throw new IOException("Invalid block sound volume or pitch");
-        return new SoundType(volume, pitch, event(json, "break"), event(json, "step"),
-                event(json, "place"), event(json, "hit"), event(json, "fall"));
+        return new BlockSoundSet(volume, pitch, Holder.direct(event(json, "break")), Holder.direct(event(json, "step")),
+                Holder.direct(event(json, "place")), Holder.direct(event(json, "hit")), Holder.direct(event(json, "fall")));
     }
 
-    SoundType at(BlockState state, BlockPos pos) {
+    BlockSoundSet at(BlockState state, BlockPos pos) {
         var direct = states.get(state);
         if (direct != null) return direct;
         var level = Minecraft.getInstance().level;

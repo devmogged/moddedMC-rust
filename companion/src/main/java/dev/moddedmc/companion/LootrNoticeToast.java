@@ -7,7 +7,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.toasts.Toast;
 import net.minecraft.client.gui.components.toasts.ToastManager;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -49,8 +49,8 @@ final class LootrNoticeToast implements Toast {
     @Override public int height() { return 10 + Math.max(2, lines.size()) * 11; }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics, Font font, long visibleMs) {
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, BACKGROUND, 0, 0, width(), height());
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, icon, 6, 6, 20, 20);
+        graphics.blitSprite(GuiPipeline.TEXTURED, BACKGROUND, 0, 0, width(), height());
+        graphics.blitSprite(GuiPipeline.TEXTURED, icon, 6, 6, 20, 20);
         int top = 7 + (Math.max(2, lines.size()) - lines.size()) * 11 / 2;
         for (int i = 0; i < lines.size(); i++) {
             graphics.text(font, lines.get(i), 30, top + i * 11, 0xff000000, false);

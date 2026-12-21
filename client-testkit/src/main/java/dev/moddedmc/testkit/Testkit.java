@@ -97,7 +97,7 @@ public final class Testkit implements FabricClientGameTest {
             });
             if (!Observations.safeWindow())
                 throw new IllegalStateException("BLOCKED: native non-activating window could not be verified");
-            try (Transport transport = new Transport(port, token, "26.3", "fabric", CAPABILITIES)) {
+            try (Transport transport = new Transport(port, token, "26.4", "fabric", CAPABILITIES)) {
                 transport.start(runDir, ctx.computeOnClient(mc -> mc.getUser().getName()));
                 while (!transport.isClosed()) {
                     if (!Observations.safeWindow())
@@ -438,7 +438,7 @@ public final class Testkit implements FabricClientGameTest {
     private static void namedWidgets(ContainerEventHandler parent, String label, List<AbstractWidget> matches) {
         for (var child : parent.children()) {
             if (child instanceof AbstractWidget widget) {
-                if (!widget.visible) continue;
+                if (!widget.isVisible()) continue;
                 if (widget.getMessage().getString().equals(label)) matches.add(widget);
             }
             if (child instanceof ContainerEventHandler nested) namedWidgets(nested, label, matches);
@@ -2067,7 +2067,7 @@ public final class Testkit implements FabricClientGameTest {
                 var message = hud.testkitOverlayTime() > 0 ? hud.testkitOverlayMessage() : null;
                 var spans = new JsonArray();
                 if (message != null) {
-                    message.visit((style, text) -> {
+                    message.visitWithoutResult((style, text) -> {
                         if (!text.isEmpty()) {
                             var color = style.getColor();
                             spans.add(Wire.object("text", text, "rgb", color == null ? null : color.getValue()));
@@ -2107,7 +2107,7 @@ public final class Testkit implements FabricClientGameTest {
                         targetSlot(Wire.integer(a, "slot", 0, Integer.MAX_VALUE));
                         waitTicks(r, 2);
                     }
-                    var event = new KeyEvent(binding.getValue(), 0, 0);
+                    var event = new KeyEvent(binding.getValue(), 0, 0, false);
                     ctx.runOnClient(mc -> {
                         if (mc.gui.screen() == null) throw fail("ASSERTION", "No active screen");
                         // Exercise the real keyboard handler, including companion
@@ -2119,16 +2119,16 @@ public final class Testkit implements FabricClientGameTest {
                     yield readScreen(a);
                 }
                 var event = switch (key) {
-                    case "tab" -> new KeyEvent(InputConstants.KEY_TAB, InputConstants.KEYCODE_TAB, 0);
-                    case "enter" -> new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEYCODE_RETURN, 0);
-                    case "escape" -> new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0);
-                    case "select_all" -> new KeyEvent(InputConstants.KEY_A, InputConstants.KEYCODE_A, InputConstants.MOD_CONTROL);
+                    case "tab" -> new KeyEvent(InputConstants.KEY_TAB, InputConstants.KEYCODE_TAB, 0, false);
+                    case "enter" -> new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEYCODE_RETURN, 0, false);
+                    case "escape" -> new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false);
+                    case "select_all" -> new KeyEvent(InputConstants.KEY_A, InputConstants.KEYCODE_A, InputConstants.MOD_CONTROL, false);
                     default -> {
                         if (!key.startsWith("key.keyboard.")) throw new IllegalArgumentException("Unsupported screen key");
                         var physical = InputConstants.getKey(key);
                         if (physical.equals(InputConstants.UNKNOWN))
                             throw new IllegalArgumentException("Expected a known keyboard key");
-                        yield new KeyEvent(physical.getValue(), 0, 0);
+                        yield new KeyEvent(physical.getValue(), 0, 0, false);
                     }
                 };
                 ctx.runOnClient(mc -> {

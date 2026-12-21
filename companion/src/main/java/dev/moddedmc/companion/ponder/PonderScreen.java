@@ -236,13 +236,15 @@ final class PonderScreen extends Screen {
     // ---- drawing ----
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
+    public void extractBackground(GuiGraphicsExtractor graphics) {
         graphics.fillGradient(0, 0, width, height, 0xF0101014, 0xF01C1C24);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
-        super.extractRenderState(graphics, mouseX, mouseY, partial);
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX(), mouseY = graphics.mouseY();
+        float partial = graphics.partialTicks();
+        super.extractRenderState(graphics);
         float time = playback.tick - 1 + (paused ? 1 : partial);
         PonderRenderer.Frame frame = frame(paused ? 1 : partial);
         ((GuiGraphicsExtractorAccessor) graphics).moddedmc$guiRenderState().addPicturesInPictureState(
@@ -282,8 +284,8 @@ final class PonderScreen extends Screen {
             float[] at = project(frame, text.point());
             x = (int) at[0] + (text.near() ? 24 : 40);
             y = (int) at[1] - (text.near() ? 28 : 40);
-            x = Mth.clamp(x, 6, width - boxWidth - 10);
-            y = Mth.clamp(y, viewTop() + 4, viewBottom() - boxHeight - 8);
+            x = Math.max(6, Math.min(x, width - boxWidth - 10));
+            y = Math.max(viewTop() + 4, Math.min(y, viewBottom() - boxHeight - 8));
             int color = alpha | text.color();
             graphics.fill((int) at[0] - 1, (int) at[1] - 1, (int) at[0] + 2, (int) at[1] + 2, color);
             line(graphics, at[0], at[1], x - 4, y + boxHeight / 2f, color);
@@ -405,8 +407,8 @@ final class PonderScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        dragYaw = Mth.clamp(dragYaw + (float) dx, -90, 90);
-        dragPitch = Mth.clamp(dragPitch + (float) dy, -25, 50);
+        dragYaw = Math.clamp(dragYaw + (float) dx, -90, 90);
+        dragPitch = Math.clamp(dragPitch + (float) dy, -25, 50);
         return true;
     }
 

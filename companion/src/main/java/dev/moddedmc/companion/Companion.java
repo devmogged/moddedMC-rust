@@ -478,7 +478,7 @@ public final class Companion implements ClientModInitializer {
         current.measurementTools = MeasurementTools.load(local);
     }
 
-    public static net.minecraft.world.level.block.SoundType blockSound(BlockState state) {
+    public static net.minecraft.world.level.block.sounds.BlockSoundSet blockSound(BlockState state) {
         var current = session;
         return current == null ? null : current.blockSounds.states().get(state);
     }
@@ -503,7 +503,7 @@ public final class Companion implements ClientModInitializer {
         return true;
     }
 
-    public static net.minecraft.world.level.block.SoundType blockSound(BlockState state, net.minecraft.core.BlockPos pos) {
+    public static net.minecraft.world.level.block.sounds.BlockSoundSet blockSound(BlockState state, net.minecraft.core.BlockPos pos) {
         var current = session;
         return current == null ? null : current.blockSounds.at(state, pos);
     }

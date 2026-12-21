@@ -1,5 +1,6 @@
 package dev.moddedmc.companion;
 
+import dev.moddedmc.companion.mixin.CommandBoxAccessor;
 import dev.moddedmc.companion.mixin.InventoryWidgetPosition;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -76,7 +77,7 @@ public final class RecipeChoiceButton {
         if (connection == null || !(screen instanceof AbstractContainerScreen<?> container)) {
             return null;
         }
-        var command = connection.getCommands().getRoot().getChild("polymorph");
+        var command = ((CommandBoxAccessor) connection.commandSuggestions()).moddedmc$dispatcher().getRoot().getChild("polymorph");
         if (command == null || command.getChild("recipes") == null) {
             return null;
         }
@@ -154,7 +155,7 @@ public final class RecipeChoiceButton {
 
     public boolean dismiss() {
         if (choices.isEmpty() || removeChoices) return false;
-        choices.forEach(choice -> choice.visible = false);
+        choices.forEach(choice -> choice.setVisible(false));
         removeChoices = true;
         return true;
     }
@@ -180,8 +181,8 @@ public final class RecipeChoiceButton {
                 probe();
             }
         }
-        button.visible = filled && (!probes || conflict);
-        if (!button.visible) clearChoices();
+        button.setVisible(filled && (!probes || conflict));
+        if (!button.isVisible()) clearChoices();
         if (choices.isEmpty()) return;
 
         int columns = Math.min(choices.size(), Math.max(1, (screen.width - 8) / CHOICE_SIZE));
@@ -249,8 +250,7 @@ public final class RecipeChoiceButton {
             defaultButtonNarrationText(narration);
         }
 
-        @Override protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
-                                                 float delta) {
+        @Override protected void extractContents(GuiGraphicsExtractor graphics) {
             var font = Minecraft.getInstance().font;
             graphics.nextStratum();
             extractDefaultSprite(graphics);

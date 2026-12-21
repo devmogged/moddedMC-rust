@@ -13,6 +13,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.Holder;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
@@ -112,7 +113,7 @@ public final class EntityChatter {
         if (reveal.nextBlip(count, now) && !line.sound.isEmpty()) {
             var sound = Identifier.tryParse(line.sound);
             if (sound != null) Minecraft.getInstance().getSoundManager().play(
-                    SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(sound),
+                    SimpleSoundInstance.forUI(Holder.direct(SoundEvent.createVariableRangeEvent(sound)),
                             (float) ThreadLocalRandom.current().nextDouble(0.94, 1.07), 0.42f));
         }
         return Component.literal(text.substring(0, text.offsetByCodePoints(0, count)));

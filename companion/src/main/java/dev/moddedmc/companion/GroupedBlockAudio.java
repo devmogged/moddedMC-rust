@@ -10,7 +10,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 /** Positional ambient loops grouped by sound and pitch band. */
@@ -85,7 +84,7 @@ final class GroupedBlockAudio {
             }
             var pos = mix.center.scale(1.0 / mix.count);
             float distanceGain = (float) Math.max(0, 2 - 2 * camera.position().distanceTo(pos) / RANGE);
-            float gain = Mth.clamp(mix.count / SOURCES_AT_FULL_VOLUME, MIN_VOLUME, AMBIENT_VOLUME_CAP);
+            float gain = Math.clamp(mix.count / SOURCES_AT_FULL_VOLUME, MIN_VOLUME, AMBIENT_VOLUME_CAP);
             voice.update(pos, gain * distanceGain * group.gain());
             if (start) client.getSoundManager().play(voice);
         });

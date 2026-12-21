@@ -1,24 +1,20 @@
 package dev.moddedmc.companion;
 
-import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import dev.moddedmc.companion.mixin.RenderPipelinesAccessor;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalDouble;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
@@ -32,8 +28,8 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 /**
- * Renders distant LOD clipmap tiles between the sky pass and vanilla main terrain pass
- * using a dedicated Reverse-Z depth buffer and extended far plane (up to 48 km).
+ * Renders distant LOD clipmap tiles inside vanilla's main pass, after solid terrain. The tiles use their
+ * own projection (far plane up to 48 km); the vertex shader squashes their depth behind all real terrain.
  */
 public final class DistantTerrainRenderer {
     private static final int MAX_UPLOADS_PER_FRAME = 8;
@@ -42,7 +38,8 @@ public final class DistantTerrainRenderer {
     private static final Matrix4f IDENTITY = new Matrix4f();
 
     private static RenderPipeline pipeline;
-    private static RenderTarget lodDepth;
+    private static final List<GpuTile> VISIBLE = new ArrayList<>();
+    private static GpuBufferSlice projection;
     private static Projection lodProjection;
     private static ProjectionMatrixBuffer lodProjectionBuffer;
     private static final Map<DistantTerrain.TileKey, GpuTile> TILES = new HashMap<>();
@@ -56,7 +53,7 @@ public final class DistantTerrainRenderer {
     private DistantTerrainRenderer() {}
 
     static void register() {
-        pipeline = RenderPipelinesAccessor.moddedmc$register(RenderPipeline.builder()
+        pipeline = RenderPipeline.builder()
                 .withLocation(Identifier.parse("moddedmc:pipeline/distant_terrain"))
                 .withVertexShader(Identifier.parse("moddedmc:core/distant_terrain"))
                 .withFragmentShader(Identifier.parse("moddedmc:core/distant_terrain"))
@@ -66,10 +63,10 @@ public final class DistantTerrainRenderer {
                 .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
                 .withPrimitiveTopology(PrimitiveTopology.QUADS)
                 .withColorTargetState(new ColorTargetState(
-                        Optional.empty(), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_COLOR))
+                        Optional.empty(), ColorTargetState.WRITE_COLOR))
                 .withDepthStencilState(DepthStencilState.DEFAULT)
                 .withCull(true)
-                .build());
+                .build();
     }
 
     public static boolean shouldRender(CameraRenderState camera) {
@@ -83,16 +80,14 @@ public final class DistantTerrainRenderer {
         return !camera.entityRenderState.doesMobEffectBlockSky;
     }
 
-    public static void render(RenderTarget main, CameraRenderState camera, GpuBufferSlice fog, Vector4f fogColor) {
-        if (DistantTerrain.consumePendingClear()) {
-            clearTiles();
-        }
-        if (!shouldRender(camera) || main == null || !main.hasDepth()) return;
+    /** Uploads tiles and picks the visible ones. Runs before the main pass. */
+    public static void prepare(CameraRenderState camera) {
+        VISIBLE.clear();
+        if (!shouldRender(camera)) return;
 
         uploadPendingTiles(camera.pos.x, camera.pos.z);
         if (TILES.isEmpty()) return;
 
-        ensureDepthTarget(main);
         if (lodProjection == null) lodProjection = new Projection();
         if (lodProjectionBuffer == null) lodProjectionBuffer = new ProjectionMatrixBuffer("moddedmc distant terrain");
 
@@ -104,7 +99,7 @@ public final class DistantTerrainRenderer {
         float fovDegrees = (float) Math.toDegrees(2.0 * Math.atan(1.0 / m11));
         float aspect = m11 / m00;
         lodProjection.setupPerspective(LOD_NEAR_PLANE, farPlane, fovDegrees, aspect, 1.0f);
-        GpuBufferSlice projSlice = lodProjectionBuffer.getBuffer(lodProjection);
+        projection = lodProjectionBuffer.getBuffer(lodProjection);
 
         Matrix4f frustumProj = new Matrix4f().setPerspective(
                 (float) Math.toRadians(fovDegrees), aspect, LOD_NEAR_PLANE, farPlane);
@@ -118,7 +113,6 @@ public final class DistantTerrainRenderer {
         double maxDist = distBlocks + 256.0;
 
         // Draw finer clipmap levels first so they establish Reverse-Z depth over coarser rings.
-        List<GpuTile> visible = new ArrayList<>(TILES.size());
         for (var tile : TILES.values()) {
             double minX = tile.key().originBlockX();
             double maxX = minX + tile.key().spanBlocks();
@@ -132,46 +126,43 @@ public final class DistantTerrainRenderer {
             double nearDz = camZ < minZ ? minZ - camZ : (camZ > maxZ ? camZ - maxZ : 0.0);
             if (nearDx * nearDx + nearDz * nearDz > maxDist * maxDist) continue;
             if (!frustum.isVisible(tile.bounds())) continue;
-            visible.add(tile);
+            VISIBLE.add(tile);
         }
-        if (visible.isEmpty()) return;
-        visible.sort(Comparator.comparingInt(t -> t.key().level()));
+        if (VISIBLE.isEmpty()) return;
+        VISIBLE.sort(Comparator.comparingInt(t -> t.key().level()));
+        // Grow the shared index buffer now if a tile needs it.
+        RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
+                .getBuffer(VISIBLE.stream().mapToInt(GpuTile::indexCount).max().getAsInt());
+    }
 
+    public static void draw(RenderPass pass, CameraRenderState camera) {
+        if (VISIBLE.isEmpty()) return;
+        float distBlocks = Math.max(512.0f, DistantTerrain.configuredDistanceChunks() * 16.0f);
         float fogStart = distBlocks * 0.68f;
         float fogEnd = distBlocks * 1.02f;
-        float skyBrightness = computeSkyBrightness(fogColor);
+        float skyBrightness = computeSkyBrightness(camera.fogData.color);
         Vector4f shaderParams = new Vector4f(fogStart, fogEnd, skyBrightness, 1.0f);
 
         var quadIndices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
-        var compiled = RenderSystem.getCompiledPipeline(pipeline);
-        var encoder = RenderSystem.getDevice().createCommandEncoder();
-        // Minecraft 26.3 uses Reverse-Z (CompareOp.GREATER_THAN_OR_EQUAL), so far depth clears to 0.0.
-        try (var pass = encoder.createRenderPass(
-                () -> "moddedmc distant terrain",
-                main.getColorTextureView(),
-                Optional.empty(),
-                lodDepth.getDepthTextureView(),
-                OptionalDouble.of(0.0))) {
-            pass.setPipeline(compiled);
-            pass.setUniform("Projection", projSlice);
-            pass.setUniform("Fog", fog);
-            for (var tile : visible) {
-                Vector3f offset = new Vector3f(
-                        (float) (tile.key().originBlockX() - camX),
-                        (float) (-camY),
-                        (float) (tile.key().originBlockZ() - camZ));
-                GpuBufferSlice transform = RenderSystem.getDynamicUniforms()
-                        .writeTransform(camera.viewRotationMatrix, shaderParams, offset, IDENTITY);
-                pass.setUniform("DynamicTransforms", transform);
-                pass.setVertexBuffer(0, tile.vertexBuffer().slice());
-                pass.setIndexBuffer(quadIndices.getBuffer(tile.indexCount()), quadIndices.type());
-                pass.drawIndexed(0, 0, tile.indexCount(), 1, 0);
-            }
+        pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline, pass.activeSubpass()));
+        pass.setUniform("Projection", projection);
+        for (var tile : VISIBLE) {
+            Vector3f offset = new Vector3f(
+                    (float) (tile.key().originBlockX() - camera.pos.x),
+                    (float) (-camera.pos.y),
+                    (float) (tile.key().originBlockZ() - camera.pos.z));
+            GpuBufferSlice transform = RenderSystem.getDynamicUniforms()
+                    .writeTransform(camera.viewRotationMatrix, shaderParams, offset, IDENTITY);
+            pass.setUniform("DynamicTransforms", transform);
+            pass.setVertexBuffer(0, tile.vertexBuffer().slice());
+            pass.setIndexBuffer(quadIndices.getBuffer(tile.indexCount()), quadIndices.type());
+            pass.drawIndexed(0, 0, tile.indexCount(), 1, 0);
         }
+        // Later draws in this pass expect vanilla's projection.
+        RenderSystem.bindDefaultUniforms(pass);
     }
 
     private static float computeSkyBrightness(Vector4f fogColor) {
-        if (fogColor == null) return 1.0f;
         float luma = 0.299f * fogColor.x + 0.587f * fogColor.y + 0.114f * fogColor.z;
         float brightness = 0.26f + luma * 1.15f;
         return Math.max(0.26f, Math.min(1.0f, brightness));
@@ -205,32 +196,16 @@ public final class DistantTerrainRenderer {
         }
     }
 
-    private static void ensureDepthTarget(RenderTarget main) {
-        if (lodDepth == null) {
-            lodDepth = new TextureTarget(
-                    "moddedmc distant terrain depth",
-                    main.width,
-                    main.height,
-                    GpuFormat.RGBA8_UNORM,
-                    main.getDepthTexture().getFormat());
-        } else if (lodDepth.width != main.width || lodDepth.height != main.height) {
-            lodDepth.resize(main.width, main.height);
-        }
-    }
-
     private static void clearTiles() {
         for (var tile : TILES.values()) {
             tile.vertexBuffer().close();
         }
         TILES.clear();
+        VISIBLE.clear();
     }
 
     public static void close() {
         clearTiles();
-        if (lodDepth != null) {
-            lodDepth.destroyBuffers();
-            lodDepth = null;
-        }
         if (lodProjectionBuffer != null) {
             lodProjectionBuffer.close();
             lodProjectionBuffer = null;

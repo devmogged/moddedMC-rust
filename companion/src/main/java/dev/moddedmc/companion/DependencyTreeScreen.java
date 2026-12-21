@@ -145,12 +145,13 @@ final class DependencyTreeScreen extends Screen {
         return super.mouseReleased(event);
     }
 
-    @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) {
+    @Override public void extractBackground(GuiGraphicsExtractor g) {
         g.fillGradient(0, 0, width, height, 0xff19232b, 0xff10161b);
     }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        super.extractRenderState(g, mx, my, delta);
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        int mx = g.mouseX(), my = g.mouseY();
+        super.extractRenderState(g);
         zoom += .15 * (targetZoom - zoom); panX += .15 * (targetX - panX); panY += .15 * (targetY - panY);
         g.text(font, title, (width - font.width(title)) / 2, 9, 0xffedf4f4, false);
         String status = Math.round(targetZoom * 100) + "%";

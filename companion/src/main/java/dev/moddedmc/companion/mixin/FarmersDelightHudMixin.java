@@ -8,7 +8,7 @@ import java.util.Random;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffects;
@@ -53,7 +53,7 @@ abstract class FarmersDelightHudMixin {
         int food = stats.getFoodLevel();
         int tick = getGuiTicks();
         boolean shake = stats.getSaturationLevel() <= 0 && tick % (food * 3 + 1) == 0;
-        boolean healing = CustomEffects.naturalRegeneration() && player.isHurt() && stats.getSaturationLevel() > 0;
+        boolean healing = CustomEffects.naturalRegeneration() && player.canHealNaturally() && stats.getSaturationLevel() > 0;
         var random = new Random(tick * 312871);
         for (int i = 0; i < 10; i++) {
             int x = right - i * 8 - 9;
@@ -69,7 +69,7 @@ abstract class FarmersDelightHudMixin {
             int rowHeight, int heartOffset, float maxHealth, int health, int previousHealth,
             int absorption, boolean blink, CallbackInfo callback) {
         if ("false".equalsIgnoreCase(moddedmc$config.getProperty("enableComfortHealthOverlay"))
-                || !player.isHurt() || player.getFoodData().getSaturationLevel() != 0
+                || !player.canHealNaturally() || player.getFoodData().getSaturationLevel() != 0
                 || player.hasEffect(MobEffects.REGENERATION)
                 || !CustomEffects.isActive(moddedmc$comfort, player.level().getGameTime())) return;
         int tick = getGuiTicks();
@@ -86,6 +86,6 @@ abstract class FarmersDelightHudMixin {
 
     @Unique
     private static void moddedmc$drawIcon(GuiGraphicsExtractor graphics, int x, int y, int u, int v, int width) {
-        graphics.blit(RenderPipelines.GUI_TEXTURED, moddedmc$icons, x, y, u, v, width, 9, 256, 256);
+        graphics.blit(GuiPipeline.TEXTURED, moddedmc$icons, x, y, u, v, width, 9, 256, 256);
     }
 }

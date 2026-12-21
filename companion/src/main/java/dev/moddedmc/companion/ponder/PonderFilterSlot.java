@@ -36,7 +36,7 @@ record PonderFilterSlot(int start, int ticks, Vector3f center, Vector3f plane) {
         float age = time - start;
         if (age < 0 || ticks <= 0) return null;
         // The outliner keeps the last box alive for one tick, then cubes its linear fade.
-        float fade = 1 - Mth.clamp((age - ticks - 1) / FADE_TICKS, 0, 1);
+        float fade = 1 - Math.clamp((age - ticks - 1) / FADE_TICKS, 0, 1);
         float alpha = fade * fade * fade;
         if (alpha < 0.125f) return null;
 

@@ -18,7 +18,7 @@ abstract class SignAppearanceEditorMixin extends AbstractSignEditScreen {
     }
 
     @ModifyArg(method = "extractSignBackground", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIFFIIII)V"), index = 1)
+            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIFFIIII)V"), index = 1)
     private Identifier moddedmc$signEditorTexture(Identifier vanilla) {
         var style = BlockEntityPresentation.sign(sign.getBlockPos());
         return style == null ? vanilla : style.editor();

@@ -2,7 +2,7 @@ package dev.moddedmc.companion;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
@@ -59,9 +59,9 @@ record CatalogueButton(int slot, String kind, boolean selected, int x, int y, in
             }
             return;
         }
-        graphics.blit(RenderPipelines.GUI_TEXTURED, texture, left + x, top + y, hovered ? hoverU : backgroundU,
+        graphics.blit(GuiPipeline.TEXTURED, texture, left + x, top + y, hovered ? hoverU : backgroundU,
                 backgroundV, width, height, atlasWidth, atlasHeight, 0xffffffff);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, texture, left + x, top + y, u, v,
+        graphics.blit(GuiPipeline.TEXTURED, texture, left + x, top + y, u, v,
                 width, height, atlasWidth, atlasHeight, 0xffffffff);
     }
 }
