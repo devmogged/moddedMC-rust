@@ -38,6 +38,7 @@ import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.Slot;
 import dev.moddedmc.testkit.mixin.ContainerScreenAccess;
 import dev.moddedmc.testkit.mixin.ChatComponentAccess;
+import dev.moddedmc.testkit.mixin.HudOverlayAccess;
 import dev.moddedmc.testkit.mixin.WidgetTooltipAccess;
 import dev.moddedmc.testkit.mixin.TooltipTextAccess;
 import dev.moddedmc.testkit.mixin.MousePositionAccess;
@@ -57,7 +58,7 @@ public final class Testkit implements FabricClientGameTest {
         "assert_item_context", "assert_item_mesh", "assert_held_model_animation", "held_item_state", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "assert_entity_effect", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_break_stage", "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_timed_block_model", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
-        "assert_world_text", "assert_ponder_wires", "assert_ponder_parts", "assert_chat", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
+        "assert_world_text", "assert_ponder_wires", "assert_ponder_parts", "assert_chat", "read_action_bar", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
     private long previousCommandTick;
@@ -2061,6 +2062,22 @@ public final class Testkit implements FabricClientGameTest {
                 if (matched == null) throw fail("ASSERTION", "Chat did not contain " + text);
                 yield Wire.object("message", matched);
             }
+            case "read_action_bar" -> ctx.computeOnClient(mc -> {
+                var hud = (HudOverlayAccess) mc.gui.hud;
+                var message = hud.testkitOverlayTime() > 0 ? hud.testkitOverlayMessage() : null;
+                var spans = new JsonArray();
+                if (message != null) {
+                    message.visit((style, text) -> {
+                        if (!text.isEmpty()) {
+                            var color = style.getColor();
+                            spans.add(Wire.object("text", text, "rgb", color == null ? null : color.getValue()));
+                        }
+                        return Optional.empty();
+                    }, net.minecraft.network.chat.Style.EMPTY);
+                }
+                return Wire.object("message", message == null ? "" : message.getString(),
+                    "span_count", spans.size(), "spans", spans);
+            });
             case "screen_move" -> {
                 ctx.runOnClient(mc -> {
                     Screen screen = mc.gui.screen();
