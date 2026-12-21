@@ -38,17 +38,19 @@ cmd give tester minecraft:cobblestone 2304
 await-cmd 8 Found 2304 matching item && clear tester minecraft:cobblestone 0
 bot dig start 0 150 -1 north
 bot dig abort
-await-cmd 8 ^Test passed$ && execute if entity @e[type=minecraft:item,x=0.5,y=150,z=-3.5,distance=..3,nbt={Item:{id:"minecraft:water_bucket",count:1}}] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",components:{"minecraft:custom_data":{NativeMark:934}}}] if data block 2 151 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:939L} unless data block 2 150 0 Items[{Slot:1b}] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] unless data entity tester Inventory[{id:"minecraft:water_bucket"}]
+await-cmd 8 ^Test passed$ && execute at tester if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:water_bucket",count:1}}] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",components:{"minecraft:custom_data":{NativeMark:934}}}] if data block 2 151 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:939L} unless data block 2 150 0 Items[{Slot:1b}] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] unless data entity tester Inventory[{id:"minecraft:water_bucket"}]
 bot quit
 stop
 start
 botstart tester
 await 30 \[bot\] joined as tester
-await-cmd 8 ^Test passed$ && execute if entity @e[type=minecraft:item,x=0.5,y=150,z=-3.5,distance=..3,nbt={Item:{id:"minecraft:water_bucket",count:1}}] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",components:{"minecraft:custom_data":{NativeMark:934}}}] if data block 2 151 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:939L} unless data block 2 150 0 Items[{Slot:1b}] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] unless data entity tester Inventory[{id:"minecraft:water_bucket"}]
+await-cmd 8 ^Test passed$ && execute at tester if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:water_bucket",count:1}}] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",components:{"minecraft:custom_data":{NativeMark:934}}}] if data block 2 151 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:939L} unless data block 2 150 0 Items[{Slot:1b}] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] unless data entity tester Inventory[{id:"minecraft:water_bucket"}]
 # Collect the paid result physically and verify there is no second entity.
 cmd clear tester minecraft:cobblestone 64
 cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}},sort=nearest,limit=1]
 await-cmd 12 Found 1 matching item && clear tester minecraft:water_bucket 0
+cmd tp tester 0.5 150 -3.5 0 25
+await 8 \[bot\] teleported to .*-3\.5
 await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",components:{"minecraft:custom_data":{NativeMark:934}}}] if data block 2 151 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:939L} unless data block 2 150 0 Items[{Slot:1b}] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 1 refinedstorage_storage_block.fluids[0]
 # After cold recovery, the last marked main-slot bucket frees exactly its own slot.
 cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:475L}]}}
@@ -70,11 +72,13 @@ cmd item replace entity tester weapon.offhand with minecraft:bucket[minecraft:cu
 await-cmd 8 Found 2304 matching item && clear tester minecraft:cobblestone 0
 bot dig start 0 150 -1 north
 bot dig abort
-await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{PaidOffhand:937}}}] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",components:{"minecraft:custom_data":{NativeMark:934}}}] if data block 2 151 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:939L} if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}] unless data block 2 150 0 Items[{Slot:1b}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:50L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] if entity @e[type=minecraft:item,x=0.5,y=150,z=-3.5,distance=..3,nbt={Item:{id:"minecraft:lava_bucket",count:1}}] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}]
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{PaidOffhand:937}}}] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",components:{"minecraft:custom_data":{NativeMark:934}}}] if data block 2 151 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:939L} if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}] unless data block 2 150 0 Items[{Slot:1b}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:50L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] at tester if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:lava_bucket",count:1}}] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}]
 # With no eligible Barrel bucket left, split owned fluid and a distinct digital payer still produce one paid output.
 cmd clear tester minecraft:cobblestone 64
 cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}},sort=nearest,limit=1]
 await-cmd 12 Found 1 matching item && clear tester minecraft:lava_bucket 0
+cmd tp tester 0.5 150 -3.5 0 25
+await 8 \[bot\] teleported to .*-3\.5
 cmd data merge block 0 150 -1 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b}}
 cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:450L}]}}
 cmd data merge block 0 150 1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:550L}]}}
@@ -83,7 +87,7 @@ cmd give tester minecraft:cobblestone 2304
 await-cmd 8 Found 2304 matching item && clear tester minecraft:cobblestone 0
 bot dig start 0 150 -1 north
 bot dig abort
-await-cmd 8 ^Test passed$ && execute if entity @e[type=minecraft:item,x=0.5,y=150,z=-3.5,distance=..3,nbt={Item:{id:"minecraft:water_bucket",count:1}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] unless data block 0 151 0 refinedstorage_storage_block.items[0] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",components:{"minecraft:custom_data":{NativeMark:934}}}] unless data block 2 150 0 Items[{Slot:1b}] if data block 2 151 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:939L}
+await-cmd 8 ^Test passed$ && execute at tester if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:water_bucket",count:1}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] unless data block 0 151 0 refinedstorage_storage_block.items[0] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",components:{"minecraft:custom_data":{NativeMark:934}}}] unless data block 2 150 0 Items[{Slot:1b}] if data block 2 151 0 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:939L}
 bot quit
 stop
 reject (?i)panicked|trapped|\[bot\] error:
