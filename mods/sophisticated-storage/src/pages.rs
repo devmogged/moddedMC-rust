@@ -206,13 +206,21 @@ impl Page {
         })
     }
 
-    pub(crate) fn clear_unavailable_controls(self, stacks: &mut [Option<Vec<u8>>]) {
+    pub(crate) fn compression_memory_control(self, pos: Pos) -> Option<Control> {
+        Some(Control {
+            slot: self.filter_slot()? as u8,
+            tag: pack_position(pos) ^ FILTER_TAG,
+        })
+    }
+
+    pub(crate) fn set_compression_controls(self, stacks: &mut [Option<Vec<u8>>]) -> Option<()> {
         if let Some(slot) = self.sort_slot() {
             stacks[slot - 1..=slot].fill(None);
         }
         if let Some(slot) = self.filter_slot() {
-            stacks[slot] = None;
+            stacks[slot] = Some(control_stack("minecraft:redstone", "Slot Memory Settings")?);
         }
+        Some(())
     }
 
     pub(crate) fn controls(self, pos: Pos) -> Vec<Control> {
@@ -519,7 +527,7 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                     {
                         return;
                     }
-                    if quick {
+                    if quick || container.view(page).compression {
                         let _ = crate::memory::open(world, &player, container.view(page));
                     } else {
                         filter_menu::open_from_storage(world, &player, &container, page);
@@ -551,7 +559,7 @@ fn target(world: World<'_>, tag: u64, current: u64) -> Option<(Container, Page, 
         let available = match action {
             ControlAction::NextPage => page.count() > 1,
             ControlAction::Sort | ControlAction::ChangeOrder => page.sortable && !view.compression,
-            ControlAction::EditFilters => page.filter_slot().is_some() && !view.compression,
+            ControlAction::EditFilters => page.filter_slot().is_some(),
         };
         (available && view.menu_id() == current).then_some((container, page, action))
     })

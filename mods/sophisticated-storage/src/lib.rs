@@ -264,6 +264,7 @@ impl Mod for SophisticatedStorage {
                     .unwrap_or((1 << pages::MAX_MENU_SLOTS) - 1)
             },
         )?;
+        memory::bind_slots()?;
         MENU.set(menu).map_err(|_| RegistrationError::DuplicateId)
     }
 }
@@ -439,7 +440,7 @@ impl View {
     ) -> Option<Vec<Option<Vec<u8>>>> {
         let mut stacks = page.stacks(inventory)?;
         if self.compression {
-            page.clear_unavailable_controls(&mut stacks);
+            page.set_compression_controls(&mut stacks)?;
         }
         if self.compression
             && let Some(world) = world
@@ -693,6 +694,7 @@ fn open_view(
     let controls = if view.compression {
         let mut controls = compression::controls(view.position, mask);
         controls.extend(page.next_control(view.position));
+        controls.extend(page.compression_memory_control(view.position));
         controls
     } else {
         page.controls(view.position)
