@@ -12,6 +12,12 @@ const QUILL: &str = "create:schematic_and_quill";
 const SCHEMATIC: &str = "create:schematic";
 const KEY: &str = "create:schematic";
 
+pub(crate) fn register(
+    registry: &mut moddedmc_api::Registry<'_>,
+) -> Result<(), moddedmc_api::RegistrationError> {
+    quill::register(registry)
+}
+
 pub(crate) fn click(player: &moddedmc_api::Player<'_>, action: &str) {
     quill::click(player, action);
     edit::click(player, action);

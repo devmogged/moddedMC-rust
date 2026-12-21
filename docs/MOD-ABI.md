@@ -4753,6 +4753,17 @@ The companion sends the matching action and consumes vertical scroll when the
 player holds the item model in the main hand and sneaks outside a screen.
 The server callback must verify the held item's identity and the player's sneak state.
 
+For an untargeted pressed-only action, `moddedmc:ctrl_use/<item_model>`
+replaces the ordinary main-hand use gesture while the equipped model matches
+and Control is down, outside a screen. A sneaking use still follows the
+ordinary path. `moddedmc:ctrl_scroll/<item_model>/<+|-|~>` handles Control-wheel
+instead: `+` and `-` are signed steps; `~` signals a positive fractional
+step to a tool that distinguishes it from a whole step. The companion sends at
+most 16 step actions for one wheel event. Without a matching binding these
+gestures remain ordinary input. Existing Shift-wheel bindings are unaffected.
+The callback must recheck the real held item and permissions and derive targets
+from live server state; an action contains no client-selected coordinates.
+
 An action namespace can ship `assets/<namespace>/lang/en_us.json` with its
 translation keys and category label `key.category.moddedmc.actions.<namespace>`.
 A pressed-only, untargeted action can use
