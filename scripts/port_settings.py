@@ -899,7 +899,8 @@ def binding_module(chosen, bindings):
             lines.append("    #[allow(dead_code)] // Optional release integration.")
         ty = native if scalar else f"[{native}; {len(sources)}]"
         lines.append(f"    pub(crate) {name}: {ty},")
-    lines.extend(["}", "", "impl StartupSettings {", "    pub(crate) const DEFAULT: Self = Self {"])
+    lines.extend(["}", "", "#[rustfmt::skip]", "impl StartupSettings {",
+                  "    pub(crate) const DEFAULT: Self = Self {"])
     for is_default in (True, False):
         indent = "        " if is_default else "            "
         for name, (sources, kind, native, scalar, _) in fields.items():
