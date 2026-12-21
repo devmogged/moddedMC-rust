@@ -78,9 +78,9 @@ client-step 20 use {"ticks":1}
 client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
 client assert_result {"pointer":"/slots/0/properties/name","equals":"Founder's bank"}
 client assert_result {"pointer":"/slots/0/count","equals":7}
-client-step 16 slot_click {"slot":0,"button":6,"mode":"swap"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"swap"}
 client close_screen
-cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_name":"Founder's bank","minecraft:custom_data":{HeldBank:610}}}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_name":"Founder's bank","minecraft:custom_data":{HeldBank:610}}}]
 expect ^Test passed$
 client camera {"pos":[5.5,149,-2.5],"yaw":0,"pitch":24.13}
 client look_at {"pos":[5.5,149.4,0.5]}
