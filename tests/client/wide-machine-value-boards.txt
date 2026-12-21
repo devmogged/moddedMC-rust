@@ -1,0 +1,91 @@
+# Exact released integer setting endpoints remain editable and copyable, with no FE supplied.
+seed 576
+area -7 145 -4 8 156 10
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/wide-value-boards/createaddition.toml createaddition/createaddition-common.toml
+config-file ../fixtures/wide-value-boards/new-age.toml create-new-age/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 149 -4 8 156 10 minecraft:air
+cmd fill -7 148 -4 8 148 10 minecraft:smooth_stone
+cmd setblock 0 149 0 createaddition:electric_pump[facing=east,powered=false,waterlogged=false]
+cmd setblock 4 149 0 createaddition:electric_pump[facing=east,powered=false,waterlogged=false]
+cmd setblock -4 149 0 createaddition:electric_motor[facing=north,powered=false]
+cmd setblock 0 149 4 create_new_age:basic_motor[facing=north]
+cmd setblock -4 149 4 create:creative_motor[facing=north]
+client join
+client wait_resource_pack
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+# Begin exactly at the release's maximum; the player's wheel must select the adjacent value.
+cmd createaddition_energy 0 149 0 2147483647
+cmd createaddition_energy 0 149 0
+expect energy=0 active=false set_rpm=2147483647 rpm=0
+cmd tp TestClient 0.5 149 3.5
+client-step 20 wait_ticks {"ticks":20}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,0.96875]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 20 use {"phase":"hold","ticks":12}
+client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
+client assert_result {"pointer":"/title","equals":"Speed"}
+client scroll {"amount":-1,"screen_offset":[0,0]}
+client-step 8 use {"phase":"release"}
+cmd createaddition_energy 0 149 0
+expect energy=0 active=false set_rpm=2147483646 rpm=0
+cmd item replace entity TestClient hotbar.1 with create:clipboard
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Settings.Value
+expect following entity data: 2147483646$
+cmd tp TestClient 4.5 149 3.5
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[4.5,149.5,0.96875]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,0]}
+client-step 8 attack {"ticks":1}
+cmd createaddition_energy 4 149 0
+expect energy=0 active=false set_rpm=2147483646 rpm=0
+# A signed high-speed copy crosses the add-ons and still respects Create's exact 256 maximum.
+cmd createaddition_energy -4 149 0 -1000052
+cmd tp TestClient -3.5 149 3.5
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[-3.5,149.5,0.96875]}
+client assert_result {"pointer":"/target/block_pos","equals":[-4,149,0]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Speed.Row
+expect following entity data: 0$
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Speed.Value
+expect following entity data: 1000052$
+cmd tp TestClient 0.5 149 7.5
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,149.5,4.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,4]}
+client-step 8 attack {"ticks":1}
+cmd data get block 0 149 4 ScrollValue
+expect block data: -1000052$
+cmd tp TestClient -3.5 149 7.5
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[-3.5,149.5,4.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[-4,149,4]}
+client-step 8 attack {"ticks":1}
+cmd data get block -4 149 4 ScrollValue
+expect block data: -256$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 20
+cmd createaddition_energy 4 149 0
+expect energy=0 active=false set_rpm=2147483646 rpm=0
+cmd data get block 0 149 4 ScrollValue
+expect block data: -1000052$
+cmd data get block -4 149 4 ScrollValue
+expect block data: -256$
+client assert_no_render_errors
+client disconnect
+stop

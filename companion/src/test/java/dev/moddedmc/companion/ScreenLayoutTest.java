@@ -4,6 +4,33 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ScreenLayoutTest {
+    @Test
+    void exactMaximumRemainsSelectableOnAFullIntegerRangeBoard() {
+        var state = com.google.gson.JsonParser.parseString("""
+            {"title":"Settings","action":"create:board/1","target":[1,2,3],"face":1,
+             "row_labels":["Value"],"option_labels":[],"row":0,"min":0,"max":2147483647,
+             "step":1,"value":2147483646,"milestone":10,"signed":false,"suffix":"","nonzero":false}
+            """).getAsJsonObject();
+        var board = RangeBoard.parse(state);
+        assertNotNull(board);
+        assertEquals(Integer.MAX_VALUE - 1, board.initial());
+        assertEquals(Integer.MAX_VALUE, board.nearest(1.0, false));
+        assertEquals(Integer.MAX_VALUE, board.nearest(1.0, true));
+        assertEquals(Integer.MAX_VALUE, board.advance(board.initial(), 1, false));
+        assertEquals(Integer.MAX_VALUE - 1, board.at(Integer.MAX_VALUE - 1));
+        assertTrue(board.coordinate(Integer.MAX_VALUE) > board.coordinate(Integer.MAX_VALUE - 1));
+        var projected = new java.util.concurrent.atomic.AtomicInteger();
+        long next = board.nextVisibleMilestone(0, 5, i -> {
+            projected.incrementAndGet();
+            return (int)(i * 200L / Integer.MAX_VALUE);
+        });
+        assertTrue(next > 50_000L);
+        assertTrue(projected.get() <= 32);
+
+        state.addProperty("min", -1);
+        assertNull(RangeBoard.parse(state));
+    }
+
     private static ScreenLayout hint(String value) {
         return ScreenLayout.parse("""
             {"demo":{"version":1,"title":"Demo","width":176,"height":166,
