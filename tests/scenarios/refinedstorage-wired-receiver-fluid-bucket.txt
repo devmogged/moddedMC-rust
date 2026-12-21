@@ -78,14 +78,18 @@ bot inventory-close
 cmd execute in minecraft:overworld run data modify block 1025 100 1024 refinedstorage_storage_block.fluids append value {id:"minecraft:water",amount:500L}
 cmd execute in minecraft:overworld run data modify block 1025 100 1026 refinedstorage_storage_block.fluids set value [{id:"minecraft:water",amount:500L}]
 cmd item replace entity tester hotbar.7 with minecraft:bucket 2
+bot hotbar 5
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 1 minecraft:water_bucket 1
+await 8 expect inventory ok slot 1 water_bucket 1
 cmd give tester minecraft:cobblestone 2304
 await-cmd 8 Found 2048 matching item && clear tester minecraft:cobblestone 0
 cmd execute as tester at @s run kill @e[type=minecraft:item,distance=..6]
 cmd clear tester minecraft:diamond
 cmd item replace entity tester hotbar.6 with minecraft:cobblestone 64
-bot use 1027 100 1025 north
-bot inventory-click 48 left
-bot expect inventory-within 8 slot 1 minecraft:water_bucket 1
 bot inventory-click 1 shift-left
 wait 0.5
 await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:7b,id:"minecraft:bucket",count:2}] in minecraft:overworld if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}]
@@ -98,9 +102,13 @@ bot inventory-close
 cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
 wait 0.7
 await-cmd 8 ^Test passed$ && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true]
+bot hotbar 4
 bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 expect inventory ok slot 48 water_bucket 1
 bot inventory-click 48 left
 bot expect inventory-within 8 slot 1 minecraft:water_bucket 1
+await 8 expect inventory ok slot 1 water_bucket 1
 bot inventory-click 1 shift-left
 await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] in minecraft:overworld unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}]
 bot inventory-close
