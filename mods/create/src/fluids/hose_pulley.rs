@@ -584,9 +584,13 @@ impl DrainSearch {
         }
         let limits = hose_search();
         let bottomless = self.down
-            || crate::TAGS
-                .get()
-                .is_some_and(|tags| tags.contains("fluid", "create:bottomless/allow", &self.fluid));
+            || crate::server_settings::fluid_output()
+                .bottomless_mode
+                .permits(|tag| {
+                    crate::TAGS
+                        .get()
+                        .is_some_and(|tags| tags.contains("fluid", tag, &self.fluid))
+                });
         for _ in 0..SEARCHED_PER_TICK {
             let Some((pos, distance)) = self.frontier.pop_front() else {
                 self.visited.clear();
@@ -752,9 +756,11 @@ struct FillSearch {
 
 impl FillSearch {
     fn new(world: World<'_>, root: Pos, fluid: String) -> Self {
-        let validation = inspect(world, root)
-            .is_some_and(|cell| cell.fluid.as_deref() == Some(fluid.as_str()))
-            .then(|| DrainSearch::new(root, fluid.clone(), true));
+        let validation = (!crate::server_settings::fluid_output().fill_infinite
+            && hose_search().bottomless_threshold.is_some()
+            && inspect(world, root)
+                .is_some_and(|cell| cell.fluid.as_deref() == Some(fluid.as_str())))
+        .then(|| DrainSearch::new(root, fluid.clone(), true));
         Self {
             root,
             fluid,
@@ -812,9 +818,10 @@ impl FillSearch {
                 Some(Space::Filled) => {
                     self.queue.pop();
                     self.filled += 1;
-                    if limits
-                        .bottomless_threshold
-                        .is_some_and(|threshold| self.filled >= threshold)
+                    if !crate::server_settings::fluid_output().fill_infinite
+                        && limits
+                            .bottomless_threshold
+                            .is_some_and(|threshold| self.filled >= threshold)
                     {
                         self.infinite = true;
                         self.queue.clear();
@@ -911,14 +918,16 @@ impl Change {
 enum Deposit {
     Set(Change),
     Evaporate(Pos),
-    Bottomless,
+    Discard { position: Pos, expected: u32 },
 }
 
 impl Deposit {
     fn apply(self, world: World<'_>) -> bool {
         match self {
             Self::Set(change) => change.apply(world),
-            Self::Bottomless => true,
+            Self::Discard { position, expected } => {
+                inspect(world, position).is_some_and(|cell| cell.state == expected)
+            }
             Self::Evaporate(pos) => {
                 if let Some(effects) = crate::EFFECTS.get() {
                     effects.play_sound(
@@ -1030,6 +1039,13 @@ impl HoseTransfer {
             if fluid.id == "minecraft:water" && fluids()?.water_evaporates(world, root) {
                 return Some(Deposit::Evaporate(root));
             }
+            let policy = crate::server_settings::fluid_output();
+            if !policy.hose_placement {
+                return Some(Deposit::Discard {
+                    position: root,
+                    expected: inspect(world, root)?.state,
+                });
+            }
             if pulley
                 .fill
                 .as_ref()
@@ -1038,9 +1054,14 @@ impl HoseTransfer {
                 pulley.fill = Some(FillSearch::new(world, root, fluid.id.clone()));
             }
             let search = pulley.fill.as_ref()?;
-            if search.infinite && inspect(world, root)?.fluid.as_deref() == Some(fluid.id.as_str())
-            {
-                return Some(Deposit::Bottomless);
+            if search.infinite {
+                let cell = inspect(world, root)?;
+                return (cell.fluid.as_deref() == Some(fluid.id.as_str())).then_some(
+                    Deposit::Discard {
+                        position: root,
+                        expected: cell.state,
+                    },
+                );
             }
             let change = search.ready?;
             if !is_vanilla_liquid(&fluid.id) {

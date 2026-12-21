@@ -1,0 +1,51 @@
+# A four-cell reservoir above the threshold; fillInfinite must replace the missing source.
+mods target/mods/create.mmc
+config-file ../fixtures/create-fluid-output-policy/refill.toml create/server.toml
+start
+cmd forceload add 1018 1018 1035 1041
+await-cmd 45 ^Test passed$ && execute if loaded 1018 99 1018 if loaded 1035 110 1041
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1026.5 104 1030.5
+await 12 \[bot\] teleported
+cmd gamerule minecraft:water_source_conversion false
+cmd fill 1018 100 1018 1035 110 1041 minecraft:air
+cmd fill 1025 99 1024 1031 99 1037 minecraft:smooth_stone
+cmd fill 1026 100 1033 1029 100 1036 minecraft:smooth_stone
+cmd setblock 1028 100 1035 minecraft:air
+cmd setblock 1027 100 1034 minecraft:water
+cmd setblock 1028 100 1034 minecraft:water
+cmd setblock 1027 100 1035 minecraft:water
+cmd setblock 1027 104 1034 create:hose_pulley[facing=north]
+cmd setblock 1028 104 1034 create:creative_motor[facing=west]
+cmd setblock 1023 102 1031 create:creative_motor[facing=east]
+cmd setblock 1024 102 1031 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1025 102 1031 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 103 1032 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 104 1032 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 104 1033 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1026 104 1034 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd setblock 1024 104 1034 create:fluid_tank
+await-cmd 12 creative_motor.*Speed= && kinetics 1028 104 1034
+await-cmd 12 creative_motor.*Speed= && kinetics 1023 102 1031
+cmd kinetics 1028 104 1034 -64
+cmd kinetics 1023 102 1031 64
+await-cmd 15 block data: 4f$ && data get block 1027 104 1034 Offset.Value
+await-cmd 10 ^Test passed$ && execute unless block 1028 100 1035 minecraft:water[level=0]
+cmd data merge block 1024 104 1034 {Size:1,Height:1,Window:1b,TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}
+await-cmd 10 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 1024 104 1034
+cmd setblock 1025 104 1034 create:mechanical_pump[facing=east,waterlogged=false]
+await-cmd 25 Tank\(empty 0/8000 mB\) && fluidpipe 1024 104 1034
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1034 minecraft:water[level=0] if block 1028 100 1034 minecraft:water[level=0] if block 1027 100 1035 minecraft:water[level=0] if block 1028 100 1035 minecraft:water[level=0]
+bot quit
+stop
+start
+cmd forceload add 1018 1018 1035 1041
+await-cmd 45 ^Test passed$ && execute if loaded 1018 99 1018 if loaded 1035 110 1041
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 25 Tank\(empty 0/8000 mB\) && fluidpipe 1024 104 1034
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1034 minecraft:water[level=0] if block 1028 100 1034 minecraft:water[level=0] if block 1027 100 1035 minecraft:water[level=0] if block 1028 100 1035 minecraft:water[level=0]
+bot quit
+stop
