@@ -3227,6 +3227,16 @@ pub struct StateCache {
     distinct_properties: HashSet<Arc<BTreeMap<String, String>>>,
 }
 
+/// Whether this registrar introduced an actual stack, not an itemless block alias.
+pub fn staged_owns_item(staging: &crate::Staging<'_>, id: &str) -> bool {
+    staging.content_item_index.contains_key(id)
+        || staging
+            .content_index
+            .get(id)
+            .and_then(|&index| staging.content.get(index))
+            .is_some_and(|entry| entry.item_alias.is_none())
+}
+
 fn block_id_exists(staging: &crate::Staging<'_>, id: &str) -> bool {
     let pending = lock(&PENDING);
     staging.blocks.iter().any(|b| b.id == id)

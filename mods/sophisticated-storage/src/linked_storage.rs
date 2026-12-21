@@ -31,6 +31,7 @@ use crate::{
 };
 
 mod fluid;
+mod item;
 
 pub(crate) use fluid::{
     FluidView, column_pickup as fluid_column_pickup, contents as fluid_contents,
@@ -190,8 +191,8 @@ struct Bank<P = &'static Storage> {
 
 #[derive(Clone, PartialEq, Eq)]
 struct Endpoint {
-    // Only a successful paid Tank break can issue a carried member. Retain the
-    // last ordinary dimension/address so earlier placed-only saves can re-place it.
+    // A carried member owns membership but no world address. Keep the last
+    // ordinary dimension/position, or the primary's for a never-placed member.
     carried: bool,
     dimension: String,
     position: [i32; 3],
@@ -253,7 +254,9 @@ impl Endpoint {
     }
 
     fn admits(&self, world: World<'_>, pos: Pos) -> bool {
-        world.dimension_id() == Some(self.dimension.as_str()) && self.positions().any(|p| p == pos)
+        !self.carried
+            && world.dimension_id() == Some(self.dimension.as_str())
+            && self.positions().any(|p| p == pos)
     }
 
     fn decode(value: &Value, wide: bool, column: bool) -> Option<Self> {
@@ -995,6 +998,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .ok_or(RegistrationError::InvalidDefinition)?
         .register(registry, "linked_storage_banks")?;
     let _ = KEY.set(key);
+    item::register(registry, key)?;
     fluid::register(registry)
 }
 
@@ -1897,12 +1901,11 @@ fn relocate(world: World<'_>, position: Pos, placement: CarriedPlacement) -> Opt
     if previous.admits(world, position) {
         return Some(true);
     }
-    if previous.dimension != endpoint.dimension {
-        return None;
-    }
-    if previous
-        .positions()
-        .any(|pos| live_marker(world, pos) == Some(mark))
+    if !previous.carried
+        && (previous.dimension != endpoint.dimension
+            || previous
+                .positions()
+                .any(|pos| live_marker(world, pos) == Some(mark)))
     {
         return None;
     }
