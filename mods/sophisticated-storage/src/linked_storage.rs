@@ -1109,25 +1109,37 @@ impl SharedBank {
     }
 
     fn refresh_peers(&self, world: World<'_>, origin: Pos, upgrades_changed: bool) {
+        self.bank()
+            .refresh_placed(world, self.id, Some(origin), upgrades_changed);
+    }
+}
+
+impl Bank {
+    /// Refresh only loaded cells that still bear their member mark. A carried
+    /// mutation has no placed origin, so its existing viewers all get the update.
+    fn refresh_placed(
+        &self,
+        world: World<'_>,
+        group: u64,
+        origin: Option<Pos>,
+        upgrades_changed: bool,
+    ) {
         let source = world.dimension_id();
-        for (&member, endpoint) in &self.bank().endpoints {
+        for (&member, endpoint) in &self.endpoints {
             if endpoint.carried {
                 continue;
             }
             endpoint.in_loaded_dimension(world, |there| {
                 for pos in endpoint.positions() {
-                    let mark = Mark {
-                        group: self.id,
-                        member,
-                    };
-                    if (source != there.dimension_id() || pos != origin)
+                    let mark = Mark { group, member };
+                    if (source != there.dimension_id() || Some(pos) != origin)
                         && live_marker(there, pos) == Some(mark)
                     {
-                        if upgrades_changed && member == self.id {
+                        if upgrades_changed && member == group {
                             crate::hopper_upgrades::changed(there, pos);
                         }
                         crate::pages::schedule_refresh(there, pos);
-                        if self.profile().is_limited() {
+                        if self.profile.is_limited() {
                             crate::limited_visual::changed(there, pos);
                         }
                         there.update_comparator_output(pos);
