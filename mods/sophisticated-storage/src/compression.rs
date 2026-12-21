@@ -423,7 +423,6 @@ pub(crate) fn rebind_on_join(
 fn owns_partition(container: &crate::double_chests::Container, width: usize) -> bool {
     (container.shared_bank().is_none() || container.other.is_none())
         && container.slots() >= width
-        && crate::links::controller_of(&container.snapshot.nbt).is_none()
         && match &container.other {
             Some((_, other)) => {
                 !crate::linked_storage::has_marker(&other.nbt)
@@ -1126,6 +1125,50 @@ pub(crate) fn quote_offer(
     base_limit: u32,
     incoming: &[u8],
 ) -> Option<(usize, Vec<u8>)> {
+    quote_input(world, inventory, base_limit, incoming, true)
+}
+
+/// A Controller pays one real stack remainder instead of repeating a
+/// transaction for every denomination unit.
+pub(crate) fn quote_controller_offer(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    base_limit: u32,
+    incoming: &[u8],
+) -> Option<(usize, Vec<u8>)> {
+    let (slot, paid) = quote_input(world, inventory, base_limit, incoming, false)?;
+    let (_, original) = plain(incoming)?;
+    let (_, stored) = plain(&paid)?;
+    let remaining = i32::try_from(original.checked_sub(stored)?).ok()?;
+    Some((slot, crate::limited::remainder(incoming, remaining)?))
+}
+
+pub(crate) fn has_projected_stock(
+    world: World<'_>,
+    inventory: &Inventory,
+    base_limit: u32,
+    incoming: &[u8],
+) -> bool {
+    let (Some((wanted, _)), Some(parts)) = (plain(incoming), live_layout(inventory)) else {
+        return false;
+    };
+    parts.0.into_iter().any(|part| {
+        projection(world, inventory, base_limit, part.range(), false).is_some_and(|stacks| {
+            stacks
+                .iter()
+                .flatten()
+                .any(|stack| plain(stack).is_some_and(|(item, _)| item == wanted))
+        })
+    })
+}
+
+fn quote_input(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    base_limit: u32,
+    incoming: &[u8],
+    single: bool,
+) -> Option<(usize, Vec<u8>)> {
     let parts = live_layout(inventory)?;
     // Offer matching and remembered ranges before trying an empty range.
     for empty in [false, true] {
@@ -1140,7 +1183,7 @@ pub(crate) fn quote_offer(
                     None,
                     incoming,
                     Direction::Insert,
-                    true,
+                    single,
                 )
             {
                 return Some(result);
