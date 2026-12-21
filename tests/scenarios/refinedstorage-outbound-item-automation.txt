@@ -63,7 +63,6 @@ wait 2
 await-cmd 8 ^Test passed$ && execute if data block 1024 100 1023 Items[{Slot:0b,id:"minecraft:emerald",count:64}] if data block 1024 100 1023 Items[{Slot:26b,id:"minecraft:cobblestone",count:64}] in minecraft:the_nether if data block 1027 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{RemoteExport:4450}}},amount:3L}]
 cmd item replace block 1024 100 1023 container.0 with minecraft:emerald[minecraft:custom_data={RemoteExport:4450}] 1
 cmd setblock 1025 101 1024 minecraft:redstone_block
-cmd setblock 1024 101 1024 minecraft:redstone_block
 await-cmd 8 ^Test passed$ && execute if data block 1024 100 1023 Items[{Slot:0b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{RemoteExport:4450}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"},amount:4L}] if data block 1025 100 1023 Items[{Slot:0b,id:"minecraft:emerald",count:7}] unless data block 1025 100 1023 Items[{Slot:1b}] in minecraft:the_nether if data block 1027 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PaidImport:4450}}},amount:5L}] unless data block 1027 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"}}] if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]
 cmd setblock 1025 101 1024 minecraft:air
 cmd setblock 1024 101 1024 minecraft:air
