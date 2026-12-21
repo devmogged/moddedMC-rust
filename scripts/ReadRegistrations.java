@@ -918,6 +918,9 @@ class ReadRegistrations {
                         && pattern.indexOf(1) == pattern.lastIndexOf(1) && pattern.indexOf(2) < 0 -> "LABEL_TEXT";
                 case InvokeDynamicInstruction d -> tableLambda(d);
                 case ConstantInstruction c when c.constantValue() instanceof Double d && Double.isFinite(d) -> "DOUBLE " + d;
+                case ConstantInstruction c when typedTests && c.constantValue() instanceof Long l -> "LONG " + l;
+                case ConstantInstruction c when typedTests && c.constantValue() instanceof ClassDesc literal ->
+                    "CLASS " + symbol(literal.descriptorString());
                 case ConstantInstruction c when settings && c.constantValue() instanceof String s ->
                         s.length() <= 256 && s.matches("[a-zA-Z0-9_./-]+( [a-zA-Z0-9_./-]+)*") ? "STRING " + s : "TEXT";
                 case ConstantInstruction c when c.constantValue() instanceof String s ->
