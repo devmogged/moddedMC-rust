@@ -59,11 +59,7 @@ unsafe extern "C" fn swing_player_hand(raw: abi::PlayerRef, main_hand: bool) -> 
     let Some(player) = (unsafe { crate::native::player(raw) }) else {
         return false;
     };
-    if player.is_connectionless_actor() {
-        return false;
-    }
-    player.swing_hand(if main_hand { Hand::Right } else { Hand::Left }, true);
-    true
+    player.try_swing_hand(if main_hand { Hand::Right } else { Hand::Left }, true)
 }
 
 pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {

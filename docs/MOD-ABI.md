@@ -2139,8 +2139,8 @@ that case. The meal, inventory, sources and overflow share one decision.
 The first word holds the table size. The second holds
 `swing(player, main_hand: bool) -> bool`. Call `player_swing::require()` to
 send a native swing to the borrowed player and observers in the same world.
-Pass true for the main hand and false for the off hand. Invalid handles and
-connectionless actors return false. A swing does not use an item or start an
+Pass true for the main hand and false for the off hand. Invalid handles,
+connectionless actors, and native swing-policy denials return false. A swing does not use an item or start an
 attack. Send it after a successful interaction when the client needs the
 server to initiate the animation.
 
