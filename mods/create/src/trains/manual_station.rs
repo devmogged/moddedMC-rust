@@ -98,6 +98,12 @@ impl DriverApproach {
 
     pub fn departing(&mut self, world: World<'_>, rider: Option<i32>, name: &str) {
         self.show(world, rider, Some(Prompt::Departing(name.to_owned())));
+        // On the stock overlay an immediate new offer for the same bay would
+        // hide the departure before it can be read. Keep the released prompt's
+        // 30-tick lifetime; an explicit held approach still bypasses this gate.
+        if let Some(time) = world.game_time() {
+            self.next_offer = (time.max(0) as u64).saturating_add(30);
+        }
     }
 
     pub fn route(&self, forward: bool) -> Option<&Route> {

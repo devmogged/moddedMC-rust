@@ -143,7 +143,10 @@ expect manual_approach_seated$
 client key_press {"mapping":"key.forward","phase":"hold"}
 client-step 10 wait_ticks {"ticks":6}
 client key_press {"mapping":"key.forward","phase":"release"}
-client-step 9 wait_ticks {"ticks":6}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Departing from Track Station"}
+# Let the named departure expire before reading the next available offer.
+client-step 37 wait_ticks {"ticks":31}
 client read_action_bar
 client assert_result {"pointer":"/message","equals":"Hold Space to approach Fork Far"}
 client key_press {"mapping":"key.jump","phase":"hold"}
