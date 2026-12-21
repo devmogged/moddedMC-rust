@@ -4638,6 +4638,22 @@ fn catalogue_uses_carried_bucket(
         .any(|stack| !stack.is_empty() && stack.are_items_and_components_equal(&plain))
 }
 
+fn inventory_transfer_actor_current(
+    player: &Player,
+    destination: &World,
+    remote: bool,
+    player_end: &crate::containers::PlayerEnd,
+) -> bool {
+    std::ptr::eq(destination, player.world().as_ref())
+        && !player.get_entity().is_removed()
+        && (!matches!(
+            player_end,
+            crate::containers::PlayerEnd::LinkedCarriedBucket { .. }
+        ) || (remote
+            && player.gamemode.load() == pumpkin_util::GameMode::Survival
+            && player.living_entity.is_alive()))
+}
+
 fn settle_inventory<const REMOTE: bool>(
     world: &World,
     player: &Player,
@@ -4651,13 +4667,6 @@ fn settle_inventory<const REMOTE: bool>(
     let Some((server, destination, remote)) = withdrawal_worlds::<REMOTE>(world, player) else {
         return false;
     };
-    let linked_carried = matches!(
-        player_end,
-        crate::containers::PlayerEnd::LinkedCarriedBucket { .. }
-    );
-    if linked_carried && !remote {
-        return false;
-    }
     // A block use lends a detached hand. Compare it before committing and
     // mirror the debit so the caller cannot restore the pre-transfer stack.
     let Ok(staged @ (TransactionAccess::Live | TransactionAccess::Block(_))) =
@@ -4675,11 +4684,7 @@ fn settle_inventory<const REMOTE: bool>(
         .player_data_storage
         .with_transfer_cursor(player, |save, live_cursor, _| {
             if *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
-                || !std::ptr::eq(destination.as_ref(), player.world().as_ref())
-                || player.get_entity().is_removed()
-                || (linked_carried
-                    && (player.gamemode.load() != pumpkin_util::GameMode::Survival
-                        || !player.living_entity.is_alive()))
+                || !inventory_transfer_actor_current(player, &destination, remote, player_end)
             {
                 return None;
             }
@@ -8197,9 +8202,8 @@ mod contact_tests {
 
         assert!(plan_linked_carried_bucket(&image, &filled, true).is_none());
         let (edits, cursor) = plan_linked_carried_bucket(&image, &filled, false).unwrap();
-        let [paid] = edits.as_slice() else {
-            panic!("one physical payer")
-        };
+        assert_eq!(edits.len(), 1);
+        let paid = &edits[0];
         assert_eq!(paid.slot, 1);
         assert_eq!(paid.expected.item_count, 2);
         assert_eq!(paid.replacement.item_count, 1);
@@ -8207,9 +8211,8 @@ mod contact_tests {
 
         image.slots[1] = plain(1);
         let (edits, cursor) = plan_linked_carried_bucket(&image, &filled, true).unwrap();
-        let [paid_and_replaced] = edits.as_slice() else {
-            panic!("reuse the paid main slot")
-        };
+        assert_eq!(edits.len(), 1);
+        let paid_and_replaced = &edits[0];
         assert_eq!(paid_and_replaced.slot, 1);
         assert!(same(&paid_and_replaced.replacement, &filled));
         assert!(cursor.is_empty());

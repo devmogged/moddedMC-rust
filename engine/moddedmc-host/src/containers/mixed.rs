@@ -950,9 +950,10 @@ unsafe extern "C" fn fill_linked_carried_catalogue_bucket(
     }) else {
         return false;
     };
-    if !cells
-        .iter()
-        .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement))
+    if std::ptr::eq(source, player.world().as_ref())
+        || !cells
+            .iter()
+            .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement))
     {
         return false;
     }
