@@ -3,6 +3,7 @@ seed 8051
 area -3 147 -4 14 160 32
 gamerules deterministic
 properties gamemode=survival
+properties save-player-data=true
 start
 cmd difficulty peaceful
 cmd fill -3 150 -4 14 150 32 minecraft:smooth_stone
