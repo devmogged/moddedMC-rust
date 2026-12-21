@@ -286,13 +286,13 @@ pub struct ContentEntitySettlement {
 }
 
 /// A placed consumable uses physical edits or an archive debit with read-only cells.
-pub(crate) struct ConsumableSource {
+pub struct ConsumableSource {
     pub cells: Vec<ContentEntitySettlement>,
     pub archive: Option<Edit>,
 }
 
 impl ConsumableSource {
-    pub(crate) fn with_fenced(
+    pub fn with_fenced(
         self,
         world: &World,
         gate: &tokio::sync::MutexGuard<'_, ()>,
