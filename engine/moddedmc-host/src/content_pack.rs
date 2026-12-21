@@ -2806,7 +2806,7 @@ impl ChestMining {
             && (carrier == &Block::TRIPWIRE
                 || carrier == &Block::SCULK_SENSOR
                 || carrier == &Block::CALIBRATED_SCULK_SENSOR)
-            && entry.state.hardness.to_bits() == chest.hardness.to_bits()
+            && entry.block.hardness.to_bits() == Block::CHEST.hardness.to_bits()
             && entry.state.tool_required() == chest.tool_required()
         {
             self.logical_states.push(entry.state.id.as_u32());
@@ -2820,7 +2820,7 @@ fn dual_tool_wood_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> bool {
     let donor = Block::STRIPPED_SPRUCE_WOOD.default_state;
     entry.physical_state.to_block() == &Block::OAK_PLANKS
         && entry.carrier.vanilla_view() != entry.carrier
-        && entry.state.hardness.to_bits() == donor.hardness.to_bits()
+        && entry.block.hardness.to_bits() == Block::STRIPPED_SPRUCE_WOOD.hardness.to_bits()
         && entry.state.tool_required() == donor.tool_required()
 }
 
