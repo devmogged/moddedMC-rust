@@ -25,6 +25,15 @@ cmd data merge block 1 151 0 {refinedstorage_external:{priority:25,allow:0b,inse
 cmd setblock 2 151 0 minecraft:barrel{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:939L}
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
+# Hitting the side must not pay the same native source as the front.
+client camera {"pos":[2.5,150,-0.5],"yaw":90,"pitch":20}
+client wait_chunks
+client look_at {"pos":[0.5,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-1]}
+client-step 10 attack {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}] if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:2}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1250L}]
+expect ^Test passed$
 client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":20}
 client wait_chunks
 client look_at {"pos":[0.5,150.5,-0.5]}
