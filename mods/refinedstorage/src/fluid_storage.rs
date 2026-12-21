@@ -879,6 +879,7 @@ pub(crate) struct Grid {
     incarnation: u64,
     state: u32,
     opened: crate::Opened,
+    wired: Option<crate::bridge::WiredGrid>,
     records: Vec<Record>,
     pub(super) preview_rows: u64,
 }
@@ -903,7 +904,10 @@ fn aggregate_network(
     world: World<'_>,
     net: &crate::network::Network,
 ) -> Option<Vec<Record>> {
-    let targets = BucketTargets::network(api, world, net, false)?;
+    aggregate_targets(world, BucketTargets::network(api, world, net, false)?)
+}
+
+fn aggregate_targets(world: World<'_>, targets: BucketTargets) -> Option<Vec<Record>> {
     let mut records: Vec<Record> = Vec::new();
     let mut add = |record: Record| {
         if let Some(existing) = records
@@ -1193,7 +1197,14 @@ pub(super) fn monitor_withdraw(
         .unwrap_or(MonitorPayout::Refused)
 }
 
-pub fn show(api: Runtime, ctx: &Action<'_>, site: Pos, opened: crate::Opened, query: &str) {
+pub fn show(
+    api: Runtime,
+    ctx: &Action<'_>,
+    site: Pos,
+    opened: crate::Opened,
+    wired: Option<crate::bridge::WiredGrid>,
+    query: &str,
+) {
     let Some(snapshot) = ctx.world.entity_snapshot(site) else {
         return;
     };
@@ -1211,6 +1222,7 @@ pub fn show(api: Runtime, ctx: &Action<'_>, site: Pos, opened: crate::Opened, qu
         incarnation: snapshot.incarnation,
         state: snapshot.state,
         opened,
+        wired,
         records: Vec::new(),
         preview_rows: 0,
     };
@@ -1235,6 +1247,25 @@ impl Grid {
             snapshot.incarnation == self.incarnation
                 && blocks::same_view_state(api.content, self.state, snapshot.state)
         }) && security_manager::allowed(api, world, self.site, player, Permission::Open)
+            && self.wired.is_none_or(|bound| {
+                crate::bridge::with_wired_grid(
+                    api,
+                    world,
+                    self.site,
+                    Some(bound),
+                    |source, net, _| {
+                        security_manager::allowed(
+                            api,
+                            source,
+                            net.controller,
+                            player,
+                            Permission::Open,
+                        )
+                        .then_some(())
+                    },
+                )
+                .is_some()
+            })
     }
 
     pub fn draw(
@@ -1251,16 +1282,28 @@ impl Grid {
             layout.title = self.opened.label().to_owned();
             return Some(layout);
         }
-        let net = crate::graph(api, world, self.site).ok()?;
-        let mut records = aggregate_network(api, world, &net)?;
         let preferences = grid_preferences::get(world, player);
-        let mut history = Vec::new();
-        if preferences.sort == Sort::LastModified {
-            for target in storage_policy::targets(api, world, &net, true)? {
-                history.extend(target.fluid_tracked(world)?);
-            }
-        }
-        let craftable = pattern_fluids(api, world, &net);
+        let (mut records, history, craftable) =
+            crate::with_grid_network(api, world, self.site, self.wired, |source, net| {
+                let mut history = Vec::new();
+                if preferences.sort == Sort::LastModified {
+                    for target in storage_policy::targets(api, source, net, true)? {
+                        history.extend(target.fluid_tracked(source)?);
+                    }
+                }
+                if self.wired.is_some() {
+                    let targets =
+                        BucketTargets::digital(storage_policy::targets(api, source, net, false)?);
+                    let records = aggregate_targets(source, targets)?;
+                    Some((records, history, Vec::new()))
+                } else {
+                    Some((
+                        aggregate_network(api, source, net)?,
+                        history,
+                        pattern_fluids(api, source, net),
+                    ))
+                }
+            })?;
         for resource in &craftable {
             if !records.iter().any(|r| &r.resource == resource) {
                 records.push(Record {
@@ -1298,6 +1341,107 @@ impl Grid {
             [50, 51, 52],
         );
         Some(layout)
+    }
+
+    fn withdraw_linked_bucket(
+        &self,
+        api: Runtime,
+        ctx: &Action<'_>,
+        link: crate::bridge::WiredGrid,
+        displayed: &Record,
+        gesture: FluidClick,
+    ) -> Option<()> {
+        let Ok(settlement) = moddedmc_api::containers::require_linked_carried_catalogue_bucket()
+        else {
+            ctx.player
+                .action_bar("This server cannot yet pay a bucket across the Network Receiver");
+            return None;
+        };
+        let cursor = api
+            .cursor
+            .get(&ctx.player, api.matrix_kind, ctx.inventory)?;
+        if gesture.deposit_only()
+            || !cursor.is_empty()
+            || !displayed.resource.components.is_empty()
+            || !matches!(
+                displayed.resource.id.as_str(),
+                "minecraft:water" | "minecraft:lava"
+            )
+        {
+            return None;
+        }
+        let paid = crate::bridge::with_wired_grid(
+            api,
+            ctx.world,
+            self.site,
+            Some(link),
+            |source, net, link| {
+                if !security_manager::allowed(
+                    api,
+                    source,
+                    net.controller,
+                    &ctx.player,
+                    Permission::Open,
+                ) || !security_manager::allowed(
+                    api,
+                    source,
+                    net.controller,
+                    &ctx.player,
+                    Permission::Extract,
+                ) {
+                    return None;
+                }
+                let targets =
+                    BucketTargets::digital(storage_policy::targets(api, source, net, false)?);
+                if gesture == FluidClick::Right {
+                    let current = aggregate_targets(
+                        source,
+                        BucketTargets::digital(storage_policy::targets(api, source, net, false)?),
+                    )?;
+                    if u64::from(gesture.available(displayed.amount)) < BUCKET
+                        || !current.iter().any(|record| record == displayed)
+                    {
+                        return None;
+                    }
+                }
+                let mut paid =
+                    targets.prepare(source, &displayed.resource, false, Some(ctx.player.name()))?;
+                for site in link.source_guards() {
+                    let before = source.entity_snapshot(site)?;
+                    paid.push(BucketCell {
+                        site,
+                        replacement: before.nbt.clone(),
+                        before,
+                    });
+                }
+                let participants = paid
+                    .iter()
+                    .map(|cell| Participant {
+                        position: cell.site,
+                        expected: &cell.before,
+                        replacement: &cell.replacement,
+                    })
+                    .collect::<Vec<_>>();
+                settlement
+                    .fill(
+                        source,
+                        moddedmc_api::containers::CatalogueView {
+                            player: &ctx.player,
+                            menu: (api.matrix_kind, ctx.inventory),
+                            cursor: &cursor,
+                        },
+                        &participants,
+                        &displayed.resource.id,
+                        ctx.quick_move,
+                    )
+                    .then_some(())
+            },
+        );
+        paid?;
+        ctx.player
+            .action_bar("Extracted 1000 mB from fluid storage");
+        let _ = catalogue::redraw_fluid(api, ctx.world, &ctx.player, ctx.inventory);
+        Some(())
     }
 
     fn withdraw_network_bucket(
@@ -1504,6 +1648,14 @@ impl Grid {
             return;
         };
         let record = self.records.get(index);
+        if let Some(link) = self.wired {
+            if index < catalogue::CAPACITY
+                && let Some(record) = record
+            {
+                let _ = self.withdraw_linked_bucket(api, ctx, link, record, gesture);
+            }
+            return;
+        }
         if index < catalogue::CAPACITY
             && !ctx.quick_move
             && let Some(shown) = record
@@ -1930,6 +2082,9 @@ impl<'a> ContainerSource<'a> {
 
 impl Grid {
     pub(crate) fn catalogue_cells_owned(&self, api: Runtime, world: World<'_>) -> bool {
+        if self.wired.is_some() {
+            return true;
+        }
         crate::graph(api, world, self.site)
             .is_ok_and(|net| !transfer::has_unplanned_external(world, &net))
     }
@@ -1939,6 +2094,9 @@ impl Grid {
     }
 
     pub(crate) fn shift_container(&self, api: Runtime, ctx: &GhostClick<'_>) {
+        if self.wired.is_some() {
+            return;
+        }
         let Some(source) = ContainerSource::shift(ctx) else {
             return;
         };

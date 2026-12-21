@@ -199,6 +199,10 @@ pub(crate) struct WiredGrid {
 }
 
 impl WiredGrid {
+    pub(crate) fn source_guards(self) -> [Pos; 2] {
+        [self.sender, self.controller]
+    }
+
     pub(crate) fn receiver_targets(self, api: Runtime) -> Option<Vec<OutboundTarget>> {
         let link = Outbound {
             sender: self.sender,
