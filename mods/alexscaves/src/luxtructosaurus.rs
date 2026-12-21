@@ -1,4 +1,4 @@
-//! Released grounded Luxtructosaurus attacks (2.0.2).
+//! Released Luxtructosaurus encounter phases and grounded attacks (2.0.2).
 use std::{
     collections::HashMap,
     sync::{Mutex, PoisonError},
@@ -8,7 +8,7 @@ use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     abi::{
         ENTITY_ALIVE, ENTITY_LIVING, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW,
-        SET_MOTION, native_target_predicate,
+        SET_MOTION, death_drop_flags, native_target_predicate,
     },
     content::{Content, World, WorldExtension},
     effects::{self, SOUND_HOSTILE},
@@ -21,9 +21,12 @@ pub(crate) const ID: &str = "alexscaves:luxtructosaurus";
 const WINDUP: &str = "alexscaves:luxtructosaurus_attack_stomp";
 const KICK: &str = "alexscaves:luxtructosaurus_kick";
 const STOMP: &str = "alexscaves:luxtructosaurus_stomp";
+const SUMMON: &str = "alexscaves:luxtructosaurus_summon";
+const DEATH_RELEASE: u8 = 111;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
+    Summon,
     Stomp,
     Kick { left: bool },
     // The release's animated tail endpoint is not a body-centred impact.
@@ -34,6 +37,7 @@ enum Action {
 impl Action {
     const fn duration(self) -> i64 {
         match self {
+            Self::Summon => 120,
             Self::Stomp => 50,
             Self::Kick { .. } => 20,
             Self::TailWindow => 40,
@@ -44,7 +48,7 @@ impl Action {
         match self {
             Self::Stomp => Some((30, [0.; 3], 10., 1.2)),
             Self::Kick { left } => Some((8, [if left { 2. } else { -2. }, 0., 2.5], 5., 0.8)),
-            Self::TailWindow => None,
+            Self::TailWindow | Self::Summon => None,
         }
     }
 }
@@ -111,6 +115,9 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mob_ai::require_timed_goals()?;
     mob_ai::require_stateful_goals()?;
     mobs::require_lifecycle()?;
+    mobs::require()?.require_extension(mobs::MobsExtension::Taming)?;
+    mobs::require_health()?.require_death_animation()?;
+    mobs::require_loot()?.require_deferred_death_drops()?;
     effects::require()?.require_entity_sound()
 }
 
@@ -168,7 +175,44 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         0,
         Some(crate::mob_catalog::tick),
         None,
-    )
+    )?;
+    mobs::require().map_err(missing)?.on_death(reg, ID, death)
+}
+
+pub(crate) fn awaken(world: World<'_>, mob: Entity<'_>) {
+    let (Some(key), Some(now)) = (key(world, mob), world.game_time()) else {
+        return;
+    };
+    BEATS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_with(HashMap::new)
+        .insert(
+            key,
+            Beat {
+                action: Action::Summon,
+                began: now,
+                last: now,
+            },
+        );
+}
+
+fn death(world: World<'_>, mob: Entity<'_>) {
+    if let Some(key) = key(world, mob)
+        && let Some(beats) = BEATS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
+    {
+        beats.remove(&key);
+    }
+    if let (Ok(health), Ok(loot)) = (mobs::require_health(), mobs::require_loot())
+        && health.set_death_animation_ticks(mob, DEATH_RELEASE)
+    {
+        // The original holds the rolled boss loot until animationTick > 110.
+        // Keep native player attribution, Looting and the real entity loot table.
+        loot.defer_death_drops(mob, death_drop_flags::GLOWING, 10, None);
+    }
 }
 
 #[derive(Default)]
@@ -201,6 +245,11 @@ impl StatefulGoal for Pursue {
         ) else {
             return;
         };
+        let current = active(key, now);
+        if current == Some(Action::Summon) {
+            ai.stop(mob);
+            return;
+        }
         entities.with_entity(world, id, |prey| {
             let (Some(view), Some(body)) = (prey.view(), prey.body()) else {
                 return;
@@ -214,7 +263,6 @@ impl StatefulGoal for Pursue {
             if distance > reach {
                 ai.walk_to(mob, view.position, 1.);
             }
-            let current = active(key, now);
             if matches!(current, Some(Action::Kick { .. } | Action::TailWindow)) {
                 let before = own.body_yaw;
                 let facing = -(offset[0].atan2(offset[2]) as f32).to_degrees();
@@ -279,7 +327,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Some(key), Some(now)) = (key(world, mob), world.game_time()) else {
         return;
     };
-    let impact = {
+    let (summoning, initial_cue, impact) = {
         let mut map = BEATS.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(beats) = map.as_mut() else { return };
         let Some(beat) = beats.get_mut(&key) else {
@@ -297,10 +345,22 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
             return;
         }
         beat.last = now;
-        beat.action
-            .impact()
-            .filter(|(frame, _, _, _)| *frame == elapsed)
+        (
+            beat.action == Action::Summon,
+            beat.action == Action::Summon && elapsed == 6,
+            beat.action
+                .impact()
+                .filter(|(frame, _, _, _)| *frame == elapsed),
+        )
     };
+    if summoning {
+        if initial_cue {
+            play(world, mob, SUMMON, 1.);
+        }
+        if let Ok(ai) = mob_ai::require() {
+            ai.stop(mob);
+        }
+    }
     if let Some((frame, local, radius, scale)) = impact {
         if frame == 30 {
             play(world, mob, STOMP, 1.);

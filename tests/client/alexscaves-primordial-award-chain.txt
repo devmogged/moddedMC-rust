@@ -165,6 +165,9 @@ client attack {"ticks":1}
 client wait_ticks {"ticks":20}
 cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/defeat_luxtructosaurus=true,alexscaves:alexscaves/extinction_spear=false}]
 expect ^Test passed
+cmd execute if entity @e[type=alexscaves:luxtructosaurus,nbt={Health:0f}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tectonic_shard"}}]
+expect ^Test passed
+client wait_ticks {"ticks":104}
 cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tectonic_shard"}}]
 expect ^Test passed
 cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tectonic_shard"}},limit=1]

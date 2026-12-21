@@ -108,7 +108,8 @@ bot attack minecraft:ravager 6094.5 150 -4697.5
 await 10 \[bot\] did: attack minecraft:ravager
 cmd data get entity @e[type=alexscaves:luxtructosaurus,limit=1] Health
 await-cmd 10 volcano-real-finale$ && execute if entity @a[name=witness,advancements={alexscaves:alexscaves/defeat_luxtructosaurus=true}] run say volcano-real-finale
-await-cmd 10 volcano-real-drop$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tectonic_shard"}}] run say volcano-real-drop
+await-cmd 3 volcano-death-wait$ && execute if entity @e[type=alexscaves:luxtructosaurus,nbt={Health:0f}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tectonic_shard"}}] run say volcano-death-wait
+await-cmd 10 volcano-real-drop$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tectonic_shard"}}] unless entity @e[type=alexscaves:luxtructosaurus] run say volcano-real-drop
 bot quit
 botselect pilgrim
 bot quit
