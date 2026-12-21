@@ -15,6 +15,38 @@ pub fn require_reactions() -> Result<FluidReactions, InterfaceUnavailable> {
     unsafe { require_interface(abi::FLUID_REACTIONS, 1) }.map(FluidReactions)
 }
 
+/// Registration for reactions with different products at source and flowing residents.
+#[derive(Clone, Copy)]
+pub struct FluidReactionVariants(&'static abi::FluidReactionsV2);
+
+pub fn require_reaction_variants() -> Result<FluidReactionVariants, InterfaceUnavailable> {
+    // SAFETY: v2 appends registration of state-specific products to the complete v1 table.
+    unsafe { require_interface(abi::FLUID_REACTIONS, 2) }.map(FluidReactionVariants)
+}
+
+impl FluidReactionVariants {
+    /// Use different products for a resident source and a flowing resident of the same family.
+    pub fn register(
+        self,
+        registry: &mut crate::Registry<'_>,
+        resident: &str,
+        neighbor: &str,
+        source_product: &str,
+        flowing_product: &str,
+    ) -> Result<(), crate::RegistrationError> {
+        // SAFETY: the staging handle and all four names are borrowed through registration.
+        crate::RegistrationError::from_code(unsafe {
+            (self.0.register_by_state)(
+                registry.reg,
+                resident.into(),
+                neighbor.into(),
+                source_product.into(),
+                flowing_product.into(),
+            )
+        })
+    }
+}
+
 unsafe extern "C" fn after_fluid_update<T: ResidentFluid>(world: abi::WorldRef, pos: Pos) {
     crate::guard("native resident fluid update", (), || {
         if let Some(world) = World::borrowed(world) {

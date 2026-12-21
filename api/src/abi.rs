@@ -2825,6 +2825,14 @@ pub struct FluidReactionsV1 {
     pub after_update: unsafe extern "C" fn(Reg, Str, FluidResidentAfterUpdate) -> i32,
 }
 
+/// Append source-versus-flowing products while preserving the complete v1 prefix.
+#[repr(C)]
+pub struct FluidReactionsV2 {
+    pub base: FluidReactionsV1,
+    /// resident family, neighbor family, source product, flowing product.
+    pub register_by_state: unsafe extern "C" fn(Reg, Str, Str, Str, Str) -> i32,
+}
+
 /// An entity borrowed for one callback.
 pub type EntityRef = *const c_void;
 
