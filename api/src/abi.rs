@@ -6473,6 +6473,38 @@ const _: () = {
     );
 };
 
+/// A typed managed bucket result sourced from another world in the same save.
+#[repr(C)]
+pub struct NativeInventoryTransferV6 {
+    pub base: NativeInventoryTransferV5,
+    /// Pay one actual plain carried bucket and deliver one filled bucket with the owned fluid edits.
+    pub fill_linked_carried_catalogue_bucket: unsafe extern "C" fn(
+        source: WorldRef,
+        player: PlayerRef,
+        menu_kind: u64,
+        inventory: u64,
+        cursor: Str,
+        cells: *const ContentEntityEdit,
+        cell_count: usize,
+        fluid: Str,
+        quick: bool,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV6, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV6,
+            fill_linked_carried_catalogue_bucket
+        ) == size_of::<NativeInventoryTransferV5>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV6>()
+            == size_of::<NativeInventoryTransferV5>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.

@@ -726,6 +726,57 @@ impl CatalogueBucketTransfer {
 #[derive(Clone, Copy)]
 pub struct PlayerBucketTransfer(&'static abi::NativeInventoryTransferV5);
 
+/// A physical bucket fills from another dimension of the same save.
+#[derive(Clone, Copy)]
+pub struct LinkedCarriedCatalogueBucket(&'static abi::NativeInventoryTransferV6);
+
+pub fn require_linked_carried_catalogue_bucket()
+-> Result<LinkedCarriedCatalogueBucket, InterfaceUnavailable> {
+    // SAFETY: negotiate the complete appended linked bucket capability.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 6) }
+        .map(LinkedCarriedCatalogueBucket)
+}
+
+impl LinkedCarriedCatalogueBucket {
+    /// Fill one native water or lava bucket from the actual current typed catalogue gesture.
+    /// All exact participants belong to the menu owner in the authoritative `source` world,
+    /// which must be another dimension of the player's save. The viewer must have an empty
+    /// cursor and a plain bucket in main inventory or offhand. Quick move requires a free
+    /// main slot after the exact debit; no ground drop or separate payment is allowed.
+    pub fn fill(
+        self,
+        source: World<'_>,
+        view: CatalogueView<'_>,
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        fluid: &str,
+        quick: bool,
+    ) -> bool {
+        if !view.cursor.is_empty()
+            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len())
+        {
+            return false;
+        }
+        let cells = cells
+            .iter()
+            .map(crate::multi_entity_cas::Participant::raw)
+            .collect::<Vec<_>>();
+        // SAFETY: the view, source world, fluid name, and exact participant images are borrowed.
+        unsafe {
+            (self.0.fill_linked_carried_catalogue_bucket)(
+                source.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                cells.as_ptr(),
+                cells.len(),
+                abi::Str::from(fluid),
+                quick,
+            )
+        }
+    }
+}
+
 pub fn require_player_bucket() -> Result<PlayerBucketTransfer, InterfaceUnavailable> {
     // SAFETY: require the complete table with the non-menu bucket operation.
     unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 5) }.map(PlayerBucketTransfer)
