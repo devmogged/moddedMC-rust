@@ -1510,6 +1510,22 @@ pub struct PlacedConsumableV2 {
     ) -> bool,
 }
 
+/// Consume from an existing owned archive while exact placed sources remain loaded.
+#[repr(C)]
+pub struct PlacedConsumableV3 {
+    pub base: PlacedConsumableV2,
+    /// Commit the archive debit and native consumption together; cells are read-only guards.
+    pub finish_archive_cells: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        Str,
+        *const ContentEntityEdit,
+        usize,
+        *const OutputArchiveEdit,
+        bool,
+    ) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(PlacedConsumableV1, size) == 0);
     assert!(std::mem::offset_of!(PlacedConsumableV1, finish) == size_of::<usize>());
@@ -1519,6 +1535,12 @@ const _: () = {
         std::mem::offset_of!(PlacedConsumableV2, finish_cells) == size_of::<PlacedConsumableV1>()
     );
     assert!(size_of::<PlacedConsumableV2>() == 3 * size_of::<usize>());
+    assert!(std::mem::offset_of!(PlacedConsumableV3, base) == 0);
+    assert!(
+        std::mem::offset_of!(PlacedConsumableV3, finish_archive_cells)
+            == size_of::<PlacedConsumableV2>()
+    );
+    assert!(size_of::<PlacedConsumableV3>() == 4 * size_of::<usize>());
 };
 
 pub const STUCK_MOVEMENT: &str = "moddedmc:stuck_movement";
