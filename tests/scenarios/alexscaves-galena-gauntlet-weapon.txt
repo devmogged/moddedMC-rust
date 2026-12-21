@@ -1,0 +1,37 @@
+# A Galena Gauntlet transfers one actual marked opposite-hand weapon, attacks
+# through held input, and settles the same worn weapon once after release.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 35 ^Test passed$ && execute if loaded 1040 150 1040
+cmd fill 1031 149 1036 1055 149 1047 minecraft:smooth_stone
+cmd fill 1031 150 1036 1055 155 1047 minecraft:air
+cmd summon minecraft:cow 1045.5 150 1040.5 {PersistenceRequired:1b,NoAI:1b,Tags:["gauntlet_target"]}
+cmd attribute @e[tag=gauntlet_target,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=gauntlet_target,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=gauntlet_target,limit=1] {Health:80f}
+botstart magnet
+await 25 \[bot\] joined as magnet
+bot physics manual
+cmd gamemode survival magnet
+cmd tp magnet 1037.5 150 1040.5 -90 3
+await 10 \[bot\] teleported to .*1037\.5.*1040\.5
+cmd item replace entity magnet hotbar.0 with alexscaves:galena_gauntlet[minecraft:custom_data={GauntletWitness:79}]
+cmd item replace entity magnet weapon.offhand with minecraft:apple[minecraft:custom_data={NotMagnetic:63}]
+bot hotbar 0
+bot look -90 3
+bot use-item main
+wait 0.35
+bot release-item
+await-cmd 7 invalid-opposite-hand-refused$ && execute if entity @a[name=magnet,nbt={equipment:{offhand:{id:"minecraft:apple"}}}] unless data entity magnet Inventory[{Slot:0b,components:{"minecraft:damage":1}}] unless entity @e[type=alexscaves:magnetic_weapon] run say invalid-opposite-hand-refused
+cmd item replace entity magnet weapon.offhand with minecraft:diamond_sword[minecraft:damage=2,minecraft:custom_data={MagneticWeaponWitness:467}]
+bot use-item main
+await-cmd 7 holds-one-real-opposite-hand-sword$ && execute if data entity magnet Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",components:{"minecraft:damage":1,"minecraft:custom_data":{GauntletWitness:79}}}] unless entity @a[name=magnet,nbt={equipment:{offhand:{id:"minecraft:diamond_sword"}}}] if entity @e[type=alexscaves:magnetic_weapon] run say holds-one-real-opposite-hand-sword
+await-cmd 12 following entity data: (?:[1-7][0-9]|[1-9])(?:\.[0-9]+)?f$ && data get entity @e[tag=gauntlet_target,limit=1] Health
+bot release-item
+await-cmd 12 returned-exact-worn-sword$ && execute if data entity magnet Inventory[{id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{MagneticWeaponWitness:467}}}] unless entity @e[type=alexscaves:magnetic_weapon] run say returned-exact-worn-sword
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

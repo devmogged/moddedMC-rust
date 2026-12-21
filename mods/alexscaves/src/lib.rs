@@ -62,6 +62,7 @@ mod formations;
 mod forsaken;
 mod frostmint_spear;
 mod galena;
+mod galena_gauntlet;
 mod gammaroach;
 mod gloomoth_light;
 mod grottoceratops;
@@ -207,6 +208,7 @@ impl Mod for AlexsCaves {
         sea_staff::require(content)?;
         raygun::require(content)?;
         dreadbow::require(content)?;
+        galena_gauntlet::require(content)?;
         quarry::require(content)?;
         sugar_staff::require(content)?;
         magic_conch::require(content)?;
@@ -422,6 +424,7 @@ fn tick_active_block_entity(
 fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     cave_signs::tick(world, events);
     dreadbow::tick(world);
+    galena_gauntlet::tick(world);
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);
     nuclear_furnace::on_changes(world, events);
