@@ -1110,6 +1110,7 @@ unsafe impl Sync for HostApi {}
 pub const CONTENT: &str = "moddedmc:content";
 pub const BLOCK_WORLD: &str = "moddedmc:block_world";
 pub const FLUID_WORLD: &str = "moddedmc:fluid_world";
+pub const FLUID_REACTIONS: &str = "moddedmc:fluid_reactions";
 pub const BOAT_PHYSICS: &str = "moddedmc:boat_physics";
 pub const ITEMS: &str = "moddedmc:items";
 pub const ITEM_DEFAULTS: &str = "moddedmc:item_defaults";
@@ -2808,6 +2809,21 @@ pub struct FluidWorldV1Placement {
 }
 
 pub const ENTITIES: &str = "moddedmc:entities";
+
+pub type FluidResidentAfterUpdate = unsafe extern "C" fn(WorldRef, Pos);
+
+/// React a loaded liquid block on placement or neighbor update. Source and
+/// flowing states share the registered family. Waterlogged solids are not
+/// residents and a liquid below the resident does not qualify as a neighbor.
+#[repr(C)]
+pub struct FluidReactionsV1 {
+    pub size: usize,
+    /// resident family, neighbor family, default block-state product.
+    pub register: unsafe extern "C" fn(Reg, Str, Str, Str) -> i32,
+    /// Register the owned native fluid's own post-update callback. It runs even
+    /// when the preceding reaction replaced the fluid at this position.
+    pub after_update: unsafe extern "C" fn(Reg, Str, FluidResidentAfterUpdate) -> i32,
+}
 
 /// An entity borrowed for one callback.
 pub type EntityRef = *const c_void;

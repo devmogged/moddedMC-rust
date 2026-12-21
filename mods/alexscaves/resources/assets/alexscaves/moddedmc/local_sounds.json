@@ -164,6 +164,7 @@
   "watcher_hurt",
   "watcher_idle",
   "watcher_spawn",
+  "acid_corrosion",
   "acid_submerge",
   "acid_unsubmerge",
   "purple_soda_submerge",
