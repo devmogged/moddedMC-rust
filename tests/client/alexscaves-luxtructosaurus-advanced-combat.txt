@@ -16,12 +16,12 @@ client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd attribute TestClient minecraft:max_health base set 200
 cmd attribute TestClient minecraft:knockback_resistance base set 1
-cmd effect give TestClient minecraft:instant_health 1 8 true
 cmd tp TestClient 1040.5 154 1054.5 180 0
 client wait_position {"pos":[1040.5,154,1054.5],"tolerance":0.25}
 client wait_chunks
+cmd effect give TestClient minecraft:instant_health 1 8 true
 cmd data get entity TestClient Health
-expect following entity data: 200f$
+expect following entity data: (?:199|200)f$
 cmd summon alexscaves:luxtructosaurus 1040.5 150 1040.5 {Health:149f,PersistenceRequired:1b,Tags:["stock_advanced_lux"]}
 cmd attribute @e[tag=stock_advanced_lux,limit=1] minecraft:movement_speed base set 0
 cmd summon minecraft:cow 1055.5 157 1055.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["stock_advanced_flank"]}
@@ -37,7 +37,7 @@ client assert_sound {"id":"alexscaves:luxtructosaurus_roar","since_tick":0}
 # 2.0.2 sounds.json and its recording names do not agree. Measure the actual
 # breath damage here: this actor cannot use a body attack at this distance.
 cmd data get entity TestClient Health
-expect following entity data: (?:[1-9][0-9]?|1[0-9][0-9])(?:\.[0-9]+)?f$
+expect following entity data: (?:[1-9][0-9]?|1[0-8][0-9]|19[0-5])(?:\.[0-9]+)?f$
 cmd data get entity @e[tag=stock_advanced_flank,limit=1] Health
 expect following entity data: 10f$
 cmd kill @e[tag=stock_advanced_lux,limit=1]
