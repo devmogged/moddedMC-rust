@@ -70,6 +70,11 @@ pub(super) struct MachineData {
     pub schematic: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub powder: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checklist_in: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checklist_out: Option<Value>,
+    pub checklist_due: i64,
     pub empty_schematics: u32,
     pub running: bool,
     pub finished: bool,
@@ -79,10 +84,15 @@ pub(super) struct MachineData {
 
 impl MachineData {
     pub(super) fn contents(&self) -> Option<Vec<Vec<u8>>> {
-        let mut drops = Vec::with_capacity(3);
-        for stack in [self.schematic.as_ref(), self.powder.as_ref()]
-            .into_iter()
-            .flatten()
+        let mut drops = Vec::with_capacity(5);
+        for stack in [
+            self.schematic.as_ref(),
+            self.powder.as_ref(),
+            self.checklist_in.as_ref(),
+            self.checklist_out.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
         {
             drops.push(fastnbt::to_bytes(stack).ok()?);
         }

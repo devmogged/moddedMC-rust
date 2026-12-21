@@ -1,4 +1,5 @@
 //! Material-fed printing from the unturned ordinary Survival Schematic.
+mod checklist;
 mod execution;
 mod menu;
 mod plan;
@@ -11,7 +12,7 @@ use moddedmc_api::{
     interaction::{BlockUseResult, UseBlock},
 };
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{
         LazyLock, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -23,7 +24,7 @@ pub(crate) const ID: &str = "create:schematicannon";
 const FUEL: &str = "minecraft:gunpowder";
 const BLANK: &str = "create:empty_schematic";
 
-static WATCHED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> = LazyLock::new(Mutex::default);
+static WATCHED: LazyLock<Mutex<HashMap<usize, HashMap<Pos, i64>>>> = LazyLock::new(Mutex::default);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -51,33 +52,64 @@ pub(crate) fn use_block(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     menu::open(context)
 }
 
+pub(super) fn watch_checklist(world: World<'_>, position: Pos, deadline: i64) {
+    let mut all = WATCHED.lock().unwrap_or_else(PoisonError::into_inner);
+    all.entry(world.id())
+        .or_default()
+        .insert(position, deadline);
+    ACTIVE.store(true, Ordering::Relaxed);
+}
+
 pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
-    if !ACTIVE.load(Ordering::Relaxed) && !events.iter().any(|e| is_cannon(e.state)) {
+    if !ACTIVE.load(Ordering::Relaxed) && !events.iter().any(|event| is_cannon(event.state)) {
         return;
     }
-    let positions = {
+    let printer_step = time.is_multiple_of(u64::from(storage::settings().delay) + 1);
+    let now = world.game_time().unwrap_or_default();
+    let updates = events
+        .iter()
+        .map(|event| {
+            let paper = (event.reason != content::UNLOADED && is_cannon(event.state))
+                .then(|| Machine::read(world, event.position).map_or(0, |m| m.data.checklist_due));
+            (event.position, paper)
+        })
+        .collect::<Vec<_>>();
+    let due = {
         let mut all = WATCHED.lock().unwrap_or_else(PoisonError::into_inner);
         let live = all.entry(world.id()).or_default();
-        for e in events {
-            if e.reason == content::UNLOADED || !is_cannon(e.state) {
-                live.remove(&e.position);
+        for (position, paper) in updates {
+            if let Some(deadline) = paper {
+                live.insert(position, deadline);
             } else {
-                live.insert(e.position);
+                live.remove(&position);
             }
         }
-        let positions = if time.is_multiple_of(u64::from(storage::settings().delay) + 1) {
-            live.iter().copied().collect()
-        } else {
-            Vec::new()
-        };
+        let ready = live
+            .iter()
+            .filter_map(|(&pos, &deadline)| {
+                let paper = deadline > 0 && deadline <= now;
+                (printer_step || paper).then_some((pos, paper))
+            })
+            .collect::<Vec<_>>();
         if live.is_empty() {
             all.remove(&world.id());
         }
         ACTIVE.store(!all.is_empty(), Ordering::Relaxed);
-        positions
+        ready
     };
-    for position in positions {
-        if world.entity_ticking(position) == Some(true) {
+    for (position, paper) in due {
+        if world.entity_ticking(position) != Some(true) {
+            continue;
+        }
+        if paper && let Some(mut machine) = Machine::read(world, position) {
+            let next = if checklist::finish(world, position, &mut machine) == Some(true) {
+                machine.data.checklist_due
+            } else {
+                now.saturating_add(5)
+            };
+            watch_checklist(world, position, next);
+        }
+        if printer_step {
             execution::tick(world, position);
         }
     }

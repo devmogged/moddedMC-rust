@@ -616,6 +616,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] The Schematicannon prints deferred vegetation, eligible paired blocks and material requirements beyond ordinary standalone blocks.
 - [ ] The Schematicannon's released replacement and skip settings decide which covered blocks are left alone and which unfinished cells are skipped.
 - [ ] A Schematicannon produces the original material checklist for a deployed plan.
+- [ ] For an ordinary deployed plan, a paid Book becomes a readable Material Checklist showing shortages before already-covered requirements.
+- [ ] For an ordinary deployed plan, a paid Clipboard becomes a read-only Material Checklist with the already-covered materials checked.
+- [ ] The ordinary material checklist omits already-correct target blocks and counts the touching inventories without spending any building materials.
+- [ ] The Cannon can reprint a Written Book and preserves the released behavior for continuous paper input and a full checklist output.
+- [ ] The material checklist includes eligible block-entity and entity payloads, special placements and supplies spent as durability.
 - [ ] Creative Schematic printing can include air according to the released server configuration.
 - [ ] A Schematicannon needs both the Cart Assembler shell and its installed rail when placing an assembler from a schematic.
 - [x] Pistons cannot move a placed Cart Assembler.
