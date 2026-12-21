@@ -69,11 +69,12 @@ abstract class CarrierShapeMixin {
             CallbackInfoReturnable<VoxelShape> result) {
         var state = (BlockState)(Object)this;
         var shape = NativeContainerPresentation.contextualShape(pos, state, context);
-        if (shape == null && context instanceof EntityCollisionContext entity
-                && entity.getEntity() instanceof Player) {
-            shape = LogicalBlockShapes.playerCollision(state, level, pos);
+        if (shape == null) {
+            boolean player = context instanceof EntityCollisionContext entity
+                    && entity.getEntity() instanceof Player;
+            shape = LogicalBlockShapes.movementCollision(state, level, pos, player);
+            if (shape == null) shape = Companion.carrierShape(state);
         }
-        if (shape == null) shape = moddedmc$logicalOrCarrier(level, pos, true);
         if (shape != null) result.setReturnValue(shape);
     }
 

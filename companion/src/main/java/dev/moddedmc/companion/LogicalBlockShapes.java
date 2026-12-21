@@ -189,10 +189,12 @@ public final class LogicalBlockShapes {
         return shape == null ? null : collision ? shape.collision : shape.outline;
     }
 
-    /** A nullable override for player movement. An explicit empty shape still wins. */
-    public static VoxelShape playerCollision(BlockState carrier, BlockGetter world, BlockPos pos) {
+    /** Select contextual movement geometry without a second logical state lookup. */
+    public static VoxelShape movementCollision(BlockState carrier, BlockGetter world, BlockPos pos, boolean player) {
         var shape = lookupShape(carrier, world, pos);
-        return shape == null ? null : shape.playerCollision;
+        if (shape == null) return null;
+        // An explicit empty player shape still wins; null alone means fallback.
+        return player && shape.playerCollision != null ? shape.playerCollision : shape.collision;
     }
 
     private static Shape lookupShape(BlockState carrier, BlockGetter world, BlockPos pos) {
