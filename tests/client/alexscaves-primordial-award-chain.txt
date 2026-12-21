@@ -149,11 +149,15 @@ cmd clear TestClient minecraft:saddle
 cmd fill 6087 149 -4702 6101 149 -4689 minecraft:smooth_stone
 cmd fill 6087 150 -4702 6101 162 -4689 minecraft:air
 cmd tp @e[type=alexscaves:luxtructosaurus,limit=1] 6094.5 150 -4697.5
-cmd execute at @e[type=alexscaves:luxtructosaurus,limit=1] run tp TestClient ~ ~ ~4.7 facing entity @e[type=alexscaves:luxtructosaurus,limit=1] eyes
+cmd effect give TestClient minecraft:resistance 30 4 true
+cmd tp TestClient 6094.5 150 -4693.5 180 0
+client wait_position {"pos":[6094.5,150,-4693.5],"tolerance":0.2}
 client wait_chunks
 client hotbar_select {"slot":1}
 live 20000
 client wait_ticks {"ticks":8}
+client look_at {"pos":[6094.5,151.62,-4697.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
 client attack {"ticks":1}
 client wait_ticks {"ticks":20}
 cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/defeat_luxtructosaurus=true,alexscaves:alexscaves/extinction_spear=false}]
@@ -201,6 +205,21 @@ client slot_click {"slot":39,"button":0}
 client close_screen
 client wait_ticks {"ticks":10}
 cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/extinction_spear=true}]
+expect ^Test passed
+# The actual generated Cabin unlocks the advancement tab, not a command grant.
+cmd forceload add 799 591 815 607
+cmd tp TestClient 804.5 12 606.5 180 0
+client wait_position {"pos":[804.5,12,606.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if block 801 12 596 alexscaves:spelunkery_table if block 805 12 599 minecraft:barrel
+expect ^Test passed
+cmd fill 804 11 596 804 11 606 minecraft:stone
+cmd fill 804 12 596 804 13 606 minecraft:air
+cmd setblock 804 12 595 minecraft:stone
+client look_at {"yaw":180,"pitch":0}
+client move {"direction":"forward","ticks":78}
+client wait_ticks {"ticks":16}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/root=true}]
 expect ^Test passed
 freeze
 client disconnect
