@@ -14,6 +14,7 @@ use moddedmc_api::{
     content::{Content, World, WorldExtension},
     effects::{self, SOUND_BLOCKS},
     entities::{self, EntitiesExtension, Entity},
+    fluid_world,
     interaction::{UseItem, UseResult},
     loaded_volume, mobs,
     native_entity::{self, ActorKind, Event, Phase, Spawn},
@@ -32,6 +33,7 @@ const COOLDOWN: i64 = 35;
 const PULL_FOR: i64 = 20;
 const STRIKE_SOUND: &str = "alexscaves:boundroid_slam";
 const CRUSH_SOUND: &str = "alexscaves:quarry_crush";
+const FINISHED: &str = "alexscaves:finished_quarry";
 
 const BEHIND: [(&str, [i32; 2]); 4] = [
     ("north", [0, 1]),
@@ -54,6 +56,12 @@ enum Cell {
     Marker,
     Passable,
     Blocking,
+}
+
+impl Cell {
+    fn mineable(self) -> bool {
+        self != Self::Passable
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -168,6 +176,9 @@ struct Drill {
     last_strike: Option<(Pos, i64)>,
     pulled: Vec<(i32, [u8; 16])>,
     rescan_at: i64,
+    survey_at: i64,
+    announce_finished: bool,
+    exhausted: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -205,7 +216,6 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         WorldExtension::GameTime,
         WorldExtension::Dimension,
         WorldExtension::DescribeState,
-        WorldExtension::CollisionShape,
         WorldExtension::Survival,
         WorldExtension::EntityBlockBreak,
         WorldExtension::DimensionMinimumY,
@@ -216,16 +226,22 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     native_entity::require_staged_actor_debit()?;
     projectile_world::require_named_actors()?;
     loaded_volume::require()?;
+    fluid_world::require()?;
     tags::require()?;
     let es = entities::require()?;
     es.require_extension(EntitiesExtension::Movement)?;
     es.require_registry_id()?;
-    mobs::require()?.require_extension(mobs::MobsExtension::Taming)?;
+    let mobs = mobs::require()?;
+    mobs.require_extension(mobs::MobsExtension::Taming)?;
+    mobs.require_extension(mobs::MobsExtension::CriterionTriggers)?;
     Ok(())
 }
 
 pub(crate) fn register(reg: &mut Registry<'_>, kind: ActorKind) -> Result<(), RegistrationError> {
     KIND.set(kind).map_err(|_| RegistrationError::DuplicateId)?;
+    mobs::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register_criterion_trigger(reg, FINISHED)?;
     projectile_world::require_named_actors()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .register_physical::<Factory>(reg, SMASHER, WIDTH, HEIGHT)
@@ -339,12 +355,19 @@ fn classify(world: World<'_>, pos: Pos, state: u32, item_tags: tags::Tags) -> Op
     if id == MARKER {
         return Some(Cell::Marker);
     }
-    // The released unmovable tag, liquids/open outlines and negative-hardness
-    // states are never mined. A missing chunk must terminate a survey ray.
+    // Pure liquids are exempt, not every waterlogged or non-solid block.
+    // A missing chunk terminates the survey rather than masquerading as air.
     Some(
         if item_tags.contains("block", PROTECTED, id)
+            || matches!(
+                id,
+                "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+            )
             || world.destroy_speed(pos)? < 0.
-            || world.collision_shape(pos)?.is_empty()
+            || fluid_world::require()
+                .ok()?
+                .inspect(world, pos)?
+                .liquid_block
         {
             Cell::Passable
         } else {
@@ -369,6 +392,22 @@ fn area_for(world: World<'_>, dimension: &'static str, pos: Pos, now: i64) -> Op
     let mut classes = HashMap::new();
     let area = rectangle(pos, facing, |position| {
         cached_cell(world, position, tags, &mut classes)
+    })
+    .filter(|area| {
+        // A loaded perimeter is not evidence that every interior column is
+        // available. In particular an unloaded interior must never earn the
+        // finished-quarry advancement.
+        (area.min.x >> 4..=area.max.x >> 4).all(|x| {
+            (area.min.z >> 4..=area.max.z >> 4).all(|z| {
+                world
+                    .block_state(Pos {
+                        x: x << 4,
+                        y: pos.y,
+                        z: z << 4,
+                    })
+                    .is_some()
+            })
+        })
     });
     let next = now + 20 + i64::from(world.random_int(20).unwrap_or(0));
     if let Some(site) = AREAS
@@ -495,16 +534,21 @@ fn step(world: World<'_>, mob: Entity<'_>, now: i64, at: Pos, area: Area, drill:
     }
     if drill
         .target
-        .is_some_and(|pos| cell(world, pos, tags) != Some(Cell::Blocking))
+        .is_some_and(|pos| !cell(world, pos, tags).is_some_and(Cell::mineable))
     {
         drill.target = None;
     }
     if drill.target.is_none() && now >= drill.rescan_at {
         let mut classes = HashMap::new();
         drill.target = area.highest(min_y, |pos| {
-            cached_cell(world, pos, tags, &mut classes) == Some(Cell::Blocking)
+            cached_cell(world, pos, tags, &mut classes).is_some_and(Cell::mineable)
         });
         drill.rescan_at = now + if drill.target.is_some() { 1 } else { 30 };
+        // A valid excavation is exhausted, not merely disabled by missing
+        // lights or refused by the world protection policy.
+        let completed = drill.target.is_none();
+        drill.announce_finished |= completed && !drill.exhausted;
+        drill.exhausted = completed;
     }
     let Some(target) = drill.target else {
         idle(mob);
@@ -634,6 +678,28 @@ fn pull_items(
     }
 }
 
+fn announce(world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(view), Ok(entities), Ok(mobs)) = (mob.view(), entities::require(), mobs::require())
+    else {
+        return false;
+    };
+    let mut witnessed = false;
+    for id in entities.players(world) {
+        entities.with_entity(world, id, |player| {
+            // The original compares the native float distance strictly below
+            // twenty; observers are not filtered by line of sight or mode.
+            if player
+                .view()
+                .is_some_and(|other| (distance(view.position, other.position) as f32) < 20.)
+            {
+                witnessed = true;
+                mobs.fire_criterion_trigger(player, FINISHED, "{}");
+            }
+        });
+    }
+    witnessed
+}
+
 fn idle(mob: Entity<'_>) {
     if let Ok(mobs) = mobs::require() {
         mobs.set_no_gravity(mob, false);
@@ -697,7 +763,19 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
     let held = payload
         .pos()
         .and_then(|pos| area_for(event.world, dimension, pos, now).map(|area| (pos, area)));
-    let assignment = held.or_else(|| nearby(event.world, entity, dimension, event.actor.uuid, now));
+    let assignment = held.or_else(|| {
+        if now < drill.survey_at {
+            return None;
+        }
+        drill.survey_at = now + 10;
+        nearby(event.world, entity, dimension, event.actor.uuid, now)
+    });
+    if drill.announce_finished
+        && entity.age().is_some_and(|age| age % 20 == 0)
+        && announce(event.world, entity)
+    {
+        drill.announce_finished = false;
+    }
     if let Some((pos, area)) =
         assignment.filter(|(pos, _)| claim((dimension, *pos), event.actor.uuid))
     {
