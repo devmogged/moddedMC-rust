@@ -216,6 +216,23 @@ impl<'w> ExternalSlots<'w> {
         .then_some((paid, before, plan.entity))
     }
 
+    /// Keep a resource change already planned in this same owner's cell when
+    /// charging one exact item from its independent item side.
+    pub fn extract_one_from_image(
+        &self,
+        before: &EntitySnapshot,
+        slot: u32,
+        item: &Stack,
+    ) -> Option<Vec<u8>> {
+        let change =
+            containers::require_item_plans()
+                .ok()?
+                .extract(&self.container, before, slot, 1)?;
+        let debit = Stack::parse(&change.stack)?;
+        (debit.same_item(item) && debit.count == 1 && changed_image(&before.nbt, &change.entity))
+            .then_some(change.entity)
+    }
+
     pub fn task_return(
         &self,
         policy: &External,
