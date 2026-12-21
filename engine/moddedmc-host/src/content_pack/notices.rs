@@ -26,7 +26,7 @@ impl Pack {
             })?;
             let prefix = format!("assets/{id}/moddedmc/notices/license");
             // Preserve prior notices or other client content; pick a stable vacant slot.
-            for slot in 0_usize.. {
+            for slot in 0usize.. {
                 let path = if slot == 0 {
                     format!("{prefix}.txt")
                 } else {
