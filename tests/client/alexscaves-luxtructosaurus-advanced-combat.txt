@@ -20,6 +20,7 @@ cmd tp TestClient 1040.5 154 1054.5 180 0
 client wait_position {"pos":[1040.5,154,1054.5],"tolerance":0.25}
 client wait_chunks
 cmd effect give TestClient minecraft:instant_health 1 8 true
+tick 4
 cmd data get entity TestClient Health
 expect following entity data: (?:199|200)f$
 cmd summon alexscaves:luxtructosaurus 1040.5 150 1040.5 {Health:149f,PersistenceRequired:1b,Tags:["stock_advanced_lux"]}
