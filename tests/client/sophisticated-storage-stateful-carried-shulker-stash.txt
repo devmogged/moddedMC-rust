@@ -29,6 +29,8 @@ client read_screen
 client-step 16 slot_click {"slot":0,"button":1,"mode":"swap"}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":7}
+cmd execute if data block 0 149 0 Items[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{HeldBank:610}}}]
+expect ^Test passed$
 client close_screen
 client hotbar_select {"slot":0}
 client-step 20 use {"ticks":1}
@@ -82,8 +84,7 @@ client assert_result {"pointer":"/slots/0/count","equals":60}
 client close_screen
 cmd item replace entity TestClient hotbar.7 with minecraft:netherite_pickaxe
 client hotbar_select {"slot":7}
-client-step 120 attack {"phase":"hold"}
-client-step 8 attack {"phase":"release"}
+client-step 70 attack {"ticks":65}
 cmd execute if block 6 149 0 minecraft:air if entity @e[type=minecraft:item,x=6.5,y=149.5,z=0.5,distance=..2,nbt={Item:{id:"sophisticatedstorage:copper_shulker_box",count:1}}]
 expect ^Test passed$
 cmd tp @e[type=minecraft:item,x=6.5,y=149.5,z=0.5,distance=..2,limit=1,nbt={Item:{id:"sophisticatedstorage:copper_shulker_box"}}] TestClient
