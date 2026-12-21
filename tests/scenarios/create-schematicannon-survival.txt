@@ -42,24 +42,27 @@ bot use 378 100 383 north
 await 8 Load Held Schematic
 bot click-label Load Held Schematic
 await 8 \[bot\] dialog button: Play ->
-await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"create:schematic"}] if data block 378 100 383 Schematicannon.Schematic
+await-cmd 8 ^378, 100, 383 has the following block data: "create:schematic"$ && execute unless data entity tester Inventory[{id:"create:schematic"}] run data get block 378 100 383 Schematicannon.Schematic.id
 bot click-label Play
 await-cmd 15 ^379, 100, 383 has the following block data: 2$ && execute if block 374 100 381 minecraft:oak_planks if block 375 100 381 minecraft:air if data block 379 100 383 Items[{Slot:1b,id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{CannonMaterial:14}}}] run data get block 379 100 383 Items[{Slot:1b}].count
 wait 0.6
-await-cmd 8 ^Test passed$ && execute if block 376 100 381 minecraft:air if block 377 100 381 minecraft:air unless data block 379 100 383 Items[{Slot:0b}]
+await-cmd 8 ^378, 100, 383 has the following block data: 1b$ && execute if block 376 100 381 minecraft:air if block 377 100 381 minecraft:air unless data block 379 100 383 Items[{Slot:0b}] run data get block 378 100 383 Schematicannon.Running
 bot quit
 stop
 start
 botstart tester
 await 18 \[bot\] joined as tester
-await-cmd 8 ^Test passed$ && execute if block 374 100 381 minecraft:oak_planks if block 376 100 381 minecraft:air
+await-cmd 8 ^378, 100, 383 has the following block data: "AnyBlock"$ && execute if block 374 100 381 minecraft:oak_planks if block 376 100 381 minecraft:air run data get block 378 100 383 Schematicannon.Replace
 cmd item replace block 379 100 383 container.2 with minecraft:polished_andesite[minecraft:custom_data={CannonMaterial:23}] 2
 cmd item replace block 379 100 383 container.3 with minecraft:oak_slab[minecraft:custom_data={CannonMaterial:31}]
 cmd item replace block 379 100 383 container.4 with minecraft:oak_slab[minecraft:custom_data={CannonMaterial:32}]
 await-cmd 15 ^379, 100, 383 has the following block data: 1$ && execute if block 376 100 381 minecraft:polished_andesite if block 377 100 381 minecraft:air if data block 379 100 383 Items[{Slot:2b,id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{CannonMaterial:23}}}] run data get block 379 100 383 Items[{Slot:2b}].count
 wait 0.6
-await-cmd 8 ^Test passed$ && execute if block 377 100 381 minecraft:air if data block 379 100 383 Items[{Slot:3b,id:"minecraft:oak_slab",count:1}] if data block 379 100 383 Items[{Slot:4b,id:"minecraft:oak_slab",count:1}]
+await-cmd 8 ^379, 100, 383 has the following block data: 32$ && execute if block 377 100 381 minecraft:air if data block 379 100 383 Items[{Slot:3b,id:"minecraft:oak_slab",count:1}] run data get block 379 100 383 Items[{Slot:4b}].components."minecraft:custom_data".CannonMaterial
 cmd item replace block 379 100 383 container.5 with minecraft:gunpowder[minecraft:custom_data={CannonFuel:17}] 2
+# Two distinct component variants in the same handler do not form the released UPTO stack.
+await-cmd 20 ^379, 100, 383 has the following block data: 31$ && execute if block 377 100 381 minecraft:air if data block 379 100 383 Items[{Slot:5b,id:"minecraft:gunpowder",count:1}] if data block 379 100 383 Items[{Slot:4b,id:"minecraft:oak_slab",count:1,components:{"minecraft:custom_data":{CannonMaterial:32}}}] run data get block 379 100 383 Items[{Slot:3b}].components."minecraft:custom_data".CannonMaterial
+cmd item replace block 379 100 383 container.4 with minecraft:oak_slab[minecraft:custom_data={CannonMaterial:31}]
 await-cmd 15 ^379, 100, 383 has the following block data: 17$ && execute if block 377 100 381 minecraft:oak_slab[type=double,waterlogged=false] if block 375 100 381 minecraft:air if data block 379 100 383 Items[{Slot:5b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{CannonFuel:17}}}] unless data block 379 100 383 Items[{Slot:3b}] unless data block 379 100 383 Items[{Slot:4b}] run data get block 379 100 383 Items[{Slot:5b}].components."minecraft:custom_data".CannonFuel
 await-cmd 15 ^378, 100, 383 has the following block data: 1b$ && execute if data block 378 100 383 Schematicannon{Finished:1b,EmptySchematics:1} unless data block 378 100 383 Schematicannon.Schematic run data get block 378 100 383 Schematicannon.Finished
 bot use 378 100 383 north
@@ -67,7 +70,7 @@ await 8 Take Empty Schematic
 bot click-label Take Empty Schematic
 await-cmd 8 ^378, 100, 383 has the following block data: 0$ && execute if data entity tester Inventory[{id:"create:empty_schematic",count:1}] if data block 378 100 383 Schematicannon{EmptySchematics:0} run data get block 378 100 383 Schematicannon.EmptySchematics
 bot click-replay
-await-cmd 8 ^378, 100, 383 has the following block data: 0$ && execute if data entity tester Inventory[{id:"create:empty_schematic",count:1}] if data block 379 100 383 Items[{Slot:1b,id:"minecraft:oak_planks",count:2}] run data get block 378 100 383 Schematicannon.EmptySchematics
+await-cmd 8 following entity data: 1$ && execute if data block 379 100 383 Items[{Slot:1b,id:"minecraft:oak_planks",count:2}] run data get entity tester Inventory[{id:"create:empty_schematic"}].count
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

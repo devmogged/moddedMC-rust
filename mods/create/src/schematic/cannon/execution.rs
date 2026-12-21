@@ -62,7 +62,7 @@ fn attached(world: World<'_>, cannon: Pos, item: &str, mut remaining: u32) -> Op
         let Some(state) = world.block_state(position) else {
             continue;
         };
-        // Use the avatar's actual touching face. Opaque mod inventories are
+        // Use the actual touching face. Opaque mod inventories are
         // not part of the native slot settlement; they cannot mask a later Barrel.
         if !crate::CONTENT
             .get()
@@ -75,6 +75,9 @@ fn attached(world: World<'_>, cannon: Pos, item: &str, mut remaining: u32) -> Op
         let Some(container) = api.at(world, position, face) else {
             continue;
         };
+        // ItemHelper.extract(UPTO) takes one stack-equivalence group per
+        // handler, but the Cannon adds those group counts across handlers.
+        let mut sample = None;
         let mut start = 0;
         while let Some(page) = container.page(start, 27) {
             for (slot, bytes) in page.stacks {
@@ -96,6 +99,11 @@ fn attached(world: World<'_>, cannon: Pos, item: &str, mut remaining: u32) -> Op
                 if item_id(&removed) != Some(item) || amount == 0 || amount > remaining {
                     continue;
                 }
+                let normalized = with_count(&removed, 1);
+                if sample.as_ref().is_some_and(|sample| *sample != normalized) {
+                    continue;
+                }
+                sample.get_or_insert(normalized);
                 debits.push(Debit {
                     position,
                     face,
