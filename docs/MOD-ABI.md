@@ -234,6 +234,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:journaled_container_insert` | v1 | `register`, `insert` |
 | `moddedmc:journaled_ground_take` | v1 | `take_one` |
 | [moddedmc:journaled_projectile_launch](#moddedmcjournaled_projectile_launch) | v1, v2 | `consume_hand` |
+| [moddedmc:jukebox_records](#native-jukebox-record-exchange-moddedmcjukebox_records-v1) | v1 | `inspect`, `compare` |
 | [moddedmc:juvenile_retention](#juvenile-retention-moddedmcjuvenile_retention-v1) | v1 | `enable`, `retain` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
@@ -3511,6 +3512,18 @@ exact one-item stack fits a destination slot. A dropper exposes only the slot
 selected by the redstone pulse, and an inventory that rejects the item keeps
 it in the dropper. The hopper minecart uses the journaled root entity record.
 Block hoppers retain their native cooldown and the same transfer behavior.
+
+## Native Jukebox record exchange (`moddedmc:jukebox_records` v1)
+
+`containers::require_jukebox()` reads the exact native record, or checks whether
+the empty native slot accepts one exact playable item. Neither read changes
+playback. `compare` inserts or takes a record with one changed content-entity
+participant owned by the current module's serial tick. Supply the loaded
+Jukebox state and exact before/after record bytes; one side must be empty.
+An occupied, stale, replaced or otherwise unavailable cell refuses without a
+debit. Both physical sides are saved together, then the native record event
+and redstone state are published. The API does not create a free record,
+force-load a Jukebox, or overwrite its occupied slot.
 
 ## Pure container item plans (`moddedmc:container_item_plans` v1)
 

@@ -6,7 +6,7 @@ use pumpkin_core::{
     server::Server,
     world::{BlockCellCheckpoint, BlockCellSnapshot, World},
 };
-use pumpkin_data::{Block, BlockStateId};
+use pumpkin_data::{Block, BlockStateId, item_stack::ItemStack};
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_world::{
@@ -129,6 +129,11 @@ impl CellImage {
             Some(entity) => {
                 if !(expected_entity.is_some() && entity.get_string("id") == expected_entity
                     || pumpkin_core::block::entities::valid_journaled_vanilla_entity(
+                        self.state,
+                        BlockPos::new(pos[0], pos[1], pos[2]),
+                        entity,
+                    )
+                    || pumpkin_core::block::entities::jukebox::JukeboxBlockEntity::valid_record_image(
                         self.state,
                         BlockPos::new(pos[0], pos[1], pos[2]),
                         entity,
@@ -1380,6 +1385,76 @@ pub fn with_fenced_content(
     )
     .is_some_and(|(applied, changes)| {
         debug_assert!(changes.is_empty());
+        applied
+    })
+}
+
+/// Admit one native record and the exact machine cell that pays or accepts it.
+/// Neither cell is mutated or announced without the existing joint decision.
+pub fn settle_jukebox_record(
+    world: &World,
+    position: BlockPos,
+    state: BlockStateId,
+    expected: &ItemStack,
+    replacement: &ItemStack,
+    participant: ContentEntitySettlement,
+) -> bool {
+    use super::Transfer;
+    use crate::saved_data::{self, TransferOutcome};
+
+    let Some(ticks) = world.try_block_entity_tick_checkpoint() else {
+        return false;
+    };
+    let Some(gate) = world.try_entity_checkpoint() else {
+        return false;
+    };
+    let result = with_fenced_destination(
+        world,
+        &gate,
+        &[position],
+        MixedDestination::Entities(&[participant]),
+        |server, dimension, _, checkpoints, mut edits, other| {
+            let [checkpoint] = checkpoints else {
+                return false;
+            };
+            let Some((before, after)) =
+                checkpoint.prepare_jukebox_record(&ticks, state, expected, replacement)
+            else {
+                return false;
+            };
+            let Some((mut storage, Some(record))) = LiveCellStorage::prepare(
+                server,
+                checkpoint,
+                dimension.to_owned(),
+                [position.0.x, position.0.y, position.0.z],
+                before,
+                after.state,
+                after.entity,
+                other,
+            ) else {
+                return false;
+            };
+            edits.push(record);
+            let decision = Transfer {
+                id: uuid::Uuid::new_v4(),
+                edits,
+            };
+            let path = saved_data::world_save_path(world);
+            match saved_data::commit_transfer(&path, &decision, &mut storage) {
+                TransferOutcome::Applied => true,
+                TransferOutcome::Rejected(_) => false,
+                TransferOutcome::CommittedPending(_) => {
+                    saved_data::fail_stop("native jukebox record transfer requires recovery")
+                }
+            }
+        },
+    );
+    drop(gate);
+    drop(ticks);
+    result.is_some_and(|(applied, changes)| {
+        for change in changes {
+            change.publish(world);
+        }
         applied
     })
 }
