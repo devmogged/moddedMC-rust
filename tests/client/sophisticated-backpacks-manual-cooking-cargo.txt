@@ -1,0 +1,68 @@
+# A paid, marked Lava Bucket becomes one water-filled bucket after drying a wet sponge.
+properties save-player-data=true
+seed 557
+area 1 148 0 12 156 12
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 7
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.1}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:smelting_upgrade[minecraft:custom_data={CampCooker:851}]
+cmd item replace entity TestClient hotbar.2 with minecraft:wet_sponge[minecraft:custom_name="Boat sponge",minecraft:custom_data={CampCargo:852}]
+cmd item replace entity TestClient hotbar.3 with minecraft:lava_bucket[minecraft:custom_name="Camp fuel",minecraft:custom_data={CampFuel:853}]
+cmd item replace entity TestClient hotbar.4 with minecraft:raw_gold[minecraft:custom_data={"moddedmc:data":{PrivateCarrier:854}}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 16 use {"ticks":1}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client-step 12 slot_click {"slot":10,"button":0}
+client-step 12 slot_click {"slot":85,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":85,"button":0}
+client-step 12 slot_click {"slot":83,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Boat sponge"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+tick 320
+client disconnect
+
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 16 use {"ticks":1}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 12 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:sponge"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":84,"button":0}
+client-step 12 slot_click {"slot":2,"button":0}
+client-step 12 slot_click {"slot":83,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:sponge",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:raw_gold",count:1,components:{"minecraft:custom_data":{"moddedmc:data":{PrivateCarrier:854}}}}] unless data entity TestClient Inventory[{id:"minecraft:wet_sponge"}] unless data entity TestClient Inventory[{id:"minecraft:lava_bucket"}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

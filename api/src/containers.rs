@@ -5,6 +5,75 @@ use crate::{InterfacePrefix, InterfaceUnavailable, Pos, abi, content::World};
 
 pub use abi::{FurnaceHeat, NO_FACE};
 
+#[derive(Clone, Copy)]
+pub struct JukeboxRecords(&'static abi::JukeboxRecordsV1);
+
+pub fn require_jukebox() -> Result<JukeboxRecords, InterfaceUnavailable> {
+    // SAFETY: this is the complete typed native record interface.
+    unsafe { crate::require_interface(abi::JUKEBOX_RECORDS, 1) }.map(JukeboxRecords)
+}
+
+impl JukeboxRecords {
+    /// `None` is not an admitted loaded Jukebox. An empty image is its real empty slot.
+    pub fn record(self, world: World<'_>, pos: Pos, state: u32) -> Option<Vec<u8>> {
+        let mut record = Vec::new();
+        // SAFETY: the borrowed world and result sink live for this call.
+        unsafe {
+            (self.0.inspect)(
+                world.raw(),
+                pos,
+                state,
+                abi::Str::EMPTY,
+                crate::content::sink(&mut record),
+            )
+        }
+        .then_some(record)
+    }
+
+    /// Pure admission for an exact one-count record, including its native playable component.
+    pub fn accepts(self, world: World<'_>, pos: Pos, state: u32, record: &[u8]) -> bool {
+        if record.is_empty() {
+            return false;
+        }
+        let mut ignored = Vec::new();
+        // SAFETY: the borrowed world, exact record and result sink live for this call.
+        unsafe {
+            (self.0.inspect)(
+                world.raw(),
+                pos,
+                state,
+                abi::Str::new(record),
+                crate::content::sink(&mut ignored),
+            )
+        }
+    }
+
+    /// Compare the actual record and owned source/destination together. One record image
+    /// must be empty. A refused call does not update either participant or emit any events.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        state: u32,
+        before: &[u8],
+        after: &[u8],
+        participant: crate::multi_entity_cas::Participant<'_>,
+    ) -> bool {
+        let participant = participant.raw();
+        // SAFETY: the world, stack bytes and exact participant descriptor are borrowed until return.
+        unsafe {
+            (self.0.compare)(
+                world.raw(),
+                pos,
+                state,
+                abi::Str::new(before),
+                abi::Str::new(after),
+                &raw const participant,
+            )
+        }
+    }
+}
+
 /// Two loaded ordinary or trapped chest halves, in vanilla logical slot order (right, left).
 /// Uses only block-state metadata, never opens an inventory or generates its loot.
 /// This is a read-side identity, not authorization to edit either half.

@@ -18,6 +18,7 @@ use crate::{
     processing_recipes::item_id,
 };
 
+mod jukebox;
 mod vanilla;
 
 pub(crate) const ID: &str = "create:mechanical_arm";
@@ -105,6 +106,7 @@ pub(crate) enum PointType {
     Deployer,
     Depot,
     Funnel,
+    Jukebox,
     Millstone,
     Packager,
     RespawnAnchor,
@@ -124,6 +126,7 @@ impl From<PointType> for String {
             PointType::Deployer => "deployer",
             PointType::Depot => "depot",
             PointType::Funnel => "funnel",
+            PointType::Jukebox => "jukebox",
             PointType::Millstone => "millstone",
             PointType::Packager => "packager",
             PointType::RespawnAnchor => "respawn_anchor",
@@ -148,6 +151,7 @@ impl TryFrom<String> for PointType {
             "deployer" => Self::Deployer,
             "depot" => Self::Depot,
             "funnel" => Self::Funnel,
+            "jukebox" => Self::Jukebox,
             "millstone" => Self::Millstone,
             "packager" => Self::Packager,
             "respawn_anchor" => Self::RespawnAnchor,
@@ -170,6 +174,9 @@ impl PointType {
                 vanilla::Endpoint::Composter => Self::Composter,
                 vanilla::Endpoint::Anchor => Self::RespawnAnchor,
             });
+        }
+        if jukebox::matches(state) {
+            return Some(Self::Jukebox);
         }
         if crate::logistics_packager::is_package_machine(state) {
             return Some(Self::Packager);
@@ -245,6 +252,12 @@ impl PointType {
                     .unwrap_or((0, None));
             }
             return crate::addon_arm::insert(world, pos, name, item, simulate).unwrap_or((0, None));
+        }
+        if *self == Self::Jukebox {
+            return (
+                i32::from(simulate && jukebox::offer(world, pos, item).is_some()),
+                None,
+            );
         }
         if *self == Self::Composter {
             return (
@@ -385,6 +398,7 @@ pub(crate) fn pre_use(context: &UseOnBlock<'_>) -> Option<UseResult> {
     }
     let state = crate::belt_tunnel::read(context.world, context.position);
     (vanilla::at(state).is_some()
+        || jukebox::matches(state)
         || crate::logistics_packager::is_package_machine(state)
         || addon_name(state).is_some())
     .then_some(UseResult::SkipBlockUse)
@@ -700,7 +714,7 @@ impl Arm {
         kinetics: &mut Kinetics,
         speed: f32,
         time: u64,
-    ) -> bool {
+    ) -> (bool, bool) {
         let previous_progress = self.movement_progress;
         self.movement_progress =
             (self.movement_progress + speed.abs().min(256.0) / 1024.0).clamp(0.0, 1.0);
@@ -718,13 +732,13 @@ impl Arm {
                 || self.movement_progress < 0.5
                 || !time.is_multiple_of(LAZY_TICKS)
             {
-                return changed;
+                return (changed, false);
             }
         }
         match self.phase {
             Phase::SearchInputs => {
                 if setup.world.has_neighbor_signal(setup.pos) {
-                    return changed;
+                    return (changed, false);
                 }
                 let mut last = self.last_input;
                 let next = self.choose(setup, true, &mut last, |point, target| {
@@ -734,7 +748,7 @@ impl Arm {
                 self.last_input = last;
                 if next.is_some() {
                     self.phase(Phase::MoveToInput, next);
-                    return true;
+                    return (true, false);
                 }
             }
             Phase::MoveToInput => {
@@ -745,7 +759,15 @@ impl Arm {
                         extract(setup.world, kinetics, target, &point.kind, 64, true, None)
                 {
                     let amount = self.amount_fit(setup, kinetics, &sample);
-                    if amount > 0 {
+                    if amount > 0 && point.kind == PointType::Jukebox {
+                        let mut next = self.clone();
+                        next.held_item = Some(sample.clone());
+                        next.phase(Phase::SearchOutputs, None);
+                        if jukebox::take(setup, target, &sample, &next) {
+                            *self = next;
+                            return (true, false);
+                        }
+                    } else if amount > 0 {
                         self.held_item = extract(
                             setup.world,
                             kinetics,
@@ -765,7 +787,7 @@ impl Arm {
                     },
                     None,
                 );
-                return true;
+                return (true, false);
             }
             Phase::SearchOutputs => {
                 if let Some(item) = &self.held_item {
@@ -780,11 +802,36 @@ impl Arm {
                     self.last_output = last;
                     if next.is_some() {
                         self.phase(Phase::MoveToOutput, next);
-                        return true;
+                        return (true, false);
                     }
                 }
             }
             Phase::MoveToOutput => {
+                if let Some(item) = &self.held_item
+                    && let Some((point, target)) = self
+                        .target_point_index
+                        .and_then(|i| self.valid_target(setup, i))
+                    && point.kind == PointType::Jukebox
+                {
+                    let mut next = self.clone();
+                    let remaining = count(item) - 1;
+                    next.held_item = (remaining > 0).then(|| with_count(item, remaining));
+                    next.phase(
+                        if next.held_item.is_some() {
+                            Phase::SearchOutputs
+                        } else {
+                            Phase::SearchInputs
+                        },
+                        None,
+                    );
+                    if jukebox::put(setup, target, item, &next) {
+                        *self = next;
+                        return (true, true);
+                    }
+                    self.phase(Phase::SearchOutputs, None);
+                    return (true, false);
+                }
+                let mut deposited = false;
                 if let Some(item) = self.held_item.take() {
                     let (accepted, replacement) = self
                         .target_point_index
@@ -794,6 +841,7 @@ impl Arm {
                                 .kind
                                 .insert(setup.world, kinetics, target, &item, false)
                         });
+                    deposited = accepted > 0;
                     let remaining = count(&item) - accepted;
                     self.held_item = replacement
                         .or_else(|| (remaining > 0).then(|| with_count(&item, remaining)));
@@ -806,10 +854,10 @@ impl Arm {
                     },
                     None,
                 );
-                return true;
+                return (true, deposited);
             }
         }
-        changed
+        (changed, false)
     }
 }
 
@@ -828,6 +876,12 @@ fn extract(
     simulate: bool,
     expected: Option<&Value>,
 ) -> Option<Value> {
+    if *kind == PointType::Jukebox {
+        if !simulate || amount <= 0 {
+            return None;
+        }
+        return jukebox::sample(world, pos);
+    }
     if *kind == PointType::Composter {
         return vanilla::take_compost(world, pos, amount, simulate, expected);
     }
@@ -907,9 +961,7 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics,
         else {
             continue;
         };
-        let depositing = arm.phase == Phase::MoveToOutput;
-        let changed = arm.step(&Context { world, pos, states }, kinetics, speed, time);
-        let deposited = depositing && arm.phase != Phase::MoveToOutput;
+        let (changed, deposited) = arm.step(&Context { world, pos, states }, kinetics, speed, time);
         kinetics
             .arm_displays
             .entry(pos)

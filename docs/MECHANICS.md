@@ -416,7 +416,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] A Mechanical Arm accepts glowstone at a Respawn Anchor only as an output, charges it one level, and leaves surplus material untouched once the anchor is full.
   - Proof: [stock Survival](../tests/client/create-arm-vanilla-endpoints.txt) and [two native boots](../tests/scenarios/create-arm-vanilla-endpoints.txt). A configured radius of eight admits the composter at six, rejects the endpoint at eight, and actually moves compost, bone meal and a single glowstone.
 - [ ] A Mechanical Arm feeds available Campfire slots using the active cooking recipe and leaves incompatible food or an occupied slot alone.
-- [ ] A Mechanical Arm can insert a playable record into an empty Jukebox, and extract its actual disc when configured as an input.
+- [x] A Mechanical Arm can insert a playable record into an empty Jukebox, and extract its actual disc when configured as an input.
+  [Two native Survival boots](../tests/scenarios/create-arm-native-jukebox.txt) keep the exact playable singleton and refuse both paper and the extra disc at an occupied Jukebox. The [stock Java session](../tests/client/create-arm-native-jukebox.txt) hears that Cat record start and stop, sees comparator power 2 then 0, and collects the same marked disc from the second Arm's Depot.
 - [x] A Mechanical Arm can use the release's Packager interaction point.
 - [x] When placing a Mechanical Arm, the player gets the released warning with the number of selected points removed for being outside its configured reach.
 - [x] A placed Mechanical Arm reports its retained input and output counts when every selected valid point is in range.
@@ -675,8 +676,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [stock Survival capture](../tests/client/create-schematic-quill.txt) uses the real name prompt, preserves the source blocks, and keeps both the unsupported inventoried barrel and the refused Quill unchanged.
 - [x] With the default Position tool, right-clicking the ground anchors an unturned Schematic around the clicked horizontal center without placing any blocks.
   The [stock Survival case](../tests/client/create-schematic-quill.txt) centers its three-block footprint over the selected ground point without placing anything; the same anchor returns after a cold reconnect.
-- [ ] The Schematic and Quill can target air or distant blocks at the released selection range, with Ctrl and the wheel for distance adjustment.
-- [ ] Once both Quill corners exist, the player can extend the selected face of the capture box.
+- [x] The Schematic and Quill can target air or distant blocks at the released selection range, with Ctrl and the wheel for distance adjustment.
+  The [native Survival witness](../tests/scenarios/create-quill-distant-capture.txt) pays for two 74.5-block collider corners and rejects an 85.5-block corner. The [stock Survival witness](../tests/client/create-quill-distance-face.txt) moves the released initial air range with ordinary and fractional wheel gestures before selecting two genuinely empty cells.
+- [x] Once both Quill corners exist, the player can extend the selected face of the capture box.
+  The stock player extends just the west face twice, captures the formerly excluded block in a named five-wide Schematic, and retains it cold. The complete animated outline and unusually large per-event wheel deltas are not established by this proof.
+- [ ] The held Schematic and Quill previews the capture volume with its animated checkered outline and highlights the pointed face.
 - [ ] A Schematic and Quill can save a named local structure file without converting the held Quill.
 - [ ] Schematic export supports empty selections and applies the released named-file and per-player file-limit rules.
 - [ ] A Schematic Table uploads the chosen local structure file and turns one blank Schematic into that named blueprint.
@@ -1224,6 +1228,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Installed [stonecutter and smithing upgrades](../tests/scenarios/sophisticated-backpacks-workstation-results.txt) keep the cursor and consume their inputs when the result is taken.
 - [x] The Crafting, Stonecutter and Smithing upgrades accept ordinary vanilla stacks with player-authored annotations. Native crafting and stonecutting spend one marked ingredient; smithing retains the original base annotations and damage.
   The [native owner and worn guest](../tests/scenarios/sophisticated-backpacks-workstation-results.txt) pay for sandstone slabs, crafted planks and a Netherite upgrade without moving the guest's outputs to the wearer. In [stock Survival](../tests/client/sophisticated-backpacks-workstation-annotations.txt), the unused marked sandstone and crafted boots survive a cold restart, the last marked log can pay for four more planks, and a private carrier field still prevents admission.
+- [x] Manual and automatic Backpack cookers accept marked ordinary vanilla inputs and fuel without turning private carriers into recipe stock. A manual furnace drying a wet sponge returns the one native water bucket.
+  In the [worn native case](../tests/scenarios/sophisticated-backpacks-worn-auto-cooking.txt), a guest pays marked fuel and ingredients to all three cooker families, yet keeps the mismatched stock and their two filter samples. The [manual lava-and-sponge case](../tests/client/sophisticated-backpacks-manual-cooking-cargo.txt) dries the wet sponge and requires one water bucket and one dry sponge to be withdrawable after restart.
 - [x] A backpack accepts shulkers [by default](../tests/scenarios/sophisticated-storage-nesting-defaults.txt). The [restricted configuration](../tests/scenarios/sophisticated-backpacks-upgrade-constraints.txt) rejects them without losing the stack. The importer reads the release defaults for nesting, Inception, carry limits, mob loot and catcher costs.
 - [x] Loot and dye
 - [x] A placed backpack can [deploy a temporary bed, sleep without rebinding spawn and pack it again](../tests/scenarios/sophisticated-backpacks-sleeping.txt). The [crafting and dyeing](../tests/scenarios/sophisticated-backpacks-sleeping-crafting.txt), [teardown](../tests/scenarios/sophisticated-backpacks-sleeping-teardown.txt) and [deployment recovery](../tests/fixtures/sophisticated-backpacks-deploy.toml) checks cover the upgrade.

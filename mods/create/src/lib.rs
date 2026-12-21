@@ -594,6 +594,7 @@ impl Mod for Create {
         portable_interface::register(*content, registry)?;
         depot::register(*content, registry)?;
         weighted_ejector::custody::register(registry)?;
+        schematic::register(registry)?;
         schematic::cannon::register(registry)?;
         weighted_ejector::stack_setting::register()?;
         deployer::register(*content, registry)?;
