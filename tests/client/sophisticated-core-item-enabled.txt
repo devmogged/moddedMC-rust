@@ -44,6 +44,7 @@ client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/slots/1/item","equals":"minecraft:oak_planks"}
 client assert_result {"pointer":"/slots/2/count","equals":1}
 client close_screen
+client-step 12 wait_ticks {"ticks":12}
 cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:filter_upgrade",count:1,components:{"minecraft:custom_data":{ExistingUpgrade:861}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:filter_upgrade"}]
 expect ^Test passed$
 # An already-owned, recipe-disabled Storage upgrade is still a valid input to a
@@ -65,6 +66,7 @@ client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/0/count","equals":1}
 client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 client close_screen
+client-step 12 wait_ticks {"ticks":12}
 cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:filter_upgrade",count:1,components:{"minecraft:custom_data":{ExistingUpgrade:861}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:filter_upgrade",count:1}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:filter_upgrade",components:{"minecraft:custom_data":{PaidLegacy:862}}}]
 expect ^Test passed$
 cmd clear TestClient sophisticatedbackpacks:filter_upgrade 0
