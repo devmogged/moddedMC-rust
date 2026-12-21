@@ -669,7 +669,7 @@ impl Mod for Create {
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;
         let millstone = millstone::automation(machine_io);
-        let basin = basin::automation::register(registry, millstone.is_some())?;
+        let basin = millstone.map(|_| basin::ID);
         let input_blocks: Vec<_> = [
             crafter::ID,
             belt_tunnel::ID,
@@ -719,6 +719,8 @@ impl Mod for Create {
                 .chain(toolbox::blocks().map(|block| (block, toolbox::SLOTS as u32))),
             extract_item,
         )?;
+        // Pure item plans extend the input and output callbacks already staged above.
+        basin::automation::register(registry, basin.is_some())?;
         let item_input = ITEM_INPUT
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;

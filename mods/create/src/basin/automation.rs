@@ -11,13 +11,10 @@ pub(crate) fn matches(state: u32) -> bool {
     crate::states().is_some_and(|all| super::is_basin(all, state))
 }
 
-pub(crate) fn register(
-    reg: &mut Registry<'_>,
-    hopper: bool,
-) -> Result<Option<&'static str>, RegistrationError> {
+pub(crate) fn register(reg: &mut Registry<'_>, hopper: bool) -> Result<(), RegistrationError> {
     super::super::fluids::basin_tanks::interop::register(reg)?;
     if !hopper {
-        return Ok(None);
+        return Ok(());
     }
     if let Ok(insert) = containers::require_journaled_insert() {
         insert.register(reg, &[ID], plan_insert)?;
@@ -25,7 +22,7 @@ pub(crate) fn register(
     if let Ok(extract) = containers::require_journaled_extract() {
         extract.register(reg, &[ID], plan_extract)?;
     }
-    Ok(Some(ID))
+    Ok(())
 }
 
 fn credit(basin: &mut Basin, raw: &[u8]) -> Option<()> {
