@@ -106,6 +106,7 @@ pub(crate) enum PointType {
     Depot,
     Funnel,
     Millstone,
+    Packager,
     RespawnAnchor,
     Addon(String),
 }
@@ -124,6 +125,7 @@ impl From<PointType> for String {
             PointType::Depot => "depot",
             PointType::Funnel => "funnel",
             PointType::Millstone => "millstone",
+            PointType::Packager => "packager",
             PointType::RespawnAnchor => "respawn_anchor",
             PointType::Addon(name) => return name,
         }
@@ -147,6 +149,7 @@ impl TryFrom<String> for PointType {
             "depot" => Self::Depot,
             "funnel" => Self::Funnel,
             "millstone" => Self::Millstone,
+            "packager" => Self::Packager,
             "respawn_anchor" => Self::RespawnAnchor,
             _ if name
                 .split_once(':')
@@ -167,6 +170,9 @@ impl PointType {
                 vanilla::Endpoint::Composter => Self::Composter,
                 vanilla::Endpoint::Anchor => Self::RespawnAnchor,
             });
+        }
+        if crate::logistics_packager::is_package_machine(state) {
+            return Some(Self::Packager);
         }
         if crate::blaze_burner::is_burner(state) {
             return Some(Self::BlazeBurner);
@@ -378,7 +384,10 @@ pub(crate) fn pre_use(context: &UseOnBlock<'_>) -> Option<UseResult> {
         return None;
     }
     let state = crate::belt_tunnel::read(context.world, context.position);
-    (vanilla::at(state).is_some() || addon_name(state).is_some()).then_some(UseResult::SkipBlockUse)
+    (vanilla::at(state).is_some()
+        || crate::logistics_packager::is_package_machine(state)
+        || addon_name(state).is_some())
+    .then_some(UseResult::SkipBlockUse)
 }
 
 pub(crate) fn select_custom(
@@ -454,41 +463,86 @@ pub(crate) fn select(context: &mut UseOnBlock<'_>, states: &StateIds) -> UseResu
     } else {
         offset(pos, *step)
     };
-    let points: Vec<_> = setup
+    let mut outside = 0;
+    let points = setup
         .points
         .into_iter()
         .filter_map(|point| {
             let target = point.position();
+            let [Some(x), Some(y), Some(z)] = [
+                target.x.checked_sub(placed.x),
+                target.y.checked_sub(placed.y),
+                target.z.checked_sub(placed.z),
+            ] else {
+                outside += 1;
+                return None;
+            };
+            let pos = [x, y, z];
+            if !in_range(pos, crate::server_settings::mechanical_arm_range()) {
+                outside += 1;
+                return None;
+            }
             if point.take && !point.kind.can_take_at(context.world, target) {
                 return None;
             }
-            let moved = Selection {
-                pos: [
-                    target.x.checked_sub(placed.x)?,
-                    target.y.checked_sub(placed.y)?,
-                    target.z.checked_sub(placed.z)?,
-                ],
-                ..point
-            };
-            (moved.target(placed).is_some()
-                && PointType::at(context.world, states, target).as_ref() == Some(&moved.kind))
-            .then_some(moved)
+            (PointType::at(context.world, states, target).as_ref() == Some(&point.kind))
+                .then_some(Selection { pos, ..point })
         })
         .collect();
     crate::with_world(context.world, |kinetics| {
         kinetics
             .pending_arm_points
-            .insert((player.id(), placed), points);
+            .insert((player.id(), placed), PendingPoints { points, outside });
     });
     UseResult::Pass
 }
 
+pub(crate) struct PendingPoints {
+    points: Vec<Selection>,
+    outside: usize,
+}
+
 pub(crate) fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos) {
-    crate::with_world(world, |kinetics| {
-        if let Some(points) = kinetics.pending_arm_points.remove(&(player.id(), pos)) {
-            kinetics.placed_arm_points.push((pos, points));
-        }
+    let summary = crate::with_world(world, |kinetics| {
+        let PendingPoints { points, outside } =
+            kinetics.pending_arm_points.remove(&(player.id(), pos))?;
+        let input = points.iter().filter(|point| point.take).count();
+        let output = points.len() - input;
+        kinetics.placed_arm_points.push((pos, points));
+        Some((input, output, outside))
     });
+    if let Some(((input, output, outside), player)) = summary.zip(player.as_player()) {
+        placement_status(player, input, output, outside);
+    }
+}
+
+fn placement_status(player: moddedmc_api::Player<'_>, input: usize, output: usize, outside: usize) {
+    let (key, fallback, color, args, plain) = if outside > 0 {
+        (
+            "create.mechanical_arm.points_outside_range",
+            "%1$s selected interaction point(s) removed due to range limitations.",
+            "red",
+            vec![outside.to_string()],
+            format!("{outside} selected interaction point(s) removed due to range limitations."),
+        )
+    } else if input + output > 0 {
+        (
+            "create.mechanical_arm.summary",
+            "Mechanical Arm has %1$s input(s) and %2$s output(s).",
+            "white",
+            vec![input.to_string(), output.to_string()],
+            format!("Mechanical Arm has {input} input(s) and {output} output(s)."),
+        )
+    } else {
+        return;
+    };
+    let component =
+        serde_json::json!({"translate":key,"fallback":fallback,"color":color,"with":args});
+    if !moddedmc_api::lifecycle::require()
+        .is_ok_and(|chat| chat.send_component(player, &component.to_string(), true))
+    {
+        player.action_bar(&plain);
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

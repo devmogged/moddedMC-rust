@@ -1,0 +1,80 @@
+# Natural Alex's Caves 2.0.2 Ruins at seed 12345. No terrain or hull is staged.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd execute positioned 4096 -24 2240 run locate structure alexscaves:abyssal_ruins
+await 35 alexscaves:abyssal_ruins is at \[4096, ~, 2240\]
+cmd forceload add 4080 2224 4127 2271
+await-cmd 80 ^Test passed$ && execute if loaded 4090 -50 2248
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:submarine,x=4090.5,y=-49,z=2248.5,distance=..6]
+cmd tag @e[type=alexscaves:submarine,x=4090.5,y=-49,z=2248.5,distance=..6,limit=1] add intact_wreck
+await 10 Added tag 'intact_wreck'
+cmd forceload add 3424 2384 3471 2431
+await-cmd 85 ^Test passed$ && execute if block 3442 -45 2404 alexscaves:rusty_barrel[facing=east] if block 3446 -56 2406 minecraft:cave_air unless entity @e[type=alexscaves:submarine,x=3446.5,y=-56,z=2406.5,distance=..16]
+botstart diver
+await 35 \[bot\] joined as diver
+bot physics manual
+cmd gamemode survival diver
+cmd item replace entity diver armor.head with alexscaves:diving_helmet
+cmd item replace entity diver hotbar.0 with minecraft:copper_ingot[minecraft:custom_data={repair:"marked"}] 2
+cmd execute at @e[tag=intact_wreck,limit=1] run tp diver ~ ~3.6 ~ 0 89
+await 15 \[bot\] teleported to .*4090\.5.*2248\.5
+wait 1.5
+bot hotbar 0
+bot use-entity interaction 4090.5 -48.5 2248.5 main
+await-cmd 12 ^Test passed\. Count: 1$ && execute as diver on vehicle if entity @s[type=alexscaves:submarine,tag=intact_wreck]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,nbt={Inventory:[{Slot:0b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{repair:"marked"}}}]}]
+cmd ride diver dismount
+# The other exact template rolls a critical wreck near a different trench.
+cmd execute positioned -7184 -24 1200 run locate structure alexscaves:abyssal_ruins
+await 35 alexscaves:abyssal_ruins is at \[-7184, ~, 1200\]
+cmd forceload add -7200 1184 -7153 1231
+await-cmd 85 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:submarine,x=-7177.5,y=-53.2,z=1206.5,distance=..2]
+cmd tag @e[type=alexscaves:submarine,x=-7177.5,y=-53.2,z=1206.5,distance=..2,limit=1] add damaged_wreck
+await 10 Added tag 'damaged_wreck'
+cmd execute at @e[tag=damaged_wreck,limit=1] run tp diver ~ ~3.6 ~ 0 89
+await 20 \[bot\] teleported to .*-7177\.5.*1206\.5
+wait 1.5
+bot hotbar 1
+bot use-entity interaction -7177.5 -53.2 1206.5 main
+bot expect riding none
+await 10 \[bot\] expect riding ok none
+bot hotbar 0
+bot use-entity interaction -7177.5 -53.2 1206.5 main
+await 15 \[bot\] sound: alexscaves:submarine_repair
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,nbt={Inventory:[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{repair:"marked"}}}]}]
+bot hotbar 1
+bot use-entity interaction -7177.5 -53.2 1206.5 main
+await-cmd 12 ^Test passed\. Count: 1$ && execute as diver on vehicle if entity @s[type=alexscaves:submarine,tag=damaged_wreck]
+bot action alexscaves:submarine_floodlights pressed
+await 15 \[bot\] sound: alexscaves:submarine_light_on
+cmd ride diver dismount
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+cmd forceload add 4080 2224 4127 2271
+await-cmd 85 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:submarine,x=4090.5,y=-50,z=2248.5,distance=..8,tag=intact_wreck]
+cmd execute if entity @e[type=alexscaves:submarine,x=4090.5,y=-50,z=2248.5,distance=..8]
+await 10 ^Test passed\. Count: 1$
+cmd forceload add -7200 1184 -7153 1231
+await-cmd 85 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:submarine,x=-7177.5,y=-53.2,z=1206.5,distance=..8,tag=damaged_wreck]
+cmd execute if entity @e[type=alexscaves:submarine,x=-7177.5,y=-53.2,z=1206.5,distance=..8]
+await 10 ^Test passed\. Count: 1$
+botstart diver
+await 35 \[bot\] joined as diver
+bot physics manual
+cmd execute at @e[tag=damaged_wreck,limit=1] run tp diver ~ ~3.6 ~ 0 89
+await 20 \[bot\] teleported to .*-7177\.5.*1206\.5
+wait 1.5
+bot hotbar 1
+bot use-entity interaction -7177.5 -53.2 1206.5 main
+await-cmd 12 ^Test passed\. Count: 1$ && execute as diver on vehicle if entity @s[type=alexscaves:submarine,tag=damaged_wreck]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,nbt={Inventory:[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{repair:"marked"}}}]}]
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

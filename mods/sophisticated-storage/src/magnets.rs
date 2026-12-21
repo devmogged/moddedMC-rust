@@ -266,7 +266,10 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
         if container.position != position {
             schedule.magnets.remove(&position);
         }
-        let inventory = container.inventory();
+        let inventory = container
+            .is_tick_owner()
+            .then(|| container.inventory())
+            .flatten();
         if inventory
             .as_ref()
             .is_some_and(|inventory| contact_upgrades(inventory).next().is_some())
@@ -468,6 +471,9 @@ fn collect_xp(world: World<'_>, position: Pos, radius: f64) -> Option<bool> {
 fn collect_items(world: World<'_>, position: Pos) -> Option<bool> {
     let api = INTERFACES.get()?;
     let container = Container::load(world, position)?;
+    if !container.is_tick_owner() {
+        return None;
+    }
     let inventory = container.inventory()?;
     let mut radii = item_magnets(&inventory).map(|(radius, ..)| radius);
     let first = radii.next()?;
@@ -567,6 +573,9 @@ fn collect_item(
     let stacks = API.get()?.stacks;
     let raw = stacks.entity_stack(item)?;
     let current = Container::load(world, position)?;
+    if !current.is_tick_owner() {
+        return None;
+    }
     let mut inventory = current.inventory()?;
     let stack = decode_stack(&raw)?;
     if !admits(&inventory, &stack, filters::item_id(&stack)?) {
@@ -594,6 +603,15 @@ fn collect_item(
     }
     if stored {
         compacting::on_insert(world, current.storage, &mut inventory, &template, false);
+    }
+    if let Some(bank) = current.shared_bank() {
+        let committed =
+            bank.commit_ground_item(world, &current, inventory, transfer, (item, &raw, accepted))?;
+        if committed && stored {
+            current.update_comparators(world);
+            pages::schedule_refresh(world, current.position);
+        }
+        return Some(committed);
     }
     let key = *JOURNAL.get()?;
     let journal = journal(world, api, key)?;
