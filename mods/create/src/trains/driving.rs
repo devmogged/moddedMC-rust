@@ -18,6 +18,7 @@ use moddedmc_api::{
 };
 
 use super::{
+    cab_instruments::Instruments,
     carriage::{CarriageDisplays, MountedCab, Train},
     couplers, fuel,
     graph::{TrackEdge, TrackGraph},
@@ -119,6 +120,7 @@ struct Driver {
     horn: Option<Horn>,
     platform: super::manual_station::DriverApproach,
     double_ended: bool,
+    instruments: Option<Instruments>,
 }
 
 struct Horn {
@@ -242,6 +244,7 @@ impl Driver {
             horn: None,
             platform: Default::default(),
             double_ended: false,
+            instruments: None,
         })
     }
 
@@ -411,6 +414,27 @@ fn seat(position: [f64; 3]) -> ItemDisplay {
 }
 
 impl TrainRuntime {
+    pub(super) fn scroll_cab(&mut self, rider: Entity<'_>, up: bool) {
+        let Some((id, driver)) = self.drivers.iter_mut().find(|(_, driver)| {
+            driver.player == Some(rider.id())
+                && driver.remote.is_none()
+                && rider.vehicle() == Some(driver.seat)
+                && driver.instruments.is_some()
+        }) else {
+            return;
+        };
+        if let Some(train) = self
+            .trains
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .find(|train| train.id == *id && !train.derailed)
+            && let Some(instruments) = &mut driver.instruments
+        {
+            instruments.detent(train.throttle, up);
+        }
+    }
+
     fn cancel_relocation(&mut self, world: World<'_>, actor: i32) {
         if let Some(session) = self.relocations.remove(&actor) {
             relocation::clear_preview(world, actor, session.preview_mask);
@@ -799,6 +823,7 @@ impl TrainRuntime {
             horn: None,
             platform: Default::default(),
             double_ended: false,
+            instruments: None,
         };
         if let Some(mut old) = self.drivers.remove(&train) {
             old.stop_driving(world);
@@ -1006,11 +1031,29 @@ impl TrainRuntime {
             horn: None,
             platform: Default::default(),
             double_ended: train.rear_controls(),
+            instruments: None,
         };
         if let Some(mut old) = self.drivers.remove(&train.id) {
             old.stop_driving(world);
             driver.speed = old.speed;
             driver.forward = old.forward;
+        }
+        if train.portable_definition().is_none()
+            && let (Some(entities), Some(input)) = (ENTITIES.get(), INPUT.get())
+            && let Some(uuid) = entities
+                .with_entity(world, seat_id, |mount| input.uuid(mount))
+                .flatten()
+        {
+            let carriage = &train.carriages[carriage];
+            let mut instruments = Instruments::new(uuid);
+            instruments.show(
+                world,
+                seat_id,
+                train,
+                driver.speed,
+                carriage.cab_heading(cab),
+            );
+            driver.instruments = Some(instruments);
         }
         self.drivers.insert(train.id, driver);
         true
@@ -1394,6 +1437,10 @@ impl TrainRuntime {
                     driver.stop_driving(world);
                 } else if driver.remote.is_some() {
                     driver.update_horn(world, train);
+                } else if let Some(instruments) = &mut driver.instruments
+                    && instruments.apply(train)
+                {
+                    dirty.push(*id);
                 }
                 let fuel_before = train.fuel_ticks;
                 let impact_step = if driver.speed != 0.0
@@ -1883,6 +1930,19 @@ impl TrainRuntime {
                     display.set_carriage(carriage, train.schedule.is_some());
                     display.animate_docked_doors(world, carriage);
                 }
+            }
+            if let Some(driver) = self.drivers.get_mut(&train.id)
+                && driver.seat != 0
+                && let Some(instruments) = &mut driver.instruments
+                && let Some(carriage) = train.carriages.get(driver.carriage)
+            {
+                instruments.show(
+                    world,
+                    driver.seat,
+                    train,
+                    driver.speed,
+                    carriage.cab_heading(driver.cab),
+                );
             }
             if moving
                 && let Some(driver) = self.drivers.get(&train.id)
