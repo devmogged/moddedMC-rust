@@ -459,7 +459,7 @@ impl Server {
             advertised_java.map(|version| format!("Starting minecraft server version {version}"));
         if !server.history.iter().any(|line| {
             version_line.as_deref().map_or_else(
-                || line.contains("Java Minecraft (Protocol 778)"),
+                || line.contains("Java Minecraft (Protocol 779)"),
                 |expected| line.ends_with(expected),
             )
         }) {
