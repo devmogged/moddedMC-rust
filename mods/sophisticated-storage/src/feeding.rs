@@ -90,7 +90,7 @@ fn is_feeding(upgrade: &Compound) -> bool {
 }
 
 pub(crate) fn changed(world: World<'_>, pos: Pos) {
-    let container = Container::load(world, pos);
+    let container = Container::load(world, pos).filter(Container::is_tick_owner);
     let Some(mut all) = SCHEDULE.lock().ok() else {
         return;
     };
@@ -100,7 +100,7 @@ pub(crate) fn changed(world: World<'_>, pos: Pos) {
         if owner != pos {
             schedule.remove(&pos);
         }
-        let slots = fastnbt::from_bytes(&container.snapshot.nbt)
+        let slots = fastnbt::from_bytes(container.data())
             .ok()
             .and_then(|data| {
                 stack_upgrades::read_slots(
@@ -218,7 +218,7 @@ fn feed(world: World<'_>, pos: Pos, upgrade_slot: usize, entity: Entity<'_>) -> 
     }
     let (health, max) = mobs.health(entity)?;
     let container = Container::load(world, pos)?;
-    if container.position != pos {
+    if container.position != pos || !container.is_tick_owner() {
         return Some(false);
     }
     let inventory = container.inventory()?;
