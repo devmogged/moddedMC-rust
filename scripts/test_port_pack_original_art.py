@@ -1,0 +1,118 @@
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from zipfile import ZipFile
+
+import pack_original_art as packer
+from pack_original_art import ASSET_LIMIT, JARS, ROOT, fill
+
+
+class FillTest(unittest.TestCase):
+    def test_adds_only_the_art_a_package_names(self):
+        with tempfile.TemporaryDirectory() as folder:
+            jar, package = Path(folder, "mod.jar"), Path(folder, "mod.mmc")
+            with ZipFile(jar, "w") as archive:
+                for name, data in {
+                    "assets/.mcassetsroot": "",
+                    "assets/demo/models/block/press.json": '{"textures":{"0":"demo:block/press","1":"minecraft:block/stone"}}',
+                    "assets/demo/textures/block/press.png": "press",
+                    "assets/demo/textures/block/press.png.mcmeta": "{}",
+                    "assets/demo/textures/block/unused.png": "unused",
+                    "assets/demo/textures/entity/golem.png": "golem",
+                    "assets/demo/textures/entity/huge.png": b"\0" * (ASSET_LIMIT + 1),
+                    "assets/demo/textures/item/own.png": "release",
+                    "assets/minecraft/textures/block/stone.png": "vanilla",
+                    "assets/demo/sounds.json": json.dumps({"hit": {"sounds": ["demo:hit"]}, "other": {"sounds": ["demo:other"]}}),
+                    "assets/demo/sounds/hit.ogg": "hit",
+                    "assets/demo/sounds/other.ogg": "other",
+                }.items():
+                    archive.writestr(name, data)
+            with ZipFile(package, "w") as archive:
+                archive.writestr("windows-x86_64.dll", b"\1demo:textures/entity/golem.png\0textures/entity/huge.png\2")
+                archive.writestr("assets/demo/items/press.json", '{"model":"demo:block/press","own":"demo:item/own"}')
+                archive.writestr("assets/demo/textures/item/own.png", "port")
+                archive.writestr("assets/demo/moddedmc/local_sounds.json", '{"demo:hit":{}}')
+            vanilla = {"assets/minecraft/textures/block/stone.png"}
+            self.assertEqual(fill(package, [jar], vanilla), [
+                "assets/demo/models/block/press.json",
+                "assets/demo/sounds.json",
+                "assets/demo/sounds/hit.ogg",
+                "assets/demo/textures/block/press.png",
+                "assets/demo/textures/block/press.png.mcmeta",
+                "assets/demo/textures/entity/golem.png",
+            ])
+            with ZipFile(package) as archive:
+                self.assertEqual(archive.read("assets/demo/textures/item/own.png"), b"port")
+                self.assertEqual(json.loads(archive.read("assets/demo/sounds.json")), {"hit": {"sounds": ["demo:hit"]}})
+            self.assertEqual(fill(package, [jar], vanilla), [])
+
+    def test_existing_sound_table_is_merged_without_duplicate_zip_entries(self):
+        with tempfile.TemporaryDirectory() as folder:
+            jar, package = Path(folder, "release.jar"), Path(folder, "demo.mmc")
+            table = "assets/demo/sounds.json"
+            own = {"old": {"subtitle": "from.port", "sounds": ["demo:old"]}}
+            wanted = {"sounds": [{"name": "demo:dependency", "type": "event"}]}
+            dependency = {"sounds": [{"name": "demo:recording", "volume": 0.8}]}
+            with ZipFile(jar, "w") as z:
+                z.writestr(table, json.dumps({"new": wanted, "dependency": dependency,
+                                             "old": {"sounds": ["demo:wrong"]}, "unused": {"sounds": []}}))
+                z.writestr("assets/demo/sounds/recording.ogg", b"fixture recording")
+                z.writestr("assets/demo/sounds/wrong.ogg", b"unwanted")
+            with ZipFile(package, "w") as z:
+                z.comment = b"fixture archive"
+                z.writestr("assets/demo/moddedmc/local_sounds.json", '{"demo:new":{}}')
+                z.writestr(table, json.dumps(own))
+                z.writestr("NOTICE", b"fixture credit")
+                z.writestr("assets/demo/sounds/old.ogg", b"existing")
+            fill(package, [jar])
+            with ZipFile(package) as z:
+                self.assertEqual(z.comment, b"fixture archive")
+                self.assertEqual(z.namelist().count(table), 1)
+                self.assertEqual(len(z.namelist()), len(set(z.namelist())))
+                self.assertEqual(json.loads(z.read(table)), {**own, "new": wanted, "dependency": dependency})
+                self.assertEqual(z.read("NOTICE"), b"fixture credit")
+                self.assertEqual(z.read("assets/demo/sounds/old.ogg"), b"existing")
+                self.assertEqual(z.read("assets/demo/sounds/recording.ogg"), b"fixture recording")
+                self.assertNotIn("assets/demo/sounds/wrong.ogg", z.namelist())
+            first = package.read_bytes()
+            self.assertEqual(fill(package, [jar]), [])
+            self.assertEqual(package.read_bytes(), first)
+
+    def test_cli_merges_definition_when_recording_is_already_packed(self):
+        # Stub only the native build: use real CLI parsing, source selection, ZIP IO and reporting.
+        with tempfile.TemporaryDirectory() as folder:
+            cache, out = Path(folder, "jars"), Path(folder, "out")
+            cache.mkdir()
+            out.mkdir()
+            jar_name, table = JARS["quark"][0], "assets/quark/sounds.json"
+            with ZipFile(cache / jar_name, "w") as z:
+                z.writestr(table, '{"fixture":{"sounds":["quark:fixture"]}}')
+
+            def build_fixture(crate, jars, source, destination):
+                self.assertEqual((crate, jars, source, destination), ("quark", [jar_name], cache, out))
+                with ZipFile(out / "quark.mmc", "w") as z:
+                    z.writestr(table, "{}")
+                    z.writestr("assets/quark/moddedmc/local_sounds.json", '{"quark:fixture":{}}')
+                    z.writestr("assets/quark/sounds/fixture.ogg", b"existing synthetic bytes")
+
+            argv = ["pack_original_art.py", "--jars", str(cache), "--out", str(out), "quark"]
+            with (patch.object(sys, "argv", argv),
+                  patch.object(packer, "build", side_effect=build_fixture),
+                  contextlib.redirect_stdout(io.StringIO())):
+                packer.main()
+            with ZipFile(out / "quark.mmc") as z:
+                self.assertEqual(z.namelist().count(table), 1)
+                self.assertEqual(json.loads(z.read(table)), {"fixture": {"sounds": ["quark:fixture"]}})
+                self.assertEqual(z.read("assets/quark/sounds/fixture.ogg"), b"existing synthetic bytes")
+
+    def test_every_listed_crate_exists(self):
+        self.assertEqual([crate for crate in JARS if not (ROOT / "mods" / crate / "Cargo.toml").is_file()], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

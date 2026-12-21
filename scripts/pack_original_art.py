@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -125,7 +126,7 @@ def fill(package, jars, vanilla=frozenset()):
                 if (name.startswith("assets/") and not info.is_dir() and name not in vanilla
                         and info.file_size <= ASSET_LIMIT):
                     art.setdefault(name, archive)
-        added, pending = {}, []
+        added, replacements, pending = {}, {}, []
 
         def add(name, data=None):
             if name in carried or name in added or (data is None and name not in art):
@@ -164,8 +165,15 @@ def fill(package, jars, vanilla=frozenset()):
                     else:
                         namespace, _, path = name.rpartition(":")
                         add(f"assets/{namespace or 'minecraft'}/sounds/{path}.ogg")
-            if events:
-                add(table, json.dumps(events).encode())
+            missing = {event: definition for event, definition in events.items() if event not in own}
+            if missing:
+                encoded = json.dumps({**own, **missing}).encode()
+                if len(encoded) > ASSET_LIMIT:
+                    raise ValueError(f"{table} exceeds the package asset limit")
+                if table in carried:
+                    replacements[table] = encoded
+                else:
+                    add(table, encoded)
         pending += [(name, data) for name, data in carried.items()
                     if name.startswith("assets/") and name.endswith((".json", ".mtl"))]
         while pending:
@@ -179,7 +187,21 @@ def fill(package, jars, vanilla=frozenset()):
     finally:
         for archive in archives:
             archive.close()
-    if added:
+    if replacements:
+        # ZIP append cannot replace an entry. Rewrite to a sibling file and publish atomically
+        # so clients see one sound table, and an interrupted rewrite leaves the old package intact.
+        with tempfile.TemporaryDirectory(dir=Path(package).parent) as staging:
+            candidate = Path(staging, "merged.mmc")
+            with ZipFile(package) as source, ZipFile(candidate, "w", ZIP_DEFLATED) as target:
+                target.comment = source.comment
+                for info in source.infolist():
+                    data = replacements[info.filename] if info.filename in replacements else source.read(info)
+                    target.writestr(info, data)
+                for name in sorted(added):
+                    target.writestr(name, added[name])
+            shutil.copymode(package, candidate)
+            os.replace(candidate, package)
+    elif added:
         with ZipFile(package, "a", ZIP_DEFLATED) as target:
             for name in sorted(added):
                 target.writestr(name, added[name])
