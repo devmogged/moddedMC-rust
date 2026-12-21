@@ -74,6 +74,7 @@ mod magic_conch;
 mod magnet;
 mod magnetic_light;
 mod magnetic_nodes;
+mod magnetron;
 mod marine_snow;
 mod melted_caramel;
 mod mine_guardian;
@@ -197,6 +198,7 @@ impl Mod for AlexsCaves {
         nuclear_furnace::require(content)?;
         nuclear_siren::require(content)?;
         mob_catalog::require(content)?;
+        magnetron::require(content)?;
         canopy_foragers::require(content)?;
         volcanic_core::require(content)?;
         drain::require(content)?;
@@ -341,6 +343,7 @@ impl Mod for AlexsCaves {
         release_item_maps::register(registry)?;
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
+        magnetron::register(registry)?;
         relicheirus::register(registry)?;
         canopy_foragers::register(registry)?;
         magic_conch::register(registry)?;
