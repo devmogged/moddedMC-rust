@@ -76,6 +76,14 @@ fn table() -> &'static toml::Table {
     &CONFIG
 }
 
+pub(crate) fn backtank_air() -> i32 {
+    startup_config().backtank_air
+}
+
+pub(crate) fn enchanted_backtank_capacity() -> i32 {
+    startup_config().enchanted_backtank_capacity
+}
+
 fn startup_config() -> &'static crate::release_settings::StartupSettings {
     use crate::release_settings::StartupSettings;
     static CONFIG: LazyLock<StartupSettings> = LazyLock::new(|| StartupSettings::read(table()));

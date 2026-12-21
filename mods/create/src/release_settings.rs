@@ -2,6 +2,12 @@
 
 pub(crate) use moddedmc_startup_settings::StartupScalar;
 
+pub(crate) const AIR_IN_BACKTANK: StartupScalar<i32> = StartupScalar {
+    section: &["equipment"],
+    key: "airInBacktank",
+    default: 900,
+    bounds: Some((1, 2147483647)),
+};
 pub(crate) const ALLOW_BREWING_IN_MIXER: bool = true;
 pub(crate) const ALLOW_REGULAR_CRAFTING_IN_CRAFTER: bool = true;
 pub(crate) const ALLOW_SHAPED_SQUARE_IN_PRESS: bool = true;
@@ -10,6 +16,12 @@ pub(crate) const ALLOW_STONECUTTING_ON_SAW: bool = true;
 pub(crate) const BULK_CUTTING: bool = false;
 pub(crate) const BULK_PRESSING: bool = false;
 pub(crate) const DISABLE_STRESS: bool = false;
+pub(crate) const ENCHANTED_BACKTANK_CAPACITY: StartupScalar<i32> = StartupScalar {
+    section: &["equipment"],
+    key: "enchantedBacktankCapacity",
+    default: 300,
+    bounds: Some((1, 2147483647)),
+};
 pub(crate) const FILL_INFINITE: bool = false;
 pub(crate) const FLUID_TANK_CAPACITY: StartupScalar<i32> = StartupScalar {
     section: &["fluids"],
@@ -63,6 +75,8 @@ pub(crate) struct StartupSettings {
     pub(crate) symmetry_wand_range: u32,
     pub(crate) hose_pulley_range: u32,
     pub(crate) hose_pulley_block_threshold: i32,
+    pub(crate) backtank_air: i32,
+    pub(crate) enchanted_backtank_capacity: i32,
 }
 
 #[rustfmt::skip]
@@ -75,6 +89,8 @@ impl StartupSettings {
         symmetry_wand_range: MAX_SYMMETRY_WAND_RANGE.default as u32,
         hose_pulley_range: HOSE_PULLEY_RANGE.default as u32,
         hose_pulley_block_threshold: HOSE_PULLEY_BLOCK_THRESHOLD.default,
+        backtank_air: AIR_IN_BACKTANK.default,
+        enchanted_backtank_capacity: ENCHANTED_BACKTANK_CAPACITY.default,
     };
 
     pub(crate) fn read(root: &toml::Table) -> Self {
@@ -86,6 +102,8 @@ impl StartupSettings {
             symmetry_wand_range: MAX_SYMMETRY_WAND_RANGE.or_default(root) as u32,
             hose_pulley_range: HOSE_PULLEY_RANGE.or_default(root) as u32,
             hose_pulley_block_threshold: HOSE_PULLEY_BLOCK_THRESHOLD.or_default(root),
+            backtank_air: AIR_IN_BACKTANK.or_default(root),
+            enchanted_backtank_capacity: ENCHANTED_BACKTANK_CAPACITY.or_default(root),
         }
     }
 }
