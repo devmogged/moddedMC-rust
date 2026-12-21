@@ -686,6 +686,12 @@ fn non_player_break(event: NonPlayerBreak<'_>) -> BreakDecision {
         };
         return apply().unwrap_or(BreakDecision::Denied);
     }
+    if let Some(storage) = blocks::storage(clicked.state)
+        && storage.family == Family::Shulker
+        && crate::linked_storage::has_marker(&clicked.nbt)
+    {
+        return crate::linked_storage::destroy_shulker_member(&event, &clicked, storage);
+    }
     let packed = packing::is_packed_bytes(&clicked.nbt);
     if !packed && !crate::general_config::drop_packed() {
         return BreakDecision::Pass;
