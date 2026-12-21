@@ -914,11 +914,7 @@ impl Grid {
                     api,
                     ctx,
                     entity,
-                    ContainerSource {
-                        cursor: &cursor,
-                        physical: None,
-                        bucket_payment: None,
-                    },
+                    ContainerSource::cursor_container(&cursor),
                     record,
                     gesture,
                 );

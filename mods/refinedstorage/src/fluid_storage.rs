@@ -1409,11 +1409,7 @@ impl Grid {
                     api,
                     ctx,
                     entity,
-                    ContainerSource {
-                        cursor: &snapshot.cursor,
-                        physical: destination,
-                        bucket_payment: None,
-                    },
+                    ContainerSource::network_result(&snapshot.cursor, destination)?,
                     &filled.raw,
                     &participants,
                     charge,
@@ -1552,11 +1548,7 @@ impl Grid {
                         api,
                         ctx,
                         record,
-                        ContainerSource {
-                            cursor: &cursor,
-                            physical: None,
-                            bucket_payment: None,
-                        },
+                        ContainerSource::cursor_container(&cursor),
                         gesture,
                     );
                 }
@@ -1813,15 +1805,19 @@ fn as_provider_fluid(resource: &Resource) -> Option<item_fluid::Fluid> {
 pub(crate) struct ContainerSource<'a> {
     pub cursor: &'a [u8],
     pub physical: Option<(usize, &'a [u8])>,
-    // Ordinary inventory-supplied extraction debits a single plain bucket
-    // here and puts the paid filled container on the cursor, not in this slot.
-    pub bucket_payment: Option<BucketPayment<'a>>,
+    payment: ContainerPayment<'a>,
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct BucketPayment<'a> {
-    remaining: &'a [u8],
-    to_inventory: bool,
+enum ContainerPayment<'a> {
+    Container,
+    CarriedBucket {
+        remaining: &'a [u8],
+        to_inventory: bool,
+    },
+    // The bank edit has already reserved a bucket. The cursor or inventory
+    // slot here is an empty result destination, not an input container.
+    NetworkBucket,
 }
 
 pub(crate) struct CarriedBucket {
@@ -1859,15 +1855,31 @@ impl CarriedBucket {
         ContainerSource {
             cursor: &[],
             physical: Some((self.index, &self.stack.raw)),
-            bucket_payment: Some(BucketPayment {
+            payment: ContainerPayment::CarriedBucket {
                 remaining: &self.remainder,
                 to_inventory,
-            }),
+            },
         }
     }
 }
 
 impl<'a> ContainerSource<'a> {
+    pub(crate) fn cursor_container(cursor: &'a [u8]) -> Self {
+        Self {
+            cursor,
+            physical: None,
+            payment: ContainerPayment::Container,
+        }
+    }
+
+    fn network_result(cursor: &'a [u8], physical: Option<(usize, &'a [u8])>) -> Option<Self> {
+        (cursor.is_empty() && physical.is_none_or(|(_, slot)| slot.is_empty())).then_some(Self {
+            cursor,
+            physical,
+            payment: ContainerPayment::NetworkBucket,
+        })
+    }
+
     pub(crate) fn shift(ctx: &'a GhostClick<'a>) -> Option<Self> {
         let (GhostClickKind::QuickMove, Some(slot @ 0..=35), Some(raw)) =
             (ctx.kind, ctx.player_slot, ctx.stack)
@@ -1877,7 +1889,7 @@ impl<'a> ContainerSource<'a> {
         Some(Self {
             cursor: ctx.cursor.unwrap_or_default(),
             physical: Some((slot, raw)),
-            bucket_payment: None,
+            payment: ContainerPayment::Container,
         })
     }
 
@@ -1886,7 +1898,10 @@ impl<'a> ContainerSource<'a> {
         record: Option<&Record>,
         gesture: FluidClick,
     ) -> Option<ContainerMove> {
-        if self.bucket_payment.is_some() {
+        if matches!(self.payment, ContainerPayment::NetworkBucket) {
+            return None;
+        }
+        if matches!(self.payment, ContainerPayment::CarriedBucket { .. }) {
             if gesture.deposit_only() {
                 return None;
             }
@@ -2187,7 +2202,7 @@ fn stacked_remainder(
     replacement: &[u8],
     device_slot: Option<u32>,
 ) -> Option<Option<StackedRemainder>> {
-    if source.bucket_payment.is_some() {
+    if !matches!(source.payment, ContainerPayment::Container) {
         return Some(None);
     }
     let original = Stack::parse(source.observed())?;
@@ -2260,10 +2275,10 @@ fn container_menu_edits<'a>(
         if raw != saved.as_slice() {
             return None;
         }
-        let (source_after, output, cursor) = if let Some(BucketPayment {
+        let (source_after, output, cursor) = if let ContainerPayment::CarriedBucket {
             remaining,
             to_inventory,
-        }) = source.bucket_payment
+        } = source.payment
         {
             if !source.cursor.is_empty() {
                 return None;
