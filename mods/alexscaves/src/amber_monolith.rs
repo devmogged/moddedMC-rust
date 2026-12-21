@@ -96,10 +96,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     DEFEAT
         .set(key)
         .map_err(|_| RegistrationError::DuplicateId)?;
-    CONTENT
-        .get()
-        .ok_or(RegistrationError::InvalidDefinition)?
-        .on_active_entity_tick_end(reg, &[ID], tick)
+    Ok(())
 }
 
 fn first_defeat(world: World<'_>) -> Option<i64> {
@@ -146,7 +143,7 @@ pub(crate) fn boss_defeated(world: World<'_>, boss: Entity<'_>) {
     }
 }
 
-fn tick(world: World<'_>, now: i64, pos: Pos, state: u32, incarnation: u64) {
+pub(crate) fn tick(world: World<'_>, now: i64, pos: Pos, state: u32, incarnation: u64) {
     let _ = advance(world, now, pos, state, incarnation);
 }
 
