@@ -1,0 +1,48 @@
+# Release gardener loop: observe a trap close and reopen; then propagate both plants with bone meal.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1039 1039
+await-cmd 60 ^Test passed$ && execute if loaded 1032 201 1032
+cmd fill 1025 200 1025 1038 200 1038 minecraft:glass
+cmd fill 1025 201 1025 1038 205 1038 minecraft:air
+cmd setblock 1028 200 1030 minecraft:dirt
+cmd setblock 1028 201 1030 alexscaves:flytrap[open=true]
+cmd setblock 1032 204 1030 minecraft:stone
+cmd setblock 1032 203 1030 alexscaves:archaic_vine[age=24]
+cmd setblock 1032 202 1030 alexscaves:archaic_vine[age=24]
+cmd setblock 1036 204 1030 minecraft:stone
+cmd setblock 1036 203 1030 alexscaves:archaic_vine[age=24]
+cmd setblock 1036 202 1030 minecraft:glass
+botstart gardener
+await 25 \[bot\] joined as gardener
+bot physics manual
+cmd gamemode survival gardener
+cmd tp gardener 1028.5 201 1033.5
+await 15 \[bot\] teleported to .*1028\.5.*1033\.5
+await-cmd 10 ^Test passed$ && execute if block 1028 201 1030 alexscaves:flytrap[open=true] if block 1032 203 1030 alexscaves:archaic_vine_plant if block 1032 202 1030 alexscaves:archaic_vine[age=24] if block 1032 201 1030 minecraft:air
+cmd gamerule minecraft:random_tick_speed 64
+await-cmd 60 ^Test passed$ && execute if block 1028 201 1030 alexscaves:flytrap[open=false]
+cmd gamerule minecraft:random_tick_speed 0
+await-cmd 3 ^Test passed$ && execute if block 1028 201 1030 alexscaves:flytrap[open=false]
+await-cmd 12 ^Test passed$ && execute if block 1028 201 1030 alexscaves:flytrap[open=true] if block 1032 202 1030 alexscaves:archaic_vine[age=24] if block 1032 201 1030 minecraft:air
+cmd item replace entity gardener hotbar.0 with minecraft:bone_meal 3
+bot hotbar 0
+bot use 1028 201 1030 south
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1028.5,y=201,z=1030.5,distance=..2,nbt={Item:{id:"alexscaves:flytrap",count:1}}]
+await-cmd 10 following entity data: 2$ && data get entity gardener Inventory[{Slot:0b}].count
+cmd tp gardener 1032.5 201 1033.5
+await 15 \[bot\] teleported to .*1032\.5.*1033\.5
+bot use 1032 203 1030 south
+await-cmd 10 ^Test passed$ && execute if block 1032 203 1030 alexscaves:archaic_vine_plant if block 1032 202 1030 alexscaves:archaic_vine_plant if block 1032 201 1030 alexscaves:archaic_vine[age=25]
+await-cmd 10 following entity data: 1$ && data get entity gardener Inventory[{Slot:0b}].count
+cmd tp gardener 1036.5 201 1033.5
+await 15 \[bot\] teleported to .*1036\.5.*1033\.5
+bot use 1036 203 1030 south
+wait 1
+await-cmd 10 ^Test passed$ && execute if block 1036 203 1030 alexscaves:archaic_vine[age=24] if block 1036 202 1030 minecraft:glass
+await-cmd 10 following entity data: 1$ && data get entity gardener Inventory[{Slot:0b}].count
+reject-log (?i)panicked|failed to register
+bot quit
+stop

@@ -76,6 +76,28 @@ fn table() -> &'static toml::Table {
     &CONFIG
 }
 
+/// The two exact upstream [fluids] settings. Limit only shapes whose native
+/// signed NBT capacity cannot represent the configured Java values.
+pub(crate) fn fluid_tank() -> (u32, u16) {
+    static SETTINGS: LazyLock<(u32, u16)> =
+        LazyLock::new(|| tank_limits(crate::release_settings::StartupSettings::read(table())));
+    *SETTINGS
+}
+
+fn tank_limits(settings: crate::release_settings::StartupSettings) -> (u32, u16) {
+    use crate::release_settings::StartupSettings;
+
+    let defaults = StartupSettings::DEFAULT;
+    let requested_height = u16::try_from(settings.fluid_tank_max_height)
+        .unwrap_or(defaults.fluid_tank_max_height as u16);
+    let per_block = (settings.fluid_tank_capacity as u32)
+        .checked_mul(1_000)
+        .filter(|&capacity| capacity <= i32::MAX as u32 / 9)
+        .unwrap_or(defaults.fluid_tank_capacity as u32 * 1_000);
+    let native_height = u16::try_from(i32::MAX as u32 / (9 * per_block)).unwrap_or(u16::MAX);
+    (per_block, requested_height.min(native_height))
+}
+
 /// Create's IRotate.StressImpact.isEnabled: the network still computes its
 /// real capacity and demand when stress effects are disabled.
 pub(crate) fn stress_enabled() -> bool {

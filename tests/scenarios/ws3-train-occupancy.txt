@@ -180,7 +180,7 @@ bot input forward
 wait 0.75
 bot input jump
 wait 4
-expect Train arrived at the station
+expect (?:Train arrived at the station|create\.train\.arrived_at\b)
 bot input sneak
 wait 0.5
 bot expect riding none
@@ -209,7 +209,7 @@ bot input forward
 wait 0.5
 bot input jump
 wait 4
-expect Train arrived at the station
+expect (?:Train arrived at the station|create\.train\.arrived_at\b)
 bot input none
 cmd station 2445 100 2450
 wait 0.5

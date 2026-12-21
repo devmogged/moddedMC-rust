@@ -81,6 +81,7 @@ mod ores;
 mod paintings;
 mod pet_commands;
 mod pewen_branch;
+mod pewen_tree;
 mod plants;
 mod primordial_flora;
 mod primordial_materials;
@@ -174,6 +175,8 @@ impl Mod for AlexsCaves {
         content.require_multipart_model()?;
         content::placement::require()?;
         primordial_flora::require(content)?;
+        cave_vines::require(content)?;
+        pewen_tree::require(content)?;
         content.require_extension(WorldExtension::CompareState)?;
         content.require_extension(WorldExtension::CompareTransition)?;
         moddedmc_api::loaded_volume::require_cell_replace()?;

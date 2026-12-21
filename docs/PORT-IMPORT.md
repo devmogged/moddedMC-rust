@@ -229,6 +229,8 @@ Use `startup_scalars` to generate the exact section path, key, default and bound
 
 For TOML-backed ports, add `"startup_reader": "toml"` beside `startup_scalars` and depend on [the shared reader](../shared/startup-settings). Generated bindings then read their exact nested table, key, default and numeric bounds directly. `binding.or_default(&table)` silently rejects invalid values; `binding.read(&table)` distinguishes malformed values from missing ones so the port can warn. Only use the floating-point `clamped` reader for a consumer that intentionally saturates its configured override. JSON, non-scalar lists, file failure and reload behavior remain port-owned.
 
+Use a top-level `startup_bindings` map to generate the actual native settings struct, default and TOML decoder together. Each field names a selected scalar (or an ordered list of same-type tier scalars) and its reviewed native type. Missing, reused, or mixed sources and unchecked narrowing are rejected. Create, Crafts & Additions and New Age consume these generated structs. For Create's Fluid Tank, the constructor must assign each literal to its own final setting through Catnip's embedded, verified integer range, and the owning section must return a literal name. The native fluid manager still applies the bucket-to-mB conversion, native representability limit and multiblock rules; addon tank families keep their own settings.
+
 For an upgrade configured through a shared library, inspect `forwarded` in
 the scan. It records the constructor, any local factory, the label and the
 literal arguments supplied by the mod. The path must match the final field

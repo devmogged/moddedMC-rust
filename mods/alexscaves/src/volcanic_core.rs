@@ -30,6 +30,7 @@ const CATALYST: &str = "alexscaves:ominous_catalyst";
 const BOSS: &str = "alexscaves:luxtructosaurus";
 const TIMER: &str = "BossSpawnCooldown";
 const PAID: &str = "moddedmc:PendingVolcanoAwakening";
+const AWAKENING: &str = "alexscaves:summon_luxtructosaurus";
 const WAIT: i32 = 24_000;
 const SOFTEN: f64 = 0.8_f32 as f64;
 const PULL: f64 = 0.2_f32 as f64;
@@ -49,6 +50,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     if containers::require_ground_block_entity_insert().is_err() {
         return Ok(());
     }
+    mobs::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register_criterion_trigger(registry, AWAKENING)?;
     stacks::require_ground_entities()
         .and_then(stacks::GroundEntities::require_item_tick)
         .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -193,6 +197,7 @@ fn advance(world: World<'_>, at: Pos) -> Option<i32> {
             if world.compare_entity(at, &before, &next) {
                 if let Some(boss) = api.spawn(world, BOSS, position) {
                     entities.with_entity(world, boss, |mob| api.make_persistent(mob));
+                    credit_awakening(world, at, api, entities);
                 } else if let Some((current, mut record)) = snapshot(world, at)
                     && current.incarnation == before.incarnation
                     && record == nbt
@@ -213,6 +218,24 @@ fn advance(world: World<'_>, at: Pos) -> Option<i32> {
     } else {
         left
     })
+}
+
+fn credit_awakening(world: World<'_>, core: Pos, mobs: mobs::Mobs, entities: entities::Entities) {
+    let center = center(core);
+    // The released box is centered on the Core, not the actual spawn point,
+    // and excludes spectators, not Creative. Native hit selection for players
+    // is exactly non-spectator and still present.
+    for id in entities.players(world) {
+        entities.with_entity(world, id, |player| {
+            if player.is_pickable() == Some(true)
+                && player
+                    .body()
+                    .is_some_and(|body| inside_bounds(center, body.min, body.max))
+            {
+                mobs.fire_criterion_trigger(player, AWAKENING, "{}");
+            }
+        });
+    }
 }
 
 fn charge(world: World<'_>, item: Entity<'_>, cores: &[Pos]) -> Option<()> {

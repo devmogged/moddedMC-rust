@@ -375,6 +375,7 @@ impl Driver {
 
     fn stop_driving(&mut self, world: World<'_>) {
         self.stop_horn(world);
+        self.platform.clear(world, self.player);
         self.platform = Default::default();
         let actor = self.player.take();
         if self.seat == 0 {
@@ -1980,13 +1981,27 @@ fn tick_driver(
                 - i32::from(keys & PLAYER_INPUT_BACKWARD != 0),
         );
     let jump = keys & PLAYER_INPUT_JUMP != 0;
+    let physical_cab = driver.player.is_some()
+        && driver.remote.is_none()
+        && driver.seat != 0
+        && train.portable_definition().is_none();
     if !jump {
         driver.platform.cancel();
     }
-    if driver.speed == 0.0 && (jump || throttle == 0.0) && train.dock().is_some() {
+    if driver.speed == 0.0
+        && (jump || throttle == 0.0)
+        && let Some(dock) = train.dock()
+    {
+        if physical_cab
+            && jump
+            && let Some(name) = platforms.names.get(dock)
+        {
+            driver.platform.arrived(world, driver.player, name);
+        }
         return false;
     }
-    if !jump && throttle == 0.0 && driver.speed == 0.0 {
+    let idle_offer = !jump && throttle == 0.0 && driver.speed == 0.0;
+    if idle_offer && (!physical_cab || !driver.platform.offer_due(world)) {
         return false;
     }
     if train.recover_wheels(network, world, content).is_none() {
@@ -2047,10 +2062,6 @@ fn tick_driver(
             driver.remote.is_none() && !jump && driver.seat != 0 && driver.speed * cab_sign <= 0.0;
     }
     let braking_distance = fuel::braking_distance(train, driver.speed);
-    let physical_cab = driver.player.is_some()
-        && driver.remote.is_none()
-        && driver.seat != 0
-        && train.portable_definition().is_none();
     let approach_forward = if physical_cab {
         driver
             .platform
@@ -2089,6 +2100,9 @@ fn tick_driver(
     } else {
         None
     };
+    if idle_offer {
+        return false;
+    }
     let occupied = stop
         .as_ref()
         .is_some_and(|(s, _)| platforms.docked.get(s).is_some_and(|id| *id != train.id));
@@ -2232,6 +2246,11 @@ fn tick_driver(
     if distance == 0.0 {
         return false;
     }
+    let departing = if physical_cab {
+        train.dock().and_then(|dock| platforms.names.get(dock))
+    } else {
+        None
+    };
     let Some(moved) =
         train.advance(
             world,
@@ -2250,16 +2269,23 @@ fn tick_driver(
     };
     if moved.abs() > ARRIVAL_EPSILON {
         driver.forward = moved > 0.0;
+        if let Some(name) = departing {
+            driver.platform.departing(world, driver.player, name);
+        }
     }
     if let Some((station, to_stop)) = stop
         && !occupied
         && (moved > 0.0) == approach_forward
         && (moved.abs() - to_stop).abs() < ARRIVAL_EPSILON
     {
+        let name = physical_cab
+            .then(|| platforms.names.get(&station))
+            .flatten();
         train.stopped_at = Some(station);
         driver.speed = 0.0;
-        driver.platform = Default::default();
-        if driver.remote.is_none()
+        if let Some(name) = name {
+            driver.platform.arrived(world, driver.player, name);
+        } else if driver.remote.is_none()
             && let (Some(entities), Some(&input), Some(actor)) =
                 (ENTITIES.get(), INPUT.get(), driver.player)
         {

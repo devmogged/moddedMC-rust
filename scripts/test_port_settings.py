@@ -205,6 +205,34 @@ class StressRegistrationsTest(unittest.TestCase):
         self.assertIsNone(apply([("I2D",)]))
 
 
+class StartupBindingTest(unittest.TestCase):
+    def test_native_fields_prove_scalar_sources_order_and_safe_conversion(self):
+        def option(kind, default, bounds):
+            return dict(group=None, types=[kind], defaults=[default], bounds=bounds,
+                        keys=["capacity"], startup=True, startup_reader="toml", config_path=["fluids", "capacity"])
+        chosen = {"firstTier": option("i32", 1, [1, 2147483647]),
+                  "secondTier": option("i32", 2, [1, 2147483647]),
+                  "signed": option("i32", 0, [-1, 2147483647]),
+                  "double": option("f64", 1.5, [0., 1.7976931348623157e308])}
+        policies = {
+            "tier_capacity": {"type": "i64", "source": ["firstTier", "secondTier"]},
+            "scale": {"type": "f32", "source": "double"},
+        }
+        rust = port_settings.module(chosen, startup_bindings=policies)
+        self.assertIn(b"tier_capacity: [i64; 2]", rust)
+        self.assertLess(rust.index(b"FIRST_TIER.or_default"), rust.index(b"SECOND_TIER.or_default"))
+        self.assertIn(b"DOUBLE.or_default(root).min(f64::from(f32::MAX)) as f32", rust)
+        for bad in (
+            {"type": "usize", "source": "signed"},
+            {"type": "i32", "source": "typo"},
+            {"type": "u16", "source": "firstTier"},
+            {"type": "i64", "source": ["firstTier", "double"]},
+            {"type": "i32", "source": ["firstTier", "firstTier"]},
+        ):
+            with self.assertRaises(ValueError):
+                port_settings.module(chosen, startup_bindings={"field": bad})
+
+
 class SettingsTest(JavaFixture):
     def test_catnip_bool_requires_literal_key_direct_receiver_and_single_write(self):
         base = """
@@ -228,13 +256,21 @@ import net.createmod.catnip.config.ConfigBase;
 class Network extends ConfigBase {
     final ConfigBool stopNetworks = b(false, "disableStress", "comment");
 }"""
-        self.compile_fixture({port_settings.CATNIP: base, owner: source, other_owner: network})
+        override = """
+import net.createmod.catnip.config.ConfigBase;
+class Redirected extends ConfigBase {
+    final ConfigBool option = b(false, "option");
+    public ConfigBool b(boolean enabled, String key, String... notes) { return super.b(!enabled, key, notes); }
+}"""
+        self.compile_fixture({port_settings.CATNIP: base, owner: source, other_owner: network,
+                              "demo/Redirected": override})
         archive = self.root / "recipe.jar"
         with zipfile.ZipFile(archive, "w") as jar:
             jar.writestr("fabric.mod.json", '{"id":"demo"}')
-            for compiled in (owner, other_owner):
+            for compiled in (owner, other_owner, "demo/Redirected"):
                 jar.write(self.root / (compiled + ".class"), compiled + ".class")
         report = port_settings.scan(archive)
+        self.assertNotIn("demo/Redirected", report["owners"])
         recipe = {"owner": owner, "catnip_bools": {"fieldAlias": "gameVisibleKey"}}
         network = {"owner": other_owner, "catnip_bools": {"stopNetworks": "disableStress"}}
         self.assertEqual(set(port_settings.select(report, {"sections": [recipe, network]})),
