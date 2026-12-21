@@ -229,10 +229,10 @@ fn handle_use(ctx: &PreUseRay<'_>) -> Option<bool> {
     if ability.is_some_and(|equipment| !equipment.player_stack_cooldown(actor, slot, None)) {
         return Some(true);
     }
-    if ctx.sneaking || ctx.block.is_some() {
-        if let Some(equipment) = ability {
-            let _ = equipment.player_stack_cooldown(actor, slot, Some(COOLDOWN));
-        }
+    if (ctx.sneaking || ctx.block.is_some())
+        && let Some(equipment) = ability
+    {
+        let _ = equipment.player_stack_cooldown(actor, slot, Some(COOLDOWN));
     }
     if ctx.sneaking {
         prompt(ctx, slot, old, wand)?;

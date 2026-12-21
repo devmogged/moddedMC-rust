@@ -40,6 +40,27 @@ bot look-at 580.5 99.99 583.5
 wait 0.4
 bot use 580 99 583 up
 await-cmd 12 ^Test passed$ && execute if block 580 100 583 minecraft:stone if data entity tester Inventory[{Slot:0b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidMirror:51}}}]
+# A living, tracked collider fills the otherwise air destination; the original alone costs one.
+cmd summon minecraft:pig 574.5 100 582.5 {Tags:["wand_collision"],NoAI:1b,NoGravity:1b}
+await-cmd 8 ^Test passed$ && execute if entity @e[type=minecraft:pig,tag=wand_collision] if block 574 100 582 minecraft:air
+cmd item replace entity tester hotbar.0 with minecraft:smooth_basalt[minecraft:custom_data={PaidMirror:58}] 3
+cmd tp tester 584.5 100 584.5 180 27
+await 8 \[bot\] teleported to .*584\.5.*584\.5
+bot look-at 586.5 99.99 582.5
+wait 0.4
+bot use 586 99 582 up
+await-cmd 12 ^Test passed$ && execute if block 586 100 582 minecraft:smooth_basalt if block 574 100 582 minecraft:air if entity @e[type=minecraft:pig,tag=wand_collision] if data entity tester Inventory[{Slot:0b,id:"minecraft:smooth_basalt",count:2,components:{"minecraft:custom_data":{PaidMirror:58}}}]
+# The new mirror destination is clear but beyond the actual native world border.
+cmd worldborder center 585 580
+await 5 Set the center of the world border
+cmd worldborder set 16
+await 5 Set the world border to 16\.0 block
+bot look-at 586.5 99.99 583.5
+wait 0.4
+bot use 586 99 583 up
+await-cmd 12 ^Test passed$ && execute if block 586 100 583 minecraft:smooth_basalt if block 574 100 583 minecraft:air if data entity tester Inventory[{Slot:0b,id:"minecraft:smooth_basalt",count:1,components:{"minecraft:custom_data":{PaidMirror:58}}}]
+cmd worldborder set 59999968
+cmd worldborder center 0 0
 bot quit
 stop
 start
