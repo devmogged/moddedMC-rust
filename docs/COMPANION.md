@@ -1204,6 +1204,15 @@ The chase and sight camera modes show a fading control guide with the
 player's actual key names. The sight mode hides first-person hands while
 aiming.
 
+The invisible mount can carry its own scope instead of spawning another
+display. A scope with `moddedmc:mount_scroll_mode: "always"` and registered
+up/down actions captures each nonzero wheel detent without holding use.
+Detents stay ordered and only the rider in the controlling seat sees the
+instruments. The Create cab samples live speed and direction and keeps the
+authoritative throttle on the train. Players can supply the original
+`create:textures/gui/widgets.png` in a local resource pack; the public
+pack uses its own fallback shapes and does not redistribute that texture.
+
 ## Patterned cloth on item displays
 
 A banner display can carry `moddedmc:patterned_cloth` in the item's

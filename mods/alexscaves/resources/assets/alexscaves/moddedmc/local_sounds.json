@@ -1,5 +1,9 @@
 [
   "amber_monolith_summon",
+  "limestone_spear_throw",
+  "limestone_spear_hit",
+  "frostmint_spear_throw",
+  "frostmint_spear_hit",
   "ferrouslime_combine",
   "ferrouslime_death",
   "ferrouslime_hurt",
@@ -162,6 +166,7 @@
   "watcher_hurt",
   "watcher_idle",
   "watcher_spawn",
+  "acid_corrosion",
   "acid_submerge",
   "acid_unsubmerge",
   "purple_soda_submerge",

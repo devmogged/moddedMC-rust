@@ -1,0 +1,60 @@
+# One original short charge is cancelled; a real charged release pays exactly
+# one marked spear. Neither cancellation nor charging edits a held stack.
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 0 31 15
+await-cmd 18 Test passed && execute if loaded 6 150 6
+cmd fill 1 149 1 30 149 14 minecraft:smooth_stone
+cmd fill 1 150 1 30 155 14 minecraft:air
+cmd fill 16 150 3 16 155 10 minecraft:stone
+botstart striker
+await 22 \[bot\] joined as striker
+bot physics on
+cmd gamemode survival striker
+cmd tp striker 6.5 150 6.5 -90 0
+await 8 \[bot\] teleported to .*6\.5.*6\.5
+cmd item replace entity striker hotbar.0 with alexscaves:limestone_spear[minecraft:custom_data={CaveSpearWitness:19}] 2
+bot hotbar 0
+await-cmd 8 unspent-spear-ready$ && execute if data entity striker Inventory[{Slot:0b,id:"alexscaves:limestone_spear",count:2}] run say unspent-spear-ready
+bot look -90 0
+bot use-item main
+bot release-item
+wait 0.6
+await-cmd 8 short-charge-retains-marked-pair$ && execute if data entity striker Inventory[{Slot:0b,id:"alexscaves:limestone_spear",count:2,components:{"minecraft:custom_data":{CaveSpearWitness:19}}}] unless entity @e[type=alexscaves:limestone_spear] run say short-charge-retains-marked-pair
+bot use-item main
+wait 1.25
+bot release-item
+await-cmd 15 full-charge-spends-one$ && execute if data entity striker Inventory[{Slot:0b,id:"alexscaves:limestone_spear",count:1,components:{"minecraft:custom_data":{CaveSpearWitness:19}}}] run say full-charge-spends-one
+await-cmd 10 Test passed && execute if entity @e[type=alexscaves:limestone_spear]
+# The physical shot reaches the wall. Full storage must leave it collectible.
+await-cmd 10 wall-lodged$ && execute if entity @e[type=alexscaves:limestone_spear,x=15,y=149,z=5,dx=1,dy=5,dz=3] run say wall-lodged
+cmd give striker minecraft:cobblestone 2240
+cmd execute at @e[type=alexscaves:limestone_spear,limit=1] run tp striker ~ ~ ~
+wait 0.6
+await-cmd 8 full-storage-preserves-lodged-spear$ && execute if entity @e[type=alexscaves:limestone_spear] if data entity striker Inventory[{Slot:1b,id:"minecraft:cobblestone",count:64}] run say full-storage-preserves-lodged-spear
+cmd tp striker 6.5 150 6.5 -90 0
+bot quit
+stop
+start
+await-cmd 20 cold-lodged-wall-spear$ && execute if entity @e[type=alexscaves:limestone_spear,x=15,y=149,z=5,dx=1,dy=5,dz=3] run say cold-lodged-wall-spear
+botstart striker
+await 22 \[bot\] joined as striker
+bot physics on
+cmd item replace entity striker hotbar.1 with minecraft:air
+cmd execute at @e[type=alexscaves:limestone_spear,limit=1] run tp striker ~ ~ ~
+await-cmd 8 exactly-one-unmarked-wall-spear$ && execute if data entity striker Inventory[{Slot:1b,id:"alexscaves:limestone_spear",count:1}] unless data entity striker Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity striker Inventory[{Slot:0b,id:"alexscaves:limestone_spear",count:1,components:{"minecraft:custom_data":{CaveSpearWitness:19}}}] unless entity @e[type=alexscaves:limestone_spear] run say exactly-one-unmarked-wall-spear
+# A separate offhand throw hits the first live body once and cannot damage the second.
+cmd tp striker 6.5 150 6.5 -90 1.2
+await 8 \[bot\] teleported to .*6\.5.*6\.5
+bot look -90 1.2
+cmd summon minecraft:cow 10.5 150 6.5 {NoAI:1b,PersistenceRequired:1b,Tags:["limestone_first"]}
+cmd summon minecraft:cow 12.5 150 6.5 {NoAI:1b,PersistenceRequired:1b,Tags:["limestone_second"]}
+cmd item replace entity striker weapon.offhand with alexscaves:limestone_spear 1
+bot use-item off
+wait 1.25
+bot release-item
+await-cmd 12 one-four-point-hit-only$ && execute if entity @e[tag=limestone_first,nbt={Health:6f}] if entity @e[tag=limestone_second,nbt={Health:10f}] unless data entity striker Inventory[{Slot:-106b}] run say one-four-point-hit-only
+await-cmd 10 Test passed && execute if entity @e[type=alexscaves:limestone_spear]
+bot quit
+stop

@@ -2728,6 +2728,7 @@ struct Runtime {
     dispenser_actions: HashMap<u16, DispenserAction>,
     item_ticks: HashMap<u16, crate::stacks::ItemTick>,
     carried_item_ticks: HashMap<u16, abi::CarriedItemTickFn>,
+    fluid_reactions: ResidentFluidReactions,
 }
 
 #[derive(Clone, Copy)]
@@ -6085,6 +6086,21 @@ struct NativeFluid {
     properties: abi::NativeFluidPropertiesV2,
     vaporize: Option<abi::FluidBucketVaporizeFn>,
     placement: Option<abi::NativeFluidPlacementFn>,
+    reactions: Vec<ResidentFluidReaction>,
+    after_fluid_update: Option<abi::FluidResidentAfterUpdate>,
+}
+
+#[derive(Debug)]
+struct ResidentFluidReaction {
+    resident: String,
+    neighbor: String,
+    product: String,
+}
+
+#[derive(Default)]
+struct ResidentFluidReactions {
+    products: HashMap<u16, HashMap<u16, BlockStateId>>,
+    after_update: HashMap<u16, abi::FluidResidentAfterUpdate>,
 }
 
 #[derive(Debug)]
@@ -6130,6 +6146,96 @@ impl FluidIdentity {
 }
 
 static FLUID_IDENTITIES: OnceLock<Vec<FluidIdentity>> = OnceLock::new();
+
+pub static FLUID_REACTIONS: abi::FluidReactionsV1 = abi::FluidReactionsV1 {
+    size: size_of::<abi::FluidReactionsV1>(),
+    register: register_fluid_reaction,
+    after_update: register_after_fluid_update,
+};
+
+unsafe extern "C" fn register_fluid_reaction(
+    reg: Reg,
+    resident: Str,
+    neighbor: Str,
+    product: Str,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: definition and registrar are borrowed for the complete call.
+    let (staging, resident, neighbor, product) = unsafe {
+        (
+            native::staging(reg),
+            resident.str(),
+            neighbor.str(),
+            product.str(),
+        )
+    };
+    let native = |key: &str| {
+        staging.content_items.iter().position(|item| {
+            item.fluid_pair
+                .as_ref()
+                .is_some_and(|pair| pair.native.is_some() && pair.source == key)
+        })
+    };
+    let (a, b) = (native(resident), native(neighbor));
+    let vanilla_family = |key| matches!(key, "minecraft:water" | "minecraft:lava");
+    let Some(owner) = a.or(b).filter(|_| {
+        resident != neighbor
+            && (a.is_some() || vanilla_family(resident))
+            && (b.is_some() || vanilla_family(neighbor))
+            && (staging.content.iter().any(|block| block.id == product)
+                || Block::from_registry_key(product).is_some())
+    }) else {
+        return code::INVALID_DEFINITION;
+    };
+    let Some(native) = staging.content_items[owner]
+        .fluid_pair
+        .as_mut()
+        .and_then(|pair| pair.native.as_mut())
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if native
+        .reactions
+        .iter()
+        .any(|entry| entry.resident == resident && entry.neighbor == neighbor)
+    {
+        return code::DUPLICATE_ID;
+    }
+    native.reactions.push(ResidentFluidReaction {
+        resident: resident.into(),
+        neighbor: neighbor.into(),
+        product: product.into(),
+    });
+    code::OK
+}
+
+unsafe extern "C" fn register_after_fluid_update(
+    reg: Reg,
+    source: Str,
+    after: abi::FluidResidentAfterUpdate,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: definition and registrar are borrowed through the call.
+    let (staging, source) = unsafe { (native::staging(reg), source.str()) };
+    let Some(native) = staging
+        .content_items
+        .iter_mut()
+        .filter_map(|item| item.fluid_pair.as_mut())
+        .find(|pair| pair.source == source)
+        .and_then(|pair| pair.native.as_mut())
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if native.after_fluid_update.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    native.after_fluid_update = Some(after);
+    code::OK
+}
 
 pub unsafe extern "C" fn register_fluid_pair(
     reg: Reg,
@@ -6268,6 +6374,8 @@ unsafe fn register_native_fluid_inner(
         properties,
         vaporize: None,
         placement,
+        reactions: Vec::new(),
+        after_fluid_update: None,
     });
     // SAFETY: the liquid block was staged without changing the item array.
     let item = &mut unsafe { native::staging(reg) }.content_items[index];
@@ -8755,6 +8863,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         dispenser_actions: HashMap::new(),
         item_ticks: HashMap::new(),
         carried_item_ticks: HashMap::new(),
+        fluid_reactions: ResidentFluidReactions::default(),
     };
     let mut assets = Vec::with_capacity(blocks.len());
     let mut registered_state_ids = Vec::new();
@@ -8794,6 +8903,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     }
     runtime.blocks = RuntimeBlockTable::from_entries(runtime_block_entries);
     registry.install()?;
+    runtime.fluid_reactions = resolve_fluid_reactions(&fluid_identities)?;
     crate::brewing::install()?;
     crate::worldgen_piece_chests::install()?;
     crate::worldgen_structure_replacements::install()?;
@@ -8918,6 +9028,57 @@ fn piston_connection_policy(
     decision
 }
 
+fn resolve_fluid_reactions(fluids: &[FluidIdentity]) -> io::Result<ResidentFluidReactions> {
+    let mut rules = ResidentFluidReactions::default();
+    let family = |key| Fluid::from_registry_key(key).map(|fluid| fluid.to_flowing().id);
+    for (pair, native) in fluids
+        .iter()
+        .filter_map(|pair| Some((pair, pair.native.as_ref()?)))
+    {
+        if let Some(after) = native.after_fluid_update {
+            let id = family(&pair.source).ok_or_else(|| {
+                io::Error::other(format!("fluid update family {} missing", pair.source))
+            })?;
+            rules.after_update.insert(id, after);
+        }
+        for rule in &native.reactions {
+            let (Some(resident), Some(neighbor), Some(product)) = (
+                family(&rule.resident),
+                family(&rule.neighbor),
+                Block::from_registry_key(&rule.product).map(|block| block.default_state.id),
+            ) else {
+                return Err(io::Error::other(format!(
+                    "unresolved fluid reaction {rule:?}"
+                )));
+            };
+            if !Fluid::fluid_state_of(product).1.is_empty
+                || rules
+                    .products
+                    .entry(resident)
+                    .or_default()
+                    .insert(neighbor, product)
+                    .is_some()
+            {
+                return Err(io::Error::other(format!(
+                    "invalid or duplicate fluid reaction {rule:?}"
+                )));
+            }
+        }
+    }
+    Ok(rules)
+}
+
+fn after_resident_fluid_update(world: &Arc<World>, pos: BlockPos, family: u16) {
+    let Some(after) = RUNTIME
+        .get()
+        .and_then(|runtime| runtime.fluid_reactions.after_update.get(&family))
+    else {
+        return;
+    };
+    // SAFETY: the installed package remains loaded; this world is borrowed through the call.
+    unsafe { after(ptr::from_ref(world.as_ref()).cast(), abi_pos(pos)) };
+}
+
 fn install_runtime(runtime: Runtime) -> io::Result<()> {
     let has_item_ticks = !runtime.item_ticks.is_empty();
     let has_carried_item_ticks = !runtime.carried_item_ticks.is_empty();
@@ -8927,7 +9088,29 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
     let has_native_block_loot =
         !runtime.native_block_loot.is_empty() || !runtime.content_block_loot.is_empty();
     let has_collision_callbacks = !runtime.collision_callbacks.is_empty();
+    let has_fluid_reactions = !runtime.fluid_reactions.products.is_empty()
+        || !runtime.fluid_reactions.after_update.is_empty();
     if RUNTIME.set(runtime).is_err()
+        || (has_fluid_reactions
+            && !pumpkin_core::block::fluid::resident_reactions::install(
+                pumpkin_core::block::fluid::resident_reactions::ResidentFluidHooks {
+                    has_rules: |family| {
+                        RUNTIME
+                            .get()
+                            .is_some_and(|r| r.fluid_reactions.products.contains_key(&family))
+                    },
+                    product: |resident, neighbor| {
+                        RUNTIME
+                            .get()?
+                            .fluid_reactions
+                            .products
+                            .get(&resident)?
+                            .get(&neighbor)
+                            .copied()
+                    },
+                    after_update: after_resident_fluid_update,
+                },
+            ))
         || (has_piston_block_entity_policies
             && !pumpkin_core::block::blocks::piston::piston::install_piston_block_entity_policy(
                 piston_block_entity_policy,
@@ -13918,6 +14101,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     set_mob_collision_disabled: crate::entities::set_mob_collision_disabled,
     reset_player_floating_ticks: crate::entities::reset_player_floating_ticks,
     player_has_item_prefix: crate::entities::player_has_item_prefix,
+    fire_immune: crate::entities::fire_immune,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
