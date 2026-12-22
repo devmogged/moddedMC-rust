@@ -1,4 +1,4 @@
-//! Client-side migration of Recruits 1.15.2's uncompressed local NBT files.
+// Client-side migration of Recruits 1.15.2's uncompressed local NBT files.
 use serde::{Deserialize, Serialize};
 use std::{
     error::Error,
@@ -101,15 +101,24 @@ fn commands(route: &RouteFile) -> Result<Vec<String>> {
 
 fn parse_segments(name: String, text: &str) -> Result<RouteFile> {
     validate_name(&name)?;
+    let escaped = name.replace('\\', "\\\\").replace('"', "\\\"");
+    let create = format!("/recruits route create \"{escaped}\"");
     let mut waypoints = Vec::new();
-    for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
-        // Accept either a copied bare segment or the exact export command.
+    let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+    for (index, line) in lines.enumerate() {
+        // A complete command list from this tool's import starts with one create.
+        if line.starts_with("/recruits route create ") {
+            if index != 0 || line != create {
+                return Err("Expected one matching route create command at the start".into());
+            }
+            continue;
+        }
+        // Also accept bare segments or the server's standalone export commands.
         let segment = if let Some(command) = line.strip_prefix("/recruits route import ") {
             let (prefix, payload) = command
                 .rsplit_once(" \"")
                 .ok_or("Missing exported segment")?;
             let (encoded_name, start) = prefix.rsplit_once(' ').ok_or("Missing export index")?;
-            let escaped = name.replace('\\', "\\\\").replace('"', "\\\"");
             if encoded_name != format!("\"{escaped}\"")
                 || start.parse::<usize>()? != waypoints.len() + 1
             {
