@@ -5,15 +5,14 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
-use fastnbt::Value as Nbt;
 use moddedmc_api::{
     content::World,
     crafting::{self, CookingKind, CookingRecipe},
     resources::{self, RecipeCache},
-    stacks::{self, ItemStacks},
+    stacks,
 };
-use moddedmc_processing_ingredients::{Candidates, RecipeInput};
-use moddedmc_processing_results::{item_template, predicate_component};
+use moddedmc_processing_ingredients::{Candidates, RecipeInput, legacy_cooking_items};
+use moddedmc_processing_results::{legacy_cooking_stack, predicate_component, predicate_stack};
 use serde_json::Value;
 
 use crate::{discovery::startup_setting, release_settings as release};
@@ -135,8 +134,13 @@ impl Book {
         let input = RecipeInput::compile(
             raw.get("ingredient")?,
             &mut tags,
-            ingredients,
-            encode,
+            legacy_cooking_items,
+            |source, stacks| {
+                predicate_stack(source, |bytes| {
+                    let info = stacks.info(bytes)?;
+                    (info.count <= info.max_count).then_some(info.count)
+                })
+            },
             predicate_component,
         )?;
         let result = encode_result(raw.get("result")?)?;
@@ -174,52 +178,8 @@ impl Book {
     }
 }
 
-fn ingredients(raw: &Value, tags: &mut impl FnMut(&str) -> Vec<String>) -> Option<Vec<String>> {
-    if let Some(list) = raw.as_array() {
-        let mut items = Vec::new();
-        for leaf in list {
-            if leaf.is_array() {
-                return None;
-            }
-            items.extend(ingredients(leaf, tags)?);
-        }
-        return Some(items);
-    }
-    let leaf = if let Some(text) = raw.as_str() {
-        text
-    } else if let Some(tag) = raw.get("tag").and_then(Value::as_str) {
-        return Some(tags(tag));
-    } else {
-        raw.get("item")?.as_str()?
-    };
-    if let Some(tag) = leaf.strip_prefix('#') {
-        return Some(tags(tag));
-    }
-    let Nbt::String(id) = item_template(leaf, None)?.remove("id")? else {
-        return None;
-    };
-    Some(vec![id])
-}
-
-fn encode(src: &Value, stacks: ItemStacks) -> Option<Vec<u8>> {
-    let bytes = encode_result(src)?;
-    (stacks.info(&bytes)?.count == 1).then_some(bytes)
-}
-
 fn encode_result(src: &Value) -> Option<Vec<u8>> {
-    let id = src
-        .as_str()
-        .or_else(|| src.get("id").or_else(|| src.get("item"))?.as_str())?;
-    let count = match src.get("count") {
-        Some(value) => i32::try_from(value.as_i64()?).ok()?,
-        None => 1,
-    };
-    let mut stack = item_template(id, src.get("components"))?;
-    if count <= 0 {
-        return None;
-    }
-    stack.insert("count".into(), Nbt::Int(count));
-    let bytes = fastnbt::to_bytes(&stack).ok()?;
+    let bytes = legacy_cooking_stack(src)?;
     // Validate on the host when a book is live. Offline unit tests supply a pure decoder.
     if let Ok(api) = stacks::require() {
         let info = api.info(&bytes)?;
@@ -233,6 +193,7 @@ fn encode_result(src: &Value) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fastnbt::Value as Nbt;
 
     #[test]
     fn native_mode_keeps_custom_priority_and_released_duration() {

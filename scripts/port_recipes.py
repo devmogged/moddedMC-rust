@@ -420,12 +420,40 @@ impl<'a> RecipeEnvelope<'a> {{
 def machine_codec_module(rules):
     if selected := selected_machine_codec(rules):
         codec, family, ingredient, result = selected
-        ordinary_input = """|raw, tags| {
+        if ingredient == "legacy_create_union":
+            operand = """
+pub(crate) use moddedmc_processing_ingredients::{
+    append_legacy_processing as append_ingredient, legacy_processing_id as canonical_item_id,
+};
+"""
+            ordinary_input = """|raw, tags| {
             let mut ids = std::collections::HashSet::new();
             append_ingredient(raw, tags, &mut ids);
             Some(ids.into_iter().collect())
-        }""" if codec == "create_processing" else "ingredient_items"
+        }"""
+        else:
+            operand = """
+pub(crate) use moddedmc_processing_ingredients::strict_item_tag_union as ingredient_items;
+"""
+            ordinary_input = "ingredient_items"
+        if result == "fields_f64":
+            result_module = """
+pub(crate) use moddedmc_processing_results::result_fields;
+"""
+        elif result == "fields_f32":
+            result_module = """
+pub(crate) fn result_fields(value: &serde_json::Value) -> Option<(&str, i32, f32)> {
+    let (id, count, chance) = moddedmc_processing_results::result_fields(value)?;
+    Some((id, count, chance as f32))
+}
+"""
+        else:
+            result_module = machine_result_module(result)
         template = f"""
+pub(crate) use moddedmc_processing_results::{{
+    item_template as result_template, roll_processing_count,
+}};
+
 pub(crate) fn recipe_input(
     raw: &serde_json::Value,
     tags: &mut impl FnMut(&str) -> Vec<String>,
@@ -435,39 +463,15 @@ pub(crate) fn recipe_input(
         tags,
         {ordinary_input},
         |source, stacks| {{
-            let mut stack = result_template(source.get("id")?.as_str()?, source.get("components"))?;
-            stack.insert("count".into(), fastnbt::Value::Int(1));
-            let bytes = fastnbt::to_bytes(&stack).ok()?;
-            (stacks.info(&bytes)?.count == 1).then_some(bytes)
+            moddedmc_processing_results::predicate_stack(source, |bytes| {{
+                Some(stacks.info(bytes)?.count)
+            }})
         }},
         moddedmc_processing_results::predicate_component,
     )
 }}
-
-pub(crate) fn result_template(
-    id: &str,
-    components: Option<&serde_json::Value>,
-) -> Option<moddedmc_processing_results::ItemTemplate> {{
-    moddedmc_processing_results::item_template(id, components)
-}}
 """
-        return (machine_ingredient_module(ingredient)
-                + machine_result_module(result)
-                + machine_envelope_module(codec, family)
-                + template
-                + """
-// Create ProcessingOutput rolls each nominal result unit, before any machine batch multiplier.
-pub(crate) fn roll_processing_count(
-    count: i32,
-    chance: f32,
-    mut next_float: impl FnMut() -> f32,
-) -> i32 {
-    if chance >= 1.0 {
-        return count;
-    }
-    (0..count).filter(|_| next_float() <= chance).count() as i32
-}
-""")
+        return operand + result_module + machine_envelope_module(codec, family) + template
     return machine_ingredient_module(rules.get("ingredient")) + machine_result_module(rules.get("result"))
 
 

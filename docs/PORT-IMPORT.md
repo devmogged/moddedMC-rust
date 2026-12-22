@@ -21,6 +21,16 @@ sources: never infer one from the output item's namespace. Unknown or conflictin
 representations do not activate a machine recipe. The offline selector cannot know a player's
 tag contents and does not simulate them.
 
+For item recipes, the named generated adapters select shared operands and stack
+encoding in `processing-ingredients` and `processing-results`. The strict object-leaf
+union used by Tesla and the Energiser rejects an unsupported child; Create's legacy
+union allows string IDs and skips unsupported children. A legacy simple cooking
+port such as the Nuclear Furnace uses a flat union and its old result identity
+spellings. Do not use that compatibility to widen a different release envelope.
+The output count range, exact chance width, cooking defaults and host validation
+stay with the family. New named adapters should bind these policies rather than
+emitting another parser or hard-coding current ingredients and tag members.
+
 Machine rules can own the native recipes for a reviewed namespace and set of serializers
 under `fluid_recipes`. The current three releases generate 42 packaged recipes: Create's
 Mixing, Compacting and Spout inputs, Crafts & Additions' Basin, Spout and burner fuels,
