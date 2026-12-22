@@ -81,6 +81,7 @@ const MAX_FIXTURES: usize = 16;
 
 pub struct Scenario {
     pub seed: i64,
+    pub one_tunnel_pack: bool,
     pub area: Area,
     pub properties: BTreeMap<String, String>,
     pub ids: BTreeMap<String, String>,
@@ -93,6 +94,7 @@ pub struct Scenario {
 #[derive(Default)]
 struct Parser {
     client_mode: bool,
+    one_tunnel_pack: bool,
     seed: Option<i64>,
     area: Option<Area>,
     properties: BTreeMap<String, String>,
@@ -147,6 +149,7 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
         seed: parser.seed.unwrap_or(12345),
         area: parser.area.ok_or("scenario requires an area")?,
         properties: parser.properties,
+        one_tunnel_pack: parser.one_tunnel_pack,
         ids: parser.ids,
         server_fixtures: parser.server_fixtures,
         client_fixtures: parser.client_fixtures,
@@ -255,6 +258,9 @@ impl Parser {
                     rest.parse()
                         .map_err(|_| "seed must be a signed 64-bit integer")?,
                 );
+            }
+            "one-tunnel-pack" if self.client_mode && rest.is_empty() && !self.one_tunnel_pack => {
+                self.one_tunnel_pack = true;
             }
             "area" if self.area.is_none() => self.area = Some(parse_area(rest)?),
             "gamerules" if rest == "deterministic" && !self.explicit_rules => {
@@ -737,4 +743,23 @@ fn uncomment(raw: &str) -> (&str, &str) {
         whitespace = ch.is_whitespace();
     }
     (raw.trim(), "")
+}
+
+#[cfg(test)]
+mod one_tunnel_scenario_tests {
+    #[test]
+    fn dead_http_is_an_explicit_client_only_fixture() -> Result<(), String> {
+        let bare = "seed 1\narea 0 0 0 1 1 1\ngamerules deterministic\nstart\nexpect fixture\nstop";
+        let with = bare.replace("gamerules", "one-tunnel-pack\ngamerules");
+        assert!(!super::parse_client(bare)?.one_tunnel_pack);
+        assert!(super::parse_client(&with)?.one_tunnel_pack);
+        assert!(super::parse(&with).is_err());
+        assert!(
+            super::parse_client(
+                &with.replace("one-tunnel-pack", "one-tunnel-pack\none-tunnel-pack")
+            )
+            .is_err()
+        );
+        Ok(())
+    }
 }
