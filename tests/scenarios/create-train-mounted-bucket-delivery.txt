@@ -1,0 +1,70 @@
+# Three private dispensers on one paid train: pour one real source, draw one
+# waterlogged source, and eject precisely one still-filled bucket per blocked outlet.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+cmd setblock 2451 101 2449 minecraft:slime_block
+cmd setblock 2452 101 2449 minecraft:slime_block
+cmd setblock 2453 101 2449 minecraft:slime_block
+cmd setblock 2453 102 2449 minecraft:slime_block
+cmd setblock 2451 102 2449 minecraft:dispenser[facing=north,triggered=false]
+cmd setblock 2452 102 2449 minecraft:dispenser[facing=south,triggered=false]
+cmd setblock 2453 103 2449 minecraft:dispenser[facing=north,triggered=false]
+cmd item replace block 2451 102 2449 container.4 with minecraft:water_bucket
+cmd item replace block 2452 102 2449 container.4 with minecraft:water_bucket[minecraft:custom_data={RefusedCarriageBucket:1b}]
+cmd item replace block 2453 103 2449 container.4 with minecraft:bucket 2
+steps create-assemble-train
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd gamemode survival tester
+await-cmd 8 ^Test passed$ && execute if block 2451 102 2449 minecraft:air if block 2452 102 2449 minecraft:air
+# Two opposing outlets: lower support and outer wall for the north trench,
+# solid blocks beyond the south outlet through the first full carriage visit.
+cmd fill 2439 101 2448 2453 101 2448 minecraft:stone
+cmd fill 2439 102 2447 2453 102 2447 minecraft:glass
+cmd fill 2447 102 2450 2452 102 2450 minecraft:stone
+cmd fill 2445 103 2448 2452 103 2448 minecraft:stone
+cmd setblock 2453 103 2448 minecraft:oak_slab[type=top,waterlogged=true]
+cmd item replace entity tester hotbar.0 with create:schedule
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot use 2440 100 2450
+await 8 Destination selected
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await-cmd 8 No items were found && clear tester create:schedule 0
+cmd tp tester 2443.5 101 2453.5 180 35
+await 8 \[bot\] teleported to .*2443\.5.*2453\.5
+await-cmd 25 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 10 ^Test passed$ && execute if block 2451 102 2448 minecraft:water[level=0] if block 2452 102 2450 minecraft:stone
+await-cmd 10 ^Test passed$ && execute if block 2453 103 2448 minecraft:oak_slab[type=top,waterlogged=false] if block 2452 103 2448 minecraft:stone
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{RefusedCarriageBucket:1b}}}}]
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}}]
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot hotbar 8
+bot input sneak
+wait 0.4
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+bot hotbar 7
+bot input sneak
+wait 0.4
+bot use 2440 100 2450
+bot input none
+await-cmd 10 ^Test passed$ && execute if block 2441 102 2449 minecraft:dispenser[facing=north,triggered=false] if data block 2441 102 2449 Items[{Slot:4b,id:"minecraft:bucket",count:1}] if block 2442 102 2449 minecraft:dispenser[facing=south,triggered=false] unless data block 2442 102 2449 Items[{id:"minecraft:water_bucket"}]
+await-cmd 10 ^Test passed$ && execute if block 2443 103 2449 minecraft:dispenser[facing=north,triggered=false] if data block 2443 103 2449 Items[{Slot:4b,id:"minecraft:bucket",count:1}] unless data block 2443 103 2449 Items[{id:"minecraft:water_bucket"}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{RefusedCarriageBucket:1b}}}}]
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}}]
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
